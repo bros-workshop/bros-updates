@@ -1,0 +1,328 @@
+"""`bro welcome` — the guided first run of BrOS.
+
+    bro welcome [--chapter ID] [--route full|quick|mike|skip] [--guide lilbro|plain]   open (resume)
+    bro welcome --restart          start over from the hello screen (your settings stay)
+    bro welcome --first-login      what the session start runs: opens once ever, then only if "don't show this
+                                   again" was unchecked
+    bro welcome autostart [on|off] open it at every login (on), or never by itself again (off; the default
+                                   after the first time)
+    bro welcome --text             a plain walk-through in the terminal (no Quickshell needed)
+    bro welcome get [KEY] | set KEY VALUE | unset [KEY]  preferences for a later tour
+    bro welcome status [--json]    where you are, what's done, what changed
+    bro welcome undo CHAPTER|all   put one chapter back, or everything Welcome changed
+    bro welcome picks [--json]     the BrOS picks (Mike's choices: the rainbow star)
+    bro welcome picks apply        ride it like Mike: every BrOS pick (undo: bro welcome undo all)
+    bro welcome apps [catalog|status|queue ID…|cancel ID] [--json]
+    bro welcome check [--json]     every option maps to a real command (fails on drift)
+    bro welcome quit               close a running Welcome
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+from . import apps, check, env, journal, model, picks, runner, state
+
+
+def _say(s: str = "") -> None:
+    print(s)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="bro welcome", description="Welcome: the guided first run of BrOS")
+    p.add_argument("--chapter", help="open at this chapter (deck, glass, cube, lock, apps, moves…)")
+    p.add_argument("--route", choices=state.PREFERENCES["route"], help="which tour")
+    p.add_argument("--guide", choices=state.PREFERENCES["guide"], help="lil bro, or just the facts")
+    p.add_argument("--restart", action="store_true", help="start over from the hello screen (settings stay)")
+    p.add_argument("--first-login", action="store_true", help="session start: open once ever, then only if asked to come back")
+    p.add_argument("--text", action="store_true", help="walk through it in the terminal instead")
+    sp = p.add_subparsers(dest="cmd")
+    s = sp.add_parser("status", help="where you are and what changed")
+    s.add_argument("--json", action="store_true")
+    s = sp.add_parser("undo", help="put a chapter back, or everything (all)")
+    s.add_argument("what")
+    s = sp.add_parser("picks", help="the BrOS picks")
+    s.add_argument("action", nargs="?", choices=["apply"])
+    s.add_argument("--json", action="store_true")
+    s = sp.add_parser("apps", help="the app bundles and the install queue")
+    s.add_argument("action", nargs="?", default="catalog", choices=["catalog", "status", "queue", "cancel"])
+    s.add_argument("ids", nargs="*")
+    s.add_argument("--json", action="store_true")
+    s = sp.add_parser("check", help="validate the option model against the real commands")
+    s.add_argument("--json", action="store_true")
+    sp.add_parser("get", help="read all Welcome preferences as JSON, or one value").add_argument(
+        "key", choices=state.PREFERENCES, nargs="?")
+    setting = sp.add_parser("set", help="save a preference for the next or resumed tour")
+    setting.add_argument("key", choices=state.PREFERENCES)
+    setting.add_argument("value")
+    sp.add_parser("unset", help="restore one or all Welcome preferences to their initial values").add_argument(
+        "key", choices=state.PREFERENCES, nargs="?")
+    sp.add_parser("quit", help="close a running Welcome")
+    s = sp.add_parser("autostart", help="open at every login (on) or not by itself again (off)")
+    s.add_argument("onoff", nargs="?", choices=["on", "off"])
+    sp.add_parser("serve", help=argparse.SUPPRESS)
+    s = sp.add_parser("janitor", help=argparse.SUPPRESS)
+    s.add_argument("fd", type=int)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = build_parser().parse_args(argv)
+    if a.cmd == "serve":
+        from . import serve
+        return serve.main()
+    if a.cmd == "janitor":
+        from . import owned
+        return owned.janitor_main(a.fd)
+    if a.cmd == "check":
+        return cmd_check(a)
+    if a.cmd == "picks":
+        return cmd_picks(a)
+    if a.cmd == "apps":
+        return cmd_apps(a)
+    if a.cmd == "status":
+        return cmd_status(a)
+    if a.cmd == "undo":
+        return cmd_undo(a)
+    if a.cmd == "get":
+        st = state.load()
+        _say(st[a.key] if a.key else json.dumps({k: st[k] for k in state.PREFERENCES}))
+        return 0
+    if a.cmd in ("set", "unset"):
+        try:
+            if a.cmd == "set":
+                state.set_preferences({a.key: a.value})
+            else:
+                initial = state.fresh()
+                state.set_preferences({k: initial[k] for k in ([a.key] if a.key else state.PREFERENCES)})
+        except (ValueError, OSError) as exc:
+            print(f"welcome: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    if a.cmd == "quit":
+        return cmd_quit()
+    if a.cmd == "autostart":
+        return cmd_autostart(a)
+    return cmd_open(a)
+
+
+# ------------------------------------------------------------------------------------------------ open
+def ui_pid() -> int | None:
+    try:
+        pid = int((env.wstate() / "ui.pid").read_text().strip())
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError):
+        return None
+
+
+def cmd_open(a) -> int:
+    ok, why = env.sane()
+    if not ok:
+        _say(f"welcome: refusing to run: {why}")
+        return 3
+    if a.first_login:
+        if not state.should_autostart():
+            return 0                                   # shown once and "don't show this again" stayed checked
+        if env.bailed() or env.send_level() == "locked-in" or os.environ.get("HYPRBRO_WELCOME") == "off" \
+                or (env.hb_config() / "welcome.off").exists():
+            return 0
+        if not os.environ.get("WAYLAND_DISPLAY"):
+            return 0
+    st = state.load()
+    data = model.chapters()
+    panic = env.wstate() / "lesson-panic-done"
+    if panic.exists():                                 # Bail ended the panic-key lesson: that's a pass
+        st.setdefault("moves", {})["panic"] = "done"
+        panic.unlink(missing_ok=True)
+    if a.restart:
+        st["chapter"] = "hello"
+        st["chapters"] = {}
+        st["moves"] = {}
+        st["finished"] = None
+    if a.route:
+        st["route"] = a.route
+    if a.guide:
+        st["guide"] = a.guide
+    if a.chapter:
+        try:
+            model.chapter(a.chapter, data)
+        except KeyError:
+            _say(f"welcome: no chapter '{a.chapter}'. chapters: " + ", ".join(c["id"] for c in data["chapters"]))
+            return 64
+        st["chapter"] = a.chapter
+    explicit = {k: getattr(a, k) for k in ("route", "guide") if getattr(a, k)}
+    if explicit:
+        state.set_preferences(explicit)
+    st["launches"] = int(st.get("launches") or 0) + 1
+    if a.first_login:
+        st["auto_opened"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    state.save(st)                                     # before anything shows: a crash counts as "seen"
+    pid = ui_pid()
+    if pid:
+        env.write_json(env.wstate() / "request.json", {"chapter": st["chapter"], "at": time.time()})
+        _say("welcome: already open — it jumped there")
+        return 0
+    if a.text:
+        from . import text
+        return text.main(st)
+    qs = runner.which("qs") or runner.which("quickshell")
+    if not qs or not os.environ.get("WAYLAND_DISPLAY"):
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            _say("welcome: no Quickshell (or no Wayland session here) — here's the walk-through in the terminal.")
+            from . import text
+            return text.main(st)
+        _say("welcome: needs Quickshell (pacman -S quickshell) in a Wayland session; or run `bro welcome --text`")
+        return 2
+    lock = open(env.wstate() / "ui.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        _say("welcome: already open")
+        return 0
+    os.set_inheritable(lock.fileno(), True)
+    engine = [sys.executable, "-I", str(env.WELCOME_DIR / "lib" / "welcome" / "__main__.py"), "serve"]
+    e = dict(os.environ)
+    e.update({"WELCOME_ENGINE_ARGV": json.dumps(engine), "WELCOME_DIR": str(env.WELCOME_DIR),
+              "WELCOME_CHAPTER": st["chapter"], "WELCOME_STATE": str(env.wstate()),
+              "QT_QPA_PLATFORM": "wayland", "QSG_RENDER_LOOP": e.get("QSG_RENDER_LOOP", "basic")})
+    (env.wstate() / "ui.pid").write_text(f"{os.getpid()}\n")
+    # Seed the same combined palette observation that future deck and Send hooks compare.
+    subprocess.run([str(env.WELCOME_DIR / "hooks/deck"), str(env.deck_file())], check=False,
+                   env=dict(e, HYPRBRO_ROOT=str(env.ROOT)))
+    argv = [qs, "-p", str(env.UI / "shell.qml")]
+    runner.log("open " + " ".join(argv) + f" at {st['chapter']}")
+    os.execve(qs, argv, e)
+    return 0
+
+
+def cmd_autostart(a) -> int:
+    ok, why = env.sane()
+    if not ok:
+        _say(f"welcome: refusing: {why}")
+        return 3
+    st = state.load()
+    if a.onoff:
+        st["show_again"] = a.onoff == "on"
+        st.setdefault("auto_opened", None)
+        state.save(st)
+    on = state.should_autostart(st) if state.exists() else True
+    _say("welcome: " + ("opens at the next login" if on else "doesn't open by itself (bro welcome any time)")
+         + ("" if a.onoff else "   (bro welcome autostart on|off)"))
+    return 0
+
+
+def cmd_quit() -> int:
+    pid = ui_pid()
+    if not pid:
+        _say("welcome: not open")
+        return 0
+    os.kill(pid, signal.SIGTERM)
+    _say("welcome: closed (bro welcome picks up where you left off)")
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------ status/undo
+def cmd_status(a) -> int:
+    st = state.load()
+    data = model.chapters()
+    j = journal.load()
+    pr = state.progress(st, data)
+    out = {"started": state.exists(), "progress": pr, "changed": journal.changed_chapters(j), "open": bool(ui_pid()),
+           "guide": st.get("guide"), "moves": st.get("moves", {})}
+    if a.json:
+        print(json.dumps(out, indent=1))
+        return 0
+    if not state.exists():
+        _say("welcome: not started yet — `bro welcome` opens it")
+        return 0
+    marks = {"done": "◆", "seen": "◇", "skipped": "·", "todo": " "}
+    _say(f"welcome: {pr['done']}/{pr['total']} chapters done ({pr['route']} tour)" + (" · finished" if pr["finished"] else "") +
+         (" · open now" if out["open"] else ""))
+    _say("  " + " ".join(f"{marks[pr['status'][c]]}{c}" for c in pr["chapters"]))
+    if out["changed"]:
+        _say("  changed: " + ", ".join(out["changed"]) + "   (bro welcome undo CHAPTER | all)")
+    return 0
+
+
+def cmd_undo(a) -> int:
+    ok, why = env.sane()
+    if not ok:
+        _say(f"welcome: refusing: {why}")
+        return 3
+    j = journal.load()
+    if a.what == "all":
+        res = journal.undo_all(j)
+    else:
+        if a.what not in j["chapters"]:
+            _say(f"welcome: nothing to put back in '{a.what}' (changed: {', '.join(journal.changed_chapters(j)) or 'nothing'})")
+            return 0
+        res = journal.undo_chapter(j, a.what)
+    journal.save(j)
+    bad = [(c, e) for c, rc, e in res if rc]
+    _say(f"welcome: put back ({len(res)} step{'s' if len(res) != 1 else ''})" + (f", {len(bad)} failed" if bad else ""))
+    for c, e in bad:
+        _say(f"  {' '.join(c)}: {e}")
+    return 1 if bad else 0
+
+
+# ------------------------------------------------------------------------------------------------ picks/apps/check
+def cmd_picks(a) -> int:
+    if a.action == "apply":
+        from . import serve
+        eng = serve.Engine()
+        res = eng.do_picks_apply({})
+        _say(f"welcome: rode it like Mike ({len(res['applied'])} picks)" + (f"; {len(res['problems'])} problems" if res["problems"] else ""))
+        for p in res["problems"]:
+            _say("  " + p)
+        return 1 if res["problems"] else 0
+    m = picks.merged()
+    if a.json:
+        print(json.dumps(m, indent=1))
+        return 0
+    _say(f"★ BrOS picks ({m['by']}, read {m['read_at']})")
+    for k, v in m["picks"].items():
+        _say(f"  {k:24} {json.dumps(v)}")
+    return 0
+
+
+def cmd_apps(a) -> int:
+    if a.action == "queue":
+        res = apps.queue(a.ids)
+    elif a.action == "cancel":
+        res = apps.cancel(a.ids[0]) if a.ids else apps.status()
+    elif a.action == "status":
+        res = apps.status()
+    else:
+        res = apps.catalog()
+    if a.json or a.action != "catalog":
+        print(json.dumps(res, indent=1))
+        return 0
+    for b in res["bundles"]:
+        _say(f"{b['title']}  — {b.get('blurb', '')}")
+        for it in b["items"]:
+            star = "★" if it.get("pick") else " "
+            inst = "installed" if it["installed"] else f"{it.get('size_mb', '?')} MB, {it['where']}"
+            _say(f"  {star} {it['id']:14} {it['name']:20} {inst}")
+    _say(f"(backend: {res['backend']})")
+    return 0
+
+
+def cmd_check(a) -> int:
+    probs = check.validate_model() + check.apps_problems() + check.contribution_problems()
+    wait = check.waiting()
+    if a.json:
+        print(json.dumps({"problems": probs, "waiting": wait}, indent=1))
+    else:
+        for p in probs:
+            _say("✗ " + p)
+        for w in wait:
+            _say("… " + w)
+        _say("welcome check: " + ("ok" if not probs else f"{len(probs)} problem(s)") + (f", {len(wait)} option(s) waiting for an owner" if wait else ""))
+    return 1 if probs else 0

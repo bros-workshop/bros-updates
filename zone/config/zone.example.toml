@@ -1,0 +1,21 @@
+# ~/.config/hyprbro/zone.toml - every key optional (these are the defaults). `bro zone reload` applies it.
+# Times are seconds of NO INPUT (Hyprland counts; video players, games, `bro zone inhibit` and Noctalia's
+# caffeine hold the countdown). The profile is picked when a countdown starts: AC or battery.
+
+[zone]
+saver = "deck"        # deck (= zone.saver of the riding deck) | starfield | plasma | burnout | glitch | random | none
+lock = "bro lock -d || loginctl lock-session"   # what the hand-off runs
+chill = "half"        # Send's chill on AC: half (half rate, lighter) | skip (straight to the lock)
+power_key = "menu"    # menu: the power key opens Peace Out (logind ignores it while Zone runs) | logind: stock
+
+[ac]
+idle = 300            # 5 min -> the saver
+saver = 60            # 1 min of saver, then the lock (0 = lock straight away)
+screen_off = 15       # screens off 15 s after the lock when nobody touches anything
+suspend = 0           # never suspend on AC
+
+[battery]
+idle = 180            # 3 min
+saver = 0             # straight to the lock
+screen_off = 10
+suspend = 900         # 15 min -> lock + suspend

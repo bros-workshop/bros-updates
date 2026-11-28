@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Bail / unbail, including the failure paths (no Hyprland, broken hooks, no jq/python, no helper lib,
+# read-only state dir).
+T_NAME=bail
+. "$(dirname "$0")/lib.sh"
+set -u
+
+# --- 1. no Hyprland running: marker + hooks, nothing else
+t_world bail1
+t_fake_component alpha 20
+t_fake_component bravo 30
+printf '#!/bin/sh\nexit 3\n' >"$R/bravo/hooks/bail"
+out=$("$R/bin/bro" bail 2>&1)
+st="$XDG_STATE_HOME/hyprbro"
+check "marker written" test -f "$st/bailed"
+check "marker says by=user" contains "$st/bailed" "by=user"
+check "alpha bail hook ran" contains "$CALLS" "hook alpha bail"
+check "failing hook reported" grep -q "bravo: bail hook failed (exit 3)" <<<"$out"
+check "no hyprctl without a Hyprland" bash -c "! grep -q '^hyprctl' '$CALLS'"
+check "status says bailed" "$R/bin/bro" bail --status
+"$R/bin/bro" unbail >/dev/null 2>&1
+check "unbail removes marker" test ! -e "$st/bailed"
+check "alpha unbail hook ran" contains "$CALLS" "hook alpha unbail"
+check_not "status after unbail" "$R/bin/bro" bail --status
+
+# --- 2. a (fake) running Hyprland, found the TTY way (no HYPRLAND_INSTANCE_SIGNATURE), effect units active
+t_world bail2
+t_fake_component alpha 20
+t_fake_hyprland
+printf 'cursor-fluid.service loaded active running x\nhyprbro-fx-sparkle.service loaded active running y\nsshd.service loaded active running z\n' >"$W/active-units"
+mkdir -p "$HOME/.local/lib/hyprbro/drip" && : >"$HOME/.local/lib/hyprbro/drip/hypr-drip-abc.so"
+"$R/bin/bro" bail >/dev/null 2>&1
+check "shader cleared via eval" contains "$CALLS" "hyprctl --instance $HSIG eval hl.config"
+check "reload issued" contains "$CALLS" "hyprctl --instance $HSIG reload"
+check "leftover .so unloaded" contains "$CALLS" "plugin unload $HOME/.local/lib/hyprbro/drip/hypr-drip-abc.so"
+check "fluid unit stopped" contains "$CALLS" "systemctl --user stop cursor-fluid.service"
+check "fx unit stopped" contains "$CALLS" "systemctl --user stop hyprbro-fx-sparkle.service"
+check_not "unrelated unit untouched" contains "$CALLS" "stop sshd.service"
+check "notified" contains "$CALLS" "notify 1 8000"
+# reload order: marker must exist before the reload
+check "marker before reload" test -f "$XDG_STATE_HOME/hyprbro/bailed"
+: >"$CALLS"
+"$R/bin/bro" unbail >/dev/null 2>&1
+check "units restarted" contains "$CALLS" "systemctl --user start cursor-fluid.service"
+check "unbail reload" contains "$CALLS" "hyprctl --instance $HSIG reload"
+# a benched/bailed decision of the running session is cleared
+mkdir -p "$XDG_STATE_HOME/hyprbro"
+echo "boot $HPID 1 2 $HSIG bench" >"$XDG_STATE_HOME/hyprbro/sessions"
+echo "boot 999999 1 2 old bail" >>"$XDG_STATE_HOME/hyprbro/sessions"
+"$R/bin/bro" unbail >/dev/null 2>&1
+check "live session un-benched" grep -q "^boot $HPID 1 2 $HSIG ok$" "$XDG_STATE_HOME/hyprbro/sessions"
+check "crash history forgotten on unbail" bash -c "! grep -q '^boot 999999' '$XDG_STATE_HOME/hyprbro/sessions'"
+t_kill_hyprland
+
+# --- 3. from the panic key: the Lua side already wrote by=key; bro bail must keep it
+t_world bail3
+mkdir -p "$XDG_STATE_HOME/hyprbro"
+printf 'by=key\nreason=panic key\n' >"$XDG_STATE_HOME/hyprbro/bailed"
+"$R/bin/bro" bail --from-key >/dev/null 2>&1
+check "from-key keeps by=key" contains "$XDG_STATE_HOME/hyprbro/bailed" "by=key"
+
+# --- 4. everything else broken: no jq/python on PATH, helper library gone, a hook that hangs
+t_world bail4
+t_fake_component alpha 20
+printf '#!/bin/sh\nsleep 30\n' >"$R/alpha/hooks/bail"
+rm -f "$R/core/lib/hooks.sh"
+mkdir -p "$W/minbin"
+for b in bash sh env cat date sed sort cut head mkdir mv rm stat readlink dirname basename timeout grep awk id printf sleep; do
+    p=$(command -v "$b") && ln -sf "$p" "$W/minbin/$b"
+done
+start=$(date +%s)
+out=$(PATH="$W/stubs:$W/minbin" "$R/core/libexec/bro-bail" 2>&1)
+rc=$?
+dur=$(($(date +%s) - start))
+check "bail works without lib/jq/python (rc=$rc)" test "$rc" -eq 0
+check "marker written in broken world" test -f "$XDG_STATE_HOME/hyprbro/bailed"
+check "hung hook cut off at 5 s (took ${dur}s)" test "$dur" -le 9
+check "timeout reported" grep -q "timed out after 5 s" <<<"$out"
+
+# --- 5. read-only state dir: precise error, non-zero exit
+t_world bail5
+mkdir -p "$XDG_STATE_HOME/hyprbro"
+chmod 0555 "$XDG_STATE_HOME/hyprbro"
+out=$("$R/bin/bro" bail 2>&1)
+rc=$?
+chmod 0755 "$XDG_STATE_HOME/hyprbro"
+check "read-only state: exit 1" test "$rc" -eq 1
+check "read-only state: says why" grep -q "can't write the state dir" <<<"$out"
+
+# --- 6. the loader honors the marker bro bail wrote (end-to-end with the real loader file)
+t_world bail6
+"$R/bin/bro" bail >/dev/null 2>&1
+mkdir -p "$W/cfg/hyprbro"
+echo 'RAN = true' >"$W/cfg/hyprbro/10-x.lua"
+cat >"$W/probe.lua" <<'LUA'
+HYPRBRO_NO_AUTORUN = true
+local L = dofile(arg[1])
+hl = { plugin = { load = function() end }, config = function() end, get_config = function() return nil end }
+local st = L.run({ guard = "off" }, hl)
+print(st.bailed, RAN)
+LUA
+res=$(HYPRBRO_HYPR="$W/cfg" lua5.5 "$W/probe.lua" "$R/hypr/hyprbro.lua" 2>&1)
+check "loader sees bro bail's marker (got: $res)" test "$res" = "true	nil"
+
+t_done

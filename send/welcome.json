@@ -1,0 +1,18 @@
+{
+  "contract": 1,
+  "extend": {
+    "power": {
+      "options": [
+        {
+          "id": "thermal",
+          "source": {"page": "saving", "key": "send.thermal"},
+          "layout": "chips",
+          "label": {"bro": "Chill when it's hot", "plain": "Step down when hot"},
+          "journal": "value",
+          "get": ["bro", "send", "get", "thermal.enabled"],
+          "get_json": "bool"
+        }
+      ]
+    }
+  }
+}

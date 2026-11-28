@@ -1,0 +1,20 @@
+# HyprBro versions.lock — what this HyprBro release was tested with (owned by core; read by `bro pin`).
+#
+# allow  = Hyprland feature releases EVERY HyprBro plugin was tested on. "0.57" = every 0.57.x patch;
+#          "0.58.1" = exactly that release. On anything else plugins stay off (the desktop still works)
+#          until a HyprBro update bumps this line. Bump it only after testing every plugin in a nested
+#          Hyprland on the new release (see core/README.md "Pin maintenance").
+allow 0.57
+#
+# Tested package versions (pacman -Q style, without pkgrel). `bro pin verify` compares the system against
+# these; `bro pin hold` adds the ones marked "hold" to pacman's IgnorePkg (optional, off by default).
+# name            version      hold?
+hyprland          0.57.2       hold
+aquamarine        0.16.0       hold
+hyprutils         0.14.4       hold
+hyprlang          0.6.8        hold
+hyprgraphics      0.6.0        hold
+hyprcursor        0.1.14       hold
+hyprwayland-scanner 0.4.6      -
+noctalia          5.6.0        -
+quickshell        0.3.2        -

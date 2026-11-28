@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
+  <title>Idle lock handoff</title>
+  <defs><linearGradient id="glass" x2="1" y2="1"><stop stop-color="#111e38"/><stop offset="1" stop-color="#080d1c"/></linearGradient></defs>
+  <path d="M0 0H800V450H0Z" fill="url(#glass)"/>
+  <path d="M0 70H54L68 56H750L766 40H800M0 411H34L53 392H747L766 373H800" fill="none" stroke="#293c59"/>
+  <g font-family="DejaVu Sans,sans-serif">
+    <text x="400" y="114" fill="#eaf5ff" text-anchor="middle" font-size="32" font-weight="700">Idle lock handoff</text>
+    <path d="M74 242V202l21-22h76l21 22v40l-21 22h-76Z" fill="#a88aff" fill-opacity=".065" stroke="#a88aff" stroke-opacity=".48"/>
+    <g transform="translate(133 222) scale(1)" fill="none" stroke="#a88aff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle r="23"/><path d="M0-13V0l10 6"/></g>
+    <text x="133" y="303" fill="#eaf5ff" text-anchor="middle" font-size="25" font-weight="500">Lock is due</text>
+    <path d="M198 222H335m-9-6l9 6-9 6" stroke="#7797ba" stroke-width="2" fill="none"/>
+    <path d="M341 242V202l21-22h76l21 22v40l-21 22h-76Z" fill="#48eaff" fill-opacity=".065" stroke="#48eaff" stroke-opacity=".48"/>
+    <g transform="translate(400 222) scale(1)" fill="none" stroke="#48eaff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-13-3v-8a13 13 0 0 1 26 0v8"/><rect x="-20" y="-3" width="40" height="29"/><path d="M0 8v8"/></g>
+    <text x="400" y="303" fill="#eaf5ff" text-anchor="middle" font-size="25" font-weight="500">Try Bouncer</text>
+    <path d="M465 222H602m-9-6l9 6-9 6" stroke="#7797ba" stroke-width="2" fill="none"/>
+    <path d="M608 242V202l21-22h76l21 22v40l-21 22h-76Z" fill="#ffbd72" fill-opacity=".065" stroke="#ffbd72" stroke-opacity=".48"/>
+    <g transform="translate(667 222) scale(1)" fill="none" stroke="#ffbd72" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m0-24 22 13v23L0 25l-22-13v-23z"/><circle r="9"/></g>
+    <text x="667" y="303" fill="#eaf5ff" text-anchor="middle" font-size="25" font-weight="500">System fallback</text>
+    <text x="400" y="364" fill="#b7cbe0" text-anchor="middle" font-size="23" font-weight="500">Asks the system to lock if Bouncer fails</text>
+  </g>
+</svg>

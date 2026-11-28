@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# arcade hooks/unbail: an open arcade brings its effects back (it re-reads the bail marker and the level).
+set -uo pipefail
+[ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && exit 0
+pkill -USR1 -x -u "$(id -u)" hyprbro-arcade 2>/dev/null || true
+exit 0

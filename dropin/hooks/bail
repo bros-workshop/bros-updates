@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# dropin hooks/bail: stop a running entrance overlay now (the fragment is skipped while bailed).
+pkill -u "$(id -u)" -x hyprbro-entrance 2>/dev/null
+exit 0

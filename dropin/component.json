@@ -1,0 +1,24 @@
+{
+  "name": "dropin",
+  "title": "Drop In",
+  "description": "The BrOS boot chain from power button to desktop: Limine menu theme, Plymouth splash (shuffled acts), SDDM greeter, desktop entrance; plus the BrOS logo kit.",
+  "order": 80,
+  "pacman": [
+    "plymouth",
+    "sddm",
+    "qt6-declarative",
+    "qt6-5compat",
+    "qt6-svg",
+    "python-pillow",
+    "python-numpy",
+    "wayland",
+    "mesa",
+    "python-cairo",
+    "python-gobject",
+    "pango",
+    "inter-font",
+    "ttf-jetbrains-mono"
+  ],
+  "aur": [],
+  "optional": false
+}

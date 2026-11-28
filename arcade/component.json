@@ -1,0 +1,9 @@
+{
+  "name": "arcade",
+  "title": "BrOS Arcade",
+  "description": "Three original games in the house style - Grind (snake), Night Session (maze chase) and Shatter (brick breaker) - with a launcher, local high scores, remappable keys and gamepads. Native SDL3 + GLES3; costs nothing until you open it.",
+  "order": 70,
+  "pacman": ["sdl3", "mesa", "libglvnd", "pango", "cairo", "fontconfig", "json-c", "inter-font", "ttf-jetbrains-mono"],
+  "aur": [],
+  "optional": true
+}

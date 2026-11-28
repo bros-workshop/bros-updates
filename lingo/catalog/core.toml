@@ -1,0 +1,957 @@
+# lingo catalog: core (installer, Spotter, Pin, Bail, doctor, the hook registry, the dispatcher).
+# Written by lingo until core adopts it as core/lingo.toml. Format: lingo/catalog/FORMAT.md
+format = 1
+component = "core"
+title = "Core"
+group = "system"
+primary = "doctor"
+summary = "installer, Spotter, Pin, Bail, doctor and the loader"
+headline = "The foundation. Everything else stands on it."
+body = """
+Core is the part you never see: the installer (`bro install`), the hardware spotter that writes **the rig**,
+**Pin** (keeps plugins off a Hyprland they weren't tested on), **Bail** (the panic key), `bro doctor`, and the
+Hyprland loader that pulls every component's config fragment in, in order, and skips them all while bailed.
+
+It is written so the panic key still works when everything else is broken: `bro bail` needs nothing but
+bash and coreutils.
+"""
+see = ["concept:bail", "concept:rig", "concept:pin", "concept:loader", "bro doctor"]
+names = ["installer", "foundation", "loader"]
+tips = [
+    "`bro install --dry-run` runs the whole install in a throwaway jail and shows you every file it would touch.",
+    "Screen weird? `SUPER + CTRL + ALT + B` turns every effect off. `bro unbail` brings it back.",
+    "`bro doctor` checks every component and says what's off in plain words.",
+    "Crashed twice in ten minutes? HyprBro comes back up bailed by itself — `bro unbail` when you're ready.",
+    "`bro spot` re-reads your hardware; `bro rig` explains what it found.",
+]
+
+# ------------------------------------------------------------------------------------------- install
+[[command]]
+path = "install"
+summary = "install HyprBro: packages, components, root bits, look"
+headline = "One command, whole desktop. Safe to run again."
+safety = "careful"
+body = """
+Sets everything up in order: looks at your hardware (`bro spot`), installs the packages every component
+needs (one `sudo pacman`), runs each component's user install, switches `~/.config/hypr/hyprland.lua` over
+to HyprBro's loader, runs the root bits under one more `sudo`, then rides the default deck and lets Send
+pick a power level.
+
+It is **resumable**: if a step fails, fix the cause and run `bro install` again — it carries on where it
+stopped (`--restart` starts over). Already have a hand-built Hyprland config? `--adopt` keeps it and only
+wraps it; `--fresh` moves it aside first.
+
+Not sure? `bro install --dry-run` runs the real install inside a throwaway overlay of your home and system
+folders and prints every file it would write and every command it would run. Nothing changes.
+"""
+usage = "bro install [--dry-run] [--adopt|--fresh] [--only a,b] [--no-packages] [--no-root] [--yes]"
+examples = [
+    ["bro install --dry-run", "see the full plan, change nothing"],
+    ["bro install", "do it (asks for your password once or twice)"],
+    ["bro install --adopt", "keep your own Hyprland config, HyprBro wraps it"],
+    ["bro install --only drip,kickflip", "just these components (core always comes along)"],
+]
+see = ["bro uninstall", "bro update", "concept:dry-run", "concept:adopt", "bro doctor"]
+validate = { kind = "source", files = ["core/libexec/bro-install"], subs = "none", ignore = ["--from-hook", "--uninstall", "--quiet", "--needed", "--noconfirm", "--ff-only", "--short", "--always", "--dirty", "--version-json", "--abbrev-ref", "--git-dir", "--dir", "--format", "--print", "--force", "--root", "--from-key"] }
+flags = [
+    { name = "--brand", summary = "call the system BrOS in os-release, lsb-release and the boot pin (the default)" },
+    { name = "--no-brand", summary = "leave the system's name alone (and take an earlier brand back out)" },
+    { name = "--boot-entry", arg = "NAME", summary = "also rename the Limine boot entry (keep = the old name back)" },
+    { name = "--dry-run", summary = "change nothing: run it in a throwaway jail and print the plan" },
+    { name = "--home", arg = "DIR", summary = "install into a sandbox home (implies --no-root --no-packages)" },
+    { name = "--only", arg = "a,b", values = "@components", summary = "only these components (core always included)" },
+    { name = "--adopt", summary = "keep your hand-built ~/.config/hypr; only plugin lines move into fragments" },
+    { name = "--fresh", summary = "move an existing Hyprland config aside first" },
+    { name = "--no-packages", summary = "skip pacman/AUR" },
+    { name = "--no-root", summary = "skip the sudo step (prints it instead)" },
+    { name = "--restart", summary = "don't resume a half-finished run" },
+    { name = "--yes", summary = "never ask (first-boot flow)" },
+    { name = "-y", summary = "same as --yes" },
+    { name = "--sudo-stdin", summary = "no terminal? read the sudo password from stdin" },
+    { name = "--force-root", summary = "re-run every root hook even if unchanged" },
+    { name = "--report", arg = "FILE", summary = "(dry run) where to save the plan" },
+    { name = "--no-pull", summary = "(update) don't git pull" },
+    { name = "--purge", summary = "(uninstall) also delete HyprBro's state and config" },
+    { name = "--help", summary = "the full option list" },
+    { name = "-h", summary = "same as --help" },
+]
+
+[[command]]
+path = "uninstall"
+exe = "uninstall"
+summary = "take HyprBro back out (your own edits stay)"
+headline = "No hard feelings. Everything goes back the way it was."
+safety = "careful"
+body = """
+Runs the install backwards: `hyprland.lua` first (restored byte for byte if you didn't edit it since), then
+every component's uninstall in reverse order, then the root bits, and a config that `--fresh` moved aside
+comes back. Files you edited are **kept** and listed. Packages stay installed. `--purge` also deletes
+HyprBro's state and config folders. `--dry-run` shows the plan first.
+"""
+usage = "bro uninstall [--dry-run] [--only a,b] [--purge]"
+examples = [["bro uninstall --dry-run", "see exactly what would be removed"], ["bro uninstall", "do it"]]
+see = ["bro install", "concept:dry-run"]
+validate = { kind = "source", files = ["core/libexec/bro-install"], subs = "none", ignore = ["--brand", "--no-brand", "--boot-entry", ] }
+flags = [
+    { name = "--dry-run", summary = "change nothing, print the plan" },
+    { name = "--only", arg = "a,b", values = "@installed-components", summary = "only these components" },
+    { name = "--purge", summary = "also delete HyprBro's state and config" },
+    { name = "--help", summary = "the full option list" },
+]
+
+[[command]]
+path = "update"
+exe = "update"
+summary = "pull the latest HyprBro and re-run the install"
+headline = "Fresh wax."
+safety = "careful"
+body = """
+`git pull --ff-only` in the HyprBro folder, then a full `bro install` (which skips everything that didn't
+change, so it's usually quick and often needs no password). Your edits are never overwritten: if HyprBro
+ships a new version of a file you changed, it lands next to yours as `<file>.hyprbro-new`.
+"""
+usage = "bro update [--no-pull] [--dry-run]"
+examples = [["bro update", "pull + reinstall"], ["bro update --no-pull", "just re-run the install"]]
+see = ["bro install", "concept:pin"]
+validate = { kind = "source", files = ["core/libexec/bro-install"], subs = "none", ignore = [] }
+flags = [
+    { name = "--no-pull", summary = "don't git pull, just re-install" },
+    { name = "--dry-run", summary = "change nothing, print the plan" },
+    { name = "--help", summary = "the full option list" },
+]
+
+# ------------------------------------------------------------------------------------------- spot
+[[command]]
+path = "spot"
+summary = "Spotter: look at the hardware and write the rig"
+headline = "Spot me, bro."
+safety = "read"
+body = """
+Reads your hardware — GPUs and drivers, monitors (including DisplayLink ones), CPU and RAM, battery,
+touchpad, boot loader, login screen — and writes it to `~/.config/hyprbro/rig.json`, with a **tier**
+(`potato`, `solid`, `beast`) that components use to pick sensible defaults. It only reads; the one file it
+writes is the rig. Runs by itself at every login and whenever a monitor is plugged in.
+
+Want to overrule it? Put e.g. `{"tier": "beast"}` in `~/.config/hyprbro/rig-overrides.json`.
+`bro rig` explains the result in plain words.
+"""
+usage = "bro spot [--json] [--print]"
+examples = [["bro spot", "detect, write, print a summary"], ["bro spot --print", "detect and print, write nothing"]]
+see = ["concept:rig", "bro rig"]
+validate = { kind = "source", subs = "none", ignore = ["--out", "--quiet"] }
+flags = [
+    { name = "--json", summary = "print the rig JSON (still writes the file)" },
+    { name = "--print", summary = "detect and print, write nothing" },
+    { name = "--root", arg = "DIR", summary = "read a fake system root (test fixtures)" },
+    { name = "--help", summary = "usage" },
+    { name = "-h", summary = "usage" },
+]
+
+# ------------------------------------------------------------------------------------------- pin
+[[command]]
+path = "pin"
+default = "status"
+summary = "Pin: Hyprland version safety for the plugins"
+headline = "Plugins only ride a Hyprland they were tested on."
+safety = "read"
+body = """
+HyprBro's eye candy partly lives in Hyprland plugins (the fire, the cube, the border pacer). A plugin built
+for one Hyprland can crash another, so Pin keeps a list of tested Hyprland versions and the loader refuses
+to load plugins on anything else — you just get the plain look and a note at login, never a crash.
+
+After a system update brings a new Hyprland, a pacman hook rebuilds every plugin for it (or, if that
+version is untested, keeps them off). `bro pin status` shows what runs, what was tested, what's built.
+"""
+examples = [["bro pin", "status: running vs tested vs built"], ["bro pin verify", "exit 0 only if plugins are safe to load"]]
+see = ["concept:pin", "bro pin status", "bro doctor"]
+validate = { kind = "source", subs = "case", ignore = ["--from-hook", "--version-json", "--print", "--config", "--noconfirm", "--needed", "--help", "--format", "--short", "--git-dir", "--abbrev-ref", "--prefix", "--uninstall"] }
+
+[[command]]
+path = "pin status"
+summary = "what runs, what's installed, tested, built; hold on/off"
+safety = "read"
+body = "The running and installed Hyprland, the tested versions from `core/pin/versions.lock`, each plugin component's builds, and whether the optional pacman hold is on."
+
+[[command]]
+path = "pin verify"
+summary = "exit 0 only if the plugins match the running Hyprland"
+safety = "read"
+body = "For scripts: succeeds when the running Hyprland is on the allowlist and every plugin build was made for it."
+
+[[command]]
+path = "pin rebuild"
+summary = "rebuild plugin components for the installed Hyprland"
+safety = "careful"
+body = """
+Builds, tests and installs every plugin component (or just the ones you name) for the Hyprland that is
+installed on disk. The pacman hook runs this by itself after each Hyprland upgrade; run it by hand if a
+build failed or you changed plugin code. It builds the committed version, never a half-edited tree.
+"""
+args = [{ name = "COMP", values = "@installed-components", optional = true, repeat = true, summary = "plugin components to rebuild (default: all)" }]
+flags = [{ name = "--from-hook", summary = "as run by the pacman hook (never fails the transaction)" }]
+
+[[command]]
+path = "pin record"
+summary = "remember which Hyprland a component's build was made for"
+safety = "changes"
+hidden = true
+body = "Plumbing for plugin components' `make install`: records the current build of COMP against the installed Hyprland."
+args = [{ name = "COMP", values = "@installed-components", summary = "the component" }]
+
+[[command]]
+path = "pin hold"
+summary = "hold the tested Hyprland stack in pacman (sudo; off by default)"
+safety = "careful"
+body = """
+Adds an `IgnorePkg` drop-in so `pacman -Syu` keeps Hyprland and its libraries at the tested versions.
+Off by default on purpose: holding Hyprland while its libraries update can make pacman refuse to update at
+all, which is hard to untangle. The rebuild hook + allowlist already degrade gracefully. Undo: `bro pin release`.
+"""
+see = ["bro pin release"]
+
+[[command]]
+path = "pin release"
+summary = "remove the pacman hold again"
+safety = "careful"
+body = "Removes the `Include =` line from pacman.conf first, then the drop-in, so pacman never sees a missing include."
+
+[[command]]
+path = "pin allow"
+summary = "rewrite the allowlist the loader reads"
+safety = "changes"
+hidden = true
+body = "Re-writes `$HYPRBRO_STATE/pin/allow` from `core/pin/versions.lock` (the installer does this)."
+
+[[command]]
+path = "pin help"
+summary = "usage"
+hidden = true
+
+# ------------------------------------------------------------------------------------------- bail
+[[command]]
+path = "bail"
+summary = "panic key: every effect off now, and on every login"
+headline = "Bail. Deep breaths. Everything plain, right now."
+safety = "changes"
+body = """
+Turns every HyprBro plugin and effect off immediately — fire, cube, plasma, glow, blur, wobble, the screen
+shader — and **keeps them off on every login** until you `bro unbail`. Your windows, apps and keys keep
+working; the desktop just goes plain and opaque.
+
+Same as the key `SUPER + CTRL + ALT + B`. Works from a text console (`CTRL + ALT + F3`) or over SSH too,
+and needs nothing but bash, so it works when everything else is broken. If Hyprland crashes twice within
+ten minutes, the next start comes up bailed by itself.
+"""
+usage = "bro bail [--reason TEXT] [--status]"
+examples = [
+    ["bro bail", "everything off, now and on every login"],
+    ["bro bail --status", "am I bailed? since when, why"],
+    ["bro bail --reason 'demo at work'", "leave yourself a note"],
+]
+see = ["concept:bail", "bro unbail", "key:super+ctrl+alt+b", "bro oops"]
+validate = { kind = "source", subs = "none", ignore = [] }
+flags = [
+    { name = "--reason", arg = "TEXT", summary = "a note shown by --status and doctor" },
+    { name = "--status", summary = "print bailed/not bailed, since when and why" },
+    { name = "--from-key", summary = "(internal) called from the panic key" },
+    { name = "--help", summary = "usage" },
+    { name = "-h", summary = "usage" },
+]
+
+[[command]]
+path = "unbail"
+exe = "unbail"
+summary = "undo bail: every effect back on"
+headline = "Back in the saddle."
+safety = "changes"
+body = """
+Removes the bail marker, forgets the crash history, restarts exactly the effect services bail stopped,
+and reloads Hyprland so every fragment and plugin loads again. Same as `SUPER + CTRL + ALT + SHIFT + B`.
+"""
+examples = [["bro unbail", "effects back"]]
+see = ["bro bail", "concept:bail"]
+validate = { kind = "source", files = ["core/libexec/bro-bail"], subs = "none", ignore = [] }
+flags = [
+    { name = "--status", summary = "print bailed/not bailed" },
+    { name = "--help", summary = "usage" },
+    { name = "-h", summary = "usage" },
+]
+
+# ------------------------------------------------------------------------------------------- doctor
+[[command]]
+path = "doctor"
+summary = "health check: every component + core, in plain words"
+headline = "The physio. Tells you what hurts."
+safety = "read"
+body = """
+Asks every installed component for one status line and adds core's own checks: is HyprBro installed and
+loaded, did every config fragment load, is anything bailed, benched or on hold, do the plugins match the
+running Hyprland, is the pacman hook in place, is the rig fresh. Read-only: it only asks a running Hyprland
+questions. Exit status 0 = all good, 1 = something degraded, 2 = something broken.
+
+Want the one-second version? `bro sup`. Want to know _why_ something is off? `bro why`.
+"""
+usage = "bro doctor [--json]"
+examples = [["bro doctor", "the full check"], ["bro doctor --json", "for scripts"]]
+see = ["bro sup", "bro why"]
+validate = { kind = "source", subs = "none", ignore = [] }
+flags = [
+    { name = "--json", summary = "machine-readable results" },
+    { name = "--help", summary = "usage" },
+    { name = "-h", summary = "usage" },
+]
+
+# ------------------------------------------------------------------------------------------- hooks
+[[command]]
+path = "crew"
+exe = "crew"
+aliases = ["hooks"]
+default = "table"
+summary = "the component registry and the one hook runner"
+headline = "Who's on the team, and who's benched."
+safety = "read"
+body = """
+HyprBro keeps one list of installed components. Runtime hooks (deck, send, bail, unbail, doctor, lift) only
+ever run for components on that list that aren't **on hold**. `bro crew` shows the table; `bro crew hold`
+is an emergency brake for one misbehaving component (it stays installed but gets no hooks).
+"""
+examples = [["bro crew", "every component: installed? on hold? which hooks"], ["bro crew hold drip --reason 'flicker'", "stop driving one component"]]
+see = ["concept:component", "concept:hold"]
+validate = { kind = "source", files = ["core/libexec/bro-hooks"], subs = "case", ignore = ["--help"] }
+
+[[command]]
+path = "crew table"
+summary = "every component: installed, on hold, which hooks"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "crew list"
+summary = "the components a runtime hook runs in, in order"
+safety = "read"
+body = "For runners written in another language: iterate this list instead of re-implementing the registry rules."
+args = [{ name = "HOOK", values = "@hooks", summary = "deck, send, bail, unbail, doctor, lift" }]
+
+[[command]]
+path = "crew run"
+no_sentence = "plumbing: runs a runtime hook by hand (bro does this itself on deck/level/bail changes)"
+summary = "run a runtime hook everywhere it applies"
+safety = "changes"
+body = "Runs HOOK in every installed, not-held component, in order, then asks Hyprland for ONE config reload if any fragment changed. `deck FILE`, `send LEVEL`, `bail`, `unbail`, `lift …`."
+args = [{ name = "HOOK", values = "@hooks", summary = "the hook" }, { name = "ARGS", optional = true, repeat = true, summary = "passed to the hook" }]
+
+[[command]]
+path = "crew reload"
+summary = "ask Hyprland for one config reload"
+safety = "changes"
+body = "After writing fragments yourself. Hyprland re-reads its config once."
+
+[[command]]
+path = "crew commit"
+summary = "end a hook batch: one config reload if anything asked for one"
+safety = "changes"
+hidden = true
+body = "Plumbing for runners written in another language: after running hooks yourself, `bro crew commit` makes Hyprland reload once if any fragment changed."
+
+[[command]]
+path = "crew log"
+summary = "the last config reloads HyprBro caused, and who asked"
+safety = "read"
+body = "When Hyprland flickered or reloaded and you wonder why: the last N reloads/evals HyprBro triggered, with the component that asked for each."
+args = [{ name = "N", optional = true, summary = "how many (default 20)" }]
+
+[[command]]
+path = "crew hold"
+summary = "emergency brake: a component gets no runtime hooks"
+safety = "changes"
+args = [{ name = "COMP", values = "@installed-components", repeat = true, summary = "components to hold" }]
+flags = [{ name = "--reason", arg = "TEXT", summary = "why (shown by doctor)" }]
+see = ["bro crew release", "concept:hold"]
+
+[[command]]
+path = "crew release"
+summary = "take a component off hold"
+safety = "changes"
+args = [{ name = "COMP", values = "@installed-components", repeat = true, summary = "components to release" }]
+
+[[command]]
+path = "crew register"
+summary = "add a hand-installed component to the registry"
+safety = "changes"
+hidden = true
+body = "Migration only. The normal way is `bro install --only COMP`."
+args = [{ name = "COMP", values = "@components", repeat = true, summary = "components" }]
+
+[[command]]
+path = "crew unregister"
+summary = "remove a component from the registry"
+safety = "changes"
+hidden = true
+args = [{ name = "COMP", values = "@installed-components", repeat = true, summary = "components" }]
+
+# ------------------------------------------------------------------------------------------- dispatcher
+[[command]]
+path = "help"
+summary = "list every move (one line each)"
+safety = "read"
+body = "The dispatcher's own list, one line per `bro-<move>` script. `bro help MOVE` prints that move's `--help`. For explanations in plain words: `bro what`."
+args = [{ name = "MOVE", values = "@moves", optional = true, summary = "a move to show the help of" }]
+see = ["bro what"]
+validate = { kind = "dispatcher" }
+
+[[command]]
+path = "version"
+summary = "which HyprBro this is (git describe)"
+safety = "read"
+body = "Prints `git describe` of the HyprBro folder (or its VERSION file). Same as `bro --version`."
+validate = { kind = "dispatcher" }
+
+[[command]]
+path = "session"
+summary = "session chores the loader runs at Hyprland start"
+safety = "changes"
+hidden = true
+body = """
+Not for typing: at every Hyprland start the loader runs `bro session start` in the background — it re-spots
+the rig (rewritten only when something changed) and, once the bar is up, finishes a deck ride that couldn't
+reach Noctalia earlier. Logs to `~/.local/state/hyprbro/session.log`.
+"""
+validate = { kind = "source", subs = "case", ignore = ["--quiet", "--if-pending"] }
+
+[[command]]
+path = "session start"
+summary = "spot the rig, re-apply a pending deck (run by the loader)"
+safety = "changes"
+hidden = true
+
+# ------------------------------------------------------------------------------------------- concepts
+[[concept]]
+id = "bail"
+title = "Bail"
+names = ["panic", "panic key", "bailed", "safe mode", "effects off", "everything off"]
+summary = "the panic key: every effect off now and on every login"
+headline = "One key and it's all plain again. It stays plain until you say so."
+body = """
+**Bail** is HyprBro's panic button. `SUPER + CTRL + ALT + B` (or `bro bail` from any terminal, a text console
+or SSH) turns off every HyprBro plugin and effect at once: the fire, the cube, the plasma, the glow, blur,
+wobble, motion blur and the screen shader. Windows go opaque. Nothing you're working on closes.
+
+It **survives logging out and back in** — that's the point: if the desktop misbehaves, you can always get back
+to a calm one. `SUPER + CTRL + ALT + SHIFT + B` or `bro unbail` brings everything back.
+
+HyprBro also bails _by itself_ when Hyprland crashes twice within ten minutes, and you get a note saying so.
+"""
+try = [["bro bail --status", "are you bailed, since when, why"], ["bro unbail", "everything back"]]
+see = ["bro bail", "bro unbail", "concept:benched", "recipe:recover", "bro oops"]
+
+[[concept]]
+id = "benched"
+title = "Benched (crash guard)"
+names = ["crash guard", "bench", "crashed", "safe start", "sat out"]
+summary = "after one bad session the plugins sit the next one out"
+headline = "Took a hit? The plugins sit one out."
+body = """
+Every time Hyprland starts, HyprBro's loader checks how the last session ended. If it didn't end cleanly
+(a crash, a frozen plugin), the plugins are **benched** for this session: everything else works, the plugin
+effects (fire, cube, border pacer) just sit it out. Log out and back in to try again.
+
+Two unclean ends within ten minutes in a row and it goes further: **auto-bail**. A clean logout breaks the
+streak; `bro unbail` forgets the history.
+"""
+try = [["bro why", "is anything benched right now, and why"], ["bro doctor", "the guard's decision for this session"]]
+see = ["concept:bail", "concept:pin"]
+
+[[concept]]
+id = "rig"
+title = "The rig"
+names = ["rig", "hardware", "spotter", "tier", "potato", "solid", "beast", "rig.json", "my machine", "whoami"]
+summary = "what HyprBro knows about your hardware, and the tier it picked"
+headline = "Your machine, spotted: potato, solid or beast."
+body = """
+**The rig** is what Spotter (`bro spot`) found out about this machine: GPUs and drivers, monitors and their
+refresh rates, DisplayLink docks, CPU threads and RAM, battery and touchpad, boot loader, login screen. It
+lives in `~/.config/hyprbro/rig.json` and gives the machine a **tier**:
+- `potato` — a VM, no real GPU, under 6 GiB RAM or 4 threads: cheapest effects, no plasma by default
+- `solid` — integrated graphics laptops and older cards: the default look
+- `beast` — a real discrete GPU, 8+ threads, 15+ GiB: everything on, more particles
+
+Components use the rig to decide defaults (e.g. pacer caps DisplayLink monitors, which have no vblank and
+would otherwise redraw hundreds of times a second). Power levels (Send) still apply on top.
+"""
+try = [["bro rig", "the rig in plain words"], ["bro spot", "look again"]]
+see = ["bro spot", "bro rig", "place:rig", "concept:send-levels"]
+
+[[concept]]
+id = "pin"
+title = "Pin"
+names = ["version", "versions", "allowlist", "plugin safety", "abi", "untested hyprland", "hyprland update"]
+summary = "plugins only load on a Hyprland they were tested on"
+headline = "No surprise crashes after a system update."
+body = """
+Hyprland plugins are compiled against one exact Hyprland. **Pin** keeps a list of tested versions
+(`core/pin/versions.lock`), and the loader only lets plugins load on those. A pacman hook rebuilds the plugins
+right after every Hyprland update; if the new Hyprland isn't tested yet, the plugins simply stay off and you
+get a plain-words note at the next login. Everything else keeps working. `bro update` brings them back once
+HyprBro has tested the new version.
+"""
+try = [["bro pin status", "running vs tested vs built"]]
+see = ["bro pin", "concept:benched"]
+
+[[concept]]
+id = "loader"
+title = "The loader and fragments"
+names = ["fragment", "fragments", "hyprbro.lua", "config fragments", "lua"]
+summary = "how components plug into your Hyprland config"
+headline = "Components never touch your hyprland.lua. They drop a fragment."
+body = """
+Your `hyprland.lua` ends with one line, `pcall(require, "hyprbro")`. That **loader** reads every component's
+**fragment** in `~/.config/hypr/hyprbro/NN-<component>.lua` in number order (20-longboard, 40-pacer,
+60-drip, 80-send, …), each one wrapped so a broken fragment can't take the others down. While bailed it
+loads none of them. Your own tweaks go in `~/.config/hypr/local/` — loaded last, always, never touched.
+
+Fragments are generated: don't edit them, change the deck or the component's settings instead.
+"""
+try = [["bro where fragments", "the folder on this machine"], ["bro doctor", "did every fragment load?"]]
+see = ["place:fragments", "place:local", "concept:bail"]
+
+[[concept]]
+id = "dry-run"
+title = "Dry run (the jail)"
+names = ["jail", "dry run", "plan", "preview install", "what would it do"]
+summary = "the real install in a throwaway overlay: see everything, change nothing"
+headline = "Try the whole install without it touching anything."
+body = """
+`bro install --dry-run` runs the **real** installer inside a sandbox: your home and the system folders it
+would write to are overlaid with throwaway copies, live sockets are hidden, and `sudo`, `pacman`,
+`systemctl` and `hyprctl` are fakes that only take notes. At the end you get every file it would write or
+replace, as a diff, and every command it would have run. Works for `bro uninstall --dry-run` too.
+"""
+try = [["bro install --dry-run", "the plan for this machine"]]
+see = ["bro install"]
+
+[[concept]]
+id = "adopt"
+title = "Adopt vs fresh"
+names = ["adopt", "fresh", "my config", "existing config", "keep my config"]
+summary = "keep your own Hyprland config, or start from HyprBro's"
+headline = "Your config, wrapped — or a clean slate."
+body = """
+If `~/.config/hypr` already holds a config HyprBro didn't make, the installer asks you to pick:
+- `--adopt`: your files stay yours. Only plugin lines move into fragments and one loader line is added.
+  Deck and power level aren't applied, so your look stays exactly as it is until you ride a deck.
+- `--fresh`: your config moves to `~/.config/hypr.bak-hyprbro-<time>` and HyprBro's base config takes over.
+  `bro uninstall` puts yours back.
+"""
+see = ["bro install"]
+
+[[concept]]
+id = "component"
+title = "Component"
+names = ["components", "module", "part", "hooks", "registry"]
+summary = "one piece of HyprBro, with its own folder and hooks"
+headline = "HyprBro is a crew. Each member has one job."
+body = """
+Every top-level folder with a `component.json` is a **component**: longboard (decks), send (power), drip
+(window effects), kickflip (the cube), fit (icons/cursors/fonts), bouncer (lock), zone (screensaver),
+peaceout (power menu), dropin (boot), topshelf (bar), lift (benchmark), lingo (this help), pacer and fluid.
+Each one can have hooks — `install`, `deck`, `send`, `bail`, `unbail`, `doctor` — and HyprBro calls them in
+order when you install, change deck, change power level or bail.
+"""
+try = [["bro crew", "who's installed, who's on hold"], ["bro what", "the map of all of them"]]
+see = ["bro crew", "concept:hold"]
+
+[[concept]]
+id = "hold"
+title = "Hold"
+names = ["on hold", "held", "emergency brake"]
+summary = "a component stays installed but gets no hooks"
+headline = "Bench one player without stopping the game."
+body = """
+`bro crew hold drip` stops HyprBro from driving one component: deck changes, power levels and bail skip
+it, it stays installed. Use it when one piece misbehaves and you don't want to bail everything.
+`bro crew release drip` ends it. `bro why` lists anything on hold.
+"""
+see = ["bro crew hold", "bro crew release", "concept:bail"]
+
+# ------------------------------------------------------------------------------------------- keys
+[[key]]
+chord = "SUPER + CTRL + ALT + B"
+title = "Bail"
+summary = "every HyprBro effect off, right now (panic key)"
+group = "safety"
+names = ["panic key", "bail key"]
+body = "Instant: the screen shader goes off in-process, then `bro bail` unloads the plugins and stops the effect services. Stays off on every login until you unbail."
+see = ["concept:bail", "bro bail"]
+
+[[key]]
+chord = "SUPER + CTRL + ALT + SHIFT + B"
+title = "Unbail"
+summary = "bring the HyprBro effects back"
+group = "safety"
+names = ["unbail key"]
+see = ["bro unbail"]
+
+[[key]]
+chord = "CTRL + ALT + F3"
+title = "Text console"
+summary = "a login prompt outside the desktop (back: CTRL + ALT + F1/F2)"
+group = "safety"
+names = ["tty", "console", "rescue"]
+body = "When the screen is unusable: log in there and run `~/.local/bin/bro bail`, then switch back. Works even if Hyprland is frozen."
+see = ["recipe:recover"]
+
+# ------------------------------------------------------------------------------------------- recipes
+[[recipe]]
+id = "recover"
+task = "recover from a broken or laggy screen"
+names = ["broken", "laggy", "glitchy", "black screen", "frozen", "help", "rescue", "something is wrong", "flicker"]
+body = "Work down this list; most problems end at step 1."
+steps = [
+    ["SUPER + CTRL + ALT + B", "Bail: every effect off, right now"],
+    ["bro doctor", "what's off, in plain words"],
+    ["bro why", "why the desktop looks/behaves like this"],
+    ["CTRL + ALT + F3", "can't see anything? a text console; log in there"],
+    ["~/.local/bin/bro bail", "…and bail from it, then CTRL + ALT + F1 to go back"],
+    ["reboot", "still bad? it comes back up bailed (two crashes in a row auto-bail)"],
+    ["bro unbail", "when you're ready to try the effects again"],
+]
+see = ["concept:bail", "bro oops"]
+
+[[recipe]]
+id = "install"
+task = "install HyprBro on a machine"
+names = ["setup", "set up", "first time"]
+steps = [
+    ["bro install --dry-run", "the plan: every file and command, nothing changes"],
+    ["bro install", "do it (password once for packages, once for system bits)"],
+    ["log out and back in", "pick the Hyprland session"],
+    ["bro doctor", "health check"],
+]
+see = ["bro install", "concept:adopt"]
+
+[[recipe]]
+id = "uninstall"
+task = "take HyprBro off again"
+names = ["remove", "uninstall", "get rid of"]
+steps = [["bro uninstall --dry-run", "what would go"], ["bro uninstall", "do it (your edits stay)"], ["log out and back in", "back to your old desktop"]]
+see = ["bro uninstall"]
+
+[[recipe]]
+id = "after-update"
+task = "fix effects after a system update"
+names = ["update broke", "plugins gone", "fire stopped", "cube stopped", "pacman update", "hyprland upgrade"]
+body = "A new Hyprland the plugins weren't tested on keeps them off on purpose (you get a note at login). Everything else works."
+steps = [
+    ["bro pin status", "is the new Hyprland tested? were the plugins rebuilt?"],
+    ["bro update", "pull a HyprBro that knows the new version"],
+    ["bro pin rebuild", "rebuild the plugins by hand if a build failed"],
+    ["log out and back in", "plugins load at session start"],
+]
+see = ["concept:pin"]
+
+# ------------------------------------------------------------------------------------------- places
+[[place]]
+id = "rig"
+thing = "the rig (what Spotter found)"
+names = ["rig.json", "hardware file"]
+path = "$HYPRBRO_RIG"
+owner = "core"
+edit = "no — `bro spot` rewrites it; overrule it in rig-overrides.json"
+see = ["place:rig-overrides", "concept:rig"]
+
+[[place]]
+id = "rig-overrides"
+thing = "your corrections to the rig"
+names = ["tier override", "rig override"]
+path = "$HYPRBRO_CONFIG/rig-overrides.json"
+owner = "you"
+edit = "yes — e.g. {\"tier\": \"beast\"} or {\"caps\": {\"gestures\": false}}; then `bro spot`"
+
+[[place]]
+id = "fragments"
+thing = "HyprBro's Hyprland fragments"
+names = ["hyprbro folder", "generated config", "NN-comp.lua"]
+path = "$HYPRBRO_HYPR/hyprbro/"
+owner = "the components"
+edit = "no — generated; change the deck or put your own Lua in ~/.config/hypr/local/"
+see = ["concept:loader", "place:local"]
+
+[[place]]
+id = "local"
+thing = "your own Hyprland tweaks (keys, rules, monitors)"
+names = ["my config", "my keybinds", "my binds", "custom", "local", "overrides", "my tweaks"]
+path = "$HYPRBRO_HYPR/local/"
+owner = "you"
+edit = "yes — loaded last, even while bailed; HyprBro never touches it. Replace a base key with hl.unbind(\"SUPER + Q\") first."
+see = ["concept:loader"]
+
+[[place]]
+id = "hyprland-lua"
+thing = "your main Hyprland config"
+names = ["hyprland.lua", "hyprland config", "main config"]
+path = "$HYPRBRO_HYPR/hyprland.lua"
+owner = "you (HyprBro adds one loader line)"
+edit = "yes, but prefer ~/.config/hypr/local/ so updates never conflict"
+
+[[place]]
+id = "state"
+thing = "HyprBro's runtime state (deck, level, bail marker, logs)"
+names = ["state", "logs", "bailed marker", "log files"]
+path = "$HYPRBRO_STATE/"
+owner = "HyprBro"
+edit = "no — read it, don't write it (bail.log, sessions, install/ logs live here)"
+
+[[place]]
+id = "config-dir"
+thing = "your HyprBro settings folder"
+names = ["hyprbro config", "settings"]
+path = "$HYPRBRO_CONFIG/"
+owner = "you"
+edit = "yes — send.toml, deck-overrides.json, your decks/, rig-overrides.json live here"
+
+[[place]]
+id = "bro-binary"
+thing = "the bro command itself"
+names = ["bro", "cli", "command not found"]
+path = "~/.local/bin/bro"
+owner = "core"
+edit = "no — a link into the HyprBro folder; if your shell can't find bro, add ~/.local/bin to PATH"
+
+[[place]]
+id = "repo"
+thing = "the HyprBro folder (code, decks, docs)"
+names = ["source", "repo", "hyprbro folder", "install root"]
+path = "$HYPRBRO_ROOT/"
+owner = "HyprBro"
+edit = "no — `bro update` pulls into it; your changes belong in ~/.config"
+
+[[place]]
+id = "backups"
+thing = "backups of files HyprBro replaced"
+names = ["backup", "bak", "original files", "restore"]
+path = "$HYPRBRO_HYPR/"
+owner = "core"
+edit = "look for *.bak-hyprbro-<time> next to the original; `bro uninstall` restores them for you"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["bail", "panic", "turn everything off", "everything off", "make it stop", "kill the effects", "turn off all the effects", "turn the effects off", "turn off the effects", "plain mode", "safe mode"]
+run = "bail"
+theme = "safety"
+summary = "every effect off, right now, until you unbail"
+
+[[phrase]]
+say = ["i am good now", "i am good", "i am ok|okay now", "we are good", "bring it back", "bring it all back", "bring the effects back", "effects back on", "turn the effects back on", "turn everything back on", "un bail", "unbail"]
+run = "unbail"
+theme = "safety"
+summary = "every effect back on"
+
+[[phrase]]
+say = ["spot me", "look at my hardware", "check my hardware", "scan my hardware", "detect my hardware", "spot my rig", "re spot"]
+run = "spot"
+theme = "the machine"
+summary = "look at the hardware again (writes the rig)"
+
+[[phrase]]
+say = ["what is my rig", "what am i running on", "what is this machine", "what hardware do i have", "tell me about my machine|computer|laptop|rig", "describe my rig", "who am i"]
+run = "rig"
+theme = "the machine"
+summary = "the rig in plain words"
+
+[[phrase]]
+say = ["update hyprbro", "update everything", "update bro", "get the latest", "get the latest hyprbro", "update it"]
+run = "update"
+theme = "system"
+summary = "pull the latest HyprBro and re-install"
+
+[[phrase]]
+say = ["install hyprbro", "set it all up", "set everything up", "install everything"]
+run = "install"
+theme = "system"
+summary = "install HyprBro"
+
+[[phrase]]
+say = ["uninstall hyprbro", "take it all out", "remove hyprbro", "get rid of hyprbro", "uninstall everything"]
+run = "uninstall"
+theme = "system"
+summary = "take HyprBro back out (your edits stay)"
+
+[[phrase]]
+say = ["what is installed", "who is on the crew", "show me the crew", "what parts are installed", "who is on hold"]
+run = "crew"
+theme = "system"
+summary = "every component: installed? on hold?"
+
+[[phrase]]
+say = ["why did it reload", "why did the screen flicker", "what reloaded", "show the reloads", "show me the reloads"]
+run = "crew log"
+theme = "system"
+summary = "the last config reloads and who asked"
+
+[[phrase]]
+say = ["did hyprland update", "are the plugins safe", "is hyprland supported", "plugin status", "are my plugins ok|okay"]
+run = "pin status"
+theme = "system"
+summary = "running vs tested Hyprland, plugin builds"
+
+[[phrase]]
+say = ["rebuild the plugins", "fix the plugins", "build the plugins again"]
+run = "pin rebuild"
+theme = "system"
+summary = "rebuild every plugin for the installed Hyprland"
+
+# ======================================================================================= round 3: every move
+[[phrase]]
+say = ["do the plugins match hyprland", "verify the pin", "are my plugins built for this hyprland", "check the plugin builds"]
+run = "pin verify"
+theme = "system"
+
+[[phrase]]
+say = ["hold hyprland", "freeze hyprland updates", "don't let pacman update hyprland", "pin hyprland in pacman"]
+run = "pin hold"
+theme = "system"
+
+[[phrase]]
+say = ["release hyprland", "let hyprland update again", "unfreeze hyprland updates"]
+run = "pin release"
+theme = "system"
+
+[[phrase]]
+say = ["who is in the crew", "which components run hooks", "list the crew", "show the hook order"]
+run = "crew list"
+theme = "system"
+
+[[phrase]]
+say = ["reload hyprland", "reload the config", "reload the desktop config"]
+run = "crew reload"
+theme = "system"
+
+[[phrase]]
+say = ["bench {comp}", "hold {comp}", "put {comp} on hold", "sideline {comp}"]
+run = "crew hold {comp}"
+theme = "system"
+
+[[phrase]]
+say = ["let {comp} back in", "release {comp}", "take {comp} off hold", "unbench {comp}"]
+run = "crew release {comp}"
+theme = "system"
+
+[[phrase]]
+say = ["list every move in one line", "help me out", "the help list", "plain help"]
+run = "help"
+theme = "help"
+
+[[phrase]]
+say = ["what version is this", "which hyprbro is this", "hyprbro version", "what version am i on"]
+run = "version"
+theme = "help"
+
+[[command]]
+path = "about"
+summary = "what this machine is: BrOS, HyprBro, Hyprland, kernel, what's installed"
+headline = "Know your ride."
+safety = "read"
+body = "One screen: the BrOS version and codename, the HyprBro commit, Hyprland, the base distro (CachyOS underneath — ID and ID_LIKE stay as they are so pacman, dkms and friends see the base), the kernel, the host, the installed components, the deck and the power level. `--json` for scripts. Read-only."
+usage = "bro about [--json]"
+flags = [{ name = "--json", summary = "machine-readable" }]
+see = ["bro rig", "bro version"]
+validate = { kind = "source", files = ["core/libexec/bro-about"], subs = "none" }
+
+[[phrase]]
+say = ["what are you", "who are you", "what is this machine running", "about this machine|computer|system", "what os is this", "which bros (is_this|am_i_on)", "what bros (version) (is_this|am_i_on)", "tell me about this system", "about bros"]
+run = "about"
+theme = "the machine"
+
+[[phrase]]
+say = ["call it bros", "brand the system (as) bros", "put bros in os release", "brand it"]
+run = "install --brand"
+theme = "system"
+
+[[phrase]]
+say = ["do not brand my system", "leave the os name alone", "unbrand the system", "no bros branding"]
+run = "install --no-brand"
+theme = "system"
+
+[[phrase]]
+say = ["name the boot entry {text}", "rename the boot entry to {text}", "call the boot entry {text}"]
+run = "install --boot-entry {text}"
+theme = "system"
+
+[[phrase]]
+say = ["put the old boot entry name back", "original boot entry name", "keep the boot entry name"]
+run = "install --boot-entry keep"
+theme = "system"
+
+[[command]]
+path = "release"
+summary = "the committed code long-running services run: make, roll back, status"
+headline = "Ship it to the services."
+safety = "changes"
+default = "make"
+body = "Services (Send's daemon, the bar's helpers…) run a **release**: a snapshot of the committed HEAD under `$HYPRBRO_LIB/release/`, not the working tree — so a crash or a restart never picks up a half-applied edit. `bro release` makes one from HEAD (`--restart` restarts the installed components' services onto it), `bro release rollback` goes back to the previous one, `bro release status` shows current / previous / HEAD and which services use it. `bro install` and `bro update` make a release themselves."
+usage = "bro release [make|rollback|status] [--restart]"
+flags = [{ name = "--restart", summary = "restart the components' services onto it" }]
+see = ["bro update", "bro doctor"]
+validate = { kind = "source", files = ["core/libexec/bro-release"], subs = "case", ignore = ["--quiet", "--short", "--verify", "--user", "--value", "--untracked-files", "--porcelain", "--exclude"] }  # git/systemctl/tar flags; --quiet is for install/update
+
+[[command]]
+path = "release make"
+summary = "snapshot HEAD as the release (the default)"
+safety = "changes"
+
+[[command]]
+path = "release rollback"
+summary = "back to the previous release"
+safety = "changes"
+
+[[command]]
+path = "release status"
+summary = "current, previous and HEAD; which services run the release"
+safety = "read"
+
+[[command]]
+path = "release root"
+summary = "the HYPRBRO_ROOT a service should get"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "release services"
+summary = "the services the release serves"
+safety = "read"
+hidden = true
+
+[[phrase]]
+say = ["make a release", "release it", "release the code", "ship it to the services", "release and restart the services"]
+run = "release make --restart"
+theme = "system"
+
+[[phrase]]
+say = ["roll back the release", "previous release", "undo the release", "go back to the last release"]
+run = "release rollback --restart"
+theme = "system"
+
+[[phrase]]
+say = ["what is released", "release status", "which release are the services running", "is everything released"]
+run = "release status"
+theme = "system"
+
+[[command]]
+path = "dev"
+hidden = true
+summary = "run a move from the checkout instead of the release (developers)"
+safety = "changes"
+body = "Plain `bro` runs the release — committed code you released with `bro release` or `bro update` — so work in progress can't break the live command line or its services. `bro dev MOVE …` runs the same move from the checkout (every script and hook from the working tree); `bro dev` alone says which checkout, which release, and what isn't released yet."
+usage = "bro dev [MOVE ARGS…]"
+args = [{ name = "MOVE", optional = true, repeat = true, summary = "a move and its arguments" }]
+validate = { kind = "source", files = ["core/libexec/bro-dev"], subs = "none", ignore = ["--always", "--dirty", "--only", "--dry-run", "--restart"] }
+
+[[phrase]]
+say = ["which checkout am i on", "dev status", "what is not released yet", "checkout or release"]
+run = "dev"
+theme = "system"
+
+[[phrase]]
+say = ["run {rest} from the checkout", "dev run {rest}"]
+run = "dev {rest}"
+theme = "system"

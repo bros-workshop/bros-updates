@@ -1,0 +1,326 @@
+{
+  "contract": 1,
+  "id": "fit",
+  "title": "Cursor",
+  "subtitle": "Pointer look, size and primary mouse button",
+  "icon": "pointer",
+  "order": 33,
+  "store": {
+    "local": null,
+    "deck_key": "cursor",
+    "set": [
+      "bro",
+      "deck",
+      "set",
+      "cursor.{key}",
+      "{json}",
+      "--all"
+    ],
+    "unset": [
+      "bro",
+      "deck",
+      "unset",
+      "cursor.{key}",
+      "--all"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Look",
+      "options": [
+        {
+          "key": "look",
+          "label": "Cursor look",
+          "help": "shows at once in every app and is remembered for every deck (until you pick Each deck's own)",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "rainbow",
+          "set": [
+            "bro",
+            "cursor",
+            "set",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "rainbow",
+              "label": "Rainbow",
+              "help": "the spinning deck rainbow, faceted neon: the house look",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-rainbow.jpg",
+                "loop": "{root}/fit/customize/previews/loop-rainbow.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "deck",
+              "label": "Deck",
+              "help": "your deck's two accents flow across the facets",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-deck.jpg",
+                "loop": "{root}/fit/customize/previews/loop-deck.webp"
+              }
+            },
+            {
+              "value": "neon",
+              "label": "Neon",
+              "help": "cyan tubes with a slow cyan, magenta and green aurora inside smoked glass",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-neon.jpg",
+                "loop": "{root}/fit/customize/previews/loop-neon.webp"
+              }
+            },
+            {
+              "value": "pink",
+              "label": "Hot Pink",
+              "help": "bubble-gum pulse with a traveling pink sheen",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-pink.jpg",
+                "loop": "{root}/fit/customize/previews/loop-pink.webp"
+              }
+            },
+            {
+              "value": "chrome",
+              "label": "Chrome",
+              "help": "white chrome with a passing specular highlight",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-chrome.jpg",
+                "loop": "{root}/fit/customize/previews/loop-chrome.webp"
+              }
+            },
+            {
+              "value": "phosphor",
+              "label": "Phosphor",
+              "help": "pixel-sharp green CRT glass with a rolling scanline and afterglow",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-phosphor.jpg",
+                "loop": "{root}/fit/customize/previews/loop-phosphor.webp"
+              }
+            },
+            {
+              "value": "brimstone",
+              "label": "Brimstone",
+              "help": "embers, a breathing molten edge and a spark off the tip",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-brimstone.jpg",
+                "loop": "{root}/fit/customize/previews/loop-brimstone.webp"
+              }
+            },
+            {
+              "value": "ice",
+              "label": "Black Ice",
+              "help": "cold facets with a traveling glint and growing frost",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-ice.jpg",
+                "loop": "{root}/fit/customize/previews/loop-ice.webp"
+              }
+            },
+            {
+              "value": "deck-default",
+              "label": "Each deck's own",
+              "help": "let every deck bring its pairing (golden-era rainbow, root-access phosphor, hellfire brimstone…)",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-pairings.webp"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Size and stance",
+      "options": [
+        {
+          "key": "size",
+          "label": "Size",
+          "help": "48 is the house size: a small mouse isn't it for us (any size 16-128 works: bro cursor size N)",
+          "type": "choice",
+          "default": 48,
+          "welcome_pick": "cursor.size",
+          "set": [
+            "bro",
+            "cursor",
+            "size",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": 32,
+              "label": "32 · small",
+              "preview": {
+                "image": "{root}/fit/customize/previews/size-32.webp"
+              }
+            },
+            {
+              "value": 48,
+              "label": "48 · house",
+              "preview": {
+                "image": "{root}/fit/customize/previews/size-48.webp"
+              }
+            },
+            {
+              "value": 64,
+              "label": "64 · big",
+              "preview": {
+                "image": "{root}/fit/customize/previews/size-64.webp"
+              }
+            },
+            {
+              "value": 72,
+              "label": "72 px",
+              "preview": {
+                "image": "{root}/fit/customize/previews/size-72.webp"
+              }
+            },
+            {
+              "value": 96,
+              "label": "96 · huge",
+              "preview": {
+                "image": "{root}/fit/customize/previews/size-96.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "stance",
+          "label": "Stance",
+          "help": "goofy = the mirrored left-handed set, in every look",
+          "type": "choice",
+          "default": "regular",
+          "welcome_pick": "cursor.stance",
+          "set": [
+            "bro",
+            "cursor",
+            "stance",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "regular",
+              "label": "Regular",
+              "help": "right-handed: the arrow points up-left",
+              "preview": {
+                "image": "{root}/fit/customize/previews/stance-regular.jpg"
+              }
+            },
+            {
+              "value": "goofy",
+              "label": "Goofy",
+              "help": "left-handed: the arrow points up-right",
+              "preview": {
+                "image": "{root}/fit/customize/previews/stance-goofy.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "buttons",
+          "label": "Primary mouse button",
+          "help": "Choose the physical button that opens and selects.",
+          "default": "righty",
+          "type": "choice",
+          "layout": "chips",
+          "choices": [
+            {
+              "value": "righty",
+              "label": "Left button",
+              "help": "Right-handed",
+              "preview": {
+                "image": "{root}/fit/customize/previews/button-righty.webp"
+              }
+            },
+            {
+              "value": "lefty",
+              "label": "Right button",
+              "help": "Left-handed",
+              "preview": {
+                "image": "{root}/fit/customize/previews/button-lefty.webp"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "style",
+            "set",
+            "cursor.buttons",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "cursor.buttons",
+            "--all"
+          ]
+        },
+        {
+          "key": "animation",
+          "label": "Animation",
+          "help": "Full follows the deck frame rate, Chill halves it, and Still holds one frame. The comparison uses the stock deck clock. Send can lower the limit.",
+          "type": "choice",
+          "default": "full",
+          "welcome_pick": false,
+          "set": [
+            "bro",
+            "fit",
+            "set",
+            "cursor.animation",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "full",
+              "label": "Full",
+              "preview": {
+                "image": "{root}/fit/customize/previews/motion-full.jpg",
+                "loop": "{root}/fit/customize/previews/motion-full.webp"
+              }
+            },
+            {
+              "value": "chill",
+              "label": "Chill",
+              "preview": {
+                "image": "{root}/fit/customize/previews/motion-chill.jpg",
+                "loop": "{root}/fit/customize/previews/motion-chill.webp"
+              }
+            },
+            {
+              "value": "still",
+              "label": "Still",
+              "preview": {
+                "image": "{root}/fit/customize/previews/motion-still.jpg",
+                "loop": "{root}/fit/customize/previews/motion-still.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "lean",
+          "label": "Lean",
+          "help": "degrees off vertical the arrows point (32 = the house arrow)",
+          "type": "slider",
+          "default": 32,
+          "min": 0,
+          "max": 50,
+          "step": 2,
+          "unit": "°",
+          "welcome_pick": false,
+          "preview": {
+            "image": "{root}/fit/customize/previews/cursor-lean.webp",
+            "schematic": "angle",
+            "argv": [
+              "bro",
+              "fit",
+              "preview",
+              "{key}",
+              "{value}",
+              "--output",
+              "{output}"
+            ],
+            "stage": "cursor"
+          }
+        }
+      ]
+    }
+  ]
+}

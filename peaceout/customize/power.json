@@ -1,0 +1,37 @@
+{
+  "contract": 1,
+  "id": "power",
+  "title": "Power menu",
+  "icon": "power",
+  "order": 81,
+  "store": {"get": ["bro", "peace", "get", "--json"]},
+  "sections": [
+    {
+      "title": "Appearance",
+      "options": [
+        {
+          "key": "peaceout.hover",
+          "label": "Hover style",
+          "help": "Choose how an action lights up when you point to it.",
+          "type": "choice",
+          "default": "dial",
+          "set": ["bro", "peace", "set", "hover", "{value}"],
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "dial",
+              "label": "Dial",
+              "pick": true,
+              "preview": {"image": "{root}/peaceout/customize/previews/dial.webp"}
+            },
+            {
+              "value": "simple",
+              "label": "Simple",
+              "preview": {"image": "{root}/peaceout/customize/previews/simple.webp"}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

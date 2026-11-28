@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# sync-from-live [--check] [--from DIR] — re-import the shipped Hyprland base (hypr/) from a live,
+# hand-edited ~/.config/hypr (read-only: the source is never written). Other threads keep improving the
+# live config; run this, read the summary, commit hypr/ + core/adopt-source.sha256.
+#
+#   verbatim  copied as-is (then light, listed post-processing): the parts that carry no personal setup
+#   ported    generalized copies (binds, variables, monitors, inputs, autostart, environment, hyprland.lua):
+#             NEVER overwritten; if the live file changed since the last sync you get the diff to port by hand
+#   never     personal or runtime state: shortcuts-overrides.lua, shortcuts-notes.json, hypr-burn.lua,
+#             *.bak*, __pycache__, ~/.local/state/hypr-player.json (not under hypr/ anyway), local/ (your
+#             overlays; only reviewed examples are copied by hand)
+# --check: write nothing, exit 1 if anything differs. Record of the last sync: core/adopt-source.sha256.
+set -euo pipefail
+here=$(cd "$(dirname "$0")/../.." && pwd)
+src="${HOME}/.config/hypr" check=0
+while [ $# -gt 0 ]; do
+    case "$1" in --check) check=1 ;; --from) src="$2"; shift ;; -h | --help) sed -n '2,13p' "$0"; exit 0 ;; *) echo "unknown option $1" >&2; exit 64 ;; esac
+    shift
+done
+dst="$here/hypr"
+record="$here/core/adopt-source.sha256"
+[ -f "$src/hyprland.lua" ] || { echo "sync-from-live: no Hyprland config in $src" >&2; exit 1; }
+
+VERBATIM=(config/animations.lua config/colors.lua config/decorations.lua config/misc.lua config/windowrules.lua
+    config/workspaces.lua config/shortcuts.lua xdph.conf)
+PORTED=(hyprland.lua config/binds.lua config/variables.lua config/monitors.lua config/inputs.lua config/autostart.lua config/environment.lua search.toml)
+for f in "$src"/scripts/*.py "$src"/shaders/*.frag; do
+    rel=${f#"$src"/}
+    case "$rel" in
+        scripts/search.py|scripts/shortcuts.py) PORTED+=("$rel") ;;
+        scripts/word_lookup.py) ;; # packaged Dictionary owns this module
+        *) VERBATIM+=("$rel") ;;
+    esac
+done
+
+# post-processing applied to verbatim copies (keep this list short and obvious)
+post() { # REL FILE
+    case "$1" in
+        config/shortcuts.lua) # uwsm only when the session runs under uwsm
+            sed -i 's|^S.launch_prefix = "uwsm app -- "$|S.launch_prefix = os.getenv("UWSM_WAIT_VARNAMES") and "uwsm app -- " or ""|' "$2" ;;
+    esac
+    # American spelling (HOUSE-STYLE.md 13), whole words, so the repo stays clean whatever the live file says
+    python3 -I "$here/core/tools/amspell.py" --fix "$2" >/dev/null
+}
+
+changed=0
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/sync.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+echo "sync-from-live: $src -> $dst $([ "$check" = 1 ] && echo '(check only)')"
+for rel in "${VERBATIM[@]}"; do
+    mkdir -p "$tmp/$(dirname "$rel")"
+    cp "$src/$rel" "$tmp/$rel"
+    post "$rel" "$tmp/$rel"
+    if [ ! -e "$dst/$rel" ]; then
+        echo "  NEW      $rel ($(wc -l <"$tmp/$rel") lines)"
+        changed=1
+    elif ! cmp -s "$tmp/$rel" "$dst/$rel"; then
+        echo "  UPDATED  $rel ($(diff "$dst/$rel" "$tmp/$rel" | grep -c '^>' || true)+ / $(diff "$dst/$rel" "$tmp/$rel" | grep -c '^<' || true)- lines)"
+        changed=1
+    else
+        continue
+    fi
+    if [ "$check" = 0 ]; then mkdir -p "$dst/$(dirname "$rel")"; cp "$tmp/$rel" "$dst/$rel"; fi
+done
+for rel in "$dst"/scripts/*.py "$dst"/shaders/*.frag; do
+    rel="${rel#"$dst"/}"
+    [[ $rel == scripts/word_lookup.py ]] && continue
+    [ -e "$src/$rel" ] || { echo "  GONE     $rel (removed from the live config; delete it from hypr/ if that's intended)"; changed=1; }
+done
+# ported files: the live versions as of the last sync are kept OUTSIDE the repo (they hold personal bits)
+snap="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/sync-from-live"
+for rel in "${PORTED[@]}"; do
+    if [ -f "$snap/$rel" ] && ! cmp -s "$snap/$rel" "$src/$rel"; then
+        echo "  PORT     $rel changed live since the last sync; port what makes sense into hypr/$rel:"
+        diff -u --label "live $rel (last sync)" --label "live $rel (now)" "$snap/$rel" "$src/$rel" | sed 's/^/           /' || true
+        changed=1
+    elif [ ! -f "$snap/$rel" ]; then
+        echo "  PORT     $rel: no snapshot from an earlier sync; compare by hand: diff -u $dst/$rel $src/$rel"
+    fi
+done
+if [ "$check" = 0 ]; then
+    for rel in "${PORTED[@]}"; do mkdir -p "$snap/$(dirname "$rel")"; cp "$src/$rel" "$snap/$rel"; done
+    {
+        echo "# sync-from-live $(date -Is) from $src — sha256 of every live file at that moment"
+        (cd "$src" && find . -type f ! -name '*.bak*' ! -path '*/__pycache__/*' -exec sha256sum {} + | sort -k2)
+    } >"$record"
+    if command -v luac5.5 >/dev/null; then for f in "$dst"/config/*.lua; do luac5.5 -p "$f" || echo "  !! $f does not compile"; done; fi
+fi
+[ "$changed" = 0 ] && echo "  everything in sync"
+[ "$check" = 1 ] && exit "$changed"
+exit 0

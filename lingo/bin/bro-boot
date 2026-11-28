@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# bro-help: the boot screens: status, apply, splash acts, previews (= bro dropin)
+# bro boot: the friendly name of `bro dropin` (lingo/NAMING.md). Passes everything through.
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+exec "$HYPRBRO_ROOT/dropin/bin/bro-dropin" "$@"

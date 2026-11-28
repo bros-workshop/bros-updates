@@ -1,0 +1,7 @@
+[Unit]
+Description=Check for a BrOS release
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/bro update daily
+TimeoutStartSec=11min

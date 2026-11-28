@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed boombox || exit 0
+bro_live_ok || exit 0
+exec systemctl --user stop hyprbro-fx-boombox.service

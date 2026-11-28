@@ -1,0 +1,13 @@
+# HyprBro Fit (optional): re-tile app icons when apps are installed or removed. inotify only: zero idle cost.
+# Not enabled by the install hook. Install: see fit/README.md ("New apps get a tile").
+[Unit]
+Description=HyprBro Fit: watch application menus for new apps
+
+[Path]
+PathChanged=/usr/share/applications
+PathChanged=%h/.local/share/applications
+PathChanged=/var/lib/flatpak/exports/share/applications
+Unit=hyprbro-fit-icons.service
+
+[Install]
+WantedBy=default.target

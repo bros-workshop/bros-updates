@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# topshelf hooks/install [--uninstall]: user-level install of the Top Shelf bar.
+#   1. back up the user's Noctalia config.toml + settings.toml once (never edited by Top Shelf)
+#   2. plugin files -> $XDG_DATA_HOME/noctalia/plugins/topshelf (Noctalia's highest-precedence plugin dir)
+#   3. enable the plugin (live: `noctalia msg plugins enable`; offline: settings.toml)
+#   4. ~/.config/noctalia/topshelf.toml (generated; sorts after config.toml, so it layers on top of it)
+#   5. Hyprland fragment hypr/hyprbro/60-topshelf.lua (glass layer rule for the island)
+# Bailed: files are installed but topshelf.toml is parked (bail = stock bar) until `bro unbail`.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+TS_COMP="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$TS_COMP")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=topshelf
+. "$TS_COMP/lib/common.sh"
+ts_guard
+
+if [ "${1:-}" = "--uninstall" ]; then
+    if ts_live; then ts_msg plugins disable "$TS_ID"; else ts_disable_offline; fi
+    rm -f -- "$TS_STATE/topshelf.toml.bailed"
+    bro_remove_fragment topshelf
+    bro_unput_all
+    rm -f -- "$TS_TOML" "$TS_STATE/deck-effective.json"
+    # backups are the user's restore point: kept when there are any, the empty dirs go
+    rmdir -- "$TS_STATE/backup" 2>/dev/null || true; rmdir -- "$TS_STATE" 2>/dev/null || true
+    bro_ok "topshelf: removed (your Noctalia config.toml was never touched; backups stay in ${TS_STATE/#$HOME/\~}/backup)"
+    exit 0
+fi
+
+# 1. one-time safety copies of the user's own shell config
+mkdir -p -- "$TS_STATE/backup"
+for f in "$TS_NOCT_CONFIG/config.toml" "$TS_NOCT_STATE/settings.toml"; do
+    # Settings first created by our own enable step cannot be a pre-install backup.
+    bro_installed topshelf && continue
+    [ -f "$f" ] || continue
+    b="$TS_STATE/backup/$(basename "$f").pre-topshelf"
+    [ -e "$b" ] || cp -a -- "$f" "$b"
+done
+
+# 2. plugin files (manifest-tracked; edited copies are kept)
+while IFS= read -r -d '' src; do
+    rel="${src#"$TS_COMP/plugin/"}"
+    bro_put "$src" "$TS_PLUGIN_DIR/$rel" 0644
+done < <(find "$TS_COMP/plugin" -type f \( -name '*.luau' -o -name '*.toml' -o -name '*.json' -o -name '*.md' -o -name '*.png' -o -name '*.webp' -o -name '*.py' \) -not -path '*/__pycache__/*' -print0 | sort -z)
+
+# 2b. the launcher entry for HyprBro Customize (the settings GUI lives in this plugin)
+bro_put "$TS_COMP/share/hyprbro-customize.desktop" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/hyprbro-customize.desktop" 0644
+
+# 3. enable
+if ts_live; then
+    ts_msg plugins enable "$TS_ID"
+else
+    ts_enable_offline || true
+fi
+
+# A newly provisioned BrOS machine prefers its own cues. Adopt and upgrades keep
+# the existing audio configuration, and a manual hook call keeps the existing default.
+if [ "${HYPRBRO_ADOPT:-}" = 0 ] && [ ! -e "$TS_LOCAL" ] && [ ! -e "$TS_TOML" ] &&
+        ! bro_installed topshelf && ! grep -qs '^adopted=1$' "$HYPRBRO_CONFIG/env"; then
+    printf '{"charger_sound":"boombox"}\n' | bro_put_text "$TS_LOCAL"
+fi
+
+# 4. the bar layer (parked while bailed)
+if bro_bailed; then
+    mkdir -p -- "$TS_STATE"
+    ts_generate >"$TS_STATE/topshelf.toml.bailed"
+    [ -f "$TS_TOML" ] && rm -f -- "$TS_TOML"
+    bro_warn "topshelf: installed while bailed - the bar stays stock until 'bro unbail'"
+else
+    ts_write_toml
+fi
+
+# 5. Hyprland: glass for the island layer
+bro_fragment 60 topshelf <"$TS_COMP/hyprland/topshelf.lua"
+
+bro_ok "topshelf: bar layer ${TS_TOML/#$HOME/\~}, plugin ${TS_PLUGIN_DIR/#$HOME/\~}"

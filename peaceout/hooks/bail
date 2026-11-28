@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# peaceout hooks/bail - an open menu closes now (a send-off already under way is left alone: its watchdog
+# guarantees the action). Peace Out has nothing running otherwise.
+[ -n "${HYPRBRO_ROOT:-}" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh" && { bro_installed peaceout || exit 0; }
+[ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && exit 0
+pidf="${HYPRBRO_RUNTIME:-${XDG_RUNTIME_DIR:-/tmp}/hyprbro}/peace-menu.pid"
+pid=$(cat "$pidf" 2>/dev/null) || exit 0
+case "$pid" in '' | *[!0-9]*) exit 0 ;; esac
+[ "$(readlink "/proc/$pid/exe" 2>/dev/null)" = "${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/peaceout/hyprbro-peace" ] && kill -TERM "$pid" 2>/dev/null
+exit 0

@@ -1,0 +1,768 @@
+# Fit's Lingo catalog.
+format = 1
+component = "fit"
+title = "Fit"
+group = "look"
+summary = "icons, cursors, GTK/Qt and fonts that follow the deck"
+headline = "The fit: everything you wear on the desktop matches the deck."
+body = """
+**Fit** dresses the rest of the desktop: the **HyprBro** cursors (sharp, big; the spinning rainbow by default, or
+deck, neon, hot pink or chrome — each with a left-handed "goofy" stance), the **HyprBro icons** (every app re-tiled onto a deck-tinted glass
+squircle, folders in tron neon glass), and one consistent look for GTK, libadwaita, Qt, KDE apps, kitty and
+fonts (Inter for the UI, JetBrains Mono for code). It layers on top of Noctalia's color templates instead of
+fighting them, and records everything it changes so uninstalling restores it byte for byte.
+"""
+see = ["bro style", "concept:cursor", "concept:icons"]
+names = ["icons", "cursor", "cursors", "fonts", "gtk", "qt", "kitty theme", "toolkit"]
+tips = [
+    "Installed a new app? `bro icons` gives it a HyprBro tile.",
+    "Left-handed? `bro cursor goofy` mirrors the whole cursor set.",
+    "`bro cursor list` shows every cursor look; `bro make the cursor pink` picks one.",
+]
+
+[[command]]
+path = "style"
+exe = "style"
+aliases = ["fit"]
+default = "help"
+summary = "preview and set fonts, icons, app themes and cursors"
+headline = "Suit up."
+safety = "read"
+body = """
+`bro icons` re-tiles every app icon (run it after installing apps). `bro cursor` picks the cursor's look,
+size and stance and switches to it. `bro style apply` re-applies GTK/Qt/kitty/fonts/cursor for the
+riding deck. `bro style preview` renders contact sheets of the cursors and icons. Fit follows deck changes by
+itself — you only need these after installing apps or to change the cursor stance.
+"""
+examples = [["bro icons", "tiles for newly installed apps"], ["bro cursor goofy", "left-handed cursors, remembered"], ["bro style status", "one line"]]
+see = ["concept:cursor", "concept:icons"]
+validate = { kind = "source", files = ["fit/bin/bro-fit", "fit/lib/cursorcli"], subs = "case", ignore = [] }
+flags = [{ name = "--home", arg = "DIR", summary = "(first argument) run against a throwaway HOME" }]
+
+[[command]]
+path = "icons"
+exe = "icons"
+summary = "re-tile every app icon (after installing apps)"
+safety = "changes"
+body = "Gives every installed app a HyprBro tile (deck-tinted glass squircle). Run it after installing apps; it's stamped, so a re-run with nothing new is instant. Same as `bro style icons`."
+flags = [{ name = "--force", summary = "rebuild even if nothing changed" }, { name = "--plan", summary = "list what it would do" }]
+see = ["concept:icons"]
+validate = { kind = "source", files = ["fit/bin/bro-fit"], subs = "none", ignore = ["--dry", "--quiet"] }
+
+[[command]]
+path = "cursor"
+exe = "cursor"
+default = "list"
+summary = "the cursor: look, size and left/right-handed stance"
+headline = "Big cursor energy."
+safety = "changes"
+body = """
+Eight looks, every one sharp, big and in both stances: **rainbow** (the spinning deck rainbow), **deck** (your
+deck's two accent colors), **neon** (cyan edges on dark smoked glass), **pink** (solid hot pink), **chrome**
+(calm white), **phosphor** (green-screen phosphor, pixel-sharp, scanlines), **brimstone** (a molten edge on
+charred obsidian) and **ice** (black ice). Every deck pairs one — golden-era rainbow, sunset-cruise deck,
+root-access phosphor, hellfire brimstone, brain-freeze ice, business chrome — so riding a deck brings its
+cursor along. A look you pick yourself wins on every deck until `bro cursor set deck-default`.
+`bro cursor goofy` gives you the mirrored left-handed set. Sizes: 32, 48
+(the house size) or 64 — any size from 16 to 128 works.
+
+A change shows at once and is remembered for every deck and your next login. A look or stance you've never
+used is built the first time: the still version shows while the selected animation builds.
+
+The old form still works: `bro cursor --goofy --save`, `--soft` (the rounded rainbow), `--lean 20` (a more
+upright arrow); without `--save` it changes this session only.
+"""
+examples = [["bro cursor list", "every look, size and stance"], ["bro cursor set pink", "hot pink"], ["bro cursor goofy", "left-handed"], ["bro cursor size 64", "bigger"]]
+flags = [
+    { name = "--goofy", summary = "left-handed (mirrored) set" },
+    { name = "--regular", summary = "right-handed set (default)" },
+    { name = "--sharp", summary = "the faceted house style (default)" },
+    { name = "--soft", summary = "the rounded rainbow" },
+    { name = "--lean", arg = "DEG", summary = "degrees the arrow leans (0–50, default 32)" },
+    { name = "--force", summary = "rebuild even if unchanged" },
+    { name = "--save", summary = "remember it (for every deck); without it: this session only" },
+    { name = "--sync", summary = "wait until every variant is built (scripts, tests)" },
+]
+see = ["concept:cursor"]
+validate = { kind = "source", files = ["fit/lib/cursorcli"], subs = "case", ignore = ["flags", "animation"] }   # `flags` = the internal arm for the old flag form
+
+[[command]]
+path = "cursor list"
+summary = "every cursor look, size and stance (▶ = yours)"
+safety = "read"
+examples = [["bro cursor list", "what's on offer"]]
+
+[[command]]
+path = "cursor set"
+summary = "pick a cursor look, or deck-default: each deck's own"
+safety = "changes"
+args = [{ name = "LOOK", values = [["rainbow", "the spinning deck rainbow"], ["deck", "your deck's two accent colors"], ["neon", "cyan edges on dark smoked glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor, pixel-sharp, scanlines"], ["brimstone", "a molten edge on charred obsidian"], ["ice", "black ice: frosted, cold white facets"], ["deck-default", "let each deck pick its own"]], summary = "the look (soft / sharp pick the rainbow's style)" }]
+examples = [["bro cursor set neon", "tron glass"], ["bro cursor set rainbow", "back to the house look"]]
+
+[[command]]
+path = "cursor size"
+summary = "cursor size: a number (16–128) or bigger / smaller"
+safety = "changes"
+args = [{ name = "N", values = [["32", "small"], ["48", "the house size"], ["64", "big"], ["bigger", "one step up"], ["smaller", "one step down"], ["default", "48"]], summary = "pixels, or a step" }]
+examples = [["bro cursor size 64", "big"], ["bro cursor size bigger", "one step up"]]
+
+[[command]]
+path = "cursor stance"
+summary = "right-handed (regular) or left-handed (goofy)"
+safety = "changes"
+args = [{ name = "STANCE", values = [["regular", "right-handed"], ["goofy", "left-handed: the arrow points up-right"]] }]
+
+[[command]]
+path = "cursor goofy"
+summary = "the left-handed (mirrored) cursor set, remembered"
+safety = "changes"
+
+[[command]]
+path = "cursor regular"
+summary = "the right-handed cursor set, remembered"
+safety = "changes"
+
+[[command]]
+path = "cursor get"
+summary = "your cursor's look, size, stance, style and theme"
+safety = "read"
+args = [{ name = "KEY", optional = true, values = ["look", "size", "stance", "style", "theme", "source", "pairing"] }]
+
+[[command]]
+path = "cursor status"
+summary = "one status line (same as bro style status)"
+safety = "read"
+
+[[command]]
+path = "cursor help"
+summary = "usage"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "style icons"
+summary = "re-tile every app icon (after installing apps)"
+safety = "changes"
+flags = [{ name = "--force", summary = "rebuild even if nothing changed" }, { name = "--plan", summary = "list what it would do" }]
+
+[[command]]
+path = "style cursors"
+summary = "the cursor: look, size, stance (= bro cursor)"
+safety = "changes"
+body = "Everything `bro cursor` does (`list`, `set LOOK`, `size N`, `goofy`, `regular`, `get`), plus the old flag form: a stance (`--regular` / `--goofy`), a style (`--sharp` / `--soft`), a lean, `--save` to remember it."
+flags = [
+    { name = "--goofy", summary = "left-handed (mirrored) set" },
+    { name = "--regular", summary = "right-handed set (default)" },
+    { name = "--sharp", summary = "the faceted house style (default)" },
+    { name = "--soft", summary = "the rounded set" },
+    { name = "--lean", arg = "DEG", summary = "degrees the arrow leans (0–50, default 32)" },
+    { name = "--force", summary = "rebuild even if unchanged" },
+    { name = "--save", summary = "remember it (for every deck); without it: this session only" },
+    { name = "--sync", summary = "wait until every variant is built (scripts, tests)" },
+]
+
+[[command]]
+path = "style apply"
+summary = "re-apply GTK/Qt/kitty/fonts/cursor for the deck"
+safety = "changes"
+
+[[command]]
+path = "style preview"
+summary = "render contact sheets or a numeric cursor specimen"
+safety = "read"
+body = "Render the contact sheets with no arguments or a directory. Use `bro fit preview lean 36 --output /path/to/cursor.png` or pass `size 48` to render a candidate for the current cursor without applying it."
+flags = [{name = "--output", arg = "PNG", summary = "write a numeric candidate to this PNG"}]
+args = [{ name = "DIR", optional = true, summary = "output folder (default ~/.cache/hyprbro/fit)" }]
+
+[[command]]
+path = "style status"
+summary = "one status line"
+safety = "read"
+
+[[command]]
+path = "style help"
+summary = "usage"
+safety = "read"
+hidden = true
+
+[[concept]]
+id = "cursor"
+title = "The cursor"
+names = ["cursor", "pointer", "mouse pointer", "goofy", "stance", "left handed", "HyprBro-Rainbow", "cursor size", "cursor look", "neon cursor", "pink cursor", "chrome cursor", "phosphor cursor", "brimstone cursor", "black ice cursor", "cursor pairing"]
+summary = "big, sharp cursors in eight looks, each deck pairs one"
+headline = "A big sharp arrow. Left-handed? Go goofy."
+body = """
+HyprBro draws its own cursors: every shape apps ask for (arrow, hand, text beam, busy ring, resize
+arrows…), faceted, with a crisp outline and a glow, 48 px by default. Eight looks:
+- **rainbow** (HyprBro-Rainbow, the house look): a spinning deck rainbow
+- **deck**: your deck's two accent colors, rebuilt when you ride another deck
+- **neon**: electric cyan edges on dark smoked glass
+- **pink**: solid hot pink
+- **chrome**: calm white chrome
+- **phosphor**: green-screen phosphor, pixel-sharp, with scanlines
+- **brimstone**: a molten edge on charred obsidian
+- **ice** (Black Ice): frosted, cold white facets
+Every deck pairs one (golden-era rainbow, sunset-cruise deck, root-access phosphor, hellfire brimstone,
+brain-freeze ice, business chrome), so riding a deck brings its cursor along. A look you pick yourself wins on
+every deck until `bro cursor set deck-default`. Every look has the `goofy` stance, a mirrored left-handed set.
+Each look has its own motion. Send can lower Full to Chill on battery or Still in games.
+Customize: SUPER+X → Customize → Cursor. Deck keys: `cursor.look`, `cursor.size`, `cursor.stance`,
+`cursor.lean`, `cursor.animation`.
+"""
+try = [["bro cursor list", "every look"], ["bro cursor goofy", "left-handed"], ["bro cursor size bigger", "bigger"]]
+see = ["bro cursor"]
+
+[[concept]]
+id = "icons"
+title = "HyprBro icons"
+names = ["icons", "app icons", "icon theme", "tiles", "folders"]
+summary = "every app on a deck-tinted glass squircle"
+headline = "Every app gets a tile."
+body = """
+The icon theme re-renders every installed app's icon onto a squircle tile whose corners match your window
+rounding, with deck-tinted glass, gloss and rim light (`fit.icon_style`: `glass` or `candy`). Folders and file
+types are hand-made tron neon glass. New app? `bro icons`.
+"""
+try = [["bro icons", "re-tile"]]
+see = ["bro icons"]
+
+[[place]]
+id = "kitty-fit"
+thing = "kitty's fonts and deck colors"
+names = ["kitty", "terminal font", "terminal colors", "hyprbro-fit.conf"]
+path = "$XDG_CONFIG_HOME/kitty/hyprbro-fit.conf"
+owner = "fit"
+edit = "no — generated; your own kitty.conf settings above its include line still apply"
+
+[[place]]
+id = "gtk-fit"
+thing = "GTK app styling"
+names = ["gtk", "gtk css", "libadwaita", "hyprbro.css"]
+path = "$XDG_CONFIG_HOME/gtk-4.0/hyprbro.css"
+owner = "fit"
+edit = "no — generated (gtk-3.0 has one too)"
+
+[[place]]
+id = "fonts"
+thing = "font settings (Inter, JetBrains Mono)"
+names = ["fonts", "fontconfig", "font"]
+path = "$XDG_CONFIG_HOME/fontconfig/conf.d/50-hyprbro-fit.conf"
+owner = "fit"
+edit = "no — change fit.font_ui / fit.font_mono in the deck"
+
+[[place]]
+id = "cursor-theme"
+thing = "the cursor theme files"
+names = ["cursor files", "icons folder"]
+path = "$XDG_DATA_HOME/icons/"
+owner = "fit"
+edit = "no — `bro cursor` rebuilds them"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["i am left handed", "left handed cursor", "lefty mode", "goofy cursor", "flip the cursor", "make the cursor goofy", "goofy stance", "go goofy"]
+run = "cursor --goofy --save"
+theme = "the look"
+summary = "the left-handed cursor set, remembered"
+
+[[phrase]]
+say = ["i am right handed", "right handed cursor", "normal cursor", "regular cursor", "make the cursor regular|normal", "regular stance"]
+run = "cursor --regular --save"
+theme = "the look"
+summary = "the right-handed cursor set"
+
+[[phrase]]
+say = ["give my new apps icons", "fix my icons", "refresh the icons", "update the icons", "new app icons", "my new app has no icon", "redo the icons"]
+run = "icons"
+theme = "the look"
+summary = "every app gets a HyprBro tile"
+
+# ======================================================================================= round 3: every setting
+[[slot]]
+name = "cursortheme"
+values = "@cursor-themes"
+synonyms = { "hyprbro" = "HyprBro-Rainbow", "adwaita" = "Adwaita", "default" = "Adwaita", "bibata" = "Bibata-Modern-Ice" }
+sample = "HyprBro-Rainbow"
+
+[[slot]]
+name = "icontheme"
+values = "@icon-themes"
+synonyms = { "hyprbro" = "HyprBro", "our" = "HyprBro", "the hyprbro" = "HyprBro", "adwaita" = "Adwaita", "default" = "Adwaita" }
+sample = "HyprBro"
+
+[[phrase]]
+say = ["sharp cursor", "make the cursor sharp|pointy|faceted", "pointy cursor", "the house cursor"]
+run = "cursor --sharp --save"
+theme = "the look"
+
+[[phrase]]
+say = ["soft cursor", "make the cursor soft|round|rounded", "rounded cursor", "round cursor"]
+run = "cursor --soft --save"
+theme = "the look"
+
+[[phrase]]
+say = ["lean the cursor {number} (degrees)", "cursor lean {number}", "tilt the cursor {number} (degrees)"]
+run = "cursor --lean {number} --save"
+theme = "the look"
+
+[[phrase]]
+say = ["lean the cursor more", "tilt the cursor more", "more cursor lean"]
+run = "cursor --lean 42 --save"
+theme = "the look"
+
+[[phrase]]
+say = ["stand the cursor up", "straighter cursor", "less cursor lean", "cursor straight up"]
+run = "cursor --lean 15 --save"
+theme = "the look"
+
+[[phrase]]
+say = ["huge cursor everywhere", "bigger cursor on every deck", "make the cursor bigger everywhere"]
+run = "cursor size 64"
+theme = "the look"
+
+[[phrase]]
+say = ["cursor size {number}", "make the cursor|pointer {number} (pixels|px)", "{number} pixel cursor|pointer"]
+run = "cursor size {number}"
+theme = "the look"
+summary = "any size from 16 to 128 (48 is the house size), every deck"
+
+[[phrase]]
+say = ["let the cursor be big on displaylink", "no cursor cap on displaylink", "full size cursor on displaylink"]
+run = "deck set cursor.displaylink_cap false"
+theme = "the look"
+
+[[phrase]]
+say = ["cap the cursor on displaylink", "keep the cursor small on displaylink"]
+run = "deck set cursor.displaylink_cap true"
+theme = "the look"
+
+[[phrase]]
+say = ["use (the) {cursortheme} cursor (theme)", "{cursortheme} cursor (theme)", "switch the cursor to {cursortheme}", "cursor theme {cursortheme}"]
+run = "deck set cursor.theme {cursortheme}"
+theme = "the look"
+
+[[phrase]]
+say = ["animate the cursor (fully)", "full cursor animation", "cursor animation on", "let the cursor dance"]
+run = "style set cursor.animation full"
+theme = "the look"
+
+[[phrase]]
+say = ["calm cursor", "calm the cursor down", "gentle cursor animation", "less cursor animation"]
+run = "style set cursor.animation chill"
+theme = "the look"
+
+[[phrase]]
+say = ["still cursor", "stop animating the cursor", "cursor animation off", "freeze the cursor animation"]
+run = "style set cursor.animation still"
+theme = "the look"
+
+[[phrase]]
+say = ["glass icons", "make the icons glass|glassy", "icons on dark glass"]
+run = "deck set fit.icon_style glass"
+theme = "the look"
+
+[[phrase]]
+say = ["candy icons", "make the icons candy|colorful|saturated", "colorful icons", "bright icon tiles"]
+run = "deck set fit.icon_style candy"
+theme = "the look"
+
+[[phrase]]
+say = ["use (the) {icontheme} icons|icon_theme", "{icontheme} icons", "icon theme {icontheme}", "switch the icons to {icontheme}"]
+run = "deck set fit.icons {icontheme}"
+theme = "the look"
+
+[[phrase]]
+say = ["see through apps", "glassy apps", "make (the) gtk apps|windows see through|glassy", "transparent app backgrounds"]
+run = "deck set fit.gtk_glass true"
+theme = "the look"
+
+[[phrase]]
+say = ["solid apps", "make (the) gtk apps|windows solid|opaque", "opaque app backgrounds"]
+run = "deck set fit.gtk_glass false"
+theme = "the look"
+
+[[phrase]]
+say = ["apps follow the deck colors", "deck colors in my apps", "color my apps like the deck"]
+run = "deck set fit.colors deck"
+theme = "the look"
+
+[[phrase]]
+say = ["apps follow noctalia's colors", "apps follow noctalia colors", "noctalia colors in my apps", "let noctalia color my apps"]
+run = "deck set fit.colors noctalia"
+theme = "the look"
+
+[[phrase]]
+say = ["light apps", "make (the) apps light", "light mode", "light theme"]
+run = "style set fit.color_scheme light"
+theme = "the look"
+
+[[phrase]]
+say = ["dark apps", "make (the) apps dark", "dark mode", "dark theme"]
+run = "style set fit.color_scheme dark"
+theme = "the look"
+
+[[phrase]]
+say = ["use (the font) {text} for everything", "make the font {text}", "ui font {text}", "change the font to {text}"]
+run = "deck set fit.font_ui {text}"
+theme = "the look"
+summary = "the interface font, family and size (\"Inter 11\")"
+
+[[phrase]]
+say = ["use {text} for code", "code font {text}", "terminal font {text}", "make the code|terminal|mono font {text}"]
+run = "deck set fit.font_mono {text}"
+theme = "the look"
+
+[[phrase]]
+say = ["restyle my apps", "re apply the style", "reapply the look to my apps", "fix my app colors"]
+run = "style apply"
+theme = "the look"
+
+[[phrase]]
+say = ["rebuild the cursor|cursors", "redo the cursor|cursors", "build the cursors again"]
+run = "style cursors --force"
+theme = "the look"
+
+[[phrase]]
+say = ["re tile the icons", "rebuild the icons", "redo every icon"]
+run = "style icons --force"
+theme = "the look"
+
+[[phrase]]
+say = ["show me the cursors and icons", "preview the style", "contact sheet of the cursors|icons"]
+run = "style preview"
+theme = "the look"
+
+[[phrase]]
+say = ["how is the style", "style status", "are my apps styled"]
+run = "style status"
+theme = "the look"
+
+[[setting]]
+key = "cursor.style"
+command = "cursor"
+values = ["sharp", "soft"]
+summary = "faceted house cursor or the rounded set"
+[[setting]]
+key = "cursor.displaylink_cap"
+values = ["true", "false"]
+summary = "the 64 px cursor cap on DisplayLink rigs"
+[[setting]]
+key = "cursor.stance"
+command = "cursor"
+values = ["regular", "goofy"]
+[[setting]]
+key = "cursor.lean"
+command = "cursor"
+[[setting]]
+key = "fit.gtk"
+summary = "choose the base theme for GTK 3 apps"
+
+[[command]]
+path = "style launchers"
+summary = "point launchers with absolute icon paths at their HyprBro tiles"
+safety = "changes"
+flags = [{name = "--dry", summary = "show which launchers would change"}, {name = "--quiet", summary = "skip the change report"}]
+
+[[phrase]]
+say = ["fix the icons on my app launchers"]
+run = "style launchers"
+theme = "the look"
+
+# ======================================================================================= round 7: looks, sizes, stance
+[[slot]]
+name = "cursorlook"
+values = [["rainbow", "the spinning deck rainbow"], ["deck", "the deck's accent colors"], ["neon", "cyan edges on dark glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor"], ["brimstone", "a molten edge on obsidian"], ["ice", "black ice"]]
+synonyms = { "hot pink" = "pink", "magenta" = "pink", "tron" = "neon", "glass" = "neon", "white" = "chrome", "silver" = "chrome", "accent" = "deck", "rgb" = "rainbow", "green" = "phosphor", "green screen" = "phosphor", "matrix" = "phosphor", "fire" = "brimstone", "lava" = "brimstone", "ember" = "brimstone", "frost" = "ice", "black ice" = "ice", "frosty" = "ice" }
+sample = "neon"
+
+[[slot]]
+name = "cursorstance"
+values = [["regular", "right-handed"], ["goofy", "left-handed"]]
+synonyms = { "right" = "regular", "right handed" = "regular", "left" = "goofy", "left handed" = "goofy", "lefty" = "goofy", "righty" = "regular" }
+sample = "goofy"
+
+[[setting]]
+key = "cursor.look"
+command = "cursor set"
+values = ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice"]
+summary = "the cursor's look; each deck pairs one (bro cursor list shows them)"
+
+[[phrase]]
+say = ["make the cursor|pointer|mouse pink|hot_pink", "pink cursor|pointer", "hot pink cursor|pointer"]
+run = "cursor set pink"
+theme = "the look"
+summary = "solid hot pink, white-hot edge"
+
+[[phrase]]
+say = ["make the cursor|pointer|mouse neon|tron|glassy", "neon cursor|pointer", "tron cursor", "glass cursor", "neon outline cursor"]
+run = "cursor set neon"
+theme = "the look"
+summary = "electric cyan edges on dark smoked glass"
+
+[[phrase]]
+say = ["make the cursor|pointer|mouse chrome|white|silver", "chrome cursor|pointer", "white cursor|pointer", "silver cursor", "plain white cursor"]
+run = "cursor set chrome"
+theme = "the look"
+summary = "calm white chrome, no color"
+
+[[phrase]]
+say = ["make the cursor deck colored|accent_colored", "deck colored cursor|pointer", "cursor in deck colors", "accent colored cursor"]
+run = "cursor set deck"
+theme = "the look"
+summary = "the deck's two accent colors; follows the deck"
+
+[[phrase]]
+say = ["make the cursor|pointer|mouse rainbow", "rainbow cursor|pointer", "back to the rainbow cursor", "spinning rainbow cursor"]
+run = "cursor set rainbow"
+theme = "the look"
+summary = "the spinning deck rainbow (house default)"
+
+[[phrase]]
+say = ["cursor look {cursorlook}", "use the {cursorlook} cursor look", "switch the cursor look to {cursorlook}"]
+run = "cursor set {cursorlook}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the pointer|mouse bigger|larger", "bigger pointer|mouse", "grow the cursor|pointer", "cursor one size up", "step the cursor up"]
+run = "cursor size bigger"
+theme = "the look"
+summary = "one size up (32 · 48 · 64 · 72 · 96 · 128), every deck"
+
+[[phrase]]
+say = ["make the pointer|mouse smaller", "smaller pointer|mouse", "shrink the cursor|pointer", "cursor one size down", "step the cursor down"]
+run = "cursor size smaller"
+theme = "the look"
+summary = "one size down, every deck"
+
+[[phrase]]
+say = ["default cursor size", "house cursor size", "cursor back to 48"]
+run = "cursor size default"
+theme = "the look"
+summary = "48 px, every deck"
+
+[[phrase]]
+say = ["lefty mouse|pointer", "left handed mouse|pointer", "flip the mouse|pointer", "mirror the cursor|pointer", "lefty flip"]
+run = "cursor goofy"
+theme = "the look"
+summary = "the mirrored left-handed set, every deck"
+
+[[phrase]]
+say = ["righty mouse|pointer", "right handed mouse|pointer", "flip the cursor|pointer back", "unflip the cursor|pointer"]
+run = "cursor regular"
+theme = "the look"
+summary = "the right-handed set, every deck"
+
+[[phrase]]
+say = ["cursor stance {cursorstance}", "set the cursor stance to {cursorstance}", "{cursorstance} stance cursor"]
+run = "cursor stance {cursorstance}"
+theme = "the look"
+
+[[phrase]]
+say = ["show me the cursors", "list the cursors|cursor_looks", "what cursors are there", "cursor options", "which cursors can i have"]
+run = "cursor list"
+theme = "the look"
+summary = "every look, size and stance"
+
+[[phrase]]
+say = ["what cursor do i have", "which cursor am i using", "what is my cursor", "my cursor settings"]
+run = "cursor get"
+theme = "the look"
+
+[[phrase]]
+say = ["how big is the cursor", "what size is the cursor"]
+run = "cursor get size"
+theme = "the look"
+
+[[phrase]]
+say = ["am i goofy", "which way does the cursor point", "what stance is the cursor"]
+run = "cursor get stance"
+theme = "the look"
+
+[[phrase]]
+say = ["what color is the cursor", "which cursor look"]
+run = "cursor get look"
+theme = "the look"
+
+[[phrase]]
+say = ["how is the cursor", "cursor status", "is the cursor ok"]
+run = "cursor status"
+theme = "the look"
+
+# ======================================================================================= round 8: deck pairings
+[[phrase]]
+say = ["make the cursor|pointer|mouse green|phosphor|matrix", "phosphor cursor|pointer", "green screen cursor", "matrix cursor", "terminal green cursor"]
+run = "cursor set phosphor"
+theme = "the look"
+summary = "green-screen phosphor, pixel-sharp, scanlines (root-access)"
+
+[[phrase]]
+say = ["make the cursor|pointer|mouse molten|lava|brimstone|fiery", "brimstone cursor|pointer", "lava cursor", "molten cursor", "fire cursor"]
+run = "cursor set brimstone"
+theme = "the look"
+summary = "a molten edge on charred obsidian (hellfire)"
+
+[[phrase]]
+say = ["make the cursor|pointer|mouse icy|frosty|ice", "ice cursor|pointer", "black ice cursor", "frost cursor", "frozen cursor"]
+run = "cursor set ice"
+theme = "the look"
+summary = "black ice: frosted, cold white facets (brain-freeze)"
+
+[[phrase]]
+say = ["let the deck pick the cursor", "make the cursor|pointer match the deck", "cursor follows the deck", "each deck its own cursor", "go back to the deck's cursor", "match the cursor to the deck", "deck default cursor"]
+run = "cursor set deck-default"
+theme = "the look"
+summary = "drop your pick: every deck brings its own cursor"
+
+[[phrase]]
+say = ["is the cursor my pick", "who picked the cursor", "which cursor does this deck pair"]
+run = "cursor get source"
+theme = "the look"
+summary = "yours, or the deck's pairing"
+
+[[setting]]
+key = "cursor.size"
+command = "cursor size"
+summary = "the cursor size, every deck (bro cursor size N|bigger|smaller)"
+
+[[command]]
+path = "style choices"
+summary = "list installed appearance choices and their stills"
+hidden = true
+no_sentence = "internal Customize data source"
+args = [{name = "KEY", values = ["font_ui", "font_mono", "icons", "gtk", "color_scheme", "theme"]}]
+
+[[command]]
+path = "style set"
+summary = "set primary buttons, folder glass, scheme or font size"
+safety = "changes"
+args = [{name = "KEY", values = ["cursor.buttons", "cursor.animation", "fit.folder_glass", "fit.color_scheme", "fit.font_ui_size", "fit.font_mono_size"]}, {name = "VALUE"}]
+
+[[command]]
+path = "style fonts"
+summary = "browse installed fonts and see a live sample"
+args = [{name = "ROLE", values = ["ui", "mono"]}]
+
+[[command]]
+path = "style spin"
+summary = "open isolated GTK and Qt app previews"
+args = [{name = "KEY", optional = true}, {name = "JSON", optional = true}]
+
+[[setting]]
+key = "cursor.buttons"
+command = "style set cursor.buttons"
+values = ["lefty", "righty"]
+summary = "choose the physical mouse button that opens and selects"
+first_run = true
+
+[[setting]]
+key = "cursor.animation"
+command = "style set cursor.animation"
+values = ["full", "chill", "still"]
+summary = "limit how much the cursor can animate"
+
+[[setting]]
+key = "cursor.theme"
+summary = "use an installed cursor theme"
+
+[[setting]]
+key = "fit.icons"
+summary = "use an installed icon theme"
+
+[[setting]]
+key = "fit.folder_glass"
+command = "style set fit.folder_glass"
+values = ["aero", "smoked"]
+first_run = true
+summary = "use Aero or smoked glass BrOS folders"
+
+[[setting]]
+key = "fit.color_scheme"
+command = "style set fit.color_scheme"
+values = ["light", "dark", "deck"]
+summary = "use light mode, dark mode, or each deck's scheme"
+
+[[setting]]
+key = "fit.colors"
+summary = "use app colors from the riding deck or Noctalia"
+
+[[setting]]
+key = "fit.icon_style"
+summary = "use glass or candy BrOS icon tiles"
+first_run = true
+
+[[setting]]
+key = "fit.gtk_glass"
+summary = "make GTK window backgrounds translucent"
+
+[[setting]]
+key = "fit.font_ui"
+summary = "pick the interface font and its point size"
+
+[[setting]]
+key = "fit.font_mono"
+summary = "pick the terminal and code font and its point size"
+
+[[setting]]
+key = "fit.font_ui_size"
+command = "style set fit.font_ui_size"
+summary = "change the interface font's point size"
+
+[[setting]]
+key = "fit.font_mono_size"
+command = "style set fit.font_mono_size"
+summary = "change the monospace font's point size"
+
+[[phrase]]
+say = ["make the right mouse button primary", "swap mouse buttons for a lefty", "set cursor buttons lefty"]
+run = "style set cursor.buttons lefty"
+theme = "the look"
+
+[[phrase]]
+say = ["make the left mouse button primary", "restore right handed mouse buttons", "set cursor buttons righty"]
+run = "style set cursor.buttons righty"
+theme = "the look"
+
+[[phrase]]
+say = ["use aero folder glass", "make the folders aero"]
+run = "style set fit.folder_glass aero"
+theme = "the look"
+
+[[phrase]]
+say = ["use smoked folder glass", "make the folders smoked glass"]
+run = "style set fit.folder_glass smoked"
+theme = "the look"
+
+[[phrase]]
+say = ["let the deck pick the color scheme", "app color scheme follows the deck"]
+run = "style set fit.color_scheme deck"
+theme = "the look"
+
+[[phrase]]
+say = ["use the {text} gtk theme", "gtk theme {text}"]
+run = "deck set fit.gtk {text}"
+theme = "the look"
+
+[[phrase]]
+say = ["set the interface font size to {number}", "make the interface text {number} points"]
+run = "style set fit.font_ui_size {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["set the monospace font size to {number}", "make the code text {number} points"]
+run = "style set fit.font_mono_size {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["browse interface fonts", "show me my interface fonts"]
+run = "style fonts ui"
+theme = "the look"
+
+[[phrase]]
+say = ["browse monospace fonts", "show me my coding fonts"]
+run = "style fonts mono"
+theme = "the look"
+
+[[phrase]]
+say = ["try my app appearance", "take my app appearance for a spin"]
+run = "style spin"
+theme = "the look"

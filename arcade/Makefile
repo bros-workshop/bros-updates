@@ -1,0 +1,61 @@
+# BrOS Arcade - native C11 + SDL3 + GLES3 + pangocairo.
+#   make            build/hyprbro-arcade
+#   make test       logic unit tests + a headless render smoke test (SDL offscreen + EGL)
+#   make shots      re-render the stills/animations in shots/ (needs ffmpeg + img2webp/magick)
+#   make install PREFIX=$(HYPRBRO_LIB)/arcade
+PKGS    := sdl3 glesv2 egl pangocairo fontconfig json-c
+CC      ?= cc
+CFLAGS  ?= -O2 -g
+WARN    := -Wall -Wextra -Wno-unused-parameter -Wshadow -Wformat=2 -Wno-format-nonliteral -Wno-missing-field-initializers
+HARDEN  := -fstack-protector-strong -D_FORTIFY_SOURCE=3 -fPIE
+VERSION := $(shell git -C . log -1 --format=%h -- . 2>/dev/null || echo dev)
+BASE    := -std=gnu11 $(WARN) $(HARDEN) -DARCADE_VERSION='"1.0-$(VERSION)"' -Isrc
+LDFLAGS += -pie -Wl,-z,relro,-z,now -Wl,--as-needed
+PREFIX  ?= $(HOME)/.local/lib/hyprbro/arcade
+
+LOGIC   := grind_logic night_logic shatter_logic skate_logic
+APP     := main gfx store fx sfx icons grind night shatter skate
+LOBJ    := $(LOGIC:%=build/obj/%.o)
+AOBJ    := $(APP:%=build/obj/%.o)
+HDR     := $(wildcard src/*.h)
+
+all: build/hyprbro-arcade
+
+# Older builds wrote directly to these paths and could leave a newer, empty target.
+empty_outputs := $(shell for f in $(AOBJ) $(LOBJ) build/hyprbro-arcade build/test_logic; do \
+    if test -f "$$f" && ! test -s "$$f"; then echo "$$f"; fi; done)
+ifneq ($(strip $(empty_outputs)),)
+$(empty_outputs): force-rebuild
+.PHONY: force-rebuild
+endif
+
+# Keep the previous object or executable until its replacement is complete.
+define build_output
+@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; trap 'exit 1' HUP INT TERM; \
+    $(CC) $(CFLAGS) $(1) -o "$$tmp"; test -s "$$tmp"; mv -f "$$tmp" "$@"
+endef
+
+build/obj/%.o: src/%.c $(HDR)
+	@mkdir -p build/obj
+	$(call build_output,$(BASE) $(shell pkg-config --cflags $(PKGS)) -c $<)
+
+build/hyprbro-arcade: $(AOBJ) $(LOBJ)
+	$(call build_output,$(LDFLAGS) $(AOBJ) $(LOBJ) $(shell pkg-config --libs $(PKGS)) -lm)
+
+build/test_logic: test/test_logic.c $(LOBJ) $(HDR)
+	$(call build_output,$(BASE) test/test_logic.c $(LOBJ) -lm)
+
+test: build/test_logic build/hyprbro-arcade
+	./build/test_logic
+	python3 -I test/test_send_rules.py
+	./test/test_icons.sh
+	./test/render_smoke.sh
+
+install: build/hyprbro-arcade
+	install -Dm755 build/hyprbro-arcade $(PREFIX)/hyprbro-arcade
+	for f in fonts/*/*; do install -Dm644 "$$f" "$(PREFIX)/$$f"; done
+
+clean:
+	rm -rf build
+
+.PHONY: all test install clean

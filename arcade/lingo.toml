@@ -1,0 +1,349 @@
+format = 1
+component = "arcade"
+title = "BrOS Arcade"
+group = "apps"
+summary = "four original neon games: snake, a chase, bricks, 2p"
+headline = "Yeah bro, I got games."
+body = """
+The **BrOS Arcade** is four small games drawn in the house style: neon on smoked glass, the deck's rainbow,
+the lock screen's scanlines on the bright stuff.
+
+- **Grind** - snake. Eat the gems, grow the line, don't bite your own tail. **Walls** or **Infinite** (leave one edge, come back on the other).
+- **Night Session** - a chase through a two-sided skatepark at night. Grab every spark, fill your meter, then **send it** and bust the drones. Flip pads kickflip you to the other side.
+- **Shatter** - brick breaker. Keep the ball alive, smash every pane.
+- **S.K.A.T.E.** - two-player snake (or you against the CPU). Crash and you take a letter; spell SKATE and you lose.
+
+High scores stay on this machine, per user. Sound is off until you turn it on, and it stays quiet.
+It costs nothing until you open it, and it pauses the moment you look away.
+"""
+see = ["bro arcade", "concept:arcade-games", "place:arcade-scores"]
+names = ["games", "game", "arcade", "snake", "maze", "pac", "bricks", "breakout", "play", "fun"]
+status = "live"
+tips = ["`bro you got any games on your phone` - yeah, it does.", "`bro play snake` goes straight into Grind.", "`bro arcade scores` shows your best runs without opening anything."]
+
+[[command]]
+path = "arcade"
+summary = "open the arcade (or go straight into a game)"
+headline = "Free play, forever."
+body = """
+Opens the **BrOS Arcade** launcher: three cards with live previews. Arrows pick, Enter plays, **S** settings,
+**H** high scores, Esc quits. Name a game to skip the launcher: `bro arcade grind`, `bro arcade night`,
+`bro arcade shatter` (snake / maze / bricks work too). If it's already open, this brings it forward.
+"""
+usage = "bro arcade [GAME] [--mode MODE] [--fullscreen]"
+examples = [["bro arcade", "the launcher"], ["bro arcade snake", "straight into Grind"], ["bro arcade grind --mode infinite", "snake without walls"]]
+safety = "read"
+default = "play"
+args = [{ name = "GAME", values = [["grind", "snake"], ["night", "skatepark chase"], ["shatter", "brick breaker"], ["skate", "two-player snake"]], optional = true, summary = "skip the launcher" }]
+flags = [{ name = "--fullscreen", summary = "take the whole screen (F11 toggles it any time)" },
+         { name = "--greet", summary = "open with a hello (what `bro you got any games on your phone` runs)" },
+         { name = "--mode", arg = "MODE", summary = "with a game: walls / infinite (Grind), session / late night (Night Session), warm-up / deep end (Shatter)" }]
+see = ["concept:arcade-games"]
+validate = { kind = "source", subs = "case", ignore = ["--list", "--help", "--version", "help", "snake", "maze", "night-session", "bricks", "brick-breaker", "grind", "night", "shatter", "skate", "versus", "duel"] }
+
+[[command]]
+path = "arcade play"
+summary = "play a game (the launcher if you don't name one)"
+usage = "bro arcade play [GAME] [--mode MODE]"
+safety = "read"
+args = [{ name = "GAME", values = [["grind", "snake"], ["night", "skatepark chase"], ["shatter", "brick breaker"], ["skate", "two-player snake"]], optional = true, summary = "which game" }]
+flags = [{ name = "--mode", arg = "MODE", summary = "the game's mode" }, { name = "--fullscreen", summary = "whole screen" }]
+
+[[command]]
+path = "arcade list"
+summary = "the games, their modes, one line each"
+safety = "read"
+
+[[command]]
+path = "arcade scores"
+summary = "your best runs, top five per game and mode"
+body = "Prints the local high-score table (per user, `~/.local/state/hyprbro/arcade/scores.tsv`). Name a game to see just that one."
+usage = "bro arcade scores [GAME]"
+safety = "read"
+args = [{ name = "GAME", values = ["grind", "night", "shatter", "skate"], optional = true, summary = "just this game" }]
+see = ["place:arcade-scores"]
+
+[[command]]
+path = "arcade get"
+summary = "show the arcade's settings (or one of them)"
+usage = "bro arcade get [KEY | --json]"
+flags = [{ name = "--json", summary = "print the effective settings as JSON" }]
+safety = "read"
+args = [{ name = "KEY", values = ["colors", "crt", "sound", "volume", "shake", "fullscreen", "grind.mode"], optional = true, summary = "colors crt sound volume shake fullscreen grind.mode" }]
+
+[[phrase]]
+say = ["show my arcade settings as json"]
+run = "arcade get --json"
+theme = "the machine"
+
+[[command]]
+path = "arcade set"
+summary = "change an arcade setting (an open arcade picks it up)"
+body = """
+The same settings as the arcade's own **Settings** screen, from the command line:
+- `colors` deck | classic - ride the deck's palette, or the classic BrOS rainbow
+- `crt` off | subtle | medium | full - scanlines and glow on the bright stuff (text stays sharp; on battery it caps at subtle)
+- `sound` on | off - off by default, and quiet when on
+- `volume` 1-5
+- `shake` on | off - a small jolt when you bail
+- `fullscreen` on | off
+- `grind.mode` walls | infinite - Grind's default mode
+"""
+usage = "bro arcade set KEY VALUE"
+safety = "changes"
+args = [{ name = "KEY", values = ["colors", "crt", "sound", "volume", "shake", "fullscreen", "grind.mode"], summary = "which setting" }, { name = "VALUE", summary = "its new value" }]
+examples = [["bro arcade set crt full", "the full tube"], ["bro arcade set sound on", "quiet blips"]]
+
+# ---- settings (set inside the arcade or with `bro arcade set`) ----
+[[setting]]
+key = "arcade.colors"
+values = ["deck", "classic"]
+summary = "the deck's palette, or the classic BrOS rainbow"
+command = "arcade set colors"
+
+[[setting]]
+key = "arcade.crt"
+values = ["off", "subtle", "medium", "full"]
+summary = "how much CRT: scanlines + glow on the bright stuff"
+command = "arcade set crt"
+
+[[setting]]
+key = "arcade.sound"
+values = ["on", "off"]
+summary = "little synth blips (off by default)"
+command = "arcade set sound"
+
+[[setting]]
+key = "arcade.volume"
+values = ["1", "2", "3", "4", "5"]
+summary = "five polite steps"
+command = "arcade set volume"
+
+[[setting]]
+key = "arcade.shake"
+values = ["on", "off"]
+summary = "screen shake when you bail"
+command = "arcade set shake"
+
+[[setting]]
+key = "arcade.fullscreen"
+values = ["on", "off"]
+summary = "open fullscreen"
+command = "arcade set fullscreen"
+
+[[setting]]
+key = "arcade.grind.mode"
+values = ["walls", "infinite"]
+summary = "Grind's default mode"
+command = "arcade set grind.mode"
+
+# ---- sentences: Mike's signature line first ----
+[[phrase]]
+say = ["(you) got any games on (your) phone", "(you) got games on (your) phone", "any games on (your) phone"]
+run = "arcade --greet"
+theme = "apps"
+summary = "the arcade, with a wink"
+
+[[phrase]]
+say = ["let us play", "(open|start|launch) (the) arcade", "play (a|some) game", "play games", "i (want|wanna) (to) play (a) game", "game time"]
+run = "arcade"
+theme = "apps"
+summary = "open the BrOS Arcade"
+
+[[phrase]]
+say = ["play snake", "play grind", "(open|start) snake", "snake (time|game)"]
+run = "arcade grind"
+theme = "apps"
+
+[[phrase]]
+say = ["play infinite snake", "play snake (with) no walls", "play endless snake"]
+run = "arcade grind --mode infinite"
+theme = "apps"
+
+[[phrase]]
+say = ["play (the) maze (game)", "play night session", "play maze chase", "(go) (for|on) a night session"]
+run = "arcade night"
+theme = "apps"
+
+[[phrase]]
+say = ["play bricks", "play shatter", "play brick breaker", "smash (some) glass", "break (some) bricks"]
+run = "arcade shatter"
+theme = "apps"
+
+[[phrase]]
+say = ["play skate", "(play) (a) game of skate", "play two player snake", "play versus", "(let us) duel", "who wants (to) play"]
+run = "arcade skate"
+theme = "apps"
+summary = "S.K.A.T.E.: two players, one arena"
+
+[[phrase]]
+say = ["play skate against (the) cpu", "play skate solo", "play snake against (the) computer"]
+run = "arcade skate --mode cpu"
+theme = "apps"
+
+[[phrase]]
+say = ["(show) (my) (arcade|high) scores", "what is my high score", "show (my) best runs"]
+run = "arcade scores"
+theme = "apps"
+
+[[phrase]]
+say = ["list (the) arcade games", "what games (do) (i|we) have", "what games are there"]
+run = "arcade list"
+theme = "apps"
+
+[[phrase]]
+say = ["arcade settings", "show (the) arcade settings"]
+run = "arcade get"
+theme = "apps"
+
+[[phrase]]
+say = ["(make|let) (the) arcade ride (the) deck", "arcade (colors) follow (the) deck", "arcade deck colors"]
+run = "arcade set colors deck"
+theme = "apps"
+
+[[phrase]]
+say = ["arcade classic colors", "(make) (the) arcade classic", "arcade colors classic"]
+run = "arcade set colors classic"
+theme = "apps"
+
+[[phrase]]
+say = ["(turn) (the) arcade crt off", "(turn) (the) arcade scanlines off", "no crt in the arcade"]
+run = "arcade set crt off"
+theme = "apps"
+
+[[phrase]]
+say = ["(make) (the) arcade crt subtle", "subtle arcade crt", "arcade scanlines subtle"]
+run = "arcade set crt subtle"
+theme = "apps"
+
+[[phrase]]
+say = ["(make) (the) arcade crt medium", "medium arcade crt"]
+run = "arcade set crt medium"
+theme = "apps"
+
+[[phrase]]
+say = ["(make) (the) arcade crt full", "full arcade crt", "full crt in the arcade", "arcade full tube"]
+run = "arcade set crt full"
+theme = "apps"
+
+[[phrase]]
+say = ["(turn) (the) arcade sound on", "unmute (the) arcade", "arcade sound on"]
+run = "arcade set sound on"
+theme = "apps"
+
+[[phrase]]
+say = ["(turn) (the) arcade sound off", "mute (the) arcade", "arcade sound off", "quiet arcade"]
+run = "arcade set sound off"
+theme = "apps"
+
+[[phrase]]
+say = ["arcade volume {number}", "set (the) arcade volume (to) {number}"]
+run = "arcade set volume {number}"
+theme = "apps"
+
+[[phrase]]
+say = ["arcade volume one", "quietest arcade"]
+run = "arcade set volume 1"
+theme = "apps"
+
+[[phrase]]
+say = ["arcade volume two"]
+run = "arcade set volume 2"
+theme = "apps"
+
+[[phrase]]
+say = ["arcade volume three"]
+run = "arcade set volume 3"
+theme = "apps"
+
+[[phrase]]
+say = ["arcade volume four"]
+run = "arcade set volume 4"
+theme = "apps"
+
+[[phrase]]
+say = ["arcade volume five", "loudest arcade"]
+run = "arcade set volume 5"
+theme = "apps"
+
+[[phrase]]
+say = ["(turn) (the) arcade shake on", "shake (the) arcade screen", "arcade screen shake on"]
+run = "arcade set shake on"
+theme = "apps"
+
+[[phrase]]
+say = ["(turn) (the) arcade shake off", "no screen shake (in the arcade)", "arcade screen shake off", "stop (the) arcade shaking"]
+run = "arcade set shake off"
+theme = "apps"
+
+[[phrase]]
+say = ["(make) (the) arcade fullscreen", "arcade fullscreen on", "open (the) arcade fullscreen"]
+run = "arcade set fullscreen on"
+theme = "apps"
+
+[[phrase]]
+say = ["(make) (the) arcade windowed", "arcade fullscreen off", "arcade in a window"]
+run = "arcade set fullscreen off"
+theme = "apps"
+
+[[phrase]]
+say = ["make snake infinite", "(make) snake (have) no walls", "snake without walls (by default)"]
+run = "arcade set grind.mode infinite"
+theme = "apps"
+
+[[phrase]]
+say = ["make snake (have) walls", "snake with walls (by default)", "classic snake"]
+run = "arcade set grind.mode walls"
+theme = "apps"
+
+[[concept]]
+id = "arcade-games"
+title = "The arcade's games"
+names = ["grind", "night session", "shatter", "skate", "snake", "skatepark", "brick breaker", "two player", "drones", "send it", "flip pads", "kickers"]
+summary = "Grind, Night Session, Shatter and S.K.A.T.E.: how to win"
+headline = "Three games, zero quarters."
+body = """
+**Grind** (snake): steer with the arrows or WASD. Each gem grows you by one and speeds you up a little. Eat
+inside three seconds of the last one for a combo (up to x5). The rainbow prism is +50 and won't wait.
+**Walls** has a solid, chamfered frame; **Infinite** has none: leave one edge, come back on the other.
+
+**Night Session** (a chase through a skatepark at night, seen from above: ledges, boxes, long diagonal rails,
+bowls): the park has an A side and a B side. Clear the sparks on **both**; kickers give you a burst of speed.
+Drones launch from charging docks on the edges, two on each side.
+The four big gems on each side fill your **Send** meter; when it's full, press Space to **send it**: the
+drones spook and you can bust them (200, 400, 800, 1600). **Flip pads** kickflip you to the other side;
+the drones have to come through a pad after you. Four drones, four habits:
+- **Hallpass** patrols the corners and only chases after it sees you down a straight line.
+- **Tailgate** follows the exact route you skated, a few steps behind.
+- **Cutback** heads for the junction you're about to reach.
+- **Wobbles** drifts toward you, about half the time.
+
+**Shatter** (brick breaker): left/right or the mouse. Space launches. Tough glass takes two or three hits.
+Hexes that fall are power-ups: wide, split, slow-mo. Break several before the ball comes back for a chain bonus.
+
+**S.K.A.T.E.** (two-player snake): player 1 steers with WASD, player 2 with the arrows (or two gamepads), or play
+**vs CPU**. Hit a wall or any ribbon and you take a letter; heads meeting is a draw. Spell SKATE and you lose. After
+30 seconds a round goes to overtime: both ribbons grow every step.
+
+Pause any time with P or Esc; the game also pauses itself when its window loses focus.
+"""
+try = [["bro arcade", "open it"], ["bro arcade scores", "your best runs"]]
+see = ["bro arcade"]
+
+[[place]]
+id = "arcade-scores"
+thing = "your arcade high scores"
+names = ["high scores", "scores.tsv"]
+path = "$XDG_STATE_HOME/hyprbro/arcade/scores.tsv"
+owner = "arcade"
+edit = "it's plain tab-separated text; delete a line to forget a run"
+body = "Top ten per game and mode, per user. Uninstalling the arcade keeps it."
+
+[[place]]
+id = "arcade-settings"
+thing = "your arcade settings"
+names = ["arcade.conf"]
+path = "$XDG_CONFIG_HOME/hyprbro/arcade.conf"
+owner = "you"
+edit = "yes - or use the Settings screen / `bro arcade set`"
+body = "Colors, CRT, sound, volume, shake, fullscreen, Grind's mode and your key map (`key.up = Up,W`)."

@@ -1,0 +1,9 @@
+{
+  "name": "topshelf",
+  "title": "Top Shelf",
+  "description": "The living top bar: LED meters with real watts, Send level + deck chip, and a center island that morphs for volume, brightness, tracks, charging and recording. One Noctalia plugin, no second shell.",
+  "order": 60,
+  "pacman": ["noctalia", "python", "python-gobject", "python-pillow", "gtk4", "libpulse", "wireplumber", "systemd", "dbus"],
+  "aur": [],
+  "optional": false
+}

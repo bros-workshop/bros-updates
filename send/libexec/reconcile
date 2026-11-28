@@ -1,0 +1,13 @@
+#!/usr/bin/python3 -I
+"""Installer entry point. Apply the saved policy synchronously to every eligible Send hook."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from send import daemon, env, state
+
+env.require_sane_env("send")
+snapshot = daemon.once()
+result = state.apply(None, snapshot["cfg"], by="install", inputs=snapshot["inputs"], force=True,
+                     log=lambda message: print(message, file=sys.stderr))
+sys.exit(1 if result.get("hook_failures") else 0)

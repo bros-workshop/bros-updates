@@ -1,0 +1,1 @@
+{"name":"roam","title":"Roam","description":"Stay on the stronger radio on your current Wi-Fi network.","order":83,"pacman":["python","python-pillow","ttf-dejavu","python-gobject","networkmanager","libnm","polkit","wpa_supplicant"],"services":["hyprbro-roam.service"]}

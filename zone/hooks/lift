@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# zone hooks/lift - Lift scenarios (contract: lift/README.md "hooks/lift").
+#   zone.<saver>: baseline = the same overlay on LIFT_MONITOR showing one static frame (the "blank" saver: same
+#   surface, same opaque region, no animation); effect = the saver, its timeline started 20 s in (mid-flight /
+#   mid-burn / mid-glitch), no fade-in, never locking. Both live and nested: it is an overlay on one monitor; any
+#   input dismisses it (and stops a live Lift run anyway). LIFT_LEVEL picks full-send or chill.
+set -uo pipefail
+sd="${LIFT_STATE_DIR:-${TMPDIR:-/tmp}}"
+bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/zone/hyprbro-zone"
+[ -x "$bin" ] || bin="${HYPRBRO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}/zone/build/hyprbro-zone"
+stop_saver() {
+    local f="$sd/zone.saver.pid" p
+    [ -f "$f" ] || return 0
+    p=$(cat "$f")
+    # only ever signal our own saver (a recycled pid must not get a signal)
+    [ "$(readlink "/proc/$p/exe" 2>/dev/null)" = "$(readlink -f "$bin")" ] || { rm -f "$f"; return 0; }
+    kill -USR1 "$p" 2>/dev/null   # the saver's own dismissal path: surfaces gone at once
+    for _ in $(seq 1 30); do kill -0 "$p" 2>/dev/null || break; sleep 0.05; done
+    kill -9 "$p" 2>/dev/null
+    rm -f "$f"
+}
+case "${1:-}" in
+list)
+    cat <<'JSON'
+{"lift": 1, "scenarios": [
+  {"id": "zone.starfield", "title": "Zone screensaver: starfield (one monitor, 30 fps)", "kind": "continuous", "nested": true, "live": true},
+  {"id": "zone.plasma", "title": "Zone screensaver: plasma (fluid sim per monitor)", "kind": "continuous", "nested": true, "live": true},
+  {"id": "zone.burnout", "title": "Zone screensaver: burnout (mid-burn)", "kind": "continuous", "nested": true, "live": true},
+  {"id": "zone.glitch", "title": "Zone screensaver: glitch (opt-in; mid-waves)", "kind": "continuous", "nested": true, "live": true}
+]}
+JSON
+    ;;
+start)
+    id="${2:-}" phase="${3:-}"
+    case "$id" in zone.starfield | zone.plasma | zone.burnout | zone.glitch) ;; *) echo "unknown scenario $id"; exit 3 ;; esac
+    [ -x "$bin" ] || { echo "zone is not built/installed"; exit 3; }
+    [ -n "${WAYLAND_DISPLAY:-}" ] || { echo "no target WAYLAND_DISPLAY"; exit 3; }
+    stop_saver
+    saver="${id#zone.}"
+    [ "$phase" = effect ] || saver=blank
+    mkdir -p "$sd"
+    BRO_SEND_LEVEL="${LIFT_LEVEL:-full-send}" setsid "$bin" saver --saver "$saver" --duration 600 --start-at 20 --no-fade \
+        --no-lock --outputs "${LIFT_MONITOR:-}" >>"$sd/zone.saver.log" 2>&1 &
+    echo $! >"$sd/zone.saver.pid"
+    sleep 0.6   # mapped and drawing (or one blank frame) before Lift's settle window starts
+    kill -0 "$(cat "$sd/zone.saver.pid")" 2>/dev/null || { echo "saver exited at start (see $sd/zone.saver.log)"; exit 1; }
+    ;;
+stop | restore) stop_saver; exit 0 ;;
+*) echo "usage: hooks/lift list | start ID baseline|effect | stop ID | restore" >&2; exit 64 ;;
+esac

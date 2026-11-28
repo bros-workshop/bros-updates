@@ -1,0 +1,531 @@
+{
+  "version": 1,
+  "about": "Optional desktop applications",
+  "bundles": [
+    {
+      "id": "gaming",
+      "title": "Gaming",
+      "blurb": "Steam and everything Windows games need on Linux",
+      "multi": true,
+      "glyph": "device-gamepad-2",
+      "items": [
+        {
+          "id": "steam",
+          "name": "Steam",
+          "blurb": "your games library; Proton runs Windows games",
+          "packages": [
+            "steam"
+          ],
+          "size_mb": 242,
+          "icon": "steam",
+          "glyph": "brand-steam",
+          "source": "repo",
+          "repo": "multilib",
+          "steam": true
+        },
+        {
+          "id": "gaming-kit",
+          "name": "CachyOS gaming kit",
+          "blurb": "Proton-CachyOS, Wine-CachyOS, umu, protontricks, winetricks",
+          "packages": [
+            "cachyos-gaming-meta"
+          ],
+          "size_mb": 876,
+          "glyph": "flask",
+          "source": "repo",
+          "repo": "cachyos",
+          "default_with": "steam"
+        },
+        {
+          "id": "gamemode",
+          "name": "GameMode + MangoHud",
+          "blurb": "performance mode and the FPS overlay",
+          "packages": [
+            "gamemode",
+            "mangohud",
+            "lib32-mangohud"
+          ],
+          "size_mb": 8,
+          "glyph": "gauge",
+          "source": "repo",
+          "repo": "extra",
+          "default_with": "steam"
+        },
+        {
+          "id": "gamescope",
+          "name": "gamescope",
+          "blurb": "Valve's game compositor (upscaling, frame limits)",
+          "packages": [
+            "gamescope"
+          ],
+          "size_mb": 6,
+          "glyph": "screen-share",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "heroic",
+          "name": "Heroic",
+          "blurb": "Epic, GOG and Amazon games",
+          "packages": [
+            "heroic-games-launcher"
+          ],
+          "size_mb": 140,
+          "icon": "heroic",
+          "glyph": "sword",
+          "source": "repo",
+          "repo": "cachyos"
+        },
+        {
+          "id": "lutris",
+          "name": "Lutris",
+          "blurb": "one launcher for every store and emulator",
+          "packages": [
+            "lutris"
+          ],
+          "size_mb": 124,
+          "icon": "lutris",
+          "glyph": "player-play",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "protonplus",
+          "name": "ProtonPlus",
+          "blurb": "extra Proton and Wine versions",
+          "packages": [
+            "protonplus"
+          ],
+          "size_mb": 60,
+          "glyph": "versions",
+          "source": "repo",
+          "repo": "cachyos"
+        },
+        {
+          "id": "prism",
+          "name": "Prism Launcher",
+          "blurb": "Minecraft, with mods",
+          "packages": [
+            "prismlauncher"
+          ],
+          "size_mb": 6,
+          "icon": "org.prismlauncher.PrismLauncher",
+          "glyph": "cube",
+          "source": "repo",
+          "repo": "extra"
+        }
+      ]
+    },
+    {
+      "id": "browser",
+      "title": "Browser",
+      "blurb": "pick one (you can add more later)",
+      "multi": false,
+      "glyph": "world",
+      "items": [
+        {
+          "id": "firefox",
+          "name": "Firefox",
+          "blurb": "fast, private, yours",
+          "packages": [
+            "firefox"
+          ],
+          "size_mb": 109,
+          "icon": "firefox",
+          "glyph": "brand-firefox",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "chromium",
+          "name": "Chromium",
+          "blurb": "Chrome without Google's extras",
+          "packages": [
+            "chromium"
+          ],
+          "size_mb": 169,
+          "icon": "chromium",
+          "glyph": "brand-chrome",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "brave",
+          "name": "Brave",
+          "blurb": "Chromium with ad blocking built in",
+          "packages": [
+            "brave-bin"
+          ],
+          "size_mb": 185,
+          "icon": "brave-browser",
+          "glyph": "shield",
+          "source": "repo",
+          "repo": "cachyos"
+        },
+        {
+          "id": "zen",
+          "name": "Zen",
+          "blurb": "Firefox, redesigned around tabs",
+          "packages": [
+            "zen-browser-bin"
+          ],
+          "size_mb": 147,
+          "icon": "zen-browser",
+          "glyph": "brand-firefox",
+          "source": "repo",
+          "repo": "cachyos"
+        }
+      ]
+    },
+    {
+      "id": "chat",
+      "title": "Chat",
+      "blurb": "talk to your people",
+      "multi": true,
+      "glyph": "messages",
+      "items": [
+        {
+          "id": "discord",
+          "name": "Discord",
+          "blurb": "voice, video and your servers",
+          "packages": [
+            "discord"
+          ],
+          "size_mb": 21,
+          "icon": "discord",
+          "glyph": "brand-discord",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "telegram",
+          "name": "Telegram",
+          "blurb": "fast messaging",
+          "packages": [
+            "telegram-desktop"
+          ],
+          "size_mb": 67,
+          "icon": "org.telegram.desktop",
+          "glyph": "brand-telegram",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "signal",
+          "name": "Signal",
+          "blurb": "private messaging",
+          "packages": [
+            "signal-desktop"
+          ],
+          "size_mb": 128,
+          "icon": "signal-desktop",
+          "glyph": "message-lock",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "element",
+          "name": "Element",
+          "blurb": "Matrix chat",
+          "packages": [
+            "element-desktop"
+          ],
+          "size_mb": 147,
+          "icon": "io.element.Element",
+          "glyph": "message-circle",
+          "source": "repo",
+          "repo": "extra"
+        }
+      ]
+    },
+    {
+      "id": "media",
+      "title": "Music & video",
+      "blurb": "play, stream, record",
+      "multi": true,
+      "glyph": "player-play",
+      "items": [
+        {
+          "id": "mpv",
+          "name": "mpv",
+          "blurb": "plays anything (already here)",
+          "packages": [
+            "mpv"
+          ],
+          "size_mb": 4,
+          "icon": "mpv",
+          "glyph": "movie",
+          "source": "repo",
+          "repo": "extra",
+          "base": true
+        },
+        {
+          "id": "vlc",
+          "name": "VLC",
+          "blurb": "the classic player",
+          "packages": [
+            "vlc"
+          ],
+          "size_mb": 14,
+          "icon": "vlc",
+          "glyph": "traffic-cone",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "spotify",
+          "name": "Spotify",
+          "blurb": "music (installs Spotify on first run)",
+          "packages": [
+            "spotify-launcher"
+          ],
+          "size_mb": 47,
+          "icon": "spotify-launcher",
+          "glyph": "brand-spotify",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "obs",
+          "name": "OBS Studio",
+          "blurb": "record and stream your screen",
+          "packages": [
+            "obs-studio"
+          ],
+          "size_mb": 138,
+          "icon": "com.obsproject.Studio",
+          "glyph": "video",
+          "source": "repo",
+          "repo": "extra"
+        }
+      ]
+    },
+    {
+      "id": "create",
+      "title": "Make stuff",
+      "blurb": "draw, edit, model, cut",
+      "multi": true,
+      "glyph": "brush",
+      "items": [
+        {
+          "id": "gimp",
+          "name": "GIMP",
+          "blurb": "photo editing",
+          "packages": [
+            "gimp"
+          ],
+          "size_mb": 88,
+          "icon": "gimp",
+          "glyph": "photo-edit",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "krita",
+          "name": "Krita",
+          "blurb": "digital painting",
+          "packages": [
+            "krita"
+          ],
+          "size_mb": 91,
+          "icon": "krita",
+          "glyph": "brush",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "inkscape",
+          "name": "Inkscape",
+          "blurb": "vector drawing",
+          "packages": [
+            "inkscape"
+          ],
+          "size_mb": 105,
+          "icon": "org.inkscape.Inkscape",
+          "glyph": "vector-bezier",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "blender",
+          "name": "Blender",
+          "blurb": "3D everything",
+          "packages": [
+            "blender"
+          ],
+          "size_mb": 895,
+          "icon": "blender",
+          "glyph": "3d-cube-sphere",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "kdenlive",
+          "name": "Kdenlive",
+          "blurb": "video editing",
+          "packages": [
+            "kdenlive"
+          ],
+          "size_mb": 193,
+          "icon": "org.kde.kdenlive",
+          "glyph": "movie",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "darktable",
+          "name": "darktable",
+          "blurb": "raw photos",
+          "packages": [
+            "darktable"
+          ],
+          "size_mb": 106,
+          "icon": "darktable",
+          "glyph": "camera",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "audacity",
+          "name": "Audacity",
+          "blurb": "record and edit audio",
+          "packages": [
+            "audacity"
+          ],
+          "size_mb": 64,
+          "icon": "audacity",
+          "glyph": "wave-sine",
+          "source": "repo",
+          "repo": "extra"
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "title": "Write & work",
+      "blurb": "office, mail, notes, passwords",
+      "multi": true,
+      "glyph": "briefcase",
+      "items": [
+        {
+          "id": "libreoffice",
+          "name": "LibreOffice",
+          "blurb": "the full office suite",
+          "packages": [
+            "libreoffice-fresh"
+          ],
+          "size_mb": 201,
+          "icon": "libreoffice-startcenter",
+          "glyph": "file-description",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "thunderbird",
+          "name": "Thunderbird",
+          "blurb": "email and calendar",
+          "packages": [
+            "thunderbird"
+          ],
+          "size_mb": 109,
+          "icon": "thunderbird",
+          "glyph": "mail",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "obsidian",
+          "name": "Obsidian",
+          "blurb": "notes that link together",
+          "packages": [
+            "obsidian"
+          ],
+          "size_mb": 120,
+          "icon": "obsidian",
+          "glyph": "notebook",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "keepassxc",
+          "name": "KeePassXC",
+          "blurb": "a password manager that stays on your machine",
+          "packages": [
+            "keepassxc"
+          ],
+          "size_mb": 14,
+          "icon": "org.keepassxc.KeePassXC",
+          "glyph": "key",
+          "source": "repo",
+          "repo": "extra"
+        }
+      ]
+    },
+    {
+      "id": "code",
+      "title": "Code",
+      "blurb": "editors",
+      "multi": true,
+      "glyph": "code",
+      "items": [
+        {
+          "id": "vscode",
+          "name": "VS Code",
+          "blurb": "Code - OSS, the open build",
+          "packages": [
+            "code"
+          ],
+          "size_mb": 242,
+          "icon": "com.visualstudio.code.oss",
+          "glyph": "brand-vscode",
+          "source": "repo",
+          "repo": "extra"
+        },
+        {
+          "id": "zed",
+          "name": "Zed",
+          "blurb": "a fast, modern editor",
+          "packages": [
+            "zed"
+          ],
+          "size_mb": 159,
+          "icon": "dev.zed.Zed",
+          "glyph": "brackets",
+          "source": "repo",
+          "repo": "extra"
+        }
+      ]
+    },
+    {
+      "id": "more",
+      "title": "More apps",
+      "blurb": "opt-in: the Flathub app store (needs internet, ~1 GB of runtimes on first use)",
+      "multi": true,
+      "glyph": "package",
+      "optional": true,
+      "items": [
+        {
+          "id": "flathub",
+          "name": "Flathub",
+          "blurb": "installs Flatpak and adds the Flathub store",
+          "packages": [
+            "flatpak"
+          ],
+          "size_mb": 3,
+          "glyph": "box",
+          "source": "repo",
+          "repo": "extra",
+          "network_only": true
+        }
+      ]
+    }
+  ],
+  "picks": [
+    "steam",
+    "firefox",
+    "discord",
+    "mpv",
+    "libreoffice",
+    "thunderbird"
+  ]
+}

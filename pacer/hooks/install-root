@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# pacer hooks/install-root [--uninstall] (as root, from bro install). Pacer has no system files of its own:
+# Pin's single pacman hook (core) rebuilds it. When adopting, the hand-built per-plugin hook
+# /etc/pacman.d/hooks/90-hypr-pacer.hook is retired (moved to /var/lib/hyprbro/backup/pacer/) so a Hyprland
+# upgrade doesn't rebuild the old tree twice; --uninstall puts it back.
+set -euo pipefail
+OLD=/etc/pacman.d/hooks/90-hypr-pacer.hook
+B=/var/lib/hyprbro/backup/pacer
+if [ "${1:-}" = --uninstall ]; then
+    if [ -f "$B/90-hypr-pacer.hook" ] && [ ! -e "$OLD" ]; then cp --preserve=mode,timestamps "$B/90-hypr-pacer.hook" "$OLD" && echo "pacer: restored $OLD"; fi
+    exit 0
+fi
+if [ "${HYPRBRO_ADOPT:-0}" = 1 ] && [ -f "$OLD" ]; then
+    install -d -m 0755 "$B"
+    # plain copy (root owns the backup anyway); keeps mode + time, works in the dry-run jail too
+    cp --preserve=mode,timestamps "$OLD" "$B/90-hypr-pacer.hook"
+    rm -f "$OLD"
+    echo "pacer: retired $OLD (backup in $B; Pin's 90-hyprbro-rebuild.hook rebuilds pacer now)"
+fi
+exit 0

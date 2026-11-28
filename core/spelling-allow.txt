@@ -1,0 +1,28 @@
+# core/tools/spellcheck.py allowlist: PATH-GLOB [word ...] (no words = the whole file). Only for names owned by
+# someone else that must stay as upstream spells them (HOUSE-STYLE.md 13), and the spelling tool's own tables.
+core/tools/amspell.py
+core/spelling-allow.txt   # lists upstream names by design
+core/tools/spellcheck.py colour_scheme fitcolour   # the docstring's examples
+HOUSE-STYLE.md interface_branding_colour   # names the Limine exception
+# Limine's real option names (limine.conf), British upstream
+dropin/* interface_branding_colour interface_help_colour interface_help_colour_bright randomise_memory
+installer/test/evidence/field/*/target.log interface_branding_colour interface_help_colour interface_help_colour_bright
+docs/COMPONENTS.md colour_scheme fitcolour interface_branding_colour randomise_memory   # §9 quotes them as examples
+# vendored Wayland protocol definitions (wlr, ext, …): upstream's XML, British in places (zone/REQUESTS.md)
+*/proto/*.xml
+# the identity script still recognizes the pre-2026-11-25 spelling when it restores a file
+core/brand/bros-identity.sh bros
+core/tools/spellcheck.py bros   # the check's own pattern
+# The charter quotes deliberately incorrect variants; these paths quote Hyprland's event field.
+CHARTER.md bros
+kickflip/plugin/gesture.cpp cancelled
+drip/plugin/main.cpp cancelled
+kickflip/plugin/manager.cpp cancelled
+kickflip/NOTES.md cancelled
+kickflip/REPORT.md cancelled
+usb/test/patches/core-quoted-api-spelling.patch cancelled
+# Arch package name haskell-colour in the package manifest and offline archive list.
+installer/factory/target-packages.txt colour
+installer/test/offline-packages.txt colour
+# User-supplied phrasing for the close animation.
+IDEAS.md unravelling

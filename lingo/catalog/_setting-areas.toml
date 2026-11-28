@@ -1,0 +1,91 @@
+# Area names and backend differences for the verb-first index.
+[areas.lock]
+prefixes = ["bouncer"]
+aliases = ["bouncer"]
+backend = "lock"
+profile = "lock"
+keys = { background = ["scene", "background"], slide_effect = ["slide", "slider"], slider = ["slider-style"] }
+
+[areas.bar]
+prefixes = ["topshelf"]
+aliases = ["shelf", "topshelf"]
+backend = "bar"
+profile = "bar"
+
+[areas.cube]
+prefixes = ["kickflip"]
+aliases = ["kickflip"]
+backend = "kickflip"
+profile = "get-set-unset"
+
+[areas.fx]
+prefixes = ["drip"]
+aliases = ["effects", "drip"]
+backend = "fx"
+profile = "get-set-unset"
+keys = { open = ["open", "open-pool"], close = ["close", "close-pool"] }
+
+[areas.sound]
+prefixes = ["boombox"]
+aliases = ["boombox"]
+backend = "sound"
+profile = "get-set"
+
+[areas.saver]
+prefixes = ["zone"]
+aliases = ["idle", "zone"]
+
+[areas.cursor]
+prefixes = ["cursor"]
+
+[areas.plasma]
+prefixes = ["plasma"]
+aliases = ["fluid"]
+backend = "plasma"
+profile = "get-set"
+
+[areas.deck]
+prefixes = ["palette"]
+aliases = ["longboard"]
+
+[areas.wallpaper]
+prefixes = ["wallpapers", "wallpaper", "live"]
+
+[areas.boot]
+prefixes = ["dropin"]
+aliases = ["dropin"]
+
+[areas.terminal]
+prefixes = ["lingo"]
+aliases = ["term"]
+backend = "term"
+profile = "terminal"
+
+[areas.power]
+prefixes = ["peaceout", "send"]
+aliases = ["peaceout", "send"]
+
+[areas.windows]
+prefixes = ["window", "animations", "pacer"]
+aliases = ["window"]
+
+[areas.style]
+prefixes = ["fit", "noctalia"]
+aliases = ["fit"]
+
+[areas.arcade]
+prefixes = ["arcade"]
+backend = "arcade"
+profile = "get-set"
+
+[areas.roam]
+prefixes = ["roam"]
+
+[areas.updates]
+prefixes = ["update"]
+aliases = ["update"]
+
+[areas.welcome]
+prefixes = ["welcome"]
+backend = "welcome"
+profile = "get-set-unset"

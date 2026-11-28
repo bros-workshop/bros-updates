@@ -1,0 +1,5 @@
+cursor-fluid
+proto/*-protocol.c
+proto/*-client-protocol.h
+tools/lookbook
+lib/__pycache__/

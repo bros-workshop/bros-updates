@@ -1,0 +1,17 @@
+{
+  "name": "kickflip",
+  "title": "Kickflip",
+  "description": "Outside 3D cube workspace switch (Hyprland plugin hypr-kickflip.so): 1:1 three/four-finger drag, spring settle, keyboard spins, starfield backdrop, rainbow edge glow.",
+  "order": 50,
+  "plugin": true,
+  "pacman": [
+    "hyprland",
+    "gcc",
+    "pkgconf",
+    "jq",
+    "lua",
+    "python-pillow"
+  ],
+  "aur": [],
+  "optional": true
+}

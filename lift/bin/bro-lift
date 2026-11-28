@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# bro-help: do you even lift? watts per effect ("gains"): bro lift quick | report | recommend | compare
+# bro lift — the benchmark. Logic in ../lib/lift (python3 stdlib); the helper client in ../overlay.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+[ -f "$HYPRBRO_ROOT/core/lib/hooks.sh" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh"
+exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from lift.cli import main; sys.exit(main(sys.argv[1:]))' \
+    "$(dirname "$self")/../lib" "$@"

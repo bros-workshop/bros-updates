@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# bro — HyprBro command line. Git-style dispatch: `bro <sub> [args]` runs the first executable
+# `bro-<sub>` found in core/libexec, then in any component's bin/ (component order). Owned by core.
+#   bro help            list every move (one line each, from the "# bro-help:" line of each script)
+#   bro --version       repo version (git describe, or VERSION file)
+# Aliases: deck -> longboard.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$self")")}"
+
+sub="${1:-help}"
+[ $# -gt 0 ] && shift
+case "$sub" in
+    deck) sub=longboard ;;
+    -h | --help) sub=help ;;
+    -V | --version | version)
+        if git -C "$HYPRBRO_ROOT" describe --always --dirty 2>/dev/null; then :; else cat "$HYPRBRO_ROOT/VERSION" 2>/dev/null || echo unknown; fi
+        exit 0 ;;
+esac
+case "$sub" in */* | .*) echo "bro: no such move: $sub (try: bro help)" >&2; exit 64 ;; esac
+
+# Bail must work when everything else is broken: it runs before the helper library is even looked at
+# (bro-bail is self-contained: bash + coreutils).
+if [ "$sub" = bail ] || [ "$sub" = unbail ]; then
+    exec "$HYPRBRO_ROOT/core/libexec/bro-$sub" "$@"
+fi
+[ -f "$HYPRBRO_ROOT/core/lib/hooks.sh" ] || { echo "bro: can't find the HyprBro repo at $HYPRBRO_ROOT (core/lib/hooks.sh missing; set HYPRBRO_ROOT)" >&2; exit 70; }
+
+# shellcheck source=../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+
+find_sub() {
+    local d
+    [ -x "$HYPRBRO_ROOT/core/libexec/bro-$1" ] && { echo "$HYPRBRO_ROOT/core/libexec/bro-$1"; return 0; }
+    while IFS= read -r d; do
+        [ -x "$d/bin/bro-$1" ] && { echo "$d/bin/bro-$1"; return 0; }
+    done < <(HYPRBRO_ONLY="" bro_components)
+    for d in "$HYPRBRO_ROOT"/*/bin; do # components without component.json yet (work in progress)
+        [ -x "$d/bro-$1" ] && { echo "$d/bro-$1"; return 0; }
+    done
+    return 1
+}
+
+if [ "$sub" != help ] && cmd=$(find_sub "$sub"); then
+    # moves run hooks / write files: refuse a half-sandboxed environment (bail/unbail check it themselves)
+    bro_env_sane || exit 78
+    exec "$cmd" "$@"
+fi
+
+if [ "$sub" = help ]; then
+    if [ $# -gt 0 ] && cmd=$(find_sub "$1"); then exec "$cmd" --help; fi
+    echo "bro — HyprBro, a Hyprland desktop that goes hard. Moves:"
+    for f in "$HYPRBRO_ROOT/core/libexec"/bro-* "$HYPRBRO_ROOT"/*/bin/bro-*; do
+        [ -x "$f" ] || continue
+        name="${f##*/bro-}"
+        desc=$(sed -n "s/^# bro-help-$name: //p" "$f" 2>/dev/null | head -n1)
+        [ -n "$desc" ] || desc=$(sed -n 's/^# bro-help: //p' "$f" 2>/dev/null | head -n1)
+        printf '  %-11s %s\n' "$name" "${desc:-}"
+    done | sort -u -k1,1
+    echo "  deck        alias for longboard"
+    echo "More: bro help <move>  ·  docs: $HYPRBRO_ROOT/README.md"
+    exit 0
+fi
+echo "bro: no such move: $sub (try: bro help)" >&2
+exit 64

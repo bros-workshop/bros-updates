@@ -1,0 +1,1505 @@
+{
+  "contract": 1,
+  "id": "topshelf",
+  "title": "Top Shelf",
+  "subtitle": "the bar, the island and their panels",
+  "icon": "layout-navbar",
+  "order": 10,
+  "store": {
+    "local": "~/.config/hyprbro/topshelf.json",
+    "deck_key": "topshelf",
+    "get": [
+      "bro",
+      "shelf",
+      "get",
+      "--studio-json"
+    ],
+    "set": [
+      "bro",
+      "shelf",
+      "set",
+      "{key}",
+      "{json}"
+    ],
+    "unset": [
+      "bro",
+      "shelf",
+      "unset",
+      "{key}"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Layout",
+      "options": [
+        {
+          "key": "profile",
+          "label": "Bar layout",
+          "type": "choice",
+          "default": "cockpit",
+          "choices": [
+            {
+              "value": "cockpit",
+              "label": "Cockpit",
+              "help": "meters right, island in the center",
+              "preview": {
+                "image": "assets/customize/examples/profile-cockpit.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "hud",
+              "label": "HUD",
+              "help": "every meter, no island",
+              "preview": {
+                "image": "assets/customize/examples/profile-hud.webp"
+              }
+            },
+            {
+              "value": "island",
+              "label": "Island",
+              "help": "minimal bar, everything in the island",
+              "preview": {
+                "image": "assets/customize/examples/profile-island.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/profile-cockpit.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "workspaces",
+          "label": "Workspace indicator",
+          "type": "choice",
+          "default": "gems",
+          "choices": [
+            {
+              "value": "gems",
+              "label": "Gems",
+              "help": "a light follows the cube, around the back on a wrap",
+              "preview": {
+                "image": "assets/customize/examples/workspaces-gems.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "cube",
+              "label": "Cube",
+              "help": "a miniature prism that turns with the real cube",
+              "preview": {
+                "image": "assets/customize/examples/workspaces-cube.webp"
+              }
+            },
+            {
+              "value": "classic",
+              "label": "Classic pills",
+              "help": "Noctalia's own indicator",
+              "preview": {
+                "image": "assets/customize/examples/workspaces-classic.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/workspaces-gems.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Extra widgets",
+      "options": [
+        {
+          "key": "extra_start",
+          "label": "Start widgets",
+          "help": "Select widgets to add. Select them again to remove them.",
+          "type": "multi",
+          "default": [],
+          "choices": [
+            {
+              "value": "active_window",
+              "label": "Window title",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-active_window.webp"
+              }
+            },
+            {
+              "value": "battery",
+              "label": "Battery",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-battery.webp"
+              }
+            },
+            {
+              "value": "clock",
+              "label": "Clock",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-clock.webp"
+              }
+            },
+            {
+              "value": "media",
+              "label": "Now playing",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-media.webp"
+              }
+            },
+            {
+              "value": "network",
+              "label": "Network",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-network.webp"
+              }
+            },
+            {
+              "value": "notifications",
+              "label": "Notifications",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-notifications.webp"
+              }
+            },
+            {
+              "value": "tray",
+              "label": "System tray",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-tray.webp"
+              }
+            },
+            {
+              "value": "volume",
+              "label": "Volume",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-volume.webp"
+              }
+            },
+            {
+              "value": "weather",
+              "label": "Weather",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-weather.webp"
+              }
+            },
+            {
+              "value": "workspaces",
+              "label": "Workspaces",
+              "preview": {
+                "image": "assets/customize/examples/extra_start-workspaces.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/extra_start-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "extra_center",
+          "label": "Center widgets",
+          "help": "Select widgets to add. Select them again to remove them.",
+          "type": "multi",
+          "default": [],
+          "choices": [
+            {
+              "value": "active_window",
+              "label": "Window title",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-active_window.webp"
+              }
+            },
+            {
+              "value": "battery",
+              "label": "Battery",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-battery.webp"
+              }
+            },
+            {
+              "value": "clock",
+              "label": "Clock",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-clock.webp"
+              }
+            },
+            {
+              "value": "media",
+              "label": "Now playing",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-media.webp"
+              }
+            },
+            {
+              "value": "network",
+              "label": "Network",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-network.webp"
+              }
+            },
+            {
+              "value": "notifications",
+              "label": "Notifications",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-notifications.webp"
+              }
+            },
+            {
+              "value": "tray",
+              "label": "System tray",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-tray.webp"
+              }
+            },
+            {
+              "value": "volume",
+              "label": "Volume",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-volume.webp"
+              }
+            },
+            {
+              "value": "weather",
+              "label": "Weather",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-weather.webp"
+              }
+            },
+            {
+              "value": "workspaces",
+              "label": "Workspaces",
+              "preview": {
+                "image": "assets/customize/examples/extra_center-workspaces.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/extra_center-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "extra_end",
+          "label": "End widgets",
+          "help": "Select widgets to add. Select them again to remove them.",
+          "type": "multi",
+          "default": [],
+          "choices": [
+            {
+              "value": "active_window",
+              "label": "Window title",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-active_window.webp"
+              }
+            },
+            {
+              "value": "battery",
+              "label": "Battery",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-battery.webp"
+              }
+            },
+            {
+              "value": "clock",
+              "label": "Clock",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-clock.webp"
+              }
+            },
+            {
+              "value": "media",
+              "label": "Now playing",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-media.webp"
+              }
+            },
+            {
+              "value": "network",
+              "label": "Network",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-network.webp"
+              }
+            },
+            {
+              "value": "notifications",
+              "label": "Notifications",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-notifications.webp"
+              }
+            },
+            {
+              "value": "tray",
+              "label": "System tray",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-tray.webp"
+              }
+            },
+            {
+              "value": "volume",
+              "label": "Volume",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-volume.webp"
+              }
+            },
+            {
+              "value": "weather",
+              "label": "Weather",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-weather.webp"
+              }
+            },
+            {
+              "value": "workspaces",
+              "label": "Workspaces",
+              "preview": {
+                "image": "assets/customize/examples/extra_end-workspaces.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/extra_end-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Meters",
+      "options": [
+        {
+          "key": "meters",
+          "label": "Meters and their order",
+          "help": "cockpit: tap to add or remove, arrows to move",
+          "type": "order",
+          "default": [
+            "cpu",
+            "gpu",
+            "ram",
+            "temp",
+            "net",
+            "watts"
+          ],
+          "choices": [
+            {
+              "value": "cpu",
+              "label": "CPU",
+              "preview": {
+                "image": "assets/customize/examples/meters-cpu.webp"
+              }
+            },
+            {
+              "value": "gpu",
+              "label": "GPU",
+              "preview": {
+                "image": "assets/customize/examples/meters-gpu.webp"
+              }
+            },
+            {
+              "value": "ram",
+              "label": "RAM",
+              "preview": {
+                "image": "assets/customize/examples/meters-ram.webp"
+              }
+            },
+            {
+              "value": "swap",
+              "label": "SWP",
+              "preview": {
+                "image": "assets/customize/examples/meters-swap.webp"
+              }
+            },
+            {
+              "value": "temp",
+              "label": "TMP",
+              "preview": {
+                "image": "assets/customize/examples/meters-temp.webp"
+              }
+            },
+            {
+              "value": "gputemp",
+              "label": "GTP",
+              "preview": {
+                "image": "assets/customize/examples/meters-gputemp.webp"
+              }
+            },
+            {
+              "value": "disk",
+              "label": "SSD",
+              "preview": {
+                "image": "assets/customize/examples/meters-disk.webp"
+              }
+            },
+            {
+              "value": "net",
+              "label": "NET",
+              "preview": {
+                "image": "assets/customize/examples/meters-net.webp"
+              }
+            },
+            {
+              "value": "watts",
+              "label": "PWR",
+              "preview": {
+                "image": "assets/customize/examples/meters-watts.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/meters-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "meter_style",
+          "label": "Meter style",
+          "type": "choice",
+          "default": "led",
+          "choices": [
+            {
+              "value": "led",
+              "label": "LEDs",
+              "preview": {
+                "image": "assets/customize/examples/meter_style-led.webp"
+              }
+            },
+            {
+              "value": "bar",
+              "label": "Bars",
+              "preview": {
+                "image": "assets/customize/examples/meter_style-bar.webp"
+              }
+            },
+            {
+              "value": "ring",
+              "label": "Rings",
+              "preview": {
+                "image": "assets/customize/examples/meter_style-ring.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/meter_style-led.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "segments",
+          "label": "LED segments",
+          "help": "How many steps each LED meter shows.",
+          "type": "slider",
+          "default": 8,
+          "min": 4,
+          "max": 16,
+          "step": 1,
+          "preview": {
+            "image": "assets/customize/examples/segments-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "values",
+          "label": "Show meter values",
+          "help": "Show numbers beside the meters.",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "assets/customize/examples/values-true.webp"
+              }
+            },
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "assets/customize/examples/values-false.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/values-true.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "period_ms",
+          "label": "Meter refresh interval",
+          "help": "Time between readings. Longer intervals use less power.",
+          "type": "slider",
+          "default": 2000,
+          "min": 1000,
+          "max": 10000,
+          "step": 500,
+          "unit": " ms",
+          "preview": {
+            "image": "assets/customize/examples/period_ms-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "rack_split",
+          "label": "Meters on both sides",
+          "help": "costs one more bar repaint per tick",
+          "type": "toggle",
+          "default": false,
+          "preview": {
+            "image": "assets/customize/examples/rack_split-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Colors",
+      "options": [
+        {
+          "key": "meter_colors",
+          "label": "Meter LEDs",
+          "type": "choice",
+          "default": "deck",
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Rainbow",
+              "preview": {
+                "image": "assets/customize/examples/meter_colors-deck.webp"
+              }
+            },
+            {
+              "value": "heat",
+              "label": "Heat",
+              "preview": {
+                "image": "assets/customize/examples/meter_colors-heat.webp"
+              }
+            },
+            {
+              "value": "accent",
+              "label": "Accent",
+              "preview": {
+                "image": "assets/customize/examples/meter_colors-accent.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/meter_colors-deck.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "meter_color_overrides",
+          "label": "Per-meter colors",
+          "help": "Click a meter to cycle through Rainbow, Heat, Accent and the bar default.",
+          "type": "map",
+          "default": {},
+          "entries": [
+            {
+              "value": "cpu",
+              "label": "CPU"
+            },
+            {
+              "value": "gpu",
+              "label": "GPU"
+            },
+            {
+              "value": "ram",
+              "label": "RAM"
+            },
+            {
+              "value": "swap",
+              "label": "SWP"
+            },
+            {
+              "value": "temp",
+              "label": "TMP"
+            },
+            {
+              "value": "gputemp",
+              "label": "GTP"
+            },
+            {
+              "value": "disk",
+              "label": "SSD"
+            },
+            {
+              "value": "net",
+              "label": "NET"
+            },
+            {
+              "value": "watts",
+              "label": "PWR"
+            }
+          ],
+          "values": [
+            "deck",
+            "heat",
+            "accent"
+          ],
+          "preview": {
+            "image": "assets/customize/examples/meter_color_overrides-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "accent_style",
+          "label": "Selected and active",
+          "type": "choice",
+          "default": "rainbow",
+          "choices": [
+            {
+              "value": "rainbow",
+              "label": "Rainbow edge",
+              "preview": {
+                "image": "assets/customize/examples/accent_style-rainbow.webp"
+              }
+            },
+            {
+              "value": "accent",
+              "label": "One color",
+              "preview": {
+                "image": "assets/customize/examples/accent_style-accent.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/accent_style-rainbow.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "spark_style",
+          "label": "Sparklines",
+          "type": "choice",
+          "default": "rainbow",
+          "choices": [
+            {
+              "value": "rainbow",
+              "label": "Rainbow by value",
+              "preview": {
+                "image": "assets/customize/examples/spark_style-rainbow.webp"
+              }
+            },
+            {
+              "value": "time",
+              "label": "Rainbow along time",
+              "preview": {
+                "image": "assets/customize/examples/spark_style-time.webp"
+              }
+            },
+            {
+              "value": "accent",
+              "label": "One color",
+              "preview": {
+                "image": "assets/customize/examples/spark_style-accent.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/spark_style-rainbow.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "net_spark",
+          "label": "Network graph",
+          "type": "choice",
+          "default": "split",
+          "choices": [
+            {
+              "value": "split",
+              "label": "Down cool, up warm",
+              "preview": {
+                "image": "assets/customize/examples/net_spark-split.webp"
+              }
+            },
+            {
+              "value": "mirror",
+              "label": "Mirrored",
+              "preview": {
+                "image": "assets/customize/examples/net_spark-mirror.webp"
+              }
+            },
+            {
+              "value": "accent",
+              "label": "Two colors",
+              "preview": {
+                "image": "assets/customize/examples/net_spark-accent.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/net_spark-split.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "sparklines",
+          "label": "Show sparklines",
+          "type": "toggle",
+          "default": true,
+          "preview": {
+            "image": "assets/customize/examples/sparklines-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Battery",
+      "options": [
+        {
+          "key": "battery_skin",
+          "label": "Battery skin",
+          "type": "choice",
+          "default": "segments",
+          "choices": [
+            {
+              "value": "segments",
+              "label": "Segments",
+              "preview": {
+                "image": "assets/customize/examples/battery_skin-segments.webp"
+              }
+            },
+            {
+              "value": "hearts",
+              "label": "Hearts",
+              "preview": {
+                "image": "assets/customize/examples/battery_skin-hearts.webp"
+              }
+            },
+            {
+              "value": "potion",
+              "label": "Potion",
+              "preview": {
+                "image": "assets/customize/examples/battery_skin-potion.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/battery_skin-segments.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "battery_colors",
+          "label": "Battery colors",
+          "type": "choice",
+          "default": null,
+          "choices": [
+            {
+              "value": null,
+              "label": "Like the meters",
+              "preview": {
+                "image": "assets/customize/examples/battery_colors-auto.webp"
+              }
+            },
+            {
+              "value": "deck",
+              "label": "Rainbow",
+              "preview": {
+                "image": "assets/customize/examples/battery_colors-deck.webp"
+              }
+            },
+            {
+              "value": "heat",
+              "label": "Heat",
+              "preview": {
+                "image": "assets/customize/examples/battery_colors-heat.webp"
+              }
+            },
+            {
+              "value": "accent",
+              "label": "Accent",
+              "preview": {
+                "image": "assets/customize/examples/battery_colors-accent.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/battery_colors-auto.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Island",
+      "options": [
+        {
+          "key": "island",
+          "label": "The island",
+          "help": "the center that morphs for volume, tracks, notifications",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "assets/customize/examples/island-true.webp"
+              }
+            },
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "assets/customize/examples/island-false.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/island-true.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "island_events",
+          "label": "What shows up in it",
+          "type": "multi",
+          "default": null,
+          "choices": [
+            {
+              "value": "volume",
+              "label": "Volume",
+              "preview": {
+                "image": "assets/customize/examples/island_events-volume.webp",
+                "loop": "assets/customize/examples/event-volume-motion.webp"
+              }
+            },
+            {
+              "value": "brightness",
+              "label": "Brightness",
+              "preview": {
+                "image": "assets/customize/examples/island_events-brightness.webp",
+                "loop": "assets/customize/examples/event-brightness-motion.webp"
+              }
+            },
+            {
+              "value": "media",
+              "label": "Tracks",
+              "preview": {
+                "image": "assets/customize/examples/island_events-media.webp",
+                "loop": "assets/customize/examples/event-media-motion.webp"
+              }
+            },
+            {
+              "value": "charging",
+              "label": "Charger",
+              "preview": {
+                "image": "assets/customize/examples/island_events-charging.webp",
+                "loop": "assets/customize/examples/event-charging-motion.webp"
+              }
+            },
+            {
+              "value": "recording",
+              "label": "Recording",
+              "preview": {
+                "image": "assets/customize/examples/island_events-recording.webp",
+                "loop": "assets/customize/examples/event-recording-motion.webp"
+              }
+            },
+            {
+              "value": "send",
+              "label": "Send level",
+              "preview": {
+                "image": "assets/customize/examples/island_events-send.webp",
+                "loop": "assets/customize/examples/event-send-motion.webp"
+              }
+            },
+            {
+              "value": "deck",
+              "label": "Deck",
+              "preview": {
+                "image": "assets/customize/examples/island_events-deck.webp",
+                "loop": "assets/customize/examples/event-deck-motion.webp"
+              }
+            },
+            {
+              "value": "timer",
+              "label": "Timers",
+              "preview": {
+                "image": "assets/customize/examples/island_events-timer.webp",
+                "loop": "assets/customize/examples/event-timer-motion.webp"
+              }
+            },
+            {
+              "value": "notifications",
+              "label": "Notifications",
+              "preview": {
+                "image": "assets/customize/examples/island_events-notifications.webp",
+                "loop": "assets/customize/examples/event-notifications-motion.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/island_events-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "inherited_choices_key": "inherited_island_events"
+        },
+        {
+          "key": "island_hold_ms",
+          "label": "Island hold time",
+          "help": "How long a card stays open after an event.",
+          "type": "slider",
+          "default": 1600,
+          "min": 500,
+          "max": 10000,
+          "step": 100,
+          "unit": " ms",
+          "preview": {
+            "image": "assets/customize/examples/island_hold_ms-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "island_width",
+          "label": "Maximum island width",
+          "type": "slider",
+          "default": 440,
+          "min": 240,
+          "max": 900,
+          "step": 1,
+          "unit": " px",
+          "preview": {
+            "image": "assets/customize/examples/island_width-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "bar_height",
+          "label": "Bar height for the island",
+          "help": "Set 0 to follow Noctalia's bar thickness.",
+          "type": "slider",
+          "default": 0,
+          "min": 0,
+          "max": 120,
+          "step": 1,
+          "unit": " px",
+          "preview": {
+            "image": "assets/customize/examples/bar_height-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "toasts",
+          "label": "Noctalia's own toasts",
+          "type": "choice",
+          "default": "top_center",
+          "choices": [
+            {
+              "value": "top_center",
+              "label": "Top center",
+              "preview": {
+                "image": "assets/customize/examples/toasts-top_center.webp"
+              }
+            },
+            {
+              "value": "keep",
+              "label": "Where they were",
+              "preview": {
+                "image": "assets/customize/examples/toasts-keep.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/toasts-top_center.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "viz",
+          "label": "Audio spectrum on the bar",
+          "help": "full-send only; still when silent",
+          "type": "choice",
+          "default": false,
+          "choices": [
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "assets/customize/examples/viz-true.webp"
+              }
+            },
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "assets/customize/examples/viz-false.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/viz-false.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Behavior",
+      "options": [
+        {
+          "key": "chill_factor",
+          "label": "Meter interval in Chill",
+          "help": "Multiply the regular meter update interval by this factor in Chill.",
+          "type": "number",
+          "default": 2,
+          "min": 1,
+          "max": 5,
+          "step": 1,
+          "unit": "×",
+          "preview": {
+            "image": "assets/customize/examples/chill_factor-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "pause_fullscreen",
+          "label": "Pause meters behind fullscreen windows",
+          "type": "toggle",
+          "default": true,
+          "preview": {
+            "image": "assets/customize/examples/pause_fullscreen-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "idle_seconds",
+          "label": "Slow down when idle after",
+          "type": "number",
+          "default": 90,
+          "min": 0,
+          "max": 600,
+          "step": 30,
+          "unit": "s",
+          "preview": {
+            "image": "assets/customize/examples/idle_seconds-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "charger_sound",
+          "label": "Charger sounds",
+          "help": "Boombox uses its pack’s charger cues. Noctalia uses its own sound settings.",
+          "type": "choice",
+          "default": "auto",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Follow shell settings",
+              "preview": {
+                "image": "assets/customize/examples/charger_sound-auto.webp"
+              }
+            },
+            {
+              "value": "boombox",
+              "label": "Boombox",
+              "preview": {
+                "image": "assets/customize/examples/charger_sound-boombox.webp"
+              }
+            },
+            {
+              "value": "noctalia",
+              "label": "Noctalia",
+              "preview": {
+                "image": "assets/customize/examples/charger_sound-noctalia.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/charger_sound-auto.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "weather",
+          "label": "Weather",
+          "type": "choice",
+          "default": null,
+          "choices": [
+            {
+              "value": null,
+              "label": "Follow shell",
+              "preview": {
+                "image": "assets/customize/examples/weather-auto.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "Show",
+              "preview": {
+                "image": "assets/customize/examples/weather-true.webp"
+              }
+            },
+            {
+              "value": false,
+              "label": "Hide",
+              "preview": {
+                "image": "assets/customize/examples/weather-false.webp"
+              }
+            }
+          ],
+          "help": "Follow the shell, show its weather widget, or hide it. Weather needs a configured location.",
+          "preview": {
+            "image": "assets/customize/examples/weather-auto.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "peace",
+          "label": "Route power actions to Peace Out",
+          "help": "Use Peace Out for session-menu actions when it is available.",
+          "type": "toggle",
+          "default": true,
+          "preview": {
+            "image": "assets/customize/examples/peace-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "power_button",
+          "label": "Send-colored power button",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "assets/customize/examples/power_button-true.webp"
+              }
+            },
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "assets/customize/examples/power_button-false.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/power_button-true.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "replace_panels",
+          "label": "House panels for volume and Wi-Fi",
+          "type": "toggle",
+          "default": true,
+          "preview": {
+            "image": "assets/customize/examples/replace_panels-default.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "panels",
+          "label": "Restyle Noctalia's own panels",
+          "type": "choice",
+          "default": "house",
+          "choices": [
+            {
+              "value": "house",
+              "label": "House style",
+              "preview": {
+                "image": "assets/customize/examples/panels-house.webp"
+              }
+            },
+            {
+              "value": "keep",
+              "label": "Stock",
+              "preview": {
+                "image": "assets/customize/examples/panels-keep.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/panels-house.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# bouncer hooks/deck FILE: Bouncer reads the deck at every lock, so nothing is applied here. This only
+# checks the bouncer.* values it knows (warnings) and remembers Noctalia's current wallpaper for decks
+# that name none (so a lock never has to ask Noctalia). Fast, idempotent, no live changes.
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+export HYPRBRO_COMPONENT="${HYPRBRO_COMPONENT:-bouncer}"  # our manifest, also when run directly
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+bro_installed bouncer || exit 0
+deck="${1:-$HYPRBRO_DECK}"
+[ -f "$deck" ] || exit 0
+bin="$HYPRBRO_LIB/bouncer/bouncer"
+if [ -x "$bin" ]; then
+    # the binary's own checks (every bouncer.* key, presets, scenes, fonts); only the deck's lines here
+    HYPRBRO_DECK="$deck" BOUNCER_CONFIG=/dev/null timeout 5 "$bin" config --check 2>/dev/null | grep "deck" | while IFS= read -r l; do
+        bro_warn "bouncer: ${l#  }"
+    done
+    wp=""
+    command -v jq >/dev/null 2>&1 && wp=$(jq -r '.bouncer.wallpaper // .wallpaper // empty' "$deck" 2>/dev/null)
+elif command -v jq >/dev/null 2>&1; then
+    chk() { # key allowed...
+        local v; v=$(jq -r "$1 // empty" "$deck" 2>/dev/null); shift
+        [ -z "$v" ] && return 0
+        local a; for a in "$@"; do [ "$v" = "$a" ] && return 0; done
+        bro_warn "bouncer: deck value '$v' not understood (using the default)"
+    }
+    chk .bouncer.style crt glass plain
+    chk .bouncer.dots gems dots diamonds
+    chk .bouncer.others clock full blank
+    chk .bouncer.clock auto 24h 12h neon classic glitch
+    chk .bouncer.bands scanlines glass classic none
+    chk .bouncer.crt off subtle medium full
+    chk .bouncer.copy bro plain
+    chk .motif ring star flame grid
+    wp=$(jq -r '.bouncer.wallpaper // .wallpaper // empty' "$deck" 2>/dev/null)
+else
+    wp=""
+fi
+if [ -z "$wp" ] && [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && command -v noctalia >/dev/null 2>&1; then
+    cur=$(timeout 1 noctalia msg wallpaper-get 2>/dev/null | head -n1)
+    if [ -n "$cur" ] && [ -f "$cur" ]; then printf '%s\n' "$cur" | bro_write "$HYPRBRO_STATE/bouncer/wallpaper" 0600; fi
+fi
+exit 0

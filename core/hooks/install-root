@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# core hooks/install-root [--uninstall] — run as root by `bro install` (one sudo for all components).
+# Installs Pin's single pacman hook:
+#   /usr/local/lib/hyprbro/pacman-hook.sh       root-owned copy (pacman runs it as root; it only drops to users)
+#   /etc/hyprbro/users                          "<user> <repo>" lines: whose plugins to rebuild
+#   /etc/pacman.d/hooks/90-hyprbro-rebuild.hook
+# BrOS identity (docs/BrOS.md; HYPRBRO_BRAND=0 / bro install --no-brand skips it and takes it back out):
+#   /usr/local/lib/hyprbro/bros-identity.sh     PRETTY_NAME="BrOS (<base>)", VARIANT, BROS_VERSION in /etc/os-release,
+#   /etc/hyprbro/bros-identity.conf             lsb-release description, Limine TARGET_OS_NAME pin; ID/ID_LIKE stay
+#   /etc/pacman.d/hooks/zz-hyprbro-bros-identity.hook   re-applies it after CachyOS's own branding hooks
+#   HYPRBRO_BOOT_ENTRY=NAME (bro install --boot-entry BrOS): also rename the Limine OS entry (opt-in); keep = don't
+# Adopt (HYPRBRO_ADOPT=1): nothing extra here (pacer's own root hook retires the old 90-hypr-pacer.hook).
+# --uninstall: removes this user from /etc/hyprbro/users; removes the hook + script when no user is left.
+# Backups of anything replaced: /var/lib/hyprbro/backup/core/
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}" "${HYPRBRO_USER:?}"
+[ "$(id -u)" = 0 ] || { echo "core install-root: must run as root" >&2; exit 1; }
+B=/var/lib/hyprbro/backup/core
+HOOK=/etc/pacman.d/hooks/90-hyprbro-rebuild.hook
+LIBD=/usr/local/lib/hyprbro
+USERS=/etc/hyprbro/users
+IDSH=$LIBD/bros-identity.sh IDHOOK=/etc/pacman.d/hooks/zz-hyprbro-bros-identity.hook IDCONF=/etc/hyprbro/bros-identity.conf
+identity_off() { # take BrOS's identity back out (exact restore), then its files
+    if [ -x "$IDSH" ]; then "$IDSH" remove || echo "core: BrOS identity: restore reported a problem (above)" >&2; fi
+    rm -f "$IDHOOK" "$IDSH" "$IDCONF"
+}
+# back up a file we replace — unless it's HyprBro's own (then uninstall must not "restore" it)
+backup() {
+    [ -e "$1" ] && [ ! -e "$B/$(basename "$1")" ] || return 0
+    grep -qs "installed by HyprBro" "$1" && return 0
+    install -d -m 0755 "$B" && cp --preserve=mode,timestamps "$1" "$B/"
+    return 0
+}
+
+if [ "${1:-}" = --uninstall ]; then
+    if [ -f "$USERS" ]; then
+        grep -v "^$HYPRBRO_USER " "$USERS" >"$USERS.new" || true
+        mv -f "$USERS.new" "$USERS"
+    fi
+    if [ ! -s "$USERS" ]; then
+        identity_off
+        rm -f "$HOOK" "$LIBD/pacman-hook.sh" "$USERS"
+        rmdir "$LIBD" /etc/hyprbro 2>/dev/null || true
+        [ -e "$B/$(basename "$HOOK")" ] && cp --preserve=mode,timestamps "$B/$(basename "$HOOK")" "$HOOK"
+        echo "core: removed the HyprBro pacman hook"
+    else
+        echo "core: other HyprBro users remain in $USERS; kept the pacman hook"
+    fi
+    exit 0
+fi
+
+install -d -m 0755 "$LIBD" /etc/hyprbro /etc/pacman.d/hooks
+install -o root -g root -m 0755 "$HYPRBRO_ROOT/core/pin/pacman-hook.sh" "$LIBD/pacman-hook.sh.new"
+mv -f "$LIBD/pacman-hook.sh.new" "$LIBD/pacman-hook.sh"
+# read + rename only (no in-place edits of root-owned files: that also works in the dry-run jail)
+runtime_root="$HYPRBRO_ROOT"
+if [ -f "${HYPRBRO_LIB:-}/release/current/.hyprbro-release" ]; then
+    runtime_root="$HYPRBRO_LIB/release/current"
+fi
+{ grep -v "^$HYPRBRO_USER " "$USERS" 2>/dev/null || true; echo "$HYPRBRO_USER $runtime_root"; } >"$USERS.new"
+chown root:root "$USERS.new" && chmod 0644 "$USERS.new" && mv -f "$USERS.new" "$USERS"
+backup "$HOOK"
+install -o root -g root -m 0644 "$HYPRBRO_ROOT/core/pin/90-hyprbro-rebuild.hook.in" "$HOOK.new"
+sed -i "s/@USER@/$HYPRBRO_USER/g" "$HOOK.new"
+mv -f "$HOOK.new" "$HOOK"
+echo "core: pacman hook $HOOK -> $LIBD/pacman-hook.sh (rebuilds as $HYPRBRO_USER)"
+
+# --- BrOS identity
+if [ "${HYPRBRO_BRAND:-1}" = 0 ]; then
+    if [ -e "$IDSH" ]; then identity_off; echo "core: BrOS identity taken out (--no-brand): os-release & co. are the base's again"; fi
+    exit 0
+fi
+read -r bv bc 2>/dev/null <"$HYPRBRO_ROOT/VERSION" || { bv=unknown; bc=""; }
+be="${HYPRBRO_BOOT_ENTRY:-keep}"
+case "$be" in keep | "") be="" ;; *[!A-Za-z0-9\ ._-]*) echo "core: --boot-entry '$be': letters, digits, space . _ - only — kept the entry name" >&2; be="" ;; esac
+install -o root -g root -m 0755 "$HYPRBRO_ROOT/core/brand/bros-identity.sh" "$IDSH.new" && mv -f "$IDSH.new" "$IDSH"
+printf '# BrOS identity (written by HyprBro core install-root; bro install re-writes it)\nBROS_VERSION=%q\nBROS_CODENAME=%q\nBROS_BOOT_ENTRY=%q\n' \
+    "$bv" "$bc" "$be" >"$IDCONF.new" && chmod 0644 "$IDCONF.new" && mv -f "$IDCONF.new" "$IDCONF"
+backup "$IDHOOK"
+install -o root -g root -m 0644 "$HYPRBRO_ROOT/core/brand/zz-hyprbro-bros-identity.hook" "$IDHOOK.new" && mv -f "$IDHOOK.new" "$IDHOOK"
+"$IDSH" apply
+if [ -n "$be" ]; then
+    "$IDSH" boot-entry apply || echo "core: boot entry left as it was (reason above); the rest of BrOS's identity is in place" >&2
+elif [ -f /var/lib/hyprbro/backup/core/identity/boot-entry.orig ]; then
+    "$IDSH" boot-entry remove || true   # --boot-entry keep after a rename: the old name comes back
+fi

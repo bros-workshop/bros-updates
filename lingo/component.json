@@ -1,0 +1,10 @@
+{
+  "name": "lingo",
+  "title": "Lingo",
+  "description": "The language of bro: one catalog of every command, idea and key; bro what/why/how/where/keys/sup/oops/rig; filter-as-you-type palette; fish/zsh/bash completions; the glassy HyprBro terminal (bro term).",
+  "order": 90,
+  "pacman": ["python", "kitty"],
+  "optional_pacman": ["fish", "zsh", "bash-completion", "fzf", "inter-font", "ttf-jetbrains-mono", "ttf-nerd-fonts-symbols-mono"],
+  "aur": [],
+  "optional": false
+}

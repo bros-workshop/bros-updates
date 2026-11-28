@@ -1,0 +1,14 @@
+# HyprBro Fit: keep app launchers on their HyprBro tiles. Some apps rewrite their own .desktop file on every
+# start (T3 Code puts Icon=/absolute/path.png back each time); this re-points them right after. inotify only,
+# zero idle cost; the service is a ~0.2 s no-op when nothing changed. Enabled by fit/hooks/install.
+[Unit]
+Description=HyprBro Fit: watch launchers that need their tile
+
+[Path]
+PathChanged=%h/.local/share/applications
+PathChanged=/usr/share/applications
+PathChanged=/var/lib/flatpak/exports/share/applications
+Unit=hyprbro-fit-launchers.service
+
+[Install]
+WantedBy=graphical-session.target

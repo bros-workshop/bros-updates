@@ -1,0 +1,2675 @@
+about
+arcade
+arcade get
+arcade get colors
+arcade get crt
+arcade get fullscreen
+arcade get grind.mode
+arcade get shake
+arcade get sound
+arcade get volume
+arcade grind
+arcade grind --mode infinite
+arcade list
+arcade night
+arcade play
+arcade play grind
+arcade play night
+arcade play shatter
+arcade play skate
+arcade scores
+arcade scores grind
+arcade scores night
+arcade scores shatter
+arcade scores skate
+arcade set crt full
+arcade set sound on
+arcade shatter
+arcade skate
+arcade snake
+bail
+bail --status
+bar
+bar close
+bar colors accent
+bar colors accent cpu
+bar colors accent disk
+bar colors accent gpu
+bar colors accent net
+bar colors accent ram
+bar colors accent swap
+bar colors accent temp
+bar colors accent watts
+bar colors deck
+bar colors deck cpu
+bar colors deck disk
+bar colors deck gpu
+bar colors deck net
+bar colors deck ram
+bar colors deck swap
+bar colors deck temp
+bar colors deck watts
+bar colors heat
+bar colors heat cpu
+bar colors heat disk
+bar colors heat gpu
+bar colors heat net
+bar colors heat ram
+bar colors heat swap
+bar colors heat temp
+bar colors heat watts
+bar demo brightness
+bar demo deck
+bar demo media
+bar demo mute
+bar demo notify
+bar demo plugged
+bar demo rec
+bar demo send
+bar demo timer
+bar demo unplugged
+bar demo volume
+bar get
+bar get bar_height
+bar get chill_factor
+bar get island_hold_ms
+bar get island_width
+bar get pause_fullscreen
+bar profile cockpit
+bar profile hud
+bar profile island
+bar set accent_style accent
+bar set accent_style rainbow
+bar set battery_colors accent
+bar set battery_colors deck
+bar set battery_colors heat
+bar set battery_colors null
+bar set battery_skin hearts
+bar set battery_skin potion
+bar set battery_skin segments
+bar set charger_sound auto
+bar set charger_sound boombox
+bar set charger_sound noctalia
+bar set island false
+bar set island true
+bar set meter_colors accent
+bar set meter_colors deck
+bar set meter_colors heat
+bar set meter_style bar
+bar set meter_style led
+bar set meter_style ring
+bar set net_spark accent
+bar set net_spark mirror
+bar set net_spark split
+bar set panels house
+bar set panels keep
+bar set pause_fullscreen false
+bar set pause_fullscreen null
+bar set pause_fullscreen true
+bar set peace false
+bar set peace true
+bar set power_button false
+bar set power_button true
+bar set profile cockpit
+bar set profile hud
+bar set profile island
+bar set rack_split false
+bar set rack_split true
+bar set replace_panels false
+bar set replace_panels true
+bar set spark_style accent
+bar set spark_style rainbow
+bar set spark_style time
+bar set sparklines false
+bar set sparklines true
+bar set toasts keep
+bar set toasts top_center
+bar set values false
+bar set values true
+bar set viz false
+bar set viz true
+bar set weather false
+bar set weather null
+bar set weather true
+bar set workspaces classic
+bar set workspaces cube
+bar set workspaces gems
+bar show
+bar skin hearts
+bar skin potion
+bar skin segments
+bar timer 25m pizza
+bar viz off
+bar viz on
+battery
+boombox
+boombox get
+boombox get charger-in
+boombox get charger-out
+boombox get custom-charger-in
+boombox get custom-charger-out
+boombox get custom-deck
+boombox get custom-denied
+boombox get custom-kickflip
+boombox get custom-lock
+boombox get custom-login
+boombox get custom-logout
+boombox get custom-low-battery
+boombox get custom-notification
+boombox get custom-power-menu
+boombox get custom-reboot
+boombox get custom-screenshot
+boombox get custom-send-level
+boombox get custom-shutdown
+boombox get custom-sleep
+boombox get custom-unlock
+boombox get custom-update-available
+boombox get custom-usb-in
+boombox get custom-usb-out
+boombox get custom-volume-tick
+boombox get custom-welcome
+boombox get custom-window-close
+boombox get custom-window-open
+boombox get custom-workspace
+boombox get deck
+boombox get denied
+boombox get enabled
+boombox get kickflip
+boombox get lock
+boombox get login
+boombox get login_chime
+boombox get logout
+boombox get low-battery
+boombox get notification
+boombox get pack
+boombox get power-menu
+boombox get reboot
+boombox get screenshot
+boombox get send-level
+boombox get shutdown
+boombox get sleep
+boombox get sound-charger-in
+boombox get sound-charger-out
+boombox get sound-deck
+boombox get sound-denied
+boombox get sound-kickflip
+boombox get sound-lock
+boombox get sound-login
+boombox get sound-logout
+boombox get sound-low-battery
+boombox get sound-notification
+boombox get sound-power-menu
+boombox get sound-reboot
+boombox get sound-screenshot
+boombox get sound-send-level
+boombox get sound-shutdown
+boombox get sound-sleep
+boombox get sound-unlock
+boombox get sound-update-available
+boombox get sound-usb-in
+boombox get sound-usb-out
+boombox get sound-volume-tick
+boombox get sound-welcome
+boombox get sound-window-close
+boombox get sound-window-open
+boombox get sound-workspace
+boombox get unlock
+boombox get update-available
+boombox get usb-in
+boombox get usb-out
+boombox get volume
+boombox get volume-tick
+boombox get welcome
+boombox get welcome_chime
+boombox get window-close
+boombox get window-open
+boombox get workspace
+boombox list
+boombox set charger-in default
+boombox set charger-in off
+boombox set charger-in on
+boombox set charger-out default
+boombox set charger-out off
+boombox set charger-out on
+boombox set deck default
+boombox set deck off
+boombox set deck on
+boombox set denied default
+boombox set denied off
+boombox set denied on
+boombox set enabled default
+boombox set enabled off
+boombox set enabled on
+boombox set kickflip default
+boombox set kickflip off
+boombox set kickflip on
+boombox set lock default
+boombox set lock off
+boombox set lock on
+boombox set login default
+boombox set login off
+boombox set login on
+boombox set logout default
+boombox set logout off
+boombox set logout on
+boombox set low-battery default
+boombox set low-battery off
+boombox set low-battery on
+boombox set notification default
+boombox set notification off
+boombox set notification on
+boombox set pack arcade
+boombox set pack club
+boombox set pack console
+boombox set pack crt
+boombox set pack default
+boombox set pack glass
+boombox set pack jazz
+boombox set pack kalimba
+boombox set pack lofi
+boombox set pack off
+boombox set pack skate
+boombox set pack voice-bro
+boombox set pack voice-neutral
+boombox set power-menu default
+boombox set power-menu off
+boombox set power-menu on
+boombox set reboot default
+boombox set reboot off
+boombox set reboot on
+boombox set screenshot default
+boombox set screenshot off
+boombox set screenshot on
+boombox set send-level default
+boombox set send-level off
+boombox set send-level on
+boombox set shutdown default
+boombox set shutdown off
+boombox set shutdown on
+boombox set sleep default
+boombox set sleep off
+boombox set sleep on
+boombox set unlock default
+boombox set unlock off
+boombox set unlock on
+boombox set update-available default
+boombox set update-available off
+boombox set update-available on
+boombox set usb-in default
+boombox set usb-in off
+boombox set usb-in on
+boombox set usb-out default
+boombox set usb-out off
+boombox set usb-out on
+boombox set volume 20
+boombox set volume default
+boombox set volume-tick default
+boombox set volume-tick off
+boombox set volume-tick on
+boombox set welcome default
+boombox set welcome off
+boombox set welcome on
+boombox set window-close default
+boombox set window-close off
+boombox set window-close on
+boombox set window-open default
+boombox set window-open off
+boombox set window-open on
+boombox set workspace default
+boombox set workspace off
+boombox set workspace on
+boombox status
+boombox try charger-in
+boombox try charger-out
+boombox try deck
+boombox try denied
+boombox try kickflip
+boombox try lock
+boombox try login
+boombox try logout
+boombox try low-battery
+boombox try notification
+boombox try pack arcade
+boombox try pack club
+boombox try pack console
+boombox try pack crt
+boombox try pack glass
+boombox try pack jazz
+boombox try pack kalimba
+boombox try pack lofi
+boombox try pack skate
+boombox try pack voice-bro
+boombox try pack voice-neutral
+boombox try power-menu
+boombox try reboot
+boombox try screenshot
+boombox try send-level
+boombox try shutdown
+boombox try sleep
+boombox try unlock
+boombox try update-available
+boombox try usb-in
+boombox try usb-out
+boombox try volume-tick
+boombox try welcome
+boombox try window-close
+boombox try window-open
+boombox try workspace
+boot
+boot acts
+boot apply
+boot apply --dry-run
+boot brand
+boot entrance
+boot entrance crt-warmup
+boot entrance iris
+boot get
+boot preview
+boot preview orbit
+boot preview ripple
+boot preview spectrum
+boot preview torus
+boot preview verbose
+boot preview warp
+boot shuffle orbit
+boot shuffle ripple
+boot shuffle spectrum
+boot shuffle torus
+boot shuffle verbose
+boot shuffle warp
+boot status
+border
+border get
+border set covered_cull auto
+border set covered_cull false
+border set covered_cull true
+border set frame_cap auto
+border set frame_cap false
+border set frame_cap true
+border status
+border use hyprbro
+border use legacy
+changes
+crew
+crew hold drip --reason flicker
+crew log
+crew reload
+cube
+cube left
+cube right
+cursor
+cursor get
+cursor get look
+cursor get pairing
+cursor get size
+cursor get source
+cursor get stance
+cursor get style
+cursor get theme
+cursor goofy
+cursor list
+cursor regular
+cursor set accent
+cursor set accents
+cursor set black-ice
+cursor set blackice
+cursor set brimstone
+cursor set calm
+cursor set chrome
+cursor set crt
+cursor set cyan
+cursor set deck
+cursor set deck-default
+cursor set default
+cursor set ember
+cursor set fire
+cursor set flame
+cursor set frost
+cursor set frosty
+cursor set frozen
+cursor set glacier
+cursor set glass
+cursor set green
+cursor set green-screen
+cursor set greenscreen
+cursor set hellfire
+cursor set hot-pink
+cursor set hot_pink
+cursor set hotpink
+cursor set house
+cursor set hyprbro
+cursor set ice
+cursor set icy
+cursor set lava
+cursor set magenta
+cursor set matrix
+cursor set molten
+cursor set neon
+cursor set outline
+cursor set palette
+cursor set phosphor
+cursor set pink
+cursor set plain
+cursor set rainbow
+cursor set rgb
+cursor set root
+cursor set sharp
+cursor set silver
+cursor set soft
+cursor set terminal
+cursor set theme
+cursor set tron
+cursor set white
+cursor size 32
+cursor size 48
+cursor size 64
+cursor size bigger
+cursor size default
+cursor size smaller
+cursor stance goofy
+cursor stance regular
+cursor status
+customize
+customize boombox
+customize bouncer
+customize check
+customize drip
+customize fit
+customize fluid
+customize kickflip
+customize lingo
+customize longboard
+customize topshelf
+customize topshelf.3
+customize wallpapers
+customize zone
+deck
+deck current
+deck doctor
+deck export
+deck export brain-freeze
+deck export business
+deck export golden-era
+deck export hellfire
+deck export root-access
+deck export sunset-cruise
+deck export zalgo
+deck get animations.preset
+deck get animations.speed
+deck get author
+deck get blurb
+deck get bouncer.clock
+deck get bouncer.clock_style
+deck get bouncer.outputs
+deck get bouncer.style
+deck get cursor.animation
+deck get cursor.lean
+deck get cursor.look
+deck get cursor.size
+deck get cursor.stance
+deck get cursor.theme
+deck get drip.blur
+deck get drip.close
+deck get drip.close_duration
+deck get drip.exclude_class
+deck get drip.exclude_title
+deck get drip.fire
+deck get drip.glitch_opt_in
+deck get drip.keep_popin
+deck get drip.max_concurrent
+deck get drip.min_size
+deck get drip.open
+deck get drip.open_duration
+deck get drip.open_fullscreen
+deck get drip.per_app
+deck get drip.refraction
+deck get drip.sound_file
+deck get drip.sound_volume
+deck get dropin.entrance
+deck get dropin.plymouth
+deck get fit.color_scheme
+deck get fit.colors
+deck get fit.font_mono
+deck get fit.font_ui
+deck get fit.gtk
+deck get fit.gtk_glass
+deck get fit.icon_style
+deck get fit.icons
+deck get kickflip.backdrop
+deck get kickflip.enabled
+deck get less_motion
+deck get lingo.welcome
+deck get live.wallpaper
+deck get motif
+deck get noctalia.builtin
+deck get noctalia.mode
+deck get noctalia.nightlight
+deck get noctalia.palette
+deck get noctalia.set_wallpaper
+deck get noctalia.wallpaper_fill
+deck get noctalia.wallpaper_scheme
+deck get noctalia.wallpaper_transition
+deck get opt_in
+deck get palette.accent
+deck get palette.accent2
+deck get palette.bad
+deck get palette.bg
+deck get palette.fg
+deck get palette.good
+deck get palette.muted
+deck get palette.rainbow
+deck get palette.surface
+deck get palette.terminal.bright
+deck get palette.terminal.normal
+deck get palette.warn
+deck get plasma.enabled
+deck get tags
+deck get title
+deck get topshelf
+deck get version
+deck get wallpaper
+deck get wallpapers.continuation
+deck get wallpapers.mode
+deck get wallpapers.rule
+deck get wallpapers.transition_ms
+deck get wallpapers.variants
+deck get window.blur
+deck get window.blur_brightness
+deck get window.blur_contrast
+deck get window.blur_noise
+deck get window.blur_passes
+deck get window.blur_popups
+deck get window.blur_size
+deck get window.blur_special
+deck get window.blur_tuning
+deck get window.blur_variant
+deck get window.blur_vibrancy
+deck get window.border
+deck get window.border_angle
+deck get window.border_colors
+deck get window.border_fps
+deck get window.border_inactive
+deck get window.border_period
+deck get window.dim_inactive
+deck get window.dim_special
+deck get window.dim_strength
+deck get window.gaps_in
+deck get window.gaps_out
+deck get window.glow
+deck get window.glow_colors
+deck get window.glow_inactive
+deck get window.glow_power
+deck get window.glow_range
+deck get window.groupbar.active
+deck get window.groupbar.inactive
+deck get window.groupbar.locked_active
+deck get window.groupbar.locked_inactive
+deck get window.motion_blur
+deck get window.motion_blur_samples
+deck get window.opacity_active
+deck get window.opacity_fullscreen
+deck get window.opacity_inactive
+deck get window.rounding
+deck get window.rounding_power
+deck get window.shadow
+deck get window.shadow_color
+deck get window.shadow_power
+deck get window.shadow_range
+deck get window.wobble
+deck get window.wobble_damping
+deck get window.wobble_intensity
+deck get window.wobble_stiffness
+deck get zone.saver
+deck lint
+deck lint brain-freeze
+deck lint business
+deck lint golden-era
+deck lint hellfire
+deck lint root-access
+deck lint sunset-cruise
+deck lint zalgo
+deck list
+deck overrides
+deck pick
+deck pick --ui auto
+deck pick --ui dmenu
+deck pick --ui fzf
+deck pick --ui gtk
+deck preview brain-freeze
+deck preview business
+deck preview golden-era
+deck preview hellfire
+deck preview root-access
+deck preview sunset-cruise
+deck preview zalgo
+deck reapply
+deck ride brain-freeze
+deck ride business
+deck ride current
+deck ride golden-era
+deck ride hellfire
+deck ride root-access
+deck ride sunset-cruise
+deck ride zalgo
+deck set --all drip.fire spirit
+deck set animations.preset calm
+deck set animations.preset golden
+deck set animations.preset silk
+deck set animations.preset slam
+deck set animations.preset snappy
+deck set animations.speed 1.0
+deck set bouncer.style crt
+deck set cursor.animation chill
+deck set cursor.animation full
+deck set cursor.animation still
+deck set cursor.lean 32
+deck set cursor.look brimstone
+deck set cursor.look chrome
+deck set cursor.look deck
+deck set cursor.look ice
+deck set cursor.look neon
+deck set cursor.look phosphor
+deck set cursor.look pink
+deck set cursor.look rainbow
+deck set cursor.size 48
+deck set cursor.stance goofy
+deck set cursor.stance regular
+deck set cursor.theme HyprBro-Rainbow
+deck set drip.close burn
+deck set drip.close scatter
+deck set drip.fire inferno
+deck set drip.open stardust
+deck set dropin.entrance crt-warmup
+deck set dropin.plymouth shuffle
+deck set fit.color_scheme dark
+deck set fit.color_scheme light
+deck set fit.colors deck
+deck set fit.colors noctalia
+deck set fit.gtk HyprBro
+deck set fit.gtk_glass false
+deck set fit.icon_style candy
+deck set fit.icon_style glass
+deck set fit.icons HyprBro
+deck set kickflip.backdrop starfield
+deck set kickflip.enabled true
+deck set lingo.welcome bros
+deck set lingo.welcome cube
+deck set lingo.welcome daily
+deck set lingo.welcome motif
+deck set lingo.welcome neon
+deck set lingo.welcome off
+deck set lingo.welcome random
+deck set lingo.welcome sunset
+deck set motif flame
+deck set motif grid
+deck set motif ring
+deck set motif star
+deck set noctalia.builtin Noctalia
+deck set noctalia.mode auto
+deck set noctalia.mode dark
+deck set noctalia.mode keep
+deck set noctalia.mode light
+deck set noctalia.nightlight keep
+deck set noctalia.nightlight off
+deck set noctalia.nightlight on
+deck set noctalia.palette builtin
+deck set noctalia.palette deck
+deck set noctalia.palette keep
+deck set noctalia.palette wallpaper
+deck set noctalia.set_wallpaper true
+deck set noctalia.wallpaper_fill center
+deck set noctalia.wallpaper_fill crop
+deck set noctalia.wallpaper_fill fit
+deck set noctalia.wallpaper_fill keep
+deck set noctalia.wallpaper_fill repeat
+deck set noctalia.wallpaper_fill span
+deck set noctalia.wallpaper_fill stretch
+deck set noctalia.wallpaper_scheme dysfunctional
+deck set noctalia.wallpaper_scheme faithful
+deck set noctalia.wallpaper_scheme m3-content
+deck set noctalia.wallpaper_scheme m3-fruit-salad
+deck set noctalia.wallpaper_scheme m3-monochrome
+deck set noctalia.wallpaper_scheme m3-rainbow
+deck set noctalia.wallpaper_scheme m3-tonal-spot
+deck set noctalia.wallpaper_scheme muted
+deck set noctalia.wallpaper_scheme soft
+deck set noctalia.wallpaper_scheme vibrant
+deck set noctalia.wallpaper_transition null
+deck set plasma.enabled true
+deck set wallpaper wallpaper.jpg
+deck set wallpapers.continuation null
+deck set wallpapers.mode continuation
+deck set wallpapers.mode single
+deck set wallpapers.mode variants
+deck set wallpapers.rule cycle
+deck set wallpapers.rule first
+deck set wallpapers.transition_ms 300
+deck set wallpapers.variants null
+deck set window.blur true
+deck set window.blur_brightness 1.0
+deck set window.blur_contrast 0.8916
+deck set window.blur_noise 0.0117
+deck set window.blur_passes 4
+deck set window.blur_popups false
+deck set window.blur_size 5
+deck set window.blur_special true
+deck set window.blur_variant acrylic
+deck set window.blur_variant aurora
+deck set window.blur_variant drops
+deck set window.blur_variant fluid_jar
+deck set window.blur_variant frost
+deck set window.blur_variant haze
+deck set window.blur_variant heat_shimmer
+deck set window.blur_variant kawase
+deck set window.blur_variant prism
+deck set window.blur_variant ripple
+deck set window.blur_variant water
+deck set window.blur_vibrancy 0.1696
+deck set window.border 2
+deck set window.border_angle 45
+deck set window.border_colors null
+deck set window.border_fps 15
+deck set window.border_period 0
+deck set window.border_period 8.0
+deck set window.dim_inactive false
+deck set window.dim_special 0.3
+deck set window.dim_strength 0.5
+deck set window.gaps_in 3
+deck set window.gaps_out 8
+deck set window.glow true
+deck set window.glow_colors null
+deck set window.glow_power 2
+deck set window.glow_range 14
+deck set window.motion_blur true
+deck set window.motion_blur_samples 7
+deck set window.opacity_active 0.7
+deck set window.opacity_fullscreen 1.0
+deck set window.opacity_inactive 0.5
+deck set window.rounding 14
+deck set window.rounding 20
+deck set window.rounding_power 4
+deck set window.shadow true
+deck set window.shadow_power 3
+deck set window.shadow_range 4
+deck set window.wobble true
+deck set window.wobble_damping 12
+deck set window.wobble_intensity 0.2
+deck set window.wobble_stiffness 200
+deck set zone.saver starfield
+deck show brain-freeze
+deck show business
+deck show golden-era
+deck show hellfire
+deck show root-access
+deck show sunset-cruise
+deck show zalgo
+deck surprise
+deck unset animations.preset
+deck unset animations.speed
+deck unset author
+deck unset blurb
+deck unset bouncer.clock
+deck unset bouncer.clock_style
+deck unset bouncer.outputs
+deck unset bouncer.style
+deck unset cursor.animation
+deck unset cursor.lean
+deck unset cursor.look
+deck unset cursor.size
+deck unset cursor.stance
+deck unset cursor.theme
+deck unset drip.blur
+deck unset drip.close
+deck unset drip.close_duration
+deck unset drip.exclude_class
+deck unset drip.exclude_title
+deck unset drip.fire
+deck unset drip.glitch_opt_in
+deck unset drip.keep_popin
+deck unset drip.max_concurrent
+deck unset drip.min_size
+deck unset drip.open
+deck unset drip.open_duration
+deck unset drip.open_fullscreen
+deck unset drip.per_app
+deck unset drip.refraction
+deck unset drip.sound_file
+deck unset drip.sound_volume
+deck unset dropin.entrance
+deck unset dropin.plymouth
+deck unset fit.color_scheme
+deck unset fit.colors
+deck unset fit.font_mono
+deck unset fit.font_ui
+deck unset fit.gtk
+deck unset fit.gtk_glass
+deck unset fit.icon_style
+deck unset fit.icons
+deck unset kickflip.backdrop
+deck unset kickflip.enabled
+deck unset less_motion
+deck unset lingo.welcome
+deck unset live.wallpaper
+deck unset motif
+deck unset noctalia.builtin
+deck unset noctalia.mode
+deck unset noctalia.nightlight
+deck unset noctalia.palette
+deck unset noctalia.set_wallpaper
+deck unset noctalia.wallpaper_fill
+deck unset noctalia.wallpaper_scheme
+deck unset noctalia.wallpaper_transition
+deck unset opt_in
+deck unset palette.accent
+deck unset palette.accent2
+deck unset palette.bad
+deck unset palette.bg
+deck unset palette.fg
+deck unset palette.good
+deck unset palette.muted
+deck unset palette.rainbow
+deck unset palette.surface
+deck unset palette.terminal.bright
+deck unset palette.terminal.normal
+deck unset palette.warn
+deck unset plasma.enabled
+deck unset tags
+deck unset title
+deck unset topshelf
+deck unset version
+deck unset wallpaper
+deck unset wallpapers.continuation
+deck unset wallpapers.mode
+deck unset wallpapers.rule
+deck unset wallpapers.transition_ms
+deck unset wallpapers.variants
+deck unset window.blur
+deck unset window.blur_brightness
+deck unset window.blur_contrast
+deck unset window.blur_noise
+deck unset window.blur_passes
+deck unset window.blur_popups
+deck unset window.blur_size
+deck unset window.blur_special
+deck unset window.blur_tuning
+deck unset window.blur_variant
+deck unset window.blur_vibrancy
+deck unset window.border
+deck unset window.border_angle
+deck unset window.border_colors
+deck unset window.border_fps
+deck unset window.border_inactive
+deck unset window.border_period
+deck unset window.dim_inactive
+deck unset window.dim_special
+deck unset window.dim_strength
+deck unset window.gaps_in
+deck unset window.gaps_out
+deck unset window.glow
+deck unset window.glow_colors
+deck unset window.glow_inactive
+deck unset window.glow_power
+deck unset window.glow_range
+deck unset window.groupbar.active
+deck unset window.groupbar.inactive
+deck unset window.groupbar.locked_active
+deck unset window.groupbar.locked_inactive
+deck unset window.motion_blur
+deck unset window.motion_blur_samples
+deck unset window.opacity_active
+deck unset window.opacity_fullscreen
+deck unset window.opacity_inactive
+deck unset window.rounding
+deck unset window.rounding_power
+deck unset window.shadow
+deck unset window.shadow_color
+deck unset window.shadow_power
+deck unset window.shadow_range
+deck unset window.wobble
+deck unset window.wobble_damping
+deck unset window.wobble_intensity
+deck unset window.wobble_stiffness
+deck unset zone.saver
+dictionary
+doctor
+doctor --json
+drip
+drip add close burn
+drip add close glitch-out
+drip add close scatter
+drip add open glitch
+drip add open liquid
+drip add open portal
+drip add open stardust
+drip effects
+drip get
+drip get app_rules
+drip get blur
+drip get blur_xray
+drip get close
+drip get close_duration
+drip get close_pool
+drip get enabled
+drip get exclude_class
+drip get exclude_title
+drip get fire
+drip get glitch_opt_in
+drip get keep_popin
+drip get less_motion
+drip get max_concurrent
+drip get max_fps
+drip get min_size
+drip get neighbor_delay
+drip get open
+drip get open_duration
+drip get open_fullscreen
+drip get open_pool
+drip get per_app
+drip get quality
+drip get random_close
+drip get random_open
+drip get refraction
+drip get scanlines
+drip get sound
+drip get sound_file
+drip get sound_volume
+drip get weighted_close
+drip get weighted_open
+drip preview burn
+drip preview glitch
+drip preview glitch-out
+drip preview liquid
+drip preview portal
+drip preview scatter
+drip preview stardust
+drip remove close burn
+drip remove close glitch-out
+drip remove close scatter
+drip remove open glitch
+drip remove open liquid
+drip remove open portal
+drip remove open stardust
+drip set blur false
+drip set blur true
+drip set blur_xray 1
+drip set close burn
+drip set close glitch-out
+drip set close none
+drip set close off
+drip set close random
+drip set close scatter
+drip set close shuffle
+drip set close_duration 0.0
+drip set enabled false
+drip set enabled true
+drip set fire hellfire
+drip set fire inferno
+drip set fire palette
+drip set fire spirit
+drip set glitch_opt_in false
+drip set glitch_opt_in true
+drip set keep_popin false
+drip set keep_popin true
+drip set max_concurrent 4
+drip set max_fps 0
+drip set max_fps 30
+drip set min_size 100
+drip set neighbor_delay 1.2
+drip set open glitch
+drip set open liquid
+drip set open none
+drip set open off
+drip set open only portal
+drip set open portal
+drip set open random
+drip set open shuffle
+drip set open stardust
+drip set open_duration 0.0
+drip set open_fullscreen false
+drip set open_fullscreen true
+drip set quality 1.0
+drip set refraction false
+drip set refraction true
+drip set scanlines false
+drip set scanlines true
+drip set sound false
+drip set sound true
+drip set sound_volume 0.7
+drip status
+drip unset blur
+drip unset blur_xray
+drip unset close
+drip unset close_duration
+drip unset close_pool
+drip unset enabled
+drip unset exclude_class
+drip unset exclude_title
+drip unset fire
+drip unset glitch_opt_in
+drip unset keep_popin
+drip unset max_concurrent
+drip unset max_fps
+drip unset min_size
+drip unset neighbor_delay
+drip unset open
+drip unset open_duration
+drip unset open_fullscreen
+drip unset open_pool
+drip unset per_app
+drip unset quality
+drip unset random_close
+drip unset random_open
+drip unset refraction
+drip unset scanlines
+drip unset sound
+drip unset sound_file
+drip unset sound_volume
+drip unset weighted_close
+drip unset weighted_open
+dropin
+dropin acts
+dropin apply
+dropin apply --dry-run
+dropin brand
+dropin entrance
+dropin entrance crt-warmup
+dropin entrance iris
+dropin get
+dropin preview
+dropin preview orbit
+dropin preview ripple
+dropin preview spectrum
+dropin preview torus
+dropin preview verbose
+dropin preview warp
+dropin shuffle orbit
+dropin shuffle ripple
+dropin shuffle spectrum
+dropin shuffle torus
+dropin shuffle verbose
+dropin shuffle warp
+dropin status
+fit
+fit apply
+fit cursors
+fit fonts mono
+fit fonts ui
+fit icons
+fit launchers
+fit preview
+fit spin
+fit status
+fluid
+fluid get
+fluid get brightness
+fluid get brush
+fluid get linger
+fluid get look
+fluid get swirl
+fluid looks
+fluid rebuild
+fluid rebuild --restart
+fluid rollback
+fluid set linger 9
+fluid set look classic
+fluid set look neon
+fluid set look silk
+fluid set swirl more
+fluid status
+fx
+fx add close burn
+fx add close glitch-out
+fx add close scatter
+fx add open glitch
+fx add open liquid
+fx add open portal
+fx add open stardust
+fx effects
+fx get
+fx get app_rules
+fx get blur
+fx get blur_xray
+fx get close
+fx get close_duration
+fx get close_pool
+fx get enabled
+fx get exclude_class
+fx get exclude_title
+fx get fire
+fx get glitch_opt_in
+fx get keep_popin
+fx get less_motion
+fx get max_concurrent
+fx get max_fps
+fx get min_size
+fx get neighbor_delay
+fx get open
+fx get open_duration
+fx get open_fullscreen
+fx get open_pool
+fx get per_app
+fx get quality
+fx get random_close
+fx get random_open
+fx get refraction
+fx get scanlines
+fx get sound
+fx get sound_file
+fx get sound_volume
+fx get weighted_close
+fx get weighted_open
+fx preview burn
+fx preview glitch
+fx preview glitch-out
+fx preview liquid
+fx preview portal
+fx preview scatter
+fx preview stardust
+fx remove close burn
+fx remove close glitch-out
+fx remove close scatter
+fx remove open glitch
+fx remove open liquid
+fx remove open portal
+fx remove open stardust
+fx set blur false
+fx set blur true
+fx set blur_xray 1
+fx set close burn
+fx set close glitch-out
+fx set close none
+fx set close off
+fx set close random
+fx set close scatter
+fx set close shuffle
+fx set close_duration 0.0
+fx set enabled false
+fx set enabled true
+fx set fire hellfire
+fx set fire inferno
+fx set fire palette
+fx set fire spirit
+fx set glitch_opt_in false
+fx set glitch_opt_in true
+fx set keep_popin false
+fx set keep_popin true
+fx set max_concurrent 4
+fx set max_fps 0
+fx set max_fps 30
+fx set min_size 100
+fx set neighbor_delay 1.2
+fx set open glitch
+fx set open liquid
+fx set open none
+fx set open off
+fx set open only portal
+fx set open portal
+fx set open random
+fx set open shuffle
+fx set open stardust
+fx set open_duration 0.0
+fx set open_fullscreen false
+fx set open_fullscreen true
+fx set quality 1.0
+fx set refraction false
+fx set refraction true
+fx set scanlines false
+fx set scanlines true
+fx set sound false
+fx set sound true
+fx set sound_volume 0.7
+fx status
+fx unset blur
+fx unset blur_xray
+fx unset close
+fx unset close_duration
+fx unset close_pool
+fx unset enabled
+fx unset exclude_class
+fx unset exclude_title
+fx unset fire
+fx unset glitch_opt_in
+fx unset keep_popin
+fx unset max_concurrent
+fx unset max_fps
+fx unset min_size
+fx unset neighbor_delay
+fx unset open
+fx unset open_duration
+fx unset open_fullscreen
+fx unset open_pool
+fx unset per_app
+fx unset quality
+fx unset random_close
+fx unset random_open
+fx unset refraction
+fx unset scanlines
+fx unset sound
+fx unset sound_file
+fx unset sound_volume
+fx unset weighted_close
+fx unset weighted_open
+get
+heat
+help
+hogs
+hooks
+hooks hold drip --reason flicker
+hooks log
+hooks reload
+how
+how make my own deck
+how much battery is left
+how recover
+icons
+install
+install --adopt
+install --dry-run
+keys
+keys --all
+keys bail
+kickflip
+kickflip get
+kickflip get backdrop
+kickflip get backdrop_status
+kickflip get bar
+kickflip get edge_glow
+kickflip get enabled
+kickflip get flick
+kickflip get fov
+kickflip get hold_fingers
+kickflip get holo
+kickflip get prism
+kickflip get rays
+kickflip get rays_ambient
+kickflip get rays_mix
+kickflip get reflection
+kickflip get settle
+kickflip get shine
+kickflip get spin_speed
+kickflip get swipe_distance
+kickflip get walls
+kickflip get wrap
+kickflip get zoom
+kickflip set backdrop aurora
+kickflip set backdrop embers
+kickflip set backdrop grid
+kickflip set backdrop plain
+kickflip set backdrop rain
+kickflip set backdrop solid
+kickflip set backdrop starfield
+kickflip set backdrop wallpaper
+kickflip set bar fixed
+kickflip set bar ride
+kickflip set edge_glow 1.0
+kickflip set enabled false
+kickflip set enabled true
+kickflip set flick calmer
+kickflip set flick calmest
+kickflip set flick current
+kickflip set fov 40
+kickflip set hold_fingers 4
+kickflip set holo 0.7
+kickflip set prism false
+kickflip set prism true
+kickflip set rays 0.7
+kickflip set rays_ambient 1.0
+kickflip set rays_mix 0.6
+kickflip set reflection 1.0
+kickflip set settle pop
+kickflip set settle soft
+kickflip set settle tight
+kickflip set shine 1.0
+kickflip set spin_speed 1.0
+kickflip set swipe_distance 0
+kickflip set walls false
+kickflip set walls true
+kickflip set wrap false
+kickflip set wrap true
+kickflip set zoom 1.0
+kickflip unset backdrop
+kickflip unset bar
+kickflip unset edge_glow
+kickflip unset enabled
+kickflip unset flick
+kickflip unset fov
+kickflip unset hold_fingers
+kickflip unset holo
+kickflip unset prism
+kickflip unset rays
+kickflip unset rays_ambient
+kickflip unset rays_mix
+kickflip unset reflection
+kickflip unset settle
+kickflip unset shine
+kickflip unset spin_speed
+kickflip unset swipe_distance
+kickflip unset walls
+kickflip unset wrap
+kickflip unset zoom
+kill firefox
+left on read
+left-on-read
+leftonread
+lift
+lift blur
+lift border
+lift border-30fps
+lift compare last last
+lift compare last ref
+lift compare ref last
+lift compare ref ref
+lift cursor
+lift doctor
+lift drip
+lift estimate
+lift estimate blur
+lift estimate border
+lift estimate border-30fps
+lift estimate cursor
+lift estimate drip
+lift estimate glow
+lift estimate idle
+lift estimate idle-candy
+lift estimate kickflip
+lift estimate look
+lift estimate null
+lift estimate plasma
+lift estimate quick
+lift estimate shadow
+lift estimate window-fx
+lift estimate workspace-fx
+lift glow
+lift idle
+lift idle-candy
+lift kickflip
+lift list
+lift look
+lift null
+lift plasma
+lift probes
+lift quick
+lift recommend
+lift report
+lift report last
+lift report ref
+lift restore
+lift setup-rapl
+lift shadow
+lift ship
+lift window-fx
+lift workspace-fx
+lingo check
+lingo export
+lingo gen bash
+lingo gen fish
+lingo gen routes
+lingo gen zsh
+list
+load
+lock
+lock --recover-help
+lock --suspend
+lock config
+lock crt down
+lock crt up
+lock get ambient
+lock get artwork
+lock get background
+lock get background_blur
+lock get background_dim
+lock get background_fps
+lock get background_quality
+lock get bands
+lock get battery
+lock get clock
+lock get clock_format
+lock get clock_position
+lock get clock_style
+lock get colors
+lock get copy
+lock get crt
+lock get crt_aberration
+lock get crt_bloom
+lock get crt_curvature
+lock get crt_flicker
+lock get crt_humbar
+lock get crt_kicks
+lock get crt_mask
+lock get crt_scanlines
+lock get crt_vignette
+lock get date
+lock get dots
+lock get emblem
+lock get fetch_art
+lock get font
+lock get font_clock
+lock get font_pair
+lock get font_ui
+lock get fonts
+lock get gems
+lock get image
+lock get label
+lock get label_case
+lock get main_output
+lock get media
+lock get media_controls
+lock get nightmarket_props
+lock get nightmarket_walk
+lock get notifications
+lock get others
+lock get outputs
+lock get pam_service
+lock get password_seconds
+lock get preset
+lock get prism_shape
+lock get quality
+lock get seconds
+lock get shimmer_seconds
+lock get slide_effect
+lock get slide_text
+lock get slider
+lock get style
+lock get text
+lock get text.success
+lock get text_caps
+lock get text_checking
+lock get text_cooldown
+lock get text_empty
+lock get text_prompt
+lock get text_subtext
+lock get text_tries
+lock get text_wrong
+lock get transition
+lock get wallpaper
+lock outputs
+lock preview
+lock set ambient auto
+lock set ambient mirror
+lock set ambient off
+lock set ambient static
+lock set artwork false
+lock set artwork true
+lock set background auto
+lock set background bokeh
+lock set background lavalamp
+lock set background monolith
+lock set background motif
+lock set background nightmarket
+lock set background oilslick
+lock set background plasma
+lock set background prism
+lock set background rainglass
+lock set background shadows
+lock set background wallpaper
+lock set background_quality auto
+lock set background_quality high
+lock set background_quality low
+lock set background_quality medium
+lock set background_quality static
+lock set bands classic
+lock set bands glass
+lock set bands none
+lock set bands scanlines
+lock set battery off
+lock set battery top-left
+lock set battery top-right
+lock set clock-format 12h
+lock set clock-format 24h
+lock set clock-format auto
+lock set clock_format 12h
+lock set clock_format 24h
+lock set clock_format auto
+lock set clock_position center
+lock set clock_position top
+lock set clock_style classic
+lock set clock_style glitch
+lock set clock_style neon
+lock set copy bro
+lock set copy plain
+lock set crt full
+lock set crt medium
+lock set crt off
+lock set crt subtle
+lock set crt_kicks false
+lock set crt_kicks true
+lock set date false
+lock set date true
+lock set dots diamonds
+lock set dots dots
+lock set dots gems
+lock set emblem key
+lock set emblem lock
+lock set emblem none
+lock set fetch_art false
+lock set fetch_art true
+lock set font-pair chakra-petch
+lock set font-pair michroma
+lock set font-pair orbitron
+lock set font-pair share-tech-mono
+lock set font_pair chakra-petch
+lock set font_pair michroma
+lock set font_pair orbitron
+lock set font_pair share-tech-mono
+lock set fonts chakra-petch
+lock set fonts michroma
+lock set fonts orbitron
+lock set fonts share-tech-mono
+lock set gems diamonds
+lock set gems dots
+lock set gems gems
+lock set label-case as-written
+lock set label-case upper
+lock set label_case as-written
+lock set label_case upper
+lock set media bottom
+lock set media center
+lock set media off
+lock set media_controls false
+lock set media_controls true
+lock set nightmarket_props false
+lock set nightmarket_props true
+lock set nightmarket_walk false
+lock set nightmarket_walk true
+lock set notifications off
+lock set notifications top
+lock set notifications top-left
+lock set others blank
+lock set others clock
+lock set others full
+lock set preset golden-era
+lock set preset minimal
+lock set preset neon
+lock set preset terminal
+lock set prism_shape crystal
+lock set prism_shape d20
+lock set prism_shape d6
+lock set prism_shape d8
+lock set quality auto
+lock set quality high
+lock set quality low
+lock set quality medium
+lock set quality static
+lock set seconds false
+lock set seconds true
+lock set slide_effect none
+lock set slide_effect zalgo
+lock set slider classic
+lock set slider neon
+lock set style crt
+lock set style glass
+lock set style none
+lock set style plain
+lock set transition crt
+lock set transition glass
+lock set transition none
+lock set transition plain
+lock tour
+longboard
+longboard current
+longboard doctor
+longboard export
+longboard export brain-freeze
+longboard export business
+longboard export golden-era
+longboard export hellfire
+longboard export root-access
+longboard export sunset-cruise
+longboard export zalgo
+longboard get animations.preset
+longboard get animations.speed
+longboard get author
+longboard get blurb
+longboard get bouncer.clock
+longboard get bouncer.clock_style
+longboard get bouncer.outputs
+longboard get bouncer.style
+longboard get cursor.animation
+longboard get cursor.lean
+longboard get cursor.look
+longboard get cursor.size
+longboard get cursor.stance
+longboard get cursor.theme
+longboard get drip.blur
+longboard get drip.close
+longboard get drip.close_duration
+longboard get drip.exclude_class
+longboard get drip.exclude_title
+longboard get drip.fire
+longboard get drip.glitch_opt_in
+longboard get drip.keep_popin
+longboard get drip.max_concurrent
+longboard get drip.min_size
+longboard get drip.open
+longboard get drip.open_duration
+longboard get drip.open_fullscreen
+longboard get drip.per_app
+longboard get drip.refraction
+longboard get drip.sound_file
+longboard get drip.sound_volume
+longboard get dropin.entrance
+longboard get dropin.plymouth
+longboard get fit.color_scheme
+longboard get fit.colors
+longboard get fit.font_mono
+longboard get fit.font_ui
+longboard get fit.gtk
+longboard get fit.gtk_glass
+longboard get fit.icon_style
+longboard get fit.icons
+longboard get kickflip.backdrop
+longboard get kickflip.enabled
+longboard get less_motion
+longboard get lingo.welcome
+longboard get live.wallpaper
+longboard get motif
+longboard get noctalia.builtin
+longboard get noctalia.mode
+longboard get noctalia.nightlight
+longboard get noctalia.palette
+longboard get noctalia.set_wallpaper
+longboard get noctalia.wallpaper_fill
+longboard get noctalia.wallpaper_scheme
+longboard get noctalia.wallpaper_transition
+longboard get opt_in
+longboard get palette.accent
+longboard get palette.accent2
+longboard get palette.bad
+longboard get palette.bg
+longboard get palette.fg
+longboard get palette.good
+longboard get palette.muted
+longboard get palette.rainbow
+longboard get palette.surface
+longboard get palette.terminal.bright
+longboard get palette.terminal.normal
+longboard get palette.warn
+longboard get plasma.enabled
+longboard get tags
+longboard get title
+longboard get topshelf
+longboard get version
+longboard get wallpaper
+longboard get wallpapers.continuation
+longboard get wallpapers.mode
+longboard get wallpapers.rule
+longboard get wallpapers.transition_ms
+longboard get wallpapers.variants
+longboard get window.blur
+longboard get window.blur_brightness
+longboard get window.blur_contrast
+longboard get window.blur_noise
+longboard get window.blur_passes
+longboard get window.blur_popups
+longboard get window.blur_size
+longboard get window.blur_special
+longboard get window.blur_tuning
+longboard get window.blur_variant
+longboard get window.blur_vibrancy
+longboard get window.border
+longboard get window.border_angle
+longboard get window.border_colors
+longboard get window.border_fps
+longboard get window.border_inactive
+longboard get window.border_period
+longboard get window.dim_inactive
+longboard get window.dim_special
+longboard get window.dim_strength
+longboard get window.gaps_in
+longboard get window.gaps_out
+longboard get window.glow
+longboard get window.glow_colors
+longboard get window.glow_inactive
+longboard get window.glow_power
+longboard get window.glow_range
+longboard get window.groupbar.active
+longboard get window.groupbar.inactive
+longboard get window.groupbar.locked_active
+longboard get window.groupbar.locked_inactive
+longboard get window.motion_blur
+longboard get window.motion_blur_samples
+longboard get window.opacity_active
+longboard get window.opacity_fullscreen
+longboard get window.opacity_inactive
+longboard get window.rounding
+longboard get window.rounding_power
+longboard get window.shadow
+longboard get window.shadow_color
+longboard get window.shadow_power
+longboard get window.shadow_range
+longboard get window.wobble
+longboard get window.wobble_damping
+longboard get window.wobble_intensity
+longboard get window.wobble_stiffness
+longboard get zone.saver
+longboard lint
+longboard lint brain-freeze
+longboard lint business
+longboard lint golden-era
+longboard lint hellfire
+longboard lint root-access
+longboard lint sunset-cruise
+longboard lint zalgo
+longboard list
+longboard overrides
+longboard pick
+longboard pick --ui auto
+longboard pick --ui dmenu
+longboard pick --ui fzf
+longboard pick --ui gtk
+longboard preview brain-freeze
+longboard preview business
+longboard preview golden-era
+longboard preview hellfire
+longboard preview root-access
+longboard preview sunset-cruise
+longboard preview zalgo
+longboard reapply
+longboard ride brain-freeze
+longboard ride business
+longboard ride current
+longboard ride golden-era
+longboard ride hellfire
+longboard ride root-access
+longboard ride sunset-cruise
+longboard ride zalgo
+longboard set --all drip.fire spirit
+longboard set animations.preset calm
+longboard set animations.preset golden
+longboard set animations.preset silk
+longboard set animations.preset slam
+longboard set animations.preset snappy
+longboard set animations.speed 1.0
+longboard set bouncer.style crt
+longboard set cursor.animation chill
+longboard set cursor.animation full
+longboard set cursor.animation still
+longboard set cursor.lean 32
+longboard set cursor.look brimstone
+longboard set cursor.look chrome
+longboard set cursor.look deck
+longboard set cursor.look ice
+longboard set cursor.look neon
+longboard set cursor.look phosphor
+longboard set cursor.look pink
+longboard set cursor.look rainbow
+longboard set cursor.size 48
+longboard set cursor.stance goofy
+longboard set cursor.stance regular
+longboard set cursor.theme HyprBro-Rainbow
+longboard set drip.close burn
+longboard set drip.close scatter
+longboard set drip.fire inferno
+longboard set drip.open stardust
+longboard set dropin.entrance crt-warmup
+longboard set dropin.plymouth shuffle
+longboard set fit.color_scheme dark
+longboard set fit.color_scheme light
+longboard set fit.colors deck
+longboard set fit.colors noctalia
+longboard set fit.gtk HyprBro
+longboard set fit.gtk_glass false
+longboard set fit.icon_style candy
+longboard set fit.icon_style glass
+longboard set fit.icons HyprBro
+longboard set kickflip.backdrop starfield
+longboard set kickflip.enabled true
+longboard set lingo.welcome bros
+longboard set lingo.welcome cube
+longboard set lingo.welcome daily
+longboard set lingo.welcome motif
+longboard set lingo.welcome neon
+longboard set lingo.welcome off
+longboard set lingo.welcome random
+longboard set lingo.welcome sunset
+longboard set motif flame
+longboard set motif grid
+longboard set motif ring
+longboard set motif star
+longboard set noctalia.builtin Noctalia
+longboard set noctalia.mode auto
+longboard set noctalia.mode dark
+longboard set noctalia.mode keep
+longboard set noctalia.mode light
+longboard set noctalia.nightlight keep
+longboard set noctalia.nightlight off
+longboard set noctalia.nightlight on
+longboard set noctalia.palette builtin
+longboard set noctalia.palette deck
+longboard set noctalia.palette keep
+longboard set noctalia.palette wallpaper
+longboard set noctalia.set_wallpaper true
+longboard set noctalia.wallpaper_fill center
+longboard set noctalia.wallpaper_fill crop
+longboard set noctalia.wallpaper_fill fit
+longboard set noctalia.wallpaper_fill keep
+longboard set noctalia.wallpaper_fill repeat
+longboard set noctalia.wallpaper_fill span
+longboard set noctalia.wallpaper_fill stretch
+longboard set noctalia.wallpaper_scheme dysfunctional
+longboard set noctalia.wallpaper_scheme faithful
+longboard set noctalia.wallpaper_scheme m3-content
+longboard set noctalia.wallpaper_scheme m3-fruit-salad
+longboard set noctalia.wallpaper_scheme m3-monochrome
+longboard set noctalia.wallpaper_scheme m3-rainbow
+longboard set noctalia.wallpaper_scheme m3-tonal-spot
+longboard set noctalia.wallpaper_scheme muted
+longboard set noctalia.wallpaper_scheme soft
+longboard set noctalia.wallpaper_scheme vibrant
+longboard set noctalia.wallpaper_transition null
+longboard set plasma.enabled true
+longboard set wallpaper wallpaper.jpg
+longboard set wallpapers.continuation null
+longboard set wallpapers.mode continuation
+longboard set wallpapers.mode single
+longboard set wallpapers.mode variants
+longboard set wallpapers.rule cycle
+longboard set wallpapers.rule first
+longboard set wallpapers.transition_ms 300
+longboard set wallpapers.variants null
+longboard set window.blur true
+longboard set window.blur_brightness 1.0
+longboard set window.blur_contrast 0.8916
+longboard set window.blur_noise 0.0117
+longboard set window.blur_passes 4
+longboard set window.blur_popups false
+longboard set window.blur_size 5
+longboard set window.blur_special true
+longboard set window.blur_variant acrylic
+longboard set window.blur_variant aurora
+longboard set window.blur_variant drops
+longboard set window.blur_variant fluid_jar
+longboard set window.blur_variant frost
+longboard set window.blur_variant haze
+longboard set window.blur_variant heat_shimmer
+longboard set window.blur_variant kawase
+longboard set window.blur_variant prism
+longboard set window.blur_variant ripple
+longboard set window.blur_variant water
+longboard set window.blur_vibrancy 0.1696
+longboard set window.border 2
+longboard set window.border_angle 45
+longboard set window.border_colors null
+longboard set window.border_fps 15
+longboard set window.border_period 0
+longboard set window.border_period 8.0
+longboard set window.dim_inactive false
+longboard set window.dim_special 0.3
+longboard set window.dim_strength 0.5
+longboard set window.gaps_in 3
+longboard set window.gaps_out 8
+longboard set window.glow true
+longboard set window.glow_colors null
+longboard set window.glow_power 2
+longboard set window.glow_range 14
+longboard set window.motion_blur true
+longboard set window.motion_blur_samples 7
+longboard set window.opacity_active 0.7
+longboard set window.opacity_fullscreen 1.0
+longboard set window.opacity_inactive 0.5
+longboard set window.rounding 14
+longboard set window.rounding 20
+longboard set window.rounding_power 4
+longboard set window.shadow true
+longboard set window.shadow_power 3
+longboard set window.shadow_range 4
+longboard set window.wobble true
+longboard set window.wobble_damping 12
+longboard set window.wobble_intensity 0.2
+longboard set window.wobble_stiffness 200
+longboard set zone.saver starfield
+longboard show brain-freeze
+longboard show business
+longboard show golden-era
+longboard show hellfire
+longboard show root-access
+longboard show sunset-cruise
+longboard show zalgo
+longboard surprise
+longboard unset animations.preset
+longboard unset animations.speed
+longboard unset author
+longboard unset blurb
+longboard unset bouncer.clock
+longboard unset bouncer.clock_style
+longboard unset bouncer.outputs
+longboard unset bouncer.style
+longboard unset cursor.animation
+longboard unset cursor.lean
+longboard unset cursor.look
+longboard unset cursor.size
+longboard unset cursor.stance
+longboard unset cursor.theme
+longboard unset drip.blur
+longboard unset drip.close
+longboard unset drip.close_duration
+longboard unset drip.exclude_class
+longboard unset drip.exclude_title
+longboard unset drip.fire
+longboard unset drip.glitch_opt_in
+longboard unset drip.keep_popin
+longboard unset drip.max_concurrent
+longboard unset drip.min_size
+longboard unset drip.open
+longboard unset drip.open_duration
+longboard unset drip.open_fullscreen
+longboard unset drip.per_app
+longboard unset drip.refraction
+longboard unset drip.sound_file
+longboard unset drip.sound_volume
+longboard unset dropin.entrance
+longboard unset dropin.plymouth
+longboard unset fit.color_scheme
+longboard unset fit.colors
+longboard unset fit.font_mono
+longboard unset fit.font_ui
+longboard unset fit.gtk
+longboard unset fit.gtk_glass
+longboard unset fit.icon_style
+longboard unset fit.icons
+longboard unset kickflip.backdrop
+longboard unset kickflip.enabled
+longboard unset less_motion
+longboard unset lingo.welcome
+longboard unset live.wallpaper
+longboard unset motif
+longboard unset noctalia.builtin
+longboard unset noctalia.mode
+longboard unset noctalia.nightlight
+longboard unset noctalia.palette
+longboard unset noctalia.set_wallpaper
+longboard unset noctalia.wallpaper_fill
+longboard unset noctalia.wallpaper_scheme
+longboard unset noctalia.wallpaper_transition
+longboard unset opt_in
+longboard unset palette.accent
+longboard unset palette.accent2
+longboard unset palette.bad
+longboard unset palette.bg
+longboard unset palette.fg
+longboard unset palette.good
+longboard unset palette.muted
+longboard unset palette.rainbow
+longboard unset palette.surface
+longboard unset palette.terminal.bright
+longboard unset palette.terminal.normal
+longboard unset palette.warn
+longboard unset plasma.enabled
+longboard unset tags
+longboard unset title
+longboard unset topshelf
+longboard unset version
+longboard unset wallpaper
+longboard unset wallpapers.continuation
+longboard unset wallpapers.mode
+longboard unset wallpapers.rule
+longboard unset wallpapers.transition_ms
+longboard unset wallpapers.variants
+longboard unset window.blur
+longboard unset window.blur_brightness
+longboard unset window.blur_contrast
+longboard unset window.blur_noise
+longboard unset window.blur_passes
+longboard unset window.blur_popups
+longboard unset window.blur_size
+longboard unset window.blur_special
+longboard unset window.blur_tuning
+longboard unset window.blur_variant
+longboard unset window.blur_vibrancy
+longboard unset window.border
+longboard unset window.border_angle
+longboard unset window.border_colors
+longboard unset window.border_fps
+longboard unset window.border_inactive
+longboard unset window.border_period
+longboard unset window.dim_inactive
+longboard unset window.dim_special
+longboard unset window.dim_strength
+longboard unset window.gaps_in
+longboard unset window.gaps_out
+longboard unset window.glow
+longboard unset window.glow_colors
+longboard unset window.glow_inactive
+longboard unset window.glow_power
+longboard unset window.glow_range
+longboard unset window.groupbar.active
+longboard unset window.groupbar.inactive
+longboard unset window.groupbar.locked_active
+longboard unset window.groupbar.locked_inactive
+longboard unset window.motion_blur
+longboard unset window.motion_blur_samples
+longboard unset window.opacity_active
+longboard unset window.opacity_fullscreen
+longboard unset window.opacity_inactive
+longboard unset window.rounding
+longboard unset window.rounding_power
+longboard unset window.shadow
+longboard unset window.shadow_color
+longboard unset window.shadow_power
+longboard unset window.shadow_range
+longboard unset window.wobble
+longboard unset window.wobble_damping
+longboard unset window.wobble_intensity
+longboard unset window.wobble_stiffness
+longboard unset zone.saver
+oops
+pacer
+pacer get
+pacer set covered_cull auto
+pacer set covered_cull false
+pacer set covered_cull true
+pacer set frame_cap auto
+pacer set frame_cap false
+pacer set frame_cap true
+pacer status
+pacer use hyprbro
+pacer use legacy
+palette
+palette --query deck
+peace
+peace actions
+peace bootmenu
+peace firmware
+peace get
+peace lock
+peace logout
+peace reboot
+peace set hover dial
+peace set hover simple
+peace shutdown
+peace sleep
+peace sleep --no-anim
+peace windows
+pin
+pin hold
+pin rebuild
+pin release
+pin status
+pin verify
+plasma
+plasma get
+plasma get brightness
+plasma get brush
+plasma get linger
+plasma get look
+plasma get swirl
+plasma looks
+plasma rebuild
+plasma rebuild --restart
+plasma rollback
+plasma set linger 9
+plasma set look classic
+plasma set look neon
+plasma set look silk
+plasma set swirl more
+plasma status
+rain
+rain auto
+rain status
+rain still
+release
+release make
+release rollback
+release status
+reset
+rig
+roam
+roam now
+roam off
+roam on
+roam status
+roam why
+say
+say --dry-run kill firefox
+say ride the hellfire deck
+send
+send auto
+send chill
+send config
+send doctor
+send full-send
+send hypr
+send hypr chill
+send hypr full-send
+send hypr locked-in
+send locked-in
+send set auto.on_battery full-send
+send set thermal.hot_c 85
+send settings
+send status
+send thermal
+send thermal --step chill
+send thermal --step full-send
+send thermal --step locked-in
+send thermal off
+send thermal off --step chill
+send thermal off --step full-send
+send thermal off --step locked-in
+send thermal on
+send thermal on --step chill
+send thermal on --step full-send
+send thermal on --step locked-in
+send why
+set
+shelf
+shelf close
+shelf colors accent
+shelf colors accent cpu
+shelf colors accent disk
+shelf colors accent gpu
+shelf colors accent net
+shelf colors accent ram
+shelf colors accent swap
+shelf colors accent temp
+shelf colors accent watts
+shelf colors deck
+shelf colors deck cpu
+shelf colors deck disk
+shelf colors deck gpu
+shelf colors deck net
+shelf colors deck ram
+shelf colors deck swap
+shelf colors deck temp
+shelf colors deck watts
+shelf colors heat
+shelf colors heat cpu
+shelf colors heat disk
+shelf colors heat gpu
+shelf colors heat net
+shelf colors heat ram
+shelf colors heat swap
+shelf colors heat temp
+shelf colors heat watts
+shelf demo brightness
+shelf demo deck
+shelf demo media
+shelf demo mute
+shelf demo notify
+shelf demo plugged
+shelf demo rec
+shelf demo send
+shelf demo timer
+shelf demo unplugged
+shelf demo volume
+shelf get
+shelf get bar_height
+shelf get chill_factor
+shelf get island_hold_ms
+shelf get island_width
+shelf get pause_fullscreen
+shelf profile cockpit
+shelf profile hud
+shelf profile island
+shelf set accent_style accent
+shelf set accent_style rainbow
+shelf set battery_colors accent
+shelf set battery_colors deck
+shelf set battery_colors heat
+shelf set battery_colors null
+shelf set battery_skin hearts
+shelf set battery_skin potion
+shelf set battery_skin segments
+shelf set charger_sound auto
+shelf set charger_sound boombox
+shelf set charger_sound noctalia
+shelf set island false
+shelf set island true
+shelf set meter_colors accent
+shelf set meter_colors deck
+shelf set meter_colors heat
+shelf set meter_style bar
+shelf set meter_style led
+shelf set meter_style ring
+shelf set net_spark accent
+shelf set net_spark mirror
+shelf set net_spark split
+shelf set panels house
+shelf set panels keep
+shelf set pause_fullscreen false
+shelf set pause_fullscreen null
+shelf set pause_fullscreen true
+shelf set peace false
+shelf set peace true
+shelf set power_button false
+shelf set power_button true
+shelf set profile cockpit
+shelf set profile hud
+shelf set profile island
+shelf set rack_split false
+shelf set rack_split true
+shelf set replace_panels false
+shelf set replace_panels true
+shelf set spark_style accent
+shelf set spark_style rainbow
+shelf set spark_style time
+shelf set sparklines false
+shelf set sparklines true
+shelf set toasts keep
+shelf set toasts top_center
+shelf set values false
+shelf set values true
+shelf set viz false
+shelf set viz true
+shelf set weather false
+shelf set weather null
+shelf set weather true
+shelf set workspaces classic
+shelf set workspaces cube
+shelf set workspaces gems
+shelf show
+shelf skin hearts
+shelf skin potion
+shelf skin segments
+shelf timer 25m pizza
+shelf viz off
+shelf viz on
+ship
+sound
+sound get
+sound get charger-in
+sound get charger-out
+sound get custom-charger-in
+sound get custom-charger-out
+sound get custom-deck
+sound get custom-denied
+sound get custom-kickflip
+sound get custom-lock
+sound get custom-login
+sound get custom-logout
+sound get custom-low-battery
+sound get custom-notification
+sound get custom-power-menu
+sound get custom-reboot
+sound get custom-screenshot
+sound get custom-send-level
+sound get custom-shutdown
+sound get custom-sleep
+sound get custom-unlock
+sound get custom-update-available
+sound get custom-usb-in
+sound get custom-usb-out
+sound get custom-volume-tick
+sound get custom-welcome
+sound get custom-window-close
+sound get custom-window-open
+sound get custom-workspace
+sound get deck
+sound get denied
+sound get enabled
+sound get kickflip
+sound get lock
+sound get login
+sound get login_chime
+sound get logout
+sound get low-battery
+sound get notification
+sound get pack
+sound get power-menu
+sound get reboot
+sound get screenshot
+sound get send-level
+sound get shutdown
+sound get sleep
+sound get sound-charger-in
+sound get sound-charger-out
+sound get sound-deck
+sound get sound-denied
+sound get sound-kickflip
+sound get sound-lock
+sound get sound-login
+sound get sound-logout
+sound get sound-low-battery
+sound get sound-notification
+sound get sound-power-menu
+sound get sound-reboot
+sound get sound-screenshot
+sound get sound-send-level
+sound get sound-shutdown
+sound get sound-sleep
+sound get sound-unlock
+sound get sound-update-available
+sound get sound-usb-in
+sound get sound-usb-out
+sound get sound-volume-tick
+sound get sound-welcome
+sound get sound-window-close
+sound get sound-window-open
+sound get sound-workspace
+sound get unlock
+sound get update-available
+sound get usb-in
+sound get usb-out
+sound get volume
+sound get volume-tick
+sound get welcome
+sound get welcome_chime
+sound get window-close
+sound get window-open
+sound get workspace
+sound list
+sound preview sound-lock jazz
+sound preview welcome_chime console
+sound set charger-in default
+sound set charger-in off
+sound set charger-in on
+sound set charger-out default
+sound set charger-out off
+sound set charger-out on
+sound set deck default
+sound set deck off
+sound set deck on
+sound set denied default
+sound set denied off
+sound set denied on
+sound set enabled default
+sound set enabled off
+sound set enabled on
+sound set kickflip default
+sound set kickflip off
+sound set kickflip on
+sound set lock default
+sound set lock off
+sound set lock on
+sound set login default
+sound set login off
+sound set login on
+sound set logout default
+sound set logout off
+sound set logout on
+sound set low-battery default
+sound set low-battery off
+sound set low-battery on
+sound set notification default
+sound set notification off
+sound set notification on
+sound set pack arcade
+sound set pack club
+sound set pack console
+sound set pack crt
+sound set pack default
+sound set pack glass
+sound set pack jazz
+sound set pack kalimba
+sound set pack lofi
+sound set pack off
+sound set pack skate
+sound set pack voice-bro
+sound set pack voice-neutral
+sound set power-menu default
+sound set power-menu off
+sound set power-menu on
+sound set reboot default
+sound set reboot off
+sound set reboot on
+sound set screenshot default
+sound set screenshot off
+sound set screenshot on
+sound set send-level default
+sound set send-level off
+sound set send-level on
+sound set shutdown default
+sound set shutdown off
+sound set shutdown on
+sound set sleep default
+sound set sleep off
+sound set sleep on
+sound set unlock default
+sound set unlock off
+sound set unlock on
+sound set update-available default
+sound set update-available off
+sound set update-available on
+sound set usb-in default
+sound set usb-in off
+sound set usb-in on
+sound set usb-out default
+sound set usb-out off
+sound set usb-out on
+sound set volume 20
+sound set volume 40
+sound set volume default
+sound set volume-tick default
+sound set volume-tick off
+sound set volume-tick on
+sound set welcome default
+sound set welcome off
+sound set welcome on
+sound set window-close default
+sound set window-close off
+sound set window-close on
+sound set window-open default
+sound set window-open off
+sound set window-open on
+sound set workspace default
+sound set workspace off
+sound set workspace on
+sound status
+sound try charger-in
+sound try charger-out
+sound try deck
+sound try denied
+sound try kickflip
+sound try lock
+sound try login
+sound try logout
+sound try low-battery
+sound try notification
+sound try pack arcade
+sound try pack club
+sound try pack console
+sound try pack crt
+sound try pack glass
+sound try pack jazz
+sound try pack kalimba
+sound try pack lofi
+sound try pack skate
+sound try pack voice-bro
+sound try pack voice-neutral
+sound try power-menu
+sound try reboot
+sound try screenshot
+sound try send-level
+sound try shutdown
+sound try sleep
+sound try unlock
+sound try update-available
+sound try usb-in
+sound try usb-out
+sound try volume-tick
+sound try welcome
+sound try window-close
+sound try window-open
+sound try workspace
+spot
+spot --print
+studio
+studio bouncer
+studio check
+style
+style apply
+style cursors
+style fonts mono
+style fonts ui
+style icons
+style launchers
+style preview
+style spin
+style status
+sup
+sup --line
+term
+term --palette
+term art
+term art bros
+term art cube
+term art daily
+term art deck-default
+term art motif
+term art neon
+term art off
+term art random
+term art sunset
+term pink
+term pink default
+term pink less
+term pink more
+term pink none
+term text
+term text candy
+term text deck
+term text ice
+term text rainbow
+term text sunset
+term text synthwave
+term unset motion
+term unset pink_bias
+term unset text
+term unset welcome
+try
+unbail
+undo
+uninstall
+uninstall --dry-run
+update
+update auto off
+update auto on
+update channel
+update channel edge
+update channel stable
+update check
+update status
+update undo
+version
+wallpaper
+wallpaper colors builtin
+wallpaper colors deck
+wallpaper colors default
+wallpaper colors keep
+wallpaper colors picture
+wallpaper folders
+wallpaper follow-deck off
+wallpaper follow-deck on
+wallpaper keep
+wallpaper list
+wallpaper list --group collection
+wallpaper list --group deck
+wallpaper list --group yours
+wallpaper mode default
+wallpaper mode infinite
+wallpaper mode one
+wallpaper mode variants
+wallpaper next
+wallpaper pick
+wallpaper prev
+wallpaper preview-active
+wallpaper refresh
+wallpaper status
+wallpaper tidy
+wallpaper try hellfire
+wallpaper undo
+welcome
+welcome --chapter cube
+welcome --guide plain
+welcome --restart
+welcome apps
+welcome apps cancel
+welcome apps catalog
+welcome apps queue
+welcome apps status
+welcome autostart
+welcome autostart off
+welcome autostart on
+welcome check
+welcome get
+welcome get guide
+welcome get motion
+welcome get route
+welcome get text_size
+welcome picks
+welcome picks apply
+welcome quit
+welcome status
+welcome undo all
+welcome undo bar
+welcome undo borders
+welcome undo cube
+welcome undo cursor
+welcome undo deck
+welcome undo effects
+welcome undo glass
+welcome undo icons
+welcome undo lock
+welcome undo motion
+welcome undo plasma
+welcome undo power
+welcome undo saver
+welcome undo wallpaper
+welcome unset
+welcome unset guide
+welcome unset motion
+welcome unset route
+welcome unset text_size
+what
+what --list keys
+what bail
+what deck ride
+where
+where --path local
+where send.toml
+why
+window
+window look shape soft
+window preview sample window.opacity_active 0.6
+window spin motion silk
+zalgo
+zone
+zone behavior chill
+zone behavior chill half
+zone behavior chill logind
+zone behavior chill menu
+zone behavior chill skip
+zone behavior power_key
+zone behavior power_key half
+zone behavior power_key logind
+zone behavior power_key menu
+zone behavior power_key skip
+zone dismiss
+zone get
+zone get ac.idle
+zone get ac.saver
+zone get ac.screen_off
+zone get ac.suspend
+zone get battery.idle
+zone get battery.saver
+zone get battery.screen_off
+zone get battery.suspend
+zone inhibit
+zone inhibit --
+zone inhibit 3600
+zone inhibit off
+zone inhibit on
+zone inhibit toggle
+zone locker
+zone locker get
+zone locker list
+zone locker reset
+zone locker set
+zone now
+zone preview
+zone preview burnout
+zone preview glitch
+zone preview plasma
+zone preview starfield
+zone reload
+zone reset
+zone savers
+zone set ac.idle 300
+zone set ac.saver 300
+zone set ac.screen_off 300
+zone set ac.suspend 300
+zone set battery.idle 300
+zone set battery.saver 300
+zone set battery.screen_off 300
+zone set battery.suspend 300
+zone settings
+zone status

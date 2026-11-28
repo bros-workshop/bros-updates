@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "name": "business",
+  "title": "Business in the Front",
+  "blurb": "Color-true grays, opaque windows, nothing glowing or tinting your work. The party's in the back (bro deck ride golden-era).",
+  "extends": "golden-era",
+  "author": "HyprBro",
+  "tags": ["color-neutral", "subdued", "work"],
+  "palette": {
+    "rainbow": ["#9a9a9a"],
+    "accent": "#d0d0d0", "accent2": "#a8a8a8",
+    "bg": "#161616", "surface": "#202020", "fg": "#e8e8e8", "muted": "#8c8c8c",
+    "good": "#7fa87f", "warn": "#c2a868", "bad": "#c27070"
+  },
+  "motif": "ring",
+  "window": {
+    "rounding": 8, "rounding_power": 2, "border": 1, "gaps_in": 4, "gaps_out": 10,
+    "border_angle": 0, "border_inactive": "#383838", "border_period": 0,
+    "glow": false,
+    "shadow": true, "shadow_range": 14, "shadow_power": 3, "shadow_color": "#00000070",
+    "opacity_active": 1.0, "opacity_inactive": 1.0,
+    "blur": true, "blur_size": 4, "blur_passes": 2, "blur_variant": "kawase", "blur_vibrancy": 0.0,
+    "blur_special": false,
+    "wobble": false,
+    "motion_blur": false,
+    "dim_special": 0.2,
+    "groupbar": null
+  },
+  "animations": { "preset": "calm", "speed": 1.0 },
+  "drip": { "close": "none", "fire": "inferno", "open": "none" },
+  "kickflip": { "enabled": false, "backdrop": "plain" },
+  "cursor": { "look": "chrome", "size": 48, "animation": "still" },
+  "plasma": { "enabled": false },
+  "wallpaper": "wallpaper.jpg",
+  "wallpapers": { "variants": ["wallpaper.jpg", "wallpaper-2.jpg", "wallpaper-3.jpg"], "continuation": null },
+  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["fade"], "nightlight": "off" }
+}

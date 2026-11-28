@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# bro-help: session chores the loader runs at Hyprland start (spot the rig, re-apply a pending deck)
+# bro session start     run by the loader once per Hyprland start (hl.on "hyprland.start"), in the background:
+#                         1. bro spot --quiet (the rig + remembered monitors; rewritten only on change)
+#                         2. if longboard is installed: wait up to 20 s for Noctalia, then
+#                            `bro longboard reapply --if-pending` (a ride made while Noctalia wasn't running)
+# Cheap and silent; logs to $HYPRBRO_STATE/session.log.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+case "${1:-}" in
+    start) ;;
+    -h | --help | *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; [ "${1:-}" = start ] || exit 0 ;;
+esac
+bro_env_sane || exit 78
+mkdir -p "$HYPRBRO_STATE"
+log="$HYPRBRO_STATE/session.log"
+[ -f "$log" ] && [ "$(stat -c %s "$log")" -gt 262144 ] && mv -f "$log" "$log.1"
+exec >>"$log" 2>&1
+echo "== $(date -Is) session start"
+"$HYPRBRO_ROOT/bin/bro" spot --quiet || echo "spot failed ($?)"
+if bro_installed longboard && [ -x "$HYPRBRO_ROOT/longboard/bin/bro-longboard" ]; then
+    for _ in $(seq 1 40); do pgrep -u "$(id -u)" -x noctalia >/dev/null && break; sleep 0.5; done
+    "$HYPRBRO_ROOT/bin/bro" longboard reapply --if-pending || echo "longboard reapply --if-pending: exit $?"
+fi
+echo "== done"

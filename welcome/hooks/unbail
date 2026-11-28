@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# welcome: back from Bail. If Bail interrupted the panic-key lesson, open the tour again on the next move.
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed welcome || exit 0
+w="$HYPRBRO_STATE/welcome"
+[ -e "$w/resume-after-unbail" ] || exit 0
+rm -f -- "$w/resume-after-unbail"
+[ -n "${HYPRBRO_IN_JAIL:-}" ] && exit 0
+[ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && exit 0
+[ -n "${WAYLAND_DISPLAY:-}" ] || exit 0
+setsid -f "$HOME/.local/bin/bro" welcome --chapter moves >/dev/null 2>&1 </dev/null || true
+exit 0

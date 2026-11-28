@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# bro-help: Zone, the idle screensaver: get [KEY] | settings | behavior KEY [VALUE] | locker get|list|set COMMAND|reset | set KEY VALUE | reset | status | now | preview SAVER | inhibit [on|off|SECONDS|-- CMD…] | savers
+set -uo pipefail
+bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/zone/hyprbro-zone"
+[ -x "$bin" ] || bin="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(readlink -f "$0")")")/..}/zone/build/hyprbro-zone"
+cmd="${1:-status}"; shift 2>/dev/null || true
+if [[ $cmd != get && $cmd != set && $cmd != reset && $cmd != settings && $cmd != behavior && $cmd != locker && ! -x "$bin" ]]; then
+    echo "bro zone: not installed (bro install --only zone)" >&2; exit 1
+fi
+case "$cmd" in
+    set | get | reset | settings | behavior | locker)
+        comp=$(dirname "$(dirname "$(readlink -f "$0")")")
+        exec python3 -I "$comp/lib/timings.py" "$bin" "$cmd" "$@" ;;
+    status)
+        out=$("$bin" status); rc=$?
+        if [ "$rc" != 0 ]; then   # only "no-watcher" means it isn't running; anything else is shown as it is
+            case "$out" in
+                *no-watcher*) echo "Zone's idle watcher isn't running (systemctl --user start hyprbro-zone)." ;;
+                *) echo "bro zone: couldn't get an answer from the idle watcher (${out:-exit $rc}); try again, or: journalctl --user -u hyprbro-zone" ;;
+            esac
+            exit 1
+        fi
+        if [ "${1:-}" = --json ] || ! command -v jq >/dev/null; then echo "$out"; exit 0; fi
+        jq -r '"zoned: \(.state) (\(.since_s)s)  ·  \(.profile) profile  ·  Send \(.level)\(if .bailed then "  ·  BAILED (plain lock, no saver)" else "" end)",
+               "pipeline: idle \(.idle_s)s -> \(.saver) saver \(.saver_s)s -> lock -> screens off +\(.screen_off_s)s\(if .suspend_s > 0 then " -> suspend at \(.suspend_s)s" else "" end)",
+               "holding it: \(if .inhibit.user_s != 0 then "bro zone inhibit " else "" end)\(if .inhibit.dbus > 0 then "\(.inhibit.dbus) app(s) via ScreenSaver " else "" end)\(if (.inhibit.logind_block|test("idle")) then "a logind idle inhibitor" else "" end)\(if .blocked != "" then " [\(.blocked)]" else "" end)",
+               "power key -> \(.power_key)  ·  savers run \(.counters.savers), locks \(.counters.straight_locks), screens off \(.counters.screens_off)"' <<<"$out" ;;
+    now | reload | dismiss) exec "$bin" "$cmd" ;;
+    inhibit)
+        if [ "${1:-}" = -- ]; then
+            shift
+            "$bin" inhibit on >/dev/null || exit 1
+            trap '"$bin" inhibit off >/dev/null' EXIT
+            "$@"
+            exit $?
+        fi
+        exec "$bin" inhibit "${1:-toggle}" ;;
+    preview) exec "$bin" preview "${1:-starfield}" "${@:2}" ;;
+    render) exec "$bin" render "$@" ;;
+    savers)
+        cat <<'TXT'
+starfield  flying through stars with a hint of the rainbow; they spiral onto the ring at the end (default)
+plasma     the cursor-fluid plasma drifting on its own; it gathers into the ring
+burnout    the desktop smoulders into embers; a fuse spark lights the ring
+glitch     OPT-IN: the screen glitches in waves until the picture breaks into static
+random     starfield, plasma or burnout          none   straight to the lock
+Pick one: bro deck set zone.saver plasma   (or [zone] saver = "…" in ~/.config/hyprbro/zone.toml)
+TXT
+        ;;
+    -h | --help | help)
+        echo "bro zone [get [KEY] | settings | behavior KEY [VALUE] | locker get|list|set COMMAND|reset | set KEY VALUE | reset | status [--json] | now | preview SAVER | inhibit [on|off|toggle|SECONDS] | inhibit -- CMD… | savers | reload]" ;;
+    *) echo "bro zone: unknown move '$cmd' (bro zone help)" >&2; exit 64 ;;
+esac

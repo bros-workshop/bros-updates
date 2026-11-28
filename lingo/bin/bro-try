@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# bro-help: preview a setting before saving it
+# bro try — a lingo move (lingo/lib/lingo). Docs: `bro what try` / lingo/catalog/lingo.toml.
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+exec python3 -I -S -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from lingo.main import run; sys.exit(run(sys.argv[1], sys.argv[2:]))' \
+    "$(dirname "$(dirname "$self")")/lib" try "$@"

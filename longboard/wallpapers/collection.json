@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "title": "BrOS collection",
+  "about": "Wallpapers shipped with BrOS besides the decks' own art. `pick: true` = a BrOS pick (Mike's own favorites): pickers mark it with the rainbow star.",
+  "wallpapers": [
+    {
+      "id": "mikes-shot",
+      "file": "mikes-shot.jpg",
+      "title": "Mike's Shot",
+      "blurb": "city lights after dark over a brick street",
+      "credit": "photo by Mike",
+      "license": "CC0-1.0",
+      "kind": "photo",
+      "pick": true,
+      "colors": "picture"
+    }
+  ]
+}

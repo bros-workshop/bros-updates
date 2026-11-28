@@ -1,0 +1,376 @@
+# lingo catalog: welcome (the guided first run). Owned by welcome.
+format = 1
+component = "welcome"
+title = "Welcome"
+group = "system"
+summary = "the guided first run: the look, the feel, the apps, the moves"
+headline = "welcome home, bro. Let's set this place up."
+body = """
+**Welcome** is the guided tour of BrOS. It opens by itself once, on the first login of a freshly set-up machine,
+and any time with `bro welcome`. Every chapter changes the real desktop while you watch: pick a deck and the
+whole look changes behind the card; drag the glass slider and the sample window clears up; swipe three
+fingers and the cube turns under them.
+
+Nothing Welcome does is special: every pick runs the same command HyprBro Customize and the sentences use, and
+each chapter can be put back (`bro welcome undo deck`, or `bro welcome undo all` for everything). Quit any
+time; `bro welcome` picks up where you left off, `bro welcome --chapter cube` jumps to one chapter.
+
+The rainbow star marks a **BrOS pick**: the project’s recommended choice.
+"""
+see = ["concept:welcome", "concept:bros-pick", "concept:lil-bro", "bro welcome"]
+names = ["tour", "onboarding", "setup", "first run", "tutorial", "lil bro", "guide"]
+status = "live"
+tips = [
+    "`bro welcome --chapter moves` runs just the moves tutorial: ten moves, done for real.",
+    "`bro welcome undo all` puts back everything the tour changed.",
+    "The rainbow star is a BrOS pick: `bro welcome picks` lists them all.",
+]
+
+[[command]]
+path = "welcome"
+summary = "open the tour where you left off"
+headline = "welcome home, bro."
+safety = "changes"
+body = """
+Opens Welcome on the current monitor, at the chapter you were on (or `--chapter ID`). Each pick runs the owner's
+own command; `put this chapter back` and `put everything back` undo through the same commands. `--text` walks
+through the same chapters in the terminal (no Quickshell needed). `--first-login` is what the session start runs:
+it opens Welcome the first time on any machine, with "don't show this again" already checked; unchecking the box
+brings it back at every login (`bro welcome autostart on|off` does the same from a terminal).
+"""
+usage = "bro welcome [--chapter ID] [--route full|quick|mike|skip] [--guide lilbro|plain]"
+examples = [["bro welcome", "resume the tour"], ["bro welcome --chapter cube", "just the cube chapter"],
+            ["bro welcome --restart", "from the top (your settings stay)"], ["bro welcome --guide plain", "plain words, no lil bro"]]
+see = ["concept:welcome"]
+validate = { kind = "argparse", lib = "welcome/lib", module = "welcome.cli" }
+flags = [
+    { name = "--chapter", arg = "ID", values = ["hello", "deck", "wallpaper", "glass", "borders", "motion", "effects", "cube", "cursor", "icons", "bar", "lock", "saver", "plasma", "power", "apps", "moves", "done"], summary = "open at this chapter" },
+    { name = "--route", arg = "ROUTE", values = [["full", "everything"], ["quick", "five picks"], ["mike", "every BrOS pick, then the moves"], ["skip", "straight to the end"]], summary = "which tour" },
+    { name = "--guide", arg = "GUIDE", values = [["lilbro", "the bro voice and lil bro"], ["plain", "just the facts"]], summary = "the guide's voice" },
+    { name = "--restart", summary = "start over from the hello screen (settings stay)" },
+    { name = "--first-login", summary = "session start: once ever, then only if the box was unchecked" },
+    { name = "--text", summary = "the walk-through in the terminal" },
+]
+
+[[command]]
+path = "welcome status"
+summary = "where you are, what's done, what changed"
+safety = "read"
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "welcome undo"
+summary = "put one chapter back, or everything (all)"
+safety = "changes"
+args = [{ name = "WHAT", values = ["all", "deck", "wallpaper", "glass", "borders", "motion", "effects", "cube", "cursor", "icons", "bar", "lock", "saver", "plasma", "power"], summary = "a chapter, or all" }]
+examples = [["bro welcome undo glass", "the glass back how it was"], ["bro welcome undo all", "everything Welcome changed"]]
+
+[[command]]
+path = "welcome picks"
+summary = "the BrOS picks (the rainbow star); apply = ride it like Mike"
+safety = "read"
+args = [{ name = "ACTION", values = [["apply", "apply every BrOS pick (undo: bro welcome undo all)"]], optional = true }]
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "welcome apps"
+summary = "the app bundles and the background install queue"
+safety = "read"
+args = [{ name = "ACTION", values = ["catalog", "status", "queue", "cancel"], optional = true, summary = "default: catalog" },
+        { name = "IDS", optional = true, repeat = true, summary = "app ids (queue, cancel)" }]
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "welcome check"
+summary = "every option maps to a real command (fails on drift)"
+no_sentence = "a developer check (test/run.sh runs it)"
+safety = "read"
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "welcome autostart"
+summary = "open the tour at every login (on), or not by itself again (off)"
+safety = "changes"
+args = [{ name = "ONOFF", values = [["on", "at every login"], ["off", "only with bro welcome"]], optional = true, summary = "no value: say which" }]
+
+[[command]]
+path = "welcome quit"
+summary = "close a running Welcome (it picks up where you left off)"
+safety = "changes"
+
+[[command]]
+path = "welcome serve"
+summary = "the engine behind the window (line-delimited JSON on stdin/stdout)"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "welcome janitor"
+summary = "puts away what Welcome opened if its engine dies (internal)"
+safety = "changes"
+hidden = true
+args = [{ name = "FD", summary = "the engine's pipe (the engine starts it)" }]
+
+[[concept]]
+id = "welcome"
+title = "Welcome"
+names = ["tour", "onboarding", "first run", "setup guide"]
+summary = "the guided first run, live on your desktop"
+headline = "Pick the look, feel it, load up, learn the moves."
+body = """
+Seventeen short chapters: the deck, wallpaper, glass, borders, motion, open and close effects, the cube
+(hands-on), cursor, icons, bar, lock screen, screensaver, plasma, power levels, apps and the moves, then
+"you're set". Every choice shows up on the real desktop right away and can be put back.
+"""
+try = [["bro welcome", "open it"], ["bro welcome --chapter moves", "the tutorial only"]]
+see = ["bro welcome", "concept:bros-pick"]
+
+[[concept]]
+id = "bros-pick"
+title = "BrOS pick"
+names = ["rainbow star", "mike's pick", "the star"]
+summary = "the rainbow star: the project’s recommended choice"
+headline = "Look for the rainbow star."
+body = """
+Wherever BrOS offers choices, a rainbow star marks the project’s pick. `bro welcome picks`
+lists them; `bro welcome picks apply` rides it like Mike (undo with `bro welcome undo all`).
+"""
+try = [["bro welcome picks", "list them"]]
+see = ["bro welcome picks"]
+
+[[concept]]
+id = "lil-bro"
+title = "lil bro"
+names = ["guide", "mascot", "the ring with eyes"]
+summary = "Welcome's guide: the BrOS ring with a visor (switch off: just the facts)"
+headline = "The ring, with a visor."
+body = """
+lil bro is the BrOS ring shrunk down with two LED eyes. It only lives in Welcome's card: it says the bro line,
+bounces when a pick lands and cheers when you nail a move. It never pops up anywhere else. Prefer plain words?
+`bro welcome --guide plain` (or "just the facts" on the hello screen).
+"""
+see = ["bro welcome"]
+
+[[phrase]]
+say = ["show me around", "give me the tour", "take the tour", "start the tour", "welcome me", "onboard me", "set me up"]
+run = "welcome"
+theme = "help"
+summary = "the guided tour"
+
+[[phrase]]
+say = ["welcome me again", "start the tour over", "redo the tour", "do the tour again", "restart the tour"]
+run = "welcome --restart"
+theme = "help"
+summary = "the tour from the top (settings stay)"
+
+[[phrase]]
+say = ["teach me the moves", "walk me through the moves", "how do i use this", "tutorial", "learn the gestures"]
+run = "welcome --chapter moves"
+theme = "help"
+summary = "the moves tutorial"
+
+[[phrase]]
+say = ["help me pick apps", "load me up", "what apps should i get", "install apps", "set up gaming"]
+run = "welcome --chapter apps"
+theme = "apps"
+summary = "the app bundles"
+
+[[phrase]]
+say = ["ride it like mike", "make it like mikes", "give me mikes setup", "use the bros picks"]
+run = "welcome picks apply"
+theme = "the look"
+summary = "every BrOS pick at once"
+risk = "changes"
+
+[[phrase]]
+say = ["what are the bros picks", "show me mikes picks", "what does mike use"]
+run = "welcome picks"
+theme = "the look"
+summary = "the rainbow-star picks"
+
+[[phrase]]
+say = ["undo the tour", "put back what the tour changed", "undo everything welcome did"]
+run = "welcome undo all"
+theme = "the look"
+summary = "put back everything Welcome changed"
+
+[[phrase]]
+say = ["turn off lil bro", "no mascot", "just the facts"]
+run = "welcome set guide plain"
+theme = "help"
+summary = "plain words in the tour"
+
+[[phrase]]
+say = ["bring back lil bro", "i want lil bro"]
+run = "welcome set guide lilbro"
+theme = "help"
+summary = "lil bro is back"
+
+[[phrase]]
+say = ["where am i in the tour", "tour progress"]
+run = "welcome status"
+theme = "help"
+summary = "where you are in the tour"
+
+[[phrase]]
+say = ["close the tour", "quit the tour", "stop the tour"]
+run = "welcome quit"
+theme = "help"
+summary = "close Welcome (resume later)"
+
+[[phrase]]
+say = ["what apps are installing", "app install progress", "are my apps done"]
+run = "welcome apps status"
+theme = "apps"
+summary = "the background app installs"
+
+[[phrase]]
+say = ["show the tour at login", "keep showing the tour", "open the tour at every login"]
+run = "welcome autostart on"
+theme = "help"
+summary = "Welcome at every login"
+
+[[phrase]]
+say = ["stop showing the tour", "dont show the tour again", "no tour at login"]
+run = "welcome autostart off"
+theme = "help"
+summary = "Welcome only with bro welcome"
+
+[[command]]
+path = "welcome get"
+summary = "read the saved tour preferences, or one value"
+safety = "read"
+args = [{ name = "KEY", values = ["guide", "route", "text_size", "motion"], optional = true, summary = "the Welcome preference" }]
+
+[[command]]
+path = "welcome set"
+summary = "save a preference for the next or resumed Welcome tour"
+safety = "changes"
+args = [{ name = "KEY", values = ["guide", "route", "text_size", "motion"], optional = false, summary = "the Welcome preference" },
+        { name = "VALUE", summary = "one of the choices for this preference" }]
+
+[[command]]
+path = "welcome unset"
+summary = "restore one or all tour preferences to their initial values"
+safety = "changes"
+args = [{ name = "KEY", values = ["guide", "route", "text_size", "motion"], optional = true, summary = "the Welcome preference" }]
+
+[[setting]]
+key = "welcome.route"
+command = "welcome set route"
+values = ["full", "quick", "mike", "skip"]
+summary = "Choose which chapters to visit when you continue."
+
+[[phrase]]
+say = ["set welcome route to full", "use the full welcome tour"]
+run = "welcome set route full"
+theme = "help"
+summary = "Tour route · Full tour"
+
+[[phrase]]
+say = ["set welcome route to quick", "use the quick welcome tour"]
+run = "welcome set route quick"
+theme = "help"
+summary = "Tour route · Quick setup"
+
+[[phrase]]
+say = ["set welcome route to mike", "use mikes route for welcome"]
+run = "welcome set route mike"
+theme = "help"
+summary = "Tour route · Ride it like Mike"
+
+[[phrase]]
+say = ["set welcome route to skip", "skip the welcome route"]
+run = "welcome set route skip"
+theme = "help"
+summary = "Tour route · Skip"
+
+[[setting]]
+key = "welcome.guide"
+command = "welcome set guide"
+values = ["lilbro", "plain"]
+summary = "Choose the voice and mascot for the tour."
+
+[[phrase]]
+say = ["set welcome guide to lilbro"]
+run = "welcome set guide lilbro"
+theme = "help"
+summary = "Welcome guide · lil bro"
+
+[[phrase]]
+say = ["set welcome guide to plain"]
+run = "welcome set guide plain"
+theme = "help"
+summary = "Welcome guide · just the facts"
+
+[[setting]]
+key = "welcome.text_size"
+command = "welcome set text_size"
+values = ["normal", "big"]
+summary = "Size of the text inside Welcome."
+
+[[phrase]]
+say = ["set welcome text size to normal", "use normal text in welcome"]
+run = "welcome set text_size normal"
+theme = "help"
+summary = "Welcome text size · normal"
+
+[[phrase]]
+say = ["set welcome text size to big", "make welcome text larger"]
+run = "welcome set text_size big"
+theme = "help"
+summary = "Welcome text size · bigger"
+
+[[setting]]
+key = "welcome.motion"
+command = "welcome set motion"
+values = ["full", "less"]
+summary = "Animation inside Welcome, including the entrance ring and the guide."
+
+[[phrase]]
+say = ["set welcome motion to full", "restore full motion in welcome"]
+run = "welcome set motion full"
+theme = "help"
+summary = "Welcome motion · full"
+
+[[phrase]]
+say = ["set welcome motion to less", "reduce motion in welcome"]
+run = "welcome set motion less"
+theme = "help"
+summary = "Welcome motion · less motion"
+
+[[phrase]]
+say = ["show my welcome preferences"]
+run = "welcome get"
+theme = "help"
+summary = "read the saved tour preferences"
+
+[[phrase]]
+say = ["reset welcome guide"]
+run = "welcome unset guide"
+theme = "help"
+summary = "restore the initial welcome guide"
+
+[[phrase]]
+say = ["reset welcome route"]
+run = "welcome unset route"
+theme = "help"
+summary = "restore the initial tour route"
+
+[[phrase]]
+say = ["reset welcome text size"]
+run = "welcome unset text_size"
+theme = "help"
+summary = "restore the initial welcome text size"
+
+[[phrase]]
+say = ["reset welcome motion"]
+run = "welcome unset motion"
+theme = "help"
+summary = "restore the initial welcome motion"
+
+[[phrase]]
+say = ["restore the welcome tour preferences"]
+run = "welcome unset"
+theme = "help"
+summary = "restore the initial Welcome preferences"

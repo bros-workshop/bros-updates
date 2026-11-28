@@ -1,0 +1,50 @@
+#!/bin/bash
+set -euo pipefail
+source "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane
+bro_installed rain || exit 0
+unit=hyprbro-fx-rain.service
+live() { [[ ${HYPRBRO_NO_LIVE:-0} != 1 && ${HYPRBRO_DRY_RUN:-0} != 1 && -n ${WAYLAND_DISPLAY:-} ]]; }
+case "${0##*/}" in
+doctor)
+    if [[ -x "$HYPRBRO_LIB/rain/rain" && -s "$HYPRBRO_LIB/rain/atlas.bin" ]]; then
+        echo 'rain: renderer and glyph atlas installed'
+    else echo 'rain: renderer or glyph atlas missing'; exit 2; fi
+    ;;
+send)
+    case "${1:-}" in full-send|chill|locked-in) ;; *) exit 2;; esac
+    tmp=$(mktemp "$HYPRBRO_STATE/.rain.level.XXXXXX")
+    printf '%s\n' "$1" >"$tmp"
+    mv "$tmp" "$HYPRBRO_STATE/rain.level"
+    if live; then
+        if [[ $1 != full-send ]]; then
+            systemctl --user stop --no-block "$unit"
+        elif [[ ! -e "$HYPRBRO_STATE/bailed" && ! -e "$HYPRBRO_STATE/rain.bailed" ]]; then
+            systemctl --user start --no-block "$unit"
+        fi
+    fi
+    ;;
+bail)
+    touch "$HYPRBRO_STATE/rain.bailed"
+    if live && systemctl --user is-active --quiet "$unit"; then systemctl --user stop "$unit"; fi
+    ;;
+deck|unbail)
+    if [[ ${0##*/} == deck ]]; then
+        file="${1:-$HYPRBRO_DECK}"
+        if [[ $file != "$HYPRBRO_STATE/deck.json" ]]; then
+            tmp=$(mktemp "$HYPRBRO_STATE/.rain.deck.XXXXXX")
+            trap 'rm -f -- "$tmp"' EXIT
+            jq '{name,live,palette}' "$file" >"$tmp"
+            mv "$tmp" "$HYPRBRO_STATE/rain.deck"
+        else
+            rm -f "$HYPRBRO_STATE/rain.deck"
+        fi
+    else
+        rm -f "$HYPRBRO_STATE"/rain.{bailed,level}
+    fi
+    level=$(cat "$HYPRBRO_STATE/rain.level" 2>/dev/null || echo "$HYPRBRO_SEND")
+    if live && [[ $level == full-send && ! -e "$HYPRBRO_STATE/bailed" ]]; then
+        systemctl --user start --no-block "$unit"
+    fi
+    ;;
+esac

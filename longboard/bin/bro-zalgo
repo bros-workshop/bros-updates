@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# bro-help: corrupt some text, tastefully (Zalgo marks every house font draws; legible; same seed, same marks)
+# The helper lives in ../lib/longboard/zalgo.py (python3, stdlib only) for every component to import.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from longboard.zalgo import main; sys.exit(main(sys.argv[1:]))' \
+    "$(dirname "$self")/../lib" "$@"

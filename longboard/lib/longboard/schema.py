@@ -1,0 +1,167 @@
+"""Deck schema: defaults from deck.schema.json and a small validator for the JSON-Schema subset it uses
+(type, enum, pattern, minimum/maximum, min/maxLength, min/maxItems, items, properties,
+additionalProperties, anyOf, allOf, $ref to #/$defs). No third-party jsonschema needed."""
+import copy
+import json
+import re
+from functools import lru_cache
+
+from . import env
+
+# sections owned by longboard: unknown keys there are probably typos -> warning
+OWNED = {"palette", "window", "animations", "noctalia"}
+TOP_KNOWN_EXTRA = set()  # top-level keys other components may add later are fine
+
+
+@lru_cache(maxsize=1)
+def schema() -> dict:
+    with open(env.schema_file()) as f:
+        return json.load(f)
+
+
+def _resolve(node: dict) -> dict:
+    """Follow $ref; keys next to the $ref (default, description, extra constraints) are kept on top."""
+    while isinstance(node, dict) and "$ref" in node:
+        ref = node["$ref"]
+        if not ref.startswith("#/"):
+            raise ValueError(f"unsupported $ref {ref}")
+        cur = schema()
+        for part in ref[2:].split("/"):
+            cur = cur[part]
+        merged = dict(cur)
+        merged.update({k: v for k, v in node.items() if k != "$ref"})
+        node = merged
+    return node
+
+
+def _defaults(node: dict):
+    node = _resolve(node)
+    if "default" in node:
+        return copy.deepcopy(node["default"])
+    if node.get("type") == "object" and "properties" in node:
+        out = {}
+        for k, sub in node["properties"].items():
+            v = _defaults(sub)
+            if v is not _NO:
+                out[k] = v
+        return out
+    return _NO
+
+
+class _No:
+    def __repr__(self): return "<no default>"
+
+
+_NO = _No()
+
+
+@lru_cache(maxsize=1)
+def _default_deck() -> str:
+    return json.dumps(_defaults(schema()))
+
+
+def defaults() -> dict:
+    return json.loads(_default_deck())
+
+
+_TYPES = {
+    "object": lambda v: isinstance(v, dict),
+    "array": lambda v: isinstance(v, list),
+    "string": lambda v: isinstance(v, str),
+    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "boolean": lambda v: isinstance(v, bool),
+    "null": lambda v: v is None,
+}
+
+
+def validate(value, node=None, path="") -> list[str]:
+    """Return a list of 'path: message' errors (empty = valid)."""
+    node = _resolve(schema() if node is None else node)
+    errs: list[str] = []
+    p = path or "(deck)"
+
+    if "anyOf" in node:
+        branches = [validate(value, sub, path) for sub in node["anyOf"]]
+        if all(branches):
+            best = min(branches, key=len)
+            errs.extend(best if len(best) == 1 else [f"{p}: matches none of the allowed forms ({'; '.join(best[:2])})"])
+        return errs
+    for sub in node.get("allOf", []):
+        errs.extend(validate(value, sub, path))
+
+    t = node.get("type")
+    if t:
+        types = t if isinstance(t, list) else [t]
+        if not any(_TYPES[x](value) for x in types):
+            return errs + [f"{p}: expected {' or '.join(types)}, got {type(value).__name__} {json.dumps(value)[:40]}"]
+    if "enum" in node and value not in node["enum"]:
+        errs.append(f"{p}: {json.dumps(value)} is not one of {', '.join(map(str, node['enum']))}")
+    if isinstance(value, str):
+        if "pattern" in node and not re.search(node["pattern"], value):
+            errs.append(f"{p}: {value!r} does not match {node['pattern']}")
+        if "maxLength" in node and len(value) > node["maxLength"]:
+            errs.append(f"{p}: longer than {node['maxLength']} characters")
+        if "minLength" in node and len(value) < node["minLength"]:
+            errs.append(f"{p}: shorter than {node['minLength']} characters")
+    if _TYPES["number"](value):
+        if "minimum" in node and value < node["minimum"]:
+            errs.append(f"{p}: {value} < minimum {node['minimum']}")
+        if "maximum" in node and value > node["maximum"]:
+            errs.append(f"{p}: {value} > maximum {node['maximum']}")
+    if isinstance(value, list):
+        if "minItems" in node and len(value) < node["minItems"]:
+            errs.append(f"{p}: needs at least {node['minItems']} items")
+        if "maxItems" in node and len(value) > node["maxItems"]:
+            errs.append(f"{p}: at most {node['maxItems']} items")
+        if "items" in node:
+            for i, item in enumerate(value):
+                errs.extend(validate(item, node["items"], f"{path}[{i}]"))
+    if isinstance(value, dict):
+        props = node.get("properties", {})
+        addl = node.get("additionalProperties", True)
+        for k, v in value.items():
+            sub = f"{path}.{k}" if path else k
+            if k in props:
+                errs.extend(validate(v, props[k], sub))
+            elif isinstance(addl, dict):
+                errs.extend(validate(v, addl, sub))
+            elif addl is False:
+                errs.append(f"{sub}: unknown key")
+        for k in node.get("required", []):
+            if k not in value:
+                errs.append(f"{p}: missing required key {k!r}")
+    return errs
+
+
+def unknown_owned_keys(deck: dict) -> list[str]:
+    """Warnings for keys in longboard-owned sections the schema does not know (likely typos)."""
+    out = []
+    props = schema()["properties"]
+    for sec in OWNED:
+        known = set(_resolve(props[sec]).get("properties", {}))
+        for k in (deck.get(sec) or {}):
+            if k not in known:
+                out.append(f"{sec}.{k}: unknown key (typo?) — kept, but nothing reads it")
+    return out
+
+
+def examples_warnings(deck: dict) -> list[str]:
+    """Values outside a property's 'examples' list (other components' enums we only document)."""
+    out = []
+    props = schema()["properties"]
+    for sec, sub in props.items():
+        sub = _resolve(sub)
+        if not isinstance(deck.get(sec), dict):
+            continue
+        for k, node in sub.get("properties", {}).items():
+            node = _resolve(node)
+            v = deck[sec].get(k)
+            if "examples" in node and isinstance(v, str):
+                # a selection may be a pool "a|b|c" (drip/README.md "Pick the effects"): every member must be known
+                members = v.split("|") if node.get("x-pool") else [v]
+                if any(m not in node["examples"] for m in members):
+                    out.append(f"{sec}.{k}: {v!r} is not a known value ({', '.join(node['examples'])}"
+                               f"{'; or a pool of them, a|b' if node.get('x-pool') else ''}); "
+                               f"the owning component may fall back to its default")
+    return out

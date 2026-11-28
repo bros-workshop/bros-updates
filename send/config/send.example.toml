@@ -1,0 +1,69 @@
+# ~/.config/hyprbro/send.toml — every key optional; these are the defaults unless noted.
+# Check it with: bro send config --check      Apply a change: systemctl --user reload hyprbro-sendd
+# Or change one key from the shell (keeps your comments): bro send set thermal.hot_c 85, bro send keep drip
+
+[auto]                          # which level each situation maps to
+on_ac = "full-send"
+on_battery = "chill"
+gaming = "locked-in"
+power_saver = "chill"           # power-profiles-daemon in power-saver; "" = ignore the profile
+
+[full-send]
+keep = []
+[full-send.hypr]                # yes, you can tweak full-send too (applies on top of every deck)
+
+[chill]
+keep = []                       # e.g. ["drip"] = "on battery keep the fire, I don't care"
+[chill.hypr]                    # Send's Hyprland knobs: a value, or "keep" (= the deck's value)
+# chill's defaults come from docs/perf/send-knobs.md (see send/README.md "Why chill is what it is")
+# blur = true                   # deck
+# blur_passes = 3               # min(deck, 3): golden-era 5x4 -> 5x3
+# blur_size = 5                 # deck (size is the look; it barely changes cost)
+# blur_variant = "kawase"       # deck, unless animated / live blur (ripple drops water heat_shimmer aurora acrylic fluid_jar)
+# blur_special = false
+# blur_popups = false
+# glow = true                   # deck (no measured saving)
+# glow_range = 14               # deck
+# shadow = true                 # deck
+# shadow_range = 4              # deck
+# motion_blur = true            # deck (no measured saving)
+# wobble = true                 # deck
+# opacity_active = 0.7          # deck
+# opacity_inactive = 0.5        # deck
+# animations = "trimmed"        # deck | trimmed | off
+# border_period = 8.0           # deck; hypr-pacer seconds per revolution, 0 = static
+
+[locked-in]
+keep = []                       # kept components run at the power level instead
+[locked-in.hypr]
+# opacity_active = 1.0          # default: everything off, windows opaque
+
+[games]
+classes = ['^steam_app_\d+$', '^gamescope$', '\.exe$', '^steam_proton$', '^(osu!|osu)$',
+           '^Minecraft\*?( [0-9.]+)?$', '^(lutris-game|heroic-game)', '^retroarch$', '^org\.libretro\.RetroArch$']
+ignore_classes = ['^steam$', '^steamwebhelper$', '^[Ss]team$', '^net\.lutris\.Lutris$', '^heroic$']
+content_type = true             # Hyprland contentType "game"
+steam_env = true                # SteamGameId in the process environment
+fullscreen = "tearing"          # off | tearing | any
+workspaces = []                 # e.g. ["gaming"] (CachyOS's rules send games to workspace "gaming")
+gamemode = true                 # Feral GameMode clients, when gamemoded runs
+
+[thermal]                       # opt-in: a cooking CPU steps full-send down (bro send why shows it)
+enabled = false
+hot_c = 90.0
+hold_s = 30.0
+cool_c = 78.0
+step = "chill"
+check_s = 20.0                  # sampling period, only while enabled and at full-send or hot
+sensor = "auto"
+
+[power]
+source = "auto"                 # auto (UPower, else sysfs) | upower | sysfs
+follow_ppd = true
+
+[timing]                        # seconds
+ac_debounce_s = 2.0
+game_settle_s = 0.3
+game_exit_s = 8.0
+recheck_after_open_s = 3.0
+min_dwell_s = 3.0

@@ -1,0 +1,480 @@
+{
+  "contract": 1,
+  "id": "zone",
+  "title": "Screensaver",
+  "subtitle": "zoned out: the saver, then the lock, then screens off",
+  "icon": "moon",
+  "order": 32,
+  "store": {
+    "local": "~/.local/state/hyprbro/zone/timings.json",
+    "deck_key": "zone",
+    "set": [
+      "bro",
+      "deck",
+      "set",
+      "zone.{key}",
+      "{json}"
+    ],
+    "unset": [
+      "bro",
+      "deck",
+      "unset",
+      "zone.{key}"
+    ],
+    "get": [
+      "bro",
+      "zone",
+      "settings"
+    ]
+  },
+  "reset": [
+    "bro",
+    "zone",
+    "reset"
+  ],
+  "try": [
+    "bro",
+    "zone",
+    "preview",
+    "{value}"
+  ],
+  "sections": [
+    {
+      "title": "Saver",
+      "options": [
+        {
+          "key": "saver",
+          "label": "The saver",
+          "help": "what plays after you stop touching it, before the lock (this deck; ▶ plays it in a window)",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "starfield",
+          "choices": [
+            {
+              "value": "starfield",
+              "label": "Starfield",
+              "help": "flying through stars with a hint of the rainbow; they spiral onto the ring at the end",
+              "preview": {
+                "image": "{root}/welcome/assets/saver-starfield.jpg",
+                "loop": "{root}/zone/customize/previews/saver-starfield.webp"
+              }
+            },
+            {
+              "value": "plasma",
+              "label": "Plasma",
+              "help": "the cursor plasma drifting on its own; it gathers into the ring",
+              "preview": {
+                "image": "{root}/welcome/assets/saver-plasma.jpg",
+                "loop": "{root}/zone/customize/previews/saver-plasma.webp"
+              }
+            },
+            {
+              "value": "burnout",
+              "label": "Burnout",
+              "help": "the desktop smolders into embers; a fuse spark lights the ring",
+              "preview": {
+                "image": "{root}/welcome/assets/saver-burnout.jpg",
+                "loop": "{root}/zone/customize/previews/saver-burnout.webp"
+              }
+            },
+            {
+              "value": "glitch",
+              "label": "Glitch",
+              "help": "glitches on purpose: the screen breaks up in waves into static (nothing is broken)",
+              "opt_in": true,
+              "preview": {
+                "image": "{root}/zone/customize/previews/saver-glitch.jpg",
+                "loop": "{root}/zone/customize/previews/saver-glitch.webp"
+              }
+            },
+            {
+              "value": "random",
+              "try": false,
+              "label": "Shuffle",
+              "help": "starfield, plasma or burnout (never glitch)",
+              "glyph": "dice",
+              "preview": {
+                "image": "{root}/zone/customize/previews/saver-random.jpg"
+              }
+            },
+            {
+              "value": "none",
+              "try": false,
+              "label": "None",
+              "help": "straight to the lock",
+              "glyph": "lock",
+              "preview": {
+                "image": "{root}/zone/customize/decisions/saver-none.svg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Plugged in",
+      "options": [
+        {
+          "key": "ac.idle",
+          "label": "Saver after",
+          "help": "Seconds without input before the saver starts. At 0, this idle trigger is off.",
+          "type": "number",
+          "default": 300,
+          "min": 0,
+          "max": 86400,
+          "step": 30,
+          "unit": "s",
+          "try": false,
+          "welcome_pick": "saver.idle",
+          "set": [
+            "bro",
+            "zone",
+            "set",
+            "ac.idle",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/zone/customize/decisions/ac-idle-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/zone/customize/idle-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "ac.saver",
+          "label": "Lock after",
+          "help": "seconds of saver before the lock (0 = straight to the lock)",
+          "type": "number",
+          "default": 60,
+          "min": 0,
+          "max": 3600,
+          "step": 15,
+          "unit": "s",
+          "try": false,
+          "welcome_pick": false,
+          "set": [
+            "bro",
+            "zone",
+            "set",
+            "ac.saver",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/zone/customize/decisions/ac-saver-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/zone/customize/idle-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "ac.screen_off",
+          "label": "Screens off after",
+          "help": "Seconds without input while locked before the screens go dark. At 0, this timer is off.",
+          "type": "number",
+          "default": 15,
+          "min": 0,
+          "max": 86400,
+          "step": 5,
+          "unit": "s",
+          "try": false,
+          "welcome_pick": false,
+          "set": [
+            "bro",
+            "zone",
+            "set",
+            "ac.screen_off",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/zone/customize/decisions/ac-screen_off-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/zone/customize/idle-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "ac.suspend",
+          "label": "Sleep after",
+          "help": "seconds without input before lock and sleep (0 = never)",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 604800,
+          "step": 60,
+          "unit": "s",
+          "try": false,
+          "welcome_pick": false,
+          "set": [
+            "bro",
+            "zone",
+            "set",
+            "ac.suspend",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/zone/customize/decisions/ac-suspend-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/zone/customize/idle-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "On battery",
+      "options": [
+        {
+          "key": "battery.idle",
+          "label": "Saver after",
+          "help": "Seconds without input before the saver starts. At 0, this idle trigger is off.",
+          "type": "number",
+          "default": 180,
+          "min": 0,
+          "max": 86400,
+          "step": 30,
+          "unit": "s",
+          "try": false,
+          "welcome_pick": false,
+          "set": [
+            "bro",
+            "zone",
+            "set",
+            "battery.idle",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/zone/customize/decisions/battery-idle-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/zone/customize/idle-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "battery.saver",
+          "label": "Lock after",
+          "help": "seconds of saver before the lock (0 = straight to the lock)",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 3600,
+          "step": 15,
+          "unit": "s",
+          "try": false,
+          "welcome_pick": false,
+          "set": [
+            "bro",
+            "zone",
+            "set",
+            "battery.saver",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/zone/customize/decisions/battery-saver-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/zone/customize/idle-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "battery.screen_off",
+          "label": "Screens off after",
+          "help": "Seconds without input while locked before the screens go dark. At 0, this timer is off.",
+          "type": "number",
+          "default": 10,
+          "min": 0,
+          "max": 86400,
+          "step": 5,
+          "unit": "s",
+          "try": false,
+          "welcome_pick": false,
+          "set": [
+            "bro",
+            "zone",
+            "set",
+            "battery.screen_off",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/zone/customize/decisions/battery-screen_off-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/zone/customize/idle-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "battery.suspend",
+          "label": "Sleep after",
+          "help": "seconds without input before lock and sleep (0 = never)",
+          "type": "number",
+          "default": 900,
+          "min": 0,
+          "max": 604800,
+          "step": 60,
+          "unit": "s",
+          "try": false,
+          "welcome_pick": false,
+          "set": [
+            "bro",
+            "zone",
+            "set",
+            "battery.suspend",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/zone/customize/decisions/battery-suspend-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/zone/customize/idle-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Idle and power key",
+      "options": [
+        {
+          "key": "zone.chill",
+          "label": "Screensaver in Chill",
+          "type": "choice",
+          "default": "half",
+          "help": "A lighter saver uses less power, and skipping it locks right away.",
+          "set": [
+            "bro",
+            "zone",
+            "behavior",
+            "chill",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "half",
+              "label": "Lighter screensaver",
+              "preview": {
+                "image": "{root}/zone/customize/decisions/chill-half.svg"
+              }
+            },
+            {
+              "value": "skip",
+              "label": "Skip to lock",
+              "preview": {
+                "image": "{root}/zone/customize/decisions/chill-skip.svg"
+              }
+            }
+          ],
+          "try": false,
+          "welcome_pick": false
+        },
+        {
+          "key": "zone.power_key",
+          "label": "Physical power key",
+          "type": "choice",
+          "default": "menu",
+          "help": "Open the power menu or let your system handle the key.",
+          "set": [
+            "bro",
+            "zone",
+            "behavior",
+            "power_key",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "menu",
+              "label": "Power menu",
+              "preview": {
+                "image": "{root}/zone/customize/decisions/power-menu.svg"
+              }
+            },
+            {
+              "value": "logind",
+              "label": "System default",
+              "preview": {
+                "image": "{root}/zone/customize/decisions/power-logind.svg"
+              }
+            }
+          ],
+          "try": false,
+          "welcome_pick": false
+        },
+        {
+          "key": "zone.lock",
+          "label": "Screen locker",
+          "type": "choice",
+          "default": "bro lock -d || loginctl lock-session",
+          "help": "Choose what locks the session after idle. The default tries Bouncer, then asks the system to lock.",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "zone",
+              "locker",
+              "list"
+            ],
+            "value": "value",
+            "label": "label",
+            "help": "help",
+            "current": "current",
+            "image_field": "image"
+          },
+          "set": [
+            "bro",
+            "zone",
+            "locker",
+            "set",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "zone",
+            "locker",
+            "reset"
+          ],
+          "welcome_pick": false,
+          "try": false,
+          "preview": {
+            "image": "{root}/zone/customize/decisions/locker-configured.svg"
+          }
+        }
+      ]
+    }
+  ]
+}

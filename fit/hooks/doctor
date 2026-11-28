@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# fit hooks/doctor: one line. 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+. "$(dirname "$(readlink -f "$0")")/_common"
+rc=0; notes=()
+for t in xcursorgen hyprcursor-util python3 gtk-update-icon-cache; do
+    command -v "$t" >/dev/null 2>&1 || { notes+=("missing $t"); rc=2; }
+done
+python3 -c 'import cairo, numpy, PIL, gi; gi.require_version("Rsvg", "2.0"); from gi.repository import Rsvg' 2>/dev/null \
+    || { notes+=("python cairo/numpy/pillow/rsvg missing"); rc=2; }
+read -r theme size anim stance style look < <(fit_cursor_target6 "$HYPRBRO_SEND" 2>/dev/null || echo "? 48 ? ? ? -")
+if [ "$look" != - ] && [ ! -f "$FIT_ICONS/$theme/cursors/default" ]; then
+    notes+=("cursor theme $theme not built"); [ "$rc" -lt 1 ] && rc=1
+fi
+icons=$(bro_deck '.fit.icons' HyprBro)
+if [ "$icons" = HyprBro ] && [ ! -f "$FIT_ICONS/HyprBro/index.theme" ]; then
+    notes+=("icon theme not built"); [ "$rc" -lt 1 ] && rc=1
+fi
+fams=$(fc-list : family 2>/dev/null | tr ',' '\n')  # captured first: grep -q + pipefail gave false alarms (SIGPIPE)
+grep -qxE 'Inter( Variable)?' <<<"$fams" || { notes+=("Inter not installed (Adwaita Sans used)"); [ "$rc" -lt 1 ] && rc=1; }
+grep -q 'JetBrains Mono' <<<"$fams" || { notes+=("JetBrains Mono not installed"); [ "$rc" -lt 1 ] && rc=1; }
+tk=$(fit_py "$FIT_DIR/toolkit/fitapply.py" status 2>/dev/null) || { notes+=("toolkit: $tk"); [ "$rc" -lt 1 ] && rc=1; }
+if command -v dolphin >/dev/null 2>&1; then
+    if [ ! -f "$HYPRBRO_LIB/fit/plugins/kf6/thumbcreator/hyprbrofolderthumbnail.so" ]; then
+        notes+=("Dolphin folder previews not built")
+    elif ! grep -q 'hyprbrofolderthumbnail' "${XDG_CONFIG_HOME:-$HOME/.config}/dolphinrc" 2>/dev/null; then
+        notes+=("Dolphin folder previews not enabled")
+    fi
+fi
+bro_bailed && notes+=("bailed: stock cursor/icons")
+if [ ${#notes[@]} -eq 0 ]; then
+    echo "fit: $theme ($look, $style, $anim, $stance) @ $size, icons $icons, toolkits follow the deck"
+else
+    echo "fit: $theme ($look, $anim) — $(IFS=';'; echo "${notes[*]}")"
+fi
+exit "$rc"

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# bro-help: turn the workspace cube left or right
+set -eu
+if (( $# > 1 )); then echo "See bro help cube" >&2; exit 64; fi
+case "${1:-}" in
+    left) face='m-1' ;;
+    right) face='m+1' ;;
+    ''|-h|--help) exec "$HYPRBRO_ROOT/lingo/bin/bro-lingo" help cube ;;
+    *) echo "See bro help cube" >&2; exit 64 ;;
+esac
+sig=${HYPRBRO_HYPR_SIG:-${HYPRLAND_INSTANCE_SIGNATURE:-}}
+if [[ ${HYPRBRO_NO_LIVE:-} == 1 || -z $sig ]]; then
+    echo 'The cube needs an active desktop, bro.' >&2
+    exit 1
+fi
+exec hyprctl -i "$sig" dispatch "hl.dsp.focus({ workspace = \"$face\" })"

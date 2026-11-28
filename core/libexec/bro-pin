@@ -1,0 +1,272 @@
+#!/usr/bin/env bash
+# bro-help: Pin — Hyprland version safety: status, verify, rebuild plugins, optional pacman hold
+# bro pin status            what runs, what's installed, what was tested, what's built, hold on/off
+# bro pin verify            exit 0 only if plugins match the running Hyprland and it is on the allowlist
+# bro pin rebuild [COMP..]  rebuild plugin components for the INSTALLED Hyprland (make build/test/install)
+#                           --from-hook: as run by the pacman hook (builds the committed HEAD, never fails)
+# bro pin record COMP       remember which Hyprland COMP's current build was made for
+# bro pin hold | release    hold / release the tested Hyprland stack in pacman (needs sudo; off by default)
+# bro pin allow             (re)write $HYPRBRO_STATE/pin/allow from versions.lock (the loader reads it)
+#
+# Policy (see core/README.md "Pin"): plugins only ever load on a Hyprland feature release listed in
+# core/pin/versions.lock ("allow"). After `pacman -Syu` brings a new Hyprland, the single pacman hook
+# 90-hyprbro-rebuild.hook rebuilds every plugin component for it — or, if it is untested, builds nothing
+# and the loader keeps plugins off — and the user gets a plain-words note at the next login.
+# A plugin component is a component whose component.json has "plugin": true; it must provide
+# `make build`, `make install` (per-build .so + `current` in $HYPRBRO_LIB/<comp>/) and optionally `make test`;
+# an optional `hooks/rebuilt` runs after a successful rebuild (e.g. to point the fragment at the new build).
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+LOCK="$HYPRBRO_ROOT/core/pin/versions.lock"
+PIN="$HYPRBRO_STATE/pin"
+HOLD_CONF="${HYPRBRO_HOLD_CONF:-/etc/pacman.d/hyprbro-hold.conf}"   # override: tests only
+PACMAN_CONF="${HYPRBRO_PACMAN_CONF:-/etc/pacman.conf}"
+mkdir -p "$PIN"
+
+allow_list() { awk '$1 == "allow" { $1 = ""; print }' "$LOCK" | xargs; }
+lock_pkgs() { awk '!/^#/ && NF >= 2 && $1 != "allow" { print $1, $2, $3 }' "$LOCK"; }
+minor_allowed() { # VERSION ALLOW...
+    local v="$1" e
+    shift
+    for e in "$@"; do
+        case "$e" in
+            *.*.*) [ "$v" = "$e" ] && return 0 ;;
+            *) case "$v" in "$e" | "$e".*) return 0 ;; esac ;;
+        esac
+    done
+    return 1
+}
+installed_version() { pacman -Q "$1" 2>/dev/null | awk '{ v = $2; sub(/^[0-9]+:/, "", v); sub(/-[^-]*$/, "", v); print v }'; }
+hypr_json() { # installed Hyprland's facts (the binary on disk, not necessarily the running one)
+    if [ -n "${HYPRBRO_HYPRLAND_JSON:-}" ]; then cat "$HYPRBRO_HYPRLAND_JSON"; else Hyprland --version-json 2>/dev/null; fi
+}
+running_json() { bro_hyprctl version -j 2>/dev/null || true; }
+plugin_components() { # installed (registered) components with "plugin": true
+    local d
+    while IFS= read -r d; do
+        if command -v jq >/dev/null; then
+            [ "$(jq -r '.plugin // false' "$d/component.json" 2>/dev/null)" = true ] && echo "$d"
+        else
+            grep -q '"plugin"[[:space:]]*:[[:space:]]*true' "$d/component.json" && echo "$d"
+        fi
+    done < <(bro_installed_components)
+    return 0
+}
+has_target() { make -C "$1" -n "$2" >/dev/null 2>&1; }
+
+write_allow() {
+    allow_list >"$PIN/allow.new" && mv -f "$PIN/allow.new" "$PIN/allow"
+}
+
+# ------------------------------------------------------------------------------------------- record
+record() { # COMP [COMMIT VERSION]: builds line for COMP's current .so
+    local comp="$1" commit="${2:-}" ver="${3:-}" dir cur
+    dir="$HYPRBRO_LIB/$comp"
+    cur=$(head -n1 "$dir/current" 2>/dev/null) || { bro_err "pin: $comp has no current build ($dir/current)"; return 1; }
+    cur="${cur##*/}"
+    if [ -z "$commit" ]; then
+        local j
+        j=$(hypr_json)
+        commit=$(jq -r '.commit // empty' <<<"$j" 2>/dev/null)
+        ver=$(jq -r '.version // empty' <<<"$j" 2>/dev/null)
+    fi
+    [ -n "$commit" ] || { bro_err "pin: can't tell which Hyprland is installed (Hyprland --version-json failed)"; return 1; }
+    if [ -f "$dir/builds" ] && awk -F '\t' -v f="$cur" -v c="$commit" -v v="$ver" '
+        $1 == f { count++; matches = ($2 == c && $3 == v && $4 ~ /^[0-9]+$/) }
+        END {exit !(count == 1 && matches)}
+    ' "$dir/builds"; then return 0; fi
+    { [ -f "$dir/builds" ] && awk -F'\t' -v f="$cur" '$1 != f' "$dir/builds"; printf '%s\t%s\t%s\t%s\n' "$cur" "$commit" "$ver" "$(date +%s)"; } >"$dir/builds.new"
+    mv -f "$dir/builds.new" "$dir/builds"
+}
+
+# ------------------------------------------------------------------------------------------- rebuild
+rebuild() { # [--from-hook] [COMP...]
+    local from_hook=0 comps=() d name j ver commit log src notice=() failed=0 built=0
+    while [ $# -gt 0 ]; do case "$1" in --from-hook) from_hook=1 ;; *) comps+=("$1") ;; esac; shift; done
+    log="$PIN/rebuild.log"
+    exec 9>>"$PIN/rebuild.lock"
+    flock -w 900 9 || { bro_err "pin: another rebuild is running ($PIN/rebuild.lock)"; return 1; }
+    [ -f "$log" ] && [ "$(stat -c %s "$log")" -gt 1048576 ] && mv -f "$log" "$log.1"
+    say() { printf '[%s] %s\n' "$(date '+%F %T')" "$*" >>"$log"; [ "$from_hook" = 1 ] || echo "$*"; }
+    write_allow
+    j=$(hypr_json)
+    ver=$(jq -r '.version // empty' <<<"$j" 2>/dev/null || true)
+    commit=$(jq -r '.commit // empty' <<<"$j" 2>/dev/null || true)
+    say "==== rebuild ($([ "$from_hook" = 1 ] && echo 'pacman hook' || echo manual)) for Hyprland ${ver:-?} (${commit:0:12})"
+    if [ -z "$ver" ]; then
+        say "can't query the installed Hyprland (Hyprland --version-json); nothing rebuilt"
+        return $((from_hook ? 0 : 1))
+    fi
+    # shellcheck disable=SC2046
+    if ! minor_allowed "$ver" $(allow_list); then
+        say "Hyprland $ver is not on the tested list ($(allow_list)): plugins stay off, nothing built"
+        echo "Hyprland updated to $ver. HyprBro's plugins were tested on $(allow_list).x only, so they're off for now. Everything else works. A HyprBro update (bro update) brings them back once they're tested." >"$PIN/notice"
+        echo "untested $ver $(date +%s)" >"$PIN/state"
+        return 0
+    fi
+    src="$HYPRBRO_ROOT"
+    if [ "$from_hook" = 1 ] && git -C "$HYPRBRO_ROOT" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+        # build what is committed, never a half-edited working tree
+        src="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/pin/snapshot"
+        if ! { rm -rf "$src.new" && mkdir -p "$src.new" && git -C "$HYPRBRO_ROOT" archive HEAD | tar -C "$src.new" -xf - &&
+            rm -rf "$src" && mv "$src.new" "$src"; }; then
+            say "could not snapshot HEAD of $HYPRBRO_ROOT; building the working tree"
+            src="$HYPRBRO_ROOT"
+        fi
+        say "building the committed HEAD $(git -C "$HYPRBRO_ROOT" rev-parse --short HEAD) (snapshot $src)"
+    fi
+    export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/pin"
+    mkdir -p "$TMPDIR"
+    local jobs
+    jobs="${HYPRBRO_JOBS:-$(nproc 2>/dev/null || echo 2)}"
+    [ "$jobs" -gt 4 ] && jobs=4
+    while IFS= read -r d; do
+        name="${d##*/}"
+        if [ ${#comps[@]} -gt 0 ] && [[ " ${comps[*]} " != *" $name "* ]]; then continue; fi
+        d="$src/$name"
+        say "-- $name: make build"
+        if ! (cd "$d" && nice -n 10 timeout 1200 make build -j"$jobs") >>"$log" 2>&1; then
+            say "!! $name: build failed — the previous build stays (it is ignored by a Hyprland it wasn't built for)"
+            notice+=("$name didn't build")
+            failed=$((failed + 1)); continue
+        fi
+        if has_target "$d" test && ! (cd "$d" && nice -n 10 timeout 600 make test) >>"$log" 2>&1; then
+            say "!! $name: make test failed — not installed"
+            notice+=("$name failed its tests")
+            failed=$((failed + 1)); continue
+        fi
+        if ! (cd "$d" && make install) >>"$log" 2>&1; then
+            say "!! $name: make install failed"
+            notice+=("$name didn't install")
+            failed=$((failed + 1)); continue
+        fi
+        record "$name" "$commit" "$ver" >>"$log" 2>&1 || true
+        # optional hook: let the component point its fragment at the new build (e.g. an adopted legacy block)
+        if [ -x "$HYPRBRO_ROOT/$name/hooks/rebuilt" ]; then
+            HYPRBRO_COMPONENT="$name" HYPRBRO_COMPONENT_DIR="$HYPRBRO_ROOT/$name" \
+                timeout 60 "$HYPRBRO_ROOT/$name/hooks/rebuilt" >>"$log" 2>&1 || say "!! $name: hooks/rebuilt failed (the build is installed)"
+        fi
+        built=$((built + 1))
+        say "ok $name: built and installed for Hyprland $ver"
+    done < <(plugin_components)
+    if [ "$from_hook" = 1 ]; then
+        if [ "$failed" -eq 0 ]; then
+            echo "Hyprland updated to $ver. HyprBro rebuilt its plugins ($built) for it, all good." >"$PIN/notice"
+        else
+            echo "Hyprland updated to $ver. HyprBro rebuilt $built plugin(s); ${notice[*]}. Those stay off — details: bro doctor (log: ~/.local/state/hyprbro/pin/rebuild.log)." >"$PIN/notice"
+        fi
+    fi
+    echo "ok $ver $(date +%s) built=$built failed=$failed" >"$PIN/state"
+    [ "$from_hook" = 1 ] && return 0
+    return "$failed"
+}
+
+# ------------------------------------------------------------------------------------------- hold
+hold_active() { [ -f "$HOLD_CONF" ] && grep -q "^Include = $HOLD_CONF" "$PACMAN_CONF" 2>/dev/null; }
+
+hold() {
+    local pkgs tmpd
+    pkgs=$(awk '!/^#/ && NF >= 3 && $3 == "hold" { print $1 }' "$LOCK" | xargs)
+    tmpd=$(mktemp -d "${TMPDIR:-/tmp}/hold.XXXXXX")
+    printf '# Written by "bro pin hold" (HyprBro). "bro pin release" removes it (and its Include line).\nIgnorePkg = %s\n' "$pkgs" >"$tmpd/hold.conf"
+    # validate the exact pacman.conf we'll install, with pacman's own parser, before touching anything
+    if grep -q "^Include = $HOLD_CONF" "$PACMAN_CONF"; then cp "$PACMAN_CONF" "$tmpd/pacman.conf"; else
+        sed "/^\[options\]/a Include = $HOLD_CONF" "$PACMAN_CONF" >"$tmpd/pacman.conf"
+    fi
+    sed "s|^Include = $HOLD_CONF|Include = $tmpd/hold.conf|" "$tmpd/pacman.conf" >"$tmpd/check.conf"
+    local got
+    got=$(pacman-conf --config "$tmpd/check.conf" IgnorePkg 2>&1 | xargs) || bro_die "pin: pacman-conf rejected the change: $got"
+    for p in $pkgs; do [[ " $got " == *" $p "* ]] || bro_die "pin: test parse didn't pick up IgnorePkg $p (got: $got); nothing changed"; done
+    echo "Holding: $pkgs"
+    echo "  sudo will: write $HOLD_CONF, then add one line under [options] in $PACMAN_CONF (backup in /var/lib/hyprbro/backup/core/)"
+    local bdir="${HYPRBRO_BACKUP_DIR:-/var/lib/hyprbro/backup/core}"   # override: tests only
+    bro_run sudo sh -c "set -e; install -d -m 0755 '$bdir';
+        [ -e '$bdir/pacman.conf.before-hold' ] || cp --preserve=mode,timestamps '$PACMAN_CONF' '$bdir/pacman.conf.before-hold';
+        install -m 0644 '$tmpd/hold.conf' '$HOLD_CONF';
+        install -m 0644 '$tmpd/pacman.conf' '$PACMAN_CONF.hyprbro-new'; mv -f '$PACMAN_CONF.hyprbro-new' '$PACMAN_CONF'"
+    rm -rf "$tmpd"
+    echo "Held. pacman -Syu now says 'ignoring package upgrade' for these. Heads up: if a library they need"
+    echo "changes, pacman may refuse the whole update — then run: bro pin release, and update normally."
+}
+
+release() {
+    local tmpd
+    tmpd=$(mktemp -d "${TMPDIR:-/tmp}/hold.XXXXXX")
+    grep -v "^Include = $HOLD_CONF\$" "$PACMAN_CONF" >"$tmpd/pacman.conf" || true
+    pacman-conf --config "$tmpd/pacman.conf" Architecture >/dev/null 2>&1 || bro_die "pin: the released pacman.conf doesn't parse; nothing changed"
+    echo "Releasing the hold: the Include line goes first (pacman refuses to run if it points at a missing file), then $HOLD_CONF."
+    bro_run sudo sh -c "set -e; install -m 0644 '$tmpd/pacman.conf' '$PACMAN_CONF.hyprbro-new'; mv -f '$PACMAN_CONF.hyprbro-new' '$PACMAN_CONF'; rm -f '$HOLD_CONF'"
+    rm -rf "$tmpd"
+    echo "Released. Updates flow normally again; the pacman hook rebuilds the plugins after a Hyprland upgrade."
+}
+
+# ------------------------------------------------------------------------------------------- status / verify
+status() { # [verify]
+    local mode="${1:-status}" rj ij run inst commit_run commit_inst problems=() d name cur line
+    rj=$(running_json)
+    ij=$(hypr_json)
+    run=$(jq -r '.version // empty' <<<"$rj" 2>/dev/null || true)
+    inst=$(jq -r '.version // empty' <<<"$ij" 2>/dev/null || true)
+    commit_run=$(jq -r '.commit // empty' <<<"$rj" 2>/dev/null || true)
+    commit_inst=$(jq -r '.commit // empty' <<<"$ij" 2>/dev/null || true)
+    if [ "$mode" = status ]; then
+        echo "Pin — tested: Hyprland $(allow_list).x (core/pin/versions.lock)"
+        echo "  running    Hyprland ${run:-not running here} ${commit_run:+(${commit_run:0:12})}"
+        echo "  installed  Hyprland ${inst:-?} ${commit_inst:+(${commit_inst:0:12})}"
+        echo "  hold       $(hold_active && echo "ON ($HOLD_CONF)" || echo "off (default)")"
+        echo "  packages   (installed vs tested)"
+        while read -r pkg want _; do
+            have=$(installed_version "$pkg")
+            printf '    %-20s %-12s %s\n' "$pkg" "${have:-—}" "$([ "$have" = "$want" ] && echo "= tested" || echo "tested $want")"
+        done < <(lock_pkgs)
+    fi
+    [ -n "$inst" ] || problems+=("can't query the installed Hyprland")
+    # shellcheck disable=SC2046
+    if [ -n "$inst" ] && ! minor_allowed "$inst" $(allow_list); then problems+=("installed Hyprland $inst is not on the tested list: plugins stay off"); fi
+    if [ -n "$run" ] && [ -n "$inst" ] && [ "$commit_run" != "$commit_inst" ]; then problems+=("running Hyprland $run differs from installed $inst: log out and back in"); fi
+    [ "$mode" = status ] && echo "  plugins"
+    while IFS= read -r d; do
+        name="${d##*/}"
+        cur=$(head -n1 "$HYPRBRO_LIB/$name/current" 2>/dev/null || true)
+        line=$(awk -F'\t' -v f="${cur##*/}" '$1 == f' "$HYPRBRO_LIB/$name/builds" 2>/dev/null | tail -n1 || true)
+        local bc
+        bc=$(cut -f2 <<<"$line")
+        if [ -z "$cur" ] && grep -qs 'hypr-pacer/loader.lua\|hypr-burn' "$HYPRBRO_HYPR/hyprbro/"[0-9]*"-$name.lua"; then
+            [ "$mode" = status ] && printf '    %-12s adopted legacy build (its own loader checks it; bro pin rebuild %s moves it to HyprBro)\n' "$name" "$name"
+        elif [ -z "$cur" ]; then
+            problems+=("$name: not built")
+            [ "$mode" = status ] && printf '    %-12s not built\n' "$name"
+        elif [ -n "$bc" ] && [ -n "$commit_inst" ] && [ "$bc" != "$commit_inst" ]; then
+            problems+=("$name: built for another Hyprland (${bc:0:12}); run: bro pin rebuild $name")
+            [ "$mode" = status ] && printf '    %-12s %s built for %s — STALE\n' "$name" "${cur##*/}" "${bc:0:12}"
+        else
+            [ "$mode" = status ] && printf '    %-12s %s%s\n' "$name" "${cur##*/}" "${bc:+ (for ${bc:0:12})}"
+        fi
+    done < <(plugin_components)
+    [ "$mode" = status ] && [ -f "$PIN/state" ] && echo "  last rebuild: $(cat "$PIN/state")"
+    if [ ${#problems[@]} -eq 0 ]; then
+        [ "$mode" = verify ] && echo "Pinned and verified: plugins match Hyprland ${inst:-?}. Send it."
+        return 0
+    fi
+    if [ "$mode" = verify ]; then
+        echo "Pin says not yet:"
+        printf '  - %s\n' "${problems[@]}"
+    else
+        printf '  ! %s\n' "${problems[@]}"
+    fi
+    return 1
+}
+
+cmd="${1:-status}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+    status) status status ;;
+    verify) status verify ;;
+    rebuild) rebuild "$@" ;;
+    record) [ $# -ge 1 ] || bro_die "pin: record needs a component"; record "$@" ;;
+    hold) hold ;;
+    release) release ;;
+    allow) write_allow; echo "allow: $(cat "$PIN/allow")" ;;
+    -h | --help | help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) bro_die "pin: unknown move '$cmd' (try: bro pin --help)" ;;
+esac

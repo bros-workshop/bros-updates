@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "name": "hellfire",
+  "title": "Hellfire",
+  "blurb": "Born in the pit. A fuse burns around every window, meters glow white-hot under load, windows ignite through a ring of sparks and go out in green hellfire.",
+  "extends": "golden-era",
+  "author": "HyprBro",
+  "tags": ["dark", "fire", "aggressive"],
+  "palette": {
+    "rainbow": ["#d0101e", "#ff2a1a", "#ff5e1a", "#ff9f1c", "#ffd36b"],
+    "accent": "#ff3b1f", "accent2": "#3dff7a",
+    "bg": "#0c0606", "surface": "#1a0d0c", "fg": "#f7e7e1", "muted": "#a07e76",
+    "good": "#3dff7a", "warn": "#ffb020", "bad": "#ff2a1a"
+  },
+  "motif": "flame",
+  "window": {
+    "rounding": 6, "rounding_power": 2, "border": 3, "gaps_in": 3, "gaps_out": 8,
+    "border_angle": 90, "border_inactive": "#3b1512", "border_period": 10.0,
+    "border_colors": ["#d0101e", "#e8141e", "#ff3b1f", "#ffb347", "#fff1d0", "#ffb347", "#ff3b1f", "#e8141e", "#d0101e"],
+    "glow": true, "glow_range": 16, "glow_power": 2, "glow_colors": ["#3dff7a", "#b4ff3a", "#3dff7a"],
+    "shadow": true, "shadow_range": 16, "shadow_power": 2, "shadow_color": "#ff1a0050",
+    "opacity_active": 0.84, "opacity_inactive": 0.64,
+    "blur": true, "blur_size": 6, "blur_passes": 3, "blur_variant": "kawase", "blur_vibrancy": 0.25,
+    "wobble": true, "wobble_intensity": 0.28,
+    "motion_blur": true,
+    "groupbar": null
+  },
+  "animations": { "preset": "slam", "speed": 1.0 },
+  "drip": { "close": "burn", "fire": "hellfire", "open": "portal" },
+  "kickflip": { "enabled": true, "backdrop": "embers", "rays": 0.85, "rays_mix": 0.7 },
+  "cursor": { "theme": "HyprBro-Rainbow", "look": "brimstone", "size": 48 },
+  "lingo": { "welcome": "motif" },
+  "plasma": { "enabled": true },
+  "topshelf": { "meter_color_overrides": { "temp": "deck", "gputemp": "deck", "watts": "deck" } },
+  "bouncer": { "background": "monolith", "ambient": "lavalamp", "slide_text": "slide to ignite" },
+  "zone": { "saver": "burnout" },
+  "wallpaper": "wallpaper.jpg",
+  "wallpapers": { "continuation": ["wallpaper.jpg", "wallpaper-2.jpg", "wallpaper-3.jpg"],
+                  "variants": ["wallpaper.jpg", "act-2.jpg", "act-3.jpg"] },
+  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["melt", "disc"] }
+}

@@ -1,0 +1,30 @@
+{
+  "contract": 1,
+  "id": "longboard",
+  "title": "Decks",
+  "subtitle": "the whole look in one pick: colors, wallpapers, glass, fire, cursor",
+  "icon": "cards",
+  "order": 5,
+  "_owner_note": "Drawn by Top Shelf from longboard's own CLI; longboard can ship its own page with this id.",
+  "store": { "local": null, "deck_key": null,
+             "set": ["bro", "deck", "set", "{key}", "{json}"], "unset": ["bro", "deck", "unset", "{key}"] },
+  "sections": [
+    { "title": "Deck", "options": [
+      { "key": "name", "label": "Ride a deck", "help": "switches everything at once (the desktop is the preview)",
+        "type": "choice", "layout": "tiles", "set": ["bro", "deck", "ride", "{value}"],
+        "choices_from": { "argv": ["bro", "deck", "list", "--json"], "value": "name", "label": "title", "help": "blurb",
+                          "image": "{dir}/preview.webp", "current": "current", "opt_in": "opt_in" } }
+    ] },
+    { "title": "Wallpapers", "options": [
+      { "key": "wallpapers.mode", "label": "Across your desktops", "type": "choice", "default": "single", "choices": [
+        { "value": "single", "label": "One picture", "help": "the deck's wallpaper on every desktop", "preview": { "glyph": "photo" } },
+        { "value": "continuation", "label": "One scene", "help": "one scene that continues from desktop to desktop (a seamless loop)", "preview": { "glyph": "arrows-right" } },
+        { "value": "variants", "label": "Variations", "help": "the same world, a different act on each desktop", "preview": { "glyph": "layers-subtract" } }
+      ] },
+      { "key": "wallpapers.rule", "label": "More desktops than pictures", "type": "choice", "default": "cycle", "choices": [
+        { "value": "cycle", "label": "Go round again", "help": "desktop k shows picture (k-1) mod N" },
+        { "value": "first", "label": "Repeat the first", "help": "extra desktops show picture 1" }
+      ] }
+    ] }
+  ]
+}

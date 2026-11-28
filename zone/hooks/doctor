@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# zone hooks/doctor - one line: 0 ok, 1 degraded, 2 broken. Also checks that nothing else owns idle.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bin="$HYPRBRO_LIB/zone/hyprbro-zone"
+[ -x "$bin" ] || { echo "zone: not installed ($bin missing)"; exit 2; }
+st=$("$bin" status 2>/dev/null) || { echo "zone: idle watcher not running (systemctl --user start hyprbro-zone): no saver, no auto-lock"; exit 1; }
+field() { printf '%s' "$st" | sed -n "s/.*\"$1\":\"\\{0,1\\}\\([^\",}]*\\).*/\\1/p" | head -n1; }
+others=""
+if command -v noctalia >/dev/null 2>&1; then
+    for b in lock screen-off lock-and-suspend; do
+        [ "$(timeout 2 noctalia msg config-get "idle.behavior.$b.enabled" 2>/dev/null | tr -d '[:space:]')" = true ] && others="$others noctalia:$b"
+    done
+fi
+pgrep -x hypridle >/dev/null 2>&1 && others="$others hypridle"
+ia=$(timeout 2 busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager IdleAction 2>/dev/null | awk '{print $2}' | tr -d '"')
+[ -n "$ia" ] && [ "$ia" != ignore ] && others="$others logind:IdleAction=$ia"
+line="zone: $(field state), $(field profile) profile, saver $(field saver) after $(field idle_s)s, lock after +$(field saver_s)s, power key -> $(field power_key)"
+if [ -n "$others" ]; then echo "$line; ALSO OWNING IDLE:$others (turn those off: one owner)"; exit 1; fi
+echo "$line"
+exit 0

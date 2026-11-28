@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
+  <title>All effects in Chill</title>
+  <defs><linearGradient id="glass" x2="1" y2="1"><stop stop-color="#111e38"/><stop offset="1" stop-color="#080d1c"/></linearGradient></defs>
+  <path d="M0 0H800V450H0Z" fill="url(#glass)"/>
+  <path d="M0 70H54L68 56H750L766 40H800M0 411H34L53 392H747L766 373H800" fill="none" stroke="#293c59"/>
+  <g font-family="DejaVu Sans,sans-serif">
+    <text x="400" y="114" fill="#eaf5ff" text-anchor="middle" font-size="32" font-weight="700">All effects in Chill</text>
+    <g transform="translate(115 229) scale(1.15)" fill="none" stroke="#48eaff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-27-7 0-22 27-7 0 8zM-26 2 0 17 26 2M-26 12 0 27 26 12"/></g>
+    <path d="M159 229H190V193H242m-9-6l9 6-9 6" stroke="#a88aff" fill="none" stroke-width="2"/>
+    <text x="261" y="201" fill="#a88aff" text-anchor="start" font-size="23" font-weight="700">Unchecked</text>
+    <g transform="translate(499 193) scale(0.78)" fill="none" stroke="#a88aff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-21-19h42v36h-42zM-29-9v30l9 8h42M-14-8H12M-14 0H5"/></g>
+    <text x="540" y="201" fill="#eaf5ff" text-anchor="start" font-size="23" font-weight="500">Chill</text>
+    <path d="M159 229H190V266H242m-9-6l9 6-9 6" stroke="#48eaff" fill="none" stroke-width="2"/>
+    <text x="261" y="274" fill="#48eaff" text-anchor="start" font-size="23" font-weight="700">Checked</text>
+    <g transform="translate(499 266) scale(0.78)" fill="none" stroke="#48eaff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-21-19h42v36h-42zM-29-9v30l9 8h48M-9-14 8-3 0 0l6 11-17-13 8-3zM27-26v10m-5-5h10"/></g>
+    <text x="540" y="274" fill="#eaf5ff" text-anchor="start" font-size="23" font-weight="500">Full Send</text>
+    <text x="400" y="364" fill="#b7cbe0" text-anchor="middle" font-size="23" font-weight="500">Applies the keep rule to every component</text>
+  </g>
+</svg>

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# send hooks/install [--uninstall]: user-level. Installs the bro-sendd unit, enables it for the graphical
+# session, and writes the initial level. HYPRBRO_NO_SYSTEMCTL=1 = files only (tests / sandbox HOME).
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=send
+bro_env_sane || exit 3
+unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+unit="$unit_dir/hyprbro-sendd.service"
+pending="$HYPRBRO_STATE/send.unit-reload"
+sysd() { [ "${HYPRBRO_NO_SYSTEMCTL:-0}" = 1 ] && return 0; bro_run systemctl --user "$@"; }
+
+if [ "${1:-}" = "--uninstall" ]; then
+    sysd disable --now hyprbro-sendd.service 2>/dev/null || true
+    rm -f -- "$unit" "$pending"
+    sysd daemon-reload || true
+    bro_remove_fragment send
+    bro_unput_all
+    rm -f -- "$HYPRBRO_STATE/send.pin"
+    bro_ok "send: daemon removed (state files kept: $HYPRBRO_STATE/send*)"
+    exit 0
+fi
+bro_put "$comp/customize/saving.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/saving.json"
+# the daemon runs the release (committed code; core's docs/COMPONENTS.md §10), never the working tree: a restart
+# must not pick up someone's half-saved edit. `bro release --restart` moves it to a newer release.
+root=$(bro_release_root)
+rendered=$(sed "s#@ROOT@#$root#g" "$comp/systemd/hyprbro-sendd.service.in")
+if ! cmp -s -- "$unit" <(printf '%s\n' "$rendered"); then
+    # Keep the reload pending if this install stops before systemd picks up the new unit.
+    touch "$pending"
+    printf '%s\n' "$rendered" | bro_write "$unit"
+fi
+if [ -e "$pending" ] && [ "${HYPRBRO_NO_SYSTEMCTL:-0}" != 1 ]; then
+    sysd daemon-reload
+    rm -f -- "$pending"
+fi
+if [ "${HYPRBRO_ADOPT:-0}" = 1 ]; then
+    bro_ok "send: adopted setup kept; to start automatic switching, run systemctl --user enable --now hyprbro-sendd.service"
+    exit 0
+fi
+# Include our own fragment before core registers Send. A failed hook leaves the install retryable.
+HYPRBRO_INSTALLING=send "$comp/libexec/reconcile"
+if [ "${HYPRBRO_NO_SYSTEMCTL:-0}" = 1 ]; then
+    bro_ok "send: unit written (not enabled: HYPRBRO_NO_SYSTEMCTL=1); level $(cat "$HYPRBRO_STATE/send" 2>/dev/null)"
+else
+    if ! systemctl --user is-enabled --quiet hyprbro-sendd.service || ! systemctl --user is-active --quiet hyprbro-sendd.service; then
+        sysd enable --now hyprbro-sendd.service
+    fi
+    bro_ok "send: hyprbro-sendd enabled, level $(cat "$HYPRBRO_STATE/send" 2>/dev/null) (bro send why)"
+fi

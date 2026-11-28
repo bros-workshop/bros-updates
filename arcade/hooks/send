@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# arcade hooks/send LEVEL: full-send = all the glow; chill / locked-in = 3 bloom levels instead of 5, CRT capped
+# at subtle, half the sparks. The arcade reads its level from send.json; nudge an open one to re-read now.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed arcade || exit 0
+case "${1:-}" in full-send | chill | locked-in) ;; *) echo "arcade: unknown level '${1:-}'" >&2; exit 0 ;; esac
+[ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && exit 0
+pkill -USR1 -x -u "$(id -u)" hyprbro-arcade 2>/dev/null || true
+exit 0

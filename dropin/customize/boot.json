@@ -1,0 +1,436 @@
+{
+  "contract": 1,
+  "id": "boot",
+  "title": "Boot",
+  "icon": "power",
+  "order": 80,
+  "subtitle": "Applies at next boot and asks for your administrator password.",
+  "store": {
+    "get": [
+      "bro",
+      "boot",
+      "get"
+    ],
+    "set": [
+      "bro",
+      "boot",
+      "set",
+      "{key}",
+      "{json}"
+    ]
+  },
+  "try": [
+    "bro",
+    "boot",
+    "spin",
+    "{key}",
+    "{value}"
+  ],
+  "try_peek_ms": 10000,
+  "sections": [
+    {
+      "title": "Boot menu",
+      "options": [
+        {
+          "key": "dropin.limine.style",
+          "label": "Menu style",
+          "type": "choice",
+          "default": "neon",
+          "help": "Applies at next boot and asks for your administrator password.",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "neon",
+              "label": "Neon",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/neon.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "minimal",
+              "label": "Minimal",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/minimal.webp"
+              }
+            }
+          ],
+          "try": false
+        },
+        {
+          "key": "dropin.limine.timeout",
+          "label": "Boot menu timeout",
+          "type": "text",
+          "default": "system",
+          "help": "Enter seconds before BrOS starts, or use system for the bootloader default.",
+          "placeholder": "system",
+          "max_bytes": 6,
+          "preview": {
+            "image": "{root}/dropin/customize/previews/limine-timeout.webp"
+          },
+          "try": false
+        }
+      ]
+    },
+    {
+      "title": "Boot splash",
+      "options": [
+        {
+          "key": "dropin.plymouth",
+          "label": "Splash act",
+          "type": "choice",
+          "default": "shuffle",
+          "help": "Pick the animation that plays as BrOS starts.",
+          "layout": "tiles",
+          "tiles": {
+            "per_view": 9
+          },
+          "choices": [
+            {
+              "value": "shuffle",
+              "label": "Shuffle",
+              "pick": true,
+              "glyph": "dice",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/shuffle.webp"
+              }
+            },
+            {
+              "value": "orbit",
+              "label": "Orbit",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/orbit.webp",
+                "loop": "{root}/dropin/customize/previews/orbit.mp4"
+              }
+            },
+            {
+              "value": "ripple",
+              "label": "Ripple",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/ripple.webp",
+                "loop": "{root}/dropin/customize/previews/ripple.mp4"
+              }
+            },
+            {
+              "value": "spectrum",
+              "label": "Spectrum",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/spectrum.webp",
+                "loop": "{root}/dropin/customize/previews/spectrum.mp4"
+              }
+            },
+            {
+              "value": "torus",
+              "label": "Torus",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/torus.webp",
+                "loop": "{root}/dropin/customize/previews/torus.mp4"
+              }
+            },
+            {
+              "value": "warp",
+              "label": "Warp",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/warp.webp",
+                "loop": "{root}/dropin/customize/previews/warp.mp4"
+              }
+            },
+            {
+              "value": "verbose",
+              "label": "Verbose",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/verbose.webp",
+                "loop": "{root}/dropin/customize/previews/verbose.mp4"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "glyph": "power",
+              "try": false,
+              "preview": {
+                "image": "{root}/dropin/customize/previews/splash-system.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "dropin.rotation",
+          "label": "Shuffle pool",
+          "type": "pool",
+          "default": [
+            "orbit",
+            "ripple",
+            "spectrum",
+            "torus",
+            "warp",
+            "verbose"
+          ],
+          "help": "Choose which acts Shuffle can play.",
+          "layout": "tiles",
+          "min": 1,
+          "choices": [
+            {
+              "value": "orbit",
+              "label": "Orbit",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/orbit.webp",
+                "loop": "{root}/dropin/customize/previews/orbit.mp4"
+              }
+            },
+            {
+              "value": "ripple",
+              "label": "Ripple",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/ripple.webp",
+                "loop": "{root}/dropin/customize/previews/ripple.mp4"
+              }
+            },
+            {
+              "value": "spectrum",
+              "label": "Spectrum",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/spectrum.webp",
+                "loop": "{root}/dropin/customize/previews/spectrum.mp4"
+              }
+            },
+            {
+              "value": "torus",
+              "label": "Torus",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/torus.webp",
+                "loop": "{root}/dropin/customize/previews/torus.mp4"
+              }
+            },
+            {
+              "value": "warp",
+              "label": "Warp",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/warp.webp",
+                "loop": "{root}/dropin/customize/previews/warp.mp4"
+              }
+            },
+            {
+              "value": "verbose",
+              "label": "Verbose",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/verbose.webp",
+                "loop": "{root}/dropin/customize/previews/verbose.mp4"
+              }
+            }
+          ],
+          "shuffle_label": "Shuffles among %d acts"
+        }
+      ]
+    },
+    {
+      "title": "Desktop entrance",
+      "options": [
+        {
+          "key": "dropin.entrance",
+          "label": "Entrance style",
+          "type": "choice",
+          "default": "iris",
+          "help": "Pick how BrOS reveals the desktop after sign-in.",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "iris",
+              "label": "Iris",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/iris.webp",
+                "loop": "{root}/dropin/customize/previews/iris.mp4"
+              },
+              "pick": true
+            },
+            {
+              "value": "crt-warmup",
+              "label": "CRT Warmup",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/crt-warmup.webp",
+                "loop": "{root}/dropin/customize/previews/crt-warmup.mp4"
+              }
+            },
+            {
+              "value": "none",
+              "label": "None",
+              "glyph": "eye-off",
+              "try": false,
+              "preview": {
+                "image": "{root}/dropin/customize/previews/entrance-none.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "dropin.entrance_duration",
+          "label": "Entrance duration",
+          "type": "slider",
+          "default": 1.6,
+          "help": "Choose how long the desktop reveal lasts.",
+          "min": 0.2,
+          "max": 8,
+          "step": 0.1,
+          "unit": " s",
+          "preview": {
+            "image": "{root}/dropin/customize/previews/entrance-duration-sample.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/dropin/customize/timing-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "try": false
+        },
+        {
+          "key": "dropin.entrance_wordmark",
+          "label": "Entrance wordmark",
+          "type": "toggle",
+          "default": true,
+          "help": "Show the BrOS wordmark at the start of the reveal.",
+          "preview": {
+            "image": "{root}/dropin/customize/previews/entrance_wordmark.webp"
+          },
+          "try": false
+        }
+      ]
+    },
+    {
+      "title": "Fine tuning",
+      "collapsed": true,
+      "options": [
+        {
+          "key": "dropin.handover",
+          "label": "Sign-in transition",
+          "type": "choice",
+          "default": "plain",
+          "help": "Keep the final splash frame visible until sign-in starts.",
+          "choices": [
+            {
+              "value": "plain",
+              "label": "Standard",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/handover-plain.webp"
+              }
+            },
+            {
+              "value": "retain",
+              "label": "Keep splash frame",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/handover-retain.webp"
+              }
+            }
+          ],
+          "try": false
+        },
+        {
+          "key": "dropin.greeter",
+          "label": "BrOS sign-in screen",
+          "type": "toggle",
+          "default": true,
+          "help": "Use the BrOS theme at sign-in.",
+          "preview": {
+            "image": "{root}/dropin/customize/previews/greeter.webp"
+          },
+          "try": false
+        },
+        {
+          "key": "dropin.limine.branding",
+          "label": "Boot menu title",
+          "type": "text",
+          "default": "BrOS",
+          "help": "Choose the short title in the boot menu.",
+          "placeholder": "BrOS",
+          "max_bytes": 64,
+          "preview": {
+            "image": "{root}/dropin/customize/previews/limine-branding.webp"
+          },
+          "try": false
+        },
+        {
+          "key": "dropin.limine.resolution",
+          "label": "Boot menu resolution",
+          "type": "text",
+          "default": "auto",
+          "help": "Enter a width and height, or use auto for your display.",
+          "placeholder": "auto",
+          "max_bytes": 11,
+          "preview": {
+            "image": "{root}/dropin/customize/previews/limine-resolution.webp"
+          },
+          "try": false
+        },
+        {
+          "key": "dropin.limine.wallpaper",
+          "label": "Boot menu background",
+          "type": "toggle",
+          "default": true,
+          "help": "Show the BrOS artwork behind the boot entries.",
+          "preview": {
+            "image": "{root}/dropin/customize/previews/limine-wallpaper.webp"
+          },
+          "try": false
+        },
+        {
+          "key": "dropin.limine.wordmark",
+          "label": "Minimal menu wordmark",
+          "type": "toggle",
+          "default": true,
+          "help": "Show the BrOS wordmark in the Minimal menu.",
+          "preview": {
+            "image": "{root}/dropin/customize/previews/limine-wordmark.webp"
+          },
+          "try": false
+        },
+        {
+          "key": "dropin.ready_timeout",
+          "label": "Desktop wait limit",
+          "type": "slider",
+          "default": 4.0,
+          "help": "Set the longest the entrance waits for the desktop.",
+          "min": 0,
+          "max": 30,
+          "step": 0.25,
+          "unit": " s",
+          "preview": {
+            "image": "{root}/dropin/customize/previews/ready-timeout-sample.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/dropin/customize/timing-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "try": false
+        },
+        {
+          "key": "dropin.min_layers",
+          "label": "Desktop readiness",
+          "type": "number",
+          "default": 2,
+          "help": "Set how many parts of the desktop must appear before the reveal.",
+          "min": 0,
+          "max": 20,
+          "step": 1,
+          "preview": {
+            "image": "{root}/dropin/customize/previews/min-layers-sample.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/dropin/customize/timing-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "try": false
+        }
+      ]
+    }
+  ]
+}

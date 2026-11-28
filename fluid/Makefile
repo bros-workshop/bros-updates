@@ -1,0 +1,47 @@
+# cursor-fluid (HyprBro "fluid" component; imported from ~/.local/src/cursor-fluid, see NOTES.md).
+#   make build | make test | make install [PREFIX=...] | make uninstall
+PKGS     := wayland-client wayland-egl egl glesv2
+CFLAGS   ?= -O2 -g
+CFLAGS   += -Wall -Wextra -Wno-unused-parameter -std=gnu11 $(shell pkg-config --cflags $(PKGS)) -Iproto
+LDLIBS   += $(shell pkg-config --libs $(PKGS)) -lm
+PROTO_C  := proto/wlr-layer-shell-unstable-v1-protocol.c proto/xdg-shell-protocol.c proto/viewporter-protocol.c
+PROTO_H  := proto/wlr-layer-shell-unstable-v1-client-protocol.h proto/xdg-shell-client-protocol.h proto/viewporter-client-protocol.h
+HYPRBRO_LIB ?= $(HOME)/.local/lib/hyprbro
+PREFIX   ?= $(HYPRBRO_LIB)/fluid
+TESTDIR  ?= $(or $(TMPDIR),/tmp)
+
+build: cursor-fluid
+
+# headless renderer of the real simulation (EGL surfaceless: no compositor needed) for look previews
+lookbook: tools/lookbook
+tools/lookbook: tools/lookbook.c cursor-fluid.c $(PROTO_C) $(PROTO_H)
+	$(CC) $(CFLAGS) -o $@ tools/lookbook.c $(PROTO_C) $(LDLIBS) $(shell pkg-config --cflags --libs libpng)
+
+cursor-fluid: cursor-fluid.c $(PROTO_C) $(PROTO_H)
+	$(CC) $(CFLAGS) -o $@ cursor-fluid.c $(PROTO_C) $(LDLIBS)
+
+proto/%-client-protocol.h: proto/%.xml
+	wayland-scanner client-header $< $@
+
+proto/%-protocol.c: proto/%.xml
+	wayland-scanner private-code $< $@
+
+# offscreen self-test (EGL, no compositor): renders 1280x720 and checks the frame is not empty
+test: cursor-fluid
+	./cursor-fluid --selftest $(TESTDIR)/cursor-fluid-selftest.rgba 20
+	@python3 -I -c 'import sys; d = open(sys.argv[1], "rb").read(); n = sum(1 for i in range(0, len(d), 4096) if any(d[i:i+4096])); sys.exit(0 if len(d) == 1280*720*4 and n > 0 else 1)' $(TESTDIR)/cursor-fluid-selftest.rgba
+	@echo "cursor-fluid selftest: ok"
+
+install: cursor-fluid
+	install -d $(PREFIX)
+	install -m 0755 cursor-fluid $(PREFIX)/cursor-fluid.new
+	mv -f $(PREFIX)/cursor-fluid.new $(PREFIX)/cursor-fluid
+
+uninstall:
+	rm -f -- $(PREFIX)/cursor-fluid
+	-rmdir $(PREFIX) 2>/dev/null
+
+clean:
+	rm -f -- cursor-fluid tools/lookbook $(PROTO_C) $(PROTO_H)
+
+.PHONY: build lookbook test install uninstall clean

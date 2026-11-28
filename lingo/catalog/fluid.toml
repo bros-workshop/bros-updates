@@ -1,0 +1,332 @@
+# lingo catalog: fluid (cursor-fluid, the plasma). Written by lingo until fluid adopts it as fluid/lingo.toml.
+format = 1
+component = "fluid"
+title = "Fluid"
+group = "look"
+summary = "the colorful plasma that follows your cursor"
+headline = "Move the mouse. The desktop moves with it."
+body = """
+**Fluid** (`cursor-fluid`) draws a real fluid simulation — swirling, colorful plasma — on the desktop
+behind your windows, following the cursor. It runs only while there's something to show: stop moving and it
+fades out and removes itself entirely (zero cost when idle). It pauses for games and fullscreen, renders at
+lower resolution behind windows, and animates less on battery. `SUPER + ALT + F` turns it on or off for the
+session. It comes in **looks** (`bro plasma looks`): classic (the original), silk, storm, ink and neon, plus four
+knobs on top of any look: brush, swirl, linger and brightness. Say it: `bro make the plasma silk`.
+"""
+see = ["concept:plasma", "bro plasma", "key:super+alt+f"]
+names = ["plasma", "cursor fluid", "cursor-fluid", "fluid simulation", "trail"]
+tips = ["`SUPER + ALT + F` turns the cursor plasma off (or on) for this session.",
+        "`bro make the plasma neon` paints the plasma in your deck's colors, with white-hot cores.",
+        "`bro make the plasma swirl more` turns one knob on top of any plasma look; `bro plasma get` shows them all."]
+
+[[command]]
+path = "plasma"
+exe = "plasma"
+aliases = ["fluid"]
+default = "status"
+summary = "the cursor plasma: looks, knobs, status, rebuild"
+safety = "read"
+body = """
+`bro plasma` shows which binary runs (a HyprBro build that follows Send, or not), the service state, the look
+and whether the chill overlay is active. `bro plasma looks` lists the looks, `bro plasma set look silk` picks
+one (live, no restart), `bro plasma set swirl more` turns a knob on top of it, `bro plasma get` shows them all. `bro plasma rebuild` builds, self-tests (offscreen) and installs the
+repo's cursor-fluid; `--restart` restarts the service so it runs now.
+"""
+examples = [["bro plasma", "status"], ["bro plasma set look neon", "candy strokes in the deck's colors"],
+            ["bro plasma rebuild --restart", "build + install + restart"]]
+see = ["concept:plasma"]
+# The renderer also has a standalone lookbook mode with its own capture flags.
+validate = { kind = "source", files = ["fluid/bin/bro-fluid", "fluid/lib/plasma.py", "fluid/tools/lookbook.c"], subs = "case", ignore = ["--user", "--size", "--frames", "--every", "--from", "--path", "--cost", "--seed", "--switch-at", "--dump-config"] }
+
+[[command]]
+path = "plasma status"
+summary = "binary, service state, look, level overlay"
+safety = "read"
+
+[[command]]
+path = "plasma preview"
+summary = "render a sample stroke with a candidate plasma setting"
+safety = "read"
+usage = "bro plasma preview KEY VALUE --output PNG"
+args = [{ name = "KEY", values = ["brush", "swirl", "linger", "brightness"], summary = "plasma setting to preview" },
+        { name = "VALUE", summary = "candidate numeric value" }]
+flags = [{ name = "--output", summary = "write the sample to this PNG file" }]
+no_sentence = "Studio supplies the numeric candidate and output file."
+
+[[command]]
+path = "plasma looks"
+summary = "the plasma's looks, one line each (* = yours)"
+safety = "read"
+body = """
+**classic** is the original (your own `~/.config/cursor-fluid/config`, exactly as it was), **silk** draws long soft
+ribbons with the rainbow walking along the stroke, **storm** throws big electric-blue swirls that burn out fast,
+**ink** is dense dark smoke that catches neon light on its folds, **neon** draws thin candy-bright strokes with
+white-hot cores in your deck's colors. Every look costs the same per frame; they differ in how long the colors
+stay after you stop.
+"""
+examples = [["bro plasma looks", "classic, silk, storm, ink, neon"]]
+flags = [{ name = "--json", summary = "machine-readable, with each look's preview (Customize reads it)" }]
+see = ["plasma set", "concept:plasma"]
+
+[[command]]
+path = "plasma set"
+summary = "pick a look, or turn a knob on top of it"
+safety = "changes"
+usage = "bro plasma set look NAME | bro plasma set KNOB VALUE|more|less"
+args = [{ name = "WHAT", values = [["look", "classic, silk, storm, ink or neon"], ["brush", "brush size, 0.1-3 (classic 1.0)"], ["swirl", "swirliness, 0-120 (classic 50)"], ["linger", "seconds a color takes to fade, 1.5-15"], ["brightness", "% of classic, 30-300"]], summary = "look, or a knob" },
+        { name = "VALUE", summary = "a look's name; for a knob a number, or more/less (bigger/smaller, longer/shorter, brighter/dimmer)" }]
+body = """
+A look sets the whole plasma at once and puts every knob back to the look's own values; a knob changes one thing
+on top of the look you ride. Both go to `~/.config/cursor-fluid/config.look` — your own config file is never
+touched, and `bro plasma set look classic` removes the look again. It applies live: the plasma re-reads its
+settings without a restart (an older plasma build is restarted; one that predates looks says
+`bro plasma rebuild --restart`). Send's chill still trims frames on every look.
+"""
+examples = [["bro plasma set look silk", "soft ribbons"], ["bro plasma set swirl more", "+15 swirl"],
+            ["bro plasma set linger 9", "colors fade over 9 s"], ["bro plasma set look classic", "the original again"]]
+see = ["plasma looks", "plasma get", "place:fluid-look"]
+
+[[command]]
+path = "plasma get"
+summary = "the look and every knob, or one bare value"
+safety = "read"
+args = [{ name = "WHAT", optional = true, values = ["look", "brush", "swirl", "linger", "brightness"], summary = "one value, printed bare (`get look` -> silk)" }]
+examples = [["bro plasma get", "look and knobs"], ["bro plasma get look", "silk"]]
+see = ["plasma set"]
+
+[[command]]
+path = "plasma rollback"
+summary = "put the plasma build from before the last rebuild back"
+safety = "changes"
+body = "Every `bro plasma rebuild` keeps the binary it replaces; this puts it back (and `--restart` restarts the service so it runs now)."
+flags = [{ name = "--restart", summary = "restart the service so it runs now" }]
+
+[[command]]
+path = "plasma rebuild"
+summary = "build, self-test and install the repo's cursor-fluid"
+safety = "changes"
+flags = [{ name = "--restart", summary = "restart the service so it runs now" }]
+
+[[concept]]
+id = "plasma"
+title = "The plasma"
+names = ["plasma", "fluid", "cursor effect", "colorful smoke", "trail"]
+summary = "a fluid simulation under your cursor, behind the windows"
+headline = "Colorful fluid that follows the mouse — and vanishes when you stop."
+body = """
+The plasma is a GPU fluid simulation drawn between the wallpaper and your windows. Moving the cursor stirs
+it; it glows through the frosted glass of your windows. When it has faded, its surface is removed, so an
+idle desktop costs nothing. Off in games, cheaper on battery, off in the `business` deck.
+Looks: `bro plasma looks` (classic, silk, storm, ink, neon), knobs: brush, swirl, linger, brightness.
+Your own settings: `~/.config/cursor-fluid/config` (then `systemctl --user restart cursor-fluid`).
+"""
+try = [["SUPER + ALT + F", "on/off for this session"], ["bro make the plasma silk", "soft ribbons"],
+       ["bro plasma looks", "every look"], ["bro deck set plasma.enabled false", "off in this deck"]]
+see = ["bro plasma", "place:fluid-config"]
+
+[[key]]
+chord = "SUPER + ALT + F"
+title = "Plasma on/off"
+summary = "cursor plasma on/off for this session"
+group = "look"
+names = ["plasma toggle", "fluid toggle"]
+see = ["concept:plasma"]
+
+[[place]]
+id = "fluid-config"
+thing = "the plasma's settings"
+names = ["cursor-fluid config", "plasma settings"]
+path = "$XDG_CONFIG_HOME/cursor-fluid/config"
+owner = "you (fluid writes config.look next to it for a look, config.level for chill)"
+edit = "yes — then `systemctl --user restart cursor-fluid` (a look you picked goes on top: `bro plasma set look classic` shows your file alone)"
+
+[[place]]
+id = "fluid-look"
+thing = "the plasma look you picked"
+names = ["config.look", "plasma look file"]
+path = "$XDG_CONFIG_HOME/cursor-fluid/config.look"
+owner = "fluid (`bro plasma set` writes it; read between your config and Send's config.level)"
+edit = "no — `bro plasma set look NAME` / `bro plasma set KNOB VALUE`; `bro plasma set look classic` removes it"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["is the plasma running", "how is the plasma", "plasma status"]
+run = "plasma"
+theme = "window effects"
+summary = "which plasma build runs, service state"
+
+# ======================================================================================= round 3: every setting
+[[phrase]]
+say = ["rebuild the plasma", "build the plasma again", "update the plasma"]
+run = "plasma rebuild --restart"
+theme = "the look"
+risk = "careful"
+
+[[phrase]]
+say = ["roll back the plasma", "put the old plasma back", "undo the plasma rebuild"]
+run = "plasma rollback --restart"
+theme = "the look"
+
+# ======================================================================================= round 5: looks + knobs
+[[slot]]
+name = "plasmalook"
+values = [["classic", "the original"], ["silk", "soft ribbons"], ["storm", "electric swirls"], ["ink", "dark smoke"], ["neon", "candy strokes"]]
+synonyms = { "silky" = "silk", "smooth" = "silk", "ribbons" = "silk", "stormy" = "storm", "electric" = "storm", "wild" = "storm", "inky" = "ink", "smoky" = "ink", "smoke" = "ink", "candy" = "neon", "neon colors" = "neon", "original" = "classic", "normal" = "classic", "default" = "classic", "the og" = "classic", "og" = "classic" }
+sample = "silk"
+
+[[setting]]
+key = "plasma.enabled"
+command = "deck set plasma.enabled"
+summary = "paint plasma behind the windows when the cursor moves on this deck"
+values = ["true", "false"]
+first_run = true
+
+[[setting]]
+key = "plasma.look"
+values = ["classic", "silk", "storm", "ink", "neon"]
+command = "plasma set look"
+summary = "the plasma's look (classic = your own config file, the original)"
+
+[[setting]]
+key = "plasma.brush"
+command = "plasma set brush"
+summary = "brush size around the cursor, 0.1-3 (classic 1.0)"
+
+[[setting]]
+key = "plasma.swirl"
+command = "plasma set swirl"
+summary = "swirliness, 0-120 (classic 50)"
+
+[[setting]]
+key = "plasma.linger"
+command = "plasma set linger"
+summary = "seconds a fresh color takes to fade, 1.5-15 (classic 6.6)"
+
+[[setting]]
+key = "plasma.brightness"
+command = "plasma set brightness"
+summary = "how bright each new color is, % of classic (30-300)"
+
+[[phrase]]
+say = ["make the plasma {plasmalook}", "{plasmalook} plasma", "plasma look {plasmalook}", "switch the plasma to {plasmalook}", "use the {plasmalook} plasma", "set the plasma to {plasmalook}"]
+run = "plasma set look {plasmalook}"
+theme = "the look"
+summary = "a plasma look: classic, silk, storm, ink, neon"
+
+[[phrase]]
+say = ["make the plasma silky|elegant", "soft plasma ribbons", "rainbow ribbons"]
+run = "plasma set look silk"
+theme = "the look"
+summary = "long soft ribbons, the rainbow walking along"
+
+[[phrase]]
+say = ["make the plasma stormy|crazy", "show off the plasma", "electric plasma"]
+run = "plasma set look storm"
+theme = "the look"
+summary = "big electric swirls that burn out fast"
+
+[[phrase]]
+say = ["make the plasma inky|smoky|dark", "plasma like ink in water"]
+run = "plasma set look ink"
+theme = "the look"
+summary = "dense dark smoke that catches neon light"
+
+[[phrase]]
+say = ["make the plasma match the deck", "plasma in my deck colors", "plasma in the deck colors", "make the plasma candy"]
+run = "plasma set look neon"
+theme = "the look"
+summary = "thin candy strokes in your deck's colors, white-hot cores"
+
+[[phrase]]
+say = ["put the plasma back", "reset the plasma", "original plasma", "make the plasma normal again", "plasma back to normal"]
+run = "plasma set look classic"
+theme = "the look"
+summary = "the original plasma (your own config, every knob back)"
+
+[[phrase]]
+say = ["plasma looks", "show me the plasma looks|styles", "what plasma looks are there", "what can the plasma look like", "plasma styles"]
+run = "plasma looks"
+theme = "the look"
+summary = "every plasma look, one line each"
+
+[[phrase]]
+say = ["which plasma look", "what plasma look am i on", "what is the plasma look", "plasma settings", "show me the plasma settings|knobs"]
+run = "plasma get"
+theme = "the look"
+summary = "the plasma's look and knobs"
+
+[[phrase]]
+say = ["make the plasma swirl more", "more plasma swirl", "more swirl", "make the plasma swirlier|wilder", "swirlier plasma"]
+run = "plasma set swirl more"
+theme = "the look"
+summary = "+15 swirl on top of the look"
+
+[[phrase]]
+say = ["make the plasma swirl less", "less plasma swirl", "less swirl", "make the plasma calmer", "calmer plasma"]
+run = "plasma set swirl less"
+theme = "the look"
+summary = "-15 swirl on top of the look"
+
+[[phrase]]
+say = ["set the plasma swirl to {number}", "plasma swirl {number}", "make the plasma swirl {number}"]
+run = "plasma set swirl {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the plasma brush bigger", "bigger plasma brush", "make the plasma bigger|thicker|wider", "fatter plasma"]
+run = "plasma set brush bigger"
+theme = "the look"
+summary = "a bigger brush (x1.3)"
+
+[[phrase]]
+say = ["make the plasma brush smaller", "smaller plasma brush", "make the plasma smaller|thinner", "thinner plasma"]
+run = "plasma set brush smaller"
+theme = "the look"
+summary = "a smaller brush (/1.3)"
+
+[[phrase]]
+say = ["set the plasma brush to {number}", "plasma brush {number}", "plasma brush size {number}"]
+run = "plasma set brush {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the plasma linger longer", "make the plasma last longer", "let the plasma linger", "longer plasma trails", "make the plasma fade slower"]
+run = "plasma set linger longer"
+theme = "the look"
+summary = "colors stay 1.5 s longer"
+
+[[phrase]]
+say = ["make the plasma fade faster|quicker|sooner", "make the plasma linger less", "shorter plasma trails", "make the plasma go away faster"]
+run = "plasma set linger shorter"
+theme = "the look"
+summary = "colors fade 1.5 s sooner"
+
+[[phrase]]
+say = ["make the plasma linger {seconds}", "make the plasma last {seconds}", "plasma linger {seconds}"]
+run = "plasma set linger {seconds}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the plasma brighter", "brighter plasma", "turn the plasma up", "more plasma glow"]
+run = "plasma set brightness brighter"
+theme = "the look"
+summary = "brighter colors (x1.25)"
+
+[[phrase]]
+say = ["make the plasma dimmer|fainter|subtler", "dimmer plasma", "turn the plasma down", "less plasma glow", "tone the plasma down"]
+run = "plasma set brightness dimmer"
+theme = "the look"
+summary = "dimmer colors (/1.25)"
+
+[[phrase]]
+say = ["set the plasma brightness to {number}", "plasma brightness {number}", "make the plasma {number} percent bright"]
+run = "plasma set brightness {number}"
+theme = "the look"
+
+[[recipe]]
+id = "plasma-look"
+task = "change how the plasma looks"
+names = ["plasma style", "plasma look", "cursor trail look", "change the plasma"]
+body = "Five looks, four knobs on top. Everything applies live; `bro plasma set look classic` is the original."
+steps = [["bro plasma looks", "see the looks"], ["bro make the plasma silk", "pick one"], ["bro make the plasma swirl more", "turn a knob on top"], ["bro plasma get", "what you ride now"], ["bro make the plasma classic", "the original again"]]
+see = ["concept:plasma", "plasma set"]

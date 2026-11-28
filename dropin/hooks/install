@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# dropin hooks/install [--uninstall]: user level. Builds the entrance overlay (and the plyshot test
+# harness install-root uses to smoke-test the splash), installs the overlay to $HYPRBRO_LIB/dropin/, writes
+# its config + the Hyprland fragment (via hooks/deck). The boot screens themselves are root's job:
+# hooks/install-root (run by `bro install`, or `bro dropin apply`).
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_common
+. "$(dirname "$(readlink -f "$0")")/_common"
+dropin_guard_home
+
+if [ "${1:-}" = "--uninstall" ]; then
+    pkill -u "$(id -u)" -x hyprbro-entrance 2>/dev/null || true
+    bro_remove_fragment dropin
+    bro_unput_all
+    rm -f -- "$DROPIN_CONF" "$DROPIN_PENDING"
+    rmdir -- "$DROPIN_STATE" 2>/dev/null || true
+    bro_ok "dropin: entrance removed (boot screens: bro dropin apply --uninstall, or bro uninstall)"
+    exit 0
+fi
+
+jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$comp/customize/boot.json" |
+    bro_put_text "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/boot.json"
+
+mkdir -p -- "$DROPIN_STATE"
+if bro_dry_run; then
+    echo "would build $comp/entrance (make) and $comp/tools/plyshot (make), install $DROPIN_BIN" >&2
+else
+    if nice -n 10 make -s -C "$comp/entrance" >"$DROPIN_STATE/build.log" 2>&1; then
+        bro_put "$comp/entrance/build/hyprbro-entrance" "$DROPIN_BIN" 0755
+    else
+        bro_warn "dropin: could not build the entrance overlay (see $DROPIN_STATE/build.log); the desktop will just appear"
+    fi
+    nice -n 10 make -s -C "$comp/tools/plyshot" >>"$DROPIN_STATE/build.log" 2>&1 ||
+        bro_warn "dropin: plyshot (splash smoke test) did not build; install-root will skip that check"
+fi
+"$comp/hooks/deck" "${HYPRBRO_DECK:-}"
+case "$(dropin_root_status)" in
+    current) bro_ok "dropin: entrance installed; boot screens up to date" ;;
+    *) bro_ok "dropin: entrance installed"
+       bro_say "    boot screens (Limine, splash, greeter) need root: bro dropin apply  (or the next bro install)" ;;
+esac

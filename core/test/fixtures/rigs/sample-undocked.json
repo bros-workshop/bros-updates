@@ -1,0 +1,54 @@
+{
+  "about": "A QEMU/KVM guest with virtio-gpu: 4 vCPUs, 4 GiB, one Virtual-1 output, BIOS boot with GRUB. Must come out potato.",
+  "cpu": {
+    "vendor": "GenuineIntel",
+    "model": "QEMU Virtual CPU version 2.5+",
+    "threads": 4,
+    "hypervisor": true
+  },
+  "mem_mib": 3900,
+  "dmi": {
+    "sys_vendor": "QEMU",
+    "product_name": "Standard PC (Q35 + ICH9, 2009)",
+    "chassis_type": "1"
+  },
+  "gpus": [
+    {
+      "card": "card0",
+      "pci": "0000:00:01.0",
+      "vendor": "0x1af4",
+      "device": "0x1050",
+      "driver": "virtio-gpu",
+      "boot_vga": 1
+    }
+  ],
+  "connectors": [
+    {
+      "name": "card0-Virtual-1",
+      "modes": [
+        "1280x800",
+        "1024x768"
+      ],
+      "edid": {
+        "name": "ExamplePanel",
+        "w": 1280,
+        "h": 800,
+        "hz": 60
+      }
+    }
+  ],
+  "power": [],
+  "uefi": false,
+  "os_release": {
+    "ID": "cachyos",
+    "ID_LIKE": "arch"
+  },
+  "packages": {
+    "grub": "2:2.12-3",
+    "mkinitcpio": "42.2-1"
+  },
+  "files": {
+    "/boot/grub/grub.cfg": "x"
+  },
+  "expect": {}
+}

@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+: "${HYPRBRO_NO_LIVE:?}"
+source "$HYPRBRO_ROOT/core/lib/hooks.sh"
+mkdir -p "$HYPRBRO_STATE/installed"
+touch "$HYPRBRO_STATE/installed/rain"
+here="$HYPRBRO_ROOT/rain"
+snapshot() { (cd "$HOME"; find . -printf '%y %p %l\n' | sort; find . -type f -print0 | sort -z | xargs -0 -r sha256sum); }
+snapshot >"$TMPDIR/before.$$"
+"$here/hooks/install"
+"$here/hooks/install"
+"$here/hooks/doctor"
+"$here/hooks/send" locked-in
+"$here/hooks/bail"
+"$here/hooks/unbail"
+"$here/bin/bro-rain" still
+"$here/bin/bro-rain" auto
+"$here/hooks/install" --uninstall
+snapshot | diff -u "$TMPDIR/before.$$" -
+rm "$TMPDIR/before.$$"
+echo 'sandbox HOME restored'

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# zone hooks/bail - a running saver goes away now. The watcher keeps running on purpose: while bailed it does a
+# plain idle -> lock -> screens off (no saver), so bailing never leaves the machine unlockable or always-on.
+# (dismiss also makes it hand the power key back to logind: while bailed Peace Out's XF86PowerOff bind is gone.)
+[ -n "${HYPRBRO_ROOT:-}" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh" && { bro_installed zone || exit 0; }
+[ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && exit 0   # tests: never talk to a live watcher
+"${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/zone/hyprbro-zone" dismiss >/dev/null 2>&1 || true
+exit 0

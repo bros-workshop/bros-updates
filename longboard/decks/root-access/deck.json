@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "name": "root-access",
+  "title": "Root Access",
+  "blurb": "Green phosphor, square corners, glyph rain. You're in, bro. Windows warp in through green portals and burn out in toxic green.",
+  "extends": "golden-era",
+  "author": "HyprBro",
+  "tags": ["terminal", "green", "crt"],
+  "palette": {
+    "rainbow": ["#00ff41", "#8bffb5", "#00c040"],
+    "accent": "#00ff66", "accent2": "#9dffcb",
+    "bg": "#020a04", "surface": "#07160c", "fg": "#c9ffd9", "muted": "#5c9a70",
+    "good": "#00ff66", "warn": "#d7ff3a", "bad": "#ff4b3b"
+  },
+  "motif": "grid",
+  "window": {
+    "rounding": 0, "rounding_power": 2, "border": 1, "gaps_in": 4, "gaps_out": 10,
+    "border_angle": 90, "border_inactive": "#0f3a1c", "border_period": 6.0,
+    "glow": true, "glow_range": 10, "glow_power": 3,
+    "shadow": true, "shadow_range": 10, "shadow_power": 2, "shadow_color": "#00ff4128",
+    "opacity_active": 0.88, "opacity_inactive": 0.72,
+    "blur": true, "blur_size": 3, "blur_passes": 2, "blur_variant": "kawase", "blur_vibrancy": 0.0,
+    "wobble": false,
+    "motion_blur": false,
+    "groupbar": null
+  },
+  "animations": { "preset": "snappy", "speed": 1.0 },
+  "drip": { "close": "burn", "fire": "palette", "open": "portal" },
+  "kickflip": { "enabled": true, "backdrop": "rain" },
+  "cursor": { "theme": "HyprBro-Rainbow", "look": "phosphor", "size": 48 },
+  "lingo": { "welcome": "bros" },
+  "plasma": { "enabled": true },
+  "live": { "wallpaper": "rain" },
+  "wallpaper": "wallpaper.jpg",
+  "wallpapers": { "variants": ["wallpaper.jpg", "wallpaper-2.jpg", "wallpaper-3.jpg"], "continuation": null },
+  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["pixel", "crt"] }
+}

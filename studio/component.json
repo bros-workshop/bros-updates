@@ -1,0 +1,1 @@
+{"name":"studio","title":"BrOS Studio","description":"Browse, preview and customize the desktop in a window.","order":96,"optional":true,"pacman":["python","quickshell","qt6-declarative","qt6-imageformats","qt6-multimedia"],"aur":[]}

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# bro-help: original desktop sound packs, individual cues and volume
+set -euo pipefail
+here="$(dirname "$(dirname "${BASH_SOURCE[0]}")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(cd "$here/.." && pwd -L)}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+export HYPRBRO_BOOMBOX_LIVE=0
+if bro_live_ok; then
+    export HYPRBRO_BOOMBOX_LIVE=1
+    if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+        export HYPRLAND_INSTANCE_SIGNATURE="${HYPRBRO_HYPR_SIG:-$(bro_hypr_sig)}"
+    fi
+fi
+if [ "${1:-}" = @serve ]; then
+    [ "$HYPRBRO_BOOMBOX_LIVE" = 1 ] || exit 0
+    exec python3 -IB -c 'import sys; sys.path.insert(0, sys.argv[1]); from daemon import main; sys.exit(main())' "$HYPRBRO_ROOT/boombox"
+fi
+exec python3 -IB -c 'import runpy, sys; sys.path.insert(0, sys.argv.pop(1)); runpy.run_module("boombox_cli", run_name="__main__")' "$HYPRBRO_ROOT/boombox" "$@"

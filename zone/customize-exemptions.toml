@@ -1,0 +1,4 @@
+[[exemption]]
+key = "zone.saver"
+surface = "preview"
+reason = "Each animation has its own rendered tile. Shuffle picks from those animations and None goes straight to the lock."

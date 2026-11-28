@@ -1,0 +1,7 @@
+{
+  "name": "dictionary",
+  "title": "Offline dictionary",
+  "description": "English definitions and word origins for Search and the terminal.",
+  "pacman": ["python", "zstd"],
+  "order": 50
+}

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# welcome: one status line. 0 ok · 1 degraded (no Quickshell: the window can't open; `bro welcome --text` still works)
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed welcome || { echo "welcome: not installed"; exit 0; }
+s="$HYPRBRO_STATE/welcome/state.json"
+if ! command -v qs >/dev/null 2>&1 && ! command -v quickshell >/dev/null 2>&1; then
+    echo "welcome: Quickshell is missing — the tour can't open its window (pacman -S quickshell; bro welcome --text works)"; exit 1
+fi
+if [ ! -e "$s" ]; then
+    echo "welcome: ready — opens at the next login (\"don't show this again\" starts checked)"
+    exit 0
+fi
+python3 -I - "$s" <<'PY' 2>/dev/null || echo "welcome: started (progress file unreadable)"
+import json, sys
+st = json.load(open(sys.argv[1]))
+done = sum(1 for v in st.get("chapters", {}).values() if v == "done")
+auto = "opens at every login" if st.get("show_again") else ("opens at the next login" if not st.get("auto_opened") else "bro welcome opens it")
+print(f"welcome: {'finished ' + st['finished'][:10] if st.get('finished') else 'in progress'} · {done} chapters done · route {st.get('route', 'full')} · {auto}")
+PY
+exit 0

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# lingo hooks/doctor: one line. 0 ok (catalog drift is only a note: a move without docs doesn't make the
+# desktop worse) · 1 degraded (completions or the terminal profile missing) · 2 broken (catalog doesn't load).
+. "$(dirname "$0")/_common"
+bro_installed lingo || { echo "lingo: not installed"; exit 0; }
+out=$(lingo_pyc 'from lingo import verify, catalog
+import sys
+try:
+    c = catalog.load()
+except Exception as e:
+    print("BROKEN", e); sys.exit(0)
+p = verify.check(c)
+print(len(c.live_commands()), len(p), (p[0] if p else ""))' 2>&1) || { echo "lingo: catalog broken ($out)"; exit 2; }
+case "$out" in BROKEN*) echo "lingo: catalog doesn't load: ${out#BROKEN }"; exit 2 ;; esac
+read -r moves nprob first <<<"$out"
+miss=""
+[ -e "$XDATA/fish/vendor_completions.d/bro.fish" ] || miss="$miss fish"
+[ -e "$XDATA/bash-completion/completions/bro" ] || miss="$miss bash"
+[ -e "$HYPRBRO_CONFIG/lingo/kitty.conf" ] || miss="$miss bro-term"
+note=""
+[ "$nprob" != 0 ] && note=" · note: $nprob catalog gap(s), e.g. ${first##*: } (bro lingo check)"
+if [ -n "$miss" ]; then echo "lingo: $moves moves documented; missing:$miss — bro install --only lingo$note"; exit 1; fi
+echo "lingo: $moves moves documented, completions + the HyprBro terminal in place$note"

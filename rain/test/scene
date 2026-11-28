@@ -1,0 +1,167 @@
+#!/bin/bash
+set -euo pipefail
+[[ ${HYPRBRO_NO_LIVE:-} == 1 && $(realpath "$XDG_RUNTIME_DIR") == "${HOME%/home}/run" ]] || exit 2
+source "$HYPRBRO_ROOT/core/lib/hooks.sh"
+comp="$HYPRBRO_ROOT/rain"
+bro="$HYPRBRO_ROOT/bin/bro"
+mkdir -p "$HYPRBRO_STATE/installed"
+touch "$HYPRBRO_STATE/installed/"{longboard,rain}
+"$comp/hooks/install" >"$HOME/install.log"
+ride() { "$bro" deck ride "$1" >"$HOME/ride.log"; }
+ride root-access
+hyprctl eval "dofile([[$HYPRBRO_HYPR/hyprbro/48-rain.lua]])" >/dev/null
+python3 -I "$comp/test/lid.py" >"$HOME/lid.log" 2>&1 &
+lid_pid=$!
+for _ in {1..30}; do busctl --address="$DBUS_SESSION_BUS_ADDRESS" status org.freedesktop.UPower >/dev/null 2>&1 && break; sleep .05; done
+DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" python3 -IB "$comp/watch.py" >"$HOME/watcher.log" 2>&1 &
+watcher=$!
+children=("$watcher" "$lid_pid")
+cleanup() {
+    for pid in "${children[@]}"; do kill "$pid" 2>/dev/null || true; done
+    wait || true
+}
+trap cleanup EXIT
+layers() { hyprctl -j layers | jq '[..|objects|select(.namespace?=="hyprbro-rain")]|length'; }
+expect() {
+    for _ in {1..40}; do [[ $(layers) == "$1" ]] && { echo "PASS $2 ($1 surfaces)"; return; }; sleep .08; done
+    echo "FAIL $2" >&2; cat "$HOME/watcher.log" "$HOME/ride.log"; hyprctl -j layers; exit 1
+}
+expect 1 rain
+export NOCTALIA_CONFIG_HOME="$XDG_CONFIG_HOME" NOCTALIA_STATE_HOME="$XDG_STATE_HOME" NOCTALIA_DATA_HOME="$XDG_DATA_HOME"
+mkdir -p "$XDG_CONFIG_HOME/noctalia"
+cat >"$XDG_CONFIG_HOME/noctalia/config.toml" <<'TOML'
+[shell]
+setup_wizard_enabled = false
+telemetry_enabled = false
+polkit_agent = false
+[shell.greeter_sync]
+auto_sync = false
+[theme]
+sync_color_scheme = false
+[theme.templates]
+enable_builtin_templates = false
+builtin_ids = []
+TOML
+noctalia >"$HOME/noctalia.log" 2>&1 &
+children+=("$!")
+for _ in {1..70}; do noctalia msg status >/dev/null 2>&1 && break; sleep .1; done
+art=$(jq -r .fallback "$HYPRBRO_STATE/wallpapers.json")
+noctalia msg wallpaper-set LIFT-1 "$art"
+hyprctl dismissnotify -1 >/dev/null
+sleep 1
+grim -o LIFT-1 "$HOME/rain.png"
+magick "$HOME/rain.png" -resize 960x540 "$comp/shots/nested.webp"
+"$comp/bin/bro-rain" still
+expect 0 fallback
+sleep .5
+grim -o LIFT-1 "$HOME/still.png"
+magick montage "$HOME/still.png" "$HOME/rain.png" -geometry 480x270+0+0 -tile 2x1 "$comp/shots/nested-pair.webp"
+if [[ ${1:-} == --measure ]]; then
+    python3 -IB "$comp/test/meter.py" "$watcher" baseline
+fi
+"$comp/bin/bro-rain" auto
+expect 1 auto
+if [[ ${1:-} == --measure ]]; then
+    sleep 1
+    python3 -IB "$comp/test/meter.py" "$watcher" effect
+fi
+ride business
+expect 0 business
+ride root-access
+expect 1 return
+"$bro" deck set wallpapers.mode variants >"$HOME/set.log"
+hyprctl dispatch 'hl.dsp.focus({workspace=2})' >/dev/null
+expect 0 floor
+hyprctl dispatch 'hl.dsp.focus({workspace=1})' >/dev/null
+expect 1 variants
+"$comp/hooks/send" locked-in
+expect 0 locked-in
+"$comp/hooks/send" full-send
+expect 1 full-send
+"$comp/hooks/bail"
+expect 0 bail
+"$comp/hooks/unbail"
+expect 1 unbail
+lid() { busctl --address="$DBUS_SESSION_BUS_ADDRESS" call org.freedesktop.UPower /org/freedesktop/UPower test.Rain Set b "$1"; }
+lid true
+expect 0 lid-closed
+lid false
+expect 1 lid-open
+mkfifo "$HOME/window.pipe"
+exec 9<>"$HOME/window.pipe"
+"$HYPRBRO_ROOT/lift/build/lift-helper" load --fps 0 --app-id rain-cover <&9 >"$HOME/window.log" 2>&1 &
+window=$!
+children+=("$window")
+expect 0 covered
+sleep .5
+switches() { awk '/^voluntary_ctxt_switches:/{print $2}' "/proc/$watcher/status"; }
+a=$(switches); sleep 2; b=$(switches)
+echo "covered: $((b-a)) voluntary watcher wakeups in 2 s"
+[[ -z $(pgrep -P "$watcher" -x rain || true) ]]
+kill "$window"; wait "$window" || true
+expect 1 uncovered
+hyprctl dispatch 'hl.dsp.dpms({action="off",monitor="LIFT-1"})' >/dev/null
+expect 0 dpms-off
+hyprctl dispatch 'hl.dsp.dpms({action="on",monitor="LIFT-1"})' >/dev/null
+expect 1 dpms-on
+
+export LIFT_TARGET=nested LIFT_STATE_DIR="$HOME/lift" LIFT_MONITOR=LIFT-1
+mkdir -p "$LIFT_STATE_DIR"
+locker="$HYPRBRO_ROOT/bouncer/hooks/lift"
+trap '"$locker" restore >/dev/null 2>&1 || true; cleanup' EXIT
+"$locker" start bouncer.crt baseline
+expect 0 session-lock
+"$locker" stop bouncer.crt
+expect 1 session-unlock
+# A second output with its own workspace must not wake on the floor.
+hyprctl output create headless RAIN-2 >/dev/null
+hyprctl dispatch 'hl.dsp.focus({monitor="RAIN-2"})' >/dev/null
+hyprctl dispatch 'hl.dsp.focus({workspace=5})' >/dev/null
+expect 1 two-outputs-floor
+hyprctl dispatch 'hl.dsp.focus({workspace=4})' >/dev/null
+expect 2 two-outputs-rain
+hyprctl output remove RAIN-2 >/dev/null
+expect 1 unplug
+"$comp/hooks/send" chill
+expect 0 chill
+# Once IPC and released buffers have drained, a static covered desktop needs no timer.
+sleep .5
+switches() { awk '/^voluntary_ctxt_switches:/{print $2}' "/proc/$watcher/status"; }
+a=$(switches); sleep 2; b=$(switches)
+echo "stable still: $((b-a)) voluntary watcher wakeups in 2 s"
+
+"$comp/hooks/send" full-send
+expect 1 full-send-return
+printf '{"tier":"potato"}' > "$HYPRBRO_RIG"
+expect 0 potato
+rm "$HYPRBRO_RIG"
+expect 1 solid
+"$bro" wallpaper set "$HYPRBRO_ROOT/longboard/decks/business/wallpaper.jpg" >"$HOME/pick.log"
+expect 0 custom-picture
+ride root-access
+"$comp/bin/bro-rain" still
+expect 0 lift-preflight
+"$comp/hooks/lift" check rain
+"$comp/hooks/lift" start rain baseline
+expect 0 lift-baseline
+"$comp/hooks/lift" start rain effect
+expect 1 lift-effect
+"$comp/hooks/lift" stop rain
+expect 0 lift-stop
+"$comp/hooks/lift" restore
+if [[ -f "$HYPRBRO_ROOT/kickflip/build/hypr-kickflip.so" ]]; then
+    "$bro" wallpaper undo >"$HOME/reset.log"
+    "$bro" deck set wallpapers.mode variants >"$HOME/cube-set.log"
+    frames=$(jq -r '.cycle|join(";")' "$HYPRBRO_STATE/wallpapers.json")
+    "$comp/bin/bro-rain" auto
+    expect 1 cube-desktop
+    hyprctl plugin load "$HYPRBRO_ROOT/kickflip/build/hypr-kickflip.so"
+    hyprctl eval "hl.config({plugin={kickflip={enabled=true,wallpapers=[[$frames]],exclude_layers='^(cursor-fluid|hyprbro-rain)$',backdrop='rain'}}})"
+    sleep .5
+    hyprctl kickflip test pose 0.45 1
+    sleep .5
+    grim -o LIFT-1 "$HOME/cube.png"
+    magick "$HOME/cube.png" -resize 800x450 "$comp/shots/cube.webp"
+    hyprctl kickflip test pose off
+    hyprctl kickflip test drop
+fi

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# longboard hooks/install [--uninstall]: user-level. Rides the current deck (golden-era on a fresh
+# install) so $HYPRBRO_DECK exists before other components' install hooks read it. Order 20 = early.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=longboard
+bro_env_sane || exit 3
+noct="${NOCTALIA_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}}/noctalia"
+if [ "${1:-}" = "--uninstall" ]; then
+    bro_remove_fragment longboard
+    rm -f -- "$noct/hyprbro.toml" "$noct"/palettes/hyprbro-*.json
+    # (the wallpaper store ~/.local/share/hyprbro/wallpapers stays: Noctalia's own settings may still name a
+    #  picture in it; `rm -r` it by hand if you really want it gone)
+    bro_unput_all   # the dirs bro_mkdir created below (palettes/, noctalia/ on a fresh home), once empty
+    bro_ok "longboard: fragment + Noctalia baseline removed (Noctalia UI choices in its settings.toml are untouched; your decks in $HYPRBRO_CONFIG/decks are kept)"
+    exit 0
+fi
+bro_mkdir "$noct/palettes"   # remembered: uninstall removes what we created (a fresh home stays fresh)
+deck=golden-era
+if [ -e "$HYPRBRO_STATE/longboard/current" ] || [ -e "$HYPRBRO_DECK" ]; then deck=current; fi
+# only longboard's own hook here: the installer runs every other component's deck hook itself
+HYPRBRO_INSTALLING=longboard "$comp/bin/bro-longboard" ride "$deck" --only longboard
+# Both Customize renderers read the same installed page contracts.
+pages="${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize"
+for page in longboard wallpapers windows; do
+    jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' \
+        "$comp/customize/$page.json" | bro_put_text "$pages/$page.json"
+done
+# thumbnails + set cards once, now (pickers never make them on open); the ride above already put the pictures
+# in use into the store, so pruned releases can't blank the desktop
+nice -n 10 "$comp/bin/bro-wallpaper" refresh || bro_warn "longboard: wallpaper thumbnails not made (bro wallpaper refresh)"

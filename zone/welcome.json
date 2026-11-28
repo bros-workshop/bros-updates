@@ -1,0 +1,29 @@
+{
+  "contract": 1,
+  "extend": {
+    "saver": {
+      "options": [
+        {
+          "id": "saver",
+          "source": {
+            "page": "zone",
+            "key": "saver"
+          },
+          "only": [
+            "starfield",
+            "plasma",
+            "burnout",
+            "random",
+            "none"
+          ],
+          "scope": "all",
+          "journal": "deck",
+          "label": {
+            "bro": "Saver",
+            "plain": "Screensaver"
+          }
+        }
+      ]
+    }
+  }
+}

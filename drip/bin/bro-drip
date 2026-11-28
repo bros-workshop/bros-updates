@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# bro-help: drip — window FX (burn & co on close, drop-ins on open): status, effects, offscreen previews
+# bro drip [status]                 one status line + the current effect settings
+# bro drip effects                  what there is (glitch ones are opt-in)
+# bro drip preview EFFECT [--fire inferno|spirit|hellfire|palette] [--window terminal|contract] [--video]
+#                                   render it offscreen (never touches your desktop) and print the image path
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+here="$HYPRBRO_ROOT/drip"
+cmd="${1:-status}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+    status)
+        HYPRBRO_COMPONENT=drip "$here/hooks/doctor" || true
+        frag="$HYPRBRO_HYPR/hyprbro/60-drip.lua"
+        [ -f "$frag" ] || exit 1
+        sed -n 's/^ *\(open\|close\|fire\|per_app\|quality\|enabled\|glitch_opt_in\) = \(.*\),$/  \1: \2/p' "$frag" | sed 's/\[==\[\(.*\)\]==\]/\1/'
+        ;;
+    get | set | unset | add | remove)
+        bro_env_sane || exit 3
+        exec python3 -B "$here/settings.py" "$cmd" "$@"
+        ;;
+    effects)
+        cat <<'TXT'
+open (drop-ins): stardust (default), liquid, portal, glitch (opt-in), shuffle, none
+close:           burn (default), scatter, glitch-out (opt-in), shuffle, none
+burn colors:     inferno (default), spirit, hellfire, palette
+Pools: pick several for rotation: bro fx add open portal · bro fx remove close scatter
+       bro fx set open only portal · bro fx get open_pool  (Customize: SUPER+X → Customize → Effects)
+Weighted draws: bro fx set random_open "portal:3 liquid:1" · bro fx set weighted_open true
+                Closing uses random_close and weighted_close.
+Per app: deck drip.per_app, e.g. { "kitty": {"open": "portal"}, "steam": "none" }  (see drip/README.md)
+TXT
+        ;;
+    preview)
+        fx="${1:?usage: bro drip preview EFFECT [--fire F] [--window terminal|contract] [--video]}"; shift
+        out="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/drip-preview"
+        mkdir -p "$out"
+        export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/drip"; mkdir -p "$TMPDIR"
+        sheet=$(DRIP_OUT_DIR="$out" nice -n 10 "$here/harness/render.sh" --effect "$fx" --name "$fx" "$@" 2>/dev/null | tail -n1)
+        [ -f "$sheet" ] || sheet="$out/$fx/sheet.png"
+        [ -f "$sheet" ] || bro_die "drip: preview failed (unknown effect? try: bro drip effects)"
+        bro_say "$sheet"
+        ;;
+    *) bro_die "drip: unknown command '$cmd' (status | get | set | unset | add | remove | effects | preview EFFECT)" ;;
+esac

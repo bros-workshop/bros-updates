@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# topshelf hooks/doctor: one status line. 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+TS_COMP="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$TS_COMP")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+. "$TS_COMP/lib/common.sh"
+problems=() ; rc=0
+command -v noctalia >/dev/null 2>&1 || { echo "topshelf: Noctalia is not installed"; exit 2; }
+ver=$(noctalia --version 2>/dev/null | sed -n 's/^noctalia v\([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
+read -r maj min <<<"${ver:-0 0}"
+if [ "$maj" -lt 5 ] || { [ "$maj" -eq 5 ] && [ "$min" -lt 6 ]; }; then
+    echo "topshelf: Noctalia ${maj}.${min} is too old (plugin API 56 needs 5.6+)"; exit 2
+fi
+[ -f "$TS_PLUGIN_DIR/plugin.toml" ] || { echo "topshelf: plugin not installed (${TS_PLUGIN_DIR/#$HOME/\~}) - run bro install --only topshelf"; exit 2; }
+if bro_bailed; then
+    state="bailed (stock bar)"
+elif [ -f "$TS_TOML" ]; then
+    state="$(sed -n 's/^# profile=\([a-z]*\) send=\([a-z-]*\).*/\1, \2/p' "$TS_TOML" | head -n1)"
+else
+    problems+=("topshelf.toml missing"); rc=1; state="no bar layer"
+fi
+if ! bro_bailed && ts_live; then
+    ts_guard
+    repair="noctalia msg plugins disable $TS_ID && noctalia msg plugins enable $TS_ID"
+    probe=$(mktemp "$TS_STATE/health.XXXXXXXX" 2>/dev/null) || probe=""
+    if [ -n "$probe" ]; then
+        trap 'rm -f -- "$probe"' EXIT
+        timeout 3 noctalia msg plugin "$TS_ID:pulse" all health "${probe##*/}" >/dev/null 2>&1
+        for _ in {1..20}; do [ -s "$probe" ] && break; sleep .05; done
+    fi
+    diagnosis=$(python3 -I - "$probe" "$HYPRBRO_STATE" <<'PYHEALTH'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[2])
+try:
+    health = json.loads(Path(sys.argv[1]).read_text())
+    level = health["level"]
+    stale = health["stale"]
+except (OSError, ValueError, KeyError):
+    sys.exit(1)
+try:
+    decision = json.loads((root / "send.json").read_text())
+    expected = decision.get("components", {}).get("topshelf") or decision["level"]
+except (OSError, ValueError, KeyError, AttributeError):
+    expected = (root / "send").read_text().strip() if (root / "send").is_file() else "full-send"
+issues = []
+if level != expected:
+    issues.append(f"plugin level {level} differs from Send level {expected}")
+if stale:
+    issues.append("meters not ticking")
+print(", ".join(issues))
+PYHEALTH
+    ) || diagnosis="meters not ticking (Pulse did not answer)"
+    if [ -n "$diagnosis" ]; then problems+=("$diagnosis; run $repair"); rc=1; else state="${state%%,*}, Pulse healthy"; fi
+fi
+if [ -f "$TS_NOCT_STATE/settings.toml" ] && ! grep -q "\"$TS_ID\"" "$TS_NOCT_STATE/settings.toml"; then
+    problems+=("plugin not enabled (noctalia msg plugins enable $TS_ID)"); rc=1
+fi
+if [ -f "$TS_TOML" ]; then
+    ev=$(sed -n 's/^island_events = \[\(.*\)\]/\1/p' "$TS_TOML")
+    need=()
+    case "$ev" in *'"volume"'*) need+=(pactl wpctl) ;; esac
+    case "$ev" in *'"brightness"'* | *'"charging"'*) need+=(udevadm) ;; esac
+    case "$ev" in *'"media"'* | *'"notifications"'*) need+=(dbus-monitor) ;; esac
+    for b in "${need[@]}"; do
+        command -v "$b" >/dev/null 2>&1 || { problems+=("island needs $b"); [ "$rc" -eq 0 ] && rc=1; }
+    done
+fi
+[ -f "$HYPRBRO_HYPR/hyprbro/60-topshelf.lua" ] || { problems+=("island glass rule missing"); [ "$rc" -eq 0 ] && rc=1; }
+if [ ${#problems[@]} -eq 0 ]; then
+    echo "topshelf: ok - ${state:-on}"
+else
+    echo "topshelf: ${state:-?}; $(IFS='; '; echo "${problems[*]}")"
+fi
+exit "$rc"

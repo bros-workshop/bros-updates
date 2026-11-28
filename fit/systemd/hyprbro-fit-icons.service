@@ -1,0 +1,12 @@
+# HyprBro Fit (optional): one-shot icon re-tile, triggered by hyprbro-fit-icons.path.
+# @HYPRBRO_ROOT@ is replaced at install time (see fit/README.md).
+[Unit]
+Description=HyprBro Fit: re-tile app icons
+
+[Service]
+Type=oneshot
+# pacman/flatpak write several .desktop files in a burst: let it settle, one rebuild covers all of them
+ExecStartPre=/usr/bin/sleep 8
+ExecStart=@HYPRBRO_ROOT@/fit/bin/bro-fit icons
+Nice=15
+IOSchedulingClass=idle

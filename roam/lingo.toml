@@ -1,0 +1,114 @@
+format = 1
+component = "roam"
+title = "Roam"
+group = "system"
+summary = "stay on the stronger radio on your Wi-Fi network"
+headline = "Stay on the best bars."
+body = "Roam waits for a clear lead across two scans. Ask why to see what kept your link where it is."
+status = "live"
+
+[[command]]
+path = "roam"
+body = "Check the current Wi-Fi radio and see compatible alternatives. Roam waits for a clear lead across two scans. Pause it with bro roam off."
+summary = "check the radios on your current Wi-Fi network"
+default = "status"
+safety = "read"
+validate = { kind = "argparse", lib = "roam", module = "arguments" }
+
+[[command]]
+path = "roam status"
+summary = "show the current radio and its alternatives"
+safety = "read"
+flags = [{ name = "--show-names", summary = "include the network name and radio addresses" }]
+
+[[phrase]]
+say = ["check my wifi bars"]
+run = "roam status"
+theme = "the machine"
+
+[[command]]
+path = "roam why"
+summary = "explain recent roaming decisions"
+safety = "read"
+
+[[phrase]]
+say = ["why is my wifi slow"]
+run = "roam why"
+theme = "the machine"
+
+[[command]]
+path = "roam now"
+summary = "check for a stronger radio now"
+safety = "changes"
+
+[[phrase]]
+say = ["find me better wifi"]
+run = "roam now"
+theme = "the machine"
+
+[[command]]
+path = "roam on"
+summary = "enable automatic handoffs"
+safety = "changes"
+
+[[phrase]]
+say = ["start hopping"]
+run = "roam on"
+theme = "the machine"
+
+[[command]]
+path = "roam off"
+summary = "pause automatic handoffs"
+safety = "changes"
+
+[[phrase]]
+say = ["stop hopping"]
+run = "roam off"
+theme = "the machine"
+
+[[command]]
+path = "roam set"
+summary = "adjust roaming preferences"
+safety = "changes"
+args = [{name="KEY", values=["margin","cooldown","bands"]}, {name="VALUE"}]
+
+[[phrase]]
+say = ["show my wifi names"]
+run = "roam status --show-names"
+theme = "the machine"
+
+[[phrase]]
+say = ["set my wifi margin to {number}"]
+run = "roam set margin {number}"
+theme = "the machine"
+
+[[phrase]]
+say = ["wait {seconds} seconds between wifi hops"]
+run = "roam set cooldown {seconds}"
+theme = "the machine"
+
+[[phrase]]
+say = ["prefer higher wifi bands"]
+run = "roam set bands higher"
+theme = "the machine"
+
+[[phrase]]
+say = ["prefer the strongest wifi signal"]
+run = "roam set bands signal"
+theme = "the machine"
+
+[[setting]]
+key = "roam.margin"
+command = "roam set"
+summary = "margin for Wi-Fi handoffs"
+
+[[setting]]
+key = "roam.cooldown"
+command = "roam set"
+summary = "cooldown for Wi-Fi handoffs"
+
+[[setting]]
+key = "roam.bands"
+command = "roam set"
+summary = "bands for Wi-Fi handoffs"
+values = ["higher","signal"]

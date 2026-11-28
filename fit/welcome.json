@@ -1,0 +1,126 @@
+{
+  "contract": 1,
+  "extend": {
+    "cursor": {
+      "options": [
+        {
+          "id": "size",
+          "source": {
+            "page": "fit",
+            "key": "size"
+          },
+          "label": {
+            "bro": "Size",
+            "plain": "Pointer size"
+          },
+          "only": [
+            32,
+            48,
+            64,
+            72,
+            96
+          ],
+          "cols": 3
+        },
+        {
+          "id": "stance",
+          "source": {
+            "page": "fit",
+            "key": "stance"
+          },
+          "label": {
+            "bro": "Stance",
+            "plain": "Pointer artwork"
+          },
+          "layout": "tiles",
+          "cols": 2,
+          "ratio": 2
+        },
+        {
+          "id": "style",
+          "source": {
+            "page": "appearance",
+            "key": "cursor.style"
+          },
+          "label": {
+            "bro": "Style",
+            "plain": "Pointer style"
+          },
+          "layout": "tiles",
+          "cols": 2,
+          "try": false
+        },
+        {
+          "id": "look",
+          "source": {
+            "page": "fit",
+            "key": "look"
+          },
+          "label": {
+            "bro": "Look",
+            "plain": "Pointer look"
+          },
+          "only": [
+            "rainbow",
+            "deck",
+            "neon",
+            "pink",
+            "chrome",
+            "phosphor",
+            "brimstone",
+            "ice"
+          ]
+        },
+        {
+          "id": "buttons",
+          "source": {
+            "page": "fit",
+            "key": "buttons"
+          },
+          "label": {
+            "bro": "Primary mouse button",
+            "plain": "Primary mouse button"
+          },
+          "layout": "chips",
+          "preview": {}
+        }
+      ]
+    },
+    "icons": {
+      "options": [
+        {
+          "id": "icon_style",
+          "source": {
+            "page": "appearance",
+            "key": "fit.icon_style"
+          },
+          "label": {
+            "bro": "Icons",
+            "plain": "Icon style"
+          },
+          "cols": 2
+        },
+        {
+          "id": "folder_glass",
+          "source": {
+            "page": "appearance",
+            "key": "fit.folder_glass"
+          },
+          "label": {
+            "bro": "Folders",
+            "plain": "Folder glass"
+          },
+          "cols": 2,
+          "try": false
+        }
+      ]
+    }
+  },
+  "picks": {
+    "cursor.look": {
+      "value": "rainbow",
+      "source": "project-default",
+      "from": "The Golden Era deck pairs the Rainbow cursor look."
+    }
+  }
+}

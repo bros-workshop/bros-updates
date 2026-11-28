@@ -1,0 +1,4 @@
+-- Your monitors. Written ONCE by bro install from the rig (@DATE@); HyprBro never touches local/ again.
+-- Edit freely: https://wiki.hypr.land/Configuring/Basics/Monitors/   (list outputs: hyprctl monitors)
+-- mode "highrr" = the highest refresh rate the screen offers; scale from its pixel density.
+@MONITORS@

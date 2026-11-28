@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# bro-help: the BrOS Arcade: bro arcade [grind|night|shatter|skate|list|scores|set|get] [--mode M] [--fullscreen]
+# Plain words for people: `bro arcade` opens the launcher; `bro arcade grind` (or snake) goes straight in.
+set -uo pipefail
+lib="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/arcade"
+bin="$lib/hyprbro-arcade"
+[ -x "$bin" ] || bin="$(dirname "$(dirname "$(readlink -f "$0")")")/build/hyprbro-arcade"
+
+need_bin() {
+    [ -x "$bin" ] && return 0
+    echo "bro arcade: not installed yet (bro install --only arcade)" >&2
+    exit 2
+}
+
+launch() {
+    need_bin
+    if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+        echo "bro arcade: no screen here (run it from your desktop)" >&2
+        exit 2
+    fi
+    # already open and you just want the launcher: bring it forward instead of a second window
+    if [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --greet ]; }; then
+        if [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && pgrep -x -u "$(id -u)" hyprbro-arcade >/dev/null 2>&1 && command -v hyprctl >/dev/null 2>&1; then
+            hyprctl dispatch focuswindow class:hyprbro-arcade >/dev/null 2>&1 && exit 0
+        fi
+    fi
+    exec "$bin" "$@"
+}
+
+scores() {
+    local f="${XDG_STATE_HOME:-$HOME/.local/state}/hyprbro/arcade/scores.tsv" game="${1:-}"
+    if [ ! -s "$f" ]; then
+        echo "No high scores yet. Go set the bar: bro arcade"
+        return 0
+    fi
+    case "$game" in snake) game=grind ;; maze | chase) game=night ;; bricks | breakout) game=shatter ;; versus | duel) game=skate ;; esac
+    awk -F'\t' -v want="$game" '
+        BEGIN { t["grind"]="Grind"; t["night"]="Night Session"; t["shatter"]="Shatter"; t["skate"]="S.K.A.T.E."
+                m["skate",0]="2 players"; m["skate",1]="vs CPU"
+                m["grind",0]="Walls"; m["grind",1]="Infinite"; m["night",0]="Session"; m["night",1]="Late night"
+                m["shatter",0]="Warm-up"; m["shatter",1]="Deep end" }
+        want == "" || $1 == want {
+            k = $1 SUBSEP $2
+            n[k]++
+            if (n[k] <= 5) row[k, n[k]] = sprintf("  %2d. %8d   %s", n[k], $3, $6)
+            keys[k] = 1
+        }
+        END {
+            for (k in keys) { split(k, p, SUBSEP); printf "%s  ·  %s\n", t[p[1]], m[p[1], p[2]]
+                for (i = 1; i <= n[k] && i <= 5; i++) print row[k, i] }
+        }' "$f"
+}
+
+conf() { printf '%s' "${ARCADE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro/arcade.conf}"; }
+
+# the settings file the arcade writes itself; one key per line, `key = value`
+setting_values() {
+    case "$1" in
+        colors) echo "deck classic" ;;
+        crt) echo "off subtle medium full" ;;
+        sound | shake | fullscreen) echo "on off" ;;
+        volume) echo "1 2 3 4 5" ;;
+        grind.mode) echo "walls infinite" ;;
+        *) return 1 ;;
+    esac
+}
+defaults() { printf '%s\n' "colors = deck" "crt = subtle" "sound = off" "volume = 2" "shake = on" "fullscreen = off" "grind.mode = walls"; }
+
+get_setting() {
+    local f k="${1:-}" v
+    if [ "$k" = --json ]; then
+        need_bin
+        exec "$bin" --settings-json
+    fi
+    f="$(conf)"
+    if [ -z "$k" ]; then
+        { defaults; [ -r "$f" ] && grep -E '^[a-z.]+ *=' "$f"; } | awk -F' *= *' '!/^key\./ { v[$1] = $2; if (!($1 in o)) { o[$1] = ++n; k[n] = $1 } } END { for (i = 1; i <= n; i++) printf "%-11s %s\n", k[i], v[k[i]] }'
+        return 0
+    fi
+    setting_values "$k" >/dev/null || { echo "bro arcade: no setting '$k' (colors crt sound volume shake fullscreen grind.mode)" >&2; return 2; }
+    v=$( { defaults; [ -r "$f" ] && cat "$f"; } | awk -F' *= *' -v k="$k" '$1 == k { v = $2 } END { print v }')
+    echo "$v"
+}
+
+set_setting() {
+    local k="${1:-}" v="${2:-}" ok="" f tmp w source settings_dir
+    [ -n "$k" ] && [ -n "$v" ] || { echo "usage: bro arcade set KEY VALUE (bro arcade get lists them)" >&2; return 2; }
+    case "$v" in yes | true) v=on ;; no | false) v=off ;; esac
+    w=$(setting_values "$k") || { echo "bro arcade: no setting '$k' (colors crt sound volume shake fullscreen grind.mode)" >&2; return 2; }
+    for x in $w; do [ "$x" = "$v" ] && ok=1; done
+    [ -n "$ok" ] || { echo "bro arcade: $k takes: $w" >&2; return 2; }
+    f="$(conf)"
+    settings_dir=$(dirname "$f")
+    mkdir -p "$settings_dir" || return 1
+    # Serialize CLI edits across the atomic rename without leaving a lock file.
+    exec {settings_lock}<"$settings_dir" || return 1
+    flock -x "$settings_lock" || return 1
+    tmp=$(mktemp "$f.XXXXXX") || return 1
+    source=/dev/null
+    [ ! -e "$f" ] || source=$f
+    if ! awk -v key="$k" -v value="$v" '
+        {
+            field = $0
+            sub(/=.*/, "", field)
+            gsub(/^[ \t]+|[ \t]+$/, "", field)
+            if (index($0, "=") && field == key) {
+                print key " = " value
+                found = 1
+            } else print
+        }
+        END { if (!found) print key " = " value }
+    ' "$source" > "$tmp" || ! mv -f "$tmp" "$f"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    echo "arcade: $k = $v"
+    [ "${HYPRBRO_NO_LIVE:-0}" = 1 ] || pkill -USR1 -x -u "$(id -u)" hyprbro-arcade 2>/dev/null || true
+}
+
+case "${1:-}" in
+    "") launch ;;
+    play) shift; launch "$@" ;;
+    grind | snake | night | maze | night-session | shatter | bricks | brick-breaker | skate | versus | duel) launch "$@" ;;
+    list) need_bin; "$bin" --list | awk -F'\t' '{ printf "%-8s %-14s %-14s %s\n", $1, $2, $3, $4 }' ;;
+    scores) shift; scores "$@" ;;
+    set) shift; set_setting "$@" ;;
+    get) shift; get_setting "$@" ;;
+    -h | --help | help) need_bin; exec "$bin" --help ;;
+    --greet | --fullscreen) launch "$@" ;;
+    *) echo "bro arcade: no game called '$1' - try: bro arcade list" >&2; exit 2 ;;
+esac

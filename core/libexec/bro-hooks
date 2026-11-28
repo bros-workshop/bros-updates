@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# bro-help: the component registry and the one hook runner (what's installed, run a hook, holds)
+# bro hooks                       table: every component, installed?, on hold?, which hooks it has
+# bro hooks list HOOK             the component dirs a runtime HOOK runs in (installed, not on hold), in order —
+#                                 for runners written in another language (send's loop): iterate this
+# bro hooks run HOOK [ARGS...]    run a runtime hook everywhere it applies (= bro_run_hook): deck FILE,
+#                                 send LEVEL, bail, unbail, lift ..., then ONE config reload if fragments changed
+# bro hooks reload                ask Hyprland for one config reload now (after writing fragments yourself)
+# bro hooks commit                end a batch: ONE reload if anything touched $HYPRBRO_STATE/reload.pending,
+#                                 else the queued live evals ($HYPRBRO_STATE/reload.evals) once each
+#                                 (for runners in other languages that set HYPRBRO_BATCH=1 for their hooks)
+# bro hooks log [N]               the last N (20) reloads/evals HyprBro caused, and who asked for them
+# bro hooks hold COMP... [--reason TEXT] | release COMP...
+#                                 emergency brake: a held component gets no runtime hooks (it stays installed)
+# bro hooks register COMP... | unregister COMP...
+#                                 edit the registry without running install hooks — only to migrate a
+#                                 component that was installed by hand (normal way: bro install --only COMP)
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+cmd="${1:-table}"
+[ $# -gt 0 ] && shift
+known() { [ -f "$HYPRBRO_ROOT/$1/component.json" ] || bro_die "hooks: no component '$1' in $HYPRBRO_ROOT"; }
+case "$cmd" in
+    table)
+        printf '%-10s %-9s %-5s %-19s %s\n' COMPONENT INSTALLED HOLD FOOTPRINT HOOKS
+        while IFS= read -r d; do
+            c="${d##*/}"
+            fp=""   # traces of an install (helps spotting a component installed by hand: bro hooks register it)
+            [ -e "$HYPRBRO_STATE/manifest/$c.tsv" ] && fp="manifest"
+            compgen -G "$HYPRBRO_HYPR/hyprbro/[0-9]*-$c.lua" >/dev/null && fp="${fp:+$fp+}fragment"
+            printf '%-10s %-9s %-5s %-19s %s\n' "$c" "$(bro_installed "$c" && echo yes || echo -)" "$(bro_held "$c" && echo HOLD || echo -)" "${fp:--}" \
+                "$(find "$d/hooks" -maxdepth 1 -type f -perm -u+x -printf '%f ' 2>/dev/null | tr ' ' '\n' | grep -v '^_' | sort | xargs)"
+        done < <(HYPRBRO_ONLY="" bro_components) ;;
+    list)
+        [ $# -ge 1 ] || bro_die "hooks list needs a hook name"
+        bro_hook_targets "$1" ;;
+    run)
+        [ $# -ge 1 ] || bro_die "hooks run needs a hook name"
+        h="$1"
+        shift
+        bro_run_hook "$h" "$@" ;;
+    reload) HYPRBRO_BATCH="" bro_reload_request; bro_ok "reload requested" ;;
+    commit) bro_reload_commit ;;   # end of a batch: one reload if anything marked $HYPRBRO_STATE/reload.pending
+    log) tail -n "${1:-20}" -- "$HYPRBRO_STATE/reload.log" 2>/dev/null || echo "no reloads logged yet" ;;
+    hold)
+        reason=""
+        comps=()
+        while [ $# -gt 0 ]; do case "$1" in --reason) reason="$2"; shift ;; *) known "$1"; comps+=("$1") ;; esac; shift; done
+        mkdir -p "$HYPRBRO_STATE/hold"
+        for c in "${comps[@]}"; do printf 'time=%s\nby=user\nreason=%s\n' "$(date -Is)" "${reason:-bro hooks hold}" >"$HYPRBRO_STATE/hold/$c"; bro_ok "$c on hold"; done ;;
+    release)
+        for c in "$@"; do rm -f "$HYPRBRO_STATE/hold/$c"; bro_ok "$c released"; done
+        bro_registry_sync_holds ;;
+    register)
+        for c in "$@"; do known "$c"; bro_register "$c" "by=bro hooks register"; bro_ok "$c registered"; done
+        bro_registry_sync_holds ;;
+    unregister)
+        for c in "$@"; do bro_unregister "$c"; bro_ok "$c unregistered"; done
+        bro_registry_sync_holds ;;
+    -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) bro_die "hooks: unknown move '$cmd' (try: bro hooks --help)" ;;
+esac

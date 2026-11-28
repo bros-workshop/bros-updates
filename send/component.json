@@ -1,0 +1,11 @@
+{
+  "name": "send",
+  "title": "Send",
+  "description": "Automatic power levels: full-send on AC, chill on battery, locked-in while a game runs. Event-driven watcher, zero polling.",
+  "order": 80,
+  "pacman": ["python", "hyprland"],
+  "optional_pacman": ["upower", "power-profiles-daemon", "gamemode"],
+  "aur": [],
+  "services": ["hyprbro-sendd.service"],
+  "optional": false
+}

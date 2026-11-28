@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# send hooks/deck: Send's own Hyprland knobs (blur/glow/shadow/motion blur/wobble/animations/border) for the
+# current level, composed on the deck. See send/README.md "Precedence".
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+# self-guard (docs/COMPONENTS.md): runtime hooks only for an installed component; our own install
+# hook runs it once before the registry knows us (HYPRBRO_INSTALLING)
+if [ -f "$HYPRBRO_ROOT/core/lib/hooks.sh" ] && [ "${HYPRBRO_INSTALLING:-}" != send ]; then
+    . "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_installed send || exit 0
+fi
+exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from send.hook import main; sys.exit(main(sys.argv[1:]))' \
+    "$(dirname "$self")/../lib" deck "$@"

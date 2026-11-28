@@ -1,0 +1,604 @@
+# lingo catalog: topshelf (the bar). Written by lingo until topshelf adopts it.
+format = 1
+component = "topshelf"
+title = "Top Shelf"
+group = "screens"
+summary = "the living top bar: LED meters, HyprBro chip, the island"
+headline = "Top shelf: everything you need to know, at a glance."
+body = """
+**Top Shelf** makes the Noctalia bar alive: the **rack** of LED meters (CPU, GPU, RAM, temperature, disk,
+network, real watts, battery with time left), the **chip** that shows HyprBro's state (Send level glyph,
+deck swatch, REC dot, a `BAILED` pill, timers), and the **island** — the middle of the bar morphs into
+volume, brightness, now playing, charging, Send and deck changes, then folds away. Three layouts: `cockpit`
+(default), `hud`, `island`. Meters slow down on battery, freeze in games and when nobody's looking.
+"""
+see = ["concept:chip", "concept:deck"]
+names = ["bar", "top bar", "panel", "meters", "rack", "island", "noctalia bar", "status bar"]
+
+[[concept]]
+id = "chip"
+title = "The chip"
+names = ["chip", "bar chip", "status chip", "bailed pill"]
+summary = "the bar's little HyprBro status badge"
+headline = "The bar always tells you what HyprBro is doing."
+body = "A small badge in the bar: the Send level (rocket = full-send, leaf = chill, crosshair = locked-in), a swatch of the riding deck, a red dot while recording, a `BAILED` pill while bailed, an hourglass while a timer runs. Event-driven: it costs nothing while nothing changes."
+see = ["component:topshelf", "concept:send-levels", "concept:bail"]
+
+[[command]]
+path = "bar"
+exe = "bar"
+aliases = ["shelf"]
+default = "show"
+summary = "Top Shelf (the bar): skins, colors, spectrum, profile, timers"
+headline = "Rearrange the shelf."
+safety = "read"
+body = """
+Machine-local options for the bar, on top of what the deck says (stored in `~/.config/hyprbro/topshelf.json`,
+the bar rebuilds at once). `bro bar` shows them; `set`/`unset` change any key; shortcuts for the common
+ones: the battery `skin`, meter `colors`, the LED spectrum (`viz`), the layout `profile`. `timer` starts an
+island timer, `demo` shows any island card.
+"""
+examples = [["bro bar profile hud", "all meters, no island"], ["bro bar colors heat", "meters go green → red"], ["bro bar timer 25m pizza", "a timer on the island"]]
+see = ["component:topshelf", "concept:chip"]
+validate = { kind = "source", files = ["topshelf/bin/bro-shelf"], subs = "case", ignore = [] }
+
+[[command]]
+path = "bar show"
+summary = "your local bar options (the deck decides the rest)"
+safety = "read"
+
+[[command]]
+path = "bar set"
+summary = "set one bar option for this machine"
+safety = "changes"
+args = [{ name = "KEY", values = ["profile", "meter_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "battery_skin", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
+
+[[command]]
+path = "bar unset"
+summary = "back to the deck's value"
+safety = "changes"
+args = [{ name = "KEY", summary = "option" }]
+
+[[command]]
+path = "bar skin"
+summary = "battery skin: segments, hearts or potion"
+safety = "changes"
+args = [{ name = "SKIN", values = ["segments", "hearts", "potion"], summary = "skin" }]
+
+[[command]]
+path = "bar colors"
+summary = "meter colors: deck, heat or accent (whole bar or one meter)"
+safety = "changes"
+args = [{ name = "SCHEME", values = ["deck", "heat", "accent"], summary = "color scheme" }, { name = "METER", optional = true, values = ["cpu", "gpu", "ram", "temp", "disk", "swap", "net", "watts"], summary = "just this meter" }]
+
+[[command]]
+path = "bar viz"
+summary = "LED spectrum next to the media widget on/off"
+safety = "changes"
+args = [{ name = "STATE", values = ["on", "off"], summary = "on | off" }]
+
+[[command]]
+path = "bar profile"
+summary = "bar layout: cockpit, hud or island"
+safety = "changes"
+args = [{ name = "PROFILE", values = [["cockpit", "meters both sides, island in the middle"], ["hud", "all meters, no island"], ["island", "minimal bar, everything from the island"]], summary = "layout" }]
+
+[[command]]
+path = "bar timer"
+summary = "start an island timer, e.g. 25m pizza"
+safety = "changes"
+args = [{ name = "DURATION", summary = "e.g. 25m, 90s, 1h" }, { name = "LABEL", optional = true, repeat = true, summary = "what it's for" }]
+
+[[command]]
+path = "bar demo"
+summary = "show one island card (volume, media, notify, …)"
+safety = "read"
+args = [{ name = "KIND", values = ["volume", "mute", "brightness", "media", "plugged", "unplugged", "rec", "send", "deck", "timer", "notify"], summary = "card" }]
+
+[[place]]
+id = "topshelf-local"
+thing = "your bar options for this machine"
+names = ["topshelf.json", "bar settings", "bar options"]
+path = "$HYPRBRO_CONFIG/topshelf.json"
+owner = "you (via bro bar)"
+edit = "yes — or `bro bar set KEY VALUE`"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["start|set a timer for {duration}", "timer for {duration}", "remind me in {duration}", "{duration} timer", "time {duration}"]
+run = "bar timer {duration}"
+theme = "screens"
+summary = "a timer on the island"
+
+[[phrase]]
+say = ["start|set a {duration} timer for {rest}", "start|set a timer for {duration} for {rest}", "remind me in {duration} to|about {rest}", "{duration} timer for {rest}"]
+run = "bar timer {duration} {rest}"
+theme = "screens"
+summary = "a timer with a label"
+
+[[phrase]]
+say = ["show all the meters", "show me all the meters", "all meters", "all the meters", "hud mode"]
+run = "bar profile hud"
+theme = "screens"
+summary = "every meter, no island"
+
+[[phrase]]
+say = ["minimal bar", "clean bar", "hide the meters", "simple bar", "island mode"]
+run = "bar profile island"
+theme = "screens"
+summary = "a minimal bar"
+
+[[phrase]]
+say = ["normal bar", "default bar", "cockpit mode", "reset the bar"]
+run = "bar profile cockpit"
+theme = "screens"
+summary = "meters on both sides, the island in the middle"
+
+[[phrase]]
+say = ["show the music visualizer|spectrum", "turn on the visualizer|spectrum", "visualizer on"]
+run = "bar viz on"
+theme = "screens"
+summary = "the LED spectrum next to the media widget"
+
+[[phrase]]
+say = ["hide the music visualizer|spectrum", "turn off the visualizer|spectrum", "visualizer off"]
+run = "bar viz off"
+theme = "screens"
+summary = "no spectrum"
+
+# ======================================================================================= round 3: every setting
+# Bar options are set for this machine (`bro bar set`), over the deck's `topshelf.*`.
+[[slot]]
+name = "skin"
+values = [["segments", "LED segments"], ["hearts", "hearts, like a game"], ["potion", "a potion bottle"]]
+synonyms = { "heart" = "hearts", "lives" = "hearts", "health" = "hearts", "potions" = "potion", "bottle" = "potion", "flask" = "potion", "leds" = "segments", "bars" = "segments", "normal" = "segments", "blocks" = "segments" }
+sample = "hearts"
+
+[[slot]]
+name = "mcolors"
+values = [["deck", "the deck's rainbow"], ["heat", "good to bad"], ["accent", "one accent color"]]
+synonyms = { "rainbow" = "deck", "the deck" = "deck", "deck colors" = "deck", "traffic light" = "heat", "temperature" = "heat", "hot and cold" = "heat", "one color" = "accent", "the accent" = "accent", "plain" = "accent" }
+sample = "heat"
+
+[[slot]]
+name = "meter"
+values = [["cpu", ""], ["gpu", ""], ["ram", ""], ["swap", ""], ["temp", ""], ["gputemp", ""], ["disk", ""], ["net", ""], ["watts", ""]]
+synonyms = { "processor" = "cpu", "graphics" = "gpu", "memory" = "ram", "temperature" = "temp", "cpu temp" = "temp", "gpu temp" = "gputemp", "gpu temperature" = "gputemp", "storage" = "disk", "network" = "net", "internet" = "net", "power" = "watts", "wattage" = "watts" }
+sample = "temp"
+
+[[slot]]
+name = "mstyle"
+values = [["led", ""], ["bar", ""], ["ring", ""]]
+synonyms = { "leds" = "led", "lights" = "led", "bars" = "bar", "rings" = "ring", "circles" = "ring", "dials" = "ring", "gauges" = "ring" }
+sample = "ring"
+
+[[slot]]
+name = "demo"
+values = [["volume", ""], ["mute", ""], ["brightness", ""], ["media", ""], ["plugged", ""], ["unplugged", ""], ["rec", ""], ["send", ""], ["deck", ""], ["timer", ""], ["notify", ""]]
+synonyms = { "music" = "media", "charging" = "plugged", "charger" = "plugged", "recording" = "rec", "notification" = "notify", "notifications" = "notify", "power level" = "send" }
+sample = "volume"
+
+[[phrase]]
+say = ["give me {skin} for the battery", "make the battery {skin}", "{skin} battery", "battery as {skin}", "show the battery as {skin}", "use the {skin} battery"]
+run = "bar skin {skin}"
+theme = "the look"
+summary = "battery skin: segments, hearts or a potion"
+
+[[phrase]]
+say = ["make the meters {mcolors}", "{mcolors} meters", "meter colors {mcolors}", "color the meters {mcolors}"]
+run = "bar colors {mcolors}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the {meter} meter {mcolors}", "{meter} meter {mcolors}", "color the {meter} meter {mcolors}"]
+run = "bar colors {mcolors} {meter}"
+theme = "the look"
+
+[[phrase]]
+say = ["show me my bar settings", "what did i change on the bar", "bar settings", "my bar options"]
+run = "bar show"
+theme = "the look"
+
+[[phrase]]
+say = ["show me the {demo} card", "demo the {demo} card", "what does the {demo} card look like", "test the island with {demo}"]
+run = "bar demo {demo}"
+theme = "the look"
+
+[[phrase]]
+say = ["{mstyle} meters", "make the meters {mstyle}", "meters as {mstyle}", "use {mstyle} meters"]
+run = "bar set meter_style {mstyle}"
+theme = "the look"
+summary = "meter look (hud, or with meters on both sides): led, bar or ring"
+
+[[phrase]]
+say = ["more segments", "finer meters", "more leds per meter"]
+run = "bar set segments 12"
+theme = "the look"
+
+[[phrase]]
+say = ["fewer segments", "chunkier meters", "fewer leds per meter"]
+run = "bar set segments 5"
+theme = "the look"
+
+[[phrase]]
+say = ["{number} segments", "meters with {number} segments"]
+run = "bar set segments {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["show the sparklines", "sparklines on", "history lines on", "graphs on the bar"]
+run = "bar set sparklines true"
+theme = "the look"
+
+[[phrase]]
+say = ["hide the sparklines", "sparklines off", "no history lines", "no graphs on the bar"]
+run = "bar set sparklines false"
+theme = "the look"
+
+[[phrase]]
+say = ["rainbow sparklines", "color the sparklines like the rainbow"]
+run = "bar set spark_style rainbow"
+theme = "the look"
+
+[[phrase]]
+say = ["color the sparklines by time", "sparklines fade with time", "time colored sparklines"]
+run = "bar set spark_style time"
+theme = "the look"
+
+[[phrase]]
+say = ["accent sparklines", "one color sparklines", "plain sparklines"]
+run = "bar set spark_style accent"
+theme = "the look"
+
+[[phrase]]
+say = ["split the network graph", "download and upload apart", "split net sparkline"]
+run = "bar set net_spark split"
+theme = "the look"
+
+[[phrase]]
+say = ["mirror the network graph", "download up upload down", "mirrored net sparkline"]
+run = "bar set net_spark mirror"
+theme = "the look"
+
+[[phrase]]
+say = ["one color network graph", "accent net sparkline", "plain network graph"]
+run = "bar set net_spark accent"
+theme = "the look"
+
+[[phrase]]
+say = ["rainbow highlights on the bar", "rainbow selection", "rainbow glow on selected items"]
+run = "bar set accent_style rainbow"
+theme = "the look"
+
+[[phrase]]
+say = ["one color highlights on the bar", "accent selection", "plain selection on the bar"]
+run = "bar set accent_style accent"
+theme = "the look"
+
+[[phrase]]
+say = ["show the numbers (next to the meters)", "meter values on", "numbers on the bar"]
+run = "bar set values true"
+theme = "the look"
+
+[[phrase]]
+say = ["hide the numbers (next to the meters)", "meter values off", "no numbers on the bar"]
+run = "bar set values false"
+theme = "the look"
+
+[[phrase]]
+say = ["update the meters faster", "faster meters", "meters every second"]
+run = "bar set period_ms 1000"
+theme = "the look"
+
+[[phrase]]
+say = ["update the meters slower", "slower meters", "lazier meters", "meters every five seconds"]
+run = "bar set period_ms 5000"
+theme = "the look"
+
+[[phrase]]
+say = ["idle meters after {number} seconds", "rest the meters after {number} seconds", "slow the meters after {number} seconds"]
+run = "bar set idle_seconds {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["slow the meters when i am away", "rest the meters when i am gone"]
+run = "bar set idle_seconds 90"
+theme = "the look"
+
+[[phrase]]
+say = ["never slow the meters (down)", "keep the meters running when i am away"]
+run = "bar set idle_seconds 0"
+theme = "the look"
+
+[[phrase]]
+say = ["show the island", "island on", "turn on the island", "bring the island back"]
+run = "bar set island true"
+theme = "the look"
+
+[[phrase]]
+say = ["hide the island", "island off", "turn off the island", "no island", "no pill"]
+run = "bar set island false"
+theme = "the look"
+
+[[phrase]]
+say = ["island shows only {list}", "only show {list} in the island", "island events {list}"]
+run = "bar set island_events {list}"
+theme = "the look"
+summary = "which events reach the island (volume brightness media charging recording send deck timer notifications)"
+
+[[phrase]]
+say = ["toasts at the top", "notifications at the top center", "center the notifications"]
+run = "bar set toasts top_center"
+theme = "the look"
+
+[[phrase]]
+say = ["leave the toasts where they were", "keep noctalia's toasts", "toasts where noctalia puts them"]
+run = "bar set toasts keep"
+theme = "the look"
+
+[[phrase]]
+say = ["show the weather", "weather on", "weather on the bar"]
+run = "bar set weather true"
+theme = "the look"
+
+[[phrase]]
+say = ["hide the weather", "weather off", "no weather"]
+run = "bar set weather false"
+theme = "the look"
+
+[[phrase]]
+say = ["keep my own weather widget", "leave the weather to me"]
+run = "bar set weather null"
+theme = "the look"
+
+[[phrase]]
+say = ["color the battery {mcolors}", "{mcolors} battery colors", "battery colors {mcolors}"]
+run = "bar set battery_colors {mcolors}"
+theme = "the look"
+
+[[phrase]]
+say = ["send colored power button", "power button on the bar", "show the power button"]
+run = "bar set power_button true"
+theme = "the look"
+
+[[phrase]]
+say = ["hide the power button", "no power button", "noctalia's session button"]
+run = "bar set power_button false"
+theme = "the look"
+
+[[phrase]]
+say = ["house style panels", "restyle the panels", "hyprbro panels"]
+run = "bar set panels house"
+theme = "the look"
+
+[[phrase]]
+say = ["noctalia's own panels", "leave the panels alone", "keep noctalia's panels"]
+run = "bar set panels keep"
+theme = "the look"
+
+[[phrase]]
+say = ["use top shelf's panels", "volume and network open top shelf panels"]
+run = "bar set replace_panels true"
+theme = "the look"
+
+[[phrase]]
+say = ["use noctalia's volume and network panels", "don't replace the panels"]
+run = "bar set replace_panels false"
+theme = "the look"
+
+[[phrase]]
+say = ["power off through bro peace", "session buttons use peace out"]
+run = "bar set peace true"
+theme = "the look"
+
+[[phrase]]
+say = ["session buttons use noctalia", "don't use peace out from the bar"]
+run = "bar set peace false"
+theme = "the look"
+
+[[phrase]]
+say = ["meters on both sides", "split the meters", "meters left and right"]
+run = "bar set rack_split true"
+theme = "the look"
+
+[[phrase]]
+say = ["meters on one side", "don't split the meters", "meters together"]
+run = "bar set rack_split false"
+theme = "the look"
+
+[[phrase]]
+say = ["reset the bar setting {word}", "forget my bar setting {word}", "bar {word} like the deck again"]
+run = "bar unset {word}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.profile"
+command = "bar profile"
+values = ["cockpit", "hud", "island"]
+[[setting]]
+key = "topshelf.battery_skin"
+command = "bar skin"
+values = ["segments", "hearts", "potion"]
+[[setting]]
+key = "topshelf.meter_colors"
+command = "bar colors"
+values = ["deck", "heat", "accent"]
+[[setting]]
+key = "topshelf.viz"
+command = "bar viz"
+values = ["on", "off"]
+[[setting]]
+key = "topshelf.meter_style"
+command = "bar set meter_style"
+values = ["led", "bar", "ring"]
+[[setting]]
+key = "topshelf.segments"
+command = "bar set segments"
+[[setting]]
+key = "topshelf.sparklines"
+command = "bar set sparklines"
+values = ["true", "false"]
+[[setting]]
+key = "topshelf.spark_style"
+command = "bar set spark_style"
+values = ["rainbow", "time", "accent"]
+[[setting]]
+key = "topshelf.net_spark"
+command = "bar set net_spark"
+values = ["split", "mirror", "accent"]
+[[setting]]
+key = "topshelf.accent_style"
+command = "bar set accent_style"
+values = ["rainbow", "accent"]
+[[setting]]
+key = "topshelf.values"
+command = "bar set values"
+values = ["true", "false"]
+[[setting]]
+key = "topshelf.period_ms"
+command = "bar set period_ms"
+[[setting]]
+key = "topshelf.idle_seconds"
+command = "bar set idle_seconds"
+[[setting]]
+key = "topshelf.island"
+command = "bar set island"
+values = ["true", "false"]
+[[setting]]
+key = "topshelf.island_events"
+command = "bar set island_events"
+[[setting]]
+key = "topshelf.toasts"
+command = "bar set toasts"
+values = ["top_center", "keep"]
+[[setting]]
+key = "topshelf.weather"
+command = "bar set weather"
+values = ["true", "false", "null"]
+[[setting]]
+key = "topshelf.extra_start"
+no_sentence = "widget ids like local/x:y don't survive plain English — `bro bar set extra_start '[\"local/x:y\"]'`"
+[[setting]]
+key = "topshelf.extra_center"
+no_sentence = "widget ids like local/x:y don't survive plain English — `bro bar set extra_center '[\"local/x:y\"]'`"
+[[setting]]
+key = "topshelf.extra_end"
+no_sentence = "widget ids like local/x:y don't survive plain English — `bro bar set extra_end '[\"local/x:y\"]'`"
+[[setting]]
+key = "topshelf.battery_colors"
+command = "bar set battery_colors"
+values = ["deck", "heat", "accent"]
+[[setting]]
+key = "topshelf.power_button"
+command = "bar set power_button"
+values = ["true", "false"]
+[[setting]]
+key = "topshelf.panels"
+command = "bar set panels"
+values = ["house", "keep"]
+[[setting]]
+key = "topshelf.replace_panels"
+command = "bar set replace_panels"
+values = ["true", "false"]
+[[setting]]
+key = "topshelf.peace"
+command = "bar set peace"
+values = ["true", "false"]
+[[setting]]
+key = "topshelf.rack_split"
+command = "bar set rack_split"
+values = ["true", "false"]
+[[setting]]
+key = "topshelf.meter_color_overrides"
+command = "bar colors"
+summary = "per-meter colors (bro bar colors heat temp)"
+[[setting]]
+key = "topshelf.island_hold_ms"
+waiting = "Noctalia's own plugin settings only (also chill_factor, island_width, bar_height, pause_fullscreen) — no bro command (REQUESTS: topshelf)"
+
+[[setting]]
+key = "topshelf"
+no_sentence = "the bar's options are settings of their own (topshelf.*, each with sentences)"
+
+[[command]]
+path = "customize"
+summary = "open HyprBro Customize, on a page if you name one"
+headline = "Make it yours."
+safety = "read"
+usage = "bro customize [PAGE[.N]]"
+body = """
+Opens HyprBro Customize (SUPER+X → Customize, or a middle click on the bar): every component's settings with a
+picture of each choice, and the desktop behind it is the live preview. Pages: Decks, Wallpapers, Top Shelf, Cube,
+Effects, Cursor, Plasma, Screensaver, Lock screen, Sounds, Terminal. Name a page to open on it, and a number for its
+Nth section: `bro customize zone`, `bro customize topshelf.3`. Every control runs the same `bro` command you could
+type (the panel shows it), so `bro … unset` or the page's "machine defaults" takes it back. Alone it opens or closes.
+"""
+args = [{ name = "PAGE", optional = true, values = [["longboard", "Decks"], ["wallpapers", "Wallpapers"], ["topshelf", "Top Shelf: the bar"], ["kickflip", "Cube"], ["drip", "Effects"], ["fit", "Cursor"], ["fluid", "Plasma"], ["zone", "Screensaver"], ["bouncer", "Lock screen"], ["boombox", "Sounds"], ["lingo", "Terminal"]], summary = "a page id, optionally .N for its Nth section" }]
+examples = [["bro customize", "open or close it"], ["bro customize fit", "the Cursor page"], ["bro customize topshelf.3", "Top Shelf's third section"]]
+see = ["bro bar", "bro bar set"]
+validate = { kind = "source", files = ["topshelf/bin/bro-customize"], subs = "none" }
+
+[[phrase]]
+say = ["customize the bar", "open the bar settings", "bar settings window", "let me customize", "customize", "open customize", "tweak the bar"]
+run = "customize"
+theme = "the look"
+
+[[command]]
+path = "bar close"
+summary = "close the shelf panel if it is open"
+safety = "changes"
+
+[[phrase]]
+say = ["close the shelf panel"]
+run = "bar close"
+theme = "the look"
+
+[[phrase]]
+say = ["customize the cursor", "open the cursor settings", "cursor settings"]
+run = "customize fit"
+theme = "the look"
+
+[[phrase]]
+say = ["customize the plasma", "open the plasma page"]
+run = "customize fluid"
+theme = "the look"
+
+[[phrase]]
+say = ["customize the screensaver", "open the screensaver settings", "screensaver settings"]
+run = "customize zone"
+theme = "screens"
+
+[[phrase]]
+say = ["customize the lock screen", "open the lock screen page"]
+run = "customize bouncer"
+theme = "screens"
+
+[[phrase]]
+say = ["customize the cube", "open the cube settings", "cube settings"]
+run = "customize kickflip"
+theme = "the look"
+
+[[phrase]]
+say = ["customize the window effects", "open the effects settings", "effects settings"]
+run = "customize drip"
+theme = "window effects"
+
+[[phrase]]
+say = ["customize the sounds", "open the sound settings", "sound settings"]
+run = "customize boombox"
+theme = "the look"
+
+[[phrase]]
+say = ["customize the terminal", "open the terminal settings", "terminal settings"]
+run = "customize lingo"
+theme = "the look"
+
+[[phrase]]
+say = ["customize the decks", "pick a deck in customize"]
+run = "customize longboard"
+theme = "the look"
+
+[[phrase]]
+say = ["customize the wallpapers", "open the wallpaper settings", "wallpaper settings"]
+run = "customize wallpapers"
+theme = "the look"

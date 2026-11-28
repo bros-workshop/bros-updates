@@ -1,0 +1,96 @@
+# lingo catalog: peaceout (power menu). Written by lingo until peaceout adopts it.
+format = 1
+component = "peaceout"
+title = "Peace Out"
+group = "screens"
+summary = "the power menu and the shutdown animation"
+headline = "Peace out, bro."
+body = """
+**Peace Out** is the power menu (lock, log out, suspend, reboot, shut down) that opens instantly, and the
+shutdown animation that plays before the machine goes dark — the ring unwinds into the unlit tube the boot
+screen started from.
+"""
+see = ["concept:ring", "component:dropin"]
+names = ["power menu", "shutdown", "reboot", "log out", "logout", "suspend"]
+
+[[command]]
+path = "peace"
+summary = "Peace Out: the power menu, or straight to an action"
+headline = "Peace out, bro."
+safety = "careful"
+body = """
+Bare `bro peace` opens the power menu (also `SUPER + ALT + C` and the power key): **L** lock, **S** sleep,
+**O** log out, **R** restart, **P** shut down, **F** firmware setup, **W** Windows, **B** boot menu, Esc to
+stay. Name an action to go straight there: apps are asked to close first (it stops if one holds out, unless
+`--force`), the send-off animation plays, then it happens. `--no-anim` skips the animation.
+"""
+usage = "bro peace [ACTION] [--force] [--no-anim] [--no-close]"
+examples = [["bro peace", "the menu"], ["bro peace reboot", "close apps, send-off, restart"], ["bro peace sleep --no-anim", "sleep right away"]]
+args = [{ name = "ACTION", optional = true, values = [["shutdown", "power off"], ["reboot", "restart"], ["logout", "end the session"], ["lock", "lock the screen"], ["sleep", "suspend"], ["firmware", "restart into firmware setup"], ["windows", "restart into Windows (dual boot)"], ["bootmenu", "restart into the boot menu"], ["actions", "what this machine offers (JSON)"]], summary = "skip the menu" }]
+flags = [
+    { name = "--force", summary = "don't stop when an app refuses to close" },
+    { name = "--no-anim", summary = "no send-off animation" },
+    { name = "--no-close", summary = "don't ask apps to close first" },
+    { name = "--plain", summary = "plain menu (no glass)" },
+    { name = "--help", summary = "usage" },
+    { name = "--version", summary = "version" },
+]
+see = ["component:peaceout", "key:super+alt+c"]
+validate = { kind = "source", files = ["peaceout/bin/bro-peace", "peaceout/src/main.c"], subs = "none", ignore = ["--out", "--size", "--desktop"] }  # render's own flags
+
+[[key]]
+chord = "XF86PowerOff"
+title = "Power key"
+summary = "opens Peace Out instead of switching off at once"
+group = "system"
+body = "A tap opens the power menu (Zone's watcher keeps logind from cutting power on a tap). While bailed the key goes back to logind's own behavior."
+names = ["power button"]
+see = ["bro peace"]
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["peace out", "power menu", "show the power menu", "i am done", "i am out", "i am out of here", "see you"]
+run = "peace"
+theme = "screens"
+summary = "the power menu"
+risk = "read"
+
+[[phrase]]
+say = ["take a nap", "go to sleep", "sleep", "suspend", "nap time", "time for a nap", "sleep now"]
+run = "peace sleep"
+theme = "screens"
+summary = "suspend (apps stay open)"
+
+[[phrase]]
+say = ["shut down", "shut it down", "power off", "shutdown", "turn off the computer|laptop|pc", "good night"]
+run = "peace shutdown"
+theme = "screens"
+summary = "close apps, send-off, power off"
+
+[[phrase]]
+say = ["restart", "reboot", "restart the computer|laptop|pc", "reboot the computer|laptop|pc", "restart it"]
+run = "peace reboot"
+theme = "screens"
+summary = "close apps, send-off, restart"
+
+[[phrase]]
+say = ["log out", "log me out", "sign out", "logout", "log off"]
+run = "peace logout"
+theme = "screens"
+summary = "end the session"
+
+[[phrase]]
+say = ["go to windows", "boot windows", "boot into windows", "restart into windows", "switch to windows"]
+run = "peace windows"
+theme = "screens"
+summary = "restart into Windows once (dual boot)"
+
+[[phrase]]
+say = ["go to the bios|firmware|uefi", "restart into the bios|firmware|uefi", "open the bios"]
+run = "peace firmware"
+theme = "screens"
+summary = "restart into the firmware setup"
+
+[[setting]]
+key = "peaceout.hover"
+waiting = "the dial's hover style (`hover = \"simple\"` brings round 2's back): ~/.config/hyprbro/peaceout.toml only, no command or deck key yet (REQUESTS: peaceout)"

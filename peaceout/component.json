@@ -1,0 +1,24 @@
+{
+  "name": "peaceout",
+  "title": "Peace Out",
+  "description": "The power menu (radial neon pucks around the deck ring, a light-beam dial that follows the pointer, hold-to-confirm, graceful app close) and the send-off: a CRT switch-off that lands on the boot chain's ring so Plymouth/the greeter carry on.",
+  "order": 63,
+  "pacman": [
+    "wayland",
+    "mesa",
+    "libglvnd",
+    "pango",
+    "cairo",
+    "systemd-libs",
+    "json-c",
+    "libpng",
+    "libxkbcommon",
+    "wayland-protocols",
+    "polkit"
+  ],
+  "aur": [],
+  "optional": false,
+  "optional_pacman": [
+    "efibootmgr"
+  ]
+}

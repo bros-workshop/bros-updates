@@ -1,0 +1,2158 @@
+# lingo catalog: longboard (decks + wallpapers). Owned by longboard since round 4 (adopted from lingo/catalog/longboard.toml).
+format = 1
+component = "longboard"
+title = "LongBoard"
+group = "look"
+summary = "decks: one word re-skins the whole desktop"
+headline = "Pick a deck, ride it. The whole look changes at once."
+body = """
+**LongBoard** is the theme system. A theme is called a **deck**. Riding one re-skins the window look
+(rainbow border, glow, rounding, glass, wobble, animations), the wallpaper and the bar's colors, and
+tells every other component what to look like: the fire color, the window drop-ins, the cube's backdrop,
+the cursor, the plasma, the lock screen, even the boot screens.
+
+Six decks ship: `golden-era` (the default), `sunset-cruise`, `hellfire`, `brain-freeze`, `root-access`
+and `business` (color-true grays for color-sensitive work). Make your own with `bro deck new`.
+"""
+see = ["concept:deck", "bro deck", "concept:house-style"]
+names = ["themes", "theme", "skins", "look"]
+tips = [
+    "`bro deck preview hellfire` shows a deck's palette and look right in the terminal before you ride it.",
+    "`bro deck set window.rounding 20` tweaks the riding deck; `bro deck unset window.rounding` undoes it.",
+    "Doing color-sensitive work? `bro deck ride business`: grays only, opaque windows, nothing glowing.",
+    "`bro deck export hellfire -o ~/` packs a deck + wallpaper into one file you can send a friend.",
+    "`bro deck pick` opens the visual deck picker.",
+]
+
+[[command]]
+path = "deck"
+aliases = ["longboard"]
+exe = "longboard"
+summary = "LongBoard: pick, ride, tweak and share decks"
+headline = "Pick a deck, ride it."
+safety = "read"
+body = """
+Everything about decks. `bro deck list` shows them (▶ = the one you're riding), `bro deck ride NAME`
+switches the whole look, `bro deck preview NAME` shows a deck in the terminal first. Tweak the riding deck
+with `bro deck set KEY VALUE` (and undo with `bro deck unset KEY`), make your own with `bro deck new`,
+share one with `bro deck export` / `bro deck import`.
+
+`bro longboard` is the same command under its long name.
+"""
+usage = "bro deck COMMAND …"
+examples = [
+    ["bro deck list", "every deck, ▶ = riding"],
+    ["bro deck ride hellfire", "switch the whole look"],
+    ["bro deck preview brain-freeze", "palette + look in the terminal"],
+    ["bro deck set window.rounding 20", "rounder corners on the riding deck"],
+]
+see = ["concept:deck", "concept:overrides", "recipe:change-look", "recipe:make-a-deck"]
+validate = { kind = "argparse", lib = "longboard/lib", module = "longboard.cli" }
+flags = [{ name = "--home", arg = "DIR", summary = "(first argument) run against a throwaway HOME" }]
+
+[[command]]
+path = "deck list"
+summary = "every deck (▶ = riding), with its border gradient"
+safety = "read"
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "deck ride"
+summary = "switch to a deck: the whole look changes now"
+headline = "Drop in."
+safety = "changes"
+body = """
+Resolves the deck (its `extends` chain + your overrides), writes it to `~/.local/state/hyprbro/deck.json`,
+and runs every component's deck hook: Hyprland's look changes live (no reload), the bar recolors, the
+wallpaper changes, fire/cursor/lock/boot follow. Under a power level (Send) the look is scaled down on top;
+while bailed the deck is recorded but nothing is applied. `bro deck ride current` re-applies the riding one.
+
+A deck marked **glitches on purpose** (Zalgo) switches on effects that look like breakage. Riding it is the
+opt-in: the first ride says what's coming and asks once (no terminal: a small window; `--yes` answers up
+front). Riding any other deck turns those effects off again; what you'd switched on yourself before stays.
+Panic key: SUPER+CTRL+ALT+B.
+"""
+args = [{ name = "DECK", values = "@decks", summary = "deck name (or current)" }]
+flags = [
+    { name = "--yes", summary = "a deck that glitches on purpose: yes, I know (asked once otherwise)" },
+    { name = "--no-hooks", summary = "only write the resolved deck" },
+    { name = "--only", arg = "COMP", values = "@components", summary = "run only these components' deck hooks" },
+]
+examples = [["bro deck ride sunset-cruise", "vaporwave"], ["bro deck ride golden-era", "back to the default"]]
+see = ["bro oops", "concept:send-levels"]
+
+[[command]]
+path = "deck current"
+summary = "what is riding (name, chain, overrides, file)"
+safety = "read"
+flags = [{ name = "--json", summary = "print the resolved deck" }, { name = "--path", summary = "print the resolved deck's file" }]
+
+[[command]]
+path = "deck show"
+summary = "print a deck fully resolved (extends + overrides)"
+safety = "read"
+args = [{ name = "DECK", values = "@decks", summary = "deck name" }]
+flags = [{ name = "--raw", summary = "without your overrides" }]
+
+[[command]]
+path = "deck get"
+summary = "print one resolved value, e.g. window.rounding"
+safety = "read"
+args = [{ name = "KEY", values = "@deck-keys", summary = "dotted key" }]
+flags = [{ name = "--deck", arg = "DECK", values = "@decks", summary = "another deck than the riding one" }]
+
+[[command]]
+path = "deck preview"
+summary = "show a deck in the terminal (palette, look, card)"
+safety = "read"
+body = "The border and glow gradients, the palette swatches, rounding/opacity/blur, which fire and drop-in it uses, and (in kitty) its preview card. Nothing is applied."
+args = [{ name = "DECK", values = "@decks", summary = "deck name" }]
+flags = [{ name = "--open", summary = "open the preview card in an image viewer" }]
+
+[[command]]
+path = "deck new"
+summary = "make your own deck (extends another)"
+safety = "changes"
+body = """
+Creates `~/.config/hyprbro/decks/NAME/deck.json` that extends another deck (the riding one by default):
+you only write the keys you change. Drop a `wallpaper.jpg` next to it. Then `bro deck ride NAME`.
+"""
+args = [{ name = "NAME", summary = "lowercase letters, digits and dashes" }]
+flags = [
+    { name = "--from", arg = "DECK", values = "@decks", summary = "the deck to start from" },
+    { name = "--title", arg = "TEXT", summary = "display title" },
+    { name = "--blurb", arg = "TEXT", summary = "one-line description" },
+]
+see = ["recipe:make-a-deck"]
+
+[[command]]
+path = "deck set"
+summary = "override one deck key, e.g. window.rounding 20"
+safety = "changes"
+body = """
+Writes an override to `~/.config/hyprbro/deck-overrides.json` — for the riding deck, another deck
+(`--deck`) or every deck (`--all`) — checks it, and re-rides so you see it at once. Values are JSON (`20`,
+`true`, `"x"`, `["#ff0000","#00ff00"]`) or a bare string. Undo with `bro deck unset KEY`.
+"""
+args = [{ name = "KEY", values = "@deck-keys", summary = "dotted key" }, { name = "VALUE", summary = "JSON or a bare string" }]
+flags = [
+    { name = "--deck", arg = "DECK", values = "@decks", summary = "override this deck (default: the riding one)" },
+    { name = "--all", summary = "override every deck" },
+    { name = "--no-apply", summary = "save, don't re-ride" },
+]
+examples = [["bro deck set window.rounding 20", "rounder corners"], ["bro deck set --all drip.fire spirit", "blue fire on every deck"]]
+see = ["concept:overrides", "bro deck unset"]
+
+[[command]]
+path = "deck unset"
+summary = "drop an override again"
+safety = "changes"
+args = [{ name = "KEY", values = "@deck-keys", summary = "dotted key" }]
+flags = [
+    { name = "--deck", arg = "DECK", values = "@decks", summary = "from this deck's overrides" },
+    { name = "--all", summary = "from the every-deck overrides" },
+    { name = "--no-apply", summary = "don't re-ride" },
+]
+
+[[command]]
+path = "deck overrides"
+summary = "print your overrides file"
+safety = "read"
+
+[[command]]
+path = "deck lint"
+summary = "validate decks (schema + taste checks)"
+safety = "read"
+body = "Schema checks plus taste: text contrast, animated blur warnings, opt-in glitch effects, and the color-true rules for decks tagged `color-neutral`."
+args = [{ name = "DECK", values = "@decks", optional = true, repeat = true, summary = "decks (default: all)" }]
+flags = [{ name = "--all", summary = "every deck" }, { name = "--strict", summary = "warnings fail too" }]
+
+[[command]]
+path = "deck export"
+summary = "pack a deck + wallpaper into one shareable .deck file"
+safety = "read"
+args = [{ name = "DECK", values = "@decks", optional = true, summary = "deck (default: the riding one)" }]
+flags = [{ name = "--output", arg = "PATH", summary = "file or directory (default: .)" }, { name = "-o", arg = "PATH", summary = "same as --output" }]
+
+[[command]]
+path = "deck import"
+summary = "install a .deck file as your own deck"
+safety = "changes"
+body = "Unpacks a `.deck` someone sent you into `~/.config/hyprbro/decks/`. Archives are checked for nasties (paths, sizes, strings) before anything is written."
+args = [{ name = "FILE", summary = "a .deck file" }]
+flags = [
+    { name = "--as", arg = "NAME", summary = "install under another name" },
+    { name = "--force", summary = "replace an existing deck of that name" },
+    { name = "--ride", summary = "ride it right away" },
+]
+
+[[command]]
+path = "deck pick"
+summary = "visual deck picker (GTK; falls back to fzf or a prompt)"
+safety = "changes"
+flags = [{ name = "--ui", arg = "UI", values = ["auto", "gtk", "dmenu", "fzf"], summary = "which picker" }, { name = "--screenshot", arg = "PNG", summary = "(tests) render the picker to a PNG" }]
+
+[[command]]
+path = "deck reapply"
+summary = "ride the current deck again (e.g. once the bar is up)"
+safety = "changes"
+flags = [{ name = "--if-pending", summary = "only if an earlier ride couldn't reach Noctalia" }]
+
+[[command]]
+path = "deck doctor"
+summary = "one status line"
+safety = "read"
+
+# ------------------------------------------------------------------------------------------- concepts
+[[concept]]
+id = "deck"
+title = "Deck"
+names = ["decks", "theme", "themes", "preset", "skin", "look", "golden-era", "hellfire", "sunset-cruise", "brain-freeze", "root-access", "business"]
+summary = "a whole look in one word"
+headline = "A deck is a whole look in one word."
+body = """
+A **deck** is a theme preset: border gradient and how fast it turns, the glow, rounding, glass
+(opacity + blur), wobble, animations, wallpaper, bar colors — plus what the fire, drop-ins, cube, cursor,
+plasma, lock screen and boot screens look like. One `bro deck ride NAME` changes all of it at once, live.
+
+The built-in decks:
+- `golden-era` — the default: rainbow everything, glass, wobble, springs
+- `sunset-cruise` — vaporwave peach → pink → violet, pearl glass
+- `hellfire` — molten red border, green glow, sharp corners, slam animations
+- `brain-freeze` — aurora ice, frosted glass, slow glacier border
+- `root-access` — phosphor green terminal vibes, square and snappy
+- `business` — color-true: grays, opaque, nothing glowing (for photo/color work)
+
+The deck is the look at full power; a power level (Send) only ever scales it down.
+"""
+try = [["bro deck list", "every deck"], ["bro deck preview hellfire", "look before you ride"], ["bro deck ride hellfire", "ride it"]]
+see = ["bro deck", "concept:overrides", "concept:send-levels", "concept:house-style"]
+
+[[concept]]
+id = "overrides"
+title = "Deck overrides"
+names = ["override", "tweak", "deck set", "customize", "customize"]
+summary = "your tweaks on top of a deck, kept across updates"
+headline = "Change one thing, keep the rest."
+body = """
+`bro deck set KEY VALUE` doesn't edit the deck — it writes an **override** to
+`~/.config/hyprbro/deck-overrides.json`, for one deck or `--all` of them. Overrides win over the deck,
+survive updates, and `bro deck unset KEY` removes one. `bro deck overrides` prints the file.
+
+Keys are dotted paths from the deck schema: `window.rounding`, `window.opacity_active`, `drip.fire`,
+`palette.accent`, `cursor.size` … — TAB after `bro deck set` lists them all.
+"""
+try = [["bro deck set window.rounding 20", "rounder"], ["bro deck unset window.rounding", "back"]]
+see = ["bro deck set", "place:deck-overrides"]
+
+[[concept]]
+id = "house-style"
+title = "House style"
+names = ["style", "look and feel", "brand", "neon", "smoked glass"]
+summary = "sharp, vibrant, neon on smoked glass"
+headline = "Light is the material."
+body = """
+Every HyprBro piece aims for one look: deep near-black fields with a single luminous hero — a ribbon of
+rainbow light, a neon sun over a grid, aurora over black ice — emissive lines with soft halos over **smoked
+glass**. Saturated and sharp-edged, never flat or pastel. Cursors and icons are sharp and vibrant, folders
+are tron neon glass, the cursor is big. The deck's rainbow is the signature gradient everywhere, including
+the headings of this help.
+"""
+see = ["concept:deck"]
+
+[[concept]]
+id = "color-neutral"
+title = "Color-neutral decks"
+names = ["color neutral", "color neutral", "color true", "color true", "photo editing", "color work", "business"]
+summary = "decks that never tint what you see"
+headline = "For when the colors on screen have to be true."
+body = """
+A deck tagged `color-neutral` (like `business`) is checked by `bro deck lint` to keep your screen
+color-true: grays only, opaque windows, no glow or vibrancy, no plasma, night light off. Ride it for
+photo or color work; the screen shaders (SUPER + ALT + S) are off by default anyway.
+"""
+try = [["bro deck ride business", "color-true grays"]]
+see = ["concept:deck"]
+
+# ------------------------------------------------------------------------------------------- recipes
+[[recipe]]
+id = "change-look"
+task = "change the whole look"
+names = ["theme", "new look", "switch theme", "wallpaper", "colors", "skin"]
+steps = [
+    ["bro deck list", "see every deck (▶ = riding)"],
+    ["bro deck preview hellfire", "look at one in the terminal"],
+    ["bro deck ride hellfire", "ride it — everything changes at once"],
+    ["bro deck pick", "or: the visual picker"],
+]
+see = ["concept:deck"]
+
+[[recipe]]
+id = "make-a-deck"
+task = "make my own deck"
+names = ["own theme", "custom deck", "new deck", "my deck"]
+steps = [
+    ["bro deck new my-deck --from sunset-cruise", "a deck that extends another"],
+    ["bro deck set --deck my-deck window.rounding 20", "change what you want (TAB lists the keys)"],
+    ["cp ~/Pictures/wall.jpg ~/.config/hyprbro/decks/my-deck/wallpaper.jpg", "your wallpaper"],
+    ["bro deck lint my-deck", "check it"],
+    ["bro deck ride my-deck", "ride it"],
+]
+see = ["bro deck new", "place:user-decks"]
+
+[[recipe]]
+id = "share-a-deck"
+task = "share a deck with a friend"
+names = ["send deck", "export", "import"]
+steps = [["bro deck export my-deck -o ~/", "one my-deck.deck file (deck + wallpaper + card)"], ["bro deck import ~/Downloads/my-deck.deck --ride", "on their machine"]]
+see = ["bro deck export", "bro deck import"]
+
+[[recipe]]
+id = "rounder-corners"
+task = "change one thing about the look (corners, opacity, border)"
+names = ["corners", "rounding", "opacity", "transparency", "border size", "less glass", "more glass", "blur"]
+steps = [
+    ["bro deck get window.rounding", "what it is now"],
+    ["bro deck set window.rounding 20", "rounder corners (applies at once)"],
+    ["bro deck set window.opacity_active 0.9", "less see-through windows"],
+    ["bro deck unset window.rounding", "undo a tweak"],
+]
+see = ["concept:overrides"]
+
+[[recipe]]
+id = "color-work"
+task = "do color-sensitive work"
+names = ["photo", "color true", "color accurate", "no tint", "editing photos"]
+steps = [["bro deck ride business", "grays, opaque, nothing glowing, night light off"], ["bro oops", "afterwards: how to get the previous deck back"]]
+see = ["concept:color-neutral"]
+
+# ------------------------------------------------------------------------------------------- places
+[[place]]
+id = "user-decks"
+thing = "your own decks"
+names = ["my decks", "custom decks"]
+path = "$HYPRBRO_CONFIG/decks/"
+owner = "you"
+edit = "yes — one folder per deck: deck.json (+ wallpaper.jpg)"
+
+[[place]]
+id = "deck-overrides"
+thing = "your deck tweaks (bro deck set)"
+names = ["overrides file", "deck-overrides.json"]
+path = "$HYPRBRO_CONFIG/deck-overrides.json"
+owner = "you (via bro deck set)"
+edit = "prefer `bro deck set/unset`; by hand is fine, `bro deck lint` checks it"
+
+[[place]]
+id = "resolved-deck"
+thing = "the riding deck, fully resolved"
+names = ["deck.json", "current deck file", "HYPRBRO_DECK"]
+path = "$HYPRBRO_DECK"
+owner = "longboard"
+edit = "no — rewritten on every ride; components read it"
+
+[[place]]
+id = "builtin-decks"
+thing = "the built-in decks"
+names = ["shipped decks", "deck sources"]
+path = "$HYPRBRO_ROOT/longboard/decks/"
+owner = "longboard"
+edit = "no — `bro deck new NAME --from DECK` makes your own copy"
+
+[[place]]
+id = "border"
+thing = "the window border, glow, rounding, glass and animations"
+names = ["border", "glow", "rounding", "blur", "opacity", "wobble", "animations", "window look", "20-longboard.lua"]
+path = "$HYPRBRO_HYPR/hyprbro/20-longboard.lua"
+owner = "longboard (scaled by send's 80-send.lua)"
+edit = "no — generated from the deck; change it with `bro deck set window.KEY …`"
+see = ["concept:overrides"]
+
+[[place]]
+id = "bar-colors"
+thing = "the bar's colors and wallpaper (Noctalia)"
+names = ["noctalia", "bar colors", "bar colors", "wallpaper", "palette"]
+path = "$XDG_CONFIG_HOME/noctalia/hyprbro.toml"
+owner = "longboard"
+edit = "no — generated from the deck (noctalia.* keys); your own config.toml stays yours"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["ride (the) {deck} (deck)", "switch to (the) {deck} (deck)", "put on (the) {deck} (deck)", "use (the) {deck} (deck)", "change (the) deck to {deck}", "go {deck}", "i want {deck}", "give me {deck}"]
+run = "deck ride {deck}"
+theme = "the look"
+summary = "switch the whole look"
+
+[[phrase]]
+say = ["show me the decks", "list the decks", "what decks are there", "which decks do i have", "show decks", "all the decks", "what decks do i have"]
+run = "deck list"
+theme = "the look"
+summary = "every deck (▶ = riding)"
+
+[[phrase]]
+say = ["preview (the) {deck} (deck)", "show me (the) {deck} (deck)", "what does (the) {deck} (deck) look like"]
+run = "deck preview {deck}"
+theme = "the look"
+summary = "look at a deck before you ride it"
+
+[[phrase]]
+say = ["pick a deck", "let me pick a deck", "choose a deck", "deck picker"]
+run = "deck pick"
+theme = "the look"
+summary = "the visual deck picker"
+
+[[phrase]]
+say = ["what deck am i on", "which deck is this", "what deck is this", "current deck", "what is riding", "what am i riding"]
+run = "deck current"
+theme = "the look"
+summary = "what is riding"
+
+[[phrase]]
+say = ["make my own deck called {word}", "make a deck called {word}", "create a deck called {word}", "new deck called {word}"]
+run = "deck new {word}"
+theme = "the look"
+summary = "your own deck (extends the riding one)"
+
+[[phrase]]
+say = ["back to normal", "back to the default", "reset the look", "default look", "the default deck", "original look", "golden era"]
+run = "deck ride golden-era"
+theme = "the look"
+summary = "the default look"
+
+[[phrase]]
+say = ["i need true colors", "color work mode", "photo mode", "make the colors true", "no tint"]
+run = "deck ride business"
+theme = "the look"
+summary = "color-true grays for photo/color work"
+
+[[phrase]]
+say = ["stop the border spinning|turning", "stop the border", "freeze the border", "border off", "no spinning border", "stop the rainbow"]
+run = "deck set window.border_period 0"
+theme = "the look"
+summary = "the border stands still"
+
+[[phrase]]
+say = ["spin the border faster", "faster border", "speed up the border"]
+run = "deck set window.border_period 4"
+theme = "the look"
+summary = "one turn every 4 s"
+
+[[phrase]]
+say = ["spin the border slower", "slow the border down", "slower border"]
+run = "deck set window.border_period 16"
+theme = "the look"
+summary = "one turn every 16 s"
+
+[[phrase]]
+say = ["spin the border again", "start the border", "border back on", "turn the border back on"]
+run = "deck unset window.border_period"
+theme = "the look"
+summary = "the deck's own border speed"
+
+[[phrase]]
+say = ["turn off (the) wobble", "no wobble", "stop the wobble", "stop wobbling", "wobble off"]
+run = "deck set window.wobble false"
+theme = "the look"
+summary = "windows stop jiggling when dragged"
+
+[[phrase]]
+say = ["turn on (the) wobble", "wobble again", "wobble on", "bring the wobble back"]
+run = "deck set window.wobble true"
+theme = "the look"
+summary = "jelly windows"
+
+[[phrase]]
+say = ["turn off (the) blur|glass", "no blur|glass", "blur off"]
+run = "deck set window.blur false"
+theme = "the look"
+summary = "no glass blur"
+
+[[phrase]]
+say = ["turn on (the) blur|glass", "blur on", "bring the glass back"]
+run = "deck set window.blur true"
+theme = "the look"
+summary = "glass blur back"
+
+[[phrase]]
+say = ["turn off (the) glow", "no glow", "glow off"]
+run = "deck set window.glow false"
+theme = "the look"
+summary = "no inner glow"
+
+[[phrase]]
+say = ["turn on (the) glow", "glow on", "bring the glow back"]
+run = "deck set window.glow true"
+theme = "the look"
+summary = "the inner glow back"
+
+[[phrase]]
+say = ["make the windows solid|opaque", "less see through", "less transparent", "no transparency", "windows less see through"]
+run = "deck set window.opacity_active 0.95"
+theme = "the look"
+summary = "focused windows almost opaque"
+
+[[phrase]]
+say = ["make the windows see through again", "more transparent", "more see through", "glassy windows again"]
+run = "deck unset window.opacity_active"
+theme = "the look"
+summary = "the deck's own glass"
+
+[[phrase]]
+say = ["round the corners more", "rounder corners", "more rounded corners", "make the corners rounder"]
+run = "deck set window.rounding 20"
+theme = "the look"
+summary = "rounder corners"
+
+[[phrase]]
+say = ["square corners", "sharp corners", "no rounding", "make the corners square|sharp"]
+run = "deck set window.rounding 0"
+theme = "the look"
+summary = "square corners"
+
+[[phrase]]
+say = ["make the cursor bigger", "bigger cursor"]
+run = "cursor size bigger"
+theme = "the look"
+summary = "one cursor size up (32 · 48 · 64 · 72 · 96 · 128), every deck"
+
+[[phrase]]
+say = ["huge cursor"]
+run = "cursor size 64"
+theme = "the look"
+summary = "a 64 px cursor, every deck"
+
+[[phrase]]
+say = ["make the cursor smaller", "smaller cursor"]
+run = "cursor size smaller"
+theme = "the look"
+summary = "one cursor size down, every deck"
+
+[[phrase]]
+say = ["normal cursor size", "reset the cursor size"]
+run = "cursor size default"
+theme = "the look"
+summary = "the house cursor size, 48 px, every deck"
+
+[[phrase]]
+say = ["turn off (the) cube", "no cube", "stop the cube", "cube off"]
+run = "deck set kickflip.enabled false"
+theme = "window effects"
+summary = "plain workspace slide"
+
+[[phrase]]
+say = ["turn on (the) cube", "cube on", "bring the cube back"]
+run = "deck set kickflip.enabled true"
+theme = "window effects"
+summary = "the 3D cube between workspaces"
+
+[[phrase]]
+say = ["turn off (the) plasma", "no plasma", "stop the plasma", "kill the plasma", "plasma off"]
+run = "deck set plasma.enabled false"
+theme = "window effects"
+summary = "no plasma under the cursor (this deck)"
+
+[[phrase]]
+say = ["turn on (the) plasma", "plasma on", "bring the plasma back"]
+run = "deck set plasma.enabled true"
+theme = "window effects"
+summary = "the plasma under the cursor"
+
+# ======================================================================================= round 3: every setting
+# HOUSE-STYLE 14 — each deck key and each value of a fixed list has a sentence. Slots used below:
+[[slot]]
+name = "motif"
+values = "@schema:motif"
+synonyms = { "rings" = "ring", "circles" = "ring", "circle" = "ring", "stars" = "star", "flames" = "flame", "fire" = "flame", "grids" = "grid", "squares" = "grid", "lines" = "grid" }
+
+[[slot]]
+name = "blur"
+values = "@schema:window.blur_variant"
+synonyms = { "normal" = "kawase", "classic" = "kawase", "default" = "kawase", "plain" = "kawase", "frosted" = "frost", "frosty" = "frost", "rainbow" = "prism", "glass" = "acrylic", "hazy" = "haze", "northern lights" = "aurora", "ripples" = "ripple", "rain" = "drops", "raindrops" = "drops", "rain drops" = "drops", "lava lamp" = "fluid_jar", "fluid jar" = "fluid_jar", "jar" = "fluid_jar", "heat" = "heat_shimmer", "heat shimmer" = "heat_shimmer", "shimmer" = "heat_shimmer", "mirage" = "heat_shimmer" }
+sample = "frost"
+
+[[slot]]
+name = "anim"
+values = "@schema:animations.preset"
+synonyms = { "normal" = "golden", "default" = "golden", "smooth" = "silk", "silky" = "silk", "fast" = "snappy", "quick" = "snappy", "snappier" = "snappy", "hard" = "slam", "punchy" = "slam", "slammy" = "slam", "slow" = "calm", "gentle" = "calm", "relaxed" = "calm", "calmer" = "calm" }
+sample = "silk"
+
+[[slot]]
+name = "wfill"
+values = "@schema:noctalia.wallpaper_fill"
+synonyms = { "centered" = "center", "middle" = "center", "cropped" = "crop", "fill" = "crop", "fill the screen" = "crop", "zoomed" = "crop", "fitted" = "fit", "whole picture" = "fit", "stretched" = "stretch", "tiled" = "repeat", "tile" = "repeat", "repeated" = "repeat", "spanned" = "span", "across screens" = "span", "across all screens" = "span", "leave it" = "keep" }
+sample = "crop"
+
+[[slot]]
+name = "transition"
+values = [["fade", ""], ["wipe", ""], ["disc", ""], ["stripes", ""], ["zoom", ""], ["honeycomb", ""], ["vortex", ""], ["pixel", ""], ["diamond", ""], ["golden", ""], ["melt", ""], ["crt", ""]]
+synonyms = { "fading" = "fade", "circle" = "disc", "hexagons" = "honeycomb", "swirl" = "vortex", "pixels" = "pixel", "pixelated" = "pixel", "diamonds" = "diamond", "melting" = "melt", "old tv" = "crt", "tv" = "crt" }
+sample = "honeycomb"
+
+[[slot]]
+name = "nscheme"
+values = "@schema:noctalia.wallpaper_scheme"
+synonyms = { "tonal" = "m3-tonal-spot", "tonal spot" = "m3-tonal-spot", "content" = "m3-content", "fruit salad" = "m3-fruit-salad", "fruity" = "m3-fruit-salad", "rainbow" = "m3-rainbow", "monochrome" = "m3-monochrome", "mono" = "m3-monochrome", "black and white" = "m3-monochrome", "dysfunctional" = "dysfunctional", "loud" = "vibrant" }
+sample = "vibrant"
+
+# ---- the deck's own colors
+[[phrase]]
+say = ["make everything {color}", "make the whole deck {color}", "paint everything {color}", "one color {color}", "make the rainbow {color}", "{color} everything"]
+run = "deck set palette.rainbow [\"{color}\"]"
+theme = "the look"
+summary = "one solid color instead of the rainbow (border, glow, shimmer)"
+
+[[phrase]]
+say = ["bring the rainbow back", "rainbow again", "rainbow everything again", "back to the rainbow", "the rainbow colors again"]
+run = "deck unset palette.rainbow"
+theme = "the look"
+
+[[phrase]]
+say = ["make the accent (color) {color}", "accent (color) {color}", "use {color} as the accent (color)", "{color} accent"]
+run = "deck set palette.accent {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the second accent (color) {color}", "second accent (color) {color}", "make the other accent {color}"]
+run = "deck set palette.accent2 {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the background (color) {color}", "background (color) {color}", "{color} background"]
+run = "deck set palette.bg {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the panels|cards|surface {color}", "panel|surface color {color}", "{color} panels"]
+run = "deck set palette.surface {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the text {color}", "text color {color}", "{color} text"]
+run = "deck set palette.fg {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the quiet|muted|dim|gray text {color}", "muted text (color) {color}"]
+run = "deck set palette.muted {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the good|ok|success color {color}", "good color {color}", "make good news {color}"]
+run = "deck set palette.good {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the warning color {color}", "warning color {color}", "make warnings {color}"]
+run = "deck set palette.warn {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the error|bad|danger color {color}", "error color {color}", "make errors {color}"]
+run = "deck set palette.bad {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["use (the) {motif} motif|shapes", "make the shapes|motif {motif}", "{motif} motif|shapes", "{motif} everywhere"]
+run = "deck set motif {motif}"
+theme = "the look"
+summary = "the shape boot, lock screen and saver share: rings, stars, flames or a grid"
+
+# ---- window frame
+[[phrase]]
+say = ["make the border thicker", "thicker border|borders", "fat border|borders", "bigger border"]
+run = "deck set window.border 4"
+theme = "the look"
+
+[[phrase]]
+say = ["make the border thinner", "thinner border|borders", "thin border|borders", "skinny border"]
+run = "deck set window.border 1"
+theme = "the look"
+
+[[phrase]]
+say = ["no border|borders", "hide the border|borders", "remove the border|borders", "borderless windows"]
+run = "deck set window.border 0"
+theme = "the look"
+
+[[phrase]]
+say = ["make the border {number} (pixels|px) (thick|wide)", "border {number} (pixels|px)", "border width|size {number}"]
+run = "deck set window.border {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the border {color}", "{color} border|borders", "border color {color}", "paint the border {color}"]
+run = "deck set window.border_colors [\"{color}\"]"
+theme = "the look"
+
+[[phrase]]
+say = ["rainbow border again", "border follows the rainbow (again)", "reset the border color|colors"]
+run = "deck unset window.border_colors"
+theme = "the look"
+
+[[phrase]]
+say = ["tilt the border gradient {number} (degrees)", "border gradient angle|angle {number}", "border angle {number}"]
+run = "deck set window.border_angle {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["make (the) inactive border|borders {color}", "inactive border color {color}", "border of inactive windows {color}"]
+run = "deck set window.border_inactive {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["smoother border", "border at sixty fps", "border at 60 fps", "make the border smoother"]
+run = "deck set window.border_fps 60"
+theme = "the look"
+
+[[phrase]]
+say = ["cheaper border", "border at thirty fps", "border at 30 fps", "lighter border animation"]
+run = "deck set window.border_fps 30"
+theme = "the look"
+
+[[phrase]]
+say = ["border at {number} fps|frames", "border frame rate|fps {number}", "spin the border at {number} fps"]
+run = "deck set window.border_fps {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["squircle corners", "smooth corners", "make the corners smoother|squircle"]
+run = "deck set window.rounding_power 4"
+theme = "the look"
+
+[[phrase]]
+say = ["circle corners", "classic round corners", "perfectly round corners"]
+run = "deck set window.rounding_power 2"
+theme = "the look"
+
+[[phrase]]
+say = ["more space|gap|gaps between (the) windows", "bigger gaps", "spread the windows out", "more gaps"]
+run = "deck set window.gaps_in 8"
+theme = "the look"
+
+[[phrase]]
+say = ["less space|gap|gaps between (the) windows", "smaller|tighter gaps", "less gaps", "pack the windows tighter"]
+run = "deck set window.gaps_in 1"
+theme = "the look"
+
+[[phrase]]
+say = ["no gaps (between (the) windows)", "windows touching", "no space between (the) windows"]
+run = "deck set window.gaps_in 0"
+theme = "the look"
+
+[[phrase]]
+say = ["gaps {number} (pixels|px)", "make the gaps {number} (pixels|px)", "space between windows {number}"]
+run = "deck set window.gaps_in {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["more space|room around the edges|edge", "bigger edge gaps|margin", "more margin"]
+run = "deck set window.gaps_out 16"
+theme = "the look"
+
+[[phrase]]
+say = ["less space|room around the edges|edge", "smaller edge gaps|margin", "windows to the edge", "no margin"]
+run = "deck set window.gaps_out 2"
+theme = "the look"
+
+[[phrase]]
+say = ["edge gaps|margin {number} (pixels|px)", "make the edge gaps|margin {number} (pixels|px)"]
+run = "deck set window.gaps_out {number}"
+theme = "the look"
+
+# ---- glow and shadow
+[[phrase]]
+say = ["make the glow {color}", "{color} glow", "glow color {color}"]
+run = "deck set window.glow_colors [\"{color}\"]"
+theme = "the look"
+
+[[phrase]]
+say = ["glow follows the border (again)", "reset the glow color|colors", "rainbow glow again"]
+run = "deck unset window.glow_colors"
+theme = "the look"
+
+[[phrase]]
+say = ["bigger|wider glow", "more glow", "make the glow bigger|wider"]
+run = "deck set window.glow_range 24"
+theme = "the look"
+
+[[phrase]]
+say = ["smaller|tighter glow", "less glow", "make the glow smaller|subtle", "subtle glow"]
+run = "deck set window.glow_range 8"
+theme = "the look"
+
+[[phrase]]
+say = ["glow {number} (pixels|px)", "glow size|range {number}"]
+run = "deck set window.glow_range {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["softer glow", "make the glow softer|fade_out_slower"]
+run = "deck set window.glow_power 1"
+theme = "the look"
+
+[[phrase]]
+say = ["harder|crisper glow", "make the glow harder|crisper|sharper"]
+run = "deck set window.glow_power 4"
+theme = "the look"
+
+[[phrase]]
+say = ["make inactive windows glow {color}", "inactive glow {color}", "glow on inactive windows {color}"]
+run = "deck set window.glow_inactive {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["no glow on inactive windows", "only the focused window glows", "inactive windows don't glow"]
+run = "deck set window.glow_inactive #00000000"
+theme = "the look"
+
+[[phrase]]
+say = ["turn on (the) shadows|shadow", "shadows on", "bring the shadows back"]
+run = "deck set window.shadow true"
+theme = "the look"
+
+[[phrase]]
+say = ["turn off (the) shadows|shadow", "no shadows", "shadows off"]
+run = "deck set window.shadow false"
+theme = "the look"
+
+[[phrase]]
+say = ["bigger|longer|deeper shadows", "more shadow", "make the shadows bigger"]
+run = "deck set window.shadow_range 12"
+theme = "the look"
+
+[[phrase]]
+say = ["smaller|shorter shadows", "less shadow", "make the shadows smaller"]
+run = "deck set window.shadow_range 2"
+theme = "the look"
+
+[[phrase]]
+say = ["shadow {number} (pixels|px)", "shadow size|range {number}"]
+run = "deck set window.shadow_range {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["softer shadows", "make the shadows softer"]
+run = "deck set window.shadow_power 1"
+theme = "the look"
+
+[[phrase]]
+say = ["harder|crisper|sharper shadows", "make the shadows sharper|harder"]
+run = "deck set window.shadow_power 4"
+theme = "the look"
+
+[[phrase]]
+say = ["make the shadows|shadow {color}", "{color} shadows|shadow", "shadow color {color}"]
+run = "deck set window.shadow_color {color}"
+theme = "the look"
+
+# ---- see-through
+[[phrase]]
+say = ["make inactive|background|other windows more see through|transparent", "fade the other windows", "ghost the inactive windows"]
+run = "deck set window.opacity_inactive 0.35"
+theme = "the look"
+
+[[phrase]]
+say = ["make inactive|background|other windows solid|opaque", "inactive windows solid|opaque", "no see through for inactive windows"]
+run = "deck set window.opacity_inactive 0.95"
+theme = "the look"
+
+[[phrase]]
+say = ["inactive windows like the deck (again)", "reset inactive window see through|transparency"]
+run = "deck unset window.opacity_inactive"
+theme = "the look"
+
+[[phrase]]
+say = ["make fullscreen windows see through|transparent", "see through fullscreen", "glassy fullscreen"]
+run = "deck set window.opacity_fullscreen 0.9"
+theme = "the look"
+
+[[phrase]]
+say = ["make fullscreen windows solid|opaque", "solid fullscreen", "opaque fullscreen"]
+run = "deck set window.opacity_fullscreen 1.0"
+theme = "the look"
+
+# ---- blur
+[[phrase]]
+say = ["more|stronger|heavier blur", "blurrier glass", "make the blur stronger|heavier", "frostier glass"]
+run = "deck set window.blur_size 10"
+theme = "the look"
+
+[[phrase]]
+say = ["less|lighter|weaker blur", "clearer glass", "make the blur lighter|weaker"]
+run = "deck set window.blur_size 3"
+theme = "the look"
+
+[[phrase]]
+say = ["blur size|strength {number}", "make the blur {number}"]
+run = "deck set window.blur_size {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["smoother blur", "more blur passes", "make the blur smoother"]
+run = "deck set window.blur_passes 5"
+theme = "the look"
+
+[[phrase]]
+say = ["cheaper blur", "fewer blur passes", "make the blur cheaper|faster"]
+run = "deck set window.blur_passes 2"
+theme = "the look"
+
+[[phrase]]
+say = ["use (the) {blur} blur|glass", "{blur} blur|glass", "make the blur|glass {blur}", "switch the blur|glass to {blur}"]
+run = "deck set window.blur_variant {blur}"
+theme = "the look"
+summary = "the glass itself: kawase, frost, prism, acrylic, haze, aurora, ripple, drops, water, fluid jar, heat shimmer"
+
+[[phrase]]
+say = ["more vibrant|colorful glass", "make the glass more vibrant|colorful", "juicier glass"]
+run = "deck set window.blur_vibrancy 0.4"
+theme = "the look"
+
+[[phrase]]
+say = ["less vibrant|colorful glass", "neutral glass", "make the glass less colorful|vibrant"]
+run = "deck set window.blur_vibrancy 0"
+theme = "the look"
+
+[[phrase]]
+say = ["grainy|noisy glass", "add grain to the glass", "film grain on the glass"]
+run = "deck set window.blur_noise 0.06"
+theme = "the look"
+
+[[phrase]]
+say = ["smooth glass", "no grain (on the glass)", "remove the grain|noise"]
+run = "deck set window.blur_noise 0"
+theme = "the look"
+
+[[phrase]]
+say = ["more contrast in the glass", "punchier glass", "glass contrast up"]
+run = "deck set window.blur_contrast 1.2"
+theme = "the look"
+
+[[phrase]]
+say = ["less contrast in the glass", "softer|flatter glass", "glass contrast down"]
+run = "deck set window.blur_contrast 0.7"
+theme = "the look"
+
+[[phrase]]
+say = ["brighter glass", "make the glass brighter|lighter"]
+run = "deck set window.blur_brightness 1.2"
+theme = "the look"
+
+[[phrase]]
+say = ["darker glass", "make the glass darker", "smoked glass"]
+run = "deck set window.blur_brightness 0.8"
+theme = "the look"
+
+[[phrase]]
+say = ["blur behind the scratchpad|special workspace", "blur the scratchpad|special workspace"]
+run = "deck set window.blur_special true"
+theme = "the look"
+
+[[phrase]]
+say = ["don't blur the scratchpad|special workspace", "no blur behind the scratchpad|special workspace"]
+run = "deck set window.blur_special false"
+theme = "the look"
+
+[[phrase]]
+say = ["blur (the) menus|popups", "glassy menus|popups", "frosted menus|popups"]
+run = "deck set window.blur_popups true"
+theme = "the look"
+
+[[phrase]]
+say = ["don't blur (the) menus|popups", "no blur on menus|popups", "solid menus|popups"]
+run = "deck set window.blur_popups false"
+theme = "the look"
+
+# ---- motion
+[[phrase]]
+say = ["more wobble", "wobblier (windows)", "make the windows wobblier|jigglier", "jelly windows", "extra wobble"]
+run = "deck set window.wobble_intensity 0.4"
+theme = "the look"
+
+[[phrase]]
+say = ["less wobble", "subtle wobble", "make the wobble subtle|smaller", "a little wobble"]
+run = "deck set window.wobble_intensity 0.1"
+theme = "the look"
+
+[[phrase]]
+say = ["stiffer wobble", "make the wobble stiffer|tighter"]
+run = "deck set window.wobble_stiffness 400"
+theme = "the look"
+
+[[phrase]]
+say = ["looser|floppier wobble", "make the wobble looser|floppier"]
+run = "deck set window.wobble_stiffness 100"
+theme = "the look"
+
+[[phrase]]
+say = ["bouncier wobble", "let the windows bounce more", "make the wobble bouncier"]
+run = "deck set window.wobble_damping 6"
+theme = "the look"
+
+[[phrase]]
+say = ["calmer wobble", "settle the wobble faster", "make the wobble settle|calmer"]
+run = "deck set window.wobble_damping 20"
+theme = "the look"
+
+[[phrase]]
+say = ["turn on (the) motion blur", "motion blur on", "bring the motion blur back"]
+run = "deck set window.motion_blur true"
+theme = "the look"
+
+[[phrase]]
+say = ["turn off (the) motion blur", "no motion blur", "motion blur off"]
+run = "deck set window.motion_blur false"
+theme = "the look"
+
+[[phrase]]
+say = ["smoother motion blur", "more motion blur (samples)"]
+run = "deck set window.motion_blur_samples 12"
+theme = "the look"
+
+[[phrase]]
+say = ["cheaper motion blur", "fewer motion blur samples", "lighter motion blur"]
+run = "deck set window.motion_blur_samples 4"
+theme = "the look"
+
+[[phrase]]
+say = ["dim (the) inactive|other windows", "dim everything but the focused window", "spotlight the focused window"]
+run = "deck set window.dim_inactive true"
+theme = "the look"
+
+[[phrase]]
+say = ["don't dim (the) inactive|other windows", "no dimming", "stop dimming (the) windows"]
+run = "deck set window.dim_inactive false"
+theme = "the look"
+
+[[phrase]]
+say = ["dim them more", "dim (the) inactive windows more", "darker inactive windows", "stronger dimming"]
+run = "deck set window.dim_strength 0.7"
+theme = "the look"
+
+[[phrase]]
+say = ["dim them less", "dim (the) inactive windows less", "lighter dimming", "gentler dimming"]
+run = "deck set window.dim_strength 0.25"
+theme = "the look"
+
+[[phrase]]
+say = ["dim more behind the scratchpad|special workspace", "darker behind the scratchpad"]
+run = "deck set window.dim_special 0.6"
+theme = "the look"
+
+[[phrase]]
+say = ["dim less behind the scratchpad|special workspace", "don't dim behind the scratchpad", "lighter behind the scratchpad"]
+run = "deck set window.dim_special 0"
+theme = "the look"
+
+# ---- window groups (tabs)
+[[phrase]]
+say = ["make the active tab {color}", "active tab|group color {color}", "{color} active tab"]
+run = "deck set window.groupbar.active {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make (the) inactive tabs {color}", "inactive tab|group color {color}"]
+run = "deck set window.groupbar.inactive {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the locked tab {color}", "locked tab|group color {color}"]
+run = "deck set window.groupbar.locked_active {color}"
+theme = "the look"
+
+[[phrase]]
+say = ["make (the) locked inactive tabs {color}", "locked inactive tab color {color}"]
+run = "deck set window.groupbar.locked_inactive {color}"
+theme = "the look"
+
+# ---- animations
+[[phrase]]
+say = ["use (the) {anim} animations", "{anim} animations", "make (the) animations {anim}", "animations {anim}", "animate {anim}"]
+run = "deck set animations.preset {anim}"
+theme = "the look"
+summary = "how windows move: golden, silk, snappy, slam or calm"
+
+[[phrase]]
+say = ["faster animations", "speed up (the) animations", "make (the) animations faster|quicker", "snappier"]
+run = "deck set animations.speed 0.7"
+theme = "the look"
+
+[[phrase]]
+say = ["slower animations", "slow (the) animations down", "make (the) animations slower", "slow motion"]
+run = "deck set animations.speed 1.5"
+theme = "the look"
+
+[[phrase]]
+say = ["normal animation speed", "reset (the) animation speed", "animations at normal speed"]
+run = "deck unset animations.speed"
+theme = "the look"
+
+# ---- wallpapers
+[[phrase]]
+say = ["make (the) wallpapers|wallpaper infinite|endless|seamless|continuous", "one long wallpaper (across (the) desktops)", "let the wallpaper continue|flow across (the) desktops|workspaces", "infinite wallpaper|wallpapers", "panorama wallpaper|wallpapers"]
+run = "deck set wallpapers.mode continuation"
+theme = "the look"
+summary = "one scene continuing from desktop to desktop"
+
+[[phrase]]
+say = ["make (the) wallpapers|wallpaper one picture", "one wallpaper (everywhere)", "same wallpaper everywhere|on_every_desktop", "just one wallpaper", "single wallpaper"]
+run = "deck set wallpapers.mode single"
+theme = "the look"
+
+[[phrase]]
+say = ["different wallpaper|wallpapers (on|for) each|every desktop|workspace", "wallpaper variations|variants", "make the wallpapers vary", "a new wallpaper on every desktop|workspace"]
+run = "deck set wallpapers.mode variants"
+theme = "the look"
+summary = "the same world in variations, one per desktop"
+
+[[phrase]]
+say = ["cycle the wallpapers", "loop the wallpapers (on extra desktops)", "wallpapers wrap around"]
+run = "deck set wallpapers.rule cycle"
+theme = "the look"
+
+[[phrase]]
+say = ["first wallpaper on extra desktops|workspaces", "don't cycle the wallpapers", "extra desktops get the first wallpaper"]
+run = "deck set wallpapers.rule first"
+theme = "the look"
+
+[[phrase]]
+say = ["no wallpaper fade", "instant wallpaper switch|change", "switch wallpapers instantly"]
+run = "deck set wallpapers.transition_ms 0"
+theme = "the look"
+
+[[phrase]]
+say = ["slower wallpaper fade", "fade the wallpapers slowly", "long wallpaper fade"]
+run = "deck set wallpapers.transition_ms 600"
+theme = "the look"
+
+[[phrase]]
+say = ["faster wallpaper fade", "quick wallpaper fade", "fade the wallpapers quickly"]
+run = "deck set wallpapers.transition_ms 150"
+theme = "the look"
+
+[[phrase]]
+say = ["wallpaper fade {number} (ms|milliseconds)", "fade the wallpapers in {number} (ms|milliseconds)"]
+run = "deck set wallpapers.transition_ms {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["use {text} as (the|my) wallpaper", "set the wallpaper to {text}", "make {text} the|my wallpaper", "wallpaper {text}"]
+run = "wallpaper set {text}"
+theme = "the look"
+summary = "a picture as the wallpaper (a path, or a name from bro wallpaper list)"
+
+[[phrase]]
+say = ["the deck's own wallpaper (again)", "reset the wallpaper", "default wallpaper", "original wallpaper"]
+run = "deck unset wallpaper"
+theme = "the look"
+
+[[phrase]]
+say = ["{wfill} the wallpaper", "make the wallpaper {wfill}", "wallpaper {wfill}"]
+run = "deck set noctalia.wallpaper_fill {wfill}"
+theme = "the look"
+summary = "how the picture fills the screen: crop, fit, center, stretch, repeat, span"
+
+[[phrase]]
+say = ["use (the) {transition} wallpaper transition", "{transition} wallpaper transition|transitions", "change wallpapers with (a) {transition}", "wallpaper transition {transition}"]
+run = "deck set noctalia.wallpaper_transition [\"{transition}\"]"
+theme = "the look"
+
+[[phrase]]
+say = ["default wallpaper transition|transitions", "reset the wallpaper transition|transitions"]
+run = "deck unset noctalia.wallpaper_transition"
+theme = "the look"
+
+# ---- Noctalia (the shell's own colors)
+[[phrase]]
+say = ["bar|shell colors from the deck", "make the bar|shell match the deck", "noctalia follows the deck"]
+run = "deck set noctalia.palette deck"
+theme = "the look"
+
+[[phrase]]
+say = ["bar|shell colors from the wallpaper", "make the bar|shell match the wallpaper", "noctalia follows the wallpaper"]
+run = "deck set noctalia.palette wallpaper"
+theme = "the look"
+
+[[phrase]]
+say = ["use a built in bar|shell|noctalia palette", "noctalia's own colors", "built in noctalia colors"]
+run = "deck set noctalia.palette builtin"
+theme = "the look"
+
+[[phrase]]
+say = ["leave noctalia's colors alone", "keep noctalia's colors", "don't touch the bar|shell colors"]
+run = "deck set noctalia.palette keep"
+theme = "the look"
+
+[[phrase]]
+say = ["use the {text} noctalia palette|scheme", "noctalia palette|scheme {text}"]
+run = "deck set noctalia.builtin {text}"
+theme = "the look"
+summary = "which built-in Noctalia palette (with: bar colors built in)"
+
+[[phrase]]
+say = ["use the {nscheme} wallpaper scheme|colors", "{nscheme} wallpaper colors|scheme", "wallpaper colors {nscheme}"]
+run = "deck set noctalia.wallpaper_scheme {nscheme}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the bar|shell dark", "dark bar|shell", "noctalia dark"]
+run = "deck set noctalia.mode dark"
+theme = "the look"
+
+[[phrase]]
+say = ["make the bar|shell light", "light bar|shell", "noctalia light"]
+run = "deck set noctalia.mode light"
+theme = "the look"
+
+[[phrase]]
+say = ["bar|shell follows the time of day", "make the bar|shell dark at night", "noctalia auto", "auto dark mode for the bar|shell"]
+run = "deck set noctalia.mode auto"
+theme = "the look"
+
+[[phrase]]
+say = ["leave the bar|shell mode alone", "keep noctalia's mode|dark_mode"]
+run = "deck set noctalia.mode keep"
+theme = "the look"
+
+[[phrase]]
+say = ["let noctalia set the wallpaper", "noctalia handles the wallpaper"]
+run = "deck set noctalia.set_wallpaper true"
+theme = "the look"
+
+[[phrase]]
+say = ["don't let noctalia set the wallpaper", "noctalia leaves my wallpaper alone", "don't touch my wallpaper"]
+run = "deck set noctalia.set_wallpaper false"
+theme = "the look"
+
+[[phrase]]
+say = ["night light on", "turn on (the) night light", "warmer screen at night"]
+run = "deck set noctalia.nightlight on"
+theme = "the look"
+
+[[phrase]]
+say = ["night light off", "turn off (the) night light", "no night light", "true colors at night"]
+run = "deck set noctalia.nightlight off"
+theme = "the look"
+
+[[phrase]]
+say = ["leave the night light alone", "keep the night light (as it is)", "night light as i set it"]
+run = "deck set noctalia.nightlight keep"
+theme = "the look"
+
+[[setting]]
+key = "deck.name"
+summary = "the deck you are riding"
+command = "deck ride"
+
+# ---- what's not a sentence, and why
+[[setting]]
+key = "title"
+no_sentence = "the deck's own name — written once by `bro deck new` or the deck's author, not a knob"
+[[setting]]
+key = "blurb"
+no_sentence = "the deck's one-line description — authoring, not a setting"
+[[setting]]
+key = "author"
+no_sentence = "authoring metadata"
+[[setting]]
+key = "version"
+no_sentence = "authoring metadata"
+[[setting]]
+key = "tags"
+no_sentence = "authoring metadata (search tags, color-neutral marker)"
+[[setting]]
+key = "palette.terminal.normal"
+summary = "standard ANSI terminal colors for the deck"
+command = "deck set palette.terminal.normal"
+[[setting]]
+key = "palette.terminal.bright"
+summary = "bright ANSI terminal colors for the deck"
+command = "deck set palette.terminal.bright"
+[[setting]]
+key = "window.blur_tuning"
+summary = "Fine-tune the individual frost styles"
+command = "deck set window.blur_tuning"
+
+[[phrase]]
+say = ["restore standard frost tuning"]
+run = "deck unset window.blur_tuning"
+theme = "the look"
+[[setting]]
+key = "wallpapers.continuation"
+summary = "ordered panels in the deck's continuous wallpaper"
+command = "deck set wallpapers.continuation"
+[[setting]]
+key = "wallpapers.variants"
+summary = "ordered pictures in the deck's wallpaper variations"
+command = "deck set wallpapers.variants"
+
+# ======================================================================================= bro wallpaper (round 4)
+[[command]]
+path = "wallpaper"
+exe = "wallpaper"
+summary = "pick your wallpaper: the deck's art, the BrOS collection, or yours"
+headline = "Your picture, your call."
+safety = "read"
+body = """
+Bare `bro wallpaper` says what's on your desktop and where it came from. `bro wallpaper pick` opens the picker
+(three groups: This deck, BrOS collection, Yours; ★ marks a BrOS pick). `bro wallpaper set NAME` uses a picture
+or a set, `try` previews one with the bar's colors held, `keep` keeps it, `undo` goes back. `bro wallpaper add
+FOLDER` adds your pictures (default: ~/Pictures/Wallpapers). A picture you pick stays with the deck you picked it
+on (`follow-deck off`: it goes with you to every deck). Every picture is kept in ~/.local/share/hyprbro/wallpapers,
+so nothing breaks when HyprBro updates or a file moves.
+"""
+usage = "bro wallpaper COMMAND …"
+examples = [
+    ["bro wallpaper pick", "the picker window"],
+    ["bro wallpaper set \"mikes shot\"", "the BrOS pick"],
+    ["bro wallpaper try hellfire", "preview, then keep or undo"],
+    ["bro wallpaper add ~/Pictures/Trips", "a folder of yours"],
+    ["bro wallpaper mode infinite", "one scene across your desktops"],
+]
+see = ["concept:wallpaper-library", "place:wallpaper-store", "bro deck"]
+validate = { kind = "argparse", lib = "longboard/lib", module = "longboard.wallcli" }
+flags = [{ name = "--home", arg = "DIR", summary = "(first argument) run against a throwaway HOME" }]
+
+[[command]]
+path = "wallpaper status"
+summary = "what's showing and where it came from (the default)"
+safety = "read"
+
+[[command]]
+path = "wallpaper pick"
+summary = "the picker: thumbnails grouped This deck / BrOS collection / Yours"
+headline = "Pick it with your eyes."
+safety = "changes"
+body = "Click tries a picture live (the bar keeps its colors), Enter or a double click keeps it, Esc goes back. Drop pictures or folders on the window to add them."
+flags = [
+    { name = "--window", summary = "the full picker window (GTK4)" },
+    { name = "--page", summary = "HyprBro Customize instead (its Wallpapers page)" },
+    { name = "--screenshot", arg = "PNG", summary = "(tests) render the window to a PNG" },
+    { name = "--select", arg = "ID", summary = "(tests) select this picture" },
+]
+
+[[command]]
+path = "wallpaper list"
+summary = "every wallpaper, grouped (★ = a BrOS pick, ▶ = showing)"
+safety = "read"
+flags = [
+    { name = "--json", summary = "machine-readable (HyprBro Customize reads it)" },
+    { name = "--group", arg = "GROUP", values = ["deck", "collection", "yours"], summary = "one group" },
+    { name = "--thumbs", summary = "make missing thumbnails first" },
+]
+
+[[command]]
+path = "wallpaper set"
+summary = "use a picture or set (name, id or path; several = your own set)"
+safety = "changes"
+args = [{ name = "REF", repeat = true, summary = "a picture or set: name, id from bro wallpaper list, or a path" }]
+flags = [
+    { name = "--name", arg = "NAME", summary = "name for a set made from several pictures" },
+    { name = "--every-deck", summary = "for every deck (like follow-deck off)" },
+    { name = "--this-deck", summary = "only for the riding deck" },
+]
+
+[[command]]
+path = "wallpaper try"
+summary = "preview a picture (or a mode) with the bar's colors held"
+safety = "changes"
+args = [{ name = "REF", summary = "a picture, a set, or one/infinite/variants" }]
+see = ["bro wallpaper keep", "bro wallpaper undo"]
+
+[[command]]
+path = "wallpaper keep"
+summary = "keep the picture you're trying (the colors follow it)"
+safety = "changes"
+
+[[command]]
+path = "wallpaper undo"
+summary = "back to what you had before the last set or try"
+safety = "changes"
+
+[[command]]
+path = "wallpaper next"
+summary = "the next picture (This deck, BrOS collection, Yours)"
+safety = "changes"
+
+[[command]]
+path = "wallpaper prev"
+summary = "the previous picture"
+safety = "changes"
+
+[[command]]
+path = "wallpaper mode"
+summary = "one picture, infinite (one scene across desktops), or variants"
+safety = "changes"
+args = [{ name = "MODE", values = ["one", "infinite", "variants", "default"], summary = "how many pictures" }]
+
+[[command]]
+path = "wallpaper add"
+summary = "add a folder (or a picture) of yours; thumbnails are made now"
+safety = "changes"
+args = [{ name = "PATH", repeat = true, summary = "a folder or a picture" }]
+
+[[command]]
+path = "wallpaper remove"
+summary = "stop showing a folder or picture of yours (files untouched)"
+safety = "changes"
+args = [{ name = "PATH", repeat = true, summary = "a folder or a picture" }]
+
+[[command]]
+path = "wallpaper folders"
+summary = "your registered wallpaper folders"
+safety = "read"
+
+[[command]]
+path = "wallpaper colors"
+summary = "choose where Noctalia gets its colors"
+safety = "changes"
+args = [{ name = "SOURCE", values = ["picture", "deck", "builtin", "keep", "default"], summary = "where the colors come from" }]
+
+[[command]]
+path = "wallpaper follow-deck"
+summary = "on: each deck brings its own art · off: your pick goes with you"
+safety = "changes"
+args = [{ name = "STATE", values = ["on", "off"], summary = "on or off" }]
+
+[[command]]
+path = "wallpaper refresh"
+summary = "make thumbnails and set cards now (install and add do it for you)"
+safety = "changes"
+
+[[command]]
+path = "wallpaper tidy"
+summary = "drop stored copies nothing uses any more"
+safety = "changes"
+flags = [{ name = "--dry-run", summary = "only say what would go" }]
+
+[[command]]
+path = "wallpaper choices"
+hidden = true
+no_sentence = "plumbing for HyprBro Customize (choices with the current one marked)"
+summary = "choices for a switch, as JSON (HyprBro Customize)"
+safety = "read"
+args = [{ name = "KEY", values = ["mode", "colors", "follow-deck", "preview", "continuation", "variants", "folders"], summary = "which option" }]
+
+[[concept]]
+id = "wallpaper-library"
+title = "Wallpapers"
+names = ["wallpaper", "wallpapers", "background", "picture", "photo", "BrOS pick", "star"]
+summary = "the deck's own art, the BrOS collection, or your own pictures"
+headline = "Your picture, your call."
+body = """
+Three groups, everywhere you pick (the picker window, HyprBro Customize's Wallpapers page, `bro wallpaper list`):
+- **This deck**: the riding deck's picture, the panels of its sets, and the sets themselves
+- **BrOS collection**: pictures shipped with BrOS (★ = a BrOS pick, like Mike's Shot) and every other deck's art
+- **Yours**: ~/Pictures/Wallpapers and any folder you add, plus sets you make from three of your pictures
+
+What shows: your pick for this deck, else your pick for every deck, else the deck's own art. The bar's colors come
+from the picture (or the deck's palette: `bro wallpaper colors deck`). Trying a picture keeps the colors still
+until you keep it.
+"""
+try = [["bro wallpaper pick", "the picker"], ["bro wallpaper", "what's showing"]]
+see = ["bro wallpaper", "place:wallpaper-store"]
+
+[[place]]
+id = "wallpaper-store"
+thing = "the pictures your desktop shows"
+names = ["wallpaper store", "wallpaper folder", "thumbnails"]
+path = "~/.local/share/hyprbro/wallpapers"
+owner = "longboard"
+edit = "no — copies named by content (so updates and moved files never blank your desktop); `bro wallpaper tidy` cleans up"
+
+[[setting]]
+key = "wallpaper.follow_deck"
+summary = "whether your picked wallpaper stays with its deck or goes with you to every deck"
+command = "wallpaper follow-deck"
+
+[[setting]]
+key = "wallpaper.folders"
+summary = "folders of your own pictures the pickers show (default ~/Pictures/Wallpapers)"
+command = "wallpaper add"
+
+[[setting]]
+key = "wallpaper.add_folder"
+summary = "add a folder of pictures to the wallpaper picker"
+command = "wallpaper add"
+
+[[setting]]
+key = "wallpaper.deck"
+summary = "choose the current deck's picture or panels"
+command = "wallpaper set"
+
+[[setting]]
+key = "wallpaper.collection"
+summary = "choose a picture or set shipped with BrOS"
+command = "wallpaper set"
+
+[[setting]]
+key = "wallpaper.yours"
+summary = "choose a picture or set from your own folders"
+command = "wallpaper set"
+
+[[phrase]]
+say = ["pick a|my wallpaper", "choose a|my wallpaper", "change (the|my) wallpaper", "wallpaper picker", "show me the wallpapers", "new wallpaper"]
+run = "wallpaper pick"
+theme = "the look"
+summary = "the wallpaper picker"
+
+[[phrase]]
+say = ["use my photo", "my photo (as (the) wallpaper)", "use mike's shot|photo", "mike's shot", "the BrOS pick"]
+run = "wallpaper set mikes-shot"
+theme = "the look"
+summary = "Mike's Shot, the BrOS pick ★"
+
+[[phrase]]
+say = ["next wallpaper", "another wallpaper", "switch (the) wallpaper", "different wallpaper"]
+run = "wallpaper next"
+theme = "the look"
+
+[[phrase]]
+say = ["previous wallpaper", "last wallpaper", "the wallpaper before"]
+run = "wallpaper prev"
+theme = "the look"
+
+[[phrase]]
+say = ["try {text} as (the|my) wallpaper", "preview the wallpaper {text}", "try the wallpaper {text}"]
+run = "wallpaper try {text}"
+theme = "the look"
+
+[[phrase]]
+say = ["keep (this|the|that) wallpaper", "i like this wallpaper", "keep it"]
+run = "wallpaper keep"
+theme = "the look"
+
+[[phrase]]
+say = ["go back to my|the old wallpaper", "undo (the) wallpaper", "put my wallpaper back", "old wallpaper"]
+run = "wallpaper undo"
+theme = "the look"
+
+[[phrase]]
+say = ["add {text} to (my) wallpapers", "add a wallpaper folder {text}", "use pictures from {text}"]
+run = "wallpaper add {text}"
+theme = "the look"
+
+[[phrase]]
+say = ["list (the|my) wallpapers", "what wallpapers are there", "all wallpapers"]
+run = "wallpaper list"
+theme = "the look"
+
+[[phrase]]
+say = ["what wallpaper is this", "which wallpaper", "where is this wallpaper from"]
+run = "wallpaper status"
+theme = "the look"
+
+[[phrase]]
+say = ["colors from my wallpaper|picture|photo", "match the bar to the wallpaper", "bar colors from my photo"]
+run = "wallpaper colors picture"
+theme = "the look"
+
+[[phrase]]
+say = ["deck colors for the bar", "fixed bar colors", "keep the deck colors"]
+run = "wallpaper colors deck"
+theme = "the look"
+
+[[phrase]]
+say = ["keep my wallpaper on every deck", "my wallpaper everywhere", "same wallpaper on every deck"]
+run = "wallpaper follow-deck off"
+theme = "the look"
+
+[[phrase]]
+say = ["each deck its own wallpaper", "decks bring their own wallpaper", "wallpaper follows the deck"]
+run = "wallpaper follow-deck on"
+theme = "the look"
+
+[[phrase]]
+say = ["refresh (the) wallpapers", "make wallpaper thumbnails"]
+run = "wallpaper refresh"
+theme = "the look"
+
+[[phrase]]
+say = ["tidy (the) wallpapers", "clean up (the) wallpapers"]
+run = "wallpaper tidy"
+theme = "the look"
+
+[[phrase]]
+say = ["wallpaper folders", "where are my wallpapers"]
+run = "wallpaper folders"
+theme = "the look"
+
+[[phrase]]
+say = ["stop showing {text} (in my wallpapers)", "remove {text} from (my) wallpapers"]
+run = "wallpaper remove {text}"
+theme = "the look"
+
+[[phrase]]
+say = ["wallpaper mode one", "one picture mode"]
+run = "wallpaper mode one"
+theme = "the look"
+
+[[phrase]]
+say = ["wallpaper mode infinite", "infinite mode"]
+run = "wallpaper mode infinite"
+theme = "the look"
+
+[[phrase]]
+say = ["wallpaper mode variants", "variations mode"]
+run = "wallpaper mode variants"
+theme = "the look"
+
+[[command]]
+path = "wallpaper preview-active"
+summary = "show the active wallpaper preview as JSON"
+safety = "read"
+
+[[phrase]]
+say = ["show the active wallpaper preview"]
+run = "wallpaper preview-active"
+theme = "the look"
+
+[[command]]
+path = "deck surprise"
+summary = "ride a random deck (never the riding one, never a glitchy one)"
+safety = "changes"
+body = "Picks a deck for you and rides it: never the one you're on, never a deck marked glitches on purpose (those only ever ride because you asked for them by name)."
+flags = [
+    { name = "--dry-run", summary = "show the choice without riding" },
+    { name = "--seed", arg = "NUMBER", summary = "repeat a choice with the same inputs" },
+]
+
+[[phrase]]
+say = ["ride a random deck", "surprise me with a deck", "random deck", "pick a deck for me", "shuffle the deck"]
+run = "deck surprise"
+theme = "the look"
+
+[[command]]
+path = "zalgo"
+body = """
+Z̷a̸l̷g̸o̷ text: stacks combining marks on your words, a little or a lot, and stays legible (a cap per letter,
+never on spaces or punctuation). Same seed, same marks, on any machine. The marks are the ones every HyprBro
+font actually draws (Inter, JetBrains Mono, Noto Sans): glitch, never empty boxes. `--wide` adds the tall
+classic marks for fonts that have them; `--strip` takes them off. Pipe text in, or pass words.
+Components use the same helper (longboard/lib/longboard/zalgo.py), e.g. the Zalgo deck's lock screen.
+"""
+validate = { kind = "argparse", lib = "longboard/lib", module = "longboard.zalgo" }
+summary = "add or remove decorative combining marks on text"
+safety = "read"
+args = [{ name = "TEXT", optional = true, repeat = true, summary = "words to decorate, or read standard input" }]
+flags = [
+    { name = "--level", arg = "LEVEL", summary = "amount of decoration" },
+    { name = "-l", arg = "LEVEL", summary = "short form of --level" },
+    { name = "--seed", arg = "SEED", summary = "repeat a decoration" },
+    { name = "-s", arg = "SEED", summary = "short form of --seed" },
+    { name = "--style", arg = "STYLE", summary = "distribution of the marks" },
+    { name = "--creep", arg = "NUMBER", summary = "vary the intensity across the text" },
+    { name = "--wide", summary = "use the wider mark set" },
+    { name = "--strip", summary = "remove combining marks" },
+]
+
+[[phrase]]
+say = ["decorate the words {rest}", "zalgo {rest}", "corrupt the text {rest}", "glitch the words {rest}"]
+run = "zalgo {rest}"
+theme = "the look"
+
+[[setting]]
+key = "opt_in"
+summary = "effects that look like breakage a deck switches on (glitch): riding that deck is the opt-in"
+no_sentence = "A property of a deck file, never an override: riding the deck (bro deck ride zalgo) is the opt-in."
+
+[[setting]]
+key = "less_motion"
+summary = "a deck's still variant, used when you prefer less motion"
+no_sentence = "Written by deck authors; it follows Welcome's Motion choice (full or less motion)."
+
+[[setting]]
+key = "bouncer.clock"
+summary = "legacy lock clock key for bouncer.clock_format (12h, 24h, or auto) and bouncer.clock_style"
+no_sentence = "Use the current bouncer.clock_format and bouncer.clock_style settings."
+
+# Window Customize settings
+
+[[setting]]
+key = "_resolved.looks.shape"
+summary = "Apply a set of shape settings together"
+command = "window look shape"
+
+[[setting]]
+key = "window.rounding"
+summary = "Round off the window corners"
+command = "deck set window.rounding"
+
+[[setting]]
+key = "window.gaps_in"
+summary = "Separate tiled windows"
+command = "deck set window.gaps_in"
+
+[[setting]]
+key = "window.gaps_out"
+summary = "Leave room around tiled windows"
+command = "deck set window.gaps_out"
+
+[[setting]]
+key = "window.border"
+summary = "Set the thickness of the window outline"
+command = "deck set window.border"
+first_run = true
+
+[[setting]]
+key = "window.rounding_power"
+summary = "Shape the curve of rounded corners"
+command = "deck set window.rounding_power"
+
+[[setting]]
+key = "window.border_colors"
+summary = "Enter comma-separated colors or leave blank for the deck rainbow"
+command = "deck set window.border_colors"
+
+[[setting]]
+key = "window.border_angle"
+summary = "Turn the gradient around the window"
+command = "deck set window.border_angle"
+
+[[setting]]
+key = "window.border_period"
+summary = "Set to zero to keep the colors still"
+command = "deck set window.border_period"
+first_run = true
+
+[[setting]]
+key = "window.border_inactive"
+summary = "Set the outline color of windows in the background"
+command = "deck set window.border_inactive"
+
+[[setting]]
+key = "window.border_fps"
+summary = "Set how often the rotating colors are redrawn"
+command = "deck set window.border_fps"
+
+[[setting]]
+key = "_resolved.looks.glow"
+summary = "Apply a set of glow settings together"
+command = "window look glow"
+
+[[setting]]
+key = "window.glow"
+summary = "Light the inside edge of the window"
+command = "deck set window.glow"
+
+[[setting]]
+key = "window.glow_range"
+summary = "Set how far the light reaches into the window"
+command = "deck set window.glow_range"
+first_run = true
+
+[[setting]]
+key = "window.glow_power"
+summary = "Higher values keep the light closer to the edge"
+command = "deck set window.glow_power"
+
+[[setting]]
+key = "window.glow_colors"
+summary = "Enter comma-separated colors or leave blank to match the border"
+command = "deck set window.glow_colors"
+
+[[setting]]
+key = "window.glow_inactive"
+summary = "Set the glow color of windows in the background"
+command = "deck set window.glow_inactive"
+
+[[setting]]
+key = "window.shadow"
+summary = "Cast a shadow behind windows"
+command = "deck set window.shadow"
+
+[[setting]]
+key = "window.shadow_range"
+summary = "Set how far the shadow reaches"
+command = "deck set window.shadow_range"
+
+[[setting]]
+key = "window.shadow_power"
+summary = "Higher values keep the shadow closer to the edge"
+command = "deck set window.shadow_power"
+
+[[setting]]
+key = "window.shadow_color"
+summary = "Set the color and transparency of the shadow"
+command = "deck set window.shadow_color"
+
+[[setting]]
+key = "_resolved.looks.glass"
+summary = "Apply a set of glass settings together"
+command = "window look glass"
+
+[[setting]]
+key = "window.opacity_active"
+summary = "Lower values show more behind the window in use"
+command = "deck set window.opacity_active"
+first_run = true
+
+[[setting]]
+key = "window.opacity_inactive"
+summary = "Lower values show more behind background windows"
+command = "deck set window.opacity_inactive"
+first_run = true
+
+[[setting]]
+key = "window.blur"
+summary = "Blur what shows through the glass"
+command = "deck set window.blur"
+
+[[setting]]
+key = "window.blur_size"
+summary = "Set how far the blur spreads"
+command = "deck set window.blur_size"
+
+[[setting]]
+key = "window.blur_passes"
+summary = "Add layers of blur to soften the glass"
+command = "deck set window.blur_passes"
+
+[[setting]]
+key = "window.blur_vibrancy"
+summary = "Bring out the colors behind the glass"
+command = "deck set window.blur_vibrancy"
+
+[[setting]]
+key = "window.blur_noise"
+summary = "Add texture to frosted glass"
+command = "deck set window.blur_noise"
+
+[[setting]]
+key = "window.opacity_fullscreen"
+summary = "Lower values show more behind fullscreen windows"
+command = "deck set window.opacity_fullscreen"
+
+[[setting]]
+key = "window.blur_variant"
+summary = "Change how the glass bends light"
+command = "deck set window.blur_variant"
+
+[[setting]]
+key = "window.blur_contrast"
+summary = "Change the difference between light and dark behind glass"
+command = "deck set window.blur_contrast"
+
+[[setting]]
+key = "window.blur_brightness"
+summary = "Brighten or darken what shows through glass"
+command = "deck set window.blur_brightness"
+
+[[setting]]
+key = "window.blur_special"
+summary = "Blur the desktop when the scratchpad is open"
+command = "deck set window.blur_special"
+
+[[setting]]
+key = "window.blur_popups"
+summary = "Blur what shows through app menus and pop-ups"
+command = "deck set window.blur_popups"
+
+[[setting]]
+key = "_resolved.looks.wobble"
+summary = "Apply a set of wobble settings together"
+command = "window look wobble"
+
+[[setting]]
+key = "window.wobble"
+summary = "Let windows bend when they move"
+command = "deck set window.wobble"
+
+[[setting]]
+key = "window.wobble_intensity"
+summary = "Set how far windows bend"
+command = "deck set window.wobble_intensity"
+first_run = true
+
+[[setting]]
+key = "window.wobble_stiffness"
+summary = "Higher values pull a bent window back harder"
+command = "deck set window.wobble_stiffness"
+
+[[setting]]
+key = "window.wobble_damping"
+summary = "Higher values stop the wobble sooner"
+command = "deck set window.wobble_damping"
+
+[[setting]]
+key = "animations.preset"
+summary = "Choose how windows move, open, and close"
+command = "deck set animations.preset"
+first_run = true
+
+[[setting]]
+key = "animations.speed"
+summary = "Lower values make transitions quicker"
+command = "deck set animations.speed"
+
+[[setting]]
+key = "window.motion_blur"
+summary = "Soften windows while they move"
+command = "deck set window.motion_blur"
+first_run = true
+
+[[setting]]
+key = "window.motion_blur_samples"
+summary = "Add more steps to smooth the blur"
+command = "deck set window.motion_blur_samples"
+
+[[setting]]
+key = "window.dim_inactive"
+summary = "Darken windows you aren’t using"
+command = "deck set window.dim_inactive"
+
+[[setting]]
+key = "window.dim_strength"
+summary = "Set how dark the other windows become"
+command = "deck set window.dim_strength"
+
+[[setting]]
+key = "window.dim_special"
+summary = "Darken the desktop when the scratchpad is open"
+command = "deck set window.dim_special"
+
+[[setting]]
+key = "window.groupbar.active"
+summary = "Color the tab for the window you’re using"
+command = "deck set window.groupbar.active"
+
+[[setting]]
+key = "window.groupbar.inactive"
+summary = "Color the tabs behind the selected window"
+command = "deck set window.groupbar.inactive"
+
+[[setting]]
+key = "window.groupbar.locked_active"
+summary = "Color the selected tab when its group is locked"
+command = "deck set window.groupbar.locked_active"
+
+[[setting]]
+key = "window.groupbar.locked_inactive"
+summary = "Color the other tabs when their group is locked"
+command = "deck set window.groupbar.locked_inactive"
+
+[[setting]]
+key = "palette.accent"
+summary = "Color highlights and selected items"
+command = "deck set palette.accent"
+
+[[setting]]
+key = "palette.accent2"
+summary = "Color secondary highlights"
+command = "deck set palette.accent2"
+
+[[setting]]
+key = "palette.bg"
+summary = "Color the base behind the desktop controls"
+command = "deck set palette.bg"
+
+[[setting]]
+key = "palette.surface"
+summary = "Color menus, cards, and panels"
+command = "deck set palette.surface"
+
+[[setting]]
+key = "palette.fg"
+summary = "Set the main text color"
+command = "deck set palette.fg"
+
+[[setting]]
+key = "palette.muted"
+summary = "Color secondary text and icons"
+command = "deck set palette.muted"
+
+[[setting]]
+key = "palette.good"
+summary = "Color success and ready indicators"
+command = "deck set palette.good"
+
+[[setting]]
+key = "palette.warn"
+summary = "Color warnings and attention indicators"
+command = "deck set palette.warn"
+
+[[setting]]
+key = "palette.bad"
+summary = "Color errors and danger indicators"
+command = "deck set palette.bad"
+
+[[setting]]
+key = "palette.rainbow"
+summary = "Enter up to eight comma-separated colors for borders and glow"
+command = "deck set palette.rainbow"
+
+[[command]]
+path = "window"
+exe = "window"
+summary = "pick window appearance presets and try motion"
+safety = "read"
+body = """
+Use `bro window look shape soft` to set roundness, spacing, and border width together for the deck
+you are riding. Use `--all` to apply a look to every deck. `bro window spin motion silk` opens two
+sample windows so you can see Silk without changing any setting.
+"""
+usage = "bro window look GROUP PRESET | bro window spin KEY PRESET"
+validate = { kind = "argparse", lib = "longboard/lib", module = "longboard.window_cli" }
+
+[[phrase]]
+say = ["show me window preset commands"]
+run = "window"
+theme = "the look"
+
+[[command]]
+path = "window look"
+summary = "apply a window appearance preset"
+safety = "changes"
+args = [
+    { name = "GROUP", values = ["shape", "glow", "glass", "wobble"], summary = "which part of the window look to change" },
+    { name = "PRESET", summary = "use a name from the Windows page in Customize" },
+]
+flags = [
+    { name = "--deck", arg = "DECK", values = "@decks", summary = "override this deck (default: the riding one)" },
+    { name = "--all", summary = "override every deck" },
+    { name = "--no-apply", summary = "save without riding the deck again" },
+]
+examples = [["bro window look shape soft", "soft corners and balanced spacing"]]
+
+[[command]]
+path = "window spin"
+summary = "try window motion on two sample windows"
+safety = "read"
+args = [
+    { name = "KEY", values = ["wobble", "motion", "_resolved.looks.wobble", "animations.preset"], summary = "wobble or animation preset" },
+    { name = "PRESET", summary = "the preset to try" },
+]
+examples = [["bro window spin motion silk", "try Silk without saving it"]]
+
+[[phrase]]
+say = ["give my windows soft corners"]
+run = "window look shape soft"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows a halo"]
+run = "window look glow halo"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows smoked glass"]
+run = "window look glass smoked"
+theme = "the look"
+
+[[phrase]]
+say = ["make my windows wobble like jelly"]
+run = "window look wobble jelly"
+theme = "the look"
+
+[[phrase]]
+say = ["show me the silk window animation"]
+run = "window spin motion silk"
+theme = "the look"
+
+[[command]]
+path = "window preview"
+summary = "render a draft window setting in an isolated Hyprland session"
+safety = "read"
+args = [
+    { name = "SESSION", summary = "short name for the preview session" },
+    { name = "KEY", optional = true, summary = "window or animation key to try" },
+    { name = "VALUE", optional = true, summary = "draft value as JSON" },
+]
+flags = [
+    { name = "--replay", summary = "capture movement for motion effects" },
+    { name = "--close", summary = "close the preview session" },
+    { name = "--output", arg = "FILE", summary = "write the selected candidate to a PNG file" },
+    { name = "--session", arg = "SESSION", summary = "reuse a named session with --output" },
+]
+examples = [["bro window preview sample window.opacity_active 0.6", "preview a more see-through window"]]
+
+[[phrase]]
+say = ["preview see-through windows"]
+run = "window preview sample window.opacity_active 0.6"
+theme = "the look"
+
+# Deck appearance and wallpaper preferences
+
+[[setting]]
+key = "motif"
+summary = "the shared shape on the lock screen and boot theme"
+command = "deck set motif"
+
+[[setting]]
+key = "noctalia.palette"
+summary = "where the Noctalia shell gets its colors"
+command = "deck set noctalia.palette"
+
+[[setting]]
+key = "noctalia.builtin"
+summary = "the named Noctalia palette used in built-in mode"
+command = "deck set noctalia.builtin"
+
+[[setting]]
+key = "noctalia.mode"
+summary = "the shell light or dark appearance"
+command = "deck set noctalia.mode"
+
+[[setting]]
+key = "noctalia.nightlight"
+summary = "whether this deck controls Noctalia’s night light"
+command = "deck set noctalia.nightlight"
+
+[[setting]]
+key = "noctalia.wallpaper_scheme"
+summary = "the style used to generate colors from the wallpaper"
+command = "deck set noctalia.wallpaper_scheme"
+
+[[setting]]
+key = "noctalia.set_wallpaper"
+summary = "whether this deck sets Noctalia’s picture"
+command = "deck set noctalia.set_wallpaper"
+
+[[setting]]
+key = "noctalia.wallpaper_fill"
+summary = "how Noctalia fits the picture to the screen"
+command = "deck set noctalia.wallpaper_fill"
+
+[[setting]]
+key = "noctalia.wallpaper_transition"
+summary = "the allowed Noctalia transitions in single-picture mode"
+command = "deck set noctalia.wallpaper_transition"
+
+[[setting]]
+key = "wallpapers.transition_ms"
+summary = "how long Noctalia fades between workspace panels"
+command = "deck set wallpapers.transition_ms"
+
+[[setting]]
+key = "wallpapers.mode"
+summary = "whether one picture or a set appears across workspaces"
+command = "deck set wallpapers.mode"
+
+[[setting]]
+key = "wallpapers.rule"
+summary = "what workspaces beyond the end of a set show"
+command = "deck set wallpapers.rule"
+
+[[setting]]
+key = "wallpaper"
+summary = "the deck’s source picture; choose it through the Wallpapers picker"
+command = "wallpaper set"
+
+[[phrase]]
+say = ["restore standard terminal colors"]
+run = "deck unset palette.terminal.normal"
+theme = "the look"
+
+[[phrase]]
+say = ["restore bright terminal colors"]
+run = "deck unset palette.terminal.bright"
+theme = "the look"
+
+[[phrase]]
+say = ["restore infinite panel order"]
+run = "deck unset wallpapers.continuation"
+theme = "the look"
+
+[[phrase]]
+say = ["restore wallpaper variation order"]
+run = "deck unset wallpapers.variants"
+theme = "the look"

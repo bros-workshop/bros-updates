@@ -1,0 +1,15 @@
+# installed by HyprBro (core): BrOS identity (PRETTY_NAME, VARIANT, the Limine entry pin) after updates of the
+# packages that rewrite it. alpm runs hooks in file-name order, so this comes after CachyOS's cachyos-branding,
+# lsb-release and os-release hooks (which put "CachyOS" back) and before zz-snap-pac-post. Removed by bro uninstall.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+Target = lsb-release
+Target = cachyos-hooks
+
+[Action]
+Description = BrOS identity (keeps ID/ID_LIKE, sets PRETTY_NAME)...
+When = PostTransaction
+Exec = /usr/local/lib/hyprbro/bros-identity.sh apply --quiet

@@ -1,0 +1,4 @@
+# HyprBro Lift (opt-in): let your user read the RAPL energy counters (CPU package / Intel iGPU watts) so
+# `bro lift` and Top Shelf can measure power without root. Stock kernels >= 5.10 make them root-only
+# (CVE-2020-8694, PLATYPUS power side channel). Remove with: sudo <repo>/lift/hooks/install-root --uninstall
+SUBSYSTEM=="powercap", KERNEL=="intel-rapl*", RUN+="/usr/bin/chmod a+r /sys%p/energy_uj"

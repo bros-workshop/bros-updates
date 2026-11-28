@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# lingo hooks/deck FILE: the HyprBro terminal follows the deck (kitty profile rewritten, open bro terminals
+# reload it live via SIGUSR1); remembers the ride for `bro oops`.
+. "$(dirname "$0")/_common"
+bro_installed lingo || exit 0   # docs/COMPONENTS.md: runtime hooks guard themselves
+[ -n "${1:-}" ] && export HYPRBRO_DECK="$1"
+lingo_guard
+name=$(bro_deck '.name' '')
+if [ -n "$name" ]; then
+    hist="$HYPRBRO_STATE/lingo/deck-history"
+    mkdir -p "$(dirname "$hist")"
+    last=$( { tail -n1 "$hist" 2>/dev/null || true; } | cut -f2)
+    [ "$last" = "$name" ] || printf '%s\t%s\n' "$(date -Is)" "$name" >>"$hist"
+    [ "$(wc -l <"$hist")" -gt 200 ] && { tail -n 100 "$hist" >"$hist.new" && mv -f "$hist.new" "$hist"; }
+fi
+lingo_pyc 'from lingo import brot; brot.write_conf() and brot.reload_terms()'
+# keep the manifest's record current (we rewrote a file we own), so uninstall removes it instead of keeping it
+f="$HYPRBRO_CONFIG/lingo/kitty.conf"
+if [ -f "$f" ] && awk -F'\t' -v p="$f" '$3 == p { found = 1 } END { exit !found }' "$(_bro_manifest)" 2>/dev/null; then
+    _bro_manifest_set "$(_bro_sha "$f")" file "$f"
+fi
+exit 0

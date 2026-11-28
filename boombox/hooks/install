@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -L)"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$here")}"
+export HYPRBRO_COMPONENT=boombox
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+service=hyprbro-fx-boombox.service
+unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$service"
+default="$HYPRBRO_LIB/boombox/default-pack"
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+page="$data/hyprbro/customize/boombox.json"
+sysu() {
+    if bro_live_ok; then bro_run systemctl --user "$@"; fi
+}
+refresh_charger_owner() {
+    local config="${NOCTALIA_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}}/noctalia/topshelf.toml"
+    local hook="$HYPRBRO_ROOT/topshelf/hooks/deck"
+    if [ -f "$config" ] || [ -f "$HYPRBRO_STATE/topshelf/topshelf.toml.bailed" ]; then
+        if [ -x "$hook" ]; then
+            "$hook" "$HYPRBRO_DECK" || bro_warn "boombox: could not refresh Top Shelf's charger sound setting"
+        fi
+    fi
+}
+if [ "${1:-}" = --uninstall ]; then
+    if [ -f "$unit" ]; then sysu stop "$service"; fi
+    bro_remove_fragment boombox
+    rm -f -- "$HYPRBRO_LIB/boombox/customize-values.json"
+    bro_unput_all
+    sysu daemon-reload
+    refresh_charger_owner
+    exit 0
+fi
+if [ ! -e "$default" ]; then
+    pack=glass
+    [ "${HYPRBRO_ADOPT:-0}" != 1 ] || pack=off
+    if [ "$pack" = glass ] && [ ! -e "$HYPRBRO_STATE/installed/boombox" ] &&
+            [ ! -e "$HYPRBRO_STATE/installed/welcome" ] && [ ! -e "$HYPRBRO_STATE/welcome/state.json" ] &&
+            [ ! -e "$data/hyprbro/boombox/first-welcome" ] && [ ! -e "$HYPRBRO_CONFIG/boombox.toml" ]; then
+        printf 'fresh\n' | bro_put_text "$HYPRBRO_LIB/boombox/first-welcome"
+    fi
+    printf '%s\n' "$pack" | bro_put_text "$default"
+fi
+bro_mkdir "$HYPRBRO_CONFIG"
+"$here/bin/bro-boombox" @install-page | bro_put_text "$page"
+release=$(bro_release_root)
+# Quote systemd values independently of the shell and escape specifiers.
+systemd_value() {
+    local value="$1"
+    value=${value//\\/\\\\}
+    value=${value//\"/\\\"}
+    value=${value//%/%%}
+    printf '"%s"' "$value"
+}
+cat <<UNIT | bro_put_text "$unit"
+[Unit]
+Description=HyprBro Boombox desktop cues
+PartOf=graphical-session.target
+After=pipewire.service
+
+[Service]
+Type=simple
+RuntimeDirectory=hyprbro-boombox
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
+Environment=$(systemd_value "HYPRBRO_ROOT=$release")
+Environment=$(systemd_value "HYPRBRO_CONFIG=$HYPRBRO_CONFIG")
+Environment=$(systemd_value "HYPRBRO_STATE=$HYPRBRO_STATE")
+Environment=$(systemd_value "HYPRBRO_LIB=$HYPRBRO_LIB")
+Environment=$(systemd_value "HYPRBRO_DECK=$HYPRBRO_DECK")
+Environment=$(systemd_value "XDG_DATA_HOME=$data")
+ExecStart=$(systemd_value "$release/boombox/bin/bro-boombox") @serve
+Restart=on-failure
+SuccessExitStatus=75
+RestartForceExitStatus=75
+RestartSec=2
+UNIT
+# Lua long strings carry the shell-quoted executable into the compositor.
+printf -v command '%q' "$release/boombox/bin/bro-boombox"
+bro_fragment 76 boombox <<LUA
+-- Start only if a pack is enabled. Reloads do not replay the entrance.
+hl.on("hyprland.start", function()
+    hl.exec_cmd([====[$command @session]====])
+end)
+hl.on("hyprland.shutdown", function()
+    hl.exec_cmd([====[$command @emit logout]====])
+end)
+LUA
+sysu daemon-reload
+# Hash the code actually addressed by ExecStart. A unit-only edit also requires a restart.
+revision=$(sha256sum "$release"/boombox/*.py "$release/boombox/bin/bro-boombox" "$unit" |
+    cut -d ' ' -f 1 | sha256sum | cut -d ' ' -f 1)
+stamp="$HYPRBRO_LIB/boombox/running-revision"
+if [ "$(cat "$stamp" 2>/dev/null || true)" != "$revision" ]; then
+    sysu try-restart "$service"
+    printf '%s\n' "$revision" | bro_put_text "$stamp"
+fi
+refresh_charger_owner
+bro_ok "boombox: ready · bro boombox list"

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# peaceout hooks/doctor - one line: 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bin="$HYPRBRO_LIB/peaceout/hyprbro-peace"
+[ -x "$bin" ] || { echo "peaceout: not installed ($bin missing)"; exit 2; }
+[ -r "$HYPRBRO_LIB/peaceout/assets/glyphs.png" ] || { echo "peaceout: glyph atlas missing (menu shows no icons)"; exit 1; }
+acts=$(timeout 5 "$bin" actions 2>/dev/null) || { echo "peaceout: cannot read what logind offers"; exit 1; }
+ids=$(printf '%s' "$acts" | grep -o '"id":"[a-z]*"' | cut -d'"' -f4 | paste -sd' ' -)
+warn=$(printf '%s' "$acts" | grep -o '"warn":"[^"]*"' | head -n1 | cut -d'"' -f4)
+echo "peaceout: ok - menu offers: $ids${warn:+ (heads up: $warn)}"
+exit 0

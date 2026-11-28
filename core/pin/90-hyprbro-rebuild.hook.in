@@ -1,0 +1,30 @@
+# /etc/pacman.d/hooks/90-hyprbro-rebuild.hook — installed by HyprBro (`bro install`, core/pin). ONE hook for
+# every HyprBro plugin: after Hyprland, or a library whose headers the plugins compile against, was
+# installed/upgraded, it rebuilds them for the new Hyprland (as @USER@, never as root), or switches them
+# off cleanly if the new Hyprland isn't on the tested allowlist. It never fails the transaction.
+# The user gets a plain-words note at the next login. Log: ~@USER@/.local/state/hyprbro/pin/rebuild.log
+# Remove with: bro uninstall (or delete this file).
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = hyprland
+Target = hyprutils
+Target = aquamarine
+Target = hyprlang
+Target = hyprgraphics
+Target = hyprcursor
+Target = wayland
+Target = libdrm
+Target = pixman
+Target = libinput
+Target = libxkbcommon
+Target = lua
+
+[Action]
+Description = HyprBro: rebuilding plugins for the new Hyprland...
+When = PostTransaction
+Depends = util-linux
+Depends = make
+Depends = gcc
+Exec = /usr/local/lib/hyprbro/pacman-hook.sh

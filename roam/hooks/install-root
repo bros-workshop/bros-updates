@@ -1,0 +1,61 @@
+#!/usr/bin/bash
+set -euo pipefail
+case "${1:-}" in
+    --dry-run) echo 'Would install /usr/lib/hyprbro/roam, /usr/share/polkit-1/actions/org.hyprbro.roam.policy and /usr/share/polkit-1/rules.d/49-hyprbro-roam.rules. Originals go to /var/lib/hyprbro/backup/roam.'; exit ;;
+    --enable|--uninstall) ;;
+    '') echo 'Seamless handoffs are optional. Run hooks/install-root --enable to install.'; exit ;;
+    *) exit 2 ;;
+esac
+[[ $EUID == 0 ]] || exit 1
+cd "$(dirname "$0")/.."
+backup=/var/lib/hyprbro/backup/roam
+helper=/usr/lib/hyprbro/roam
+rule=/usr/share/polkit-1/rules.d/49-hyprbro-roam.rules
+policy=/usr/share/polkit-1/actions/org.hyprbro.roam.policy
+# pkexec will execute this path as root. Refuse an unexpected writable parent.
+if [[ -e /usr/lib/hyprbro || -L /usr/lib/hyprbro ]]; then
+    [[ -d /usr/lib/hyprbro && ! -L /usr/lib/hyprbro && $(stat -c %u /usr/lib/hyprbro) == 0 ]] || exit 1
+    (( (8#$(stat -c %a /usr/lib/hyprbro) & 8#022) == 0 )) || exit 1
+fi
+if [[ $1 == --uninstall ]]; then
+    [[ -d $backup ]] || exit 0
+    for path in "$rule" "$policy" "$helper"; do
+        item=$backup/${path##*/}
+        if [[ -f $item.original ]]; then
+            cp -pT "$item.original" "$path.restore"
+            mv -fT "$path.restore" "$path"
+        elif [[ -f $item.absent ]]; then
+            rm -f "$path"
+        fi
+    done
+    rm -f "$backup"/{roam,org.hyprbro.roam.policy,49-hyprbro-roam.rules}.{original,absent}
+    if [[ -f $backup/created-dir ]]; then
+        rmdir /usr/lib/hyprbro 2>/dev/null || true
+        rm "$backup/created-dir"
+    fi
+    rmdir "$backup"
+    exit
+fi
+install -d -m 700 "$backup"
+if [[ ! -d /usr/lib/hyprbro ]]; then
+    touch "$backup/created-dir"
+    install -d /usr/lib/hyprbro
+fi
+for path in "$helper" "$policy" "$rule"; do
+    item=$backup/${path##*/}
+    [[ ! -L $path ]] || exit 1
+    if [[ ! -e $item.original && ! -e $item.absent ]]; then
+        if [[ -f $path ]]; then cp -pT "$path" "$item.original"; else touch "$item.absent"; fi
+    fi
+done
+tmp=$(mktemp /usr/lib/hyprbro/.roam.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+{ echo '#!/usr/bin/python -I'; cat radio.py root-main.py; } > "$tmp"
+chmod 755 "$tmp"
+mv -fT "$tmp" "$helper"
+tmp=$(mktemp /usr/share/polkit-1/actions/.roam.XXXXXX)
+install -m 644 org.hyprbro.roam.policy "$tmp"
+mv -fT "$tmp" "$policy"
+tmp=$(mktemp /usr/share/polkit-1/rules.d/.roam.XXXXXX)
+install -m 644 49-hyprbro-roam.rules "$tmp"
+mv -fT "$tmp" "$rule"

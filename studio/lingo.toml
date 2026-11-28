@@ -1,0 +1,47 @@
+format = 1
+component = "studio"
+title = "BrOS Studio"
+group = "system"
+summary = "explore desktop customizations and audition each choice"
+status = "live"
+
+[[command]]
+path = "studio"
+summary = "open BrOS Studio, optionally on a Customize page"
+safety = "read"
+body = "Browse the installed customization pages, inspect the preview and apply an option through its component. Open a particular area with its page ID, such as bro studio bouncer. Deck default removes an individual override."
+validate = {kind="source", files=["studio/bin/bro-studio", "studio/check.py"], subs="case:all", ignore=["--help", "--group", "--chimes", "--welcome-chimes", "--sounds"]}
+args = [{name="PAGE", optional=true, summary="installed Customize page ID"}]
+examples = [["bro studio bouncer","browse lock screen scenes"]]
+
+[[command]]
+path = "studio check"
+summary = "check customization coverage across components"
+safety = "read"
+flags = [
+    { name = "--json", summary = "print machine-readable findings" },
+    { name = "--markdown", summary = "print the grouped gaps report" },
+]
+
+[[phrase]]
+say = ["open the studio", "show me the customization studio"]
+run = "studio"
+theme = "the look"
+
+[[phrase]]
+say = ["open studio on {word}"]
+run = "studio {word}"
+theme = "the look"
+
+[[phrase]]
+say = ["check customization coverage"]
+run = "studio check"
+theme = "the look"
+
+[[key]]
+chord = "SUPER + SHIFT + X"
+title = "BrOS Studio"
+summary = "open the desktop customization showroom"
+body = "Release binding for BrOS Studio. Requires the Studio launcher binding in the shipped base keymap."
+group = "look"
+see = ["bro studio"]

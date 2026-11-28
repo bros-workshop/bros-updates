@@ -1,0 +1,10 @@
+#!/bin/bash
+# Turn the cursor fluid effect on/off for this session (it starts again at next login).
+unset LD_LIBRARY_PATH
+if systemctl --user is-active --quiet cursor-fluid.service; then
+    systemctl --user stop cursor-fluid.service
+    hyprctl eval 'hl.notification.create({ text = "Cursor fluid: off", timeout = 1500 })' >/dev/null
+else
+    systemctl --user start cursor-fluid.service
+    hyprctl eval 'hl.notification.create({ text = "Cursor fluid: on", timeout = 1500 })' >/dev/null
+fi

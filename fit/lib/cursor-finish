@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Build the selected animation behind its still stand-in and publish it if it is still selected.
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+. "$HYPRBRO_ROOT/fit/lib/fit.sh"
+level="$1" requested="$2"
+
+ensure() {
+    nice -n 10 python3 "$FIT_DIR/cursors/make.py" ensure --mode "$1" --level "$2" \
+        --deck "${HYPRBRO_DECK:-}" --icons "$FIT_ICONS"
+}
+
+out=$(ensure target "$level") || { echo "cursor-finish: build failed"; exit 1; }
+printf '%s\n' "$out"
+now_level=$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$level")
+read -r theme size _ < <(fit_cursor_target6 "$now_level")
+# Theme names omit palette and lean. Check the actual stamp against the current deck before
+# applying a background result, even when a newer selection asks for the same theme name.
+if [ "$theme" = "$requested" ] && ! bro_bailed && [ "$(ensure ready "$now_level")" = "target $theme" ]; then
+    fit_cursor_live "$theme" "$size" || exit 1
+    echo "[$(date +%T)] cursor-finish: switched to $theme @ $size"
+else
+    echo "cursor-finish: the deck moved on ($theme); not switching"
+fi

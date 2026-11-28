@@ -1,0 +1,10 @@
+{
+  "name": "pacer",
+  "title": "Pacer",
+  "description": "hypr-pacer plugin: the rainbow border rotates at a low fixed rate instead of every frame, the glow shader runs only where it shows, and DisplayLink/evdi outputs get a frame cap (they have no vblank).",
+  "order": 40,
+  "plugin": true,
+  "pacman": ["hyprland", "gcc", "make", "pkgconf", "binutils", "cairo", "pixman", "libdrm", "libinput", "libxkbcommon", "wayland"],
+  "aur": [],
+  "optional": true
+}

@@ -1,0 +1,481 @@
+{
+  "contract": 1,
+  "id": "appearance",
+  "title": "Fonts and icons",
+  "subtitle": "Type, icons and app appearance",
+  "icon": "typography",
+  "order": 34,
+  "store": {
+    "local": null,
+    "deck_key": null,
+    "set": [
+      "bro",
+      "deck",
+      "set",
+      "{key}",
+      "{json}",
+      "--all"
+    ],
+    "unset": [
+      "bro",
+      "deck",
+      "unset",
+      "{key}",
+      "--all"
+    ]
+  },
+  "try": [
+    "bro",
+    "style",
+    "spin",
+    "{key}",
+    "{json}"
+  ],
+  "sections": [
+    {
+      "title": "Interface font",
+      "options": [
+        {
+          "key": "fit.font_ui",
+          "label": "Interface font · BrOS picks",
+          "help": "Compare the typefaces at the current point size.",
+          "default": "Inter 11",
+          "type": "choice",
+          "layout": "tiles",
+          "preview": {
+            "image": "{root}/fit/customize/previews/font-ui.webp"
+          },
+          "choices_from": {
+            "argv": [
+              "bro",
+              "style",
+              "choices",
+              "font_ui"
+            ],
+            "image_field": "image",
+            "current": "current",
+            "badge": "pick"
+          }
+        },
+        {
+          "key": "fit.font_ui_size",
+          "label": "Interface font size",
+          "help": "Updates the samples in the font picker.",
+          "type": "number",
+          "min": 8,
+          "max": 32,
+          "default": 11,
+          "step": 1,
+          "unit": " pt",
+          "preview": {
+            "image": "{root}/fit/customize/previews/font-ui.webp"
+          },
+          "set": [
+            "bro",
+            "style",
+            "set",
+            "fit.font_ui_size",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "fit.font_ui_size",
+            "--all"
+          ]
+        },
+        {
+          "key": "browse_ui",
+          "label": "All installed",
+          "help": "Browse other typefaces on this machine.",
+          "button": "All installed",
+          "type": "action",
+          "argv": [
+            "bro",
+            "style",
+            "fonts",
+            "ui"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Monospace font",
+      "options": [
+        {
+          "key": "fit.font_mono",
+          "label": "Monospace font · BrOS picks",
+          "help": "Compare the typefaces at the current point size.",
+          "default": "JetBrainsMono Nerd Font 11",
+          "type": "choice",
+          "layout": "tiles",
+          "preview": {
+            "image": "{root}/fit/customize/previews/font-mono.webp"
+          },
+          "choices_from": {
+            "argv": [
+              "bro",
+              "style",
+              "choices",
+              "font_mono"
+            ],
+            "image_field": "image",
+            "current": "current",
+            "badge": "pick"
+          }
+        },
+        {
+          "key": "fit.font_mono_size",
+          "label": "Monospace font size",
+          "help": "Updates the samples in the font picker.",
+          "type": "number",
+          "min": 8,
+          "max": 32,
+          "default": 11,
+          "step": 1,
+          "unit": " pt",
+          "preview": {
+            "image": "{root}/fit/customize/previews/font-mono.webp"
+          },
+          "set": [
+            "bro",
+            "style",
+            "set",
+            "fit.font_mono_size",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "fit.font_mono_size",
+            "--all"
+          ]
+        },
+        {
+          "key": "browse_mono",
+          "label": "All installed",
+          "help": "Browse other typefaces on this machine.",
+          "button": "All installed",
+          "type": "action",
+          "argv": [
+            "bro",
+            "style",
+            "fonts",
+            "mono"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Icons and folders",
+      "options": [
+        {
+          "key": "fit.icons",
+          "label": "Icon theme",
+          "help": "The same eight apps and folder in each theme.",
+          "default": "HyprBro",
+          "type": "choice",
+          "layout": "tiles",
+          "preview": {
+            "image": "{root}/fit/customize/previews/icons-glass.webp"
+          },
+          "choices_from": {
+            "argv": [
+              "bro",
+              "style",
+              "choices",
+              "icons"
+            ],
+            "image_field": "image",
+            "current": "current",
+            "badge": "pick"
+          }
+        },
+        {
+          "key": "fit.icon_style",
+          "label": "BrOS icon style",
+          "help": "Applies when using the HyprBro icon theme.",
+          "default": "glass",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "glass",
+              "label": "Glass",
+              "preview": {
+                "image": "{root}/fit/customize/previews/icons-glass.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "candy",
+              "label": "Candy",
+              "preview": {
+                "image": "{root}/fit/customize/previews/icons-candy.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "fit.folder_glass",
+          "label": "BrOS folder glass",
+          "help": "Applies to folders in the HyprBro icon theme.",
+          "default": "aero",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "aero",
+              "label": "Aero",
+              "preview": {
+                "image": "{root}/fit/customize/previews/folders-aero.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "smoked",
+              "label": "Smoked",
+              "preview": {
+                "image": "{root}/fit/customize/previews/folders-smoked.webp"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "style",
+            "set",
+            "fit.folder_glass",
+            "{value}"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "App appearance",
+      "options": [
+        {
+          "key": "fit.gtk",
+          "label": "GTK theme",
+          "help": "Changes the base theme in GTK 3 apps.",
+          "default": "HyprBro",
+          "type": "choice",
+          "layout": "tiles",
+          "preview": {
+            "image": "{root}/fit/customize/previews/gtk-dark.webp"
+          },
+          "choices_from": {
+            "argv": [
+              "bro",
+              "style",
+              "choices",
+              "gtk"
+            ],
+            "image_field": "image",
+            "current": "current",
+            "badge": "pick"
+          }
+        },
+        {
+          "key": "fit.color_scheme",
+          "label": "Color scheme",
+          "help": "Follow the riding deck or use one scheme across decks.",
+          "default": "deck",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Follow the deck",
+              "preview": {
+                "image": "{root}/fit/customize/previews/gtk-deck.webp"
+              },
+              "try": false
+            },
+            {
+              "value": "light",
+              "label": "Light",
+              "preview": {
+                "image": "{root}/fit/customize/previews/gtk-light.webp"
+              }
+            },
+            {
+              "value": "dark",
+              "label": "Dark",
+              "preview": {
+                "image": "{root}/fit/customize/previews/gtk-dark.webp"
+              }
+            }
+          ],
+          "choices_from": {
+            "argv": [
+              "bro",
+              "style",
+              "choices",
+              "color_scheme"
+            ],
+            "image_field": "image",
+            "current": "current",
+            "badge": "pick"
+          },
+          "set": [
+            "bro",
+            "style",
+            "set",
+            "fit.color_scheme",
+            "{value}"
+          ]
+        },
+        {
+          "key": "fit.colors",
+          "label": "App colors",
+          "help": "Use the deck palette or leave app colors to Noctalia.",
+          "default": "deck",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Deck colors",
+              "preview": {
+                "image": "{root}/fit/customize/previews/gtk-dark.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "noctalia",
+              "label": "Noctalia colors",
+              "preview": {
+                "image": "{root}/fit/customize/previews/gtk-noctalia.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "fit.gtk_glass",
+          "label": "GTK glass",
+          "help": "Changes background translucency in GTK apps.",
+          "default": false,
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": false,
+              "label": "Solid",
+              "preview": {
+                "image": "{root}/fit/customize/previews/gtk-dark.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": true,
+              "label": "Glass",
+              "preview": {
+                "image": "{root}/fit/customize/previews/gtk-glass.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "spin",
+          "label": "Take it for a spin",
+          "help": "Open GTK and Qt samples of the current settings. Close both windows to finish.",
+          "button": "Take it for a spin",
+          "type": "action",
+          "argv": [
+            "bro",
+            "style",
+            "spin"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Cursor theme",
+      "options": [
+        {
+          "key": "cursor.theme",
+          "label": "Cursor theme",
+          "help": "Choose one of the cursor themes on this machine.",
+          "default": "",
+          "type": "choice",
+          "layout": "tiles",
+          "preview": {
+            "image": "{root}/fit/customize/previews/cursor-rainbow.jpg"
+          },
+          "choices_from": {
+            "argv": [
+              "bro",
+              "style",
+              "choices",
+              "theme"
+            ],
+            "image_field": "image",
+            "current": "current",
+            "badge": "pick"
+          },
+          "try": false
+        },
+        {
+          "key": "cursor.style",
+          "label": "Cursor style",
+          "help": "Rounded uses the Rainbow cursor.",
+          "default": "sharp",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "sharp",
+              "label": "Faceted",
+              "preview": {
+                "image": "{root}/fit/customize/previews/style-sharp.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "soft",
+              "label": "Rounded",
+              "preview": {
+                "image": "{root}/fit/customize/previews/style-soft.webp"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "cursor",
+            "set",
+            "{value}"
+          ],
+          "try": false
+        },
+        {
+          "key": "cursor.displaylink_cap",
+          "label": "DisplayLink cursor cap",
+          "help": "Keep the cursor at or below 64 px on DisplayLink rigs.",
+          "default": true,
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": true,
+              "label": "64 px limit",
+              "preview": {
+                "image": "{root}/fit/customize/previews/size-64.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": false,
+              "label": "Use full size",
+              "preview": {
+                "image": "{root}/fit/customize/previews/size-96.webp"
+              }
+            }
+          ],
+          "try": false
+        }
+      ]
+    }
+  ]
+}

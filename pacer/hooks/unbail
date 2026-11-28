@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# pacer hooks/unbail: Send kept recording levels while bailed but ran no hooks, so rewrite the fragment for
+# the current level ($HYPRBRO_SEND); bro unbail's reload then loads the plugin again.
+# runtime hook: only for an installed pacer (the registry), whoever calls it
+[ -n "${HYPRBRO_ROOT:-}" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh" && { bro_installed pacer || exit 0; }
+export HYPRBRO_SEND_NOW="${HYPRBRO_SEND:-}"
+exec "$(dirname "$0")/install" --fragment

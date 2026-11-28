@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# lift hooks/install [--uninstall] — build + install lift-helper (the hands-off overlay / input watch /
+# redraw-load window) into $HYPRBRO_LIB/lift. Never runs a benchmark and never prompts: it only OFFERS
+# `bro lift quick` (the installer's opt-in question is core's; see lift/REQUESTS.md). Gains are kept on
+# --uninstall (they are your measurements); --purge in core removes $HYPRBRO_STATE as a whole.
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=lift
+here="$HYPRBRO_ROOT/lift"
+bro_env_sane || exit 78
+
+if [ "${1:-}" = --uninstall ]; then
+    bro_unput_all
+    exit 0
+fi
+
+if bro_dry_run && [ -z "${HYPRBRO_IN_JAIL:-}" ]; then
+    echo "would build: make -C $here (lift-helper) and install it to $HYPRBRO_LIB/lift/lift-helper" >&2
+elif [ -x "$here/build/lift-helper" ] && [ "$here/build/lift-helper" -nt "$here/overlay/lift-helper.c" ] && ! bro_dry_run; then
+    bro_put "$here/build/lift-helper" "$HYPRBRO_LIB/lift/lift-helper" 0755
+elif bro_dry_run; then
+    echo "would build: make -C $here (skipped in the dry run)" >&2
+else
+    tmp="${TMPDIR:-$HOME/.cache}/hyprbro-lift-build.$$"
+    mkdir -p "$tmp"
+    if nice -n 10 make -s -C "$here" B="$tmp" "$tmp/lift-helper" >"$tmp/build.log" 2>&1; then
+        bro_put "$tmp/lift-helper" "$HYPRBRO_LIB/lift/lift-helper" 0755
+    else
+        bro_warn "lift: lift-helper didn't build (no overlay/input watch; bro lift still measures, Ctrl+C stops it): $(tail -n 3 "$tmp/build.log" | tr '\n' ' ')"
+    fi
+    rm -rf "$tmp"
+fi
+
+caps_rapl=$(bro_rig '.caps.rapl' false)
+offer="bro lift quick"
+[ "$caps_rapl" = true ] || offer="$offer   (RAPL is root-only here: see 'bro lift setup-rapl'; it will use GPU time/battery)"
+mkdir -p "$HYPRBRO_STATE/lift"
+printf '{"offer": "bro lift quick", "minutes": 3, "rapl": %s}\n' "$caps_rapl" >"$HYPRBRO_STATE/lift/offer.json"
+bro_say "lift: want to know what your rig can handle? $offer  (~3 min, hands off; optional)"
+exit 0

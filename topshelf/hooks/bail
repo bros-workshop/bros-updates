@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# topshelf hooks/bail: back to the stock bar right now (the user's own config.toml, or Noctalia's defaults).
+# Parks topshelf.toml in the state dir (Noctalia hot-reloads), tells the plugin to stop. No python/jq needed.
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+TS_COMP="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$TS_COMP")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+. "$TS_COMP/lib/common.sh"
+ts_guard
+mkdir -p -- "$TS_STATE"
+if [ -f "$TS_TOML" ]; then
+    mv -f -- "$TS_TOML" "$TS_STATE/topshelf.toml.bailed"
+fi
+ts_msg plugin "$TS_ID:pulse" all bail
+exit 0

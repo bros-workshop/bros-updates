@@ -1,0 +1,1696 @@
+{
+  "contract":1,
+  "id":"bouncer",
+  "title":"Lock screen",
+  "subtitle":"Bouncer: what you see when the machine is locked",
+  "icon":"lock",
+  "order":30,
+  "store":{
+    "deck_key":"bouncer",
+    "get":[
+      "bro",
+      "lock",
+      "outputs"
+    ],
+    "set":[
+      "bro",
+      "lock",
+      "set",
+      "--preview",
+      "{key}",
+      "{json}"
+    ],
+    "unset":[
+      "bro",
+      "lock",
+      "unset",
+      "--preview",
+      "{key}"
+    ]
+  },
+  "try":[
+    "bro",
+    "lock",
+    "preview",
+    "--{key}",
+    "{value}"
+  ],
+  "sections":[
+    {
+      "title":"Vibe",
+      "options":[
+        {
+          "key":"preset",
+          "label":"Vibe",
+          "help":"Start with a whole look. The controls on the other tabs can adjust it.",
+          "type":"choice",
+          "default":"neon",
+          "choices":[
+            {
+              "value":"neon",
+              "label":"Neon glass",
+              "help":"scanline bands, neon clock, a live scene, the CRT tube",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/preset-neon.jpg",
+                "idle":"{root}/bouncer/customize/previews/preset-neon-idle.jpg"
+              }
+            },
+            {
+              "value":"golden-era",
+              "label":"Golden era",
+              "help":"the iOS 6 homage: glossy bars, thin clock, the classic knob",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/preset-golden-era.jpg",
+                "idle":"{root}/bouncer/customize/previews/preset-golden-era-idle.jpg"
+              }
+            },
+            {
+              "value":"terminal",
+              "label":"Terminal",
+              "help":"phosphor monospace, full CRT, smoke behind",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/preset-terminal.jpg",
+                "idle":"{root}/bouncer/customize/previews/preset-terminal-idle.jpg"
+              }
+            },
+            {
+              "value":"minimal",
+              "label":"Minimal",
+              "help":"just the clock and the slider over your wallpaper",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/preset-minimal.jpg",
+                "idle":"{root}/bouncer/customize/previews/preset-minimal-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"style",
+          "label":"Transition",
+          "help":"The animation when the screen locks or unlocks.",
+          "type":"choice",
+          "default":"crt",
+          "choices":[
+            {
+              "value":"crt",
+              "label":"CRT",
+              "help":"The lock screen closes down to a line.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/style-crt.jpg",
+                "idle":"{root}/bouncer/customize/previews/style-crt-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/style-crt.webp"
+              }
+            },
+            {
+              "value":"glass",
+              "label":"Glass",
+              "help":"The desktop fades through smoked glass.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/style-glass.jpg",
+                "idle":"{root}/bouncer/customize/previews/style-glass-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/style-glass.webp"
+              }
+            },
+            {
+              "value":"none",
+              "label":"Instant",
+              "help":"The screen locks without a transition.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/style-none.jpg",
+                "idle":"{root}/bouncer/customize/previews/style-none-idle.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title":"Scenes",
+      "options":[
+        {
+          "key":"background",
+          "label":"Scene",
+          "help":"The backdrop on the main display.",
+          "type":"choice",
+          "default":"auto",
+          "choices":[
+            {
+              "value":"auto",
+              "label":"Rig's call",
+              "help":"a live scene when the rig can take it, your wallpaper when it can't",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-auto.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-auto-idle.jpg"
+              }
+            },
+            {
+              "value":"monolith",
+              "label":"Monolith",
+              "help":"the boot ring as a neon-glass ring over a wet mirror floor",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-monolith.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-monolith-idle.jpg"
+              }
+            },
+            {
+              "value":"plasma",
+              "label":"Plasma",
+              "help":"neon fluid that follows the pointer",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-plasma.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-plasma-idle.jpg"
+              }
+            },
+            {
+              "value":"rainglass",
+              "label":"Rain glass",
+              "help":"city lights through a rainy window at night",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-rainglass.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-rainglass-idle.jpg"
+              }
+            },
+            {
+              "value":"oilslick",
+              "label":"Oil slick",
+              "help":"thin-film rainbows on dark liquid",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-oilslick.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-oilslick-idle.jpg"
+              }
+            },
+            {
+              "value":"nightmarket",
+              "label":"Night market",
+              "help":"tube signs reflected in a rain-soaked shopping street",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-nightmarket.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-nightmarket-idle.jpg"
+              }
+            },
+            {
+              "value":"prism",
+              "label":"Prism",
+              "help":"light through a turning crystal, the deck's spectrum on the floor",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-prism.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-prism-idle.jpg"
+              }
+            },
+            {
+              "value":"shadows",
+              "label":"Shadows",
+              "help":"neon rays through layers of smoke",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-shadows.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-shadows-idle.jpg"
+              }
+            },
+            {
+              "value":"bokeh",
+              "label":"Bokeh",
+              "help":"soft lights drifting in and out of focus",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-bokeh.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-bokeh-idle.jpg"
+              }
+            },
+            {
+              "value":"lavalamp",
+              "label":"Lava lamp",
+              "help":"pools of neon rising through dark glass",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-lavalamp.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-lavalamp-idle.jpg"
+              }
+            },
+            {
+              "value":"wallpaper",
+              "label":"Your wallpaper",
+              "help":"the wallpaper with your blur and dim settings",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-wallpaper.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-wallpaper-idle.jpg"
+              }
+            },
+            {
+              "value":"motif",
+              "label":"Deck motif",
+              "help":"the deck’s mark on a dark palette backdrop",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background-motif.jpg",
+                "idle":"{root}/bouncer/customize/previews/background-motif-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"prism_shape",
+          "label":"Prism shape",
+          "help":"The cut that catches the beam in Prism.",
+          "type":"choice",
+          "default":"crystal",
+          "choices":[
+            {
+              "value":"crystal",
+              "label":"Crystal",
+              "help":"the original glass cut",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/prism_shape-crystal.jpg",
+                "idle":"{root}/bouncer/customize/previews/prism_shape-crystal-idle.jpg"
+              }
+            },
+            {
+              "value":"d20",
+              "label":"Engraved d20",
+              "help":"a numbered glass icosahedron with double inlaid edges",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/prism_shape-d20.jpg",
+                "idle":"{root}/bouncer/customize/previews/prism_shape-d20-idle.jpg"
+              }
+            },
+            {
+              "value":"d6",
+              "label":"Engraved d6",
+              "help":"a square cut with inlaid edges",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/prism_shape-d6.jpg",
+                "idle":"{root}/bouncer/customize/previews/prism_shape-d6-idle.jpg"
+              }
+            },
+            {
+              "value":"d8",
+              "label":"Engraved d8",
+              "help":"an octahedral cut with inlaid edges",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/prism_shape-d8.jpg",
+                "idle":"{root}/bouncer/customize/previews/prism_shape-d8-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"nightmarket_walk",
+          "label":"Night Market dolly",
+          "help":"A slow camera move down the alley during the first 46 seconds.",
+          "type":"choice",
+          "default":false,
+          "choices":[
+            {
+              "value":true,
+              "label":"On",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/nightmarket_walk-true.jpg",
+                "idle":"{root}/bouncer/customize/previews/nightmarket_walk-true-idle.jpg"
+              }
+            },
+            {
+              "value":false,
+              "label":"Off",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/nightmarket_walk-false.jpg",
+                "idle":"{root}/bouncer/customize/previews/nightmarket_walk-false-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"nightmarket_props",
+          "label":"Night Market props",
+          "help":"Delivery crates, lanterns and street details.",
+          "type":"choice",
+          "default":false,
+          "choices":[
+            {
+              "value":true,
+              "label":"On",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/nightmarket_props-true.jpg",
+                "idle":"{root}/bouncer/customize/previews/nightmarket_props-true-idle.jpg"
+              }
+            },
+            {
+              "value":false,
+              "label":"Off",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/nightmarket_props-false.jpg",
+                "idle":"{root}/bouncer/customize/previews/nightmarket_props-false-idle.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title":"Clock",
+      "options":[
+        {
+          "key":"clock_style",
+          "label":"Clock style",
+          "help":"How the time is drawn.",
+          "type":"choice",
+          "default":"neon",
+          "choices":[
+            {
+              "value":"neon",
+              "label":"Neon",
+              "help":"glowing glyphs in the deck's colors",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/clock_style-neon.jpg",
+                "idle":"{root}/bouncer/customize/previews/clock_style-neon-idle.jpg"
+              }
+            },
+            {
+              "value":"classic",
+              "label":"Classic",
+              "help":"thin and white, iOS 6 style",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/clock_style-classic.jpg",
+                "idle":"{root}/bouncer/customize/previews/clock_style-classic-idle.jpg"
+              }
+            },
+            {
+              "value":"glitch",
+              "label":"Glitch",
+              "help":"live seconds that glitch on every tick (opt-in)",
+              "opt_in":true,
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/clock_style-glitch.jpg",
+                "idle":"{root}/bouncer/customize/previews/clock_style-glitch-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"clock_format",
+          "label":"Clock format",
+          "help":"Follow your locale or pick a format.",
+          "type":"choice",
+          "default":"auto",
+          "choices":[
+            {
+              "value":"auto",
+              "label":"System",
+              "help":"Follow your locale.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/clock_format-auto.jpg",
+                "idle":"{root}/bouncer/customize/previews/clock_format-auto-idle.jpg"
+              }
+            },
+            {
+              "value":"12h",
+              "label":"12-hour",
+              "help":"Show AM or PM.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/clock_format-12h.jpg",
+                "idle":"{root}/bouncer/customize/previews/clock_format-12h-idle.jpg"
+              }
+            },
+            {
+              "value":"24h",
+              "label":"24-hour",
+              "help":"Show hours from 00 to 23.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/clock_format-24h.jpg",
+                "idle":"{root}/bouncer/customize/previews/clock_format-24h-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"date",
+          "label":"Date",
+          "help":"Show the date below the time.",
+          "type":"choice",
+          "default":true,
+          "choices":[
+            {
+              "value":true,
+              "label":"On",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/date-true.jpg",
+                "idle":"{root}/bouncer/customize/previews/date-true-idle.jpg"
+              }
+            },
+            {
+              "value":false,
+              "label":"Off",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/date-false.jpg",
+                "idle":"{root}/bouncer/customize/previews/date-false-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"seconds",
+          "label":"Seconds",
+          "help":"Show seconds on the neon and classic clocks at Full Send.",
+          "type":"choice",
+          "default":false,
+          "choices":[
+            {
+              "value":true,
+              "label":"On",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/seconds-true.jpg",
+                "idle":"{root}/bouncer/customize/previews/seconds-true-idle.jpg"
+              }
+            },
+            {
+              "value":false,
+              "label":"Off",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/seconds-false.jpg",
+                "idle":"{root}/bouncer/customize/previews/seconds-false-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"clock_position",
+          "label":"Clock position",
+          "help":"Place the time near the top or lower in the scene.",
+          "type":"choice",
+          "default":"top",
+          "choices":[
+            {
+              "value":"top",
+              "label":"Top",
+              "help":"Keep the time near the top edge.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/clock_position-top.jpg",
+                "idle":"{root}/bouncer/customize/previews/clock_position-top-idle.jpg"
+              }
+            },
+            {
+              "value":"center",
+              "label":"Center",
+              "help":"Bring the time down into the scene.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/clock_position-center.jpg",
+                "idle":"{root}/bouncer/customize/previews/clock_position-center-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"font_clock",
+          "label":"Clock font",
+          "help":"The font family for the clock and status numerals.",
+          "type":"text",
+          "default":"Chakra Petch",
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/font_clock-sample.jpg"
+          }
+        }
+      ]
+    },
+    {
+      "title":"Now playing",
+      "options":[
+        {
+          "key":"media",
+          "label":"Now playing placement",
+          "help":"Show the current track and artist while music plays.",
+          "type":"choice",
+          "default":"center",
+          "choices":[
+            {
+              "value":"center",
+              "label":"Center",
+              "help":"Show now playing in the middle.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/media-center.jpg",
+                "idle":"{root}/bouncer/customize/previews/media-center-idle.jpg"
+              }
+            },
+            {
+              "value":"bottom",
+              "label":"Bottom",
+              "help":"Set now playing just above the slider.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/media-bottom.jpg",
+                "idle":"{root}/bouncer/customize/previews/media-bottom-idle.jpg"
+              }
+            },
+            {
+              "value":"off",
+              "label":"Off",
+              "help":"Hide now playing.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/media-off.jpg",
+                "idle":"{root}/bouncer/customize/previews/media-off-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"artwork",
+          "label":"Album artwork",
+          "help":"Show the album image alongside the track.",
+          "type":"choice",
+          "default":true,
+          "choices":[
+            {
+              "value":true,
+              "label":"On",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/artwork-true.jpg",
+                "idle":"{root}/bouncer/customize/previews/artwork-true-idle.jpg"
+              }
+            },
+            {
+              "value":false,
+              "label":"Off",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/artwork-false.jpg",
+                "idle":"{root}/bouncer/customize/previews/artwork-false-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"media_controls",
+          "label":"Transport controls",
+          "help":"Allow pause, play and skip while locked.",
+          "type":"choice",
+          "default":true,
+          "choices":[
+            {
+              "value":true,
+              "label":"On",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/media_controls-true.jpg",
+                "idle":"{root}/bouncer/customize/previews/media_controls-true-idle.jpg"
+              }
+            },
+            {
+              "value":false,
+              "label":"Off",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/media_controls-false.jpg",
+                "idle":"{root}/bouncer/customize/previews/media_controls-false-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"fetch_art",
+          "label":"Fetch album artwork",
+          "help":"Allow artwork to load from the player’s remote URL.",
+          "type":"choice",
+          "default":true,
+          "choices":[
+            {
+              "value":true,
+              "label":"On",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/fetch_art-true.jpg",
+                "idle":"{root}/bouncer/customize/previews/fetch_art-true-idle.jpg"
+              }
+            },
+            {
+              "value":false,
+              "label":"Off",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/fetch_art-false.jpg",
+                "idle":"{root}/bouncer/customize/previews/fetch_art-false-idle.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title":"Status",
+      "options":[
+        {
+          "key":"battery",
+          "label":"Battery",
+          "help":"Choose a corner for the battery indicator.",
+          "type":"choice",
+          "default":"top-right",
+          "choices":[
+            {
+              "value":"top-right",
+              "label":"Top right",
+              "help":"Show battery in the right corner.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/battery-top-right.jpg",
+                "idle":"{root}/bouncer/customize/previews/battery-top-right-idle.jpg"
+              }
+            },
+            {
+              "value":"top-left",
+              "label":"Top left",
+              "help":"Show battery in the left corner.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/battery-top-left.jpg",
+                "idle":"{root}/bouncer/customize/previews/battery-top-left-idle.jpg"
+              }
+            },
+            {
+              "value":"off",
+              "label":"Off",
+              "help":"Hide battery.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/battery-off.jpg",
+                "idle":"{root}/bouncer/customize/previews/battery-off-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"notifications",
+          "label":"Notification count",
+          "help":"Show the number of notifications.",
+          "type":"choice",
+          "default":"top",
+          "choices":[
+            {
+              "value":"top",
+              "label":"Below clock",
+              "help":"Center the count under the clock.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/notifications-top.jpg",
+                "idle":"{root}/bouncer/customize/previews/notifications-top-idle.jpg"
+              }
+            },
+            {
+              "value":"top-left",
+              "label":"Top left",
+              "help":"Place the count in the left corner.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/notifications-top-left.jpg",
+                "idle":"{root}/bouncer/customize/previews/notifications-top-left-idle.jpg"
+              }
+            },
+            {
+              "value":"off",
+              "label":"Off",
+              "help":"Hide the count.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/notifications-off.jpg",
+                "idle":"{root}/bouncer/customize/previews/notifications-off-idle.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title":"Text",
+      "options":[
+        {
+          "key":"copy",
+          "label":"Voice",
+          "help":"How the lock screen talks to you.",
+          "type":"choice",
+          "default":"bro",
+          "choices":[
+            {
+              "value":"bro",
+              "label":"Bro",
+              "help":"\"let yourself in\" ... \"welcome home, bro\"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/copy-bro.jpg",
+                "idle":"{root}/bouncer/customize/previews/copy-bro-idle.jpg"
+              }
+            },
+            {
+              "value":"plain",
+              "label":"Plain",
+              "help":"\"Password\", \"Wrong password\": nothing in character",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/copy-plain.jpg",
+                "idle":"{root}/bouncer/customize/previews/copy-plain-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"slide_text",
+          "label":"Slider words",
+          "help":"Pick a preset or write your own.",
+          "type":"text",
+          "default":"slide",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/slide_text-sample.jpg"
+          },
+          "choices":[
+            {
+              "value":"slide",
+              "label":"Slide to unlock",
+              "help":"the classic",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/slide_text-slide.jpg",
+                "idle":"{root}/bouncer/customize/previews/slide_text-slide-idle.jpg"
+              }
+            },
+            {
+              "value":"third-eye",
+              "label":"Third eye",
+              "help":"third eye to unlock",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/slide_text-third-eye.jpg",
+                "idle":"{root}/bouncer/customize/previews/slide_text-third-eye-idle.jpg"
+              }
+            },
+            {
+              "value":"warrant",
+              "label":"Get a warrant",
+              "help":"get a warrant",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/slide_text-warrant.jpg",
+                "idle":"{root}/bouncer/customize/previews/slide_text-warrant-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"text.success",
+          "label":"Success line",
+          "help":"The line that appears as the desktop comes back.",
+          "type":"text",
+          "default":"",
+          "read_key":"text_success",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/text.success-sample.jpg"
+          }
+        },
+        {
+          "key":"text_prompt",
+          "label":"Password prompt",
+          "help":"The main line in the password field.",
+          "type":"text",
+          "default":"",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/text_prompt-sample.jpg"
+          }
+        },
+        {
+          "key":"text_subtext",
+          "label":"Password hint",
+          "help":"The hint below the password field.",
+          "type":"text",
+          "default":"",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/text_subtext-sample.jpg"
+          }
+        },
+        {
+          "key":"text_checking",
+          "label":"Checking password",
+          "help":"Shown while your password is being checked.",
+          "type":"text",
+          "default":"",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/text_checking-sample.jpg"
+          }
+        },
+        {
+          "key":"text_empty",
+          "label":"Empty password",
+          "help":"Shown when you submit the empty field.",
+          "type":"text",
+          "default":"",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/text_empty-sample.jpg"
+          }
+        },
+        {
+          "key":"text_wrong",
+          "label":"Wrong password",
+          "help":"Shown after a wrong password.",
+          "type":"text",
+          "default":"",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/text_wrong-sample.jpg"
+          }
+        },
+        {
+          "key":"text_tries",
+          "label":"Attempts remaining",
+          "help":"Use {tries} for the number of attempts left.",
+          "type":"text",
+          "default":"",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/text_tries-sample.jpg"
+          }
+        },
+        {
+          "key":"text_cooldown",
+          "label":"Cooldown",
+          "help":"Use {time} for the remaining wait.",
+          "type":"text",
+          "default":"",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/text_cooldown-sample.jpg"
+          }
+        },
+        {
+          "key":"text_caps",
+          "label":"Caps Lock warning",
+          "help":"Shown when Caps Lock is on in the password field.",
+          "type":"text",
+          "default":"",
+          "max_bytes":191,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/text_caps-sample.jpg"
+          }
+        },
+        {
+          "key":"font_ui",
+          "label":"Interface font",
+          "help":"The font family for labels, the slider and password prompts.",
+          "type":"text",
+          "default":"Inter",
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/font_ui-sample.jpg"
+          }
+        },
+        {
+          "key":"fonts",
+          "label":"Font pair",
+          "help":"Choose matching clock and interface fonts.",
+          "type":"choice",
+          "default":"chakra-petch",
+          "choices":[
+            {
+              "value":"chakra-petch",
+              "label":"Chakra Petch",
+              "help":"chamfered, like the HUD (the default)",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/fonts-chakra-petch.jpg",
+                "idle":"{root}/bouncer/customize/previews/fonts-chakra-petch-idle.jpg"
+              }
+            },
+            {
+              "value":"orbitron",
+              "label":"Orbitron",
+              "help":"wide and geometric",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/fonts-orbitron.jpg",
+                "idle":"{root}/bouncer/customize/previews/fonts-orbitron-idle.jpg"
+              }
+            },
+            {
+              "value":"michroma",
+              "label":"Michroma",
+              "help":"wide, extended",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/fonts-michroma.jpg",
+                "idle":"{root}/bouncer/customize/previews/fonts-michroma-idle.jpg"
+              }
+            },
+            {
+              "value":"share-tech-mono",
+              "label":"Share Tech Mono",
+              "help":"terminal monospace",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/fonts-share-tech-mono.jpg",
+                "idle":"{root}/bouncer/customize/previews/fonts-share-tech-mono-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"label_case",
+          "label":"Label case",
+          "help":"Applies to the date, slider words and password lines.",
+          "type":"choice",
+          "default":"upper",
+          "choices":[
+            {
+              "value":"upper",
+              "label":"Spaced caps",
+              "help":"labels in the date line's capitals",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/label_case-upper.jpg",
+                "idle":"{root}/bouncer/customize/previews/label_case-upper-idle.jpg"
+              }
+            },
+            {
+              "value":"as-written",
+              "label":"As written",
+              "help":"lowercase stays lowercase",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/label_case-as-written.jpg",
+                "idle":"{root}/bouncer/customize/previews/label_case-as-written-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"slide_effect",
+          "label":"Slider glitch",
+          "help":"An opt-in glitch animation for the slider words.",
+          "type":"choice",
+          "default":"none",
+          "choices":[
+            {
+              "value":"none",
+              "label":"Off",
+              "help":"the usual slider",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/slide_effect-none.jpg",
+                "idle":"{root}/bouncer/customize/previews/slide_effect-none-idle.jpg"
+              }
+            },
+            {
+              "value":"zalgo",
+              "label":"Zalgo",
+              "help":"glitches on purpose",
+              "opt_in":true,
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/slide_effect-zalgo.jpg",
+                "idle":"{root}/bouncer/customize/previews/slide_effect-zalgo-idle.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title":"Backdrop",
+      "options":[
+        {
+          "key":"wallpaper",
+          "label":"Your own image",
+          "help":"Choose an image, then select Your wallpaper in Scenes to show it.",
+          "type":"text",
+          "default":"",
+          "picker":"image",
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/wallpaper-sample.jpg"
+          }
+        },
+        {
+          "key":"background_blur",
+          "label":"Image blur",
+          "help":"How soft the wallpaper looks behind the lock screen.",
+          "type":"slider",
+          "default":1.0,
+          "min":0.0,
+          "max":3.0,
+          "step":0.10000000000000001,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/background_blur-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--background","wallpaper","--{key}","{value}"]
+          }
+        },
+        {
+          "key":"background_dim",
+          "label":"Image brightness",
+          "help":"Lower this to dim the image.",
+          "type":"slider",
+          "default":0.88,
+          "min":0.0,
+          "max":1.0,
+          "step":0.02,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/background_dim-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--background","wallpaper","--{key}","{value}"]
+          }
+        },
+        {
+          "key":"background_quality",
+          "label":"Scene quality",
+          "help":"The resolution and motion of live scenes.",
+          "type":"choice",
+          "default":"auto",
+          "choices":[
+            {
+              "value":"auto",
+              "label":"Automatic",
+              "help":"Let BrOS choose for your rig and power level.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background_quality-auto.jpg",
+                "idle":"{root}/bouncer/customize/previews/background_quality-auto-idle.jpg"
+              }
+            },
+            {
+              "value":"low",
+              "label":"Low",
+              "help":"Render the scene at a lower resolution.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background_quality-low.jpg",
+                "idle":"{root}/bouncer/customize/previews/background_quality-low-idle.jpg"
+              }
+            },
+            {
+              "value":"medium",
+              "label":"Medium",
+              "help":"Balance sharpness and GPU use.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background_quality-medium.jpg",
+                "idle":"{root}/bouncer/customize/previews/background_quality-medium-idle.jpg"
+              }
+            },
+            {
+              "value":"high",
+              "label":"High",
+              "help":"Render at the scene’s highest quality.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background_quality-high.jpg",
+                "idle":"{root}/bouncer/customize/previews/background_quality-high-idle.jpg"
+              }
+            },
+            {
+              "value":"static",
+              "label":"Still",
+              "help":"Draw one frame and stop.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/background_quality-static.jpg",
+                "idle":"{root}/bouncer/customize/previews/background_quality-static-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"background_fps",
+          "label":"Scene frame cap",
+          "help":"The most frames a scene can draw each second.",
+          "type":"slider",
+          "default":30.0,
+          "min":5.0,
+          "max":60.0,
+          "step":1.0,
+          "try":false,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/background_fps-sample.webp",
+            "argv":["python3","-I","{root}/bouncer/customize/timing-preview.py","{key}","{value}","{output}"]
+          }
+        }
+      ]
+    },
+    {
+      "title":"Other monitors",
+      "options":[
+        {
+          "key":"others",
+          "label":"Other screens",
+          "help":"Choose how much to show on secondary displays.",
+          "type":"choice",
+          "default":"clock",
+          "choices":[
+            {
+              "value":"clock",
+              "label":"Clock only",
+              "help":"Put the time and date on the companion scene.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/others-clock.jpg",
+                "idle":"{root}/bouncer/customize/previews/others-clock-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/others-clock.webp"
+              }
+            },
+            {
+              "value":"full",
+              "label":"Full lock screen",
+              "help":"Show the complete lock screen on every display.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/others-full.jpg",
+                "idle":"{root}/bouncer/customize/previews/others-full-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/others-full.webp"
+              }
+            },
+            {
+              "value":"blank",
+              "label":"Blank",
+              "help":"Keep the other displays dark.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/others-blank.jpg",
+                "idle":"{root}/bouncer/customize/previews/others-blank-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/others-blank.webm"
+              }
+            }
+          ]
+        },
+        {
+          "key":"ambient",
+          "label":"Companion scene",
+          "help":"The backdrop on secondary displays.",
+          "type":"choice",
+          "default":"auto",
+          "choices":[
+            {
+              "value":"auto",
+              "label":"Match",
+              "help":"the main scene's companion",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/ambient-auto.jpg",
+                "idle":"{root}/bouncer/customize/previews/ambient-auto-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/ambient-auto.webp"
+              }
+            },
+            {
+              "value":"shadows",
+              "label":"Shadows",
+              "help":"swirling smoke pierced by neon god rays",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/ambient-shadows.jpg",
+                "idle":"{root}/bouncer/customize/previews/ambient-shadows-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/ambient-shadows.webp"
+              }
+            },
+            {
+              "value":"bokeh",
+              "label":"Bokeh",
+              "help":"twinkling out-of-focus lights",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/ambient-bokeh.jpg",
+                "idle":"{root}/bouncer/customize/previews/ambient-bokeh-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/ambient-bokeh.webp"
+              }
+            },
+            {
+              "value":"lavalamp",
+              "label":"Lava lamp",
+              "help":"dark fluid with neon blobs merging and splitting",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/ambient-lavalamp.jpg",
+                "idle":"{root}/bouncer/customize/previews/ambient-lavalamp-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/ambient-lavalamp.webp"
+              }
+            },
+            {
+              "value":"mirror",
+              "label":"Mirror",
+              "help":"the main scene again",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/ambient-mirror.jpg",
+                "idle":"{root}/bouncer/customize/previews/ambient-mirror-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/ambient-mirror.webp"
+              }
+            },
+            {
+              "value":"static",
+              "label":"Still",
+              "help":"one frame, no motion",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/ambient-static.jpg",
+                "idle":"{root}/bouncer/customize/previews/ambient-static-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/ambient-static.webm"
+              }
+            },
+            {
+              "value":"off",
+              "label":"Dark",
+              "help":"a plain dark background",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/ambient-off.jpg",
+                "idle":"{root}/bouncer/customize/previews/ambient-off-idle.jpg",
+                "loop":"{root}/bouncer/customize/previews/ambient-off.webm"
+              }
+            }
+          ]
+        },
+        {
+          "key":"main_output",
+          "label":"Main display",
+          "help":"Enter a connector name such as eDP-1. Clear it to use the focused display.",
+          "type":"text",
+          "default":"",
+          "placeholder":"Focused display",
+          "try":false,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/main_output-sample.webp"
+          }
+        },
+        {
+          "key":"outputs",
+          "read_key":"output_overrides",
+          "label":"Per-display scenes",
+          "help":"Add the exact connector name. Ambient can override the scene on a secondary display. Clear a field to inherit the deck setting.",
+          "type":"map",
+          "map_target":"output",
+          "placeholder":"Connector name, e.g. DP-1.2",
+          "default":{},
+          "try":false,
+          "preview":"none: The lock screen applies these choices to the named display.",
+          "set":[
+            "bro",
+            "lock",
+            "set",
+            "{key}",
+            "{json}"
+          ],
+          "unset":[
+            "bro",
+            "lock",
+            "unset",
+            "{key}"
+          ],
+          "fields":[
+            {
+              "name":"background",
+              "label":"Scene",
+              "choices":[
+                "auto",
+                "monolith",
+                "plasma",
+                "rainglass",
+                "oilslick",
+                "nightmarket",
+                "prism",
+                "shadows",
+                "bokeh",
+                "lavalamp",
+                "wallpaper",
+                "motif"
+              ]
+            },
+            {
+              "name":"ambient",
+              "label":"Ambient",
+              "choices":[
+                "auto",
+                "shadows",
+                "bokeh",
+                "lavalamp",
+                "mirror",
+                "static",
+                "off"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title":"Frame and slider",
+      "options":[
+        {
+          "key":"bands",
+          "label":"Bands",
+          "help":"The frame around the clock and slider.",
+          "type":"choice",
+          "default":"scanlines",
+          "choices":[
+            {
+              "value":"scanlines",
+              "label":"Scanlines",
+              "help":"dark bands of neon-blue scanlines",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/bands-scanlines.jpg",
+                "idle":"{root}/bouncer/customize/previews/bands-scanlines-idle.jpg"
+              }
+            },
+            {
+              "value":"glass",
+              "label":"Smoked glass",
+              "help":"dark glass with a rainbow edge",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/bands-glass.jpg",
+                "idle":"{root}/bouncer/customize/previews/bands-glass-idle.jpg"
+              }
+            },
+            {
+              "value":"classic",
+              "label":"Golden era",
+              "help":"the iOS 6 glossy bars",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/bands-classic.jpg",
+                "idle":"{root}/bouncer/customize/previews/bands-classic-idle.jpg"
+              }
+            },
+            {
+              "value":"none",
+              "label":"None",
+              "help":"nothing framing the clock and the slider",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/bands-none.jpg",
+                "idle":"{root}/bouncer/customize/previews/bands-none-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"emblem",
+          "label":"Emblem",
+          "help":"The badge above the clock.",
+          "type":"choice",
+          "default":"lock",
+          "choices":[
+            {
+              "value":"lock",
+              "label":"Neon lock",
+              "help":"a neon-glass padlock",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/emblem-lock.jpg",
+                "idle":"{root}/bouncer/customize/previews/emblem-lock-idle.jpg"
+              }
+            },
+            {
+              "value":"key",
+              "label":"Bone key",
+              "help":"a holographic bone key that shifts with the pointer",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/emblem-key.jpg",
+                "idle":"{root}/bouncer/customize/previews/emblem-key-idle.jpg"
+              }
+            },
+            {
+              "value":"none",
+              "label":"None",
+              "help":"no emblem",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/emblem-none.jpg",
+                "idle":"{root}/bouncer/customize/previews/emblem-none-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"gems",
+          "label":"Password glyphs",
+          "help":"How typed characters are masked.",
+          "type":"choice",
+          "default":"gems",
+          "choices":[
+            {
+              "value":"gems",
+              "label":"Gems",
+              "help":"a faceted gem springs in for every character",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/gems-gems.jpg",
+                "idle":"{root}/bouncer/customize/previews/gems-gems-idle.jpg"
+              }
+            },
+            {
+              "value":"diamonds",
+              "label":"Diamonds",
+              "help":"diamond-cut glyphs",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/gems-diamonds.jpg",
+                "idle":"{root}/bouncer/customize/previews/gems-diamonds-idle.jpg"
+              }
+            },
+            {
+              "value":"dots",
+              "label":"Dots",
+              "help":"plain dots",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/gems-dots.jpg",
+                "idle":"{root}/bouncer/customize/previews/gems-dots-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"slider",
+          "label":"Slider",
+          "help":"The handle you drag to unlock.",
+          "type":"choice",
+          "default":"neon",
+          "choices":[
+            {
+              "value":"neon",
+              "label":"Neon",
+              "help":"the chamfered neon slider",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/slider-neon.jpg",
+                "idle":"{root}/bouncer/customize/previews/slider-neon-idle.jpg"
+              }
+            },
+            {
+              "value":"classic",
+              "label":"Classic",
+              "help":"the iOS 6 knob",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/slider-classic.jpg",
+                "idle":"{root}/bouncer/customize/previews/slider-classic-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"colors",
+          "label":"Lock screen colors",
+          "help":"Enter a JSON object with accent, accent2, bg or a rainbow list of two to eight hex colors.",
+          "type":"text",
+          "default":"",
+          "json_input":true,
+          "placeholder":"{\"accent\":\"#ffba63\",\"accent2\":\"#fa627e\"}",
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/colors-sample.jpg"
+          }
+        }
+      ]
+    },
+    {
+      "title":"Tube",
+      "options":[
+        {
+          "key":"crt",
+          "label":"CRT level",
+          "help":"Tube presets draw scanlines, glow and color fringes around the lock screen.",
+          "type":"choice",
+          "default":"medium",
+          "choices":[
+            {
+              "value":"off",
+              "label":"Off",
+              "help":"a clean flat panel",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/crt-off.jpg",
+                "idle":"{root}/bouncer/customize/previews/crt-off-idle.jpg"
+              }
+            },
+            {
+              "value":"subtle",
+              "label":"A hint",
+              "help":"you notice it on the second look",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/crt-subtle.jpg",
+                "idle":"{root}/bouncer/customize/previews/crt-subtle-idle.jpg"
+              }
+            },
+            {
+              "value":"medium",
+              "label":"Tube",
+              "help":"edges fringe, scanlines show, a rare flicker (the default)",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/crt-medium.jpg",
+                "idle":"{root}/bouncer/customize/previews/crt-medium-idle.jpg"
+              }
+            },
+            {
+              "value":"full",
+              "label":"Full tube",
+              "help":"curved glass, phosphor mask, a rolling hum bar",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/crt-full.jpg",
+                "idle":"{root}/bouncer/customize/previews/crt-full-idle.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key":"crt_kicks",
+          "label":"Input kicks",
+          "help":"A pulse of color on key presses and after a wrong password.",
+          "type":"choice",
+          "default":true,
+          "choices":[
+            {
+              "value":true,
+              "label":"On",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/crt_kicks-true.jpg",
+                "idle":"{root}/bouncer/customize/previews/crt_kicks-true-idle.jpg"
+              }
+            },
+            {
+              "value":false,
+              "label":"Off",
+              "help":"",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/crt_kicks-false.jpg",
+                "idle":"{root}/bouncer/customize/previews/crt_kicks-false-idle.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title":"Tube fine tuning",
+      "collapsed":true,
+      "options":[
+        {
+          "key":"crt_aberration",
+          "label":"Color fringing",
+          "help":"Separate the color channels near the edges.",
+          "type":"slider",
+          "default":0.62,
+          "min":0.0,
+          "max":1.0,
+          "step":0.050000000000000003,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/crt_aberration-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--crt","full","--{key}","{value}"]
+          }
+        },
+        {
+          "key":"crt_scanlines",
+          "label":"Scanlines",
+          "help":"Strength of the horizontal scan pattern.",
+          "type":"slider",
+          "default":0.46000000000000002,
+          "min":0.0,
+          "max":1.0,
+          "step":0.050000000000000003,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/crt_scanlines-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--crt","full","--{key}","{value}"]
+          }
+        },
+        {
+          "key":"crt_mask",
+          "label":"Phosphor mask",
+          "help":"Strength of the fine RGB phosphor pattern.",
+          "type":"slider",
+          "default":0.20000000000000001,
+          "min":0.0,
+          "max":1.0,
+          "step":0.050000000000000003,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/crt_mask-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--crt","full","--{key}","{value}"]
+          }
+        },
+        {
+          "key":"crt_curvature",
+          "label":"Curvature",
+          "help":"Bow the image like a glass tube.",
+          "type":"slider",
+          "default":0.0,
+          "min":0.0,
+          "max":1.0,
+          "step":0.050000000000000003,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/crt_curvature-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--crt","full","--{key}","{value}"]
+          }
+        },
+        {
+          "key":"crt_vignette",
+          "label":"Vignette",
+          "help":"Darken the corners of the tube.",
+          "type":"slider",
+          "default":0.45000000000000001,
+          "min":0.0,
+          "max":1.0,
+          "step":0.050000000000000003,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/crt_vignette-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--crt","full","--{key}","{value}"]
+          }
+        },
+        {
+          "key":"crt_flicker",
+          "label":"Flicker",
+          "help":"Strength of the occasional brightness dip.",
+          "type":"slider",
+          "default":0.14999999999999999,
+          "min":0.0,
+          "max":1.0,
+          "step":0.050000000000000003,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/crt_flicker-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--crt","full","--{key}","{value}"]
+          }
+        },
+        {
+          "key":"crt_humbar",
+          "label":"Hum bar",
+          "help":"Strength of the soft band that rolls over the tube.",
+          "type":"slider",
+          "default":0.0,
+          "min":0.0,
+          "max":1.0,
+          "step":0.050000000000000003,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/crt_humbar-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--crt","full","--{key}","{value}"]
+          }
+        },
+        {
+          "key":"crt_bloom",
+          "label":"Bloom",
+          "help":"How far bright areas glow.",
+          "type":"slider",
+          "default":0.46000000000000002,
+          "min":0.0,
+          "max":1.0,
+          "step":0.050000000000000003,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/crt_bloom-sample.jpg",
+            "argv":["{root}/bouncer/bin/bro-lock","preview","--shot","{output}","--size","640x360","--preview-state","idle","--crt","full","--{key}","{value}"]
+          }
+        }
+      ]
+    },
+    {
+      "title":"Timeouts",
+      "options":[
+        {
+          "key":"shimmer_seconds",
+          "label":"Slider shimmer timeout",
+          "help":"How long the slider shimmers after input.",
+          "type":"slider",
+          "default":20.0,
+          "min":0.0,
+          "max":3600.0,
+          "step":1.0,
+          "try":false,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/shimmer_seconds-sample.webp",
+            "argv":["python3","-I","{root}/bouncer/customize/timing-preview.py","{key}","{value}","{output}"]
+          }
+        },
+        {
+          "key":"password_seconds",
+          "label":"Password field timeout",
+          "help":"How long the password field stays open without input.",
+          "type":"slider",
+          "default":30.0,
+          "min":5.0,
+          "max":3600.0,
+          "step":1.0,
+          "try":false,
+          "preview":{
+            "image":"{root}/bouncer/customize/previews/password_seconds-sample.webp",
+            "argv":["python3","-I","{root}/bouncer/customize/timing-preview.py","{key}","{value}","{output}"]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# bouncer hooks/doctor: one line. 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bin="$HYPRBRO_LIB/bouncer/bouncer"
+frag="$HYPRBRO_HYPR/hyprbro/60-bouncer.lua"
+[ -x "$bin" ] || { echo "bouncer: not installed ($bin missing; run bouncer/hooks/install)"; exit 2; }
+if grep -q -a BOUNCER-TEST-BUILD-DO-NOT-INSTALL "$bin"; then echo "bouncer: BROKEN - the installed binary is a TEST build (public password); reinstall now"; exit 2; fi
+line=$("$bin" doctor 2>/dev/null); rc=$?
+if [ -z "$line" ]; then
+    line="bouncer: the lock check returned no details (exit $rc)"
+    [ "$rc" = 0 ] && rc=1
+fi
+[ -f "$frag" ] || { line="$line, no Hyprland fragment"; [ $rc -lt 1 ] && rc=1; }
+if [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && command -v noctalia >/dev/null 2>&1; then
+    if [ "$(timeout 2 noctalia msg config-get lockscreen.enabled 2>/dev/null)" = true ]; then
+        line="$line, Noctalia's lock is ALSO on (two lockers: run bouncer/tools/noctalia-handoff.sh)"
+        [ $rc -lt 1 ] && rc=1
+    fi
+fi
+bro_bailed && line="$line, bailed (plain locks)"
+echo "${line/bouncer /bouncer: }"
+exit $rc

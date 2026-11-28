@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# welcome: the Send level changed while Welcome is open -> nudge it to re-read palette/level. Nothing when Welcome isn't open,
+# and nothing when the Send level is the same as last time (a repeat install must not rewrite files).
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+exec "$HYPRBRO_ROOT/welcome/hooks/deck" "$HYPRBRO_DECK" "${1:-$HYPRBRO_SEND}"

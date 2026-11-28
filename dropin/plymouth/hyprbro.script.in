@@ -1,0 +1,924 @@
+# BrOS "Drop In" boot splash (HyprBro). Generated from dropin/plymouth/hyprbro.script.in by gen_plymouth.py — edit
+# the template, not the installed copy. MIT license.
+#
+# Every stage of the boot chain shares one keyframe: the resolved rainbow ring at the center of the screen
+# with its bloom at KEY_BLOOM. The splash opens by drawing that ring, plays one act picked at random from
+# the rotation, and snaps back to the keyframe on quit, so `plymouth quit --retain-splash` leaves exactly the
+# frame the greeter (or the desktop entrance) starts from.
+
+#@HEADER@
+
+# ------------------------------------------------------------------ geometry
+S = 100000;
+i = 0;
+while (Window.GetWidth(i)) {
+    if (Window.GetWidth(i) < S) S = Window.GetWidth(i);
+    if (Window.GetHeight(i) < S) S = Window.GetHeight(i);
+    i++;
+}
+if (S == 100000) S = cfg.ref_S;
+K = S / cfg.ref_S;
+if (Math.Abs(K - 1) < 0.04) K = 1;
+CX = Math.Int(Window.GetWidth() / 2);
+CY = Math.Int(Window.GetHeight() / 2);
+R = cfg.ring_r * S;
+PI2 = Math.Pi * 2;
+DT = 1 / 50;
+
+Window.SetBackgroundTopColor(cfg.bg_r, cfg.bg_g, cfg.bg_b);
+Window.SetBackgroundBottomColor(cfg.bg_r, cfg.bg_g, cfg.bg_b);
+
+fun load(name) {
+    im = Image(name);
+    if (K != 1) im = im.Scale(Math.Int(im.GetWidth() * K + 0.5), Math.Int(im.GetHeight() * K + 0.5));
+    return im;
+}
+
+fun clamp01(u) {
+    if (u < 0) return 0;
+    if (u > 1) return 1;
+    return u;
+}
+
+fun smooth(u) {
+    u = clamp01(u);
+    return u * u * (3 - 2 * u);
+}
+
+fun out3(u) {
+    u = 1 - clamp01(u);
+    return 1 - u * u * u;
+}
+
+fun wrap01(u) {
+    u = u - Math.Int(u);
+    if (u < 0) u = u + 1;
+    return u;
+}
+
+fun hue_of(theta) {
+    b = Math.Int(wrap01(theta / PI2) * cfg.n_hues);
+    if (b >= cfg.n_hues) b = 0;
+    return b;
+}
+
+# place a sprite so the center of its image lands on (x, y)
+fun put(sp, x, y) {
+    im = sp.GetImage();
+    sp.SetX(Math.Int(x - im.GetWidth() / 2 + 0.5));
+    sp.SetY(Math.Int(y - im.GetHeight() / 2 + 0.5));
+}
+
+# ------------------------------------------------------------------ shared sprites
+img.ring = load("ring.png");
+img.ring_dim = load("ring_dim.png");
+img.bloom = Image("bloom.png");
+img.bloom = img.bloom.Scale(Math.Int(img.bloom.GetWidth() * 2 * K + 0.5), Math.Int(img.bloom.GetHeight() * 2 * K + 0.5));
+img.head = load("head.png");
+img.spark = load("spark.png");
+for (h = 0; h < cfg.n_hues; h++) {
+    img.dot_s[h] = load("dot_s_" + h + ".png");
+    img.dot_m[h] = load("dot_m_" + h + ".png");
+}
+
+bloom = Sprite(img.bloom);
+put(bloom, CX, CY);
+bloom.SetZ(1);
+bloom.SetOpacity(0);
+
+ring_dim = Sprite(img.ring_dim);
+put(ring_dim, CX, CY);
+ring_dim.SetZ(2);
+ring_dim.SetOpacity(0);
+
+# Limine's frame ring: the splash opens on it (same size, same place as the menu wallpaper) and collapses it
+img.ring_big = load("ring_big.png");
+ring_big = Sprite(img.ring_big);
+put(ring_big, CX, CY);
+ring_big.SetZ(2);
+ring_big.SetOpacity(0);
+big_scale = 1;
+
+ring = Sprite(img.ring);
+put(ring, CX, CY);
+ring.SetZ(5);
+ring.SetOpacity(0);
+ring_x0 = ring.GetX();
+ring_y0 = ring.GetY();
+
+# the BrOS wordmark inside the ring: part of the shared keyframe (greeter and entrance start on it too)
+img.brand = load("wordmark.png");
+brand = Sprite(img.brand);
+brand.SetZ(9);
+brand.SetOpacity(0);
+if (img.brand) put(brand, CX, CY);
+fun brand_at(o, dy) {
+    if (!img.brand) return;
+    put(brand, CX, CY + dy);
+    brand.SetOpacity(o);
+}
+ring_rotated = 0;
+
+pieces_made = 0;
+fun make_pieces() {
+    if (pieces_made) return;
+    for (k = 0; k < cfg.n_pieces; k++) {
+        global.piece[k] = Sprite(load("piece_" + k + ".png"));
+        piece[k].SetX(ring_x0 + Math.Int(piece_ox[k] * K + 0.5));
+        piece[k].SetY(ring_y0 + Math.Int(piece_oy[k] * K + 0.5));
+        piece[k].SetZ(7);
+        piece[k].SetOpacity(0);
+        global.pglow[k] = Sprite(load("pglow_" + k + ".png"));
+        pglow[k].SetX(ring_x0 + Math.Int(pglow_ox[k] * K + 0.5));
+        pglow[k].SetY(ring_y0 + Math.Int(pglow_oy[k] * K + 0.5));
+        pglow[k].SetZ(6);
+        pglow[k].SetOpacity(0);
+    }
+    global.pieces_made = 1;
+}
+
+fun piece_op(k, o) {
+    piece[k].SetOpacity(o);
+    pglow[k].SetOpacity(o);
+}
+
+fun pieces_opacity(o) {
+    if (!pieces_made) return;
+    for (k = 0; k < cfg.n_pieces; k++) piece_op(k, o);
+}
+
+head = Sprite(img.head);
+head.SetZ(10);
+head.SetOpacity(0);
+
+# ------------------------------------------------------------------ state
+mode = Plymouth.GetMode();
+t = 0;
+act_t = 0;
+act_fade = 0;          # 0..1 how present the act is
+act_target = 1;        # password prompts dim the act to let the field breathe
+quitting = 0;
+boot_progress = 0;
+handover = 0;
+handover_t = 0;
+spec_angle = 0;
+
+if (cfg.fixed_act != "") {
+    act = cfg.fixed_act;
+} else {
+    pick = Math.Int(Math.Random() * cfg.n_rotation);
+    if (pick >= cfg.n_rotation) pick = cfg.n_rotation - 1;
+    act = cfg.rotation[pick];
+}
+
+# ================================================================== acts
+# Each act: <name>_init() creates its sprites (only the picked act's sprites ever exist),
+# <name>_step(ta, f) animates them (ta = seconds into the act, f = act presence 0..1),
+# <name>_hide() hides them for the keyframe.
+
+# ---------------------------------------------------------------- orbit: comets running along the tube
+fun orbit_init() {
+    global.orb_speed[0] = 0.42;  global.orb_phase[0] = 0.0;  global.orb_r[0] = R + 0.034 * S;
+    global.orb_speed[1] = -0.30; global.orb_phase[1] = 0.38; global.orb_r[1] = R - 0.030 * S;
+    global.orb_speed[2] = 0.55;  global.orb_phase[2] = 0.71; global.orb_r[2] = R + 0.062 * S;
+    global.orb_tail = 22;
+    for (c = 0; c < 3; c++) {
+        global.orb_head[c] = Sprite(img.spark);
+        orb_head[c].SetZ(8);
+        orb_head[c].SetOpacity(0);
+        for (j = 0; j < orb_tail; j++) {
+            global.orb_dot[c * orb_tail + j] = Sprite(img.dot_s[0]);
+            orb_dot[c * orb_tail + j].SetZ(7);
+            orb_dot[c * orb_tail + j].SetOpacity(0);
+        }
+    }
+}
+fun orbit_step(ta, f) {
+    for (c = 0; c < 3; c++) {
+        th = PI2 * (orb_phase[c] + orb_speed[c] * ta);
+        dir = 1;
+        if (orb_speed[c] < 0) dir = -1;
+        rr = R + (orb_r[c] - R) * smooth(f * 1.4);
+        put(orb_head[c], CX + rr * Math.Sin(th), CY - rr * Math.Cos(th));
+        orb_head[c].SetOpacity(f);
+        for (j = 0; j < orb_tail; j++) {
+            a = th - dir * (j + 1) * 0.028;
+            sp = orb_dot[c * orb_tail + j];
+            sp.SetImage(img.dot_s[hue_of(a)]);
+            put(sp, CX + rr * Math.Sin(a), CY - rr * Math.Cos(a));
+            u = 1 - j / orb_tail;
+            sp.SetOpacity(f * u * u);
+        }
+    }
+    bloom.SetOpacity(cfg.key_bloom + f * 0.10 * Math.Sin(PI2 * ta / 2.4));
+}
+fun orbit_hide() {
+    for (c = 0; c < 3; c++) {
+        orb_head[c].SetOpacity(0);
+        for (j = 0; j < orb_tail; j++) orb_dot[c * orb_tail + j].SetOpacity(0);
+    }
+}
+
+# ---------------------------------------------------------------- ripple: sonar rings shed by the ring
+fun ripple_init() {
+    global.rip_n = 48;
+    global.rip_period = 0.85;
+    global.rip_life = 1.7;
+    global.rip_pool = 3;
+    for (p = 0; p < rip_pool; p++)
+        for (j = 0; j < rip_n; j++) {
+            th = PI2 * (j + 0.5) / rip_n;
+            global.rip_dot[p * rip_n + j] = Sprite(img.dot_s[hue_of(th)]);
+            rip_dot[p * rip_n + j].SetZ(3);
+            rip_dot[p * rip_n + j].SetOpacity(0);
+        }
+}
+fun ripple_step(ta, f) {
+    for (p = 0; p < rip_pool; p++) {
+        # ripple p was born at the latest multiple of the period congruent to p
+        n = Math.Int(ta / rip_period);
+        born = (n - ((n - p) % rip_pool)) * rip_period;
+        age = ta - born;
+        u = age / rip_life;
+        rr = R * (1 + 1.9 * out3(u));
+        op = f * 0.85 * (1 - smooth(u));
+        if (u > 1 || age < 0) op = 0;
+        twist = 0.25 * out3(u);
+        for (j = 0; j < rip_n; j++) {
+            th = PI2 * (j + 0.5) / rip_n + twist;
+            sp = rip_dot[p * rip_n + j];
+            put(sp, CX + rr * Math.Sin(th), CY - rr * Math.Cos(th));
+            sp.SetOpacity(op);
+        }
+    }
+    since = ta - Math.Int(ta / rip_period) * rip_period;
+    bloom.SetOpacity(cfg.key_bloom + f * 0.32 * (1 - smooth(since / 0.5)));
+}
+fun ripple_hide() {
+    for (j = 0; j < rip_pool * rip_n; j++) rip_dot[j].SetOpacity(0);
+}
+
+# ---------------------------------------------------------------- spectrum: the rainbow turns, HUD counter-rotates
+fun spectrum_init() {
+    global.hud_o_img = load("hud_outer.png");
+    global.hud_i_img = load("hud_inner.png");
+    global.hud_o = Sprite(hud_o_img);
+    global.hud_i = Sprite(hud_i_img);
+    hud_o.SetZ(3);
+    hud_i.SetZ(3);
+    hud_o.SetOpacity(0);
+    hud_i.SetOpacity(0);
+    put(hud_o, CX, CY);
+    put(hud_i, CX, CY);
+}
+fun spectrum_step(ta, f) {
+    if (quitting) return;
+    global.spec_angle = spec_angle + PI2 * 0.16 * DT * f;
+    a = spec_angle;
+    if (handover) {
+        # settle forward onto the next whole turn so the rainbow lands where the keyframe has it
+        whole = PI2 * (Math.Int(spec_angle / PI2) + 1);
+        a = spec_angle + (whole - spec_angle) * smooth(handover_t / 0.3);
+    }
+    ring.SetImage(img.ring.Rotate(a));
+    global.ring_rotated = 1;
+    put(ring, CX, CY);
+    hud_o.SetImage(hud_o_img.Rotate(-PI2 * 0.045 * ta));
+    put(hud_o, CX, CY);
+    hud_o.SetOpacity(f * 0.9);
+    hud_i.SetImage(hud_i_img.Rotate(PI2 * 0.07 * ta));
+    put(hud_i, CX, CY);
+    hud_i.SetOpacity(f * 0.8);
+    bloom.SetOpacity(cfg.key_bloom + f * 0.08 * Math.Sin(PI2 * ta / 3.1));
+}
+fun spectrum_hide() {
+    hud_o.SetOpacity(0);
+    hud_i.SetOpacity(0);
+}
+
+# ---------------------------------------------------------------- torus: three dotted strands braid round the ring
+fun torus_init() {
+    global.tor_n = 42;
+    global.tor_strands = 3;
+    for (s = 0; s < tor_strands; s++)
+        for (j = 0; j < tor_n; j++) {
+            global.tor_dot[s * tor_n + j] = Sprite(img.dot_s[0]);
+            tor_dot[s * tor_n + j].SetZ(7);
+            tor_dot[s * tor_n + j].SetOpacity(0);
+            global.tor_cls[s * tor_n + j] = -1;
+            global.tor_z[s * tor_n + j] = -1;
+        }
+}
+fun torus_step(ta, f) {
+    amp = 0.042 * S * f;
+    for (s = 0; s < tor_strands; s++) {
+        ph = PI2 * s / tor_strands;
+        for (j = 0; j < tor_n; j++) {
+            th = PI2 * j / tor_n + 0.35 * ta;
+            w = 3 * th + ph - 1.9 * ta;
+            depth = Math.Cos(w);
+            rr = R + amp * Math.Sin(w);
+            idx = s * tor_n + j;
+            sp = tor_dot[idx];
+            cls = hue_of(th) * 2;
+            if (depth > 0.25) cls = cls + 1;
+            if (cls != tor_cls[idx]) {
+                global.tor_cls[idx] = cls;
+                if (depth > 0.25) sp.SetImage(img.dot_m[hue_of(th)]);
+                else sp.SetImage(img.dot_s[hue_of(th)]);
+            }
+            put(sp, CX + rr * Math.Sin(th), CY - rr * Math.Cos(th));
+            zz = 4;
+            if (depth > 0) zz = 7;
+            if (zz != tor_z[idx]) {
+                global.tor_z[idx] = zz;
+                sp.SetZ(zz);
+            }
+            sp.SetOpacity(f * (0.35 + 0.6 * (0.5 + 0.5 * depth)));
+        }
+    }
+    ring.SetOpacity(1 - 0.45 * f);
+    bloom.SetOpacity(cfg.key_bloom + f * 0.12);
+}
+fun torus_hide() {
+    for (j = 0; j < tor_strands * tor_n; j++) tor_dot[j].SetOpacity(0);
+}
+
+# ---------------------------------------------------------------- warp: stars stream out through the ring
+fun warp_reset(j, d0) {
+    global.st_th[j] = PI2 * Math.Random();
+    global.st_d[j] = d0;
+    global.st_v[j] = S * (0.05 + 0.06 * Math.Random());
+    global.st_b[j] = hue_of(st_th[j]);
+    global.st_long[j] = 0;
+    st_main[j].SetImage(img.streak_s[st_b[j]]);
+}
+fun warp_init() {
+    global.st_n = 70;
+    global.st_far = Math.Sqrt(Window.GetWidth() * Window.GetWidth() + Window.GetHeight() * Window.GetHeight()) / 2 + 0.1 * S;
+    for (h = 0; h < cfg.n_hues; h++) {
+        global.img.streak_s[h] = load("streak_s_" + h + ".png");
+        global.img.streak_l[h] = load("streak_l_" + h + ".png");
+    }
+    for (j = 0; j < st_n; j++) {
+        global.st_main[j] = Sprite(img.streak_s[0]);
+        st_main[j].SetZ(3);
+        st_main[j].SetOpacity(0);
+        warp_reset(j, S * 0.02 + Math.Random() * st_far);
+    }
+}
+fun warp_step(ta, f) {
+    for (j = 0; j < st_n; j++) {
+        d = st_d[j];
+        v = st_v[j] + d * 1.5;
+        d = d + v * DT * (0.3 + 0.7 * f);
+        if (d > st_far) {
+            warp_reset(j, S * (0.01 + 0.04 * Math.Random()));
+            d = st_d[j];
+        }
+        global.st_d[j] = d;
+        th = st_th[j];
+        if (!st_long[j] && d > 0.3 * S) {
+            st_main[j].SetImage(img.streak_l[st_b[j]]);
+            global.st_long[j] = 1;
+        }
+        put(st_main[j], CX + d * Math.Sin(th), CY - d * Math.Cos(th));
+        st_main[j].SetOpacity(f * smooth(d / (R * 0.9)) * (0.45 + 0.55 * clamp01(d / (S * 0.5))));
+    }
+    bloom.SetOpacity(cfg.key_bloom + f * (0.12 + 0.06 * Math.Sin(PI2 * ta / 1.7)));
+}
+fun warp_hide() {
+    for (j = 0; j < st_n; j++) st_main[j].SetOpacity(0);
+}
+
+# ---------------------------------------------------------------- verbose ("Send Log"): candy terminal boot
+# Decorative fake-verbose boot: log lines in deck colors (tags never red), a color sweep as each line
+# completes, the ring spinning small in the corner, a segmented progress bar on Plymouth's real boot
+# progress, meters, an equalizer, a block cursor and scanlines. The ring glides back to the keyframe as
+# the act fades, so the handover lands on the shared frame.
+fun vb_tag_hue(i) {
+    # skip the reds at both ends of the hue circle: these tags must never read as errors
+    return 3 + (i * 7) % (cfg.n_hues - 6);
+}
+fun verbose_init() {
+    global.vb_W = Math.Min(Window.GetWidth(), 1.9 * S);
+    global.vb_lh = Math.Int(0.0235 * S);
+    global.vb_font = "monospace " + Math.Int(Math.Max(8, 0.0103 * S));
+    global.vb_x0 = Math.Int(CX - 0.45 * vb_W);
+    global.vb_top = Math.Int(CY - 0.39 * S);
+    global.vb_rows = Math.Int(0.70 * S / vb_lh);
+    global.vb_count = 0;
+    global.vb_next = 0.15;
+    global.vb_src = 0;
+    for (r = 0; r < vb_rows; r++) {
+        global.vb_tag_sp[r] = Sprite(); vb_tag_sp[r].SetZ(12); vb_tag_sp[r].SetOpacity(0);
+        global.vb_msg_sp[r] = Sprite(); vb_msg_sp[r].SetZ(12); vb_msg_sp[r].SetOpacity(0);
+        global.vb_done[r] = 1;
+    }
+    for (k = 0; k < 3; k++) {
+        global.vb_sw[k] = Sprite(img.dot_s[0]); vb_sw[k].SetZ(11); vb_sw[k].SetOpacity(0);
+        global.vb_sw_t[k] = -10;
+    }
+    global.vb_sw_next = 0;
+    global.vb_cursor = Sprite(load("cursor.png")); vb_cursor.SetZ(13); vb_cursor.SetOpacity(0);
+    # header
+    hdr = Image.Text("BrOS // SEND LOG", cfg.accent_r, cfg.accent_g, cfg.accent_b, 1, vb_font);
+    global.vb_hdr = Sprite(hdr); vb_hdr.SetX(vb_x0); vb_hdr.SetY(vb_top - 2 * vb_lh); vb_hdr.SetZ(12); vb_hdr.SetOpacity(0);
+    hdr2 = Image.Text("tty1 . dropping in . full send", cfg.muted_r, cfg.muted_g, cfg.muted_b, 1, vb_font);
+    global.vb_hdr2 = Sprite(hdr2); vb_hdr2.SetX(vb_x0 + hdr.GetWidth() + 3 * vb_lh); vb_hdr2.SetY(vb_top - 2 * vb_lh);
+    vb_hdr2.SetZ(12); vb_hdr2.SetOpacity(0);
+    # segments
+    global.vb_seg_off = load("seg_off.png");
+    for (h = 0; h < cfg.n_hues; h++) global.vb_seg[h] = load("seg_" + h + ".png");
+    sw = vb_seg_off.GetWidth();
+    global.vb_bar_n = 48;
+    global.vb_bar_y = Math.Int(CY + 0.355 * S);
+    global.vb_bar_dx = (0.62 * vb_W) / vb_bar_n;
+    for (i = 0; i < vb_bar_n; i++) {
+        global.vb_bar[i] = Sprite(vb_seg_off); vb_bar[i].SetX(Math.Int(vb_x0 + i * vb_bar_dx)); vb_bar[i].SetY(vb_bar_y);
+        vb_bar[i].SetZ(12); vb_bar[i].SetOpacity(0);
+        global.vb_bar_on[i] = 0;
+    }
+    lab = Image.Text("DROPPING IN", cfg.fg_r, cfg.fg_g, cfg.fg_b, 1, vb_font);
+    global.vb_bar_lab = Sprite(lab); vb_bar_lab.SetX(vb_x0); vb_bar_lab.SetY(vb_bar_y - 1.3 * vb_lh); vb_bar_lab.SetZ(12); vb_bar_lab.SetOpacity(0);
+    global.vb_pct = Sprite(); vb_pct.SetZ(12); vb_pct.SetOpacity(0); global.vb_pct_last = -1;
+    global.vb_prog = 0;
+    # right column: meters + equalizer under the corner ring
+    global.vb_rx = Math.Int(CX + 0.28 * vb_W);
+    global.vb_ring_x = CX + 0.355 * vb_W;
+    global.vb_ring_y = CY - 0.25 * S;
+    global.vb_ring_small = img.ring.Scale(Math.Int(img.ring.GetWidth() * 0.42), Math.Int(img.ring.GetHeight() * 0.42));
+    mnames[0] = "DRIP"; mnames[1] = "STOKE"; mnames[2] = "SEND";
+    global.vb_m_n = 12;
+    for (m = 0; m < 3; m++) {
+        li = Image.Text(mnames[m], cfg.muted_r, cfg.muted_g, cfg.muted_b, 1, vb_font);
+        global.vb_mlab[m] = Sprite(li); vb_mlab[m].SetX(vb_rx); vb_mlab[m].SetY(Math.Int(CY - 0.06 * S + m * 1.5 * vb_lh)); vb_mlab[m].SetZ(12); vb_mlab[m].SetOpacity(0);
+        for (i = 0; i < vb_m_n; i++) {
+            idx = m * vb_m_n + i;
+            global.vb_m[idx] = Sprite(vb_seg_off);
+            vb_m[idx].SetX(Math.Int(vb_rx + 4.2 * vb_lh + i * 1.35 * sw)); vb_m[idx].SetY(Math.Int(CY - 0.06 * S + m * 1.5 * vb_lh + 0.15 * vb_lh));
+            vb_m[idx].SetZ(12); vb_m[idx].SetOpacity(0);
+            global.vb_m_on[idx] = -1;
+        }
+    }
+    global.vb_eq_n = 14; global.vb_eq_h = 7;
+    for (b = 0; b < vb_eq_n; b++)
+        for (k = 0; k < vb_eq_h; k++) {
+            idx = b * vb_eq_h + k;
+            global.vb_eq[idx] = Sprite(vb_seg[(b * 2) % cfg.n_hues]);
+            vb_eq[idx].SetX(Math.Int(vb_rx + b * 1.7 * sw)); vb_eq[idx].SetY(Math.Int(CY + 0.21 * S - k * 0.62 * vb_seg_off.GetHeight()));
+            vb_eq[idx].SetZ(12); vb_eq[idx].SetOpacity(0);
+            global.vb_eq_on[idx] = -1;
+        }
+    # scanlines over the whole act area (one tiled image from a 1x3 px tile)
+    sc = Image("scan.png");
+    global.vb_scan = Sprite(sc.Tile(Window.GetWidth(), Window.GetHeight()));
+    vb_scan.SetX(0); vb_scan.SetY(0); vb_scan.SetZ(14); vb_scan.SetOpacity(0);
+}
+fun vb_push_line(ta) {
+    r = vb_count % vb_rows;
+    # scroll: once the column is full, every visible line moves up one row (terminals jump, so do we)
+    if (vb_count >= vb_rows) {
+        for (q = 0; q < vb_rows; q++) {
+            vb_tag_sp[q].SetY(vb_tag_sp[q].GetY() - vb_lh);
+            vb_msg_sp[q].SetY(vb_msg_sp[q].GetY() - vb_lh);
+        }
+    }
+    row = Math.Min(vb_count, vb_rows - 1);
+    y = vb_top + row * vb_lh;
+    i = vb_src % cfg.vb_n;
+    global.vb_line_src[r] = i;
+    pend = Image.Text("[  ....  ]", cfg.muted_r, cfg.muted_g, cfg.muted_b, 0.8, vb_font);
+    vb_tag_sp[r].SetImage(pend); vb_tag_sp[r].SetX(vb_x0); vb_tag_sp[r].SetY(y); vb_tag_sp[r].SetOpacity(1);
+    msg = Image.Text(cfg.vb_msg[i], cfg.fg_r * 0.92, cfg.fg_g * 0.92, cfg.fg_b * 0.92, 1, vb_font);
+    vb_msg_sp[r].SetImage(msg); vb_msg_sp[r].SetX(vb_x0 + pend.GetWidth() + vb_lh * 0.6); vb_msg_sp[r].SetY(y); vb_msg_sp[r].SetOpacity(1);
+    global.vb_done[r] = 0;
+    global.vb_done_at[r] = ta + 0.10 + 0.45 * Math.Random() * Math.Random();
+    global.vb_count = vb_count + 1;
+    global.vb_src = vb_src + 1;
+    global.vb_last = r;
+}
+fun vb_complete(r, ta) {
+    i = vb_line_src[r];
+    h = vb_tag_hue(i);
+    t = cfg.vb_tag[i];
+    while (String(t).Length() < 6) { t = " " + t + " "; }
+    if (String(t).Length() > 6) t = String(t).SubString(0, 6);
+    tag = Image.Text("[ " + t + " ]", cfg.hue_r[h], cfg.hue_g[h], cfg.hue_b[h], 1, vb_font);
+    vb_tag_sp[r].SetImage(tag);
+    global.vb_done[r] = 1;
+    k = vb_sw_next % 3;
+    global.vb_sw_next = vb_sw_next + 1;
+    vb_sw[k].SetImage(load("sweep_" + h + ".png"));
+    vb_sw[k].SetY(vb_tag_sp[r].GetY());
+    global.vb_sw_t[k] = ta;
+    global.vb_sw_row[k] = r;
+}
+fun verbose_step(ta, f) {
+    # the ring: center/full size (keyframe) <-> small, spinning, top right
+    e = smooth(f);
+    a = PI2 * 0.11 * ta;
+    if (e > 0.985) ring.SetImage(vb_ring_small.Rotate(a));
+    else if (e < 0.015) ring.SetImage(img.ring);
+    else {
+        w = Math.Int(img.ring.GetWidth() * (1 - 0.58 * e) + 0.5);
+        ring.SetImage(img.ring.Scale(w, w).Rotate(a * e));
+    }
+    global.ring_rotated = 1;
+    put(ring, CX + (vb_ring_x - CX) * e, CY + (vb_ring_y - CY) * e);
+    bloom.SetOpacity(cfg.key_bloom * (1 - e));
+    brand_at(1 - e, 0);
+    # log lines
+    if (f > 0.5 && ta >= vb_next) {
+        vb_push_line(ta);
+        gap = 0.05 + 0.28 * Math.Random();
+        if (Math.Random() < 0.22) gap = 0.03;
+        global.vb_next = ta + gap;
+    }
+    for (r = 0; r < vb_rows; r++) {
+        if (!vb_done[r] && ta >= vb_done_at[r]) vb_complete(r, ta);
+        vb_tag_sp[r].SetOpacity(f);
+        vb_msg_sp[r].SetOpacity(f * 0.95);
+    }
+    # color sweeps behind completed lines
+    for (k = 0; k < 3; k++) {
+        u = (ta - vb_sw_t[k]) / 0.42;
+        if (u >= 0 && u <= 1) {
+            vb_sw[k].SetX(Math.Int(vb_x0 - 0.1 * S + u * (0.55 * vb_W)));
+            vb_sw[k].SetY(vb_tag_sp[vb_sw_row[k]].GetY());
+            vb_sw[k].SetOpacity(f * 0.75 * Math.Sin(Math.Pi * u));
+        } else vb_sw[k].SetOpacity(0);
+    }
+    # block cursor after the newest line
+    if (vb_count > 0) {
+        m = vb_msg_sp[vb_last];
+        vb_cursor.SetX(m.GetX() + m.GetImage().GetWidth() + 0.25 * vb_lh);
+        vb_cursor.SetY(m.GetY() + Math.Int((vb_lh - vb_cursor.GetImage().GetHeight()) / 2));
+        blink = 1;
+        if (Math.Int(ta * 2.2) % 2 == 1) blink = 0;
+        vb_cursor.SetOpacity(f * blink);
+    }
+    vb_hdr.SetOpacity(f); vb_hdr2.SetOpacity(f); vb_bar_lab.SetOpacity(f); vb_scan.SetOpacity(f * 0.6);
+    # progress bar: real boot progress when Plymouth has an estimate, else a time-based fill
+    target = boot_progress;
+    tfill = 1 - 1 / (1 + ta / 7);
+    if (target < tfill * 0.9) target = tfill * 0.9;
+    if (target > global.vb_prog) global.vb_prog = vb_prog + (target - vb_prog) * 0.08;
+    lit = vb_prog * vb_bar_n;
+    for (i = 0; i < vb_bar_n; i++) {
+        on = 0;
+        if (i < lit) on = 1;
+        if (on != vb_bar_on[i]) {
+            global.vb_bar_on[i] = on;
+            if (on) vb_bar[i].SetImage(vb_seg[Math.Int(i * cfg.n_hues / vb_bar_n)]); else vb_bar[i].SetImage(vb_seg_off);
+        }
+        vb_bar[i].SetOpacity(f);
+    }
+    pct = Math.Int(vb_prog * 100 + 0.5);
+    if (pct != vb_pct_last) {
+        global.vb_pct_last = pct;
+        vb_pct.SetImage(Image.Text(pct + "%", cfg.fg_r, cfg.fg_g, cfg.fg_b, 1, vb_font));
+        vb_pct.SetX(Math.Int(vb_x0 + 0.62 * vb_W + vb_lh)); vb_pct.SetY(vb_bar_y - 0.15 * vb_lh);
+    }
+    vb_pct.SetOpacity(f);
+    # meters and equalizer (25 fps is plenty)
+    if (Math.Int(ta * 50) % 2 == 0) {
+        for (m = 0; m < 3; m++) {
+            v = 0.55 + 0.30 * Math.Sin(ta * (0.9 + 0.5 * m) + m * 2.1) + 0.12 * Math.Sin(ta * 4.3 + m);
+            nl = Math.Int(Math.Clamp(v, 0, 1) * vb_m_n + 0.5);
+            for (i = 0; i < vb_m_n; i++) {
+                idx = m * vb_m_n + i;
+                on = 0;
+                if (i < nl) on = 1;
+                if (on != vb_m_on[idx]) {
+                    global.vb_m_on[idx] = on;
+                    if (on) vb_m[idx].SetImage(vb_seg[(m * 8 + i) % cfg.n_hues]); else vb_m[idx].SetImage(vb_seg_off);
+                }
+            }
+        }
+        for (b = 0; b < vb_eq_n; b++) {
+            hgt = 3.5 + 2.2 * Math.Sin(ta * 3.1 + b * 0.8) * Math.Sin(ta * 1.3 + b * 1.7) + 1.3 * Math.Sin(ta * 9 + b * 2.9);
+            for (k = 0; k < vb_eq_h; k++) {
+                idx = b * vb_eq_h + k;
+                on = 0;
+                if (k < hgt) on = 1;
+                if (on != vb_eq_on[idx]) { global.vb_eq_on[idx] = on; vb_eq[idx].SetOpacity(on); }
+            }
+        }
+    }
+    for (m = 0; m < 3; m++) vb_mlab[m].SetOpacity(f);
+    for (i = 0; i < 3 * vb_m_n; i++) vb_m[i].SetOpacity(f);
+    if (f < 0.98) for (i = 0; i < vb_eq_n * vb_eq_h; i++) if (vb_eq_on[i] == 1) vb_eq[i].SetOpacity(f);
+}
+fun verbose_hide() {
+    for (r = 0; r < vb_rows; r++) { vb_tag_sp[r].SetOpacity(0); vb_msg_sp[r].SetOpacity(0); }
+    for (k = 0; k < 3; k++) vb_sw[k].SetOpacity(0);
+    vb_cursor.SetOpacity(0); vb_hdr.SetOpacity(0); vb_hdr2.SetOpacity(0); vb_bar_lab.SetOpacity(0); vb_scan.SetOpacity(0);
+    vb_pct.SetOpacity(0);
+    for (i = 0; i < vb_bar_n; i++) vb_bar[i].SetOpacity(0);
+    for (m = 0; m < 3; m++) vb_mlab[m].SetOpacity(0);
+    for (i = 0; i < 3 * vb_m_n; i++) vb_m[i].SetOpacity(0);
+    for (i = 0; i < vb_eq_n * vb_eq_h; i++) vb_eq[i].SetOpacity(0);
+}
+
+fun act_call(what, ta, f) {
+    if (act == "orbit") { if (what == "init") orbit_init(); if (what == "step") orbit_step(ta, f); if (what == "hide") orbit_hide(); }
+    if (act == "ripple") { if (what == "init") ripple_init(); if (what == "step") ripple_step(ta, f); if (what == "hide") ripple_hide(); }
+    if (act == "spectrum") { if (what == "init") spectrum_init(); if (what == "step") spectrum_step(ta, f); if (what == "hide") spectrum_hide(); }
+    if (act == "torus") { if (what == "init") torus_init(); if (what == "step") torus_step(ta, f); if (what == "hide") torus_hide(); }
+    if (act == "warp") { if (what == "init") warp_init(); if (what == "step") warp_step(ta, f); if (what == "hide") warp_hide(); }
+    if (act == "verbose") { if (what == "init") verbose_init(); if (what == "step") verbose_step(ta, f); if (what == "hide") verbose_hide(); }
+}
+
+# ================================================================== text helpers
+fun text(s, size, r, g, b, a) {
+    return Image.Text(s, r, g, b, a, cfg.font + " " + Math.Int(size), "center");
+}
+
+msg = Sprite();
+msg.SetZ(20);
+fun show_message(s) {
+    if (s == cfg.handover_msg) {
+        # sent by the display-manager drop-in just before `plymouth quit --retain-splash`
+        if (!handover) global.handover_t = 0;
+        global.handover = 1;
+        return;
+    }
+    global.msg_img = text(s, Math.Max(10, 0.0125 * S), cfg.muted_r, cfg.muted_g, cfg.muted_b, 1);
+    msg.SetImage(msg_img);
+    put(msg, CX, Window.GetHeight() - 0.075 * S);
+    msg.SetOpacity(1);
+}
+fun hide_message() {
+    msg.SetOpacity(0);
+}
+
+# ================================================================== password / question
+prompt = Sprite();
+prompt.SetZ(20);
+title = Sprite();
+title.SetZ(20);
+field = Sprite(load("capsule.png"));
+field.SetZ(19);
+field.SetOpacity(0);
+entry = Sprite();
+entry.SetZ(21);
+nb_shown = 0;
+FIELD_Y = CY + R + 0.135 * S;
+fun ui_hide() {
+    prompt.SetOpacity(0);
+    title.SetOpacity(0);
+    field.SetOpacity(0);
+    entry.SetOpacity(0);
+    for (j = 0; j < nb_shown; j++) bullet[j].SetOpacity(0);
+}
+fun ui_frame(label) {
+    global.act_target = 0.3;
+    global.title_img = text(cfg.txt_unlock, Math.Max(11, 0.0165 * S), cfg.fg_r, cfg.fg_g, cfg.fg_b, 1);
+    title.SetImage(title_img);
+    put(title, CX, FIELD_Y - 0.078 * S);
+    title.SetOpacity(1);
+    global.prompt_img = text(label, Math.Max(9, 0.0118 * S), cfg.muted_r, cfg.muted_g, cfg.muted_b, 1);
+    prompt.SetImage(prompt_img);
+    put(prompt, CX, FIELD_Y - 0.047 * S);
+    prompt.SetOpacity(1);
+    put(field, CX, FIELD_Y);
+    field.SetOpacity(1);
+    # No caps-lock hint: Plymouth.GetCapslockState() asserts (aborts plymouthd) when no keyboard is
+    # attached yet (ply_keyboard_get_capslock_state(NULL)), so it is never called here.
+}
+fun on_password(label, bullets) {
+    if (label == "") label = "Passphrase";
+    ui_frame(label);
+    entry.SetOpacity(0);
+    field_w = field.GetImage().GetWidth() - field.GetImage().GetHeight() * 1.4;
+    gap = 0.021 * S;
+    maxn = Math.Int(field_w / gap);
+    n = bullets;
+    if (n > maxn) n = maxn;
+    x0 = CX - (n - 1) * gap / 2;
+    for (j = 0; j < n; j++) {
+        if (j >= nb_shown) {
+            global.bullet[j] = Sprite(img.dot_m[0]);
+            bullet[j].SetZ(21);
+        }
+        bullet[j].SetImage(img.dot_m[Math.Int((bullets - n + j) * 2.3) % cfg.n_hues]);
+        put(bullet[j], x0 + j * gap, FIELD_Y);
+        bullet[j].SetOpacity(1);
+    }
+    if (n > nb_shown) global.nb_shown = n;
+    for (j = n; j < nb_shown; j++) bullet[j].SetOpacity(0);
+}
+fun on_question(label, answer) {
+    ui_frame(label);
+    for (j = 0; j < nb_shown; j++) bullet[j].SetOpacity(0);
+    global.entry_img = text(answer, Math.Max(10, 0.0135 * S), cfg.fg_r, cfg.fg_g, cfg.fg_b, 1);
+    entry.SetImage(entry_img);
+    put(entry, CX, FIELD_Y);
+    entry.SetOpacity(1);
+}
+fun on_prompt(label, answer, secret) {
+    if (secret) on_password(label, String(answer).Length());
+    else on_question(label, answer);
+}
+fun on_normal() {
+    global.act_target = 1;
+    ui_hide();
+}
+
+# ================================================================== updates (offline updates, firmware)
+upd_target = 0;
+upd_shown = 0;
+upd = Sprite();
+upd.SetZ(20);
+upd_note = Sprite();
+upd_note.SetZ(20);
+fun on_update(p) {
+    global.upd_target = clamp01(p / 100);
+}
+fun update_step() {
+    global.upd_shown = upd_shown + (upd_target - upd_shown) * 0.08;
+    lit = upd_shown * (cfg.n_pieces + 2);
+    for (k = 0; k < cfg.n_pieces; k++) piece_op(k, clamp01((lit - k) / 2));
+    th = PI2 * upd_shown;
+    put(head, CX + R * Math.Sin(th), CY - R * Math.Cos(th));
+    head.SetOpacity(0.55 + 0.35 * Math.Sin(PI2 * t / 1.6));
+    pct = Math.Int(upd_shown * 100 + 0.5);
+    if (pct != upd_last) {
+        global.upd_last = pct;
+        global.upd_img = text(pct + "%", 0.04 * S, cfg.fg_r, cfg.fg_g, cfg.fg_b, 1);
+        upd.SetImage(upd_img);
+        put(upd, CX, CY);
+        upd.SetOpacity(1);
+    }
+    bloom.SetOpacity(0.15 + 0.25 * upd_shown);
+}
+
+# ================================================================== main loop
+fun intro_step() {
+    # 0.00-0.40 Limine's big unlit ring collapses onto the boot ring, 0.20-1.05 a comet draws the ring
+    # clockwise from 12 o'clock, 1.05-1.40 flash and settle into the keyframe.
+    c = smooth(t / 0.40);
+    if (t < 0.45) {
+        sc = 1 + (cfg.ring_r / cfg.big_r - 1) * c;
+        if (Math.Abs(sc - big_scale) > 0.004) {
+            global.big_scale = sc;
+            w = Math.Int(img.ring_big.GetWidth() * sc + 0.5);
+            ring_big.SetImage(img.ring_big.Scale(w, w));
+            put(ring_big, CX, CY);
+        }
+        ring_big.SetOpacity(1 - smooth((t - 0.25) / 0.2));
+    } else if (ring_big.GetOpacity() > 0) ring_big.SetOpacity(0);
+    ring_dim.SetOpacity(smooth((t - 0.25) / 0.15) * (1 - smooth((t - 1.05) / 0.3)));
+    u = smooth((t - 0.20) / 0.85);
+    sweep = u * (cfg.n_pieces + 2.5);
+    if (t < 1.05) {
+        for (k = 0; k < cfg.n_pieces; k++) piece_op(k, clamp01((sweep - k) / 2.5));
+        th = PI2 * u;
+        put(head, CX + R * Math.Sin(th), CY - R * Math.Cos(th));
+        head.SetOpacity(smooth((t - 0.15) / 0.12));
+        bloom.SetOpacity(0.5 * u);
+    } else {
+        if (ring.GetOpacity() < 1) {
+            ring.SetOpacity(1);
+            pieces_opacity(0);
+        }
+        v = (t - 1.05) / 0.35;
+        head.SetOpacity(1 - smooth(v * 1.6));
+        bloom.SetOpacity(cfg.key_bloom + 0.5 * (1 - smooth(v)));
+        # BrOS resolves inside the ring as the flash settles: a fade and a small upward settle
+        brand_at(smooth(v), 0.008 * S * (1 - smooth(v)));
+    }
+}
+
+fun outro_step() {
+    # shutdown / reboot: hold the keyframe, then the ring unwinds anticlockwise into the unlit tube.
+    ring_dim.SetOpacity(1);
+    u = smooth((t - 0.35) / 1.5);
+    if (t > 0.35 && ring.GetOpacity() > 0) {
+        pieces_opacity(1);
+        ring.SetOpacity(0);
+    }
+    if (t > 0.35) {
+        left = (1 - u) * (cfg.n_pieces + 3);
+        for (k = 0; k < cfg.n_pieces; k++) piece_op(k, clamp01((left - k) / 3));
+    }
+    bloom.SetOpacity(cfg.key_bloom * (1 - u));
+    brand_at(smooth(t / 0.3) * (1 - smooth((t - 0.35) / 0.9)), 0);
+    if (mode == "reboot" && t > 1.6) {
+        th = PI2 * 0.55 * (t - 1.6);
+        put(head, CX + R * Math.Sin(th), CY - R * Math.Cos(th));
+        head.SetOpacity(0.8 * smooth((t - 1.6) / 0.4));
+    }
+}
+
+fun snap_keyframe() {
+    if (act_t > 0) act_call("hide", 0, 0);
+    ring_big.SetOpacity(0);
+    if (ring_rotated) ring.SetImage(img.ring);
+    global.ring_rotated = 0;
+    put(ring, CX, CY);
+    ring.SetOpacity(1);
+    ring_dim.SetOpacity(0);
+    pieces_opacity(0);
+    head.SetOpacity(0);
+    bloom.SetOpacity(cfg.key_bloom);
+    brand_at(1, 0);
+    ui_hide();
+    hide_message();
+    upd.SetOpacity(0);
+    upd_note.SetOpacity(0);
+}
+
+fun handover_step() {
+    # 0.35 s glide from whatever is playing into the shared keyframe, then hold it
+    global.handover_t = handover_t + DT;
+    if (handover_t >= 0.35) {
+        if (!quitting) snap_keyframe();
+        global.quitting = 1;
+        return;
+    }
+    if ((mode == "boot" || mode == "unknown") && act_t > 0) {
+        global.act_fade = act_fade * 0.72;
+        act_call("step", act_t, act_fade);
+        global.act_t = act_t + DT;
+        if (act == "torus") ring.SetOpacity(1 - 0.45 * act_fade);
+    } else {
+        u = smooth(handover_t / 0.3);
+        ring.SetOpacity(u + (1 - u) * ring.GetOpacity());
+        pieces_opacity(1 - u);
+        ring_dim.SetOpacity((1 - u) * ring_dim.GetOpacity());
+        head.SetOpacity((1 - u) * head.GetOpacity());
+    }
+    bloom.SetOpacity(cfg.key_bloom + (bloom.GetOpacity() - cfg.key_bloom) * 0.75);
+    if (img.brand) brand_at(smooth(handover_t / 0.3) + (1 - smooth(handover_t / 0.3)) * brand.GetOpacity(), 0);
+    global.act_target = 0;
+    ui_hide();
+}
+
+fun refresh() {
+    global.t = t + DT;
+    if (handover) {
+        handover_step();
+        return;
+    }
+    if (quitting) return;
+    if (mode == "boot" || mode == "unknown") {
+        if (t < 1.40) intro_step();
+        else {
+            if (act_t == 0) {
+                act_call("init", 0, 0);
+                # dot-heavy acts composite many sprites per frame: 30 fps keeps plymouthd light
+                if (act == "torus" || act == "warp") {
+                    Plymouth.SetRefreshRate(30);
+                    global.DT = 1 / 30;
+                }
+            }
+            global.act_t = act_t + DT;
+            global.act_fade = act_fade + (act_target - act_fade) * 0.06;
+            act_call("step", act_t, act_fade);
+        }
+    } else if (mode == "shutdown" || mode == "reboot") {
+        outro_step();
+    } else {
+        update_step();
+    }
+}
+
+fun on_quit() {
+    # Best effort only: plymouthd does not force a redraw after this callback, so a retained splash
+    # shows the last refreshed frame. The display-manager drop-in sends cfg.handover_msg first.
+    global.quitting = 1;
+    snap_keyframe();
+}
+
+# ------------------------------------------------------------------ start
+make_pieces();
+if (mode == "shutdown" || mode == "reboot") {
+    ring.SetOpacity(1);
+    bloom.SetOpacity(cfg.key_bloom);
+    if (mode == "shutdown") show_message(cfg.txt_shutdown); else show_message(cfg.txt_reboot);
+} else if (mode != "boot" && mode != "unknown") {
+    ring_dim.SetOpacity(1);
+    if (mode == "firmware-upgrade") n = cfg.txt_firmware; else n = cfg.txt_updates;
+    upd_note_img = text(n, Math.Max(10, 0.0135 * S), cfg.fg_r, cfg.fg_g, cfg.fg_b, 0.85);
+    upd_note.SetImage(upd_note_img);
+    put(upd_note, CX, CY + R + 0.09 * S);
+    upd_note.SetOpacity(1);
+    upd_last = -1;
+}
+
+fun on_progress(duration, progress) {
+    global.boot_progress = progress;
+}
+
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetBootProgressFunction(on_progress);
+Plymouth.SetDisplayPasswordFunction(on_password);
+Plymouth.SetDisplayQuestionFunction(on_question);
+Plymouth.SetDisplayPromptFunction(on_prompt);
+Plymouth.SetDisplayNormalFunction(on_normal);
+Plymouth.SetDisplayMessageFunction(show_message);
+Plymouth.SetHideMessageFunction(hide_message);
+Plymouth.SetSystemUpdateFunction(on_update);
+Plymouth.SetQuitFunction(on_quit);

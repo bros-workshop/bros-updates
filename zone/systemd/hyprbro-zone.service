@@ -1,0 +1,16 @@
+[Unit]
+Description=HyprBro Zone: the idle watcher (screensaver -> lock -> screens off -> optional suspend)
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=%h/.local/lib/hyprbro/zone/hyprbro-zone watch
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

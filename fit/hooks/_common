@@ -1,0 +1,8 @@
+# shellcheck shell=bash
+# sourced by every fit hook
+self="$(readlink -f "${BASH_SOURCE[1]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+# shellcheck source=../lib/fit.sh
+. "$HYPRBRO_ROOT/fit/lib/fit.sh"

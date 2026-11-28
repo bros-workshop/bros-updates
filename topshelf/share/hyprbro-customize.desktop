@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=HyprBro Customize
+GenericName=Desktop settings
+Comment=Layout, meters, colors, battery skins, island and the other HyprBro pieces, with a live preview
+Exec=noctalia msg panel-toggle hyprbro/topshelf:customize
+Icon=preferences-desktop-theme
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=hyprbro;customize;bar;theme;skin;settings;

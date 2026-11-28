@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# lift hooks/doctor: one line. Gains vs lift/budget.json for this rig's tier (0 ok, 1 something over
+# budget or an interrupted run left settings behind). No gains yet is fine (0, with a hint).
+self="$(readlink -f "$0")"
+exec "$(dirname "$(dirname "$self")")/bin/bro-lift" doctor

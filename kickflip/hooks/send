@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# kickflip hooks/send LEVEL: full-send = live faces (re-rendered when their content changes) + reflection;
+# chill = one snapshot per face, no reflection; locked-in = cube off (Hyprland's stock slide, zero cost).
+# Rewrites the fragment.
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed kickflip || exit 0
+export HYPRBRO_SEND_NOW="${1:-}"
+exec "$(dirname "$self")/install" --fragment

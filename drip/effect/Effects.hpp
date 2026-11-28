@@ -1,0 +1,84 @@
+// drip effect library: every window effect HyprBro's Drip plugin can play, Hyprland-agnostic.
+//
+//   close effects (window snapshot, after it closed): burn (the approved hypr-burn fire), scatter, glitch-out
+//   open effects ("drop-ins", the LIVE window from Hyprland's window-transformer canvas):
+//       stardust (default), liquid, portal, glitch
+// glitch and glitch-out look like breakage: they are opt-in only (never default, never picked by `random`
+// unless glitch_opt_in is set) - the plugin enforces that, this library just draws.
+//
+// Contract (same as the burn): FrameInput (effect/BurnEffect.hpp) carries the window texture, the window rect
+// in framebuffer px, a px->clip projection, progress 0..1, time, seed. Everything is a pure function of those
+// (no per-frame state, no readback), so the offscreen harness can render any frame of any effect.
+#pragma once
+
+#include "BurnEffect.hpp"
+
+#include <string>
+
+namespace drip {
+
+using FrameInput = burn::FrameInput;
+
+enum class Kind : int {
+    NONE = -1,
+    BURN = 0,    // close: fire (hypr-burn)
+    SCATTER,     // close: the window dissolves into stars (reverse stardust)
+    GLITCH_OUT,  // close: glitches out, CRT collapse (opt-in)
+    STARDUST,    // open: stars swirl in and coalesce into the window (default)
+    LIQUID,      // open: liquid glass condenses into the window
+    PORTAL,      // open: a spark tears open a ring portal the window appears through
+    GLITCH,      // open: RGB split, block displacement, tears, smear, snap clean (opt-in)
+    COUNT
+};
+constexpr int kKinds = (int)Kind::COUNT;
+
+const char* kindName(Kind k);
+Kind        kindFromName(const std::string& name);  // Kind::NONE if unknown
+bool        isOpenKind(Kind k);                     // drop-ins (live window)
+bool        isCloseKind(Kind k);                    // closing window snapshot
+bool        isGlitchKind(Kind k);                   // opt-in only
+float       defaultDuration(Kind k);                // seconds, full-send
+
+// How far effect k draws beyond the window box, in fb px: left, top, right, bottom.
+void effectMargins(Kind k, float boxW, float boxH, float scale, float out[4]);
+// Everything effect k draws stays inside this rect (fb px): the box plus margins, clamped to fbSize.
+void effectBounds(Kind k, const FrameInput& in, float out[4]);
+
+class StardustFx;
+class PortalFx;
+class LiquidFx;
+class GlitchFx;
+
+class EffectLibrary {
+  public:
+    EffectLibrary();
+    ~EffectLibrary();
+    EffectLibrary(const EffectLibrary&)            = delete;
+    EffectLibrary& operator=(const EffectLibrary&) = delete;
+
+    // Requires a current GLES 3.x context. The burn (inferno) must build, otherwise init fails. Any other
+    // effect that fails to build is disabled on its own and listed in `warnings` (one line each).
+    bool init(std::string& err, std::string& warnings);
+    void destroy();  // same context
+    bool ready(Kind k) const;
+    bool prepareFire(int fire, std::string& err);  // build a burn color variant (lazy otherwise)
+
+    // Draw one frame of effect k into the bound framebuffer (viewport = the whole framebuffer, premultiplied
+    // blending set here). GL state is NOT restored: callers wrap this in their own state guard.
+    void draw(Kind k, const FrameInput& in);
+
+    burn::BurnEffect& burnEffect() { return *m_burn; }
+
+    bool benchParticles = true; // harness --bench only: false skips the stars / sparks pass (per-part timing)
+
+  private:
+    burn::BurnEffect* m_burn     = nullptr;
+    StardustFx*       m_stardust = nullptr;
+    PortalFx*         m_portal   = nullptr;
+    LiquidFx*         m_liquid   = nullptr;
+    GlitchFx*         m_glitch   = nullptr;
+    bool              m_ok[kKinds] = {};
+    bool              m_ready      = false;
+};
+
+} // namespace drip

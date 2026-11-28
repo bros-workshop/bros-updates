@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# welcome: the deck changed while Welcome is open -> nudge it to re-read palette/level. Nothing when Welcome isn't open,
+# and nothing when the deck is the same as last time (a repeat install must not rewrite files).
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed welcome || exit 0
+w="$HYPRBRO_STATE/welcome"
+[ -r "$w/ui.pid" ] && kill -0 "$(cat "$w/ui.pid" 2>/dev/null)" 2>/dev/null || exit 0
+deck=${1:-$HYPRBRO_DECK}
+[ -r "$deck" ] || exit 0
+digest=$(sha256sum <"$deck") || exit 1
+level=${2:-}
+if [ -z "$level" ]; then
+    level=$(jq -r '.components.welcome // .level // empty' "$HYPRBRO_STATE/send.json" 2>/dev/null)
+fi
+line="deck ${digest%% *} send ${level:-$HYPRBRO_SEND}"
+[ "$(cat "$w/nudge" 2>/dev/null)" = "$line" ] && exit 0
+printf '%s\n' "$line" >"$w/nudge.$$" && mv -f "$w/nudge.$$" "$w/nudge"
+exit 0

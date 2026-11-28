@@ -1,0 +1,283 @@
+{
+  "contract": 1,
+  "extend": {
+    "glass": {
+      "options": [
+        {
+          "id": "opacity_active",
+          "type": "number",
+          "layout": "slider",
+          "deck_key": "window.opacity_active",
+          "min": 0.5,
+          "max": 1.0,
+          "step": 0.05,
+          "unit": "%",
+          "label": {
+            "bro": "Active window",
+            "plain": "Active window opacity"
+          },
+          "help": "how solid the window you're using is",
+          "preview": {
+            "hypr": "decoration.active_opacity",
+            "type": "float"
+          },
+          "journal": "deck",
+          "source": {
+            "page": "windows",
+            "key": "window.opacity_active"
+          }
+        },
+        {
+          "id": "opacity_inactive",
+          "type": "number",
+          "layout": "slider",
+          "deck_key": "window.opacity_inactive",
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "unit": "%",
+          "label": {
+            "bro": "Other windows",
+            "plain": "Other windows' opacity"
+          },
+          "help": "how solid the windows behind it are",
+          "preview": {
+            "hypr": "decoration.inactive_opacity",
+            "type": "float"
+          },
+          "journal": "deck",
+          "source": {
+            "page": "windows",
+            "key": "window.opacity_inactive"
+          }
+        }
+      ]
+    },
+    "borders": {
+      "options": [
+        {
+          "id": "width",
+          "type": "choice",
+          "layout": "chips",
+          "deck_key": "window.border",
+          "journal": "deck",
+          "label": {
+            "bro": "Width",
+            "plain": "Border width"
+          },
+          "preview": {
+            "hypr": "general.border_size",
+            "type": "int"
+          },
+          "choices": [
+            {
+              "value": 1,
+              "label": "1 px"
+            },
+            {
+              "value": 2,
+              "label": "2 px"
+            },
+            {
+              "value": 3,
+              "label": "3 px"
+            },
+            {
+              "value": 4,
+              "label": "4 px"
+            }
+          ],
+          "source": {
+            "page": "windows",
+            "key": "window.border"
+          }
+        },
+        {
+          "id": "turn",
+          "type": "choice",
+          "layout": "chips",
+          "deck_key": "window.border_period",
+          "journal": "deck",
+          "label": {
+            "bro": "Turn",
+            "plain": "Rotation speed"
+          },
+          "help": "how fast the colors travel round the edge",
+          "choices": [
+            {
+              "value": 0,
+              "label": "Still",
+              "help": "no rotation (no cost)"
+            },
+            {
+              "value": 16,
+              "label": "Slow",
+              "help": "one turn in 16 s"
+            },
+            {
+              "value": 8,
+              "label": "Cruise",
+              "help": "one turn in 8 s"
+            },
+            {
+              "value": 4,
+              "label": "Fast",
+              "help": "one turn in 4 s"
+            }
+          ],
+          "source": {
+            "page": "windows",
+            "key": "window.border_period"
+          }
+        },
+        {
+          "id": "glow",
+          "type": "choice",
+          "layout": "chips",
+          "journal": "deck",
+          "set_many": true,
+          "deck_key": "window.glow_range",
+          "label": {
+            "bro": "Glow",
+            "plain": "Inner glow"
+          },
+          "help": "how far the edge light spills into the window",
+          "preview": {
+            "hypr": "decoration.glow.range",
+            "type": "int"
+          },
+          "choices": [
+            {
+              "value": 0,
+              "label": "Off",
+              "keys": {
+                "window.glow": false
+              }
+            },
+            {
+              "value": 8,
+              "label": "8 px",
+              "keys": {
+                "window.glow": true,
+                "window.glow_range": 8
+              }
+            },
+            {
+              "value": 14,
+              "label": "14 px",
+              "keys": {
+                "window.glow": true,
+                "window.glow_range": 14
+              }
+            },
+            {
+              "value": 22,
+              "label": "22 px",
+              "keys": {
+                "window.glow": true,
+                "window.glow_range": 22
+              }
+            },
+            {
+              "value": 30,
+              "label": "30 px",
+              "keys": {
+                "window.glow": true,
+                "window.glow_range": 30
+              }
+            }
+          ],
+          "source": {
+            "page": "windows",
+            "key": "window.glow_range"
+          }
+        }
+      ]
+    },
+    "motion": {
+      "options": [
+        {
+          "id": "preset",
+          "type": "choice",
+          "layout": "tiles",
+          "deck_key": "animations.preset",
+          "journal": "deck",
+          "label": {
+            "bro": "Feel",
+            "plain": "Animation style"
+          },
+          "replay": "move",
+          "source": {
+            "page": "windows",
+            "key": "animations.preset"
+          }
+        },
+        {
+          "id": "wobble",
+          "type": "choice",
+          "layout": "chips",
+          "journal": "deck",
+          "set_many": true,
+          "deck_key": "window.wobble_intensity",
+          "label": {
+            "bro": "Wobble when you drag",
+            "plain": "Wobbly windows"
+          },
+          "choices": [
+            {
+              "value": 0,
+              "label": "Off",
+              "keys": {
+                "window.wobble": false
+              }
+            },
+            {
+              "value": 0.1,
+              "label": "Light",
+              "keys": {
+                "window.wobble": true,
+                "window.wobble_intensity": 0.1
+              }
+            },
+            {
+              "value": 0.2,
+              "label": "Golden",
+              "keys": {
+                "window.wobble": true,
+                "window.wobble_intensity": 0.2
+              }
+            },
+            {
+              "value": 0.35,
+              "label": "Jelly",
+              "keys": {
+                "window.wobble": true,
+                "window.wobble_intensity": 0.35
+              }
+            }
+          ],
+          "source": {
+            "page": "windows",
+            "key": "window.wobble_intensity"
+          }
+        },
+        {
+          "id": "motion_blur",
+          "type": "toggle",
+          "layout": "chips",
+          "deck_key": "window.motion_blur",
+          "journal": "deck",
+          "label": {
+            "bro": "Motion blur",
+            "plain": "Motion blur"
+          },
+          "help": "a soft streak on fast moves",
+          "source": {
+            "page": "windows",
+            "key": "window.motion_blur"
+          }
+        }
+      ]
+    }
+  }
+}

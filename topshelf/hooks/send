@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# topshelf hooks/send LEVEL: full-send | chill | locked-in. Fast path: one IPC message to the plugin
+# (meter rates, island animations, freeze). The config is rewritten only when the bar's widget set differs
+# per level (the opt-in spectrum is placed in full-send only).
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+TS_COMP="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$TS_COMP")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=topshelf
+. "$TS_COMP/lib/common.sh"
+ts_guard
+level="${1:-$HYPRBRO_SEND}"
+case "$level" in full-send | chill | locked-in) ;; *) bro_err "topshelf: unknown level '$level'"; exit 2 ;; esac
+rc=0
+if ts_live; then
+    reply=$(timeout 3 noctalia msg plugin "$TS_ID:pulse" all send "$level" 2>&1) || rc=1
+    if [[ "$reply" != ok* ]]; then rc=1; fi
+    if ((rc)); then bro_warn "topshelf: Pulse did not accept $level (${reply:-timeout}); run bro doctor"; fi
+fi
+if ! bro_bailed && [ -f "$TS_TOML" ] && grep -q '^\[widget\.ts_viz\]\|"viz": *true' "$TS_TOML" "$TS_LOCAL" "$HYPRBRO_DECK" 2>/dev/null; then
+    ts_write_toml "$HYPRBRO_DECK" "$level"
+fi
+exit "$rc"

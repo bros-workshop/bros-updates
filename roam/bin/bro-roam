@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# bro-help: stay on the best bars on your current Wi-Fi network
+set -euo pipefail
+comp=$(dirname "$(dirname "$(realpath "$0")")")
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(dirname "$comp")}
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+exec python -B "$comp/roam.py" "$@"

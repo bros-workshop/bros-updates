@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+[[ ${HYPRBRO_NO_LIVE:-} == 1 && -z ${WAYLAND_DISPLAY:-} && -z ${HYPRLAND_INSTANCE_SIGNATURE:-} &&
+   $XDG_RUNTIME_DIR == "${HOME%/home}/run" && $HOME == "$TMPDIR"/run.*/home ]] || {
+    echo 'run test/sandbox test/nested' >&2; exit 2
+}
+comp="$HYPRBRO_ROOT/rain"
+cd "$XDG_RUNTIME_DIR"
+export XDG_RUNTIME_DIR="/proc/$$/cwd"
+export HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_TARGET=1 HYPRLAND_NO_CRASHREPORTER=1
+export KICKFLIP_TEST=1
+c++ -O1 -shared -fPIC -std=c++23 "$comp/test/headless.cpp" $(pkg-config --cflags --libs aquamarine pixman-1 libdrm) -o "$TMPDIR/headless.so"
+LD_PRELOAD="$TMPDIR/headless.so" Hyprland -c "$HYPRBRO_ROOT/lift/nested/scene.lua" >"$HOME/hypr.log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+for _ in {1..60}; do [[ -S $(echo "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock) ]] && break; kill -0 "$pid" || { tail "$HOME/hypr.log"; exit 1; }; sleep .1; done
+export HYPRLAND_INSTANCE_SIGNATURE=$(basename "$(echo "$XDG_RUNTIME_DIR"/hypr/*/hyprland.log | xargs dirname)")
+hyprctl output create headless LIFT-1
+sleep .3
+export WAYLAND_DISPLAY=$(basename "$(find -L "$XDG_RUNTIME_DIR" -maxdepth 1 -type s -name 'wayland-*' -print -quit)")
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent
+if [[ -f $HYPRBRO_ROOT/pacer/build/hypr-pacer.so ]]; then
+    hyprctl plugin load "$HYPRBRO_ROOT/pacer/build/hypr-pacer.so"
+    hyprctl eval 'hl.config({plugin={pacer={partial_preblur=true,partial_preblur_max_pct=90,border_fps=1}}})'
+fi
+export RAIN_COMPOSITOR_PID="$pid"
+sed "s@unix:tmpdir=/tmp@unix:path=$XDG_RUNTIME_DIR/bus@" "$comp/test/bus.conf" > "$HOME/bus.conf"
+dbus-run-session --config-file="$HOME/bus.conf" -- "$comp/test/scene" "$@"

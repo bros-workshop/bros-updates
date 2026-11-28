@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Reload batching, measured the way Hyprland 0.57.2 reloads: one reload per inotify event in a watched dir
+# (tools/reload_counter.py uses Hyprland's exact mask). A batch of N fragment writes must cost exactly ONE
+# reload; an unchanged ride none; nothing but `stamp` may ever be touched inside the watched dir.
+T_NAME=reload
+. "$(dirname "$0")/lib.sh"
+set -u
+t_world reload
+for c in alpha bravo charlie; do
+    t_fake_component "$c" 20
+    printf '#!/usr/bin/env bash\n. "$HYPRBRO_ROOT/core/lib/hooks.sh"\necho "-- %s $1" | bro_fragment 50 %s\n' "$c" "$c" >"$R/$c/hooks/deck"
+    chmod +x "$R/$c/hooks/deck"
+done
+"$R/bin/bro" install --only nothing --no-packages --no-root >"$W/inst.out" 2>&1
+st="$XDG_STATE_HOME/hyprbro"
+check "install created the stamp before anything watches" test -f "$st/reload/stamp"
+check "install wrote the fragment index" test -f "$st/fragments.list"
+cnt="$W/count"
+python3 -I "$REPO/core/test/tools/reload_counter.py" "$st/reload" "$cnt" >"$W/counter.out" 2>&1 &
+cpid=$!
+for _ in $(seq 1 50); do grep -q ready "$W/counter.out" 2>/dev/null && break; sleep 0.1; done
+n() { sleep 0.4; head -n1 "$cnt"; }
+
+"$R/bin/bro" hooks run deck one >/dev/null 2>&1
+check "3 fragment writes in one batch = exactly 1 reload (got $(n))" test "$(n)" = 1
+check "…the 3 fragments are there" test -f "$HOME/.config/hypr/hyprbro/50-alpha.lua" -a -f "$HOME/.config/hypr/hyprbro/50-charlie.lua"
+check "…and listed in the index" grep -qx 50-bravo.lua "$st/fragments.list"
+"$R/bin/bro" hooks run deck one >/dev/null 2>&1
+check "same ride again (nothing changed) = no reload (count $(n))" test "$(n)" = 1
+"$R/bin/bro" hooks run deck two >/dev/null 2>&1
+check "next ride = exactly one more (count $(n))" test "$(n)" = 2
+HYPRBRO_ROOT="$R" bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; echo "-- solo" | HYPRBRO_COMPONENT=alpha bro_fragment 50 alpha'
+check "a standalone fragment write = one reload (count $(n))" test "$(n)" = 3
+# a component writing its fragment itself inside a batch (send/longboard style): touch reload.pending, the runner commits
+printf '#!/usr/bin/env bash\necho "-- py $1" >"$HYPRBRO_HYPR/hyprbro/60-bravo.lua"\n: >"$HYPRBRO_STATE/reload.pending"\n' >"$R/bravo/hooks/deck"
+"$R/bin/bro" hooks run deck three >/dev/null 2>&1
+check "self-written fragment + pending + 2 bro_fragment writes = one reload (count $(n))" test "$(n)" = 4
+"$R/bin/bro" hooks commit >/dev/null 2>&1
+check "commit with nothing pending = no reload (count $(n))" test "$(n)" = 4
+"$R/bin/bro" hooks reload >/dev/null 2>&1
+check "bro hooks reload = one reload (count $(n))" test "$(n)" = 5
+check "nothing but stamp was ever touched in the watched dir ($(sed -n 2p "$cnt"))" bash -c "! sed -n 2p '$cnt' | tr ' ' '\n' | grep -v '^stamp:' | grep -q ."
+check "the batch marker lives outside the watched dir" test ! -e "$st/reload/pending" -a ! -e "$st/reload.pending"
+
+# --- queued live evals (send/longboard style): no reload pending → each queued fragment evaluated once;
+#     a reload pending → the queue is dropped (the reload re-runs every fragment). Never both.
+hc="$W/hyprctl"
+printf '#!/bin/sh\necho "$*" >>"%s.log"\necho ok\n' "$hc" >"$hc"
+chmod +x "$hc"
+: >"$hc.log"
+printf '#!/usr/bin/env bash\nf="$HYPRBRO_HYPR/hyprbro/80-bravo.lua"\necho "-- e $1" >"$f"\necho "$f" >>"$HYPRBRO_STATE/reload.evals"\necho "$f" >>"$HYPRBRO_STATE/reload.evals"\n' >"$R/bravo/hooks/deck"
+env -u HYPRBRO_NO_LIVE HYPRBRO_HYPR_SIG=fakesig HYPRBRO_HYPRCTL="$hc" "$R/bin/bro" hooks run deck three >/dev/null 2>&1
+check "evals only (alpha/charlie unchanged) = no reload (count $(n))" test "$(n)" = 5
+check "…and the new self-written fragment is in the index" grep -qx 80-bravo.lua "$st/fragments.list"
+check "…and ONE eval of the queued fragment (twice queued)" test "$(grep -c 'eval dofile(\[==\[.*/80-bravo.lua\]==\])' "$hc.log")" = 1
+check "…aimed at the named instance" grep -q '^-i fakesig eval' "$hc.log"
+env -u HYPRBRO_NO_LIVE HYPRBRO_HYPR_SIG=fakesig HYPRBRO_HYPRCTL="$hc" "$R/bin/bro" hooks run deck four >/dev/null 2>&1
+check "evals + a changed bro_fragment = one reload (count $(n))" test "$(n)" = 6
+check "…and no eval on top of the reload" test "$(wc -l <"$hc.log")" = 1
+check "queue cleared after the batch" test ! -e "$st/reload.evals"
+echo "$HOME/.config/hypr/hyprbro/80-bravo.lua" >"$st/reload.evals"
+env -u HYPRBRO_NO_LIVE -u HYPRBRO_HYPR_SIG HYPRBRO_HYPRCTL="$hc" "$R/bin/bro" hooks commit >/dev/null 2>&1
+check "sandbox HOME without HYPRBRO_HYPR_SIG: never talks to a Hyprland" test "$(wc -l <"$hc.log")" = 1
+lg=$("$R/bin/bro" hooks log 50)
+check "reload.log: the 3-fragment ride logged once, naming who asked" grep -q 'reload <- alpha bravo charlie$' <<<"$lg"
+check "reload.log: evals-only batch logged as eval" grep -q 'eval 1: 80-bravo.lua' <<<"$lg"
+check "reload.log: dropped evals are said so" grep -q 'reload <- alpha charlie (+1 queued evals dropped' <<<"$lg"
+check "reload.log: standalone write logged" grep -q 'reload <- alpha (standalone)' <<<"$lg"
+: >"$cnt.stop"
+wait "$cpid" 2>/dev/null
+
+# --- the fragment index (the loader reads it instead of spawning ls) stays true to the dir
+idx() { HYPRBRO_ROOT="$R" bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; '"$1"; }
+fd="$HOME/.config/hypr/hyprbro"
+echo "-- not a fragment" >"$fd/notes.lua"
+idx '_bro_fragment_index'
+check "index skips names that aren't NN-name.lua" bash -c "! grep -q notes.lua '$st/fragments.list'"
+idx 'HYPRBRO_COMPONENT=charlie bro_remove_fragment charlie'
+check "removing a fragment drops it from the index" bash -c "! grep -q charlie '$st/fragments.list' && grep -qx 50-alpha.lua '$st/fragments.list'"
+rm -f "$fd"/[0-9]*-*.lua
+idx '_bro_fragment_index'
+check "no fragments left → empty index (not a stale one)" test ! -s "$st/fragments.list"
+t_done

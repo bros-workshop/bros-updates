@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# peaceout hooks/install-root [--uninstall] - OPTIONAL root bit: the "Restart into Windows" helper + its polkit
+# action, installed only when the firmware has a "Windows Boot Manager" entry. (When the boot loader itself
+# lists a Windows entry, Peace Out uses logind instead and never calls the helper.) New files only.
+set -euo pipefail
+here="${HYPRBRO_ROOT:?}/peaceout/root"
+helper=/usr/local/lib/hyprbro/peaceout-bootnext
+policy=/usr/share/polkit-1/actions/dev.hyprbro.peaceout.bootnext.policy
+if [ "${1:-}" = --uninstall ]; then
+    rm -f -- "$helper" "$policy"
+    rmdir /usr/local/lib/hyprbro 2>/dev/null || true
+    exit 0
+fi
+command -v efibootmgr >/dev/null 2>&1 || { echo "peaceout: no efibootmgr: no Windows item"; exit 0; }
+efibootmgr 2>/dev/null | grep -Eiq '^Boot[0-9A-F]{4}\*? +Windows Boot Manager' || { echo "peaceout: no Windows Boot Manager entry: nothing to install"; exit 0; }
+install -d -m 0755 /usr/local/lib/hyprbro
+install -m 0755 -o root -g root "$here/peaceout-bootnext" "$helper.new" && mv -f "$helper.new" "$helper"
+install -m 0644 -o root -g root "$here/dev.hyprbro.peaceout.bootnext.policy" "$policy.new" && mv -f "$policy.new" "$policy"
+echo "peaceout: installed $helper + polkit action (Switch teams = restart into Windows once)"

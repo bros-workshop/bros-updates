@@ -1,0 +1,378 @@
+# lingo catalog: dropin (the boot chain). Written by lingo until dropin adopts it as dropin/lingo.toml.
+format = 1
+component = "dropin"
+title = "Drop In"
+group = "screens"
+summary = "the boot chain: boot menu → splash → login → entrance"
+headline = "From power button to desktop, one designed sequence."
+body = """
+**Drop In** themes everything between pressing the power button and seeing your desktop, in the deck's
+colors, around one motif — **the ring**: the boot menu (Limine) frames a big unlit ring; the splash
+(Plymouth) draws it with a comet and plays one shuffled **act**; the login screen (SDDM) opens on the same
+ring; and the desktop **entrance** expands it as an iris and the desktop blooms through. Boot screens are
+system files, so applying them asks for sudo (`bro boot apply`); originals are backed up and restored.
+"""
+see = ["bro boot", "concept:splash-acts", "concept:ring"]
+names = ["boot", "boot screen", "splash", "plymouth", "limine", "sddm", "greeter", "login screen", "startup"]
+tips = ["`bro boot preview` renders the boot splash through the real Plymouth engine into an image strip."]
+
+[[command]]
+path = "boot"
+exe = "boot"
+aliases = ["dropin"]
+default = "status"
+summary = "the boot chain: status, apply, splash acts, previews"
+safety = "read"
+body = """
+`bro boot` shows what's installed and pending. Boot screens follow the deck but live in system files, so
+after a deck change `bro boot apply` puts them in place (sudo; `--dry-run` shows the plan,
+`--uninstall` restores the originals). `bro boot acts` lists the splash acts, `bro boot shuffle` picks
+which ones rotate, and `preview` / `entrance` render them offscreen to images.
+"""
+examples = [["bro boot", "status"], ["bro boot apply --dry-run", "what applying would change"], ["bro boot shuffle orbit,warp", "only these acts"]]
+see = ["concept:splash-acts"]
+validate = { kind = "source", files = ["dropin/bin/bro-dropin"], subs = "case", ignore = ["--deck", "--size", "--selftest", "--fps", "--mode", "--send"] }
+
+[[command]]
+path = "boot status"
+summary = "what's installed, what the deck wants, anything pending"
+safety = "read"
+
+[[command]]
+path = "boot apply"
+summary = "put the deck on the boot screens (sudo)"
+safety = "careful"
+body = "Writes the Limine wallpaper/colors, the Plymouth theme (rebuilding the initramfs) and the SDDM theme. Backups go to /var/lib/hyprbro/backup/dropin."
+flags = [{ name = "--dry-run", summary = "print the plan, change nothing (no sudo)" }, { name = "--uninstall", summary = "put the original boot screens back" }]
+
+[[command]]
+path = "boot acts"
+summary = "list the splash acts and which are in the shuffle"
+safety = "read"
+
+[[command]]
+path = "boot shuffle"
+summary = "choose the acts in rotation (or all)"
+safety = "changes"
+args = [{ name = "ACTS", values = "@dropin-acts", summary = "comma-separated acts, or all" }]
+
+[[command]]
+path = "boot preview"
+summary = "render a splash act through the real Plymouth to a PNG strip"
+safety = "read"
+args = [{ name = "ACT", values = "@dropin-acts", optional = true, summary = "an act (default: the shuffle)" }]
+
+[[command]]
+path = "boot entrance"
+summary = "render the desktop entrance offscreen to a PNG strip"
+safety = "read"
+args = [{ name = "MODE", values = "@dropin-entrance", optional = true, summary = "iris | crt-warmup" }]
+
+[[command]]
+path = "boot help"
+summary = "usage"
+safety = "read"
+hidden = true
+
+[[concept]]
+id = "splash-acts"
+title = "Splash acts"
+names = ["acts", "splash", "boot animation", "orbit", "ripple", "spectrum", "torus", "warp", "verbose", "shuffle"]
+summary = "the boot splash plays one shuffled act per boot"
+headline = "A different show every boot."
+body = """
+The boot splash is one theme holding several **acts**, and every boot picks one at random from your
+rotation: `orbit` (comets), `ripple` (sonar rings of rainbow dots), `spectrum` (the rainbow turns inside the
+ring), `torus` (dotted strands braid around it), `warp` (hyperspace streaks), `verbose` (the boot log, made
+pretty). Each one opens on the boot menu's ring, draws it, plays, and settles on the keyframe the login
+screen starts from. Password prompts and update progress are drawn into the ring.
+"""
+try = [["bro boot acts", "which are in the shuffle"], ["bro boot preview warp", "render one"]]
+see = ["bro boot shuffle", "concept:ring"]
+
+[[concept]]
+id = "ring"
+title = "The ring"
+names = ["ring", "motif", "keyframe"]
+summary = "the motif every boot and lock stage agrees on"
+headline = "One ring to boot them all."
+body = """
+Drop In, Bouncer and Zone hand over to each other on the same frame: a lit, conic-rainbow ring in the
+middle of the screen, in the deck's colors (`motif` in the deck: `ring`, `star`, `flame`, `grid`). Because
+every stage starts and ends on it, boot → login → desktop and saver → lock look like one continuous take.
+"""
+see = ["component:dropin", "component:bouncer", "component:zone"]
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["show me the boot splash|screen|animation", "preview the boot splash|screen|animation", "what does the boot look like", "what does the boot screen look like"]
+run = "boot preview"
+theme = "screens"
+summary = "render the boot splash (real Plymouth) to images"
+
+[[phrase]]
+say = ["put the deck on the boot screens", "update the boot screens", "apply the boot screens", "theme the boot screens", "make the boot match"]
+run = "boot apply"
+theme = "screens"
+summary = "boot menu, splash and login follow the deck (sudo)"
+
+[[phrase]]
+say = ["what boot animations are there", "list the boot animations", "show me the splash acts", "what splash acts are there"]
+run = "boot acts"
+theme = "screens"
+summary = "the splash acts in the shuffle"
+
+# ======================================================================================= round 3: every setting
+# Boot-screen keys take effect with `bro boot apply` (it asks for your password); the entrance needs no apply.
+[[slot]]
+name = "bootact"
+values = "@dropin-acts"
+synonyms = { "the orbit" = "orbit", "ripples" = "ripple", "the spectrum" = "spectrum", "donut" = "torus", "the torus" = "torus", "hyperspace" = "warp", "the warp" = "warp", "text" = "verbose", "boot messages" = "verbose", "the log" = "verbose" }
+sample = "warp"
+
+[[slot]]
+name = "entrance"
+values = [["iris", "the ring opens as an iris"], ["crt-warmup", "an old TV warming up"], ["none", "no entrance"]]
+synonyms = { "crt" = "crt-warmup", "old tv" = "crt-warmup", "tv" = "crt-warmup", "warm up" = "crt-warmup", "eye" = "iris", "ring" = "iris", "nothing" = "none", "off" = "none" }
+sample = "crt-warmup"
+
+[[phrase]]
+say = ["always boot with {bootact}", "boot screen {bootact}", "use the {bootact} boot screen", "make the boot screen {bootact}"]
+run = "deck set dropin.plymouth {bootact}"
+theme = "screens"
+summary = "one fixed boot act (then `bro boot apply`)"
+
+[[phrase]]
+say = ["shuffle the boot screens", "a different boot screen every time", "random boot screen"]
+run = "deck set dropin.plymouth shuffle"
+theme = "screens"
+
+[[phrase]]
+say = ["shuffle every boot act", "use all the boot acts", "all boot screens in the shuffle"]
+run = "boot shuffle all"
+theme = "screens"
+
+[[phrase]]
+say = ["only shuffle {csv} at boot", "boot shuffle {csv}", "shuffle {csv} at boot"]
+run = "boot shuffle {csv}"
+theme = "screens"
+summary = "pick which acts take turns"
+
+[[phrase]]
+say = ["{entrance} entrance", "enter the desktop with {entrance}", "make the entrance {entrance}", "desktop entrance {entrance}"]
+run = "deck set dropin.entrance {entrance}"
+theme = "screens"
+summary = "how the desktop appears after login (next login)"
+
+[[phrase]]
+say = ["no entrance", "skip the entrance", "straight to the desktop"]
+run = "deck set dropin.entrance none"
+theme = "screens"
+
+[[phrase]]
+say = ["longer entrance", "slower entrance", "take your time coming in"]
+run = "deck set dropin.entrance_duration 2.4"
+theme = "screens"
+
+[[phrase]]
+say = ["shorter entrance", "faster entrance", "quick entrance"]
+run = "deck set dropin.entrance_duration 0.9"
+theme = "screens"
+
+[[phrase]]
+say = ["no black flash at boot", "seamless boot", "keep the splash until the login screen"]
+run = "deck set dropin.handover retain"
+theme = "screens"
+
+[[phrase]]
+say = ["plain handover at boot", "normal boot handover"]
+run = "deck set dropin.handover plain"
+theme = "screens"
+
+[[phrase]]
+say = ["call the boot menu {text}", "boot menu title {text}", "name the boot menu {text}"]
+run = "deck set dropin.limine.branding {text}"
+theme = "screens"
+
+[[phrase]]
+say = ["boot menu waits {number} seconds", "boot menu timeout {number}", "show the boot menu for {number} seconds"]
+run = "deck set dropin.limine.timeout {number}"
+theme = "screens"
+
+[[phrase]]
+say = ["boot menu resolution {word}", "boot menu at {word}"]
+run = "deck set dropin.limine.resolution {word}"
+theme = "screens"
+summary = "WxH, like 1920x1080"
+
+[[phrase]]
+say = ["how is the boot screen", "boot status", "is the boot screen installed"]
+run = "boot status"
+theme = "screens"
+
+[[phrase]]
+say = ["preview the entrance", "show me the entrance", "render the desktop entrance"]
+run = "boot entrance"
+theme = "screens"
+
+[[setting]]
+key = "dropin.plymouth"
+values = ["shuffle", "orbit", "ripple", "spectrum", "torus", "warp", "verbose", "off"]
+[[setting]]
+key = "dropin.entrance"
+values = ["iris", "crt-warmup", "none"]
+[[setting]]
+key = "dropin.entrance_duration"
+[[setting]]
+key = "dropin.handover"
+values = ["plain", "retain"]
+[[setting]]
+key = "dropin.rotation"
+command = "boot shuffle"
+[[setting]]
+key = "dropin.limine.branding"
+[[setting]]
+key = "dropin.limine.timeout"
+[[setting]]
+key = "dropin.limine.resolution"
+[[setting]]
+key = "dropin.ready_timeout"
+command = "boot set ready_timeout"
+[[setting]]
+key = "dropin.min_layers"
+command = "boot set min_layers"
+
+[[command]]
+path = "boot brand"
+summary = "the BrOS logo kit (wordmark, badge, ring) in the deck's colors"
+safety = "read"
+body = "Draws the BrOS logo kit — wordmark, badge and ring as SVG and PNG, plus terminal art — in the riding deck's colors, into OUTDIR (default: the boot screens' output folder)."
+usage = "bro boot brand [OUTDIR]"
+args = [{ name = "OUTDIR", optional = true, summary = "where to put the kit" }]
+
+[[phrase]]
+say = ["make the logo kit", "draw the bros logo", "give me the bros logo", "logo kit in my colors", "brand kit"]
+run = "boot brand"
+theme = "the look"
+
+[[command]]
+path = "boot get"
+summary = "read the effective boot settings as JSON"
+safety = "read"
+
+[[command]]
+path = "boot set"
+summary = "change a boot setting and apply boot files when needed"
+safety = "careful"
+args = [{name = "KEY", values = ["limine.style", "limine.timeout", "plymouth", "rotation", "entrance", "entrance_duration", "entrance_wordmark", "handover", "greeter", "limine.branding", "limine.resolution", "limine.wallpaper", "limine.wordmark", "ready_timeout", "min_layers"], summary = "boot setting"}, {name = "VALUE", summary = "choice, number, text, boolean, or JSON array"}]
+
+[[command]]
+path = "boot spin"
+summary = "play a rendered splash or desktop entrance in a window"
+safety = "read"
+args = [{name = "KEY", values = ["dropin.plymouth", "dropin.rotation", "dropin.entrance"]}, {name = "STYLE", summary = "splash act or entrance style"}]
+
+[[phrase]]
+say = ["show my boot settings"]
+run = "boot get"
+theme = "screens"
+
+[[phrase]]
+say = ["play the iris boot preview"]
+run = "boot spin dropin.entrance iris"
+theme = "screens"
+
+[[phrase]]
+say = ["turn the boot splash off"]
+run = "deck set dropin.plymouth off"
+theme = "screens"
+
+[[phrase]]
+say = ["wait up to {word} seconds for the desktop entrance"]
+run = "boot set ready_timeout {word}"
+theme = "screens"
+
+[[phrase]]
+say = ["wait for {word} desktop parts before the entrance"]
+run = "boot set min_layers {word}"
+theme = "screens"
+
+[[setting]]
+key = "dropin.limine.style"
+command = "boot set limine.style"
+summary = "choose the boot menu artwork"
+values = ["neon", "minimal"]
+
+[[phrase]]
+say = ["use the neon boot menu"]
+run = "boot set limine.style neon"
+theme = "screens"
+
+[[phrase]]
+say = ["use the minimal boot menu"]
+run = "boot set limine.style minimal"
+theme = "screens"
+
+[[setting]]
+key = "dropin.limine.wordmark"
+command = "boot set limine.wordmark"
+summary = "show the BrOS wordmark on the Minimal menu"
+values = ["true", "false"]
+
+[[phrase]]
+say = ["set the minimal boot menu wordmark to true"]
+run = "boot set limine.wordmark true"
+theme = "screens"
+
+[[phrase]]
+say = ["set the minimal boot menu wordmark to false"]
+run = "boot set limine.wordmark false"
+theme = "screens"
+
+[[setting]]
+key = "dropin.limine.wallpaper"
+command = "boot set limine.wallpaper"
+summary = "show artwork on the boot menu"
+values = ["true", "false"]
+
+[[phrase]]
+say = ["set the boot menu artwork to true"]
+run = "boot set limine.wallpaper true"
+theme = "screens"
+
+[[phrase]]
+say = ["set the boot menu artwork to false"]
+run = "boot set limine.wallpaper false"
+theme = "screens"
+
+[[setting]]
+key = "dropin.entrance_wordmark"
+command = "boot set entrance_wordmark"
+summary = "show the BrOS wordmark during the desktop entrance"
+values = ["true", "false"]
+
+[[phrase]]
+say = ["set the desktop entrance wordmark to true"]
+run = "boot set entrance_wordmark true"
+theme = "screens"
+
+[[phrase]]
+say = ["set the desktop entrance wordmark to false"]
+run = "boot set entrance_wordmark false"
+theme = "screens"
+
+[[setting]]
+key = "dropin.greeter"
+command = "boot set greeter"
+summary = "use the BrOS theme for the sign-in screen"
+values = ["true", "false"]
+
+[[phrase]]
+say = ["set the BrOS sign-in theme to true"]
+run = "boot set greeter true"
+theme = "screens"
+
+[[phrase]]
+say = ["set the BrOS sign-in theme to false"]
+run = "boot set greeter false"
+theme = "screens"

@@ -1,0 +1,42 @@
+#!/usr/bin/python3 -I
+"""Show administrator authorization and confirmation dialogs for BrOS."""
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+
+ready, _ = Gtk.init_check()
+if not ready:
+    sys.exit(1)
+if len(sys.argv) == 4 and sys.argv[1] == "--confirm":
+    prompt = Gtk.MessageDialog(
+        modal=True, message_type=Gtk.MessageType.QUESTION,
+        buttons=Gtk.ButtonsType.CANCEL, text=sys.argv[2], secondary_text=sys.argv[3],
+    )
+    prompt.add_button("Continue", Gtk.ResponseType.OK)
+    prompt.set_default_response(Gtk.ResponseType.CANCEL)
+    response = prompt.run()
+    prompt.destroy()
+    sys.exit(0 if response == Gtk.ResponseType.OK else 1)
+
+dialog = Gtk.Dialog(title="BrOS administrator access", modal=True)
+dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+dialog.add_button("Authorize", Gtk.ResponseType.OK)
+dialog.set_default_response(Gtk.ResponseType.OK)
+box = dialog.get_content_area()
+box.set_border_width(16)
+box.set_spacing(12)
+box.add(Gtk.Label(label="Enter your password to authorize this change."))
+entry = Gtk.Entry(visibility=False, activates_default=True)
+entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+box.add(entry)
+dialog.show_all()
+entry.grab_focus()
+response = dialog.run()
+if response == Gtk.ResponseType.OK:
+    print(entry.get_text())
+entry.set_text("")
+dialog.destroy()
+sys.exit(0 if response == Gtk.ResponseType.OK else 1)

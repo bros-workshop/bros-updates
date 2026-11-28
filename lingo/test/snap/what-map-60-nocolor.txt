@@ -1,0 +1,124 @@
+
+  █   █ █   █ █▀▀▀▄ █▀▀▀▄   █▀▀▀▄ █▀▀▀▄ ▄▀▀▀▄
+  █▀▀▀█  ▀▄▀  █▀▀▀  █▀█▀    █▀▀▀▄ █▀█▀  █   █
+  █   █   █   █     █  ▀▄   █▄▄▄▀ █  ▀▄ ▀▄▄▄▀
+  a Hyprland desktop that goes hard
+  ◆ golden-era  ▶ full-send
+  TAB after bro lists every move
+
+ ❯ ASK IT ANYTHING ────────────────────────────────────────
+   bro what <thing>    explain a move, an idea, a key or a
+                       component
+   bro why             why your desktop looks and behaves
+                       like this right now
+   bro how <task>      step-by-step recipes: how do I …?
+   bro where <thing>   which file or folder owns a thing
+                       (and may you edit it)
+   bro keys            every keybind and gesture, grouped (+
+                       what's bound live)
+   bro sup             a one-second status glance
+   bro oops            undo and recover: what to run to take
+                       it back
+   bro rig             your machine in plain words, and what
+                       HyprBro decided
+   bro say <sentence>  say it in plain English (alone: the
+                       phrasebook)
+
+ ⊞ ASK THE MACHINE ────────────────────────────────────────
+   bro battery     how much battery is left: charge, time
+                   left, draw, health
+   bro heat        why is my fan loud: temperatures, fans,
+                   who's making heat
+   bro load        why is it slow: CPU/memory/disk pressure,
+                   busiest programs
+   bro hogs        who is eating my battery: top CPU/GPU
+                   users and watts
+   bro changes     what changed: decks, levels, bails,
+                   installs, upgrades
+   bro undo        undo the last change (asks first)
+   bro kill <app>  close a stuck app by name (asks first)
+
+   or just say it: bro why is my fan loud · bro ride the
+   hellfire deck · bro what can i say
+
+ ◆ THE LOOK ───────────────────────────────────────────────
+   LongBoard           bro deck     decks: one word re-skins
+                                    the whole desktop
+   Drip                bro fx       window effects: drop-ins
+                                    on open, burn & co on
+                                    close
+   Kickflip            bro kickflip workspace switches
+                                    become a 3D cube
+   Pacer               bro border   a rotating border with a
+                                    configurable frame rate
+   Fluid               bro plasma   the colorful plasma that
+                                    follows your cursor
+   Fit                 bro style    icons, cursors, GTK/Qt
+                                    and fonts that follow
+                                    the deck
+   Boombox             bro boombox  original desktop sound
+                                    packs and individual
+                                    cues
+   Rain Check          bro rain     phosphor glyph rain
+                                    falling down Root
+                                    Access's wallpaper
+
+ ◔ POWER ──────────────────────────────────────────────────
+   Send                bro send     power levels that follow
+                                    your charger and your
+                                    games
+   Lift                bro lift     the benchmark: watts per
+                                    effect ("gains")
+
+ ⊡ SCREENS & BAR ──────────────────────────────────────────
+   Top Shelf           bro bar      the living top bar: LED
+                                    meters, HyprBro chip,
+                                    the island
+   Bouncer             bro lock     the lock screen: slide
+                                    to unlock, CRT
+                                    power-down
+   Zone                bro zone     idle: screensaver
+                                    ("zoned out") → lock →
+                                    screen off
+   Peace Out           bro peace    the power menu and the
+                                    shutdown animation
+   Drop In             bro boot     the boot chain: boot
+                                    menu → splash → login →
+                                    entrance
+
+ ⊛ SYSTEM ─────────────────────────────────────────────────
+   Core                bro doctor   installer, Spotter, Pin,
+                                    Bail, doctor and the
+                                    loader
+   Roam                bro roam     stay on the stronger
+                                    radio on your Wi-Fi
+                                    network
+   BrOS Studio         bro studio   explore desktop
+                                    customizations and
+                                    audition each choice
+   Welcome             bro welcome  the guided first run:
+                                    the look, the feel, the
+                                    apps, the moves
+
+ ✶ THE LINGO ──────────────────────────────────────────────
+   Lingo               bro palette  the language of bro:
+                                    explain, suggest,
+                                    complete, the terminal
+
+ ◇ WORDS WORTH KNOWING ────────────────────────────────────
+   bro what hyprbro · bro · glass · wobble · screen-shaders
+            oz · arcade-games · bail · benched · rig · pin
+            loader · dry-run · adopt · component · hold
+            drop-ins · burn · glitch-opt-in · splash-acts
+            ring · cursor · icons · plasma · gains · budget
+            sentences · deck · overrides · house-style
+            color-neutral · wallpaper-library · border
+            send-levels · keep-lists · game-detection · chip
+            welcome · bros-pick · lil-bro
+
+   ⏻ panic? [SUPER]+[CTRL]+[ALT]+[B]
+   everything plain, right now · back: bro unbail
+
+   ✶ tip bro what <anything> explains a command, an idea, a
+         key or a component. Typos are fine.
+

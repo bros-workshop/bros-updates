@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "name": "zalgo",
+  "title": "Zalgo",
+  "blurb": "Glitches on purpose: nothing's broken, that's the look. Windows tear in and glitch out, the signal falls apart across your desktops, the lock clock can't sit still. Panic key: SUPER+CTRL+ALT+B.",
+  "extends": "golden-era",
+  "author": "HyprBro",
+  "tags": ["glitch", "opt-in", "dark", "crt"],
+  "opt_in": "glitch",
+  "palette": {
+    "rainbow": ["#00e8ff", "#5f6bff", "#ff2bd6", "#ff3b5c"],
+    "accent": "#00e8ff", "accent2": "#ff2bd6",
+    "bg": "#07060b", "surface": "#120f19", "fg": "#eeedff", "muted": "#8f8aab",
+    "good": "#3dff8b", "warn": "#ffe23d", "bad": "#ff3b5c",
+    "terminal": {
+      "normal": { "black": "#0c0a12", "red": "#ff3b5c", "green": "#3dff8b", "yellow": "#ffe23d", "blue": "#5f6bff", "magenta": "#ff2bd6", "cyan": "#00e8ff", "white": "#cfcce6" },
+      "bright": { "black": "#4a4561", "red": "#ff7088", "green": "#86ffb5", "yellow": "#fff08a", "blue": "#8f98ff", "magenta": "#ff7ae6", "cyan": "#7df4ff", "white": "#f7f6ff" }
+    }
+  },
+  "motif": "grid",
+  "window": {
+    "rounding": 0, "rounding_power": 2, "border": 2, "gaps_in": 4, "gaps_out": 10,
+    "border_angle": 0, "border_inactive": "#2a2438", "border_period": 0,
+    "glow": true, "glow_range": 12, "glow_power": 2, "glow_colors": ["#ff2bd6", "#5f6bff", "#00e8ff"], "glow_inactive": "#00000000",
+    "shadow": true, "shadow_range": 14, "shadow_power": 2, "shadow_color": "#ff2bd61c",
+    "opacity_active": 0.88, "opacity_inactive": 0.74, "opacity_fullscreen": 1.0,
+    "blur": true, "blur_size": 4, "blur_passes": 3, "blur_variant": "kawase", "blur_vibrancy": 0.18, "blur_noise": 0.035,
+    "wobble": false, "motion_blur": false,
+    "dim_special": 0.35,
+    "groupbar": null
+  },
+  "animations": { "preset": "snappy", "speed": 1.0 },
+  "drip": { "open": "glitch", "close": "glitch-out", "fire": "palette" },
+  "kickflip": { "enabled": true, "backdrop": "grid", "holo": 1.1, "rays": 0.5, "rays_mix": 0.85, "edge_glow": 1.3, "shine": 1.1 },
+  "plasma": { "enabled": true },
+  "wallpaper": "wallpaper.jpg",
+  "wallpapers": { "continuation": ["wallpaper.jpg", "wallpaper-2.jpg", "wallpaper-3.jpg", "wallpaper-4.jpg"], "variants": null },
+  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["stripes", "pixel"] },
+  "bouncer": {
+    "style": "crt", "clock_style": "glitch", "seconds": true, "background": "prism",
+    "crt": "full", "crt_flicker": 0.0, "crt_kicks": true, "crt_aberration": 0.85, "crt_scanlines": 0.75, "crt_humbar": 0.5, "crt_bloom": 0.6,
+    "slide_text": "ṣ͕̆ḹ̷̛͉͕̈͂͆͊ị̸͇͉͂͊͗ͭͯḑ̷͉͖̂̃ͣͭẻ to unlock"
+  },
+  "zone": { "saver": "plasma" },
+  "dropin": { "plymouth": "verbose", "entrance": "crt-warmup" },
+  "topshelf": { "meter_style": "led", "accent_style": "rainbow", "spark_style": "rainbow", "net_spark": "split" },
+  "less_motion": {
+    "drip": { "open": "none", "close": "none" },
+    "bouncer": { "clock_style": "neon", "crt_kicks": false, "crt": "subtle", "crt_humbar": 0.0 },
+    "zone": { "saver": "none" },
+    "animations": { "preset": "calm" },
+    "kickflip": { "holo": 0.0, "rays": 0.0 }
+  }
+}

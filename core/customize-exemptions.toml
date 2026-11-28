@@ -1,0 +1,34 @@
+[[exemption]]
+key = "update.trust"
+surface = "setter"
+reason = "The fingerprint is read-only. Enrolling an independently verified signer remains an explicit CLI operation."
+
+[[exemption]]
+key = "update.version"
+surface = "catalog"
+reason = "Current version is a read-only fact from bro update status, with no setting to catalog."
+
+[[exemption]]
+key = "update.version"
+surface = "setter"
+reason = "Current version is a read-only fact."
+
+[[exemption]]
+key = "update.version"
+surface = "sentence"
+reason = "The current version has no setter. Read it with bro version."
+
+[[exemption]]
+key = "update.result"
+surface = "catalog"
+reason = "The result of Check now is a read-only fact from bro update status."
+
+[[exemption]]
+key = "update.result"
+surface = "setter"
+reason = "The result changes only when the updater checks for a release."
+
+[[exemption]]
+key = "update.result"
+surface = "sentence"
+reason = "The check result has no setter. Ask BrOS to check for an update."

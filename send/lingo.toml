@@ -1,0 +1,537 @@
+# lingo catalog: send (power levels). Written by lingo until send adopts it as send/lingo.toml.
+format = 1
+component = "send"
+title = "Send"
+group = "power"
+summary = "power levels that follow your charger and your games"
+headline = "Send it — or chill."
+body = """
+**Send** picks how much eye candy your machine can afford right now, by itself:
+- `full-send` on the charger — all the candy, exactly the riding deck
+- `chill` on battery — up to three blur passes and shorter animations
+- `locked-in` while a game runs — effects off, opaque windows, the GPU belongs to the game
+
+A tiny watcher (`bro-sendd`) reacts to plugging in, unplugging and games starting or stopping. The optional
+thermal rule also samples the CPU temperature. Pin a level by hand with `bro send chill`, hand it back with `bro send auto`, and ask
+`bro send why` whenever you wonder why you're at a level.
+"""
+see = ["concept:send-levels", "bro send why", "place:send-config"]
+names = ["power", "battery", "power levels", "power profile"]
+tips = [
+    "`bro send why` re-reads the charger, power profile and games right now and tells you which rule won.",
+    "On battery but want the fire anyway? `keep = [\"drip\"]` under `[chill]` in ~/.config/hyprbro/send.toml.",
+    "Games flip HyprBro to locked-in by themselves — effects off, GPU for the game. Nothing to do.",
+    "`bro send chill` pins battery mode even on the charger; `bro send auto` hands control back.",
+]
+
+[[command]]
+path = "send"
+default = "status"
+summary = "power levels: full-send, chill, locked-in"
+headline = "Send it — or chill."
+safety = "read"
+body = """
+Bare `bro send` shows the level you're at, whether it was picked automatically or pinned, and why.
+`bro send full-send|chill|locked-in` pins a level until `bro send auto`. `bro send why` explains the
+decision with every input read fresh. Your own rules live in `~/.config/hyprbro/send.toml`.
+"""
+examples = [
+    ["bro send", "level, mode, why, since when"],
+    ["bro send why", "every input, the rule that won"],
+    ["bro send chill", "pin battery mode"],
+    ["bro send auto", "let it decide again"],
+]
+see = ["concept:send-levels", "concept:keep-lists"]
+validate = { kind = "argparse", lib = "send/lib", module = "send.cli" }
+flags = [{ name = "--home", arg = "DIR", summary = "(first argument) run against a throwaway HOME" }]
+
+[[command]]
+path = "send status"
+summary = "current level, mode and why (the default)"
+safety = "read"
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "send full-send"
+summary = "pin full-send (all the candy) until auto"
+safety = "changes"
+flags = [{ name = "--force", summary = "run every hook even if nothing changed" }]
+see = ["bro send auto"]
+
+[[command]]
+path = "send chill"
+summary = "pin chill (trimmed for battery) until auto"
+safety = "changes"
+flags = [{ name = "--force", summary = "run every hook even if nothing changed" }]
+see = ["bro send auto"]
+
+[[command]]
+path = "send locked-in"
+summary = "pin locked-in (effects off, game on) until auto"
+safety = "changes"
+flags = [{ name = "--force", summary = "run every hook even if nothing changed" }]
+see = ["bro send auto"]
+
+[[command]]
+path = "send auto"
+summary = "let bro-sendd decide again (the default)"
+safety = "changes"
+body = "Removes a pin. If the watcher isn't running it decides once now and tells you how to enable it."
+
+[[command]]
+path = "send why"
+summary = "explain the current level (every input read fresh)"
+headline = "Why am I at this level?"
+safety = "read"
+body = """
+Reads the power supply, the power profile, running games, GameMode and any pin **right now**, shows which
+rule applies, and points out when that differs from what's riding (the watcher waits a couple of seconds
+before switching so plugging in and out doesn't flap). Also lists components kept at another level by
+your `send.toml`.
+"""
+see = ["concept:send-levels", "concept:game-detection", "bro why"]
+
+[[command]]
+path = "send apply"
+summary = "apply a level with an explicit reason (plumbing)"
+safety = "changes"
+hidden = true
+body = "What the watcher calls. Use `bro send LEVEL` instead."
+args = [{ name = "LEVEL", values = "@send-levels", summary = "level" }]
+flags = [
+    { name = "--power-level", arg = "LEVEL", values = "@send-levels", summary = "the level the power state alone gives" },
+    { name = "--mode", arg = "MODE", summary = "auto | pinned" },
+    { name = "--by", arg = "WHO", summary = "who decided" },
+    { name = "--reason", arg = "TEXT", summary = "why (repeatable)" },
+    { name = "--force", summary = "run every hook even if nothing changed" },
+]
+
+[[command]]
+path = "send level-for"
+summary = "effective level of one component (after keep lists)"
+safety = "read"
+args = [{ name = "COMPONENT", values = "@components", summary = "component" }]
+
+[[command]]
+path = "send config"
+summary = "print the effective send config (--check validates)"
+safety = "read"
+flags = [{ name = "--check", summary = "validate ~/.config/hyprbro/send.toml" }]
+see = ["place:send-config"]
+
+[[command]]
+path = "send hypr"
+no_sentence = "developers: prints the Hyprland fragment Send would load for a level"
+summary = "print Send's Hyprland fragment for a level"
+safety = "read"
+args = [{ name = "LEVEL", values = "@send-levels", optional = true, summary = "level (default: current)" }]
+
+[[command]]
+path = "send doctor"
+summary = "one status line"
+safety = "read"
+
+[[command]]
+path = "sendd"
+hidden = true
+summary = "Send's event-driven watcher (a systemd user service)"
+safety = "read"
+body = "Runs as `hyprbro-sendd.service`. Not for typing: it blocks waiting for power, game and Hyprland events and calls the hooks when the level changes."
+validate = { kind = "source", files = ["send/bin/bro-sendd", "send/lib/send/daemon.py"], subs = "none", ignore = ["--once", "--check", "--dry-run", "--json", "--fake-root", "--verbose", "--watch"] }
+
+# ------------------------------------------------------------------------------------------- concepts
+[[concept]]
+id = "send-levels"
+title = "Send levels"
+names = ["full-send", "chill", "locked-in", "power level", "levels", "battery mode", "game mode", "performance"]
+summary = "full-send on AC, chill on battery, locked-in while gaming"
+headline = "How much candy can you afford right now?"
+body = """
+Three levels, picked automatically by `bro-sendd`:
+- **full-send** (on AC): exactly the riding deck — every effect at full quality
+- **chill** (on battery, or power-saver profile): at most three blur passes and shorter animations.
+  The deck keeps its motion blur, glow range and static blur style by default.
+- **locked-in** (a game is running): effects and animations off, windows opaque, border still, cursor still
+
+A level only ever **scales the deck down**, never adds. Bail beats everything. Pin one by hand with
+`bro send chill`; `bro send auto` gives control back.
+"""
+try = [["bro send why", "which level and why"], ["bro send chill", "pin it"]]
+see = ["bro send", "concept:keep-lists", "concept:game-detection", "concept:bail"]
+
+[[concept]]
+id = "keep-lists"
+title = "Keep lists (send.toml)"
+names = ["keep", "send.toml", "exceptions", "keep the fire"]
+summary = "keep a component at full power on battery or in games"
+headline = "On battery, keep the fire. Your call."
+body = """
+`~/.config/hyprbro/send.toml` lets you overrule a level per component:
+
+  [chill]
+  keep = ["drip"]         # on battery keep the fire
+  [locked-in]
+  keep = ["topshelf"]     # keep the bar's meters while gaming
+
+In `chill` a kept component runs at full-send; in `locked-in` it runs at the power level. `"*"` keeps
+everything. `bro send config --check` validates the file.
+"""
+see = ["place:send-config", "bro send config"]
+
+[[concept]]
+id = "game-detection"
+title = "Game detection"
+names = ["games", "gaming", "steam", "proton", "gamemode", "locked in"]
+summary = "how Send knows a game is running"
+headline = "It knows when you're gaming."
+body = """
+Any one of these flips to locked-in: a game-like window class (`steam_app_*`, gamescope, `.exe`, Lutris,
+Heroic, RetroArch, osu, Minecraft…), a window Hyprland marks as content type "game", a process started by
+Steam, a fullscreen window that asks for tearing, a window on a named workspace you list, or GameMode
+clients. It switches in right away and back only after 8 s without a game, so launchers and loading screens
+don't flap it.
+"""
+see = ["concept:send-levels", "bro send why"]
+
+# ------------------------------------------------------------------------------------------- recipes
+[[recipe]]
+id = "save-battery"
+task = "save battery"
+names = ["battery", "unplugged", "power saving", "longer battery", "laptop on battery"]
+steps = [
+    ["bro send", "on battery it's already chill by itself"],
+    ["bro send chill", "pin chill even on the charger"],
+    ["bro send locked-in", "go further: effects off"],
+    ["bro lift report", "which effect costs how many watts on this machine"],
+    ["bro send auto", "hand control back"],
+]
+see = ["concept:send-levels", "concept:gains"]
+
+[[recipe]]
+id = "keep-effect-on-battery"
+task = "keep one effect on battery"
+names = ["keep fire", "keep plasma on battery", "send.toml"]
+steps = [["$EDITOR ~/.config/hyprbro/send.toml", "add [chill] keep = [\"drip\"]"], ["bro send config --check", "validate it"], ["bro send why", "see it apply"]]
+see = ["concept:keep-lists"]
+
+[[recipe]]
+id = "gaming"
+task = "game without effects in the way"
+names = ["gaming", "game", "steam", "fps", "performance"]
+body = "Nothing to do: games flip HyprBro to locked-in by themselves. If a game isn't recognized:"
+steps = [
+    ["bro send why", "does it see the game?"],
+    ["bro send locked-in", "pin locked-in by hand"],
+    ["bro send auto", "afterwards"],
+]
+see = ["concept:game-detection"]
+
+# ------------------------------------------------------------------------------------------- places
+[[place]]
+id = "send-config"
+thing = "your power level rules"
+names = ["send.toml", "keep list", "power rules"]
+path = "$HYPRBRO_CONFIG/send.toml"
+owner = "you"
+edit = "yes — optional; full example in send/config/send.example.toml; `bro send config --check`"
+
+[[place]]
+id = "send-state"
+thing = "the current level and why"
+names = ["send.json", "level file"]
+path = "$HYPRBRO_STATE/send.json"
+owner = "send"
+edit = "no — `bro send` reads it for you"
+
+[[place]]
+id = "send-fragment"
+thing = "how the level scales the look in Hyprland"
+names = ["80-send.lua", "chill look"]
+path = "$HYPRBRO_HYPR/hyprbro/80-send.lua"
+owner = "send"
+edit = "no — generated; tune with [chill.hypr] in send.toml"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["send it", "full send", "go full send", "max it out", "all the candy", "turn it up", "everything on", "full power"]
+run = "send full-send"
+theme = "power"
+summary = "pin full-send: all the candy"
+
+[[phrase]]
+say = ["make it chill", "chill", "chill out", "save battery|power", "battery mode", "go easy", "tone it down", "power saving mode", "cool it", "cool it down", "cool down", "calm down", "take it easy", "it is getting too hot", "too hot", "easy on the fan"]
+run = "send chill"
+theme = "power"
+summary = "pin chill: trimmed for battery"
+
+[[phrase]]
+say = ["lock in", "game mode", "gaming mode", "i am gaming", "time to game", "let me game", "effects off for gaming"]
+run = "send locked-in"
+theme = "power"
+summary = "pin locked-in: effects off, game on"
+
+[[phrase]]
+say = ["let it decide", "back to auto", "auto", "auto power", "automatic power", "stop pinning", "unpin the level", "pick the level yourself"]
+run = "send auto"
+theme = "power"
+summary = "let Send pick the level again"
+
+[[phrase]]
+say = ["switch to {level}", "set the level to {level}", "go {level}", "power level {level}", "make it {level}"]
+run = "send {level}"
+theme = "power"
+summary = "pin a level (auto hands it back)"
+
+[[phrase]]
+say = ["why am i on {level}", "why is it on {level}", "why is the level {level}", "why {level}", "why am i chill", "why is it chill", "why this level", "why is it on battery mode"]
+run = "send why"
+theme = "power"
+summary = "why this level: every input, read fresh"
+
+[[phrase]]
+say = ["what level am i on", "what is the power level", "which level is it", "what power level", "what power mode"]
+run = "send"
+theme = "power"
+summary = "level, mode, why, since when"
+
+# ======================================================================================= round 3: every setting
+[[phrase]]
+say = ["what level is {comp} at", "which level does {comp} get", "power level of {comp}"]
+run = "send level-for {comp}"
+theme = "power"
+
+[[phrase]]
+say = ["show me my power settings|rules", "send config", "my power rules", "check my power settings"]
+run = "send config --check"
+theme = "power"
+
+[[phrase]]
+say = ["is send ok", "send status line", "is the power daemon running"]
+run = "send doctor"
+theme = "power"
+
+[[command]]
+path = "send set"
+summary = "change one send.toml setting (auto.on_battery, thermal.hot_c…)"
+safety = "changes"
+usage = "bro send set KEY VALUE"
+args = [{ name = "KEY", summary = "a dotted send.toml key" }, { name = "VALUE", repeat = true, summary = "its value" }]
+examples = [["bro send set auto.on_battery full-send", "keep the candy on battery"], ["bro send set thermal.hot_c 85", "step down sooner"]]
+
+[[command]]
+path = "send unset"
+summary = "back to the default for a send.toml key"
+safety = "changes"
+usage = "bro send unset KEY…"
+args = [{ name = "KEY", repeat = true, summary = "a dotted send.toml key" }]
+
+[[command]]
+path = "send get"
+summary = "the effective value of one send setting"
+safety = "read"
+usage = "bro send get KEY"
+args = [{ name = "KEY", summary = "a dotted send.toml key" }]
+
+[[command]]
+path = "send keep"
+summary = "keep components at full candy in a level (default: chill)"
+safety = "changes"
+usage = "bro send keep COMPONENT… [--in LEVEL]"
+args = [{ name = "COMPONENT", values = "@components", repeat = true, summary = "who stays at full candy" }]
+flags = [{ name = "--in", arg = "LEVEL", values = ["full-send", "chill", "locked-in"], summary = "chill (on battery, default) or locked-in (while gaming)" }]
+
+[[command]]
+path = "send unkeep"
+summary = "stop keeping components at full candy in a level"
+safety = "changes"
+usage = "bro send unkeep COMPONENT… [--in LEVEL]"
+args = [{ name = "COMPONENT", values = "@components", repeat = true, summary = "who follows the level again" }]
+flags = [{ name = "--in", arg = "LEVEL", values = ["full-send", "chill", "locked-in"], summary = "chill (default) or locked-in" }]
+
+[[command]]
+path = "send thermal"
+summary = "the thermal rule: a hot CPU steps full-send down by itself (on|off)"
+safety = "changes"
+body = "Opt-in: when the CPU package stays at or above `--hot` °C (default 90) for `--hold` seconds (30), full-send steps down to `--step` (chill) until it cools to `--cool` (78). It never raises a level and only samples while it can matter. No arguments: show the rule."
+usage = "bro send thermal [on|off] [--hot °C] [--cool °C] [--hold S] [--step LEVEL]"
+args = [{ name = "STATE", optional = true, values = ["on", "off"], summary = "turn the rule on or off (none: show it)" }]
+flags = [
+    { name = "--hot", arg = "C", summary = "step down at or above this many °C (default 90)" },
+    { name = "--cool", arg = "C", summary = "come back at or below this (default 78)" },
+    { name = "--hold", arg = "S", summary = "seconds it must stay hot (default 30)" },
+    { name = "--step", arg = "LEVEL", values = ["full-send", "chill", "locked-in"], summary = "the level a hot machine drops to (default chill)" },
+]
+
+[[phrase]]
+say = ["chill when it is hot", "chill when it gets hot", "cool down by yourself", "turn on the thermal rule", "watch the heat", "auto chill when hot", "protect the cpu"]
+run = "send thermal on"
+theme = "power"
+summary = "a hot CPU steps full-send down to chill by itself, and back when it cools"
+
+[[phrase]]
+say = ["turn off the thermal rule", "ignore the heat", "do not chill when hot", "stop watching the heat"]
+run = "send thermal off"
+theme = "power"
+
+[[phrase]]
+say = ["chill at {number} degrees", "step down at {number} degrees", "too hot at {number} degrees", "thermal limit {number}"]
+run = "send thermal on --hot {number}"
+theme = "power"
+
+[[phrase]]
+say = ["show the thermal rule", "what is the thermal rule", "when do you chill for heat"]
+run = "send thermal"
+theme = "power"
+
+[[phrase]]
+say = ["{level} on battery", "use {level} on battery", "make battery {level}", "on battery go {level}"]
+run = "send set auto.on_battery {level}"
+theme = "power"
+summary = "the level Send picks on battery"
+
+[[phrase]]
+say = ["{level} on the charger", "{level} when plugged in", "use {level} on ac", "on the charger go {level}"]
+run = "send set auto.on_ac {level}"
+theme = "power"
+
+[[phrase]]
+say = ["{level} when gaming", "{level} while i game", "use {level} for games"]
+run = "send set auto.gaming {level}"
+theme = "power"
+
+[[phrase]]
+say = ["keep {comp} at full send on battery", "keep {comp} on battery", "never chill {comp}", "{comp} stays full send"]
+run = "send keep {comp}"
+theme = "power"
+
+[[phrase]]
+say = ["keep {comp} on while gaming", "keep {comp} when gaming", "{comp} stays on for games"]
+run = "send keep {comp} --in locked-in"
+theme = "power"
+
+[[phrase]]
+say = ["let {comp} chill again", "{comp} follows the level again", "stop keeping {comp}"]
+run = "send unkeep {comp}"
+theme = "power"
+
+[[phrase]]
+say = ["what is the power setting {word}", "send setting {word}", "show the power rule {word}"]
+run = "send get {word}"
+theme = "power"
+
+[[phrase]]
+say = ["set the power rule {word} to {text}", "power setting {word} {text}"]
+run = "send set {word} {text}"
+theme = "power"
+
+[[phrase]]
+say = ["reset the power rule {word}", "power setting {word} back to default"]
+run = "send unset {word}"
+theme = "power"
+
+[[setting]]
+key = "send.thermal"
+command = "send thermal"
+values = ["on", "off"]
+summary = "the thermal rule: hot CPU → chill, back when it cools"
+[[setting]]
+key = "send.auto"
+command = "send set auto"
+summary = "which level each situation gets (on AC, on battery, gaming)"
+[[setting]]
+key = "send.keep"
+command = "send keep"
+summary = "components that keep full candy in chill / locked-in"
+
+[[command]]
+path = "send settings"
+summary = "read the Power saving page's settings as JSON"
+safety = "read"
+
+[[phrase]]
+say = ["show my power saving settings"]
+run = "send settings"
+theme = "power"
+
+[[setting]]
+key = "send.auto.on_ac"
+command = "send set auto.on_ac"
+summary = "the level when plugged in"
+values = ["full-send", "chill", "locked-in"]
+
+[[phrase]]
+say = ["use full effects when plugged in"]
+run = "send set auto.on_ac full-send"
+theme = "power"
+
+[[phrase]]
+say = ["use lighter effects when plugged in"]
+run = "send set auto.on_ac chill"
+theme = "power"
+
+[[phrase]]
+say = ["use minimum effects when plugged in"]
+run = "send set auto.on_ac locked-in"
+theme = "power"
+
+[[setting]]
+key = "send.auto.on_battery"
+command = "send set auto.on_battery"
+summary = "the level when on battery"
+values = ["full-send", "chill", "locked-in"]
+
+[[phrase]]
+say = ["use full effects on battery"]
+run = "send set auto.on_battery full-send"
+theme = "power"
+
+[[phrase]]
+say = ["use lighter effects on battery"]
+run = "send set auto.on_battery chill"
+theme = "power"
+
+[[phrase]]
+say = ["use minimum effects on battery"]
+run = "send set auto.on_battery locked-in"
+theme = "power"
+
+[[setting]]
+key = "send.auto.gaming"
+command = "send set auto.gaming"
+summary = "the level chosen while gaming"
+values = ["full-send", "chill", "locked-in"]
+
+[[phrase]]
+say = ["use full effects while gaming"]
+run = "send set auto.gaming full-send"
+theme = "power"
+
+[[phrase]]
+say = ["use lighter effects while gaming"]
+run = "send set auto.gaming chill"
+theme = "power"
+
+[[phrase]]
+say = ["use minimum effects while gaming"]
+run = "send set auto.gaming locked-in"
+theme = "power"
+
+[[setting]]
+key = "send.keep.battery"
+command = "send set chill.keep"
+summary = "effects that remain at full power in Chill"
+
+[[phrase]]
+say = ["keep only {comp} in chill"]
+run = 'send set chill.keep ["{comp}"]'
+theme = "power"
+
+[[setting]]
+key = "send.keep.gaming"
+command = "send set locked-in.keep"
+summary = "effects that remain active while gaming"
+
+[[phrase]]
+say = ["keep only {comp} in locked in"]
+run = 'send set locked-in.keep ["{comp}"]'
+theme = "power"

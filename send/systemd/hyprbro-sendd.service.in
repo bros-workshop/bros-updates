@@ -1,0 +1,21 @@
+[Unit]
+Description=HyprBro Send: automatic power levels (full-send / chill / locked-in)
+Documentation=file://@ROOT@/send/README.md
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=notify
+ExecStart=@ROOT@/send/bin/bro-sendd
+ExecReload=/bin/kill -HUP $MAINPID
+Environment=HYPRBRO_ROOT=@ROOT@
+Restart=on-failure
+RestartSec=3
+Nice=10
+MemoryMax=96M
+TasksMax=32
+# it only reads sysfs/proc, talks to D-Bus/Hyprland and runs HyprBro hooks in $HOME
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

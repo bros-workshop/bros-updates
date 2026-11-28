@@ -1,0 +1,13 @@
+Live etymologies are credited to contributors to English Wiktionary or
+English Wikipedia. The cached answer retains the original article/section
+link, where the page history credits the contributors, and the fetch time.
+The application extracts and reformats selected text, including removing
+markup and dividing the text into pages.
+
+Wiktionary copyright: https://en.wiktionary.org/wiki/Wiktionary:Copyrights
+Wikipedia copyright: https://en.wikipedia.org/wiki/Wikipedia:Copyrights
+The adapted text is available under CC BY-SA 4.0:
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The standalone offline extract has its own ETYMOLOGY-LICENSE.
+Deleting etymology-online.sqlite clears the live lookup cache.

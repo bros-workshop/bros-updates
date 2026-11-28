@@ -1,0 +1,247 @@
+# Exit zero only for a demonstrable usage miss. No subprocesses on the dispatch path.
+bro_rescue_number() {
+    local LC_ALL=C raw=$1 low=$2 high=$3 integer=$4 syntax=$5 whole fraction
+    local pattern='^([0-9]+)(\.([0-9]+))?$'
+    case "$syntax" in
+        json)
+            # Leave JSON exponents, whitespace and -0 to the component.
+            case "$raw" in *[[:space:]]* | *[eE][+-]* | *[0-9][eE][0-9]* | -0 | -0.* | -0[eE]*) return 1 ;; esac ;;
+        volume)
+            [[ "$raw" == default ]] && return 1
+            [[ ${#raw} -le 3 ]] || return 0
+            pattern='^([0-9]+)$' ;;
+        digits) pattern='^([0-9]+)$' ;;
+    esac
+    [[ "$raw" =~ $pattern ]] || return 0
+    whole=${BASH_REMATCH[1]}
+    fraction=${BASH_REMATCH[3]-}
+    while [[ "$whole" == 0?* ]]; do whole=${whole#0}; done
+    while [[ "$fraction" == *0 ]]; do fraction=${fraction%0}; done
+    [[ "$syntax" == json && ${#fraction} -gt 12 ]] && return 1
+    [[ "$integer" == 1 && -n "$fraction" ]] && return 0
+    [[ ${#whole} -le 9 ]] || return 0
+    if (( whole < ${low%%.*} || whole > ${high%%.*} )); then return 0; fi
+    local min_fraction='' max_fraction=''
+    [[ "$low" == *.* ]] && min_fraction=${low#*.}
+    [[ "$high" == *.* ]] && max_fraction=${high#*.}
+    while [[ "$min_fraction" == *0 ]]; do min_fraction=${min_fraction%0}; done
+    while [[ "$max_fraction" == *0 ]]; do max_fraction=${max_fraction%0}; done
+    if [[ "$whole" == "${low%%.*}" && "$fraction" < "$min_fraction" ]] ||
+       [[ "$whole" == "${high%%.*}" && "$fraction" > "$max_fraction" ]]; then return 0; fi
+    return 1
+}
+
+
+bro_bad_shelf_value() {
+    local raw=$1 allowed
+    shift
+    for allowed; do
+        [[ "$raw" == "$allowed" ]] && return 1
+        case "$allowed" in true|false|null) ;; *) [[ "$raw" == "\"$allowed\"" ]] && return 1 ;; esac
+    done
+    case "$raw" in
+        *\"*|*[[:space:]]*)
+            # Shelf's setter accepts JSON as well as plain words. Preserve equivalent
+            # encodings such as a Unicode escape in a quoted profile name.
+            python3 -I -S -c '
+import json, sys
+def parse(s):
+    try:
+        return json.loads(s)
+    except ValueError:
+        return s
+value = parse(sys.argv[1])
+sys.exit(any(type(value) is type(choice) and value == choice for choice in map(parse, sys.argv[2:])))
+' "$raw" "$@"
+            return $? ;;
+    esac
+    return 0
+}
+
+bro_rescue_argparse_miss() {
+    local route=$1 min max abbrev zero='' one='' complex='' word option known attached index value allowed
+    local -a args=() enums=()
+    local -A flag_enums=()
+    shift
+    case "$route" in
+%ARGPARSE_RULES%
+        *) return 1 ;;
+    esac
+    # Help, short option clusters, abbreviations and complex nargs stay with argparse.
+    for word; do
+        case "$word" in -h | --help | --hel | --he | --h) return 1 ;; esac
+    done
+    while [[ $# -gt 0 ]]; do
+        word=$1
+        shift
+        case "$word" in
+            --) args+=("$@"); break ;;
+            --*)
+                option=${word%%=*}
+                attached=0
+                [[ "$word" == *=* ]] && attached=1
+                if [[ " $zero " == *" $option "* ]]; then
+                    [[ "$attached" == 0 ]] || return 0
+                elif [[ " $one " == *" $option "* ]]; then
+                    if [[ "$attached" == 0 ]]; then
+                        [[ $# -gt 0 ]] || return 0
+                        [[ "$1" != -* ]] || return 1
+                        value=$1
+                        shift
+                    else
+                        value=${word#*=}
+                    fi
+                    allowed=${flag_enums[$option]-}
+                    if [[ -n "$allowed" && ( "$allowed" != *$'\n'"$value"$'\n'* || "$value" == *$'\n'* ) ]]; then
+                        return 0
+                    fi
+                elif [[ " $complex " == *" $option "* ]]; then
+                    return 1
+                else
+                    if [[ "$abbrev" == 1 ]]; then
+                        for known in $zero $one $complex; do
+                            [[ "$known" == "$option"* ]] && return 1
+                        done
+                    fi
+                    return 0
+                fi ;;
+            -[[:alpha:]]*) return 1 ;;
+            *) args+=("$word") ;;
+        esac
+    done
+    (("${#args[@]}" < min || (max >= 0 && "${#args[@]}" > max))) && return 0
+    for index in "${!enums[@]}"; do
+        (( index < ${#args[@]} )) || continue
+        [[ "${enums[index]}" == *$'\n'"${args[index]}"$'\n'* && "${args[index]}" != *$'\n'* ]] || return 0
+    done
+    return 1
+}
+
+bro_usage_miss() {
+    local move=$1 action=${2-} key pack word config
+    shift
+    case "$move" in
+%STRICT_ALIASES%
+    esac
+    case "$move $action" in
+%NATIVE_BUILTINS%
+    esac
+    case "$move" in %STRICT_MOVES%) ;; *) return 1 ;; esac
+    # Let each component handle its flags, including help, internal modes and forwarded arguments.
+    case "$action" in '' | help | -* | @*) return 1 ;; esac
+    case "$move" in
+%KNOWN_ACTIONS%
+    esac
+    shift
+    key=${1-}
+    bro_rescue_argparse_miss "$move $action" "$@" && return 0
+    if [[ "$move" == deck || "$move" == boombox ]]; then
+        for word; do
+            case "$word" in --* | -[[:alpha:]]*) return 1 ;; esac
+        done
+    fi
+    case "$move $action" in
+        'lock set' | 'lock unset')
+            if [[ "$key" == --preview ]]; then shift; key=${1-}; fi ;;
+    esac
+    case "$move $action" in
+        'deck set' | 'fx set' | 'kickflip set' | 'zone set' | 'boombox set' | 'bar set' | 'lock set' |\
+        'fx add' | 'fx remove')
+            if [[ "$move $action" == 'fx set' && $# == 3 && ( "$key" == open || "$key" == close ) && "$2" == only ]]; then
+                case "$key $3" in
+                    "open "*) case "$3" in %ONLY_OPEN%) ;; *) return 0 ;; esac ;;
+                    "close "*) case "$3" in %ONLY_CLOSE%) ;; *) return 0 ;; esac ;;
+                esac
+                set -- "$1" "$3"
+            fi
+            [[ $# == 2 ]] || return 0 ;;
+        'deck get' | 'deck unset' | 'fx unset' | 'kickflip unset' | 'lock unset' | 'lock get' |\
+        'boombox add' | 'bar unset' | 'deck ride' | 'deck preview' | 'deck show')
+            [[ $# == 1 ]] || return 0 ;;
+        'kickflip get' | 'zone get' | 'fx get' | 'boombox get')
+            [[ $# -le 1 ]] || return 0
+            [[ $# -gt 0 ]] || return 1 ;;
+        'cursor set' | 'cursor stance' | 'cursor size' | 'lock crt' | 'fx preview' | 'bar colors' |\
+        'bar skin' | 'bar profile' | 'bar viz' | 'bar timer' | 'bar demo')
+            [[ $# -gt 0 ]] || return 0 ;;
+    esac
+    case "$move $action" in
+        'bar set') case "$key" in %SHELF_KEYS%) ;; *) return 0 ;; esac ;;
+        'lock set' | 'lock unset' | 'lock get')
+            case "${key//-/_}" in %LOCK_KEYS%|*.*|crt_*|text_*) ;; *) return 0 ;; esac ;;
+        'lock crt') case "$key" in up|down) ;; *) return 0 ;; esac ;;
+        'fx add' | 'fx remove') case "$key" in open|close) ;; *) return 0 ;; esac ;;
+        'fx get') case "$key" in %FX_GET_KEYS%) ;; *) return 0 ;; esac ;;
+        'fx set') case "$key" in %FX_SET_KEYS%) ;; *) return 0 ;; esac ;;
+        'fx unset') case "$key" in %FX_UNSET_KEYS%) ;; *) return 0 ;; esac ;;
+        'kickflip set' | 'kickflip unset' | 'kickflip get')
+            case "$key" in %KICKFLIP_KEYS%) ;; backdrop_status) [[ "$action" == get ]] || return 0 ;; *) return 0 ;; esac ;;
+        'zone set' | 'zone get')
+            case "$key" in %ZONE_KEYS%) ;; *) return 0 ;; esac ;;
+        'boombox set' | 'boombox get')
+            case "$key" in %SOUND_KEYS%) ;; *) return 0 ;; esac ;;
+        'boombox try')
+            case "$key" in
+                pack|login_chime|welcome_chime|sound-*) [[ $# == 2 ]] || return 0 ;;
+                %SOUND_EVENTS%) [[ $# == 1 ]] || return 0 ;;
+                *) return 0 ;;
+            esac ;;
+        'cursor stance')
+            case "$key" in goofy|left|lefty|left-handed|regular|right|righty|right-handed|normal) ;; *) return 0 ;; esac ;;
+        'cursor set')
+            key="$*"
+            case "${key,,}" in %CURSOR_LOOKS% | hyprbro-* | *[[:space:]]*) return 1 ;; esac
+            return 0 ;;
+        'deck ride' | 'deck show' | 'deck preview')
+            [[ "$action" == ride && ( "$key" == current || "$key" == . ) ]] && return 1
+            case "$key" in '' | .* | */*) return 0 ;; esac
+            config="${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/decks"
+            [[ -f "$config/$key/deck.json" || -f "$config/$key.json" ||
+               -f "${HYPRBRO_ROOT-}/longboard/decks/$key/deck.json" ||
+               -f "${HYPRBRO_ROOT-}/longboard/decks/$key.json" ]] || return 0 ;;
+    esac
+    if [[ "$move $action $key" == 'boombox set pack' || "$move $action $key" == 'boombox try pack' ]]; then
+        pack=$2
+        case "$pack" in
+            %BUILTIN_PACKS%) ;;
+            off) ;;
+            default) [[ "$action" == set ]] || return 0 ;;
+            *)
+                [[ "$pack" =~ ^[a-z][a-z0-9-]{0,39}$ ]] || return 0
+                config="${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}"
+                [[ -f "$config/boombox-packs/$pack/pack.toml" ]] || return 0 ;;
+        esac
+    fi
+    case "$move $action${key:+ $key}" in
+%GUARDS%
+    esac
+    if [[ "$move $action" == 'cursor size' ]]; then
+        case "$key" in bigger|up|larger|more|smaller|down|less|default|normal|house|huge|small) ;;
+            *) bro_rescue_number "$key" 16 128 1 digits && return 0 ;;
+        esac
+    fi
+    return 1
+}
+
+# Native wrappers sometimes accept aliases absent from the catalog. Give those wrappers
+# one normal invocation. Only a catalog mismatch AND a native failure triggers a repair.
+bro_unlisted_args() {
+    local route=$1 word option
+    shift
+    case "$route ${1-}" in %CHILD_PATHS%) route+=" $1"; shift ;; esac
+    case "${1-}" in
+        --help | --version | --) return 1 ;;
+        --*)
+            option=${1%%=*}
+            case "$route" in
+%CATALOG_FLAGS%
+            esac ;;
+    esac
+    for word; do
+        case "$word" in -*|help) return 1 ;; esac
+    done
+    case "$route" in
+%CATALOG_SHAPES%
+    esac
+    return 1
+}

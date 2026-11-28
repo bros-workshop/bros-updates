@@ -1,0 +1,63 @@
+# Page exceptions name actual catalog keys when the storage prefix cannot identify them.
+[page_key]
+"longboard.name" = "deck.name"
+"zone.zone.chill" = "zone.chill"
+"zone.zone.lock" = "zone.lock"
+"zone.zone.power_key" = "zone.power_key"
+# Welcome returns short field names from its own preference store.
+"welcome.guide" = "welcome.guide"
+"welcome.motion" = "welcome.motion"
+"welcome.route" = "welcome.route"
+"welcome.text_size" = "welcome.text_size"
+
+# A directory submitted to the pack importer is a command argument.
+[command_control]
+"boombox.import-directory" = "boombox add"
+
+# Authored in deck.json. Lingo carries the owner’s reason for each field.
+[deck_authoring]
+fields = ["title", "blurb", "author", "version", "tags", "opt_in", "less_motion"]
+
+# The existing controls cover these deck keys. Each control is audited under its own key.
+[covered_by]
+"bouncer.clock" = ["bouncer.clock_style", "bouncer.clock_format"]
+"wallpaper" = ["wallpaper.deck", "wallpaper.collection", "wallpaper.yours"]
+
+[owner]
+animations = "hypr"
+borders = "hypr"
+cursor = "fit"
+update = "core"
+deck = "longboard"
+idle = "zone"
+motif = "longboard"
+noctalia = "longboard"
+palette = "longboard"
+plasma = "fluid"
+wallpaper = "longboard"
+wallpapers = "longboard"
+window = "hypr"
+windows = "hypr"
+
+# First-run settings should use first_run = true in the owning catalog.
+# List keys here if an expected first-run setting has no Customize entry yet.
+[first_run]
+required = ["bouncer.text.success"]
+
+[retired]
+"drip.open" = "drip.open_pool"
+"drip.close" = "drip.close_pool"
+
+# Fallback command evidence for audited keys absent from the schema and catalog.
+# Welcome’s chapter contract also supplies tour-local keys without CLI setters.
+[uncataloged]
+"update.auto" = { command = "update auto" }
+"update.channel" = { command = "update channel" }
+"update.source" = { command = "update set-source" }
+"update.trust" = { command = "update trust" }
+"welcome.route" = { command = "welcome --route" }
+"welcome.guide" = { command = "welcome --guide" }
+"dropin.limine.style" = { command = "deck set dropin.limine.style" }
+"dropin.limine.wordmark" = { command = "deck set dropin.limine.wordmark" }
+"dropin.entrance_wordmark" = { command = "deck set dropin.entrance_wordmark" }
+"bouncer.text.success" = { command = "lock set text.success" }

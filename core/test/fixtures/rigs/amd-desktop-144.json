@@ -1,0 +1,25 @@
+{
+  "about": "AMD desktop: Ryzen 7 + Radeon RX 7800 XT, one 2560x1440 monitor that prefers 60 Hz but goes to 144 Hz (FreeSync range), no battery, no touchpad, systemd-boot, GDM.",
+  "cpu": {"vendor": "AuthenticAMD", "model": "AMD Ryzen 7 7700X 8-Core Processor", "threads": 16},
+  "mem_mib": 31900,
+  "dmi": {"sys_vendor": "Micro-Star International Co., Ltd.", "product_name": "MS-7E26", "chassis_type": "3"},
+  "gpus": [{"card": "card0", "pci": "0000:03:00.0", "vendor": "0x1002", "device": "0x747e", "driver": "amdgpu", "boot_vga": 1, "vram_mib": 16368}],
+  "connectors": [
+    {"name": "card0-DP-1", "modes": ["2560x1440", "1920x1080"], "edid": {"mfr": "GSM", "w": 2560, "h": 1440, "hz": 60, "mm": [597, 336], "name": "LG ULTRAGEAR", "range": [48, 144]}},
+    {"name": "card0-HDMI-A-1", "status": "disconnected"}
+  ],
+  "power": [],
+  "rapl": {"package-0": "99887766"},
+  "os_release": {"NAME": "Arch Linux", "ID": "arch"},
+  "packages": {"mkinitcpio": "42.2-1", "gdm": "48.0-1", "pipewire": "1:1.6.11-2", "hyprland": "0.57.2-1"},
+  "efivars": {"LoaderInfo": "systemd-boot 258.2-1-arch"},
+  "display_manager": "gdm.service",
+  "hyprctl_monitors": [{"name": "DP-1", "description": "LG Electronics LG ULTRAGEAR 0x0000", "refreshRate": 143.97, "scale": 1.0,
+                        "disabled": false, "availableModes": ["2560x1440@143.97Hz", "2560x1440@59.95Hz", "1920x1080@60.00Hz"]}],
+  "expect": {
+    "tier": "beast", "caps.high_refresh": true, "caps.vrr": true, "caps.battery": false, "caps.gestures": false,
+    "caps.hybrid_gpu": false, "caps.nvidia": false, "caps.rapl": true, "caps.multi_monitor": false, "caps.hidpi": false,
+    "gpus[0].kind": "discrete", "gpus[0].vendor": "amd", "monitors[0].max_refresh_hz": 143.97, "monitors[0].refresh_hz": 143.97,
+    "boot.loader": "systemd-boot", "machine.chassis": "desktop", "session.display_manager": "gdm", "os.arch_family": true
+  }
+}

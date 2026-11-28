@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# zone hooks/unbail - savers are allowed again (the watcher checks the marker at every idle moment).
+
+[ -n "${HYPRBRO_ROOT:-}" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh" && { bro_installed zone || exit 0; }
+[ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && exit 0   # tests: never talk to a live watcher
+"${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/zone/hyprbro-zone" reload >/dev/null 2>&1 || true
+exit 0

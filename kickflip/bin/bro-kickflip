@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# bro-help: Kickflip — get or set the cube, its backdrop, its turn and its light
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+cmd="${1:-get}"
+[ "$#" = 0 ] || shift
+exec python3 -B "$HYPRBRO_ROOT/kickflip/settings.py" "$cmd" "$@"

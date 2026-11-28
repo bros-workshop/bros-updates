@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "doc": "Power budget per effect and rig tier (see lift/README.md, 'Budget'). Continuous effects: extra watts while the effect runs (package + discrete GPU, the 'watts' headline). Event effects: extra joules per event. An effect is over budget only when the LOWER end of its 95% interval is above the budget, so noise never fails a check. Provisional: derived from the 2026-11-24 live measurements on the solid reference laptop (glass-lab, hypr-pacer and cursor-fluid READMEs), to be re-derived from the integrator's reference run.",
+  "unit": {"continuous": "W", "event": "J"},
+  "level": "full-send",
+  "tiers": {
+    "potato": {
+      "idle-candy": 0.2, "border": 0.4, "border-30fps": 0.6, "glow": 0.3, "shadow": 0.3, "blur": 1.0,
+      "look": 1.2, "plasma": 2.0, "cursor": 0.3, "window-fx": 2.0, "drip": 2.0, "workspace-fx": 1.0, "kickflip": 1.5
+    },
+    "solid": {
+      "idle-candy": 0.2, "border": 0.6, "border-30fps": 1.0, "glow": 0.5, "shadow": 0.5, "blur": 2.0,
+      "look": 2.5, "plasma": 4.0, "cursor": 0.5, "window-fx": 3.0, "drip": 3.0, "workspace-fx": 1.5, "kickflip": 2.5
+    },
+    "beast": {
+      "idle-candy": 0.5, "border": 2.0, "border-30fps": 3.0, "glow": 1.5, "shadow": 1.5, "blur": 6.0,
+      "look": 8.0, "plasma": 15.0, "cursor": 1.5, "window-fx": 10.0, "drip": 10.0, "workspace-fx": 5.0, "kickflip": 8.0
+    }
+  },
+  "chill_factor": 0.5,
+  "headroom": {
+    "doc": "Compositor GPU busy share (compositor_gpu_ms / 1000) in the 'look' scenario, effect side. Used by `bro lift recommend` to suggest a tier: below 'beast' -> lots of headroom, above 'potato' -> cut back.",
+    "beast": 0.06,
+    "potato": 0.35
+  }
+}

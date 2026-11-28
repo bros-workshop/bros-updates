@@ -1,0 +1,4 @@
+-- Environment variables (https://wiki.hypr.land/Configuring/Advanced-and-Cool/Environment-variables/)
+-- Under UWSM, variables Hyprland itself needs at start-up (AQ_DRM_DEVICES, ...) belong in
+-- ~/.config/uwsm/env-hyprland. GPU-specific ones (NVIDIA) are set from the rig by the
+-- hyprbro/05-rig.lua fragment, so nothing to uncomment here.

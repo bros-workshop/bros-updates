@@ -1,0 +1,20 @@
+// Desktop services live under user@UID.service, often outside a logind session.
+// Only consider this one action for the manager of the active local seat owner.
+polkit.addRule(function(action, subject) {
+    if (action.id != "org.hyprbro.roam" || subject.session ||
+        !/^user@[0-9]+\.service$/.test(subject.system_unit || ""))
+        return;
+    try {
+        var id = polkit.spawn(["/usr/bin/loginctl", "show-seat", "seat0", "-p", "ActiveSession", "--value"]).trim();
+        if (!/^[a-zA-Z0-9_-]+$/.test(id))
+            return;
+        var property = function(name) {
+            return polkit.spawn(["/usr/bin/loginctl", "show-session", id, "-p", name, "--value"]).trim();
+        };
+        if (property("Name") == subject.user && property("Active") == "yes" &&
+            property("Remote") == "no" && property("Class") == "user")
+            return polkit.Result.YES;
+    } catch (e) {
+        return;
+    }
+});

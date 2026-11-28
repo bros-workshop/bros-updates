@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=dictionary
+
+if [[ ${1:-} == --uninstall ]]; then
+    bro_unput_all
+    exit
+fi
+
+source_dir="$HYPRBRO_ROOT/dictionary/data"
+dest="${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/dictionary"
+bro_mkdir "$dest"
+work=$(mktemp -d "$dest/.install.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+while read -r digest file; do
+    if [[ -f $dest/$file && ! -L $dest/$file && $(_bro_manifest_get "$dest/$file") == "$digest" && $(_bro_sha "$dest/$file") == "$digest" ]]; then
+        continue
+    fi
+    zstd -dq "$source_dir/$file.zst" -o "$work/$file"
+    (cd "$work" && printf '%s  %s\n' "$digest" "$file" | sha256sum --quiet -c -)
+    bro_put "$work/$file" "$dest/$file"
+done < "$source_dir/SHA256SUMS"
+for notice in WORDNET-LICENSE ETYMOLOGY-LICENSE ETYMOLOGY-ONLINE-LICENSE; do
+    bro_put "$source_dir/$notice" "$dest/$notice"
+done

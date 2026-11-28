@@ -1,0 +1,113 @@
+// Close effects (burn, scatter, glitch-out): adopts closing windows from Hyprland (their snapshot), feeds the
+// render pass, damages, cleans up. This is hypr-burn's burn manager, generalized to every close effect.
+#pragma once
+
+#include "globals.hpp"
+
+#include <hyprland/src/desktop/state/WindowFadeout.hpp>
+#include <hyprland/src/render/Renderer.hpp>
+
+#include <chrono>
+#include <cstdint>
+#include <random>
+#include <vector>
+
+#include "../effect/Effects.hpp"
+
+class CEventLoopTimer;
+
+DRIP_NS_BEGIN
+
+    // One window being burned. Created when Hyprland makes the window's fadeout; we take the fadeout
+    // *instead of* Hyprland (it never enters Desktop::fadingOutState()), which keeps the snapshot
+    // framebuffer alive for as long as we need it, independent of the windowsOut/fadeOut animations.
+    struct SBurn {
+        uint64_t                    id = 0;
+        SP<Desktop::CWindowFadeout> fadeout; // owns the snapshot FB(s); also gives plane/zIndex/source
+        PHLMONITORREF               monitor;
+        PHLWORKSPACEREF             workspace;
+        bool                        hadWorkspace = false;
+        Desktop::eFadeoutPlane      plane        = Desktop::FADEOUT_PLANE_WINDOW_TILED;
+        Desktop::SFadeoutSource     source;
+        int                         zIndex = 0;
+
+        CBox                        burnPx;  // burn rect (window + decorations) in monitor/snapshot px, top-left origin
+        CBox                        winPx;   // the window surface alone (for the background blur)
+        Vector2D                    monSize; // monitor transformed size at close (== snapshot size)
+        float                       monScale = 1.F;
+        float                       alpha    = 1.F; // window opacity multiplier at close (Hyprland's fade source alpha)
+        float                       dimAround = 0.F;
+        bool                        blurBehind = false;
+        int                         rounding   = 0;
+        float                       roundingPower = 2.F;
+        bool                        xray          = false;
+
+        drip::Kind                            kind     = drip::Kind::BURN;
+        float                                 seed     = 0.F;
+        float                                 duration = 1.8F;
+        std::chrono::steady_clock::time_point start;
+
+        CBox        lastDrawnBounds; // px bounds of what we actually drew last (offset/modifs applied)
+        bool        dead = false;    // finished or invalid: damage once more and drop at the next sweep
+        std::string what;            // "class: title" for logs
+    };
+
+    // What one CBurnPassElement needs at draw time (captured when the element is added).
+    struct SBurnDrawData {
+        uint64_t             burnId = 0;
+        SP<Render::IFramebuffer> fb;   // keeps the texture alive until the element is gone
+        CBox                 srcPx;    // where the window is inside the snapshot texture (px)
+        CBox                 drawPx;   // where to draw it this frame (px, workspace offset applied; render modifs applied at draw)
+        Vector2D             texSize;
+        drip::Kind           kind     = drip::Kind::BURN;
+        float                alpha    = 1.F;
+        float                progress = 0.F;
+        float                time     = 0.F;
+        float                seed     = 0.F;
+        float                scale    = 1.F;
+        CBox                 boundsLogical; // monitor-local logical box for IPassElement::boundingBox
+    };
+
+    class CBurnManager {
+      public:
+        CBurnManager();
+        ~CBurnManager();
+
+        // hooks
+        bool adopt(const PHLWINDOW& window, const SP<Desktop::CWindowFadeout>& fadeout, float sourceAlpha);
+        void addPassElements(Render::CRenderContext& ctx, const PHLMONITOR& monitor, Desktop::eFadeoutPlane plane, const PHLWORKSPACE& workspace, Render::eSceneMode mode);
+        void drawBurn(Render::CRenderContext& ctx, const SBurnDrawData& data);
+
+        // events
+        void onRenderPre(const PHLMONITOR& monitor); // neighbor-hold tick + sweep (outside the render pass)
+        bool visibleOn(const PHLMONITOR& monitor) const;
+        void damageOn(const PHLMONITOR& monitor); // a paced step: damage the burns drawn on that monitor
+        void onMonitorGone(const PHLMONITOR& monitor);
+        void sweep();
+
+        // drop everything (damaging what we drew). Used by goInert() and PLUGIN_EXIT.
+        void dropAll(const char* reason);
+
+        // run the timer callback (onTimer) as soon as the event loop gets to it
+        void kickTimer();
+
+        size_t count() const {
+            return m_burns.size();
+        }
+
+      private:
+        float progressOf(const SBurn& b, std::chrono::steady_clock::time_point now) const;
+        CBox  boundsFor(drip::Kind kind, const CBox& boxPx, const Vector2D& fbSize, float scale) const;
+        void  damageBurn(SBurn& b);
+        void  armTimer(bool soon = false);
+
+        std::vector<SBurn>   m_burns;
+        uint64_t             m_nextId = 1;
+        bool                 m_loggedFirstDraw = false;
+        std::mt19937         m_rng;
+        SP<CEventLoopTimer>  m_timer;
+    };
+
+    extern CBurnManager* g_burns;
+
+DRIP_NS_END

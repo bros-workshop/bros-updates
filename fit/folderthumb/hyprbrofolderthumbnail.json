@@ -1,0 +1,9 @@
+{
+    "CacheThumbnail": false,
+    "IgnoreMaximumSize": true,
+    "KPlugin": {
+        "Description": "HyprBro Fit: the newest things in a folder, fanned inside its tron glass",
+        "MimeTypes": ["inode/directory"],
+        "Name": "HyprBro folders (live previews)"
+    }
+}

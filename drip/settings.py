@@ -1,0 +1,458 @@
+"""Resolve Drip's LongBoard settings and expose them to the command and Customize."""
+import fcntl
+import json
+import math
+import os
+import re
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "longboard/lib"))
+from longboard import env, deck, optin
+
+STOCK_SHUFFLE = {
+    "open": ("stardust", "liquid", "portal"),
+    "close": ("burn", "scatter"),
+}
+GLITCH = {"open": "glitch", "close": "glitch-out"}
+# The Lingo usage compiler reads this table as a Python literal.
+EFFECTS = {
+    "open": ("stardust", "liquid", "portal", "glitch"),
+    "close": ("burn", "scatter", "glitch-out"),
+}
+DEFAULTS = {
+    "open": "stardust", "close": "burn", "fire": "inferno", "per_app": {},
+    "random_open": "stardust:3 liquid:2 portal:2 glitch:1",
+    "random_close": "burn:3 scatter:2 glitch-out:1",
+    "neighbor_delay": 1.2, "max_fps": 0, "blur_xray": 1,
+    "sound_volume": 0.7, "sound_file": "", "open_duration": 0.0, "close_duration": 0.0,
+    "exclude_class": r"^(steam_app_.*|steam_proton|gamescope|.*\.exe|hypr-search)$", "exclude_title": "",
+    "min_size": 100, "max_concurrent": 4, "blur": True, "refraction": True,
+    "keep_popin": False, "open_fullscreen": False,
+    "glitch_opt_in": False, "scanlines": True, "sound": False, "quality": 1.0, "enabled": True,
+}
+# Emit these only when the deck actually supplied a valid value. Older setups
+# may already configure them in Lua. sound_file has its own legacy fallback.
+OPTIONAL_PLUGIN_KEYS = {"sound_volume", "open_duration", "close_duration", "exclude_class",
+                        "exclude_title", "min_size", "max_concurrent", "blur", "refraction",
+                        "keep_popin", "open_fullscreen"}
+BOOLEANS = {"glitch_opt_in", "scanlines", "sound", "enabled", "blur", "refraction", "keep_popin", "open_fullscreen"}
+RANGES = {"max_fps": (0, 500, int), "blur_xray": (0, 2, int),
+          "quality": (0.25, 1, float), "neighbor_delay": (0, 3, float),
+          "sound_volume": (0, 2, float), "open_duration": (0, 10, float), "close_duration": (0, 10, float),
+          "min_size": (0, 100000, int), "max_concurrent": (1, 32, int)}
+
+
+# Saved decks may contain choices from the optional alternate renderer.
+SHELVED = {"open": ("pebbles", "ink"), "close": ("shatter", "slime")}
+
+
+def rig_selection(direction, value):
+    members = value.split("|") if isinstance(value, str) else value
+    if isinstance(members, list) and any(name in SHELVED[direction] for name in members):
+        return [name for name in members if name not in SHELVED[direction]]
+    return value
+
+
+def selection(direction, value):
+    if isinstance(value, str) and value in ("random", "shuffle", "none", "off"):
+        return "none" if value == "off" else value
+    members = value.split("|") if isinstance(value, str) else value
+    if not isinstance(members, list):
+        raise ValueError(f"{direction} expects an effect or a list of effects")
+    if direction == "close":
+        members = ["glitch-out" if x in ("glitchout", "glitch_out") else x for x in members]
+    if any(x not in EFFECTS[direction] for x in members):
+        raise ValueError(f"{direction} expects {', '.join(EFFECTS[direction])}, shuffle or none")
+    return "|".join(dict.fromkeys(members)) or "none"
+
+
+def without_theme_glitch(direction, value, personal, fallback, theme_glitch):
+    try:
+        value = selection(direction, rig_selection(direction, value))
+        if theme_glitch or (personal is not None and selection(direction, rig_selection(direction, personal)) == value):
+            return value
+    except ValueError:
+        return fallback
+    members = value.split("|")
+    if GLITCH[direction] in members:
+        members.remove(GLITCH[direction])
+    return "|".join(members) or fallback
+
+
+def normalize(key, value):
+    if key in EFFECTS:
+        return selection(key, value)
+    if key in BOOLEANS:
+        if type(value) is bool:
+            return value
+        raise ValueError(f"{key} expects true or false")
+    if key in RANGES:
+        low, high, kind = RANGES[key]
+        if type(value) not in (int, float) or not low <= value <= high or (kind is int and value != int(value)):
+            raise ValueError(f"{key} expects a {'whole ' if kind is int else ''}number from {low} to {high}")
+        return kind(value)
+    if key in {"exclude_class", "exclude_title", "sound_file"}:
+        if not isinstance(value, str) or any(c in value for c in ("\0", "\n", "\r")):
+            raise ValueError(f"{key} expects single-line text")
+        if value and key == "sound_file" and not (value.startswith("~/") or Path(value).is_absolute()):
+            raise ValueError("sound_file expects an absolute path, ~/path or an empty string")
+        if value and key in {"exclude_class", "exclude_title"}:
+            native_check(value, "--regex")
+        return value
+    if key == "fire" and value in ("inferno", "spirit", "hellfire", "palette"):
+        return value
+    if key.startswith("random_") and isinstance(value, str):
+        return value
+    if key == "per_app" and isinstance(value, dict):
+        return value
+    raise ValueError(f"invalid {key} value")
+
+
+def check_sound_file(value):
+    # pw-play uses libsndfile. Open the header with that decoder, without starting audio.
+    import ctypes
+
+    path = Path(value).expanduser()
+    if not path.is_file() or not os.access(path, os.R_OK):
+        raise ValueError(f"sound_file is not a readable file: {path}")
+
+    class SoundInfo(ctypes.Structure):
+        _fields_ = [("frames", ctypes.c_int64), ("samplerate", ctypes.c_int), ("channels", ctypes.c_int),
+                    ("format", ctypes.c_int), ("sections", ctypes.c_int), ("seekable", ctypes.c_int)]
+
+    library = ctypes.CDLL("libsndfile.so.1")
+    library.sf_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.POINTER(SoundInfo)]
+    library.sf_open.restype = ctypes.c_void_p
+    library.sf_close.argtypes = [ctypes.c_void_p]
+    info = SoundInfo()
+    handle = library.sf_open(os.fsencode(path), 0x10, ctypes.byref(info))  # SFM_READ
+    if not handle:
+        raise ValueError(f"sound_file is not a supported audio file: {path}")
+    library.sf_close(handle)
+    if info.frames <= 0:
+        raise ValueError(f"sound_file has no audio frames: {path}")
+
+
+def editable_rule(rule):
+    if isinstance(rule, dict):
+        fields = rule.copy()
+        # Existing decks can use durations the native parser clamps at playback.
+        for key in ("duration", "open_duration", "close_duration"):
+            seconds = fields.get(key)
+            if type(seconds) in (int, float) and seconds > 0:
+                fields[key] = min(10, max(0.15, seconds))
+        return fields
+    if rule in ("none", "off"):
+        return {"open": "none", "close": "none"}
+    return {direction: rule for direction, effects in EFFECTS.items() if rule in effects}
+
+
+def rules_text(rules):
+    entries = []
+    for matcher, rule in rules.items():
+        if isinstance(rule, dict):
+            # The native parser applies tokens in order. A directional duration wins
+            # over the shared duration regardless of JSON key order.
+            fields = sorted(rule, key=lambda k: k in ("open_duration", "close_duration"))
+            rule = " ".join(f"{k}={rule[k]}" for k in fields)
+        entries.append(f"{matcher} => {rule}")
+    return " ; ".join(entries)
+
+
+def native_check(source, *args):
+    installed = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "hyprbro/drip/check-rules"
+    checker = installed if installed.is_file() else Path(__file__).resolve().parent / "build/check-rules"
+    result = subprocess.run([checker, *args], input=source, capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(result.stderr.strip() or "invalid app matcher")
+
+
+def checked_rules(value):
+    if not isinstance(value, dict):
+        raise ValueError("per_app expects a JSON object keyed by class or title matcher")
+    rules = {}
+    for matcher, rule in value.items():
+        if (not matcher.strip() or matcher != matcher.strip() or matcher.startswith("#")
+                or any(mark in matcher for mark in (";", "=>", "\n", "\r", "\0"))):
+            raise ValueError(f"invalid app matcher {matcher!r}")
+        if isinstance(rule, str):
+            rule = editable_rule(rule)
+        if not isinstance(rule, dict) or not rule:
+            raise ValueError(f"{matcher} needs an opening, closing or duration field")
+        fields = {}
+        for key, setting in rule.items():
+            if key in EFFECTS:
+                fields[key] = selection(key, setting)
+            elif key in ("duration", "open_duration", "close_duration"):
+                if type(setting) not in (int, float) or not (setting == 0 or 0.15 <= setting <= 10):
+                    raise ValueError(f"{matcher} {key} expects 0 (default) or 0.15–10 seconds")
+                fields[key] = setting
+            else:
+                raise ValueError(f"unknown field {key!r} for {matcher}")
+        rules[matcher] = fields
+    if rules:
+        native_check(rules_text(rules))
+    return rules
+
+
+def app_overrides(value):
+    """Keep the deck's untouched rules inherited. Null removes an inherited field or rule."""
+    rules = checked_rules(value)
+    name = deck.load_json(env.deck_file())["name"]
+    layers = deck.read_overrides()
+    active = layers["decks"].get(name, {}).get("drip", {})
+    prior = active.pop("per_app", {}) or {}
+    base = deck.resolve(name, overrides=layers).get("drip", {}).get("per_app", {})
+    current = resolved()["per_app"]
+    result = {key: None for key in base if key not in rules and key in current}
+    # Unrelated edits to the visible rules retain any overrides hidden by this renderer.
+    result.update({key: rule for key, rule in prior.items() if key not in current and key not in rules})
+    for key, fields in rules.items():
+        visible = editable_rule(current.get(key))
+        if fields == visible:
+            # Keep untouched overrides verbatim, including shorthand and pool arrays.
+            if key in prior:
+                result[key] = prior[key]
+            continue
+        inherited = editable_rule(base.get(key))
+        if isinstance(base.get(key), str) and fields != inherited:
+            result[key] = fields  # An object replaces a legacy bare effect.
+        else:
+            change = {k: None for k in inherited if k not in fields}
+            previous = editable_rule(prior.get(key))
+            for field, setting in fields.items():
+                inherited_value = inherited.get(field)
+                if field in EFFECTS and isinstance(inherited_value, list):
+                    inherited_value = selection(field, rig_selection(field, inherited_value))
+                if field in previous and setting == visible.get(field):
+                    change[field] = previous[field]
+                elif setting != inherited_value or field in previous:
+                    change[field] = setting
+            if change:
+                result[key] = change
+    return result
+
+
+def checked_weights(direction, value):
+    if not isinstance(value, str):
+        raise ValueError(f"{direction} weights expect effect:weight pairs")
+    tokens = re.split(r"[ ,;\t]+", value.strip())
+    positive = False
+    for token in tokens:
+        name, sep, weight = token.lower().partition(":")
+        if direction == "close" and name in ("glitchout", "glitch_out"):
+            name = "glitch-out"
+        if name not in EFFECTS[direction] or (sep and not re.fullmatch(
+                r"[+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?", weight)):
+            raise ValueError(f"invalid {direction} weight {token!r}")
+        amount = float(weight) if sep else 1
+        if not math.isfinite(amount) or amount > 3.4028234663852886e38:
+            raise ValueError(f"weight out of range in {token!r}")
+        positive |= struct.unpack("f", struct.pack("f", amount))[0] > 0
+    if not positive:
+        raise ValueError("give at least one effect a positive weight")
+    return value
+
+
+def deck_glitch_opt_in(data):
+    return data.get("opt_in") == "glitch" or data.get("glitch_opt_in") is True
+
+
+def resolved(warn=False, configured=None):
+    path = env.deck_file()
+    data = deck.load_json(path) if path.is_file() else {}
+    dr = data.get("drip", {})
+    # Riding a deck that explicitly declares this flag (e.g. Zalgo) is itself the opt-in.
+    # An ordinary deck that only extends it does not inherit that opt-in.
+    source = data.get("_resolved", {}).get("source")
+    theme_glitch = deck_glitch_opt_in(data)
+    if theme_glitch and source:
+        try:
+            theme_glitch = deck_glitch_opt_in(deck.load_json(Path(source)))
+        except (OSError, deck.DeckError):
+            theme_glitch = False
+    overrides = deck.read_overrides()
+    personal = deck.merge(overrides["all"], overrides["decks"].get(data.get("name"), {})).get("drip", {})
+    out = DEFAULTS.copy()
+    for key in dr.keys() & out.keys():
+        try:
+            out[key] = normalize(key, rig_selection(key, dr[key]) if key in EFFECTS else dr[key])
+            if configured is not None and key in OPTIONAL_PLUGIN_KEYS:
+                configured[key] = out[key]
+        except ValueError:
+            if warn:
+                print(f"heads up: drip.{key} = {dr[key]!r}, using {out[key]}", file=sys.stderr)
+    for direction in EFFECTS:
+        out[direction] = without_theme_glitch(direction, out[direction], personal.get(direction), DEFAULTS[direction], theme_glitch)
+    out["glitch_opt_in"] = dr.get("glitch_opt_in") is True and (theme_glitch or personal.get("glitch_opt_in") is True)
+    # With legacy random, a deck may tune weights for safe effects. Glitch must come from
+    # the user's old opt-in and user weights (or the built-in weights), never theme weights.
+    if out["glitch_opt_in"] and not theme_glitch:
+        for direction in EFFECTS:
+            key = "random_" + direction
+            out[key] = personal.get(key, DEFAULTS[key])
+    for direction in EFFECTS:
+        key = "random_" + direction
+        tokens = re.split(r"[ ,;\t]+", out[key].strip())
+        active = [token for token in tokens if token.lower().partition(":")[0] not in SHELVED[direction]]
+        if active != tokens:
+            out[key] = " ".join(active) or DEFAULTS[key]
+    rules = {}
+    own_rules = personal.get("per_app", {})
+    for matcher, rule in out["per_app"].items():
+        if any(separator in matcher for separator in (";", "\n", "=>")):
+            continue  # The plugin's rule format uses these as separators.
+        own = own_rules.get(matcher, {})
+        if isinstance(rule, str):
+            if rule in ("none", "off"):
+                rules[matcher] = rule
+            else:
+                for direction in EFFECTS:
+                    if rule in SHELVED[direction]:
+                        rules[matcher] = {direction: "none"}
+                    elif rule in EFFECTS[direction] and (rule != GLITCH[direction] or own == rule or theme_glitch):
+                        rules[matcher] = rule
+        elif isinstance(rule, dict):
+            safe = {}
+            for key, value in rule.items():
+                if key in EFFECTS:
+                    chosen = without_theme_glitch(key, value, own.get(key) if isinstance(own, dict) else None, "", theme_glitch)
+                    if chosen:
+                        safe[key] = chosen
+                elif key in ("duration", "open_duration", "close_duration") and type(value) in (int, float) and math.isfinite(value):
+                    safe[key] = value
+            if safe:
+                rules[matcher] = safe
+    out["per_app"] = rules
+    out["less_motion"] = optin.less_motion()
+    return out
+
+
+def members(direction, settings):
+    value = settings[direction]
+    if value == "none":
+        return []
+    if value == "shuffle":
+        return list(STOCK_SHUFFLE[direction])
+    if value != "random":
+        return value.split("|")
+    allowed = [effect for effect in EFFECTS[direction]
+               if settings["glitch_opt_in"] or effect != GLITCH[direction]]
+    found = []
+    for entry in settings["random_" + direction].replace(",", " ").replace(";", " ").split():
+        name, sep, weight = entry.lower().partition(":")
+        if direction == "close" and name in ("glitch_out", "glitchout"):
+            name = "glitch-out"
+        try:
+            if name in allowed and name not in found and (not sep or float(weight) > 0):
+                found.append(name)
+        except ValueError:
+            continue
+    return found or list(STOCK_SHUFFLE[direction])
+
+
+def view(settings):
+    return settings | {d + "_pool": members(d, settings) for d in EFFECTS} | {
+        **{"weighted_" + d: settings[d] == "random" for d in EFFECTS},
+        "app_rules": {matcher: editable_rule(rule) for matcher, rule in settings["per_app"].items()}
+    }
+
+
+def fragment():
+    configured = {}
+    settings = resolved(warn=True, configured=configured)
+    view_path = env.state_dir() / "drip" / "settings.json"
+    content = json.dumps(view(settings)) + "\n"
+    if not view_path.exists() or view_path.read_text() != content:
+        env.atomic_write(view_path, content)
+    settings["per_app"] = rules_text(settings["per_app"])
+    settings["optional"] = configured
+    print(json.dumps(settings))
+
+
+def command(cmd, args):
+    if cmd == "get":
+        if len(args) > 1:
+            raise ValueError("usage: bro drip get [KEY]")
+        settings = view(resolved())
+        print(json.dumps(settings[args[0]] if args else settings, indent=2))
+        return 0
+    if cmd in {"add", "remove"} and (len(args) != 2 or args[0] not in EFFECTS):
+        raise ValueError(f"usage: bro drip {cmd} open|close EFFECT")
+    if cmd == "set" and len(args) == 3 and args[1] == "only" and args[0] in EFFECTS:
+        args = [args[0], args[2]]
+        if args[1] not in EFFECTS[args[0]] and (args[0], args[1]) != ("close", "glitch"):
+            raise ValueError("only expects one effect")
+    if not args or (cmd == "unset" and len(args) != 1) or (cmd == "set" and len(args) != 2):
+        raise ValueError(f"usage: bro drip {cmd} KEY" + (" VALUE" if cmd == "set" else ""))
+    weighted_toggle = args[0] in ("weighted_open", "weighted_close")
+    key = args[0].removeprefix("weighted_") if weighted_toggle else args[0]
+    if key in ("open_pool", "close_pool"):
+        key = key.removesuffix("_pool")
+    if key not in DEFAULTS:
+        raise ValueError(f"unknown Drip setting {key!r}")
+    lock_path = env.state_dir() / "drip" / "settings.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if cmd == "unset":
+            data = deck.read_overrides()
+            current = deck.load_json(env.deck_file()).get("name") if env.deck_file().is_file() else None
+            if key not in data["decks"].get(current, {}).get("drip", {}):
+                return 0
+            params = ["unset", "--no-apply", f"drip.{key}"]
+        else:
+            value = deck.parse_value(args[1])
+            if args[0] in ("open_pool", "close_pool") and value == {}:
+                value = []  # Noctalia may encode the empty chip selection as an object.
+            if key == "close" and value == "glitch":
+                value = "glitch-out"
+            if cmd in {"add", "remove"}:
+                if value not in EFFECTS[key]:
+                    raise ValueError(f"{key} expects {', '.join(EFFECTS[key])}")
+                pool = members(key, resolved())
+                if cmd == "add" and value not in pool:
+                    pool.append(value)
+                elif cmd == "remove" and value in pool:
+                    pool.remove(value)
+                else:
+                    return 0
+                value = pool
+            # Existing "fx set open random" means stock shuffle. The pool action
+            # explicitly requests the legacy weighted selector without changing its weights.
+            weighted = args[0] in ("open_pool", "close_pool") and value == "weighted"
+            if weighted_toggle:
+                if type(value) is not bool:
+                    raise ValueError(f"{args[0]} expects true or false")
+                if value == (resolved()[key] == "random"):
+                    return 0
+                weighted = value
+                value = "random" if weighted else "shuffle"
+            value = normalize(key, "random" if weighted else value)
+            if key == "sound_file" and value:
+                check_sound_file(value)
+            if key == "per_app":
+                value = app_overrides(value)
+            if key.startswith("random_"):
+                value = checked_weights(key.removeprefix("random_"), value)
+            if cmd == "set" and key in EFFECTS and value == "random" and not weighted:
+                value = "shuffle"
+            params = ["set", "--no-apply", f"drip.{key}", json.dumps(value)]
+        bro = [str(env.ROOT / "bin/bro"), "deck"]
+        result = subprocess.run([*bro, *params])
+        if result.returncode:
+            return result.returncode
+        return subprocess.run([*bro, "ride", "current", "--only", "drip"]).returncode
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1] == "fragment":
+            fragment()
+        else:
+            sys.exit(command(sys.argv[1], sys.argv[2:]))
+    except (ValueError, OSError, KeyError, deck.DeckError) as e:
+        sys.exit(f"bro drip: {e}")

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# bro-help: run a move from the checkout (working tree) instead of the release — for people working on HyprBro
+# bro dev                  which checkout, which release, what isn't released yet
+# bro dev MOVE [ARGS...]   the same as `bro MOVE …`, but every script and hook comes from the checkout
+#                          (e.g. bro dev install --only send --dry-run). HYPRBRO_ROOT=DIR bro … does the same for any DIR.
+# Plain `bro` (~/.local/bin/bro) runs the release: committed code you released with `bro release` / `bro update`, so
+# work in progress in the checkout can never break the live machine's command line or its services.
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+repo=$(bro_repo)
+[ -x "$repo/bin/bro" ] || bro_die "dev: no checkout found ($repo/bin/bro)"
+if [ $# -eq 0 ]; then
+    echo "checkout  $repo ($(git -C "$repo" describe --always --dirty 2>/dev/null || echo 'no git'))"
+    echo "release   $(readlink "$HYPRBRO_LIB/release/current" 2>/dev/null || echo 'none yet') (plain bro and the services run this)"
+    HYPRBRO_ROOT="$repo" "$repo/core/libexec/bro-release" status 2>/dev/null | sed -n 's/^HEAD/HEAD     /p' || true
+    echo "run from the checkout: bro dev <move> …   release the checkout: bro dev release --restart"
+    exit 0
+fi
+export HYPRBRO_ROOT="$repo" HYPRBRO_DEV=1
+exec "$repo/bin/bro" "$@"

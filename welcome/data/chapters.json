@@ -1,0 +1,2644 @@
+{
+ "version": 1,
+ "about": "Welcome's chapters: copy (bro + plain), options and the commands that apply them. Options with a `source` take their type, choices, default and store from that HyprBro Customize page (the same file Customize renders), so the two never diverge; `only` picks and orders a subset, `labels` re-words choices in Welcome's voice. Checked by `bro welcome check` / test/run.sh against the pages, the deck schema and the real CLIs (via lingo's validated catalog).",
+ "routes": {
+  "full": [
+   "hello",
+   "apps",
+   "deck",
+   "sound",
+   "wallpaper",
+   "glass",
+   "borders",
+   "motion",
+   "effects",
+   "cube",
+   "cursor",
+   "icons",
+   "bar",
+   "lock",
+   "saver",
+   "plasma",
+   "power",
+   "moves",
+   "done"
+  ],
+  "quick": [
+   "hello",
+   "apps",
+   "deck",
+   "sound",
+   "wallpaper",
+   "effects",
+   "cursor",
+   "lock",
+   "moves",
+   "done"
+  ],
+  "mike": [
+   "hello",
+   "apps",
+   "moves",
+   "done"
+  ],
+  "skip": [
+   "hello",
+   "done"
+  ]
+ },
+ "chapters": [
+  {
+   "id": "hello",
+   "kicker": "",
+   "stage": "ring",
+   "title": {
+    "bro": "welcome home, bro.",
+    "plain": "Welcome to BrOS"
+   },
+   "sub": "This is BrOS. Let's make it yours: the look, the feel, the apps and the moves. Everything you pick shows up on your desktop right away, and anything can be put back.",
+   "lilbro": "yo. i'm lil bro. i'll show you around. switch me off any time.",
+   "options": [
+    {
+     "id": "route",
+     "type": "choice",
+     "layout": "cards",
+     "label": {
+      "bro": "How deep?",
+      "plain": "Route"
+     },
+     "local": "route",
+     "default": "full",
+     "choices": [
+      {
+       "value": "full",
+       "label": "Full tour",
+       "help": "everything, about 15 minutes",
+       "glyph": "route"
+      },
+      {
+       "value": "quick",
+       "label": "Quick setup",
+       "help": "five picks, about 5 minutes",
+       "glyph": "bolt"
+      },
+      {
+       "value": "mike",
+       "label": "Ride it like Mike",
+       "help": "every BrOS pick in one tap, then the moves",
+       "glyph": "star"
+      },
+      {
+       "value": "skip",
+       "label": "Skip",
+       "help": "I've been here before",
+       "glyph": "player-skip-forward"
+      }
+     ]
+    },
+    {
+     "id": "guide",
+     "type": "choice",
+     "layout": "chips",
+     "label": {
+      "bro": "Guide",
+      "plain": "Guide"
+     },
+     "local": "guide",
+     "default": "lilbro",
+     "choices": [
+      {
+       "value": "lilbro",
+       "label": "lil bro",
+       "help": "the bro voice and a little ring that cheers you on"
+      },
+      {
+       "value": "plain",
+       "label": "just the facts",
+       "help": "plain words, no mascot"
+      }
+     ],
+     "inline": true
+    },
+    {
+     "id": "text_size",
+     "type": "choice",
+     "layout": "chips",
+     "label": {
+      "bro": "Text",
+      "plain": "Text size"
+     },
+     "local": "text_size",
+     "default": "normal",
+     "choices": [
+      {
+       "value": "normal",
+       "label": "normal"
+      },
+      {
+       "value": "big",
+       "label": "bigger"
+      }
+     ],
+     "inline": true
+    },
+    {
+     "id": "motion",
+     "type": "choice",
+     "layout": "chips",
+     "label": {
+      "bro": "Motion",
+      "plain": "Motion"
+     },
+     "local": "motion",
+     "default": "full",
+     "choices": [
+      {
+       "value": "full",
+       "label": "full"
+      },
+      {
+       "value": "less",
+       "label": "less motion"
+      }
+     ],
+     "inline": true
+    }
+   ]
+  },
+  {
+   "id": "apps",
+   "kicker": "APPS FIRST",
+   "stage": "apps",
+   "title": {
+    "bro": "Load up first.",
+    "plain": "Choose your apps"
+   },
+   "sub": "Pick your apps now: they download and install in the background while we do the rest of the tour. Stars mark the BrOS picks. Steam can sign in right here, in Steam's own window.",
+   "lilbro": "apps first. they'll be ready before you are.",
+   "options": []
+  },
+  {
+   "id": "deck",
+   "kicker": "THE LOOK",
+   "stage": "desktop",
+   "title": {
+    "bro": "Pick your deck.",
+    "plain": "Choose a theme"
+   },
+   "sub": "A deck is a whole look: border colors, glass, wallpaper, fire color, lock screen. Click one and your desktop changes right now.",
+   "lilbro": "every deck rides different. try a few, it's free.",
+   "options": [
+    {
+     "id": "deck",
+     "source": {
+      "page": "longboard",
+      "key": "name"
+     },
+     "layout": "cards",
+     "label": {
+      "bro": "Deck",
+      "plain": "Theme"
+     },
+     "journal": "deck-name"
+    }
+   ]
+  },
+  {
+   "id": "sound",
+   "kicker": "THE FEEL",
+   "stage": "desktop",
+   "owner": "boombox",
+   "title": {
+    "bro": "Pick your sound.",
+    "plain": "Sounds"
+   },
+   "sub": "A sound pack for the desktop: lock, unlock, deck rides, the power menu. Hear each one first — Off stays silent.",
+   "lilbro": "turn it up. or don't. your call.",
+   "options": [
+    {
+     "id": "pack",
+     "type": "choice",
+     "layout": "tiles",
+     "journal": "value",
+     "tab": "Pack",
+     "cols": 5,
+     "show_sub": true,
+     "label": {
+      "bro": "Sound pack",
+      "plain": "Sound pack"
+     },
+     "help": "",
+     "choices_from": {
+      "argv": [
+       "bro",
+       "boombox",
+       "list",
+       "--json"
+      ],
+      "value": "value",
+      "label": "label",
+      "help": "description",
+      "image": "image",
+      "pick": "pick",
+      "current": "current"
+     },
+     "get": [
+      "bro",
+      "boombox",
+      "get",
+      "pack"
+     ],
+     "set": [
+      "bro",
+      "boombox",
+      "set",
+      "pack",
+      "{value}"
+     ],
+     "try": [
+      "bro",
+      "boombox",
+      "try",
+      "pack",
+      "{value}"
+     ],
+     "try_kind": "sound",
+     "try_label": "hear it",
+     "needs": {
+      "command": "boombox set"
+     },
+     "labels": {
+      "crt": {
+       "label": "CRT"
+      }
+     }
+    },
+    {
+     "id": "volume",
+     "type": "number",
+     "layout": "slider",
+     "journal": "value",
+     "tab": "Pack",
+     "min": 0,
+     "max": 100,
+     "step": 5,
+     "unit": "%",
+     "label": {
+      "bro": "Volume",
+      "plain": "Volume"
+     },
+     "get": [
+      "bro",
+      "boombox",
+      "get",
+      "volume"
+     ],
+     "set": [
+      "bro",
+      "boombox",
+      "set",
+      "volume",
+      "{value}"
+     ],
+     "needs": {
+      "command": "boombox set"
+     }
+    },
+    {
+     "id": "cue_lock",
+     "type": "toggle",
+     "layout": "chips",
+     "journal": "value",
+     "tab": "Cues",
+     "label": {
+      "bro": "Lock",
+      "plain": "Lock sound"
+     },
+     "get": [
+      "bro",
+      "boombox",
+      "get",
+      "lock"
+     ],
+     "get_json": "onoff",
+     "set_on": [
+      "bro",
+      "boombox",
+      "set",
+      "lock",
+      "on"
+     ],
+     "set_off": [
+      "bro",
+      "boombox",
+      "set",
+      "lock",
+      "off"
+     ],
+     "try": [
+      "bro",
+      "boombox",
+      "try",
+      "lock"
+     ],
+     "try_kind": "sound",
+     "try_label": "hear it",
+     "needs": {
+      "command": "boombox set"
+     }
+    },
+    {
+     "id": "cue_unlock",
+     "type": "toggle",
+     "layout": "chips",
+     "journal": "value",
+     "tab": "Cues",
+     "label": {
+      "bro": "Unlock",
+      "plain": "Unlock sound"
+     },
+     "get": [
+      "bro",
+      "boombox",
+      "get",
+      "unlock"
+     ],
+     "get_json": "onoff",
+     "set_on": [
+      "bro",
+      "boombox",
+      "set",
+      "unlock",
+      "on"
+     ],
+     "set_off": [
+      "bro",
+      "boombox",
+      "set",
+      "unlock",
+      "off"
+     ],
+     "try": [
+      "bro",
+      "boombox",
+      "try",
+      "unlock"
+     ],
+     "try_kind": "sound",
+     "try_label": "hear it",
+     "needs": {
+      "command": "boombox set"
+     }
+    },
+    {
+     "id": "cue_deck",
+     "type": "toggle",
+     "layout": "chips",
+     "journal": "value",
+     "tab": "Cues",
+     "label": {
+      "bro": "Deck ride",
+      "plain": "Deck change sound"
+     },
+     "get": [
+      "bro",
+      "boombox",
+      "get",
+      "deck"
+     ],
+     "get_json": "onoff",
+     "set_on": [
+      "bro",
+      "boombox",
+      "set",
+      "deck",
+      "on"
+     ],
+     "set_off": [
+      "bro",
+      "boombox",
+      "set",
+      "deck",
+      "off"
+     ],
+     "try": [
+      "bro",
+      "boombox",
+      "try",
+      "deck"
+     ],
+     "try_kind": "sound",
+     "try_label": "hear it",
+     "needs": {
+      "command": "boombox set"
+     }
+    },
+    {
+     "id": "cue_window_close",
+     "type": "toggle",
+     "layout": "chips",
+     "journal": "value",
+     "tab": "Cues",
+     "label": {
+      "bro": "Window close",
+      "plain": "Window close sound"
+     },
+     "get": [
+      "bro",
+      "boombox",
+      "get",
+      "window-close"
+     ],
+     "get_json": "onoff",
+     "set_on": [
+      "bro",
+      "boombox",
+      "set",
+      "window-close",
+      "on"
+     ],
+     "set_off": [
+      "bro",
+      "boombox",
+      "set",
+      "window-close",
+      "off"
+     ],
+     "try": [
+      "bro",
+      "boombox",
+      "try",
+      "window-close"
+     ],
+     "try_kind": "sound",
+     "try_label": "hear it",
+     "needs": {
+      "command": "boombox set"
+     }
+    }
+   ]
+  },
+  {
+   "id": "wallpaper",
+   "kicker": "THE LOOK",
+   "stage": "desktop",
+   "title": {
+    "bro": "Pick what's behind the glass.",
+    "plain": "Choose a wallpaper"
+   },
+   "sub": "One picture everywhere, one endless scene that wraps around your desktops, or a different act on each one.",
+   "lilbro": "infinite is my move. swipe between desktops later and it keeps going.",
+   "options": [
+    {
+     "id": "mode",
+     "source": {
+      "page": "wallpapers",
+      "key": "wallpapers.mode"
+     },
+     "layout": "segmented",
+     "label": {
+      "bro": "Across your desktops",
+      "plain": "Wallpaper mode"
+     },
+     "journal": "deck",
+     "no_try": true
+    },
+    {
+     "id": "picture",
+     "type": "choice",
+     "layout": "tiles",
+     "label": {
+      "bro": "The picture",
+      "plain": "Picture"
+     },
+     "choices_from": {
+      "argv": [
+       "bro",
+       "wallpaper",
+       "list",
+       "--json"
+      ],
+      "value": "id",
+      "label": "label",
+      "help": "help",
+      "image": "thumb",
+      "group": "group_title",
+      "pick": "pick",
+      "current": "current"
+     },
+     "try": [
+      "bro",
+      "wallpaper",
+      "try",
+      "{value}"
+     ],
+     "keep": [
+      "bro",
+      "wallpaper",
+      "keep"
+     ],
+     "drop": [
+      "bro",
+      "wallpaper",
+      "undo"
+     ],
+     "set": [
+      "bro",
+      "wallpaper",
+      "set",
+      "{value}"
+     ],
+     "journal": "deck",
+     "cols": 3,
+     "ratio": 2.0,
+     "show_sub": false
+    },
+    {
+     "id": "more",
+     "type": "action",
+     "label": {
+      "bro": "Add your own folder…",
+      "plain": "Add a folder"
+     },
+     "run": [
+      "bro",
+      "wallpaper",
+      "pick"
+     ],
+     "detach": true
+    }
+   ]
+  },
+  {
+   "id": "glass",
+   "kicker": "THE LOOK",
+   "stage": "samples",
+   "title": {
+    "bro": "How see-through?",
+    "plain": "Window transparency"
+   },
+   "sub": "Your active window and the others, separately. The frost keeps text readable.",
+   "lilbro": "see the plasma through the glass? that's the vibe.",
+   "options": [
+    {
+     "id": "preset",
+     "type": "choice",
+     "layout": "chips",
+     "label": {
+      "bro": "Quick looks",
+      "plain": "Presets"
+     },
+     "journal": "deck",
+     "set_many": true,
+     "choices": [
+      {
+       "value": "crystal",
+       "label": "Crystal",
+       "help": "very clear",
+       "keys": {
+        "window.opacity_active": 0.9,
+        "window.opacity_inactive": 0.75,
+        "window.blur": true
+       }
+      },
+      {
+       "value": "smoked",
+       "label": "Smoked",
+       "help": "the house look",
+       "keys": {
+        "window.opacity_active": 0.7,
+        "window.opacity_inactive": 0.5,
+        "window.blur": true,
+        "window.blur_size": 5,
+        "window.blur_passes": 4
+       }
+      },
+      {
+       "value": "ghost",
+       "label": "Ghost",
+       "help": "barely there",
+       "keys": {
+        "window.opacity_active": 0.55,
+        "window.opacity_inactive": 0.35,
+        "window.blur": true
+       }
+      },
+      {
+       "value": "solid",
+       "label": "Solid",
+       "help": "opaque, for color work",
+       "keys": {
+        "window.opacity_active": 1.0,
+        "window.opacity_inactive": 1.0,
+        "window.blur": false
+       }
+      }
+     ]
+    },
+    {
+     "id": "opacity_active",
+     "type": "number",
+     "layout": "slider",
+     "deck_key": "window.opacity_active",
+     "min": 0.5,
+     "max": 1.0,
+     "step": 0.05,
+     "unit": "%",
+     "label": {
+      "bro": "Active window",
+      "plain": "Active window opacity"
+     },
+     "help": "how solid the window you're using is",
+     "preview": {
+      "hypr": "decoration.active_opacity",
+      "type": "float"
+     },
+     "journal": "deck"
+    },
+    {
+     "id": "opacity_inactive",
+     "type": "number",
+     "layout": "slider",
+     "deck_key": "window.opacity_inactive",
+     "min": 0.3,
+     "max": 1.0,
+     "step": 0.05,
+     "unit": "%",
+     "label": {
+      "bro": "Other windows",
+      "plain": "Other windows' opacity"
+     },
+     "help": "how solid the windows behind it are",
+     "preview": {
+      "hypr": "decoration.inactive_opacity",
+      "type": "float"
+     },
+     "journal": "deck"
+    },
+    {
+     "id": "frost",
+     "type": "choice",
+     "layout": "chips",
+     "label": {
+      "bro": "Frost",
+      "plain": "Blur"
+     },
+     "journal": "deck",
+     "set_many": true,
+     "help": "the blur behind see-through windows",
+     "choices": [
+      {
+       "value": "off",
+       "label": "Off",
+       "keys": {
+        "window.blur": false
+       }
+      },
+      {
+       "value": "soft",
+       "label": "Soft",
+       "keys": {
+        "window.blur": true,
+        "window.blur_size": 3,
+        "window.blur_passes": 2
+       }
+      },
+      {
+       "value": "glass",
+       "label": "Glass",
+       "keys": {
+        "window.blur": true,
+        "window.blur_size": 5,
+        "window.blur_passes": 4
+       }
+      },
+      {
+       "value": "heavy",
+       "label": "Heavy",
+       "keys": {
+        "window.blur": true,
+        "window.blur_size": 8,
+        "window.blur_passes": 5
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "borders",
+   "kicker": "THE LOOK",
+   "stage": "samples",
+   "title": {
+    "bro": "Light it up.",
+    "plain": "Window borders"
+   },
+   "sub": "The rainbow edge around the window you're using: how thick, how fast it turns, how far it glows.",
+   "lilbro": "cruise speed. trust me.",
+   "options": [
+    {
+     "id": "width",
+     "type": "choice",
+     "layout": "chips",
+     "deck_key": "window.border",
+     "journal": "deck",
+     "label": {
+      "bro": "Width",
+      "plain": "Border width"
+     },
+     "preview": {
+      "hypr": "general.border_size",
+      "type": "int"
+     },
+     "choices": [
+      {
+       "value": 1,
+       "label": "1 px"
+      },
+      {
+       "value": 2,
+       "label": "2 px"
+      },
+      {
+       "value": 3,
+       "label": "3 px"
+      },
+      {
+       "value": 4,
+       "label": "4 px"
+      }
+     ]
+    },
+    {
+     "id": "turn",
+     "type": "choice",
+     "layout": "chips",
+     "deck_key": "window.border_period",
+     "journal": "deck",
+     "label": {
+      "bro": "Turn",
+      "plain": "Rotation speed"
+     },
+     "help": "how fast the colors travel round the edge",
+     "choices": [
+      {
+       "value": 0,
+       "label": "Still",
+       "help": "no rotation (no cost)"
+      },
+      {
+       "value": 16,
+       "label": "Slow",
+       "help": "one turn in 16 s"
+      },
+      {
+       "value": 8,
+       "label": "Cruise",
+       "help": "one turn in 8 s"
+      },
+      {
+       "value": 4,
+       "label": "Fast",
+       "help": "one turn in 4 s"
+      }
+     ]
+    },
+    {
+     "id": "glow",
+     "type": "choice",
+     "layout": "chips",
+     "journal": "deck",
+     "set_many": true,
+     "deck_key": "window.glow_range",
+     "label": {
+      "bro": "Glow",
+      "plain": "Inner glow"
+     },
+     "help": "how far the edge light spills into the window",
+     "preview": {
+      "hypr": "decoration.glow.range",
+      "type": "int"
+     },
+     "choices": [
+      {
+       "value": 0,
+       "label": "Off",
+       "keys": {
+        "window.glow": false
+       }
+      },
+      {
+       "value": 8,
+       "label": "8 px",
+       "keys": {
+        "window.glow": true,
+        "window.glow_range": 8
+       }
+      },
+      {
+       "value": 14,
+       "label": "14 px",
+       "keys": {
+        "window.glow": true,
+        "window.glow_range": 14
+       }
+      },
+      {
+       "value": 22,
+       "label": "22 px",
+       "keys": {
+        "window.glow": true,
+        "window.glow_range": 22
+       }
+      },
+      {
+       "value": 30,
+       "label": "30 px",
+       "keys": {
+        "window.glow": true,
+        "window.glow_range": 30
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "motion",
+   "kicker": "THE FEEL",
+   "stage": "samples",
+   "title": {
+    "bro": "How bouncy?",
+    "plain": "Window motion"
+   },
+   "sub": "How windows move: springy, smooth or snappy. Grab the sample window and shake it.",
+   "lilbro": "shake it. harder. there it is.",
+   "options": [
+    {
+     "id": "preset",
+     "type": "choice",
+     "layout": "tiles",
+     "deck_key": "animations.preset",
+     "journal": "deck",
+     "label": {
+      "bro": "Feel",
+      "plain": "Animation style"
+     },
+     "replay": "move",
+     "choices": [
+      {
+       "value": "golden",
+       "label": "Golden",
+       "help": "springs and a pop"
+      },
+      {
+       "value": "silk",
+       "label": "Silk",
+       "help": "floaty slides and fades"
+      },
+      {
+       "value": "snappy",
+       "label": "Snappy",
+       "help": "short and quick"
+      },
+      {
+       "value": "slam",
+       "label": "Slam",
+       "help": "overshoots, lands hard"
+      },
+      {
+       "value": "calm",
+       "label": "Calm",
+       "help": "subdued, gentle"
+      }
+     ]
+    },
+    {
+     "id": "wobble",
+     "type": "choice",
+     "layout": "chips",
+     "journal": "deck",
+     "set_many": true,
+     "deck_key": "window.wobble_intensity",
+     "label": {
+      "bro": "Wobble when you drag",
+      "plain": "Wobbly windows"
+     },
+     "choices": [
+      {
+       "value": 0,
+       "label": "Off",
+       "keys": {
+        "window.wobble": false
+       }
+      },
+      {
+       "value": 0.1,
+       "label": "Light",
+       "keys": {
+        "window.wobble": true,
+        "window.wobble_intensity": 0.1
+       }
+      },
+      {
+       "value": 0.2,
+       "label": "Golden",
+       "keys": {
+        "window.wobble": true,
+        "window.wobble_intensity": 0.2
+       }
+      },
+      {
+       "value": 0.35,
+       "label": "Jelly",
+       "keys": {
+        "window.wobble": true,
+        "window.wobble_intensity": 0.35
+       }
+      }
+     ]
+    },
+    {
+     "id": "motion_blur",
+     "type": "toggle",
+     "layout": "chips",
+     "deck_key": "window.motion_blur",
+     "journal": "deck",
+     "label": {
+      "bro": "Motion blur",
+      "plain": "Motion blur"
+     },
+     "help": "a soft streak on fast moves"
+    }
+   ]
+  },
+  {
+   "id": "effects",
+   "kicker": "THE FEEL",
+   "stage": "samples",
+   "title": {
+    "bro": "Make an entrance.",
+    "plain": "Open and close effects"
+   },
+   "sub": "What windows do when they open and when they close. Try each one.",
+   "lilbro": "flick it into the flames. you'll never close a window the boring way again.",
+   "options": [
+    {
+     "id": "open",
+     "source": {
+      "page": "drip",
+      "key": "open_pool"
+     },
+     "type": "choice",
+     "pool_choice": true,
+     "get": ["bro", "fx", "get", "open_pool"],
+     "get_json": "pool_choice",
+     "set": ["bro", "fx", "set", "open", "only", "{value}"],
+     "layout": "tiles",
+     "only": [
+      "stardust",
+      "liquid",
+      "portal",
+      "glitch"
+     ],
+     "label": {
+      "bro": "When a window opens",
+      "plain": "Open effect"
+     },
+     "try_action": "open-sample",
+     "journal": "deck",
+     "labels": {
+      "glitch": {
+       "label": "Glitch · opt-in"
+      }
+     },
+     "images": {
+      "stardust": "assets/fx-stardust.jpg",
+      "liquid": "assets/fx-liquid.jpg",
+      "portal": "assets/fx-portal.jpg"
+     },
+     "anims": {
+      "stardust": "assets/anim/fx-stardust.webp",
+      "liquid": "assets/anim/fx-liquid.webp",
+      "portal": "assets/anim/fx-portal.webp",
+      "glitch": "assets/anim/fx-glitch.webp"
+     }
+    },
+    {
+     "id": "close",
+     "source": {
+      "page": "drip",
+      "key": "close_pool"
+     },
+     "type": "choice",
+     "pool_choice": true,
+     "get": ["bro", "fx", "get", "close_pool"],
+     "get_json": "pool_choice",
+     "set": ["bro", "fx", "set", "close", "only", "{value}"],
+     "layout": "tiles",
+     "only": [
+      "burn",
+      "scatter",
+      "glitch-out"
+     ],
+     "label": {
+      "bro": "When a window closes",
+      "plain": "Close effect"
+     },
+     "try_action": "close-sample",
+     "journal": "deck",
+     "labels": {
+      "glitch-out": {
+       "label": "Glitch out · opt-in"
+      }
+     },
+     "images": {
+      "burn": "assets/fx-burn.jpg",
+      "scatter": "assets/fx-scatter.jpg"
+     },
+     "anims": {
+      "burn": "assets/anim/fx-burn.webp",
+      "scatter": "assets/anim/fx-scatter.webp",
+      "glitch-out": "assets/anim/fx-glitch-out.webp"
+     }
+    },
+    {
+     "id": "fire",
+     "source": {
+      "page": "drip",
+      "key": "fire"
+     },
+     "layout": "tiles",
+     "when": {
+      "close": "burn"
+     },
+     "label": {
+      "bro": "Fire",
+      "plain": "Fire colors"
+     },
+     "try_action": "close-sample",
+     "journal": "deck",
+     "labels": {
+      "spirit": {
+       "label": "Spirit",
+       "help": "blue"
+      },
+      "hellfire": {
+       "label": "Hellfire",
+       "help": "green"
+      },
+      "palette": {
+       "label": "Deck colors"
+      }
+     },
+     "images": {
+      "inferno": "assets/fire-inferno.jpg",
+      "spirit": "assets/fire-spirit.jpg",
+      "hellfire": "assets/fire-hellfire.jpg",
+      "palette": "assets/fire-palette.jpg"
+     },
+     "anims": {
+      "inferno": "assets/anim/fire-inferno.webp",
+      "spirit": "assets/anim/fire-spirit.webp",
+      "hellfire": "assets/anim/fire-hellfire.webp",
+      "palette": "assets/anim/fire-palette.webp"
+     }
+    },
+    {
+     "id": "weird",
+     "type": "choice",
+     "layout": "chips",
+     "opt_in": true,
+     "journal": "deck",
+     "set_many": true,
+     "local": "weird",
+     "default": "none",
+     "label": {
+      "bro": "The weird ones",
+      "plain": "Glitch effects (opt-in)"
+     },
+     "help": "on purpose: they look like breakage",
+     "confirm": "This looks like your screen is broken. That's the joke. Keep it?",
+     "choices": [
+      {
+       "value": "none",
+       "label": "No thanks",
+       "keys": {}
+      },
+      {
+       "value": "glitch-in",
+       "label": "Glitch in",
+       "keys": {
+        "drip.open": "glitch"
+       }
+      },
+      {
+       "value": "glitch-out",
+       "label": "Glitch out",
+       "keys": {
+        "drip.close": "glitch-out"
+       }
+      },
+      {
+       "value": "surprise",
+       "label": "Let Surprise me glitch",
+       "keys": {
+        "drip.glitch_opt_in": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cube",
+   "kicker": "THE FEEL",
+   "stage": "cube",
+   "title": {
+    "bro": "Swipe three fingers. Now.",
+    "plain": "Try the workspace cube"
+   },
+   "sub": "Your desktops are faces of a cube. Drag three fingers sideways on the touchpad and it turns with you. Change your mind halfway and it comes back.",
+   "lilbro": "you're a natural.",
+   "options": [
+    {
+     "id": "enabled",
+     "source": {
+      "page": "kickflip",
+      "key": "enabled"
+     },
+     "set": ["bro", "deck", "set", "kickflip.enabled", "{json}"],
+     "label": {
+      "bro": "The cube",
+      "plain": "Cube"
+     },
+     "journal": "deck",
+     "scope": "all"
+    },
+    {
+     "id": "wrap",
+     "source": {
+      "page": "kickflip",
+      "key": "wrap"
+     },
+     "set": ["bro", "deck", "set", "kickflip.wrap", "{json}"],
+     "label": {
+      "bro": "Wrap around",
+      "plain": "Wrap around"
+     },
+     "journal": "deck",
+     "scope": "all",
+     "help": "past your last desktop it rolls on to the first",
+     "ab": "swipe past the last desktop"
+    },
+    {
+     "id": "flick",
+     "source": {
+      "page": "kickflip",
+      "key": "flick"
+     },
+     "set": ["bro", "deck", "set", "kickflip.flick", "{json}"],
+     "label": {
+      "bro": "Flick",
+      "plain": "Flick sensitivity"
+     },
+     "journal": "deck",
+     "scope": "all",
+     "labels": {
+      "current": {
+       "label": "Lively"
+      }
+     },
+     "ab": "flick hard"
+    },
+    {
+     "id": "settle",
+     "source": {
+      "page": "kickflip",
+      "key": "settle"
+     },
+     "set": ["bro", "deck", "set", "kickflip.settle", "{json}"],
+     "label": {
+      "bro": "Landing",
+      "plain": "How it lands"
+     },
+     "journal": "deck",
+     "scope": "all",
+     "ab": "swipe and let go"
+    },
+    {
+     "id": "rays",
+     "source": {
+      "page": "kickflip",
+      "key": "rays"
+     },
+     "type": "choice",
+     "layout": "chips",
+     "label": {
+      "bro": "Light rays",
+      "plain": "Light rays"
+     },
+     "journal": "deck",
+     "choices": [
+      {
+       "value": 0,
+       "label": "Off"
+      },
+      {
+       "value": 0.7,
+       "label": "Some"
+      },
+      {
+       "value": 1.4,
+       "label": "Lots"
+      }
+     ]
+    },
+    {
+     "id": "holo",
+     "source": {
+      "page": "kickflip",
+      "key": "holo"
+     },
+     "type": "choice",
+     "layout": "chips",
+     "label": {
+      "bro": "Holo foil",
+      "plain": "Holographic foil"
+     },
+     "journal": "deck",
+     "choices": [
+      {
+       "value": 0,
+       "label": "Off"
+      },
+      {
+       "value": 0.7,
+       "label": "Some"
+      },
+      {
+       "value": 1.4,
+       "label": "Lots"
+      }
+     ]
+    },
+    {
+     "id": "backdrop",
+     "source": {
+      "page": "kickflip",
+      "key": "backdrop"
+     },
+     "label": {
+      "bro": "Out in space",
+      "plain": "Backdrop"
+     },
+     "journal": "deck",
+     "only": [
+      "starfield",
+      "aurora",
+      "grid",
+      "embers",
+      "rain"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cursor",
+   "kicker": "THE DETAILS",
+   "stage": "pointer",
+   "title": {
+    "bro": "Big cursor energy.",
+    "plain": "Pointer"
+   },
+   "sub": "Pick a size. Left-handed? Go goofy and the arrow flips.",
+   "lilbro": "a small mouse isn't it for us.",
+   "options": [
+    {
+     "id": "size",
+     "type": "choice",
+     "layout": "tiles",
+     "deck_key": "cursor.size",
+     "scope": "all",
+     "journal": "deck",
+     "label": {
+      "bro": "Size",
+      "plain": "Pointer size"
+     },
+     "choices": [
+      {
+       "value": 32,
+       "label": "32",
+       "glyph": "cursor",
+       "glyph_px": 32
+      },
+      {
+       "value": 48,
+       "label": "48",
+       "glyph": "cursor",
+       "glyph_px": 48
+      },
+      {
+       "value": 64,
+       "label": "64",
+       "glyph": "cursor",
+       "glyph_px": 64
+      },
+      {
+       "value": 72,
+       "label": "72",
+       "glyph": "cursor",
+       "glyph_px": 72
+      },
+      {
+       "value": 96,
+       "label": "96",
+       "glyph": "cursor",
+       "glyph_px": 96
+      }
+     ]
+    },
+    {
+     "id": "stance",
+     "type": "choice",
+     "layout": "chips",
+     "deck_key": "cursor.stance",
+     "journal": "deck",
+     "label": {
+      "bro": "Stance",
+      "plain": "Handedness"
+     },
+     "set": [
+      "bro",
+      "fit",
+      "cursors",
+      "--{value}",
+      "--save"
+     ],
+     "choices": [
+      {
+       "value": "regular",
+       "label": "Regular",
+       "help": "right-handed"
+      },
+      {
+       "value": "goofy",
+       "label": "Goofy",
+       "help": "left-handed: the arrow flips"
+      }
+     ]
+    },
+    {
+     "id": "style",
+     "type": "choice",
+     "layout": "chips",
+     "deck_key": "cursor.style",
+     "journal": "deck",
+     "label": {
+      "bro": "Style",
+      "plain": "Pointer style"
+     },
+     "set": [
+      "bro",
+      "fit",
+      "cursors",
+      "--{value}",
+      "--save"
+     ],
+     "choices": [
+      {
+       "value": "sharp",
+       "label": "Sharp",
+       "help": "faceted neon"
+      },
+      {
+       "value": "soft",
+       "label": "Soft",
+       "help": "rounded"
+      }
+     ],
+     "default": "sharp"
+    }
+   ]
+  },
+  {
+   "id": "icons",
+   "kicker": "THE DETAILS",
+   "stage": "desktop",
+   "title": {
+    "bro": "Tron glass, everywhere.",
+    "plain": "Icons and folders"
+   },
+   "sub": "Your app icons and your folders: glass or candy, frosted aero or smoked.",
+   "lilbro": "folders you can see into. wild, right?",
+   "options": [
+    {
+     "id": "icon_style",
+     "type": "choice",
+     "layout": "tiles",
+     "deck_key": "fit.icon_style",
+     "journal": "deck",
+     "label": {
+      "bro": "Icons",
+      "plain": "Icon style"
+     },
+     "choices": [
+      {
+       "value": "glass",
+       "label": "Glass",
+       "help": "smoked glass tiles",
+       "preview": {
+        "image": "assets/icons-glass.jpg"
+       }
+      },
+      {
+       "value": "candy",
+       "label": "Candy",
+       "help": "glossy color",
+       "preview": {
+        "image": "assets/icons-candy.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "id": "folder_glass",
+     "type": "choice",
+     "layout": "tiles",
+     "deck_key": "fit.folder_glass",
+     "journal": "deck",
+     "label": {
+      "bro": "Folders",
+      "plain": "Folder glass"
+     },
+     "choices": [
+      {
+       "value": "aero",
+       "label": "Aero",
+       "help": "frosted, glossy, bubbles",
+       "preview": {
+        "image": "assets/folders-aero.jpg"
+       }
+      },
+      {
+       "value": "smoked",
+       "label": "Smoked",
+       "help": "dark glass, sharp edges",
+       "preview": {
+        "image": "assets/folders-smoked.jpg"
+       }
+      }
+     ],
+     "default": "aero"
+    },
+    {
+     "id": "files",
+     "type": "action",
+     "label": {
+      "bro": "Open your files",
+      "plain": "Open the file manager"
+     },
+     "run": [
+      "dolphin"
+     ],
+     "detach": true
+    }
+   ]
+  },
+  {
+   "id": "bar",
+   "kicker": "THE DETAILS",
+   "stage": "bar",
+   "title": {
+    "bro": "Your cockpit.",
+    "plain": "Top bar"
+   },
+   "sub": "The bar up top: what it shows and how. Look up — it changes as you pick.",
+   "lilbro": "meters you never have to click. that's the whole point.",
+   "options": [
+    {
+     "id": "profile",
+     "source": {
+      "page": "topshelf",
+      "key": "profile"
+     },
+     "layout": "cards",
+     "label": {
+      "bro": "Layout",
+      "plain": "Bar layout"
+     },
+     "journal": "shelf"
+    },
+    {
+     "id": "battery_skin",
+     "source": {
+      "page": "topshelf",
+      "key": "battery_skin"
+     },
+     "label": {
+      "bro": "Battery",
+      "plain": "Battery style"
+     },
+     "journal": "shelf",
+     "needs": {
+      "rig": "caps.battery"
+     },
+     "labels": {
+      "segments": {
+       "label": "LEDs"
+      }
+     }
+    },
+    {
+     "id": "meter_colors",
+     "source": {
+      "page": "topshelf",
+      "key": "meter_colors"
+     },
+     "label": {
+      "bro": "Meter colors",
+      "plain": "Meter colors"
+     },
+     "journal": "shelf",
+     "labels": {
+      "deck": {
+       "label": "Rainbow"
+      }
+     }
+    },
+    {
+     "id": "workspaces",
+     "source": {
+      "page": "topshelf",
+      "key": "workspaces"
+     },
+     "label": {
+      "bro": "Desktops",
+      "plain": "Workspace indicator"
+     },
+     "journal": "shelf"
+    },
+    {
+     "id": "island",
+     "type": "action",
+     "label": {
+      "bro": "Show me the island",
+      "plain": "Demo the notification island"
+     },
+     "run_seq": [
+      [
+       "bro",
+       "shelf",
+       "demo",
+       "volume"
+      ],
+      [
+       "bro",
+       "shelf",
+       "demo",
+       "deck"
+      ],
+      [
+       "bro",
+       "shelf",
+       "demo",
+       "notify"
+      ]
+     ],
+     "gap": 2.2
+    }
+   ]
+  },
+  {
+   "id": "lock",
+   "kicker": "THE DETAILS",
+   "stage": "desktop",
+   "wide": true,
+   "owner": "bouncer",
+   "title": {
+    "bro": "Pick your bouncer.",
+    "plain": "Lock screen"
+   },
+   "sub": "The first thing you see every day: the scene behind the glass, the old-TV glow, the clock and what it says. Try it in a window — nothing actually locks.",
+   "lilbro": "this is the first thing you see every day. make it slap.",
+   "demo_note": "the lock screen in a window: nothing is locked, any password works. Esc in the preview, or close it here.",
+   "options": [
+    {
+     "id": "background",
+     "tab": "Behind the glass",
+     "source": {
+      "page": "bouncer",
+      "key": "background"
+     },
+     "layout": "tiles",
+     "cols": 7,
+     "no_try": true,
+     "label": {
+      "bro": "Scene",
+      "plain": "Background scene"
+     },
+     "help": "",
+     "journal": "deck",
+     "only": [
+      "auto",
+      "monolith",
+      "plasma",
+      "rainglass",
+      "oilslick",
+      "prism",
+      "wallpaper"
+     ],
+     "labels": {
+      "auto": {
+       "label": "For my rig",
+       "help": "monolith when it can"
+      },
+      "rainglass": {
+       "label": "Rain glass"
+      },
+      "oilslick": {
+       "label": "Oil slick"
+      },
+      "wallpaper": {
+       "label": "My wallpaper"
+      }
+     },
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "background"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "background",
+      "{value}"
+     ],
+     "images": {
+      "auto": "assets/lock-monolith.jpg",
+      "monolith": "assets/lock-monolith.jpg",
+      "plasma": "assets/lock-plasma.jpg",
+      "rainglass": "assets/lock-rainglass.jpg",
+      "oilslick": "assets/lock-oilslick.jpg",
+      "prism": "assets/lock-prism.jpg",
+      "wallpaper": "assets/lock-wallpaper.jpg"
+     }
+    },
+    {
+     "id": "preset",
+     "tab": "Behind the glass",
+     "source": {
+      "page": "bouncer",
+      "key": "preset"
+     },
+     "layout": "tiles",
+     "cols": 4,
+     "span": "half",
+     "show_sub": false,
+     "no_try": true,
+     "label": {
+      "bro": "Vibe",
+      "plain": "Preset"
+     },
+     "help": "",
+     "journal": "deck",
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "preset"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "preset",
+      "{value}"
+     ],
+     "labels": {
+      "golden-era": {
+       "label": "Golden Era",
+       "help": "the iOS 6 homage"
+      }
+     },
+     "images": {
+      "neon": "assets/lock-vibe-neon.jpg",
+      "golden-era": "assets/lock-vibe-golden-era.jpg",
+      "terminal": "assets/lock-vibe-terminal.jpg",
+      "minimal": "assets/lock-vibe-minimal.jpg"
+     }
+    },
+    {
+     "id": "ambient",
+     "tab": "Behind the glass",
+     "source": {
+      "page": "bouncer",
+      "key": "ambient"
+     },
+     "layout": "tiles",
+     "cols": 5,
+     "span": "half",
+     "show_sub": false,
+     "no_try": true,
+     "label": {
+      "bro": "Your other screens",
+      "plain": "Other monitors"
+     },
+     "help": "",
+     "journal": "deck",
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "ambient"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "ambient",
+      "{value}"
+     ],
+     "only": [
+      "auto",
+      "shadows",
+      "bokeh",
+      "lavalamp",
+      "off"
+     ],
+     "labels": {
+      "auto": {
+       "label": "Match"
+      },
+      "lavalamp": {
+       "label": "Lava lamp"
+      },
+      "off": {
+       "label": "Off"
+      }
+     },
+     "images": {
+      "shadows": "assets/lock-ambient-shadows.jpg",
+      "bokeh": "assets/lock-ambient-bokeh.jpg",
+      "lavalamp": "assets/lock-ambient-lavalamp.jpg"
+     }
+    },
+    {
+     "id": "crt",
+     "tab": "The tube",
+     "source": {
+      "page": "bouncer",
+      "key": "crt"
+     },
+     "layout": "tiles",
+     "cols": 4,
+     "no_try": true,
+     "label": {
+      "bro": "Old-TV glow",
+      "plain": "CRT effect"
+     },
+     "help": "scanlines, glow and color fringes at the edges — the text stays sharp",
+     "journal": "deck",
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "crt"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "crt",
+      "{value}"
+     ],
+     "images": {
+      "off": "assets/lock-crt-off.jpg",
+      "subtle": "assets/lock-crt-subtle.jpg",
+      "medium": "assets/lock-crt-medium.jpg",
+      "full": "assets/lock-crt-full.jpg"
+     },
+     "ratio": 2.3
+    },
+    {
+     "id": "crt_kicks",
+     "tab": "The tube",
+     "source": {
+      "page": "bouncer",
+      "key": "crt_kicks"
+     },
+     "no_try": true,
+     "label": {
+      "bro": "Kicks",
+      "plain": "Reactions to keys"
+     },
+     "help": "a little jolt on a key press and a wrong password",
+     "journal": "deck",
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "crt_kicks"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "crt_kicks",
+      "{value}"
+     ],
+     "layout": "chips"
+    },
+    {
+     "id": "clock_style",
+     "tab": "Clock + type",
+     "source": {
+      "page": "bouncer",
+      "key": "clock_style"
+     },
+     "no_try": true,
+     "label": {
+      "bro": "Clock",
+      "plain": "Clock style"
+     },
+     "journal": "deck",
+     "only": [
+      "neon",
+      "classic"
+     ],
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "clock_style"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "clock_style",
+      "{value}"
+     ],
+     "layout": "chips"
+    },
+    {
+     "id": "seconds",
+     "tab": "Clock + type",
+     "source": {
+      "page": "bouncer",
+      "key": "seconds"
+     },
+     "no_try": true,
+     "label": {
+      "bro": "Seconds",
+      "plain": "Show seconds"
+     },
+     "help": "live seconds (only at full send)",
+     "journal": "deck",
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "seconds"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "seconds",
+      "{value}"
+     ],
+     "layout": "chips"
+    },
+    {
+     "id": "fonts",
+     "tab": "Clock + type",
+     "source": {
+      "page": "bouncer",
+      "key": "fonts"
+     },
+     "layout": "tiles",
+     "cols": 4,
+     "ratio": 3.2,
+     "show_sub": false,
+     "no_try": true,
+     "label": {
+      "bro": "Type",
+      "plain": "Clock font"
+     },
+     "help": "",
+     "journal": "deck",
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "fonts",
+      "{value}"
+     ],
+     "images": {
+      "chakra-petch": "assets/lock-font-chakra-petch.jpg",
+      "orbitron": "assets/lock-font-orbitron.jpg",
+      "michroma": "assets/lock-font-michroma.jpg",
+      "share-tech-mono": "assets/lock-font-share-tech-mono.jpg"
+     }
+    },
+    {
+     "id": "glitch_clock",
+     "tab": "Clock + type",
+     "type": "choice",
+     "layout": "chips",
+     "opt_in": true,
+     "journal": "deck",
+     "default": "no",
+     "label": {
+      "bro": "Glitch clock",
+      "plain": "Glitching clock (opt-in)"
+     },
+     "help": "on purpose: live seconds, and the digits glitch on every tick",
+     "confirm": "The clock glitches on every tick. Looks broken on purpose. Keep it?",
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "clock_style"
+     ],
+     "get_json": "is:glitch",
+     "choices": [
+      {
+       "value": "no",
+       "label": "No thanks",
+       "run": [
+        "bro",
+        "lock",
+        "unset",
+        "clock_style"
+       ]
+      },
+      {
+       "value": "yes",
+       "label": "Glitch it",
+       "run": [
+        "bro",
+        "lock",
+        "set",
+        "clock_style",
+        "glitch"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "slide_text",
+     "tab": "Words",
+     "source": {
+      "page": "bouncer",
+      "key": "slide_text"
+     },
+     "no_try": true,
+     "label": {
+      "bro": "Slide text",
+      "plain": "Unlock slider text"
+     },
+     "help": "what the slider says",
+     "journal": "deck",
+     "labels": {
+      "slide": {
+       "label": "slide to unlock"
+      },
+      "third-eye": {
+       "label": "third eye to unlock"
+      },
+      "warrant": {
+       "label": "get a warrant"
+      }
+     },
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "slide_text"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "slide_text",
+      "{value}"
+     ],
+     "text": {
+      "placeholder": "or type your own",
+      "max_chars": 60
+     },
+     "layout": "chips"
+    },
+    {
+     "id": "welcome_line",
+     "tab": "Words",
+     "type": "choice",
+     "layout": "chips",
+     "journal": "deck",
+     "label": {
+      "bro": "Welcome-back line",
+      "plain": "Line after unlocking"
+     },
+     "help": "rides in as the desktop comes back",
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "text_success"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "text_success",
+      "{value}"
+     ],
+     "choices": [
+      {
+       "value": "welcome home, bro",
+       "label": "welcome home, bro"
+      },
+      {
+       "value": "welcome back",
+       "label": "welcome back"
+      },
+      {
+       "value": "back in action",
+       "label": "back in action"
+      },
+      {
+       "value": "",
+       "label": "no line"
+      }
+     ],
+     "text": {
+      "placeholder": "or type your own",
+      "max_chars": 60
+     }
+    },
+    {
+     "id": "copy",
+     "tab": "Words",
+     "source": {
+      "page": "bouncer",
+      "key": "copy"
+     },
+     "no_try": true,
+     "label": {
+      "bro": "Voice",
+      "plain": "Wording"
+     },
+     "journal": "deck",
+     "labels": {
+      "bro": {
+       "label": "Bro",
+       "help": "“let yourself in”"
+      },
+      "plain": {
+       "label": "Plain",
+       "help": "“Password”"
+      }
+     },
+     "get": [
+      "bro",
+      "lock",
+      "get",
+      "copy"
+     ],
+     "set": [
+      "bro",
+      "lock",
+      "set",
+      "copy",
+      "{value}"
+     ],
+     "layout": "chips"
+    },
+    {
+     "id": "try",
+     "type": "action",
+     "footer": true,
+     "demo": true,
+     "run": [
+      "bro",
+      "lock",
+      "preview"
+     ],
+     "label": {
+      "bro": "try it — nothing locks",
+      "plain": "Preview"
+     }
+    }
+   ]
+  },
+  {
+   "id": "saver",
+   "kicker": "THE DETAILS",
+   "stage": "desktop",
+   "title": {
+    "bro": "Zoned out.",
+    "plain": "Screensaver and sleep"
+   },
+   "sub": "What plays when you walk away, then how long until it locks and the screen goes dark.",
+   "lilbro": "walk away. come back. it's still cool.",
+   "options": [
+    {
+     "id": "saver",
+     "type": "choice",
+     "layout": "tiles",
+     "deck_key": "zone.saver",
+     "scope": "all",
+     "journal": "deck",
+     "label": {
+      "bro": "Saver",
+      "plain": "Screensaver"
+     },
+     "try": [
+      "bro",
+      "zone",
+      "preview",
+      "{value}"
+     ],
+     "choices": [
+      {
+       "value": "starfield",
+       "label": "Starfield",
+       "help": "fly through the stars onto the ring",
+       "preview": {
+        "image": "assets/saver-starfield.jpg"
+       }
+      },
+      {
+       "value": "plasma",
+       "label": "Plasma",
+       "help": "the plasma paints itself",
+       "preview": {
+        "image": "assets/saver-plasma.jpg"
+       }
+      },
+      {
+       "value": "burnout",
+       "label": "Burnout",
+       "help": "the desktop smolders",
+       "preview": {
+        "image": "assets/saver-burnout.jpg"
+       }
+      },
+      {
+       "value": "random",
+       "label": "Surprise me",
+       "glyph": "dice"
+      },
+      {
+       "value": "none",
+       "label": "None",
+       "help": "straight to the lock",
+       "glyph": "lock"
+      }
+     ]
+    },
+    {
+     "id": "idle",
+     "type": "choice",
+     "layout": "timeline",
+     "label": {
+      "bro": "Saver after",
+      "plain": "Start the screensaver after"
+     },
+     "needs": {
+      "command": "zone set"
+     },
+     "set": [
+      "bro",
+      "zone",
+      "set",
+      "ac.idle",
+      "{value}"
+     ],
+     "get": [
+      "bro",
+      "zone",
+      "get",
+      "ac.idle"
+     ],
+     "journal": "value",
+     "choices": [
+      {
+       "value": 180,
+       "label": "3 min"
+      },
+      {
+       "value": 300,
+       "label": "5 min"
+      },
+      {
+       "value": 600,
+       "label": "10 min"
+      },
+      {
+       "value": 900,
+       "label": "15 min"
+      }
+     ]
+    },
+    {
+     "id": "screen_off",
+     "type": "choice",
+     "layout": "timeline",
+     "label": {
+      "bro": "Screen off once locked",
+      "plain": "Turn the screen off after"
+     },
+     "needs": {
+      "command": "zone set"
+     },
+     "set": [
+      "bro",
+      "zone",
+      "set",
+      "ac.screen_off",
+      "{value}"
+     ],
+     "get": [
+      "bro",
+      "zone",
+      "get",
+      "ac.screen_off"
+     ],
+     "journal": "value",
+     "choices": [
+      {
+       "value": 15,
+       "label": "15 s"
+      },
+      {
+       "value": 90,
+       "label": "90 s"
+      },
+      {
+       "value": 300,
+       "label": "5 min"
+      }
+     ]
+    },
+    {
+     "id": "suspend",
+     "type": "choice",
+     "layout": "timeline",
+     "label": {
+      "bro": "On battery, nap after",
+      "plain": "On battery, sleep after"
+     },
+     "needs": {
+      "command": "zone set",
+      "rig": "caps.battery"
+     },
+     "set": [
+      "bro",
+      "zone",
+      "set",
+      "battery.suspend",
+      "{value}"
+     ],
+     "get": [
+      "bro",
+      "zone",
+      "get",
+      "battery.suspend"
+     ],
+     "journal": "value",
+     "choices": [
+      {
+       "value": 0,
+       "label": "never"
+      },
+      {
+       "value": 900,
+       "label": "15 min"
+      },
+      {
+       "value": 1800,
+       "label": "30 min"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "plasma",
+   "kicker": "THE DETAILS",
+   "stage": "plasma",
+   "title": {
+    "bro": "Paint with your cursor.",
+    "plain": "Cursor plasma"
+   },
+   "sub": "Move your mouse over the empty desktop. That's the plasma: ink that follows you behind the windows. Keep it, tone it down, or turn it off.",
+   "lilbro": "go on. draw something.",
+   "options": [
+    {
+     "id": "enabled",
+     "source": {
+      "page": "fluid",
+      "key": "enabled"
+     },
+     "layout": "chips",
+     "scope": "all",
+     "journal": "deck",
+     "label": {
+      "bro": "Plasma",
+      "plain": "Cursor plasma"
+     }
+    },
+    {
+     "id": "look",
+     "type": "choice",
+     "layout": "tiles",
+     "label": {
+      "bro": "Look",
+      "plain": "Plasma style"
+     },
+     "needs": {
+      "command": "plasma set"
+     },
+     "set": [
+      "bro",
+      "plasma",
+      "set",
+      "look",
+      "{value}"
+     ],
+     "get": [
+      "bro",
+      "plasma",
+      "get",
+      "look"
+     ],
+     "journal": "value",
+     "choices": [
+      {
+       "value": "classic",
+       "label": "Classic",
+       "help": "the original: big, swirly, burns white",
+       "image": "../fluid/previews/classic.jpg"
+      },
+      {
+       "value": "silk",
+       "label": "Silk",
+       "help": "soft ribbons, the rainbow walking",
+       "image": "../fluid/previews/silk.jpg"
+      },
+      {
+       "value": "storm",
+       "label": "Storm",
+       "help": "electric swirls that burn out fast",
+       "image": "../fluid/previews/storm.jpg"
+      },
+      {
+       "value": "ink",
+       "label": "Ink",
+       "help": "dark smoke, neon on its folds",
+       "image": "../fluid/previews/ink.jpg"
+      },
+      {
+       "value": "neon",
+       "label": "Neon",
+       "help": "candy strokes in your deck's colors",
+       "image": "../fluid/previews/neon.jpg"
+      }
+     ],
+     "anims": {
+      "classic": "assets/anim/plasma-classic.webp",
+      "silk": "assets/anim/plasma-silk.webp",
+      "storm": "assets/anim/plasma-storm.webp",
+      "ink": "assets/anim/plasma-ink.webp",
+      "neon": "assets/anim/plasma-neon.webp"
+     },
+     "cols": 3
+    }
+   ]
+  },
+  {
+   "id": "power",
+   "kicker": "THE MACHINE",
+   "stage": "desktop",
+   "title": {
+    "bro": "Send it — or chill.",
+    "plain": "Power levels"
+   },
+   "sub": "BrOS changes gears by itself: everything on the charger, lighter on battery, all effects off while you game.",
+   "lilbro": "plug in = full send. that's the rule.",
+   "options": [
+    {
+     "id": "level",
+     "type": "choice",
+     "layout": "hexes",
+     "label": {
+      "bro": "Who picks the level",
+      "plain": "Power level"
+     },
+     "journal": "value",
+     "get": [
+      "bro",
+      "send",
+      "status",
+      "--json"
+     ],
+     "get_json": "mode_or_level",
+     "set": [
+      "bro",
+      "send",
+      "{value}"
+     ],
+     "choices": [
+      {
+       "value": "auto",
+       "label": "Let BrOS pick",
+       "help": "full-send on the charger, chill on battery, locked-in while a game runs",
+       "glyph": "wand"
+      },
+      {
+       "value": "full-send",
+       "label": "full-send",
+       "help": "everything, always (until you say auto)",
+       "glyph": "rocket"
+      },
+      {
+       "value": "chill",
+       "label": "chill",
+       "help": "fewer frames, shorter tails, lighter blur",
+       "glyph": "leaf"
+      },
+      {
+       "value": "locked-in",
+       "label": "locked-in",
+       "help": "effects off, the GPU belongs to the game",
+       "glyph": "crosshair"
+      }
+     ]
+    },
+    {
+     "id": "keep_fire",
+     "type": "toggle",
+     "layout": "chips",
+     "label": {
+      "bro": "Keep the fire on battery",
+      "plain": "Full effects on battery"
+     },
+     "journal": "value",
+     "get": [
+      "bro",
+      "send",
+      "get",
+      "chill.keep"
+     ],
+     "get_json": "contains:drip",
+     "set_on": [
+      "bro",
+      "send",
+      "keep",
+      "drip"
+     ],
+     "set_off": [
+      "bro",
+      "send",
+      "unkeep",
+      "drip"
+     ]
+    },
+    {
+     "id": "thermal",
+     "type": "toggle",
+     "layout": "chips",
+     "label": {
+      "bro": "Chill when it's hot",
+      "plain": "Step down when hot"
+     },
+     "journal": "value",
+     "get": [
+      "bro",
+      "send",
+      "get",
+      "thermal.enabled"
+     ],
+     "get_json": "bool",
+     "set_on": [
+      "bro",
+      "send",
+      "thermal",
+      "on"
+     ],
+     "set_off": [
+      "bro",
+      "send",
+      "thermal",
+      "off"
+     ]
+    },
+    {
+     "id": "lift",
+     "type": "action",
+     "label": {
+      "bro": "Run the 3-minute test",
+      "plain": "Benchmark this machine (3 min)"
+     },
+     "help": "Lift takes the screen for about 3 minutes, hands off. Touch anything and it stops and puts everything back.",
+     "run": [
+      "bro",
+      "lift",
+      "quick"
+     ],
+     "detach": true,
+     "needs": {
+      "tier_not": "potato"
+     },
+     "then": {
+      "id": "recommend",
+      "label": "Use Lift's suggestions",
+      "run": [
+       "bro",
+       "lift",
+       "recommend",
+       "--write"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "moves",
+   "kicker": "THE MOVES",
+   "stage": "moves",
+   "title": {
+    "bro": "Learn the moves.",
+    "plain": "Gestures and shortcuts"
+   },
+   "sub": "Ten moves and you're a local. Do each one for real — I'll know.",
+   "lilbro": "you're a local now.",
+   "options": []
+  },
+  {
+   "id": "done",
+   "kicker": "",
+   "stage": "ring",
+   "title": {
+    "bro": "You're set.",
+    "plain": "All done"
+   },
+   "sub": "Change anything later: middle-click the bar for HyprBro Customize, run `bro customize`, `bro welcome --chapter cube`, or just say it: `bro make wallpapers infinite`. Stuck? SUPER + CTRL + ALT + B.",
+   "lilbro": "welcome home, bro.",
+   "options": [
+    {
+     "id": "play",
+     "type": "action",
+     "label": {
+      "bro": "Got games? Play",
+      "plain": "Play a game"
+     },
+     "help": "Snake, a maze chase and a brick breaker, built in the house style. Your scores stay on this machine. Sound is off until you turn it on; Esc backs out of anything.",
+     "run": [
+      "bro",
+      "arcade",
+      "--greet"
+     ],
+     "detach": true,
+     "needs": {
+      "command": "arcade"
+     }
+    },
+    {
+     "id": "save_deck",
+     "type": "action",
+     "label": {
+      "bro": "Save this as my own deck",
+      "plain": "Save as a theme"
+     },
+     "run": [
+      "bro",
+      "deck",
+      "new",
+      "my-deck",
+      "--from",
+      "{deck}"
+     ]
+    },
+    {
+     "id": "customize",
+     "type": "action",
+     "label": {
+      "bro": "Open HyprBro Customize",
+      "plain": "Open settings"
+     },
+     "run": [
+      "bro",
+      "customize"
+     ],
+     "detach": true
+    }
+   ]
+  }
+ ]
+}

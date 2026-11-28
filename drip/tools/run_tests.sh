@@ -1,0 +1,428 @@
+#!/usr/bin/env bash
+# tools/run_tests.sh - drip's offline tests. Never touches the real system: no install into ~/.config or
+# ~/.local, no sudo, never talks to a running Hyprland (HYPRBRO_NO_LIVE=1, scratch XDG_RUNTIME_DIR, no instance
+# signature). Everything happens in a scratch dir.
+#   tools/run_tests.sh [scratch-dir]      (default: $TMPDIR/drip-tests)
+# Sections: 1 unit (safety gate, rules) · 2 sentinel · 3 check_so · 4 shaders · 5 burn A/B · 6 make install ·
+#           7 hooks + fragment · 8 fragment under HyprBro's loader · 9 Hyprland --verify-config
+set -uo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+repo=$(pwd)
+root=$(cd .. && pwd)
+export TMPDIR="${TMPDIR:-$HOME/.cache/hyprbro/tmp/drip}"
+mkdir -p "$TMPDIR"
+T=${1:-$TMPDIR/drip-tests}
+case $T in /*) ;; *) T=$repo/$T ;; esac
+rm -rf -- "$T"; mkdir -p -- "$T"
+LUA=$(command -v lua5.5 || command -v lua)
+pass=0; fail=0; skip=0
+ok()   { pass=$((pass + 1)); printf '\033[32mPASS\033[0m %s\n' "$*"; }
+bad()  { fail=$((fail + 1)); printf '\033[31mFAIL\033[0m %s\n' "$*"; }
+skp()  { skip=$((skip + 1)); printf '\033[33mSKIP\033[0m %s\n' "$*"; }
+t()    { local name=$1; shift; if "$@"; then ok "$name"; else bad "$name"; fi; }
+hdr()  { printf '\n\033[1m## %s\033[0m\n' "$*"; }
+# a clean environment for hooks: throwaway HOME, no Hyprland reachable
+jail() { # HOME_DIR cmd...
+    local h=$1; shift
+    mkdir -p "$h/run"; chmod 700 "$h/run"
+    env -i HOME="$h" PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="$h/run" HYPRBRO_ROOT="$root" HYPRBRO_NO_LIVE=1 \
+        TMPDIR="$TMPDIR" LANG=C.UTF-8 "$@"
+}
+
+# Check the real paths the Drip fixtures could affect. Other components run and
+# install concurrently on this host, so shared parent-directory mtimes can move.
+REALH=$(getent passwd "$(id -u)" | cut -d: -f6)
+canary() {
+    local p st="$REALH/.local/state/hyprbro"
+    for p in "$REALH/.config/hypr/hyprbro/60-drip.lua" "$REALH/.config/hyprbro/deck-overrides.json" \
+        "$REALH/.local/lib/hyprbro/drip" "$REALH/.local/share/hyprbro/drip" \
+        "$REALH/.local/share/hyprbro/customize/drip.json" "$st/drip" "$st/deck.json" "$st/manifest/drip.tsv" \
+        "$st/armed" "$st/bailed" "$st/sessions"; do
+        if [ -e "$p" ]; then find "$p" -printf '%p %T@ %s\n'; else printf 'absent %s\n' "$p"; fi
+    done | sort
+}
+canary >"$T/canary.before"
+# the sentinel tests force the sentinel on: make sure a forgotten *_STATE_DIR can never reach a real home
+export HYPRBRO_STATE="$T/never-real-state" XDG_STATE_HOME="$T/never-real-xdg-state"
+
+# ------------------------------------------------------------------------------------------------------
+hdr "1. unit: safety gate (versionAllowed, ABI) + option parsers"
+if make -s -f plugin/plugin.mk test-safety >"$T/test-safety.build.log" 2>&1; then
+    t "versions table" build/test_safety versions
+    t "ABI-hash mismatch refused" build/test_safety abi-mismatch
+else bad "build test_safety (see $T/test-safety.build.log)"; fi
+if g++ -std=c++23 -O1 -o build/test_rules tools/test_rules.cpp plugin/rules.cpp effect/Kinds.cpp >"$T/test-rules.build.log" 2>&1; then
+    out=$(build/test_rules); echo "$out" | tail -n 3 | sed 's/^/    /'
+    t "per_app rules, random pools (glitch opt-in only), palette, kinds" grep -q "RULES TEST PASSED" <<<"$out"
+else bad "build test_rules (see $T/test-rules.build.log)"; fi
+
+# ------------------------------------------------------------------------------------------------------
+hdr "2. crash-guard sentinel (static ctor/dtor in safety.cpp; file shared with HyprBro's loader)"
+S1=$T/sentinel-clean
+out=$(HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S1 build/test_safety sentinel-hold "$S1/armed")
+t "armed while loaded (1 line, own pid)" grep -q "armed-lines-while-loaded=1 " <<<"$out"
+t "line format: boot_id pid starttime time so" grep -Eq "^armed-line: [0-9a-f-]{36} [0-9]+ [0-9]+ [0-9]+ [^ ]+$" <<<"$out"
+t "clean exit -> destructor removed the line" test ! -e "$S1/armed"
+S2=$T/sentinel-crash
+(ulimit -c 0; HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 exec build/test_safety sentinel-crash) >"$T/crash.out" 2>&1
+rc=$?
+crashed_pid=$(sed -n 's/.*pid=\([0-9]*\).*/\1/p' "$T/crash.out")
+t "simulated crash died by SIGABRT (rc $rc)" test "$rc" -eq 134
+t "crash -> line for pid $crashed_pid left behind" grep -q " $crashed_pid " "$S2/armed"
+S3=$T/sentinel-notcompositor
+HYPRBRO_DRIP_STATE_DIR=$S3 build/test_safety sentinel-hold "$S3/armed" >/dev/null
+t "not a Hyprland process (no force) -> inactive" test ! -e "$S3"
+S4=$T/sentinel-off
+HYPRBRO_SENTINEL=off HYPRBRO_DRIP_STATE_DIR=$S4 build/test_safety sentinel-hold "$S4/armed" >/dev/null
+t "HYPRBRO_SENTINEL=off -> inactive" test ! -e "$S4"
+HYPRBRO_DRIP_SENTINEL=off HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S4 build/test_safety sentinel-hold "$S4/armed" >/dev/null
+t "HYPRBRO_DRIP_SENTINEL=off beats HYPRBRO_SENTINEL" test ! -e "$S4"
+S5=$T/sentinel-hbstate
+HYPRBRO_SENTINEL=force HYPRBRO_STATE=$S5 build/test_safety sentinel-hold "$S5/armed" >"$T/hbstate.out"
+t "default state dir follows \$HYPRBRO_STATE (HyprBro's armed file)" grep -q "armed-lines-while-loaded=1 " "$T/hbstate.out"
+cp "$S2/armed" "$T/two-armed"
+HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 build/test_safety sentinel-hold "$S2/armed" >"$T/hold2.out"
+t "clean session disarms only itself (crashed line kept)" bash -c "cmp -s '$T/two-armed' '$S2/armed' && grep -q 'armed-lines-while-loaded=2 ' '$T/hold2.out'"
+S6=$T/sentinel-peer
+HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S6 build/test_safety sentinel-peer "$S6/armed" >"$T/peer.out"
+t "two plugins in one process: our exit keeps the other plugin's line" bash -c "[[ \$(wc -l <'$S6/armed') == 1 ]] && grep -q 'hypr-kickflip' '$S6/armed'"
+# HyprBro's loader (core) must parse our line and judge it the way the crash ladder expects
+if [ -f "$root/hypr/hyprbro.lua" ]; then
+    out=$(HYPRBRO_NO_AUTORUN=1 "$LUA" - "$root/hypr/hyprbro.lua" "$S2" "$crashed_pid" <<'EOF'
+local M = dofile(arg[1])
+local p = M.paths({ state = arg[2], home = "/nonexistent" })
+local list = M.read_armed(p)
+local found = false
+for _, a in ipairs(list) do if a.pid == arg[3] then found = true end end
+local me = M.self_identity(M.paths({}))
+local d = M.decide(p, me, {}, list)
+print("found=" .. tostring(found) .. " decision=" .. d.decision)
+EOF
+)
+    echo "    $out"
+    t "core loader reads the crashed drip line and benches the next session" grep -q "found=true decision=bench" <<<"$out"
+else skp "core loader not present"; fi
+
+# ------------------------------------------------------------------------------------------------------
+hdr "3. check_so: load-safety check of a built .so"
+if [ -f build/hypr-drip.so ]; then
+    t "check_so passes on build/hypr-drip.so (exports, built for this Hyprland, all symbols resolve)" bash -c "tools/check_so.sh build/hypr-drip.so >'$T/check-ok.out' 2>&1"
+    own=$(nm -D --defined-only build/hypr-drip.so | c++filt | grep -cE 'hyprdrip::|drip::|burn::|hbsafety' || true)
+    t "none of our own symbols are exported (hidden visibility)" test "$own" = 0
+    t "exports pluginInit/pluginExit/pluginAPIVersion" bash -c "nm -D --defined-only build/hypr-drip.so | grep -qw pluginInit && nm -D --defined-only build/hypr-drip.so | grep -qw pluginExit"
+    t "linked with -z now (BIND_NOW)" bash -c "readelf -d build/hypr-drip.so | grep -qE 'BIND_NOW|FLAGS.*NOW'"
+else skp "build/hypr-drip.so not built (make build)"; fi
+mkdir -p "$T/neg"
+cat >"$T/neg/missing_sym.cpp" <<'EOF'
+#include <string>
+extern "C" void hyprland_function_removed_in_next_release();
+extern "C" __attribute__((visibility("default"))) std::string pluginAPIVersion() { return "0.2"; }
+extern "C" __attribute__((visibility("default"))) void* pluginInit(void*) { hyprland_function_removed_in_next_release(); return nullptr; }
+EOF
+g++ -std=c++26 -shared -fPIC -o "$T/neg/missing_sym.so" "$T/neg/missing_sym.cpp"
+out=$(tools/check_so.sh "$T/neg/missing_sym.so" 2>&1)
+t "check_so rejects an unresolvable symbol" grep -q "hyprland_function_removed_in_next_release" <<<"$out"
+printf 'int x;\n' >"$T/neg/noexp.cpp" && g++ -shared -fPIC -o "$T/neg/noexp.so" "$T/neg/noexp.cpp"
+out=$(tools/check_so.sh "$T/neg/noexp.so" 2>&1)
+t "check_so rejects a .so without pluginInit / build info" grep -q 'does not export pluginInit' <<<"$out"
+if [ -f build/hypr-drip.so ]; then
+    /usr/bin/Hyprland --version-json | sed 's/"commit": "[0-9a-f]*"/"commit": "0123456789abcdef0123456789abcdef01234567"/' >"$T/fake-upgraded.json"
+    out=$(HYPRBRO_DRIP_VERSION_JSON=$T/fake-upgraded.json HYPR_BURN_VERSION_JSON=$T/fake-upgraded.json tools/check_so.sh build/hypr-drip.so 2>&1)
+    t "check_so rejects a .so built for another Hyprland commit" grep -q "rebuild needed" <<<"$out"
+fi
+
+# ------------------------------------------------------------------------------------------------------
+hdr "4. shaders: every effect and fire variant builds and draws offscreen (EGL, no display)"
+if make -s harness >"$T/harness.build.log" 2>&1; then
+    mkdir -p build/assets "$T/frames"
+    [ build/assets/window-terminal.rgba -nt assets/window-terminal.png ] || magick assets/window-terminal.png -depth 8 rgba:build/assets/window-terminal.rgba
+    [ build/assets/bg.rgba -nt assets/bg.png ] || magick assets/bg.png -depth 8 rgba:build/assets/bg.rgba
+    WS=$(magick assets/window-terminal.png -format '%wx%h' info:)
+    for fx in burn scatter glitch-out stardust liquid portal glitch; do
+        out=$(build/harness --window build/assets/window-terminal.rgba --wsize "$WS" --bg build/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
+              --scale 1 --effect "$fx" --progress 0.4 --out "$T/frames" 2>&1); rc=$?
+        out=$(sed -E '/^MESA-EGL: warning: (egl: failed to create dri2 screen|DRI2: failed to create screen)$/d' <<<"$out")
+        t "effect $fx builds + draws (no warnings, no GL error)" bash -c "[[ $rc == 0 ]] && ! grep -qiE 'disabled|GL error|failed' <<<\"\$1\"" _ "$out"
+    done
+    for fire in spirit hellfire palette; do
+        out=$(build/harness --window build/assets/window-terminal.rgba --wsize "$WS" --bg build/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
+              --scale 1 --effect burn --fire "$fire" --progress 0.4 --out "$T/frames" 2>&1); rc=$?
+        out=$(sed -E '/^MESA-EGL: warning: (egl: failed to create dri2 screen|DRI2: failed to create screen)$/d' <<<"$out")
+        t "burn fire=$fire builds + draws" bash -c "[[ $rc == 0 ]] && ! grep -qiE 'disabled|GL error|failed|falling back' <<<\"\$1\"" _ "$out"
+    done
+else bad "harness build (see $T/harness.build.log)"; fi
+
+# ------------------------------------------------------------------------------------------------------
+hdr "5. compare Burn against a separate reference renderer"
+REF=${DRIP_BURN_REF:-$HOME/.cache/hyprbro/tmp/drip/permissive-burn-ref}
+if [ -d "$REF" ]; then
+    printf '    Burn reference: %s\n' "$REF"
+    out=$(tools/ab_burn.sh "$REF" 2>&1); rc=$?
+    echo "$out" | tail -n 2 | sed 's/^/    /'
+    t "20 burn frames (2 windows x 2 seeds x 5 moments) identical" bash -c "[[ $rc == 0 ]] && [[ \$(grep -c '^ok' <<<\"\$1\") == 20 ]]" _ "$out"
+else skp "set DRIP_BURN_REF to a separate reference component tree to compare Burn frames"; fi
+
+# ------------------------------------------------------------------------------------------------------
+hdr "6. make install: per-build file, current, builds"
+if [ -f build/hypr-drip.so ]; then
+    P=$T/lib/drip
+    make -s install PREFIX="$P" >"$T/install1.out" 2>&1
+    cur=$(cat "$P/current" 2>/dev/null)
+    t "current names a per-build file (hypr-drip-<sha12>.so)" bash -c "[[ '$cur' =~ ^hypr-drip-[0-9a-f]{12}\.so$ ]] && [[ -f '$P/$cur' ]]"
+    commit=$(sed -n 's/^#define GIT_COMMIT_HASH *"\(.*\)"/\1/p' /usr/include/hyprland/src/version.h)
+    t "builds maps it to the Hyprland commit it was built for (Pin's format: file, commit, version, time)" grep -qP "^$cur\t$commit\t[0-9][^\t]*\t[0-9]+\$" "$P/builds"
+    marker=$(python3 tools/embed_shaders.py --source-id)
+    t "staged binary carries this release's native source ID" env LC_ALL=C grep -aFq "$marker" "$P/$cur"
+    for state in current old legacy; do
+        case $state in
+            current) printf '%s\0' "$marker" >"$T/plugin-probe" ;;
+            old) printf 'HYPRDRIP_SOURCE=%064d\0' 0 >"$T/plugin-probe" ;;
+            legacy) printf 'ABI only\0' >"$T/plugin-probe" ;;
+        esac
+        probe=$T/source-id-home/.local/lib/hyprbro/drip
+        mkdir -p "$probe"
+        cp "$T/plugin-probe" "$probe/$cur"
+        cp "$P/builds" "$P/current" "$probe/"
+        out=$(jail "$T/source-id-home" HYPRBRO_DRY_RUN=1 bash hooks/install 2>&1)
+        if [ "$state" = current ]; then
+            t "matching Drip sources and ABI reuse the plugin" grep -q 'matches the Drip sources' <<<"$out"
+        else
+            t "$state sources with matching ABI schedule a native rebuild" grep -q 'would build:' <<<"$out"
+        fi
+    done
+    make -s install PREFIX="$P" >/dev/null 2>&1
+    t "re-install is idempotent (one builds line)" test "$(grep -c "^$cur" "$P/builds")" = 1
+    for i in 1 2 3 4 5; do cp "$P/$cur" "$P/hypr-drip-00000000000$i.so"; printf 'hypr-drip-00000000000%s.so\t%s\n' "$i" "$commit" >>"$P/builds"; sleep 0.01; done
+    make -s install PREFIX="$P" KEEP=3 >/dev/null 2>&1
+    t "old builds pruned (current kept, builds lines follow the files)" bash -c "[[ -f '$P/$cur' ]] && [[ \$(ls '$P'/hypr-drip-*.so | wc -l) -le 3 ]] && [[ \$(wc -l <'$P/builds') == \$(ls '$P'/hypr-drip-*.so | wc -l) ]]"
+    # live updates (REPORT round 2): stage next to the live build, swap, roll back
+    S=$T/stage; mkdir -p "$S"; : >"$S/hypr-drip-0123456789ab.so"; printf 'hypr-drip-0123456789ab.so\t%s\n' "$commit" >"$S/builds"
+    echo hypr-drip-0123456789ab.so >"$S/current"
+    make -s stage PREFIX="$S" >/dev/null 2>&1
+    t "stage: the new build + its builds line next to the live one, current untouched" \
+        bash -c "[[ -f '$S/$cur' ]] && grep -q '^$cur	' '$S/builds' && [[ \$(cat '$S/current') == hypr-drip-0123456789ab.so ]] && [[ -f '$S/hypr-drip-0123456789ab.so' ]]"
+    make -s swap PREFIX="$S" TO=hypr-drip-feedfeedfeed.so >/dev/null 2>&1; rc1=$?
+    make -s swap PREFIX="$S" TO=../builds >/dev/null 2>&1; rc2=$?
+    t "swap refuses a build that is not staged or a path (current untouched)" bash -c "[[ $rc1 != 0 && $rc2 != 0 ]] && [[ \$(cat '$S/current') == hypr-drip-0123456789ab.so ]]"
+    make -s swap PREFIX="$S" TO="$cur" >/dev/null 2>&1
+    t "swap: current names the new build" bash -c "[[ \$(cat '$S/current') == '$cur' ]]"
+    make -s swap PREFIX="$S" TO=hypr-drip-0123456789ab.so >/dev/null 2>&1
+    t "rollback: swap back to the previous build" bash -c "[[ \$(cat '$S/current') == hypr-drip-0123456789ab.so ]]"
+    make -s uninstall PREFIX="$P" >/dev/null 2>&1
+    t "uninstall removes it" test ! -e "$P/current"
+else skp "make install (no build)"; fi
+
+# ------------------------------------------------------------------------------------------------------
+hdr "7. hooks + fragment (throwaway HOME, no Hyprland)"
+H=$T/home; mkdir -p "$H"
+cat >"$T/deck.json" <<'EOF'
+{ "name": "t", "palette": { "rainbow": ["#ff0000", "#00ff00", "#0000ff"] },
+  "drip": { "open": "portal", "close": "scatter", "fire": "spirit",
+            "per_app": { "kitty": {"open": "liquid"}, "steam": "none", "firefox": {"close": "burn", "duration": 1.2} } } }
+EOF
+frag=$H/.config/hypr/hyprbro/60-drip.lua
+# not registered (docs/COMPONENTS.md self-guard): runtime hooks do nothing, and never write a fragment
+jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/send chill >/dev/null 2>&1; rc1=$?
+jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/deck "$T/deck.json" >/dev/null 2>&1; rc2=$?
+out=$(jail "$H" bash hooks/doctor 2>&1); rc3=$?
+t "not registered: send/deck succeed without writing a fragment, doctor says so" \
+    bash -c "[[ $rc1 == 0 && $rc2 == 0 && $rc3 == 0 ]] && [[ ! -e '$frag' ]] && grep -q 'not installed' <<<\"\$1\"" _ "$out"
+mkdir -p "$H/.local/state/hyprbro/installed"; echo "by=drip tests" >"$H/.local/state/hyprbro/installed/drip"
+jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/install --fragment >"$T/frag.out" 2>&1
+t "fragment written" test -f "$frag"
+t "fragment compiles (luac5.5 -p)" luac5.5 -p "$frag"
+t "deck effects + fire in the fragment" bash -c "grep -q 'open = \[==\[portal\]==\]' '$frag' && grep -q 'close = \[==\[scatter\]==\]' '$frag' && grep -q 'fire = \[==\[spirit\]==\]' '$frag'"
+t "deck per_app -> rule string" grep -q 'per_app = \[==\[kitty => open=liquid ; steam => none ; firefox => close=burn duration=1.2\]==\]' "$frag"
+t "deck palette -> palette string" grep -q 'palette = \[==\[#ff0000 #00ff00 #0000ff\]==\]' "$frag"
+t "glitch stays opt-in by default" grep -q 'glitch_opt_in = false' "$frag"
+t "live burn tuning carried over (neighbor_delay 1.2)" grep -q 'neighbor_delay = 1.2' "$frag"
+jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/send chill >/dev/null 2>&1
+t "send chill -> quality 0.5, still enabled" bash -c "grep -q 'quality = 0.5' '$frag' && grep -q 'enabled = true' '$frag'"
+t "send chill -> effects capped at 30 fps (max_fps, guarded for older builds)" grep -q 'if hl.get_config("plugin.drip.max_fps") ~= nil then hl.config({ plugin = { drip = { max_fps = 30 } } }) end' "$frag"
+jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/send locked-in >/dev/null 2>&1
+t "send locked-in -> effects off" grep -q 'enabled = false' "$frag"
+jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/send full-send >/dev/null 2>&1
+t "send full-send -> quality 1, every monitor's own refresh (max_fps 0)" bash -c "grep -q 'quality = 1.0' '$frag' && grep -q 'enabled = true' '$frag' && grep -q 'max_fps = 0 ' '$frag'"
+mkdir -p "$H/.config/hyprbro"; echo '{"schema": 1, "tier": "potato"}' >"$H/.config/hyprbro/rig.json"
+jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/send full-send >/dev/null 2>&1
+t "rig potato -> quality capped at 0.4" grep -q 'quality = 0.4' "$frag"
+rm -f "$H/.config/hyprbro/rig.json"
+echo '{ "drip": { "open": "fireworks", "close": "stardust", "fire": "plaid" } }' >"$T/bad-deck.json"
+out=$(jail "$H" HYPRBRO_DECK="$T/bad-deck.json" bash hooks/deck "$T/bad-deck.json" 2>&1)
+t "unknown deck values fall back (open stardust, close burn, fire inferno) with lint lines" bash -c "grep -q 'open = \[==\[stardust\]==\]' '$frag' && grep -q 'close = \[==\[burn\]==\]' '$frag' && grep -q 'fire = \[==\[inferno\]==\]' '$frag' && [[ \$(grep -c 'heads up' <<<\"\$1\") == 3 ]]" _ "$out"
+jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/deck "$T/deck.json" >/dev/null 2>&1
+out=$(jail "$H" bash hooks/doctor 2>&1); rc=$?
+t "doctor without a build: broken (exit 2)" bash -c "[[ $rc == 2 ]] && grep -q 'no build' <<<\"\$1\"" _ "$out"
+if [ -f build/hypr-drip.so ]; then
+    make -s install PREFIX="$H/.local/lib/hyprbro/drip" >/dev/null 2>&1
+    out=$(jail "$H" bash hooks/doctor 2>&1); rc=$?
+    t "doctor with a build: ok (exit 0, names the effects)" bash -c "[[ $rc == 0 ]] && grep -q 'open portal, close scatter' <<<\"\$1\"" _ "$out"
+    jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/install >/dev/null
+    t "installed advanced Drip controls through Studio and the owner CLI" jail "$H" python3 -B tools/test_advanced.py
+    t "optional built-in burn sound is installed and addressed, off by default" bash -c '
+       test -s "$1/.local/share/hyprbro/drip/fwoosh-default.wav" &&
+       grep -q "sound = false" "$2" && grep -q "/drip/fwoosh-default.wav" "$2"
+    ' _ "$H" "$frag"
+
+fi
+t "bail / unbail hooks are no-ops that succeed" bash -c "$(declare -f jail); root='$root'; jail '$H' bash hooks/bail && jail '$H' bash hooks/unbail"
+out=$(jail "$H" bash hooks/install --uninstall 2>&1)
+t "uninstall removes the fragment" test ! -e "$frag"
+out=$(env -i HOME="$T/home4" PATH=/usr/bin:/bin XDG_CONFIG_HOME="$T/elsewhere/.config" HYPRBRO_ROOT="$root" HYPRBRO_NO_LIVE=1 bash hooks/install --fragment 2>&1); rc=$?
+t "half-sandboxed env (XDG_CONFIG_HOME outside HOME) is refused (exit 3), nothing written" \
+    bash -c "[[ $rc == 3 ]] && [[ ! -e '$T/elsewhere' ]] && [[ ! -e '$T/home4/.config/hypr' ]]"
+t "shellcheck: hooks" shellcheck -x -e SC1091 hooks/install hooks/deck hooks/send hooks/bail hooks/unbail hooks/doctor
+
+# ------------------------------------------------------------------------------------------------------
+hdr "7b. Pool commands, migration and theme opt-in boundary"
+P=$T/pools
+mkdir -p "$P/.local/state/hyprbro/installed"
+touch "$P/.local/state/hyprbro/installed/drip"
+pool() { jail "$P" "$root/bin/bro" "$@"; }
+pool deck ride golden-era --no-hooks >/dev/null
+pool drip set open portal >/dev/null
+t "single selection becomes a one-chip pool" test "$(pool drip get open_pool | jq -c .)" = '["portal"]'
+pool drip set open shuffle >/dev/null
+t "shuffle keeps the stock drop-ins" test "$(pool drip get open_pool | jq -c .)" = '["stardust","liquid","portal"]'
+pool drip set close shuffle >/dev/null
+t "shuffle keeps the stock exits" test "$(pool drip get close_pool | jq -c .)" = '["burn","scatter"]'
+# Model a deck saved by the alternate renderer before this upgrade.
+deck_state=$P/.local/state/hyprbro/deck.json
+deck_overrides=$P/.config/hyprbro/deck-overrides.json
+cp "$deck_state" "$T/original-state.json"
+cp "$deck_overrides" "$T/original-overrides.json"
+jq '.drip.open = "pebbles|portal|ink" | .drip.close = "slime" | .drip.per_app.retired = "slime" | .drip.random_open = "ink:2 portal:3"' "$T/original-state.json" > "$deck_state"
+jq '.decks["golden-era"].drip += {"open":"pebbles|portal|ink","close":"slime","combo":3,"random_open":"ink:2 portal:3","per_app":{"retired":"slime"}}' "$T/original-overrides.json" > "$deck_overrides"
+cp "$deck_overrides" "$T/legacy-overrides.json"
+t "a saved mixed pool uses the supported members" test "$(pool drip get open_pool | jq -c .)" = '["portal"]'
+t "a shelved-only selection yields stock closing" test "$(pool drip get close | jq -r .)" = 'none'
+t "a shelved app rule uses stock motion for its direction" test "$(pool drip get app_rules | jq -r .retired.close)" = none
+t "saved weights pass only rig effects to the plugin" test "$(pool drip get random_open | jq -r .)" = 'portal:3'
+if pool drip set close slime >/dev/null 2>&1; then bad "new selections reject shelved effects"; else ok "new selections reject shelved effects"; fi
+t "reading a shelved choice preserves all saved overrides" cmp "$T/legacy-overrides.json" "$deck_overrides"
+mv "$T/original-state.json" "$deck_state"
+mv "$T/original-overrides.json" "$deck_overrides"
+pool drip add open glitch >/dev/null
+pool drip add open glitch >/dev/null
+t "adding glitch twice only adds one member" test "$(pool drip get open_pool | jq -c .)" = '["stardust","liquid","portal","glitch"]'
+pool drip remove open glitch >/dev/null
+pool drip set close only glitch >/dev/null 2>&1
+t "glitch only in the close selection" test "$(pool drip get close_pool | jq -c .)" = '["glitch-out"]'
+pool drip set close_pool '{}' >/dev/null
+t "empty GUI pool falls back to Hyprland" test "$(pool drip get close | jq -r .)" = 'none'
+pool deck set drip.per_app.kitty.open '["portal","glitch"]' >/dev/null
+t "explicit per-app pool reaches the Lua fragment" grep -q 'kitty => open=portal|glitch' "$P/.config/hypr/hyprbro/60-drip.lua"
+pool drip set random_close 'burn:2 scatter:1' >/dev/null
+pool drip set weighted_close true >/dev/null
+t "weighted mode uses the closing weights" test "$(pool drip get close_pool | jq -c .)" = '["burn","scatter"]'
+pool drip set weighted_close false >/dev/null
+t "returning to stock shuffle keeps the weights" test "$(pool drip get random_close | jq -r .)" = 'burn:2 scatter:1'
+pool deck set drip.per_app '{"class:^org\\.demo$":"portal","kitty":"scatter"}' >/dev/null
+pool drip set per_app '{"class:^org\\.demo$":{"open":"portal","close_duration":1.35},"kitty":{"close":"scatter"}}' >/dev/null
+t "editing a dotted matcher's duration keeps shorthand siblings verbatim" jq -e '
+    .decks["golden-era"].drip.per_app == {"class:^org\\.demo$":{"open":"portal","close_duration":1.35},"kitty":"scatter"}
+' "$P/.config/hyprbro/deck-overrides.json"
+pool drip unset per_app >/dev/null
+mkdir -p "$P/.local/state/hyprbro/welcome"
+printf '%s\n' '{"motion":"less"}' >"$P/.local/state/hyprbro/welcome/state.json"
+jail "$P" bash hooks/install --fragment
+t "the Welcome preference activates reduced motion" grep -Fq 'enabled = false' "$P/.config/hypr/hyprbro/60-drip.lua"
+jail "$P" HYPRBRO_MOTION=full bash hooks/install --fragment
+t "an explicit full-motion ride takes precedence for that run" grep -Fq 'enabled = true' "$P/.config/hypr/hyprbro/60-drip.lua"
+rm "$P/.local/state/hyprbro/welcome/state.json"
+pool drip set sound true >/dev/null
+pool drip set scanlines false >/dev/null
+pool drip set max_fps 24.0 >/dev/null
+pool drip set quality 0.35 >/dev/null
+t "configured tuning stays consistent with the fragment" bash -c 'grep -q "sound = true" "$1" && grep -q "scanlines = false" "$1" && grep -q "max_fps = 24" "$1" && grep -q "quality = 0.35" "$1"' _ "$P/.config/hypr/hyprbro/60-drip.lua"
+cat >"$T/theme-glitch.json" <<'EOF'
+{"name":"theme-glitch","drip":{"open":"glitch","close":"glitch-out|scatter","glitch_opt_in":true,
+ "per_app":{"kitty":{"open":"liquid|glitch","close":"glitch-out"},"demo":"glitch"}}}
+EOF
+jail "$H" HYPRBRO_DECK="$T/theme-glitch.json" bash hooks/deck "$T/theme-glitch.json" >/dev/null
+t "a theme cannot pick glitch directly, in a pool, in a rule or via the legacy toggle" bash -c 'grep -Fq "open = [==[stardust]==]" "$1" &&
+    grep -Fq "close = [==[scatter]==]" "$1" && grep -Fq "per_app = [==[kitty => open=liquid]==]" "$1" && grep -Fq "glitch_opt_in = false" "$1"' _ "$frag"
+
+mkdir -p "$P/.config/hyprbro/decks"
+cat >"$P/.config/hyprbro/decks/zalgo-fixture.json" <<'EOF'
+{"name":"zalgo-fixture","extends":"golden-era","opt_in":"glitch","tags":[],"blurb":"Glitches on purpose.",
+ "drip":{"open":"portal|glitch","close":"glitch-out"}}
+EOF
+pool deck ride zalgo-fixture </dev/null >/dev/null 2>&1
+t "the opt-in ride requires consent" test "$?" = 3
+pool deck ride zalgo-fixture --yes >/dev/null || bad "consented glitch fixture ride"
+t "an explicitly labeled glitch deck can shuffle glitch or use it alone" bash -c 'grep -Fq "open = [==[portal|glitch]==]" "$1" &&
+    grep -Fq "close = [==[glitch-out]==]" "$1"' _ "$P/.config/hypr/hyprbro/60-drip.lua"
+pool deck ride golden-era >/dev/null
+t "leaving the opt-in deck restores the previous safe pool" test "$(pool drip get open_pool | jq -c .)" = '["stardust","liquid","portal"]'
+pool drip add open glitch >/dev/null
+pool deck ride zalgo-fixture --yes >/dev/null 2>&1
+pool deck ride golden-era >/dev/null
+t "leaving the opt-in deck preserves personally selected glitch" test "$(pool drip get open_pool | jq -c .)" = '["stardust","liquid","portal","glitch"]'
+
+hdr "8. the fragment under HyprBro's loader (core's plugin_path + gate stubbed hl)"
+if [ -f "$root/hypr/hyprbro.lua" ] && [ -f build/hypr-drip.so ]; then
+    H2=$T/home2; mkdir -p "$H2"
+    jail "$H2" HYPRBRO_DECK="$T/deck.json" bash hooks/install --fragment >/dev/null 2>&1
+    make -s install PREFIX="$H2/.local/lib/hyprbro/drip" >/dev/null 2>&1
+    commit=$(sed -n 's/^#define GIT_COMMIT_HASH *"\(.*\)"/\1/p' /usr/include/hyprland/src/version.h)
+    run_frag() { # SIG LOADED(true/false)
+        env -i HOME="$H2" PATH=/usr/bin:/bin HYPRBRO_NO_AUTORUN=1 HYPRLAND_INSTANCE_SIGNATURE="$1" \
+            "$LUA" - "$root/hypr/hyprbro.lua" "$H2" "$H2/.config/hypr/hyprbro/60-drip.lua" "$2" <<'EOF'
+local M = dofile(arg[1])
+HyprBro = M
+M.paths_used = M.paths({ home = arg[2], lib = arg[2] .. "/.local/lib/hyprbro" })
+M.status = { plugins = {} }
+local loads, cfg = {}, nil
+-- arg[4]: false = options not registered yet, true = a round-1 build (no max_fps), new = this build
+local known = { ["plugin.drip.enabled"] = arg[4] ~= "false", ["plugin.drip.max_fps"] = arg[4] == "new" }
+hl = { plugin = { load = function(p) loads[#loads + 1] = p end },
+       get_config = function(k) if known[k] then return true end return nil end,
+       config = function(t)
+           cfg = cfg or { plugin = { drip = {} } }
+           for k, v in pairs(t.plugin.drip) do
+               if k == "max_fps" and not known["plugin.drip.max_fps"] then error("max_fps set on a build that does not know it") end
+               cfg.plugin.drip[k] = v
+           end
+       end }
+dofile(arg[3])
+print("loads=" .. #loads .. " path=" .. tostring(loads[1]))
+if cfg then print("open=" .. tostring(cfg.plugin.drip.open) .. " quality=" .. tostring(cfg.plugin.drip.quality) .. " enabled=" .. tostring(cfg.plugin.drip.enabled) .. " max_fps=" .. tostring(cfg.plugin.drip.max_fps)) end
+for _, p in ipairs(M.status.plugins) do print("notloaded=" .. tostring(p.why)) end
+EOF
+    }
+    out=$(run_frag "${commit}_1_2" true); echo "$out" | sed 's/^/    /'
+    t "loads the per-build .so for the running Hyprland and applies the settings" bash -c "grep -q 'loads=1 path=.*/hypr-drip-[0-9a-f]\{12\}\.so' <<<\"\$1\" && grep -q 'open=portal quality=1.0 enabled=true' <<<\"\$1\"" _ "$out"
+    out=$(run_frag "${commit}_1_2" new); echo "$out" | sed 's/^/    /'
+    t "this build: max_fps applied too (0 at full-send)" grep -q 'open=portal quality=1.0 enabled=true max_fps=0' <<<"$out"
+    t "a round-1 build (no max_fps option): the fragment never sets it" grep -q 'open=portal quality=1.0 enabled=true max_fps=nil' <<<"$(run_frag "${commit}_1_2" true)"
+    out=$(run_frag "${commit}_1_2" false)
+    t "first parse (options not registered yet): load only, no config call" bash -c "grep -q 'loads=1' <<<\"\$1\" && ! grep -q '^open=' <<<\"\$1\"" _ "$out"
+    out=$(run_frag "0123456789abcdef0123456789abcdef01234567_1_2" true); echo "$out" | sed 's/^/    /'
+    t "a build for another Hyprland is NOT loaded (relogin hint recorded)" bash -c "grep -q 'loads=0' <<<\"\$1\" && grep -q 'notloaded=built for a different Hyprland' <<<\"\$1\"" _ "$out"
+    out=$(env -i HOME="$H2" PATH=/usr/bin:/bin HYPRBRO_NO_AUTORUN=1 "$LUA" -e 'hl = { plugin = { load = function() error("must not load") end }, get_config = function() return nil end }' \
+          -e "dofile('$H2/.config/hypr/hyprbro/60-drip.lua') print('ok-no-loader')" 2>&1)
+    t "without HyprBro's loader the fragment does nothing (no error, no load)" grep -q "ok-no-loader" <<<"$out"
+else skp "core loader or build missing"; fi
+
+# ------------------------------------------------------------------------------------------------------
+hdr "9. Hyprland --verify-config with HyprBro's loader + the drip fragment (isolated runtime dir)"
+if [ -f "$root/hypr/hyprbro.lua" ]; then
+    V=$T/verify; mkdir -p "$V/cfg/hyprbro" "$V/xdg" "$V/state"; chmod 700 "$V/xdg"
+    cp "$root/hypr/hyprbro.lua" "$V/cfg/hyprbro.lua"
+    jail "$T/home3" HYPRBRO_DECK="$T/deck.json" bash hooks/install --fragment >/dev/null 2>&1
+    cp "$T/home3/.config/hypr/hyprbro/60-drip.lua" "$V/cfg/hyprbro/60-drip.lua"
+    printf -- '-- test config\nhl.config({ general = { gaps_in = 5 } })\nrequire("hyprbro")\n' >"$V/cfg/hyprland.lua"
+    out=$(cd "$V" && env -i PATH=/usr/bin:/bin HOME="$V" XDG_RUNTIME_DIR="$V/xdg" XDG_CONFIG_HOME="$V/.config" XDG_DATA_HOME="$V/.local/share" \
+          XDG_CACHE_HOME="$V/.cache" XDG_STATE_HOME="$V/.local/state" HYPRBRO_STATE="$V/state" HYPRBRO_HYPR="$V/cfg" \
+          HYPRBRO_GUARD=off HYPRBRO_NO_TRACK=1 HYPRBRO_SENTINEL=off timeout 30 /usr/bin/Hyprland --verify-config -c "$V/cfg/hyprland.lua" 2>&1)
+    echo "$out" | tail -n 3 | sed 's/^/    /'
+    t "verify-config: 'config ok' with the drip fragment" grep -q "^config ok" <<<"$out"
+else skp "core loader not present"; fi
+
+hdr "10. canary: the real HyprBro dirs were not touched"
+canary >"$T/canary.after"
+t "real Drip and shared deck files unchanged" cmp -s "$T/canary.before" "$T/canary.after"
+
+printf '\n\033[1m%s: %d passed, %d failed, %d skipped\033[0m (scratch: %s)\n' "$( ((fail)) && echo FAILED || echo ALL PASSED)" "$pass" "$fail" "$skip" "$T"
+exit $((fail ? 1 : 0))

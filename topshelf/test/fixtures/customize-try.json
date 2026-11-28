@@ -1,0 +1,52 @@
+{
+ "contract": 1,
+ "id": "zz-try",
+ "title": "Try test",
+ "icon": "player-play",
+ "order": 98,
+ "store": {
+  "local": "~/.config/hyprbro/zz-try.json",
+  "deck_key": null,
+  "set": [
+   "true"
+  ],
+  "unset": [
+   "true"
+  ]
+ },
+ "try": [
+  "sh",
+  "-c",
+  "case \"$1\" in fail) echo 'no such preview' >&2; exit 3 ;; *) sleep \"$1\" ;; esac",
+  "try",
+  "{value}"
+ ],
+ "try_peek_ms": 2000,
+ "sections": [
+  {
+   "title": "Previews",
+   "options": [
+    {
+     "key": "how",
+     "label": "A preview per choice",
+     "type": "choice",
+     "default": "0",
+     "choices": [
+      {
+       "value": "0",
+       "label": "Desktop (instant)"
+      },
+      {
+       "value": "4",
+       "label": "Window (4 s)"
+      },
+      {
+       "value": "fail",
+       "label": "Broken"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

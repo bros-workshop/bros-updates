@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# bro lock — lock the screen with Bouncer.
+#   bro lock                 lock now (the deck's animation); returns when unlocked
+#   bro lock -d              return as soon as the screen is locked (for scripts: zone, peaceout)
+#   bro lock --no-anim       instant lock, no CRT/glass animation
+#   bro lock --suspend       lock (with animation), then suspend once the lock is on screen
+#   bro lock --status        print locked / locking / unlocking / unlocked
+#   bro lock --recover -d    from a TTY: put a fresh lock screen on a session whose lock client died
+#   bro lock --recover-help  what to do from a TTY if the lock screen ever died
+#   bro lock preview [--preset P] [--bands B] [--clock C] [--background S] [--crt L] ...
+#                            --shot FILE.png [--preview-state idle|playing|alerts|password|wrong] renders a still
+#                            --state is an alias for --preview-state
+#   bro lock config [--init | --template | --check FILE]   the options in effect, and any problems in them
+#   bro lock tour            every lock screen scene in turn, in a window (arrows step, Esc quits; nothing locks)
+#   bro lock set KEY VALUE   change an option on this machine (every deck): bro lock set background rainglass
+#                            (--preview: also show it live in one floating preview window - HyprBro Customize)
+#   bro lock unset KEY       back to the deck's value / the default
+#   bro lock get KEY         the value in effect (bro lock get crt)
+#   bro lock outputs         machine-wide per-display scene overrides as JSON
+#   bro lock crt up|down     the CRT one step stronger / weaker (off, subtle, medium, full)
+#   bro lock thumbs          redraw HyprBro Customize's lock screen thumbnails (after a deck switch)
+# Exit codes: 0 unlocked (or locked, with -d), 1 could not lock, 3 already locked, 4 locker kept crashing.
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+
+bouncer=""
+for b in "$HYPRBRO_LIB/bouncer/bouncer" "$comp/build/bouncer"; do
+    [ -x "$b" ] && { bouncer="$b"; break; }
+done
+
+case "${1:-}" in
+--recover-help)
+    cat <<'TXT'
+If the lock screen ever died and Hyprland shows "the lockscreen app died":
+  1. Ctrl+Alt+F3, log in.
+  2. Usually Bouncer's supervisor already brought a fresh lock screen back — go back with Ctrl+Alt+F1/F2.
+  3. If not:  bro lock --recover -d    (a fresh Bouncer takes over the dead lock - it finds the session by
+                                          itself; needs misc:allow_session_lock_restore, which Bouncer's
+                                          Hyprland fragment sets). Then switch back and unlock as usual.
+     or:      hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'   (unlocks without a password)
+  If a lock screen is up but will not take your password, end it first (supervisor, then lock screen),
+  then clear the dead lock:
+              pkill -KILL -f 'bouncer lock'; pkill -KILL -f 'bouncer locker'
+              hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'
+  4. Log out of the TTY (Ctrl+D) and switch back.
+Logs: ~/.local/state/hyprbro/bouncer/bouncer.log
+TXT
+    exit 0 ;;
+-h | --help)
+    sed -n '2,20p' "$self" | sed 's/^# \{0,1\}//'
+    exit 0 ;;
+esac
+
+# the options live in the deck (machine-wide overrides: --all), like every HyprBro setting; bouncer.toml,
+# if you keep one, still wins. BRO_LOCK_DRY=1 prints the deck command instead of running it (tests).
+deck_cmd() {
+    if [ "${BRO_LOCK_DRY:-0}" = 1 ]; then printf 'bro'; printf ' %q' "$@"; printf '\n'; return 0; fi
+    "$HYPRBRO_ROOT/bin/bro" "$@"
+}
+need_bouncer() { [ -n "$bouncer" ] || bro_die "bouncer is not installed (bouncer/hooks/install)"; }
+output_overrides() {
+    local -a flags=()
+    if [ "$1" != read ]; then
+        bro_env_sane || return 3
+        [ "${BRO_LOCK_DRY:-0}" != 1 ] || flags+=(--dry-run)
+    fi
+    python3 -I "$comp/tools/output-overrides.py" "$HYPRBRO_CONFIG" "$HYPRBRO_ROOT/bin/bro" "$bouncer" "${flags[@]}" "$@"
+}
+# --preview: one live preview window (single instance; it re-reads the deck when `bro deck set` rewrites it)
+live_preview() {
+    [ "${BRO_LOCK_DRY:-0}" = 1 ] && { echo "(would show the live preview)"; return 0; }
+    [ -n "${WAYLAND_DISPLAY:-}" ] || return 0
+    setsid -f "$bouncer" preview --single --size 1152x648 >/dev/null 2>&1 </dev/null || true
+}
+
+case "${1:-}" in
+preview | config)
+    need_bouncer
+    sub=$1
+    shift
+    exec "$bouncer" "$sub" "$@" ;;
+thumbs)
+    need_bouncer
+    exec "$comp/hooks/install" --customize ;;
+tour)
+    need_bouncer
+    shift
+    exec "$bouncer" preview --tour "$@" ;;
+set)
+    need_bouncer
+    shift
+    pv=0
+    [ "${1:-}" = --preview ] && { pv=1; shift; }
+    [ $# -eq 2 ] || bro_die "usage: bro lock set [--preview] KEY VALUE   (e.g. bro lock set background rainglass)"
+    if [[ $1 == outputs || $1 == outputs.* ]]; then
+        output_overrides set "$@" || exit $?
+        [ $pv = 1 ] && live_preview
+        exit 0
+    fi
+    dk=$("$bouncer" config --validate "$1" "$2") || exit 2
+    value=$2
+    if [[ $dk == colors || $dk == text ]]; then
+        value=$(jq -ce 'if type == "string" then fromjson else . end | objects' <<< "$value") || exit 2
+    fi
+    deck_cmd deck set "bouncer.$dk" "$value" --all || exit $?
+    [ $pv = 1 ] && live_preview
+    exit 0 ;;
+unset)
+    need_bouncer
+    shift
+    pv=0
+    [ "${1:-}" = --preview ] && { pv=1; shift; }
+    [ $# -eq 1 ] || bro_die "usage: bro lock unset [--preview] KEY"
+    if [[ $1 == outputs || $1 == outputs.* ]]; then
+        output_overrides unset "$1" || exit $?
+        [ $pv = 1 ] && live_preview
+        exit 0
+    fi
+    dk=$("$bouncer" config --deck-name "$1") || exit 2
+    deck_cmd deck unset "bouncer.$dk" --all || exit $?
+    [ $pv = 1 ] && live_preview
+    exit 0 ;;
+get)
+    [ $# -eq 2 ] || bro_die "usage: bro lock get KEY"
+    if [ "$2" = outputs ]; then
+        output_overrides read outputs
+        exit $?
+    fi
+    need_bouncer
+    exec "$bouncer" config --get "$2" ;;
+outputs)
+    [ $# -eq 1 ] || bro_die "usage: bro lock outputs"
+    output_overrides read
+    exit $? ;;
+crt)
+    need_bouncer
+    case "${2:-}" in up | down) ;; *) bro_die "usage: bro lock crt up|down" ;; esac
+    cur=$("$bouncer" config --get crt) || exit 2
+    levels=(off subtle medium full)
+    i=0
+    for j in "${!levels[@]}"; do [ "${levels[$j]}" = "$cur" ] && i=$j; done
+    if [ "$2" = up ]; then i=$((i < 3 ? i + 1 : 3)); else i=$((i > 0 ? i - 1 : 0)); fi
+    if [ "${levels[$i]}" = "$cur" ]; then echo "the CRT is already at $cur"; exit 0; fi
+    echo "CRT: $cur -> ${levels[$i]}"
+    deck_cmd deck set bouncer.crt "${levels[$i]}" --all
+    exit $? ;;
+esac
+
+if [ -z "$bouncer" ]; then
+    # Not installed: still try to lock with whatever exists rather than leave the screen open.
+    for l in hyprlock swaylock; do
+        if command -v "$l" >/dev/null 2>&1; then bro_warn "bouncer is not installed; locking with $l"; exec "$l"; fi
+    done
+    bro_die "bouncer is not installed (bouncer/hooks/install) and no other locker was found"
+fi
+exec "$bouncer" lock "$@"

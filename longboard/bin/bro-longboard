@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# bro longboard (alias: bro deck): theme presets. Logic lives in ../lib/longboard (python3, stdlib only).
+#   --home DIR   run against a throwaway HOME (sandbox: never touches the live session)
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+if [ "${1:-}" = "--home" ]; then
+    [ -n "${2:-}" ] || { echo "bro deck: --home needs a directory" >&2; exit 64; }
+    mkdir -p "$2"
+    HOME="$(readlink -f "$2")"; export HOME; shift 2
+    unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME NOCTALIA_CONFIG_HOME \
+          HYPRBRO_CONFIG HYPRBRO_STATE HYPRBRO_LIB HYPRBRO_RIG HYPRBRO_DECK HYPRBRO_SEND HYPRBRO_HYPR
+    export HYPRBRO_NO_LIVE="${HYPRBRO_NO_LIVE:-$([ -n "${HYPRBRO_HYPR_SIG:-}" ] && echo 0 || echo 1)}"
+fi
+# shellcheck source=../../core/lib/hooks.sh
+[ -f "$HYPRBRO_ROOT/core/lib/hooks.sh" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh"
+exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from longboard.cli import main; sys.exit(main(sys.argv[1:]))' \
+    "$(dirname "$self")/../lib" "$@"

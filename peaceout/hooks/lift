@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# peaceout hooks/lift - Lift scenario (contract: lift/README.md "hooks/lift").
+#   peaceout.menu (event, every 3 s): open the power menu on LIFT_MONITOR (screencopy + frost + entrance), let
+#   it settle 1.2 s, close it (a second launch = toggle), wait. Baseline: the same 3 s loop doing nothing.
+#   peaceout.hover (continuous): the menu open on LIFT_MONITOR; effect = the dial swept by a simulated pointer
+#   (one turn per 2 s: beam, ring rotation, ticks, tile tilt/foil, hover pops at 60 fps); baseline = the same
+#   menu open and idle (the beam breathing at 20 fps). Lift never moves the real pointer: the sweep is internal.
+#   The menu runs in test mode (PEACEOUT_TEST=1, no stub): it can never perform an action, whatever happens.
+set -uo pipefail
+sd="${LIFT_STATE_DIR:-${TMPDIR:-/tmp}}"
+bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/peaceout/hyprbro-peace"
+[ -x "$bin" ] || bin="${HYPRBRO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}/peaceout/build/hyprbro-peace"
+stop_driver() {
+    local f="$sd/peaceout.menu.driver" p
+    if [ -f "$sd/peaceout.hover.menu" ]; then
+        p=$(cat "$sd/peaceout.hover.menu")
+        [ "$(readlink "/proc/$p/exe" 2>/dev/null)" = "$(readlink -f "$bin")" ] && kill -TERM "$p" 2>/dev/null
+        rm -f "$sd/peaceout.hover.menu"
+    fi
+    if [ -f "$f" ]; then
+        p=$(cat "$f")
+        kill -- "-$p" 2>/dev/null || kill "$p" 2>/dev/null   # the loop's process group (it may be mid-open)
+        rm -f "$f"
+    fi
+    # a menu left open by an interrupted loop: close it through its own toggle
+    local m="$sd/run/peace-menu.pid"
+    if [ -f "$m" ]; then
+        p=$(cat "$m")
+        [ "$(readlink "/proc/$p/exe" 2>/dev/null)" = "$(readlink -f "$bin")" ] && kill -TERM "$p" 2>/dev/null
+        rm -f "$m"
+    fi
+}
+case "${1:-}" in
+list)
+    cat <<'JSON'
+{"lift": 1, "scenarios": [
+  {"id": "peaceout.menu", "title": "Peace Out: open the power menu, settle, close (every 3 s)", "kind": "event", "period_s": 3, "nested": true, "live": true},
+  {"id": "peaceout.hover", "title": "Peace Out: circling the dial (beam, rotation, tilt) vs the menu idle", "kind": "continuous", "nested": true, "live": true}
+]}
+JSON
+    ;;
+start)
+    id="${2:-}" phase="${3:-}"
+    case "$id" in peaceout.menu | peaceout.hover) ;; *) echo "unknown scenario $id"; exit 3 ;; esac
+    [ -x "$bin" ] || { echo "peaceout is not built/installed"; exit 3; }
+    [ -n "${WAYLAND_DISPLAY:-}" ] || { echo "no target WAYLAND_DISPLAY"; exit 3; }
+    stop_driver
+    mkdir -p "$sd/run"
+    chmod 700 "$sd/run"
+    if [ "$id" = peaceout.hover ]; then
+        sweep=""; [ "$phase" = effect ] && sweep=0.5
+        PEACEOUT_TEST=1 HYPRBRO_RUNTIME="$sd/run" PEACEOUT_OUTPUT="${LIFT_MONITOR:-}" PEACEOUT_DEMO_SWEEP="$sweep" \
+            BRO_SEND_LEVEL="${LIFT_LEVEL:-full-send}" setsid "$bin" >>"$sd/peaceout.log" 2>&1 &
+        echo $! >"$sd/peaceout.hover.menu"
+        sleep 0.8
+        exit 0
+    fi
+    ev="$sd/$id.events"
+    # shellcheck disable=SC2016  # the loop body is expanded by the inner bash, with its own args
+    setsid bash -c '
+        bin=$1 ev=$2 phase=$3 sd=$4
+        while :; do
+            if [ "$phase" = effect ]; then
+                PEACEOUT_TEST=1 HYPRBRO_RUNTIME="$sd/run" PEACEOUT_OUTPUT="${LIFT_MONITOR:-}" "$bin" >>"$sd/peaceout.log" 2>&1 &
+                m=$!
+                sleep 1.2
+                kill -USR1 "$m" 2>/dev/null          # toggle: the menu fades out and exits
+                wait "$m" 2>/dev/null
+            else
+                sleep 1.2
+            fi
+            echo >>"$ev"
+            sleep 1.8
+        done' _ "$bin" "$ev" "$phase" "$sd" >/dev/null 2>&1 &
+    echo $! >"$sd/$id.driver"
+    ;;
+stop | restore) stop_driver; exit 0 ;;
+*) echo "usage: hooks/lift list | start ID baseline|effect | stop ID | restore" >&2; exit 64 ;;
+esac

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=BrOS Welcome
+GenericName=Welcome tour
+Comment=Pick the look, feel it, load up apps and learn the moves
+Exec=bro welcome
+Icon=preferences-desktop-theme
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=welcome;tour;setup;onboarding;tutorial;lil bro;

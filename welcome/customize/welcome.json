@@ -1,0 +1,147 @@
+{
+  "contract": 1,
+  "id": "welcome",
+  "title": "Welcome",
+  "subtitle": "Preferences for the next or resumed Welcome tour",
+  "icon": "route",
+  "order": 95,
+  "reset": ["bro", "welcome", "unset"],
+  "store": {
+    "get": [
+      "bro",
+      "welcome",
+      "get"
+    ],
+    "set": [
+      "bro",
+      "welcome",
+      "set",
+      "{key}",
+      "{value}"
+    ],
+    "unset": [
+      "bro",
+      "welcome",
+      "unset",
+      "{key}"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Tour preferences",
+      "options": [
+        {
+          "key": "route",
+          "type": "choice",
+          "label": "Tour route",
+          "help": "Choose which chapters to visit when you continue.",
+          "layout": "tiles",
+          "default": "full",
+          "choices": [
+            {
+              "value": "full",
+              "label": "Full tour",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/route-full.jpg"
+              }
+            },
+            {
+              "value": "quick",
+              "label": "Quick setup",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/route-quick.jpg"
+              }
+            },
+            {
+              "value": "mike",
+              "label": "Ride it like Mike",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/route-mike.jpg"
+              }
+            },
+            {
+              "value": "skip",
+              "label": "Skip",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/route-skip.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "guide",
+          "type": "choice",
+          "label": "Welcome guide",
+          "help": "Choose the voice and mascot for the tour.",
+          "layout": "tiles",
+          "default": "lilbro",
+          "choices": [
+            {
+              "value": "lilbro",
+              "label": "lil bro",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/guide-lilbro.jpg"
+              }
+            },
+            {
+              "value": "plain",
+              "label": "just the facts",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/guide-plain.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "text_size",
+          "type": "choice",
+          "label": "Welcome text size",
+          "help": "Size of the text inside Welcome.",
+          "layout": "tiles",
+          "default": "normal",
+          "choices": [
+            {
+              "value": "normal",
+              "label": "normal",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/text_size-normal.jpg"
+              }
+            },
+            {
+              "value": "big",
+              "label": "bigger",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/text_size-big.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "motion",
+          "type": "choice",
+          "label": "Welcome motion",
+          "help": "Controls the entrance ring and guide animations in Welcome. Installed Drip window effects also follow this preference.",
+          "layout": "tiles",
+          "default": "full",
+          "choices": [
+            {
+              "value": "full",
+              "label": "full",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/motion-full.jpg",
+                "loop": "{root}/welcome/customize/previews/motion-full.webp"
+              }
+            },
+            {
+              "value": "less",
+              "label": "less motion",
+              "preview": {
+                "image": "{root}/welcome/customize/previews/motion-less.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

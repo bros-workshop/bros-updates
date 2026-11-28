@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
+  <title>Pick from eligible radios</title>
+  <defs><linearGradient id="glass" x2="1" y2="1"><stop stop-color="#111e38"/><stop offset="1" stop-color="#080d1c"/></linearGradient></defs>
+  <path d="M0 0H800V450H0Z" fill="url(#glass)"/>
+  <path d="M0 70H54L68 56H750L766 40H800M0 411H34L53 392H747L766 373H800" fill="none" stroke="#293c59"/>
+  <g font-family="DejaVu Sans,sans-serif">
+    <text x="400" y="114" fill="#eaf5ff" text-anchor="middle" font-size="32" font-weight="700">Pick from eligible radios</text>
+    <text x="148" y="196" fill="#eaf5ff" text-anchor="start" font-size="25" font-weight="500">5 GHz</text>
+    <path d="M260 178h340v22H260Z" fill="#233047"/>
+    <path d="M260 178h251.6v22H260Z" fill="#a88aff"/>
+    <text x="615" y="196" fill="#a88aff" text-anchor="start" font-size="24" font-weight="500">74%</text>
+    <text x="690" y="196" fill="#a88aff" text-anchor="middle" font-size="30" font-weight="500"></text>
+    <text x="148" y="272" fill="#eaf5ff" text-anchor="start" font-size="25" font-weight="500">6 GHz</text>
+    <path d="M260 254h340v22H260Z" fill="#233047"/>
+    <path d="M260 254h244.8v22H260Z" fill="#48eaff"/>
+    <text x="615" y="272" fill="#48eaff" text-anchor="start" font-size="24" font-weight="500">72%</text>
+    <text x="690" y="272" fill="#48eaff" text-anchor="middle" font-size="30" font-weight="500">✓</text>
+    <text x="400" y="364" fill="#b7cbe0" text-anchor="middle" font-size="23" font-weight="500">Higher band wins within three points</text>
+  </g>
+</svg>

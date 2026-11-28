@@ -1,0 +1,1136 @@
+{
+  "contract": 1,
+  "id": "windows",
+  "title": "Windows",
+  "icon": "app-window",
+  "order": 7,
+  "subtitle": "Shape, glass, glow, and motion for this deck",
+  "store": {
+    "local": null,
+    "deck_key": null,
+    "set": [
+      "bro",
+      "deck",
+      "set",
+      "{key}",
+      "{json}"
+    ],
+    "unset": [
+      "bro",
+      "deck",
+      "unset",
+      "{key}"
+    ]
+  },
+  "live_preview": ["python3", "-IS", "{root}/longboard/customize/window-preview-client.py"],
+  "try": [
+    "bro",
+    "window",
+    "spin",
+    "{key}",
+    "{json}"
+  ],
+  "sections": [
+    {
+      "title": "Shape",
+      "options": [
+        {
+          "key": "_resolved.looks.shape",
+          "label": "Presets",
+          "type": "choice",
+          "layout": "tiles",
+          "set": [
+            "bro",
+            "window",
+            "look",
+            "shape",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "sharp",
+              "label": "Sharp",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/shape-sharp.webp"
+              }
+            },
+            {
+              "value": "soft",
+              "label": "Soft",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/shape-soft.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "pill",
+              "label": "Pill",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/shape-pill.webp"
+              }
+            }
+          ],
+          "try": false
+        },
+        {
+          "key": "window.rounding",
+          "label": "Roundness",
+          "help": "Round off the window corners.",
+          "try": false,
+          "default": 14,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/shape-soft.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": " px"
+        },
+        {
+          "key": "window.gaps_in",
+          "label": "Space between windows",
+          "help": "Separate tiled windows.",
+          "try": false,
+          "default": 3,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/shape-soft.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": " px"
+        },
+        {
+          "key": "window.gaps_out",
+          "label": "Space at screen edges",
+          "help": "Leave room around tiled windows.",
+          "try": false,
+          "default": 8,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/shape-soft.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 200,
+          "step": 1,
+          "unit": " px"
+        },
+        {
+          "key": "window.border",
+          "label": "Border width",
+          "help": "Set the thickness of the window outline.",
+          "try": false,
+          "default": 2,
+          "welcome_pick": "borders.width",
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/shape-soft.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 20,
+          "step": 1,
+          "unit": " px"
+        },
+        {
+          "key": "window.rounding_power",
+          "label": "Corner curve",
+          "help": "Shape the curve of rounded corners.",
+          "try": false,
+          "default": 4,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/shape-soft.webp"
+          },
+          "type": "slider",
+          "min": 1,
+          "max": 10,
+          "step": 0.1
+        }
+      ]
+    },
+    {
+      "title": "Borders",
+      "options": [
+        {
+          "key": "window.border_colors",
+          "label": "Border colors",
+          "help": "Enter comma-separated colors or leave blank for the deck rainbow.",
+          "try": false,
+          "default": null,
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/borders.webp"
+          },
+          "type": "text",
+          "placeholder": "#38d9de, #b669ff"
+        },
+        {
+          "key": "window.border_angle",
+          "label": "Color angle",
+          "help": "Turn the gradient around the window.",
+          "try": false,
+          "default": 45,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/borders.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 360,
+          "step": 1,
+          "unit": "°"
+        },
+        {
+          "key": "window.border_period",
+          "label": "Time for one rainbow turn",
+          "help": "Set to zero to keep the colors still.",
+          "try": false,
+          "default": 8.0,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/borders.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 600,
+          "step": 0.5,
+          "unit": " s"
+        },
+        {
+          "key": "window.border_inactive",
+          "label": "Other windows’ borders",
+          "help": "Set the outline color of windows in the background.",
+          "try": false,
+          "default": "#798bb2",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/borders.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "window.border_fps",
+          "label": "Rainbow smoothness",
+          "help": "Set how often the rotating colors are redrawn.",
+          "try": false,
+          "default": 15,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/borders.webp"
+          },
+          "type": "slider",
+          "min": 1,
+          "max": 240,
+          "step": 1,
+          "unit": " fps"
+        }
+      ]
+    },
+    {
+      "title": "Glow",
+      "options": [
+        {
+          "key": "_resolved.looks.glow",
+          "label": "Presets",
+          "type": "choice",
+          "layout": "tiles",
+          "set": [
+            "bro",
+            "window",
+            "look",
+            "glow",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glow-off.webp"
+              }
+            },
+            {
+              "value": "halo",
+              "label": "Halo",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glow-halo.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "neon",
+              "label": "Neon",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glow-neon.webp"
+              }
+            }
+          ],
+          "try": false
+        },
+        {
+          "key": "window.glow",
+          "label": "Window glow",
+          "help": "Light the inside edge of the window.",
+          "try": false,
+          "default": true,
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glow-off.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glow-on.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "window.glow_range",
+          "label": "Glow spread",
+          "help": "Set how far the light reaches into the window.",
+          "try": false,
+          "default": 14,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glow-halo.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": " px"
+        },
+        {
+          "key": "window.glow_power",
+          "label": "Glow fade",
+          "help": "Higher values keep the light closer to the edge.",
+          "try": false,
+          "default": 2,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glow-halo.webp"
+          },
+          "type": "slider",
+          "min": 1,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "window.glow_colors",
+          "label": "Glow colors",
+          "help": "Enter comma-separated colors or leave blank to match the border.",
+          "try": false,
+          "default": null,
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/glow-halo.webp"
+          },
+          "type": "text",
+          "placeholder": "#38d9de, #b669ff"
+        },
+        {
+          "key": "window.glow_inactive",
+          "label": "Other windows’ glow",
+          "help": "Set the glow color of windows in the background.",
+          "try": false,
+          "default": "#00000000",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/glow-halo.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBBAA"
+        }
+      ]
+    },
+    {
+      "title": "Shadow",
+      "options": [
+        {
+          "key": "window.shadow",
+          "label": "Window shadow",
+          "help": "Cast a shadow behind windows.",
+          "try": false,
+          "default": true,
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/shadow-off.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/shadow-on.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "window.shadow_range",
+          "label": "Shadow spread",
+          "help": "Set how far the shadow reaches.",
+          "try": false,
+          "default": 4,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/shadow-on.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": " px"
+        },
+        {
+          "key": "window.shadow_power",
+          "label": "Shadow fade",
+          "help": "Higher values keep the shadow closer to the edge.",
+          "try": false,
+          "default": 3,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/shadow-on.webp"
+          },
+          "type": "slider",
+          "min": 1,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "window.shadow_color",
+          "label": "Shadow color",
+          "help": "Set the color and transparency of the shadow.",
+          "try": false,
+          "default": "#1a1a1aee",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/shadow-on.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBBAA"
+        }
+      ]
+    },
+    {
+      "title": "Glass",
+      "options": [
+        {
+          "key": "_resolved.looks.glass",
+          "label": "Presets",
+          "type": "choice",
+          "layout": "tiles",
+          "set": [
+            "bro",
+            "window",
+            "look",
+            "glass",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "clear",
+              "label": "Clear",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glass-clear.webp"
+              }
+            },
+            {
+              "value": "frosted",
+              "label": "Frosted",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glass-frosted.webp"
+              }
+            },
+            {
+              "value": "smoked",
+              "label": "Smoked",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "solid",
+              "label": "Solid",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glass-solid.webp"
+              }
+            }
+          ],
+          "try": false
+        },
+        {
+          "key": "window.opacity_active",
+          "label": "See-through",
+          "help": "Lower values show more behind the window in use.",
+          "try": false,
+          "default": 0.7,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "slider",
+          "min": 0.1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "key": "window.opacity_inactive",
+          "label": "See-through for other windows",
+          "help": "Lower values show more behind background windows.",
+          "try": false,
+          "default": 0.5,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "slider",
+          "min": 0.1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "key": "window.blur",
+          "label": "Frost",
+          "help": "Blur what shows through the glass.",
+          "try": false,
+          "default": true,
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-off.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-on.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "window.blur_size",
+          "label": "Frost spread",
+          "help": "Set how far the blur spreads.",
+          "try": false,
+          "default": 5,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": " px"
+        },
+        {
+          "key": "window.blur_passes",
+          "label": "Frost layers",
+          "help": "Add layers of blur to soften the glass.",
+          "try": false,
+          "default": 4,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 10,
+          "step": 1
+        },
+        {
+          "key": "window.blur_vibrancy",
+          "label": "Color through glass",
+          "help": "Bring out the colors behind the glass.",
+          "try": false,
+          "default": 0.1696,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "key": "window.blur_noise",
+          "label": "Grain",
+          "help": "Add texture to frosted glass.",
+          "try": false,
+          "default": 0.0117,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      ]
+    },
+    {
+      "title": "Glass · Fine tuning",
+      "options": [
+        {
+          "key": "window.opacity_fullscreen",
+          "label": "See-through in fullscreen",
+          "help": "Lower values show more behind fullscreen windows.",
+          "try": false,
+          "default": 1.0,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "slider",
+          "min": 0.1,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "key": "window.blur_variant",
+          "label": "Frost style",
+          "help": "Change how the glass bends light.",
+          "try": false,
+          "default": "kawase",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "kawase",
+              "label": "Soft",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-kawase.webp"
+              }
+            },
+            {
+              "value": "frost",
+              "label": "Frosted",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-frost.webp"
+              }
+            },
+            {
+              "value": "prism",
+              "label": "Prism",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-prism.webp"
+              }
+            },
+            {
+              "value": "acrylic",
+              "label": "Acrylic",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-acrylic.webp"
+              }
+            },
+            {
+              "value": "haze",
+              "label": "Haze",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-haze.webp"
+              }
+            },
+            {
+              "value": "aurora",
+              "label": "Aurora",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-aurora.webp"
+              }
+            },
+            {
+              "value": "ripple",
+              "label": "Ripple",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-ripple.webp"
+              },
+              "opt_in": true
+            },
+            {
+              "value": "drops",
+              "label": "Raindrops",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-drops.webp"
+              },
+              "opt_in": true
+            },
+            {
+              "value": "water",
+              "label": "Water",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-water.webp"
+              },
+              "opt_in": true
+            },
+            {
+              "value": "fluid_jar",
+              "label": "Liquid",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-fluid_jar.webp"
+              },
+              "opt_in": true
+            },
+            {
+              "value": "heat_shimmer",
+              "label": "Heat shimmer",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur-heat_shimmer.webp"
+              },
+              "opt_in": true
+            }
+          ]
+        },
+        {
+          "key": "window.blur_contrast",
+          "label": "Glass contrast",
+          "help": "Change the difference between light and dark behind glass.",
+          "try": false,
+          "default": 0.8916,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 2,
+          "step": 0.01
+        },
+        {
+          "key": "window.blur_brightness",
+          "label": "Glass brightness",
+          "help": "Brighten or darken what shows through glass.",
+          "try": false,
+          "default": 1.0,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 2,
+          "step": 0.01
+        },
+        {
+          "key": "window.blur_special",
+          "label": "Frost behind scratchpad",
+          "help": "Blur the desktop when the scratchpad is open.",
+          "try": false,
+          "default": true,
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur_special-off.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur_special-on.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "window.blur_popups",
+          "label": "Frost behind pop-ups",
+          "help": "Blur what shows through app menus and pop-ups.",
+          "try": false,
+          "default": false,
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur_popups-off.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/blur_popups-on.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "window.blur_tuning",
+          "label": "Custom frost values",
+          "help": "Enter advanced values for a frost style as JSON.",
+          "try": false,
+          "default": {},
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+          },
+          "type": "text",
+          "placeholder": "{\"haze\":{\"intensity\":0.5}}"
+        }
+      ]
+    },
+    {
+      "title": "Wobble",
+      "options": [
+        {
+          "key": "_resolved.looks.wobble",
+          "label": "Presets",
+          "type": "choice",
+          "layout": "tiles",
+          "set": [
+            "bro",
+            "window",
+            "look",
+            "wobble",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/wobble-off.webp"
+              }
+            },
+            {
+              "value": "subtle",
+              "label": "Subtle",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/wobble-subtle.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "jelly",
+              "label": "Jelly",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/wobble-jelly.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "window.wobble",
+          "label": "Window wobble",
+          "help": "Let windows bend when they move.",
+          "try": false,
+          "default": true,
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/wobble-off.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/wobble-on.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "window.wobble_intensity",
+          "label": "Amount of wobble",
+          "help": "Set how far windows bend.",
+          "try": false,
+          "default": 0.2,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/wobble-subtle.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 2,
+          "step": 0.01
+        }
+      ]
+    },
+    {
+      "title": "Wobble · Fine tuning",
+      "options": [
+        {
+          "key": "window.wobble_stiffness",
+          "label": "Spring tension",
+          "help": "Higher values pull a bent window back harder.",
+          "try": false,
+          "default": 200,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/wobble-subtle.webp"
+          },
+          "type": "slider",
+          "min": 0.0001,
+          "max": 1000,
+          "step": 1
+        },
+        {
+          "key": "window.wobble_damping",
+          "label": "Settling speed",
+          "help": "Higher values stop the wobble sooner.",
+          "try": false,
+          "default": 12,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/wobble-subtle.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 1000,
+          "step": 1
+        }
+      ]
+    },
+    {
+      "title": "Motion",
+      "options": [
+        {
+          "key": "animations.preset",
+          "label": "Animation style",
+          "help": "Choose how windows move, open, and close.",
+          "default": "golden",
+          "welcome_pick": "motion.preset",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "golden",
+              "label": "Golden",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/motion-golden.webp"
+              }
+            },
+            {
+              "value": "silk",
+              "label": "Silk",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/motion-silk.webp"
+              }
+            },
+            {
+              "value": "snappy",
+              "label": "Snappy",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/motion-snappy.webp"
+              }
+            },
+            {
+              "value": "slam",
+              "label": "Slam",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/motion-slam.webp"
+              }
+            },
+            {
+              "value": "calm",
+              "label": "Calm",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/motion-calm.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "animations.speed",
+          "label": "Animation length",
+          "help": "Lower values make transitions quicker.",
+          "try": false,
+          "default": 1.0,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/motion-golden.webp"
+          },
+          "type": "slider",
+          "min": 0.25,
+          "max": 4,
+          "step": 0.05,
+          "unit": "×"
+        },
+        {
+          "key": "window.motion_blur",
+          "label": "Motion blur",
+          "help": "Soften windows while they move.",
+          "try": false,
+          "default": true,
+          "welcome_pick": "motion.motion_blur",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/motion_blur-off.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/motion_blur-on.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "window.motion_blur_samples",
+          "label": "Motion blur detail",
+          "help": "Add more steps to smooth the blur.",
+          "try": false,
+          "default": 7,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/motion-golden.webp"
+          },
+          "type": "slider",
+          "min": 1,
+          "max": 64,
+          "step": 1
+        }
+      ]
+    },
+    {
+      "title": "Focus",
+      "options": [
+        {
+          "key": "window.dim_inactive",
+          "label": "Dim other windows",
+          "help": "Darken windows you aren’t using.",
+          "try": false,
+          "default": false,
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/dim_inactive-off.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/dim_inactive-on.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "window.dim_strength",
+          "label": "How much to dim",
+          "help": "Set how dark the other windows become.",
+          "try": false,
+          "default": 0.5,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/dim_inactive-on.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        },
+        {
+          "key": "window.dim_special",
+          "label": "Dim behind scratchpad",
+          "help": "Darken the desktop when the scratchpad is open.",
+          "try": false,
+          "default": 0.3,
+          "preview": {
+            "argv": ["{root}/longboard/bin/bro-window", "preview", "{key}", "{value}", "--output", "{output}"],
+            "image": "{root}/longboard/customize/previews/windows/dim_inactive-on.webp"
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      ]
+    },
+    {
+      "title": "Tabs",
+      "options": [
+        {
+          "key": "window.groupbar.active",
+          "label": "Selected tab",
+          "help": "Color the tab for the window you’re using.",
+          "try": false,
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/tabs.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "window.groupbar.inactive",
+          "label": "Other tabs",
+          "help": "Color the tabs behind the selected window.",
+          "try": false,
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/tabs.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "window.groupbar.locked_active",
+          "label": "Selected tab in a locked group",
+          "help": "Color the selected tab when its group is locked.",
+          "try": false,
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/tabs.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "window.groupbar.locked_inactive",
+          "label": "Other tabs in a locked group",
+          "help": "Color the other tabs when their group is locked.",
+          "try": false,
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/tabs.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        }
+      ]
+    }
+  ]
+}

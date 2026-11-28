@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# lift hooks/bail: a benchmark in progress stops now (SIGTERM: it restores what it changed and exits).
+st="${HYPRBRO_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/hyprbro}/lift/running.pid"
+[ -f "$st" ] || exit 0
+pid=$(cat "$st" 2>/dev/null)
+case "$pid" in '' | *[!0-9]*) exit 0 ;; esac
+grep -qa 'lift.cli' "/proc/$pid/cmdline" 2>/dev/null && kill -TERM "$pid" 2>/dev/null
+exit 0

@@ -1,0 +1,24 @@
+{
+  "name": "zone",
+  "title": "Zone",
+  "description": "Idle screensaver (\"zoned out\"): idle → saver (starfield, plasma, burnout, opt-in glitch) → lock → screens off → optional suspend. One tiny native idle watcher, savers as on-demand layer-shell overlays.",
+  "order": 62,
+  "pacman": [
+    "wayland",
+    "mesa",
+    "libglvnd",
+    "pango",
+    "cairo",
+    "systemd-libs",
+    "json-c",
+    "libpng",
+    "python-pillow",
+    "ttf-dejavu",
+    "wayland-protocols"
+  ],
+  "aur": [],
+  "optional": false,
+  "services": [
+    "hyprbro-zone.service"
+  ]
+}

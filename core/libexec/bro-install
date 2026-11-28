@@ -1,0 +1,589 @@
+#!/usr/bin/env bash
+# bro-help: install BrOS (the HyprBro desktop on CachyOS) — packages, every component, root bits, deck + send (resumable, --dry-run)
+# bro-help-uninstall: take BrOS's HyprBro layer back out (keeps anything you edited; packages stay)
+#
+# bro install   [options]   set everything up (safe to re-run; resumes a run that stopped halfway)
+# bro uninstall [options]   undo it: restores your Hyprland config, removes what HyprBro put in place
+#
+#   --dry-run      change NOTHING. Everything runs inside a throwaway overlay of $HOME, /etc, /usr and
+#                  /var/lib (live sockets hidden, sudo/pacman/systemctl/hyprctl faked) and you get every
+#                  file it would write or replace as a diff, plus every command it would run.
+#   --home DIR     install into a sandbox home instead of yours (implies --no-root --no-packages)
+#   --only a,b     only these components (core is always included)
+#   --adopt        take over a hand-built setup: your ~/.config/hypr stays yours; only the plugin lines in
+#                  hyprland.lua move into fragments. Deck and Send are NOT applied (your look stays).
+#   --fresh        an existing Hyprland config gets moved to ~/.config/hypr.bak-hyprbro-<time> first
+#   --no-packages  skip pacman/AUR          --no-root   skip the one sudo step (prints it instead)
+#   --restart      don't resume a half-finished run       --yes   never ask (first-boot flow)
+#   --update-source URL  configure the public HTTPS URL for signed BrOS updates
+#   --purge        (uninstall) also delete state + config
+#   --sudo-stdin   read one sudo password line from stdin (kept in memory only; unused in --dry-run). Else
+#                  SUDO_ASKPASS=/path/askpass is used (sudo -A), else sudo -n (NOPASSWD / cached ticket).
+#                  If root is needed and none of these works, nothing is changed and it exits 1.
+#   --force-root   run every install-root hook even if unchanged since the last install (default: skip
+#                  unchanged ones, so a re-run often needs no sudo at all)
+#   --report FILE  (dry-run) where to save the plan (default ~/.cache/hyprbro/dry-run-<time>.txt)
+#   --no-brand     leave the system's name alone: no BrOS in /etc/os-release, lsb-release or the Limine pin
+#                  (takes it back out if an earlier install put it there). --brand turns it on again (default).
+#   --boot-entry NAME  also rename the Limine boot menu entry (e.g. BrOS; opt-in, root, checked + reversible);
+#                  --boot-entry keep puts the old name back. Remembered for later runs, like --no-brand.
+set -Eeuo pipefail
+mode=install
+case "${0##*/}" in bro-uninstall) mode=uninstall ;; esac
+# Never fail silently: anything that stops this script under set -e says where, during which step, and what ran.
+STEP_NOW=""
+on_err() {
+    local rc=$? src="${BASH_SOURCE[1]:-$0}" line="${BASH_LINENO[0]:-?}"
+    [ "$BASHPID" = "$$" ] || return "$rc"   # a subshell's failure is reported by the shell that waits for it
+    trap - ERR
+    printf 'bro %s: stopped (exit %s) at %s:%s%s — while running: %s\n' "$mode" "$rc" "${src/#$HOME/\~}" "$line" \
+        "${STEP_NOW:+ during \"$STEP_NOW\"}" "$BASH_COMMAND" >&2
+    printf 'bro %s: nothing after that ran. Fix it and run bro %s again (it resumes)%s.\n' "$mode" "$mode" "${LOG:+; log: ${LOG/#$HOME/\~}}" >&2
+    exit "$rc"
+}
+trap on_err ERR
+orig_args=("$@")
+DRY=0 SANDBOX="" ONLY="" ADOPT=0 FRESH=0 NO_PKG=0 NO_ROOT=0 RESTART=0 YES=0 PURGE=0 REPORT="" SUDO_STDIN=0 FORCE_ROOT=0 BRAND="" BOOT_ENTRY="" UPDATE_SOURCE=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run) DRY=1 ;;
+        --home) SANDBOX="${2:?--home needs a directory}"; shift ;;
+        --home=*) SANDBOX="${1#*=}" ;;
+        --only) ONLY="${2:?--only needs a list}"; shift ;;
+        --only=*) ONLY="${1#*=}" ;;
+        --adopt) ADOPT=1 ;;
+        --fresh) FRESH=1 ;;
+        --no-packages) NO_PKG=1 ;;
+        --no-root) NO_ROOT=1 ;;
+        --restart) RESTART=1 ;;
+        --yes | -y) YES=1 ;;
+        --update-source) UPDATE_SOURCE="${2:?--update-source needs a URL}"; shift ;;
+        --purge) PURGE=1 ;;
+        --sudo-stdin) SUDO_STDIN=1 ;;
+        --force-root) FORCE_ROOT=1 ;;
+        --report) REPORT="${2:?}"; shift ;;
+        --no-brand) BRAND=0 ;;
+        --brand) BRAND=1 ;;
+        --boot-entry) BOOT_ENTRY="${2:?--boot-entry needs a name (or keep)}"; shift ;;
+        --boot-entry=*) BOOT_ENTRY="${1#*=}" ;;
+        -h | --help) sed -n '5,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "bro $mode: unknown option '$1' (try: bro $mode --help)" >&2; exit 64 ;;
+    esac
+    shift
+done
+[ "$ADOPT" = 1 ] && [ "$FRESH" = 1 ] && { echo "bro $mode: --adopt and --fresh don't mix — pick one" >&2; exit 64; }
+unset _BRO_SUDO_PW
+# The preview simulates sudo. Keep the caller's credential stream out of its probes and hooks.
+if (( DRY && SUDO_STDIN )); then exec </dev/null; fi
+[ "$(id -u)" != 0 ] || { echo "bro $mode: run this as your normal user, not root (it asks for sudo once, when needed)" >&2; exit 1; }
+
+if [ -n "$SANDBOX" ]; then
+    mkdir -p "$SANDBOX"
+    export HOME
+    HOME=$(cd "$SANDBOX" && pwd)
+    unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME HYPRBRO_CONFIG HYPRBRO_STATE HYPRBRO_LIB \
+        HYPRBRO_RIG HYPRBRO_DECK HYPRBRO_SEND HYPRBRO_HYPR
+    NO_ROOT=1 NO_PKG=1
+    # a sandbox never talks to the live session: own runtime dir, no Hyprland/Wayland/X/D-Bus
+    export XDG_RUNTIME_DIR="$HOME/.run"
+    mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"
+    unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
+fi
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+# BrOS identity choice: a flag wins, else what the last install used, else on (boot entry: keep its name)
+# (no saved choice yet is the normal case: never let a missing file stop the installer under set -e)
+if [ -f "$HYPRBRO_STATE/brand" ]; then
+    [ -n "$BRAND" ] || BRAND=$(sed -n 's/^brand=//p' "$HYPRBRO_STATE/brand" || true)
+    [ -n "$BOOT_ENTRY" ] || BOOT_ENTRY=$(sed -n 's/^boot_entry=//p' "$HYPRBRO_STATE/brand" || true)
+fi
+BRAND="${BRAND:-1}" BOOT_ENTRY="${BOOT_ENTRY:-keep}"
+
+if [ -n "$UPDATE_SOURCE" ]; then
+    [ "$mode" = install ] || bro_die "--update-source is for install"
+    "$HYPRBRO_ROOT/bin/bro" update validate-source "$UPDATE_SOURCE"
+fi
+
+# ------------------------------------------------------------------------------------------- dry-run
+if [ "$DRY" = 1 ] && [ -z "${HYPRBRO_IN_JAIL:-}" ]; then
+    exec bash "$HYPRBRO_ROOT/core/lib/dryrun.sh" "$mode" "$REPORT" "${orig_args[@]}"
+fi
+
+# a foreign Hyprland config needs a decision before anything is written (not even a log)
+if [ "$mode" = install ] && [ "$ADOPT" = 0 ] && [ "$FRESH" = 0 ] && [ -f "$HYPRBRO_HYPR/hyprland.lua" ] &&
+    ! grep -Eq 'require, "hyprbro"\)|require\("hyprbro"\)|HyprBro base config' "$HYPRBRO_HYPR/hyprland.lua" &&
+    ! grep -qs '^adopted=1' "$HYPRBRO_CONFIG/env"; then
+    bro_die "found your own Hyprland config in ${HYPRBRO_HYPR/#$HOME/\~}. Pick one and run again:
+    bro install --adopt   keep it; HyprBro moves only its plugin lines into fragments and wraps it
+    bro install --fresh   move it to ${HYPRBRO_HYPR/#$HOME/\~}.bak-hyprbro-<time> and use HyprBro's base config
+Nothing was changed."
+fi
+
+if [ -n "$ONLY" ]; then
+    if [ "$mode" = uninstall ]; then export HYPRBRO_ONLY="$ONLY"; else export HYPRBRO_ONLY="core,$ONLY"; fi
+fi
+[ "$ADOPT" = 0 ] && [ -f "$HYPRBRO_CONFIG/env" ] && grep -q '^adopted=1' "$HYPRBRO_CONFIG/env" && [ "$mode" != uninstall ] && ADOPT=1
+
+# ------------------------------------------------------------------------------------------- steps
+preflight() {
+    command -v python3 >/dev/null || bro_die "python3 is missing: sudo pacman -S python"
+    if [ -r /etc/os-release ] && ! grep -Eq '^(ID|ID_LIKE)=.*(arch|cachyos)' /etc/os-release; then
+        bro_warn "this isn't an Arch-family system; HyprBro is built for CachyOS/Arch — package steps will fail"
+    fi
+    if [ -f "$H/hyprland.lua" ] && ! grep -Eq 'require, "hyprbro"\)|require\("hyprbro"\)|HyprBro base config' "$H/hyprland.lua"; then
+        if [ "$ADOPT" = 1 ]; then
+            bro_say "  adopting your existing config in ${H/#$HOME/\~} (it stays yours)"
+        elif [ "$FRESH" = 1 ]; then
+            local bak="$H.bak-hyprbro-$HYPRBRO_RUN_STAMP"
+            mv -- "$H" "$bak"
+            echo "$bak" >"$IDIR/pre-hyprbro-config"
+            bro_say "  moved your old Hyprland config to ${bak/#$HOME/\~} (bro uninstall puts it back)"
+        else
+            bro_die "found your own Hyprland config in ${H/#$HOME/\~}. Pick one and run again:
+    bro install --adopt   keep it; HyprBro moves only its plugin lines into fragments and wraps it
+    bro install --fresh   move it to ${H/#$HOME/\~}.bak-hyprbro-<time> and use HyprBro's base config"
+        fi
+    fi
+}
+
+install_revision() {
+    local rev
+    if [ -f "$HYPRBRO_ROOT/.hyprbro-release" ]; then
+        rev=$(sed -n '/^commit=/{s/^commit=//;p;q;}' "$HYPRBRO_ROOT/.hyprbro-release")
+        if [[ "$rev" =~ ^([0-9a-f]{12,64}|tree-[0-9a-f]{12})$ ]]; then printf '%s\n' "$rev"; else echo none; fi
+    elif [ -e "$HYPRBRO_ROOT/.git" ]; then
+        git -C "$HYPRBRO_ROOT" rev-parse --verify --short HEAD 2>/dev/null || echo none
+    else
+        echo none
+    fi
+}
+spot() { HYPRBRO_SPOT_INSTALL=1 "$HYPRBRO_ROOT/bin/bro" spot >/dev/null && bro_ok "rig: $(bro_rig '.tier' '?') — $(bro_rig '.tier_why' '')"; }
+
+packages() {
+    local lists missing=() optional=() aur=() p helper=""
+    lists=$(python3 -I - "$HYPRBRO_ROOT" "${HYPRBRO_ONLY:-}" <<'PY'
+import json, os, sys
+root, only = sys.argv[1], [x for x in sys.argv[2].split(",") if x]
+req, opt, aur = [], [], []
+for d in sorted(os.listdir(root)):
+    f = os.path.join(root, d, "component.json")
+    if not os.path.isfile(f) or (only and d not in only):
+        continue
+    try:
+        c = json.load(open(f))
+    except ValueError as e:
+        print("bad\t%s: %s" % (f, e)); continue
+    for k, dst in (("pacman", req), ("optional_pacman", opt), ("aur", aur)):
+        for p in c.get(k) or []:
+            if p not in dst: dst.append(p)
+print("req\t" + " ".join(req)); print("opt\t" + " ".join(opt)); print("aur\t" + " ".join(aur))
+PY
+)
+    grep '^bad' <<<"$lists" | cut -f2 | while read -r l; do bro_warn "component.json unreadable: $l"; done
+    read -ra req <<<"$(sed -n 's/^req\t//p' <<<"$lists")"
+    read -ra opt <<<"$(sed -n 's/^opt\t//p' <<<"$lists")"
+    read -ra aurl <<<"$(sed -n 's/^aur\t//p' <<<"$lists")"
+    if [ ${#req[@]} -gt 0 ]; then mapfile -t missing < <(pacman -T "${req[@]}" 2>/dev/null || true); fi
+    for p in "${opt[@]}"; do
+        pacman -T "$p" >/dev/null 2>&1 && continue
+        if pacman -Si "$p" >/dev/null 2>&1; then optional+=("$p"); else bro_say "  (optional $p isn't in your repos; skipped)"; fi
+    done
+    for p in "${aurl[@]}"; do pacman -T "$p" >/dev/null 2>&1 || aur+=("$p"); done
+    local all=("${missing[@]}" "${optional[@]}")
+    if [ ${#all[@]} -eq 0 ]; then
+        bro_ok "every package is already there (${#req[@]} required, ${#opt[@]} optional)"
+    else
+        bro_say "  installing ${#all[@]} package(s): ${all[*]}"
+        bro_say "  (sudo asks for your password once)"
+        bro_sudo pacman -S --needed --noconfirm -- "${all[@]}" || bro_die "pacman couldn't install: ${all[*]} (see the pacman output above). Fix it, then run bro install again — it resumes here."
+        printf '%s\n' "${all[@]}" >>"$IDIR/packages-added"
+    fi
+    if [ ${#aur[@]} -gt 0 ]; then
+        for helper in paru yay; do command -v "$helper" >/dev/null && break; helper=""; done
+        if [ -n "$helper" ]; then
+            "$helper" -S --needed --noconfirm -- "${aur[@]}" || bro_warn "AUR install failed for: ${aur[*]} (the components that need them may not work)"
+        else
+            bro_warn "no AUR helper (paru/yay) found; install these yourself: ${aur[*]}"
+        fi
+    fi
+}
+
+user_hook() { # COMPDIR [--uninstall]
+    local d="$1" rc=0
+    shift
+    bro_env_sane || return 78
+    HYPRBRO_COMPONENT="${d##*/}" HYPRBRO_COMPONENT_DIR="$d" bro_timeout "$HYPRBRO_HOOK_TIMEOUT" "$d/hooks/install" "$@" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        bro_err "${d##*/}: install hook failed (exit $rc) — log: $LOG"
+        return "$rc"
+    fi
+    if [ $# -gt 0 ]; then # --uninstall
+        bro_unregister "${d##*/}"
+        rm -f "$HYPRBRO_STATE/installed/${d##*/}.root"
+        # safety net: whatever the component's manifest still lists (files it bro_put, dirs it created) goes
+        # too — edited files are kept — so nothing is left behind and a later full uninstall needn't rerun it
+        if [ -f "$HYPRBRO_STATE/manifest/${d##*/}.tsv" ]; then HYPRBRO_COMPONENT="${d##*/}" bro_unput_all || true; fi
+        return 0
+    fi
+    bro_register "${d##*/}" "commit=$(install_revision)" "adopt=$ADOPT"
+    if plugin_component "$d" && [ -f "$HYPRBRO_LIB/${d##*/}/current" ]; then
+        "$HYPRBRO_ROOT/bin/bro" pin record "${d##*/}" >/dev/null 2>&1 || true
+    fi
+}
+
+activate() {
+    local cur tmp
+    cur="$H/hyprland.lua"
+    if [ "$ADOPT" = 1 ]; then
+        [ -f "$cur" ] || bro_die "adopt: $cur is gone"
+        if grep -Eq 'require, "hyprbro"\)|require\("hyprbro"\)' "$cur"; then bro_ok "hyprland.lua already loads HyprBro"; return 0; fi
+        tmp="$cur.hyprbro-new.$$"
+        python3 -I "$HYPRBRO_ROOT/core/lib/adopt.py" rewrite "$cur" "$tmp" || { rm -f "$tmp"; bro_die "adopt: couldn't convert $cur (message above); it is unchanged"; }
+        mkdir -p "$HYPRBRO_STATE/adopt"
+        [ -e "$HYPRBRO_STATE/adopt/hyprland.lua.orig" ] || cp -a "$cur" "$HYPRBRO_STATE/adopt/hyprland.lua.orig"
+        sha256sum <"$tmp" | cut -c1-64 >"$HYPRBRO_STATE/adopt/hyprland.lua.ours.sha256"
+        chmod --reference="$cur" "$tmp"
+        mv -f "$tmp" "$cur"
+        bro_ok "hyprland.lua now ends with pcall(require, \"hyprbro\") (Hyprland reloads once; original: ${HYPRBRO_STATE/#$HOME/\~}/adopt/hyprland.lua.orig)"
+    else
+        HYPRBRO_COMPONENT=core bro_put "$HYPRBRO_ROOT/hypr/hyprland.lua" "$cur"
+        bro_ok "HyprBro base config is live in ${H/#$HOME/\~}"
+    fi
+}
+
+deactivate() {
+    local cur="$H/hyprland.lua" orig="$HYPRBRO_STATE/adopt/hyprland.lua.orig" ours
+    [ -f "$orig" ] || return 0
+    ours=$(cat "$HYPRBRO_STATE/adopt/hyprland.lua.ours.sha256" 2>/dev/null || true)
+    if [ ! -f "$cur" ] || [ "$(sha256sum <"$cur" | cut -c1-64)" = "$ours" ]; then
+        cp -a "$orig" "$cur.hyprbro-new.$$" && mv -f "$cur.hyprbro-new.$$" "$cur"
+        bro_ok "restored your original hyprland.lua"
+    else
+        if python3 -I "$HYPRBRO_ROOT/core/lib/adopt.py" restore "$cur" "$orig" "$cur.hyprbro-new.$$" &&
+            mv -f "$cur.hyprbro-new.$$" "$cur"; then
+            bro_ok "put your plugin lines back into hyprland.lua (kept your later edits)"
+        else
+            bro_warn "couldn't restore hyprland.lua automatically; your original is kept at $orig.kept"
+            cp -a "$orig" "$orig.kept"
+            return 0
+        fi
+    fi
+    rm -rf "$HYPRBRO_STATE/adopt"
+}
+
+# A release is a git archive. Read the component at the archived commit, even if
+# the source checkout has since advanced. Use the same record format as the index.
+root_fingerprint() {
+    local c="$1" extra=() x="" rev files digest status
+    [ "$c" = core ] && extra=(VERSION) x="brand=$BRAND boot_entry=$BOOT_ENTRY"
+    if [ -f "$HYPRBRO_ROOT/.hyprbro-release" ]; then
+        rev=$(install_revision)
+        if [[ "$rev" =~ ^[0-9a-f]{12,64}$ ]] &&
+            files=$(git --no-replace-objects -C "$(bro_repo)" ls-tree -r --format='%(objectmode) %(objectname) 0%x09%(path)' "$rev^{commit}" -- "$c" "${extra[@]}" 2>/dev/null) &&
+            [ -n "$files" ]; then
+            printf '%s\n' "$files" "$x" | sha256sum | cut -c1-16
+            return
+        fi
+    elif [ -e "$HYPRBRO_ROOT/.git" ]; then
+        status=$(git -C "$HYPRBRO_ROOT" status --porcelain -- "$c" "${extra[@]}") || return 1
+        [ -z "$status" ] || return 1
+        files=$(git -C "$HYPRBRO_ROOT" ls-files -s -- "$c" "${extra[@]}") || return 1
+        printf '%s\n' "$files" "$x" | sha256sum | cut -c1-16
+        return
+    fi
+    # Copied sources and a release without its originating repository still cover
+    # templates, helpers, symlinks and executable bits. Ignore local build output.
+    [ -e "$HYPRBRO_ROOT/VERSION" ] || extra=()
+    digest=$(LC_ALL=C tar -C "$HYPRBRO_ROOT" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+        --mode='u=rwX,go=rX' --format=gnu --hard-dereference --exclude-vcs-ignores \
+        --exclude=build --exclude=__pycache__ --exclude=.cache --exclude=shots \
+        -cf - -- "$c" "${extra[@]}" | sha256sum) || return 1
+    printf '%s\n' "$digest" "$x" | sha256sum | cut -c1-16
+}
+
+root_components() { # [--uninstall | --planned]: components whose install-root should run now
+    local d c fingerprint             # (--planned: before the user hooks ran, so not registered yet)
+    while IFS= read -r d; do
+        [ -x "$d/hooks/install-root" ] || continue
+        c="${d##*/}"
+        [ "${1:-}" = --planned ] || bro_installed "$c" || continue
+        if [ "${1:-}" != --uninstall ] && [ "$FORCE_ROOT" = 0 ] &&
+            fingerprint=$(root_fingerprint "$c") && [ -n "$fingerprint" ] &&
+            [ "$(cat "$HYPRBRO_STATE/installed/$c.root" 2>/dev/null)" = "$fingerprint" ]; then
+            continue
+        fi
+        echo "$c"
+    done < <(bro_components)
+}
+
+ROOT_LIST=()  # uninstall: decided before the components unregister themselves
+root_step() { # [--uninstall]
+    local comps=() cmd c fingerprint
+    if [ ${#ROOT_LIST[@]} -gt 0 ]; then comps=("${ROOT_LIST[@]}"); else mapfile -t comps < <(root_components "$@"); fi
+    if [ ${#comps[@]} -eq 0 ]; then
+        if [ "${1:-}" = --uninstall ]; then bro_ok "no root parts to take out"; else bro_ok "root parts unchanged since the last install (no sudo needed; --force-root to redo)"; fi
+        return 0
+    fi
+    cmd=(env HYPRBRO_ROOT="$HYPRBRO_ROOT" HYPRBRO_USER="$(id -un)" HYPRBRO_USER_HOME="$HOME"
+        HYPRBRO_STATE="$HYPRBRO_STATE" HYPRBRO_LIB="$HYPRBRO_LIB" HYPRBRO_CONFIG="$HYPRBRO_CONFIG" HYPRBRO_ADOPT="$ADOPT"
+        HYPRBRO_BRAND="$BRAND" HYPRBRO_BOOT_ENTRY="$BOOT_ENTRY"
+        HYPRBRO_DRY_RUN="${HYPRBRO_DRY_RUN:-0}" bash "$HYPRBRO_ROOT/core/lib/root-hooks.sh" "$@" "${comps[@]}")
+    if [ -n "${HYPRBRO_JAIL_ROOT_LIST:-}" ] && [ "$NO_ROOT" = 0 ]; then # dry run: the jail runs it as its root
+        printf '%s\n' "${comps[*]}" >"$HYPRBRO_JAIL_ROOT_LIST"
+        printf '%q ' "${cmd[@]}" >"$HYPRBRO_JAIL_ROOT_LIST.sh"
+        bro_say "  (dry run) would run with sudo, for: ${comps[*]} — the jail runs it as root after this, see below"
+        return 0
+    fi
+    if [ "$NO_ROOT" = 1 ]; then
+        bro_say "  skipped (--no-root). The root part, for later:"
+        bro_say "    sudo ${cmd[*]}"
+        return 0
+    fi
+    bro_say "  one sudo for: ${comps[*]}"
+    if bro_sudo "${cmd[@]}"; then
+        if [ "${1:-}" != --uninstall ]; then
+            for c in "${comps[@]}"; do
+                if fingerprint=$(root_fingerprint "$c"); then
+                    printf '%s\n' "$fingerprint" >"$HYPRBRO_STATE/installed/$c.root"
+                else
+                    rm -f -- "$HYPRBRO_STATE/installed/$c.root"
+                fi
+            done
+            printf 'brand=%s\nboot_entry=%s\n' "$BRAND" "$BOOT_ENTRY" >"$HYPRBRO_STATE/brand"
+        fi
+    else
+        bro_err "the root step failed (above). Everything else is in place; run bro $mode again to retry it."
+        FAILED+=(root)
+        return 1
+    fi
+}
+
+# Before anything changes: will this run need root, and can it get it without a terminal?
+need_root_check() {
+    local why=() miss=""
+    [ "$NO_ROOT" = 1 ] && [ "$NO_PKG" = 1 ] && return 0
+    [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 0
+    if [ "$NO_PKG" = 0 ] && [ "$mode" != uninstall ]; then
+        miss=$(python3 -I - "$HYPRBRO_ROOT" "${HYPRBRO_ONLY:-}" <<'PY' 2>/dev/null | xargs -r bash -c 'pacman -T "$@" || [[ $? == 127 ]]' _ 2>/dev/null | xargs
+import json, os, sys
+root, only = sys.argv[1], [x for x in sys.argv[2].split(",") if x]
+for d in sorted(os.listdir(root)):
+    f = os.path.join(root, d, "component.json")
+    if os.path.isfile(f) and (not only or d in only):
+        try:
+            print("\n".join(json.load(open(f)).get("pacman") or []))
+        except ValueError:
+            pass
+PY
+)
+        [ -n "$miss" ] && why+=("packages: $miss")
+    fi
+    if [ "$NO_ROOT" = 0 ]; then
+        local rc
+        if [ "$mode" = uninstall ]; then rc=$(root_components --uninstall | xargs); else rc=$(root_components --planned | xargs); fi
+        [ -n "$rc" ] && why+=("root parts of: $rc")
+    fi
+    [ ${#why[@]} -eq 0 ] && return 0
+    bro_sudo_possible && return 0
+    bro_die "this run needs root for ${why[*]}, but there's no terminal to ask for the password. Nothing was changed.
+    Run it in a terminal, or:  bro $mode --sudo-stdin < password-file   (one line, kept in memory only)
+    or with SUDO_ASKPASS=/path/to/askpass, or --no-root (prints the root step for later)."
+}
+
+apply_look() {
+    if [ "$ADOPT" = 1 ]; then
+        bro_say "  adopt: deck and Send level NOT applied, so your look stays exactly as it is."
+        bro_say "  When you want the HyprBro look: bro deck ride golden-era   ·   power levels: bro send auto"
+        return 0
+    fi
+    selected() { bro_components | grep -qx "$HYPRBRO_ROOT/$1"; }
+    if selected longboard && [ -x "$HYPRBRO_ROOT/longboard/bin/bro-longboard" ]; then
+        # The LongBoard install hook already selected the initial deck in a fresh home.
+        "$HYPRBRO_ROOT/bin/bro" longboard reapply || return 1
+    elif [ -f "$HYPRBRO_DECK" ]; then
+        bro_run_hook deck "$HYPRBRO_DECK" || return 1
+    fi
+    if selected send && [ -x "$HYPRBRO_ROOT/send/bin/bro-send" ]; then
+        "$HYPRBRO_ROOT/send/libexec/reconcile"
+    else
+        bro_run_hook send "$HYPRBRO_SEND"
+    fi
+}
+
+finish() {
+    "$HYPRBRO_ROOT/bin/bro" pin allow >/dev/null
+    bro_registry_sync_holds
+    _bro_fragment_index
+    local comps
+    comps=$(HYPRBRO_ONLY="" bro_installed_components | xargs -rn1 basename | xargs)
+    local summary="$HYPRBRO_STATE/installed.json" next
+    next=$(jq -n --arg time "$(date -Is)" --arg mode "$mode" --argjson adopt "$([ "$ADOPT" = 1 ] && echo true || echo false)" \
+        --arg root "$HYPRBRO_ROOT" --arg commit "$(install_revision)" \
+        --arg components "$comps" '{ $time, $mode, $adopt, $root, $commit, $components }')
+    if [ -f "$summary" ] && jq -e --argjson next "$next" 'del(.time) == ($next | del(.time))' "$summary" >/dev/null; then
+        return 0
+    fi
+    printf '%s\n' "$next" >"$summary.new.$$" && mv -f "$summary.new.$$" "$summary"
+}
+
+# root needed but no way to get it without a terminal? Then stop before anything is written (not even a log).
+if [ -z "${HYPRBRO_INSTALL_LOCKED:-}" ]; then
+    bro_run_install_locked "$0" "${orig_args[@]}"
+fi
+# The lock owner re-execs this command. Only the transaction worker needs the credential.
+if (( SUDO_STDIN && ! DRY )); then
+    IFS= read -r _BRO_SUDO_PW || true
+    [ -n "$_BRO_SUDO_PW" ] || { echo "bro $mode: --sudo-stdin but nothing on stdin" >&2; exit 64; }
+fi
+need_root_check
+
+# ------------------------------------------------------------------------------------------- setup
+export HYPRBRO_RUN_STAMP
+HYPRBRO_RUN_STAMP=$(date +%Y%m%d-%H%M%S)
+IDIR="$HYPRBRO_STATE/install"
+mkdir -p "$IDIR"
+LOG="$IDIR/$HYPRBRO_RUN_STAMP-$mode.log"
+exec > >(tee -a "$LOG") 2>&1
+H="$HYPRBRO_HYPR"
+export HYPRBRO_ADOPT="$ADOPT"
+export HYPRBRO_HOOK_TIMEOUT=1800 HYPRBRO_YES="$YES"
+
+PROGRESS="$IDIR/progress"
+sig="$mode adopt=$ADOPT only=$ONLY home=$HOME"
+if [ "$mode" = install ] && [ -f "$PROGRESS" ] && [ "$RESTART" = 0 ] && [ "$(head -n1 "$PROGRESS")" = "$sig" ]; then
+    bro_say "Picking up where the last install stopped (done: $(tail -n +2 "$PROGRESS" | cut -d' ' -f2 | xargs)). --restart to start over."
+else
+    echo "$sig" >"$PROGRESS"
+fi
+done_step() { grep -qx "done $1" "$PROGRESS" 2>/dev/null; }
+mark() { echo "done $1" >>"$PROGRESS"; }
+FAILED=()
+
+# step ID TEXT CMD...: run once per install (resumable); failures abort unless the component is optional
+step() {
+    local id="$1" text="$2" rc=0
+    shift 2
+    if [ "$mode" = install ] && done_step "$id"; then bro_say "  · $text (done earlier)"; return 0; fi
+    bro_step "$text"
+    STEP_NOW="$text"
+    "$@" || rc=$?
+    STEP_NOW=""
+    if [ "$rc" -eq 0 ]; then mark "$id"; return 0; fi
+    return "$rc"
+}
+
+component_optional() { [ "$(jq -r '.optional // false' "$1/component.json" 2>/dev/null)" = true ]; }
+plugin_component() { [ "$(jq -r '.plugin // false' "$1/component.json" 2>/dev/null)" = true ]; }
+
+
+# ------------------------------------------------------------------------------------------- modes
+if [ "$mode" = uninstall ]; then
+    partial=0
+    [ -n "$ONLY" ] && partial=1
+    if [ "$partial" = 1 ]; then bro_say "Taking out: $ONLY (the rest of HyprBro stays)."
+    else bro_say "Taking HyprBro out. Your own files stay; anything HyprBro put in place goes."; fi
+    if [ "$partial" = 0 ]; then bro_step "Hyprland config"; deactivate; fi
+    mapfile -t ROOT_LIST < <(root_components --uninstall)
+    bro_step "Components (reverse order)"
+    # registered components, plus any that left a manifest without being registered (a stray hook run)
+    mapfile -t comps < <(bro_components | tac)
+    for d in "${comps[@]}"; do
+        [ -x "$d/hooks/install" ] || continue
+        c="${d##*/}"
+        if [ "$partial" = 0 ] && ! bro_installed "$c" && [ ! -e "$HYPRBRO_STATE/manifest/$c.tsv" ]; then continue; fi
+        if user_hook "$d" --uninstall; then bro_ok "$c"; else FAILED+=("$c"); fi
+    done
+    bro_step "Root parts"
+    root_step --uninstall || true
+    [ "$partial" = 1 ] || rm -rf -- "${HYPRBRO_LIB:?}/release"   # the services' snapshot (their units are gone)
+    if [ "$partial" = 1 ]; then
+        HYPRBRO_ONLY="" finish
+        if [ ${#FAILED[@]} -gt 0 ]; then bro_err "uninstall had problems with: ${FAILED[*]}"; exit 1; fi
+        bro_say "Done: $ONLY out. (bro install --only $ONLY brings it back.)"
+        exit 0
+    fi
+    if [ -f "$IDIR/pre-hyprbro-config" ]; then
+        bak=$(cat "$IDIR/pre-hyprbro-config")
+        if [ -d "$bak" ] && { [ ! -e "$H" ] || [ -z "$(ls -A "$H" 2>/dev/null)" ]; }; then
+            rmdir "$H" 2>/dev/null || true
+            mv -- "$bak" "$H" && bro_ok "your previous Hyprland config is back"
+        elif [ -d "$bak" ]; then
+            bro_warn "your previous Hyprland config is still at $bak (${H/#$HOME/\~} has files of yours, so I didn't swap them)"
+        fi
+    fi
+    [ -f "$IDIR/packages-added" ] && bro_say "Packages HyprBro installed stay installed: $(sort -u "$IDIR/packages-added" | xargs)"
+    if [ "$PURGE" = 1 ]; then
+        rm -rf -- "$HYPRBRO_STATE"
+        rm -f -- "$HYPRBRO_CONFIG/rig.json" "$HYPRBRO_CONFIG/env"
+        rmdir -- "$HYPRBRO_CONFIG" 2>/dev/null || bro_say "Kept your own files in ${HYPRBRO_CONFIG/#$HOME/\~} (overrides)."
+        # empty parents that only existed for HyprBro's state
+        rmdir -p --ignore-fail-on-non-empty -- "$(dirname -- "$HYPRBRO_STATE")" 2>/dev/null || true
+        echo "Purged HyprBro's state and generated config."
+    else
+        rm -f "$PROGRESS" "$HYPRBRO_STATE/installed.json"
+        rm -rf "$HYPRBRO_STATE/installed"
+        bro_say "Logs kept in ${HYPRBRO_STATE/#$HOME/\~} (bro uninstall --purge removes them)."
+    fi
+    # HyprBro's own dirs go when empty, with parents that are empty too (a fresh home gets back to nothing)
+    for d in "$HYPRBRO_LIB" "$HYPRBRO_CONFIG"; do
+        while [ "${d#"$HOME"/}" != "$d" ]; do # strictly below $HOME, never $HOME itself
+            if [ -d "$d" ]; then rmdir -- "$d" 2>/dev/null || break; fi
+            d=$(dirname -- "$d")
+        done
+    done
+    if [ ${#FAILED[@]} -gt 0 ]; then bro_err "uninstall had problems with: ${FAILED[*]}"; exit 1; fi
+    bro_say "Peace out, bro. HyprBro is out."
+    exit 0
+fi
+
+# install
+bro_say "Sending it. Installing BrOS $(read -r v _ 2>/dev/null <"$HYPRBRO_ROOT/VERSION" && echo "$v" || echo '?') (the HyprBro desktop)$([ "$ADOPT" = 1 ] && echo ' (adopt)')$([ -n "$SANDBOX" ] && echo " into sandbox $HOME")$(bro_dry_run && echo ' — DRY RUN')"
+step preflight "Checking the setup" preflight
+step spot "Spotting the rig" spot || bro_warn "Spotter failed; components use their defaults"
+if [ "$NO_PKG" = 0 ]; then step packages "Packages" packages; else bro_say "  · packages skipped"; fi
+# the release services run (committed code; docs/COMPONENTS.md §10) — before the components write their units
+rel_before=$(readlink "$HYPRBRO_LIB/release/current" 2>/dev/null || true)
+if [ -z "${HYPRBRO_STAGED_UPDATE:-}" ]; then
+    "$HYPRBRO_ROOT/core/libexec/bro-release" make --quiet || bro_warn "couldn't make a release; services run from the repo for now"
+fi
+while IFS= read -r d; do
+    [ -x "$d/hooks/install" ] || continue
+    name="${d##*/}"
+    if step "user:$name" "Installing $name" user_hook "$d"; then :; else
+        if [ -z "${HYPRBRO_STAGED_UPDATE:-}" ] && component_optional "$d"; then
+            bro_warn "$name is optional; rolling back what it left and carrying on without it"
+            HYPRBRO_COMPONENT="$name" HYPRBRO_COMPONENT_DIR="$d" bro_timeout 300 "$d/hooks/install" --uninstall >/dev/null 2>&1 || true
+            bro_unregister "$name"
+            FAILED+=("$name")
+        else
+            bro_die "$name failed (above). Fix it and run bro install again — it picks up right here."
+        fi
+    fi
+done < <(bro_components)
+step activate "Switching Hyprland over" activate
+if ! step root "Root parts (pacman hook, boot bits)" root_step && [ -n "${HYPRBRO_STAGED_UPDATE:-}" ]; then
+    bro_die "root hooks failed"
+fi
+if ! step look "Deck + Send level" apply_look; then
+    [ -z "${HYPRBRO_STAGED_UPDATE:-}" ] || bro_die "deck/send step failed"
+    FAILED+=("deck/send")
+fi
+# services still running an older release: restart them now (try-restart: only the ones that run)
+if [ "$(readlink "$HYPRBRO_LIB/release/current" 2>/dev/null || true)" != "$rel_before" ] && [ -n "$rel_before" ]; then
+    if "$HYPRBRO_ROOT/core/libexec/bro-release" services | grep -q .; then
+        bro_say "  services → release $(readlink "$HYPRBRO_LIB/release/current")"
+        "$HYPRBRO_ROOT/core/libexec/bro-release" make --quiet --restart || true
+    fi
+fi
+finish
+if [ ${#FAILED[@]} -gt 0 ]; then
+    # keep the progress file: the next `bro install` resumes at what failed
+    bro_err "installed with problems in: ${FAILED[*]}. The rest is in place; run bro install again to retry (it resumes), details: bro doctor, log: ${LOG/#$HOME/\~}"
+    exit 1
+fi
+if [ -n "$UPDATE_SOURCE" ]; then
+    "$HYPRBRO_ROOT/bin/bro" update set-source "$UPDATE_SOURCE"
+fi
+rm -f "$PROGRESS"
+bro_say ""
+bro_say "Sent it. $(bro_dry_run && echo '(dry run) ')HyprBro is in.  Panic key: SUPER+CTRL+ALT+B  ·  health: bro doctor  ·  log: ${LOG/#$HOME/\~}"
+[ "$ADOPT" = 1 ] || bro_say "Log out and back in once for the full effect (boot splash and login screen show up at the next boot)."

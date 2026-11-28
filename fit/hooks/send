@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# fit hooks/send LEVEL: full-send allows full motion, chill reduces frames,
+# and locked-in stops animation. The deck's cursor.animation can lower the limit.
+set -euo pipefail
+. "$(dirname "$(readlink -f "$0")")/_common"
+fit_guard_home
+level="${1:-$HYPRBRO_SEND}"
+case "$level" in full-send|chill|locked-in) ;; *) bro_err "fit: unknown send level '$level'"; exit 64 ;; esac
+# env drop-in for the next login + the X11 fallback; the Hyprland fragment is NOT touched here (it only
+# changes with the deck, so a send switch never triggers a config reload)
+fit_py "$FIT_DIR/toolkit/fitapply.py" send-prep --level "$level" >/dev/null
+bro_bailed && exit 0
+# A previous palette or lean can leave a theme with the right name and a stale
+# stamp. Use the same freshness check and still stand-in as the Studio setter.
+fit_cursor_follow "$level"

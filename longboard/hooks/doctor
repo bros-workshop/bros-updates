@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+exec "$(dirname "$(dirname "$self")")/bin/bro-longboard" doctor

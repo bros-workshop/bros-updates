@@ -1,0 +1,7 @@
+# ~/.config/hyprbro/peaceout.toml - Peace Out options (all optional)
+
+# The hover look. "dial" (default): a light beam follows the pointer around the ring, the rainbow turns with it,
+# the HUD ticks click past like a rotary encoder, the tile in the beam tilts toward the pointer and catches the
+# light. "simple": round 2's hover (the tile under the pointer is selected, one beam line to it).
+# Chill Send level always uses "simple". Same switch for one run: PEACEOUT_HOVER=simple bro peace
+hover = "dial"

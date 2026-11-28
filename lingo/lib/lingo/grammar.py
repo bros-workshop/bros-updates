@@ -1,0 +1,740 @@
+"""The sentence grammar: `bro ride the hellfire deck` -> `bro deck ride hellfire`.
+
+Deterministic, not an LLM. Phrases live in the catalog ([[phrase]]: say = patterns, run = canonical
+command template). A pattern is words, `(optional)` words, `a|b` alternatives and `{slot}`s. Input is
+normalized (lower case, contractions expanded, punctuation dropped); filler words ("the", "please", "bro",
+…) in the input are skipped when they don't match the pattern. The most specific match wins (most literal
+words); a tie between different commands is ambiguous and never runs. Slots are checked against real values
+(decks, levels, effects, keys…); a slot that only matched fuzzily marks the match `guessed`, which the runner
+treats like a risky action (it asks first).
+"""
+from functools import lru_cache
+import re
+
+from . import values
+
+FILLER = {"the", "a", "an", "my", "please", "pls", "plz", "bro", "dude", "man", "now", "just", "can", "you",
+          "could", "would", "kindly", "hey", "yo", "real", "quick", "some", "of", "go", "ahead", "ok", "okay",
+          "right", "this", "these", "those", "that", "thing", "stuff", "like"}
+CONTRACTIONS = {"what's": "what is", "whats": "what is", "i'm": "i am", "im": "i am", "it's": "it is",
+                "don't": "do not", "dont": "do not", "how's": "how is", "where's": "where is",
+                "who's": "who is", "whos": "who is", "that's": "that is", "can't": "can not", "cant": "can not",
+                "isn't": "is not", "won't": "will not", "let's": "let us", "lets": "let us", "there's": "there is",
+                "i'd": "i would", "you're": "you are", "doesn't": "does not", "why's": "why is", "whys": "why is"}
+NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10, "fifteen": 15, "twenty": 20,
+           "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "ninety": 90, "half": 0.5, "a": 1, "an": 1}
+
+
+def normalize(text) -> list[str]:
+    if isinstance(text, (list, tuple)):
+        text = " ".join(text)
+    t = text.lower().replace("’", "'")
+    t = re.sub(r"[?!,;:\"()]", " ", t)
+    t = re.sub(r"(?<![\w+])\.|\.(?![\w])", " ", t)  # sentence dots, not "25.5" or "file.txt"
+    from .spelling import us
+    out = []
+    for w in t.split():
+        exp = CONTRACTIONS.get(w)
+        out += exp.split() if exp else [us(w.strip("'"))]
+    return [w for w in out if w]
+
+
+# ------------------------------------------------------------------------------------------- slots
+@lru_cache(maxsize=8192)
+def _lev(a, b, limit=2):
+    from .catalog import _lev1
+    return _lev1(a, b, limit)
+
+
+def _choose(word: str, options: list[tuple[str, str]], synonyms: dict | None = None):
+    """(value, exact) for one candidate word string against provider values; None if nothing fits."""
+    w = word.replace(" ", "-")
+    if synonyms and word in synonyms:
+        return synonyms[word], True
+    names = [v for v, _d in options]
+    if w in names:
+        return w, True
+    pre = [n for n in names if n.startswith(w)] if len(w) >= 3 else []
+    if len(pre) == 1:
+        return pre[0], False
+    if len(w) >= 4:
+        close = [n for n in names if _lev(w, n) <= (1 if len(w) < 7 else 2)]
+        if len(close) == 1:
+            return close[0], False
+    return None
+
+
+def _deck_options():
+    out = []
+    for name, desc in values.decks():
+        out.append((name, desc))
+    return out
+
+
+def slot_deck(words):
+    s = " ".join(words)
+    if s.endswith(" deck"):
+        s = s[:-5]
+    titles = {desc.split(" — ")[0].lower(): name for name, desc in _deck_options()}
+    if s in titles:
+        return titles[s], True
+    return _choose(s, _deck_options())
+
+
+LEVEL_SYN = {"full": "full-send", "full send": "full-send", "max": "full-send", "everything": "full-send",
+             "battery": "chill", "battery mode": "chill", "eco": "chill", "low power": "chill", "power saving": "chill",
+             "game": "locked-in", "game mode": "locked-in", "gaming": "locked-in", "locked in": "locked-in",
+             "auto": "auto", "automatic": "auto"}
+
+
+def slot_level(words):
+    s = " ".join(words)
+    return _choose(s, values.send_levels() + [("auto", "")], LEVEL_SYN)
+
+
+FIRE_SYN = {"blue": "spirit", "green": "hellfire", "orange": "inferno", "red": "inferno", "normal": "inferno",
+            "classic": "inferno", "rainbow": "palette", "deck": "palette", "deck colors": "palette",
+            "deck colors": "palette"}
+
+
+def slot_fire(words):
+    return _choose(" ".join(words), values.drip_fire(), FIRE_SYN)
+
+
+def slot_open(words):
+    syn = {"stars": "stardust", "star dust": "stardust", "glass": "liquid", "water": "liquid", "a portal": "portal",
+           "nothing": "none", "no effect": "none", "random": "random"}
+    return _choose(" ".join(words), values.drip_open(), syn)
+
+
+def slot_close(words):
+    syn = {"fire": "burn", "flames": "burn", "burning": "burn", "stars": "scatter", "dust": "scatter",
+           "nothing": "none", "no effect": "none", "a crt": "glitch-out", "crt": "glitch-out"}
+    return _choose(" ".join(words), values.drip_close(), syn)
+
+
+KEYWORDS = {"super": "SUPER", "win": "SUPER", "windows": "SUPER", "mod": "SUPER", "meta": "SUPER", "ctrl": "CTRL",
+            "control": "CTRL", "alt": "ALT", "shift": "SHIFT", "enter": "Return", "return": "Return",
+            "space": "Space", "spacebar": "Space", "slash": "/", "tab": "Tab", "escape": "Escape", "esc": "Escape",
+            "print": "Print", "period": "period", "dot": "period", "plus": "Plus", "minus": "Minus"}
+
+
+def slot_key(words):
+    parts = []
+    for w in words:
+        for x in [y for y in re.split(r"[+\-]", w) if y] if w not in ("+", "-") else []:
+            k = KEYWORDS.get(x)
+            if k:
+                parts.append(k)
+            elif len(x) == 1:
+                parts.append(x.upper())
+            elif re.fullmatch(r"f\d{1,2}", x):
+                parts.append(x.upper())
+            else:
+                return None
+    mods = [p for p in parts if p in ("SUPER", "CTRL", "ALT", "SHIFT")]
+    keys = [p for p in parts if p not in ("SUPER", "CTRL", "ALT", "SHIFT")]
+    if len(keys) != 1 or not mods and len(parts) == 1 and keys[0] not in ("Print",):
+        return None
+    order = ["SUPER", "CTRL", "ALT", "SHIFT"]
+    mods = sorted(set(mods), key=order.index)
+    return "+".join(m.lower() for m in mods + keys).lower(), True
+
+
+UNITS = {"s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1, "m": 60, "min": 60, "mins": 60, "minute": 60,
+         "minutes": 60, "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600}
+
+
+def duration_seconds(words) -> int | None:
+    s = " ".join(words).replace("-", " ")
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(s|sec|secs|m|min|mins|h|hr|hrs)?", s)
+    if m:
+        return int(float(m.group(1)) * UNITS.get(m.group(2) or "m", 60))
+    ws = s.split()
+    if len(ws) == 2 and ws[1] in UNITS:
+        n = NUMBERS.get(ws[0])
+        if n is None:
+            try:
+                n = float(ws[0])
+            except ValueError:
+                return None
+        return int(n * UNITS[ws[1]])
+    if len(ws) == 3 and ws[0] in ("a", "an", "half") and ws[1] == "an" and ws[2] == "hour":
+        return 1800
+    if s in ("half an hour", "half hour"):
+        return 1800
+    return None
+
+
+def slot_duration(words):
+    sec = duration_seconds(words)
+    if not sec or sec <= 0 or sec > 7 * 86400:
+        return None
+    return f"{sec // 60}m" if sec % 60 == 0 and sec >= 60 else f"{sec}s", True
+
+
+def slot_seconds(words):
+    sec = duration_seconds(words)
+    return (str(sec), True) if sec and 0 < sec <= 7 * 86400 else None
+
+
+def slot_word(words):
+    w = " ".join(words)
+    if len(words) == 1 and re.fullmatch(r"[\w.@+-]{1,64}", w):
+        return w, True
+    return None
+
+
+def slot_rest(words):
+    ws = list(words)
+    while ws and ws[0] in FILLER:
+        ws.pop(0)
+    while ws and ws[-1] in FILLER:
+        ws.pop()
+    return (" ".join(ws), True) if ws else None
+
+
+NUMBER_WORDS = {"zero": 0, "no": 0, "none": 0, "one": 1, "a": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+                "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15,
+                "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "hundred": 100}
+
+
+def slot_number(words):
+    """`20`, `0.5`, `twenty`, `20px`, `20%` (a percentage stays a number; phrases that mean a fraction say so)."""
+    w = " ".join(words)
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(?:px|pixels?|%|percent|degrees?|ms|fps|hz)?", w)
+    if m:
+        return m.group(1), True
+    if len(words) == 1 and words[0] in NUMBER_WORDS and words[0] not in ("a", "no", "none"):
+        return str(NUMBER_WORDS[words[0]]), True
+    return None
+
+
+COLOR_NAMES = {
+    "red": "#ff4545", "orange": "#ff922b", "yellow": "#ffdf44", "gold": "#ffc83d", "lime": "#a6e22e",
+    "green": "#45da72", "mint": "#5fe3b0", "teal": "#2ec4b6", "cyan": "#38d9de", "aqua": "#38d9de",
+    "sky": "#5ec8ff", "blue": "#5185ff", "navy": "#1f3a93", "indigo": "#6a5cff", "purple": "#b669ff",
+    "violet": "#9b6bff", "lavender": "#c3a6ff", "magenta": "#ff3fd1", "pink": "#ff6fb5", "hot pink": "#ff3f9e",
+    "rose": "#ff6f91", "coral": "#ff7f66", "peach": "#ffb38a", "brown": "#a0522d", "white": "#ffffff",
+    "silver": "#c0c6d4", "gray": "#8b93a7", "black": "#000000", "charcoal": "#1a1d24",
+}
+
+
+def slot_color(words):
+    """A color: `#ff6fb5`, `ff6fb5`, or a name (pink, teal, hot pink…) — always out as #rrggbb."""
+    w = " ".join(words)
+    m = re.fullmatch(r"#?([0-9a-f]{6}|[0-9a-f]{3})", w)
+    if m:
+        h = m.group(1)
+        return "#" + ("".join(c * 2 for c in h) if len(h) == 3 else h), True
+    if w in COLOR_NAMES:
+        return COLOR_NAMES[w], True
+    if len(w) >= 4:
+        close = [n for n in COLOR_NAMES if _lev(w, n) <= 1]
+        if len(close) == 1:
+            return COLOR_NAMES[close[0]], False
+    return None
+
+
+def slot_list(words):
+    """`volume and media` -> ["volume","media"] (one argument, JSON)."""
+    import json
+    items = [w for w in words if w not in ("and", "or", "plus", "also")]
+    return (json.dumps(items, separators=(",", ":")), True) if items and all(re.fullmatch(r"[\w.-]+", w) for w in items) else None
+
+
+def slot_csv(words):
+    """`orbit and warp` -> orbit,warp (one argument)."""
+    items = [w for w in words if w not in ("and", "or", "plus", "also")]
+    return (",".join(items), True) if items and all(re.fullmatch(r"[\w.-]+", w) for w in items) else None
+
+
+def slot_text(words):
+    """Free words that stay ONE argument (a font name, what the lock screen says)."""
+    return slot_rest(words)
+
+
+def slot_action(words):
+    syn = {"shut down": "shutdown", "shutdown": "shutdown", "power off": "shutdown", "turn off": "shutdown",
+           "restart": "reboot", "reboot": "reboot", "log out": "logout", "logout": "logout", "sign out": "logout",
+           "sleep": "sleep", "suspend": "sleep", "nap": "sleep", "windows": "windows", "bios": "firmware",
+           "firmware": "firmware", "uefi": "firmware", "boot menu": "bootmenu"}
+    s = " ".join(words)
+    return (syn[s], True) if s in syn else None
+
+
+def slot_saver(words):
+    return _choose(" ".join(words), [("starfield", ""), ("plasma", ""), ("burnout", ""), ("glitch", "")],
+                   {"stars": "starfield", "fire": "burnout", "embers": "burnout"})
+
+
+def slot_comp(words):
+    return _choose(" ".join(words), values.components())
+
+
+def slot_scenario(words):
+    return _choose(" ".join(words), values.lift_scenarios())
+
+
+def slot_profile(words):
+    return _choose(" ".join(words), [("cockpit", ""), ("hud", ""), ("island", "")], {"all meters": "hud",
+                   "minimal": "island", "default": "cockpit"})
+
+
+SLOTS = {"deck": (slot_deck, 3), "level": (slot_level, 2), "fire": (slot_fire, 2), "open": (slot_open, 2),
+         "close": (slot_close, 2), "key": (slot_key, 4), "duration": (slot_duration, 3),
+         "seconds": (slot_seconds, 3), "app": (slot_word, 1), "word": (slot_word, 1), "rest": (slot_rest, 12),
+         "thing": (slot_rest, 8), "task": (slot_rest, 12), "action": (slot_action, 2), "saver": (slot_saver, 1),
+         "comp": (slot_comp, 1), "scenario": (slot_scenario, 1), "profile": (slot_profile, 2),
+         "number": (slot_number, 2), "color": (slot_color, 2), "text": (slot_text, 10), "list": (slot_list, 9), "csv": (slot_csv, 9)}
+_BUILTIN_SLOTS = frozenset(SLOTS)
+def register_slot(it: dict) -> None:
+    """A slot defined in the catalog ([[slot]]): one of a list of values (or a provider), with synonyms —
+    `{wmode}` with synonyms infinite → continuation. Values can be multi-word ("one picture")."""
+    name = it["name"]
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+        raise ValueError(f"slot name {name!r}: lower-case letters, digits, _")
+    if name in _BUILTIN_SLOTS:
+        raise ValueError(f"slot {name!r} is built in")
+    spec = it["values"]
+    syn = {" ".join(str(k).lower().split()): str(v) for k, v in (it.get("synonyms") or {}).items()}
+
+    def opts():
+        return values.provide(spec)
+
+    def fn(words, _syn=syn, _opts=opts):
+        o = _opts()
+        low = {v.lower(): v for v, _d in o}
+        r = _choose(" ".join(words), [(v.lower(), d) for v, d in o], _syn)
+        return (low.get(r[0], r[0]), r[1]) if r else None
+    have = [v for v, _d in opts()]
+    longest = max([len(k.split()) for k in syn] + [len(v.replace("-", " ").split()) for v in have] + [1])
+    SLOTS[name] = (fn, int(it.get("max_words") or longest))
+    want = it.get("sample")
+    # the sample must exist here (theme lists differ per machine); else the first value there is
+    SAMPLES[name] = want if want and want.lower() in {h.lower() for h in have} else (have[0] if have else (want or name))
+    SLOT_VALUES[name] = opts
+
+
+def register_catalog_slots(cat) -> None:
+    for it in cat.of_kind("slot"):
+        if it["name"] not in SLOTS or SLOTS[it["name"]][0].__name__ == "fn":
+            register_slot(it)
+
+
+SAMPLES = {"deck": "hellfire", "level": "chill", "fire": "spirit", "open": "portal", "close": "scatter",
+           "key": "super g", "duration": "25 minutes", "seconds": "an hour", "app": "firefox", "word": "kitty",
+           "rest": "save battery", "thing": "the deck", "task": "save battery", "action": "reboot",
+           "saver": "plasma", "comp": "drip", "scenario": "plasma", "profile": "hud", "number": "20",
+           "color": "pink", "text": "get a warrant", "list": "volume and media", "csv": "orbit and warp"}
+
+
+# ------------------------------------------------------------------------------------------- patterns
+@lru_cache(maxsize=2048)
+def _pattern_literal(word):
+    """Catalog patterns share most of their words across sentences."""
+    return " ".join(normalize(word.replace("_", " ")))
+
+
+class Pattern:
+    def __init__(self, text: str, toks=None):
+        self.text = text
+        if toks is not None:  # pre-compiled in the catalog cache
+            self.toks = [(k, v, o) for k, v, o in toks]
+            self.literals = sum(1 for k, _v, o in self.toks if k == "lit" and not o)
+            return
+        self.toks = []  # (kind, value, optional) kind: lit | slot
+        for raw in text.split():
+            opt = raw.startswith("(") and raw.endswith(")")
+            w = raw[1:-1] if opt else raw
+            if w.startswith("{") and w.endswith("}"):
+                name = w[1:-1]
+                if name not in SLOTS:
+                    raise ValueError(f"unknown slot {{{name}}} in {text!r}")
+                self.toks.append(("slot", name, opt))
+            else:
+                alts = [_pattern_literal(a) for a in w.split("|") if a]
+                self.toks.append(("lit", alts, opt))
+        self.literals = sum(1 for k, _v, o in self.toks if k == "lit" and not o)
+
+    def first_words(self) -> set[str]:
+        out = set()
+        for k, v, opt in self.toks:
+            if k == "lit":
+                out |= {a.split()[0] for a in v if a}
+            if not opt:
+                break
+        return out
+
+    def match(self, words: list[str], fuzzy: bool, slot_matches=None):
+        """Best match: (score, slots{name: value}, guessed) or None."""
+        best = [None]
+        if slot_matches is None:
+            slot_matches = {}
+
+        def rec(ti, wi, slots, score, guessed):
+            if ti == len(self.toks):
+                rest = words[wi:]
+                if all(w in FILLER for w in rest):
+                    cand = (score, dict(slots), guessed)
+                    if best[0] is None or (cand[0], -cand[2]) > (best[0][0], -best[0][2]):
+                        best[0] = cand
+                return
+            kind, val, opt = self.toks[ti]
+            if opt:
+                rec(ti + 1, wi, slots, score, guessed)
+            if kind == "lit":
+                for alt in val:
+                    aw = alt.split()
+                    seg = words[wi:wi + len(aw)]
+                    if seg == aw:
+                        rec(ti + 1, wi + len(aw), slots, score + (1 if not opt else 0.5), guessed)
+                    elif fuzzy and len(aw) == 1 and len(seg) == 1 and len(aw[0]) >= 5 and _lev(seg[0], aw[0], 1) <= 1:
+                        rec(ti + 1, wi + 1, slots, score + 0.6, guessed + 1)
+                if wi < len(words) and words[wi] in FILLER:
+                    rec(ti, wi + 1, slots, score, guessed)
+            else:
+                fn, maxw = SLOTS[val]
+                for k in range(1, maxw + 1):
+                    if wi + k > len(words):
+                        break
+                    seg = words[wi:wi + k]
+                    if val not in ("rest", "thing", "task", "text") and seg[0] in FILLER and seg[0] not in ("a", "an", "half"):
+                        continue
+                    key = (val, wi, k)
+                    if key not in slot_matches:
+                        slot_matches[key] = fn(seg)
+                    r = slot_matches[key]
+                    if r is None:
+                        continue
+                    v, exact = r
+                    slots[val] = v
+                    weight = 0.1 if val in ("rest", "thing", "task", "text") else 0.25  # a typed slot is more specific
+                    rec(ti + 1, wi + k, slots, score + weight, guessed + (0 if exact else 1))
+                    del slots[val]
+                if wi < len(words) and words[wi] in FILLER and val not in ("rest", "thing", "task", "text"):
+                    rec(ti, wi + 1, slots, score, guessed)
+
+        rec(0, 0, {}, 0.0, 0)
+        return best[0]
+
+
+def compile_pattern(text: str) -> list:
+    """marshal-friendly token list for the catalog cache."""
+    return [[k, v, o] for k, v, o in Pattern(text).toks]
+
+
+class Phrase:
+    def __init__(self, it: dict):
+        self.it = it
+        pre = it.get("_toks")
+        self.patterns = [Pattern(s, pre[i] if pre and i < len(pre) else None) for i, s in enumerate(it.get("say", []))]
+        self.run = it["run"]
+        self.theme = it.get("theme", "other")
+        self.summary = it.get("summary", "")
+        self.risk = it.get("risk")
+
+    def command(self, slots: dict) -> list[str]:
+        out = []
+        for w in self.run.split():
+            m = re.fullmatch(r"\{(\w+)\}", w)
+            if m:
+                v = slots.get(m.group(1), "")
+                out += v.split() if m.group(1) in ("rest", "thing", "task") else [v]
+            else:  # a slot inside a word: drip.per_app.{app}.close
+                out.append(re.sub(r"\{(\w+)\}", lambda mm: slots.get(mm.group(1), ""), w))
+        return [w for w in out if w != ""]
+
+    def example(self) -> str:
+        p = self.patterns[0]
+        ws = []
+        for k, v, opt in p.toks:
+            if k == "lit":
+                ws.append(v[0])
+            else:
+                ws.append(SAMPLES[v])
+        return " ".join(ws)
+
+
+class Match:
+    def __init__(self, phrase, pattern, score, slots, guessed):
+        self.phrase, self.pattern, self.score, self.slots, self.guessed = phrase, pattern, score, slots, guessed
+        self.argv = phrase.command(slots)
+
+    @property
+    def canonical(self) -> str:
+        from .setting_catalog import shortest
+        return "bro " + " ".join(_q(a) for a in shortest(self.argv) or self.argv)
+
+
+def _q(a: str) -> str:
+    return a if re.fullmatch(r"[\w@%+=:,./~-]+", a) else "'" + a.replace("'", "'\\''") + "'"
+
+
+_phrases = None
+_index = None
+
+
+def phrases(cat=None) -> list[Phrase]:
+    global _phrases, _index
+    if _phrases is None or (cat is not None and getattr(cat, "_phr", None) is not _phrases):
+        from . import catalog
+        cat = cat or catalog.load()
+        register_catalog_slots(cat)
+        _phrases = [Phrase(it) for it in cat.of_kind("phrase")]
+        cat._phr = _phrases
+        _index = None
+    return _phrases
+
+
+def _first_index(phs) -> tuple[dict, list]:
+    """first possible literal word -> [(phrase, pattern)], and patterns that start with a slot."""
+    global _index
+    if _index is None:
+        by, anyfirst = {}, []
+        for ph in phs:
+            for pat in ph.patterns:
+                fw = pat.first_words()
+                if not pat.toks or pat.toks[0][0] == "slot" or any(k == "slot" and o for k, _v, o in pat.toks[:1]):
+                    anyfirst.append((ph, pat))
+                elif any(o for _k, _v, o in pat.toks[:1]):
+                    # optional first literal: index by everything that can come first
+                    j = 0
+                    while j < len(pat.toks) and pat.toks[j][2]:
+                        j += 1
+                    if j < len(pat.toks) and pat.toks[j][0] == "slot":
+                        anyfirst.append((ph, pat))
+                        continue
+                    for w in fw:
+                        by.setdefault(w, []).append((ph, pat))
+                else:
+                    for w in fw:
+                        by.setdefault(w, []).append((ph, pat))
+        _index = (by, anyfirst)
+    return _index
+
+
+def _raw_case(slots: dict, raw: str) -> dict:
+    """`text` slots keep what was typed (a path, a theme name, what the lock screen says): matching works on
+    lower-cased words, so find the same words in the original and take them as written."""
+    if "text" not in slots or not slots["text"]:
+        return slots
+    pat = r"\s+".join(re.escape(w) for w in slots["text"].split())
+    m = re.search(pat, raw, re.IGNORECASE)
+    if m:
+        slots = dict(slots, text=m.group(0))
+    return slots
+
+
+def resolve(text, cat=None, fuzzy=True) -> tuple[list[Match], str]:
+    """-> (matches, status): status 'ok' (one best), 'ambiguous' (a tie between commands), 'none'."""
+    words = normalize(text)
+    if words and words[0] == "bro":
+        words = words[1:]
+    if not words:
+        return [], "none"
+    phs = phrases(cat)
+    by, anyfirst = _first_index(phs)
+    cands, seen_ids = [], set()
+    lead = []
+    for word in words:
+        lead.append(word)
+        if word not in FILLER:
+            break
+    keys = set(lead)
+    if fuzzy:  # a typo'd first word: try every literal-first pattern too (still deterministic, just slower)
+        keys |= {k for k in by if any(len(k) >= 5 and len(w) >= 4 and _lev(w, k, 1) <= 1 for w in lead)}
+    for k in keys:
+        for ph, pat in by.get(k, []):
+            if id(pat) not in seen_ids:
+                seen_ids.add(id(pat))
+                cands.append((ph, pat))
+    cands += anyfirst
+    found = []
+    raw = text if isinstance(text, str) else " ".join(text)
+    # Patterns often ask the same provider about the same span. Share answers for this input only.
+    slot_matches = {}
+    for ph, pat in cands:
+        r = pat.match(words, fuzzy, slot_matches)
+        if r:
+            found.append(Match(ph, pat, r[0] - 0.4 * r[2], _raw_case(r[1], raw), r[2]))
+    if not found:
+        return [], "none"
+    # A literal typo must not shadow a known catalog choice (scatter vs shatter).
+    # Open-ended text slots remain a fallback for more specific sentence patterns.
+    exact = [m for m in found if not m.guessed and not any(
+        kind == "slot" and val in ("rest", "thing", "task", "text") for kind, val, _ in m.pattern.toks)]
+    if exact:
+        found = [m for m in found if not m.guessed]
+    found.sort(key=lambda m: (-m.score, m.guessed))
+    top = found[0]
+    rivals = [m for m in found[1:] if abs(m.score - top.score) < 1e-9 and m.argv != top.argv]
+    # keep one per command
+    seen, uniq = set(), []
+    for m in found:
+        k = tuple(m.argv)
+        if k not in seen:
+            seen.add(k)
+            uniq.append(m)
+    return uniq, ("ambiguous" if rivals else "ok")
+
+
+def starters(cat=None) -> set[str]:
+    out = set()
+    for ph in phrases(cat):
+        for p in ph.patterns:
+            out |= p.first_words()
+    return out
+
+
+def continuations(typed: list[str], cur: str, cat=None) -> list[tuple[str, str]]:
+    """Whole-sentence suggestions for what's typed so far (completions, palette): [(sentence, '= canonical')]."""
+    pre = normalize(typed + ([cur] if cur else []))
+    out = []
+    seen = set()
+    for ph in phrases(cat):
+        for p in ph.patterns:
+            ex = surface(p)
+            ew = normalize(ex)
+            if len(ew) < len(pre):
+                continue
+            ok = all(a == b for a, b in zip(ew[:len(pre) - (1 if cur else 0)], pre))
+            if ok and cur:
+                ok = ew[len(pre) - 1].startswith(normalize(cur)[0]) if normalize(cur) else True
+            if ok and ex not in seen:
+                seen.add(ex)
+                out.append((ex, ph.summary or ("= bro " + ph.run)))
+    return out
+
+
+# names as they're written when bro SHOWS a sentence (patterns are lower case; input is matched in any case)
+DISPLAY_CASE = {"bros": "BrOS", "hyprbro": "HyprBro", "hyprbro's": "HyprBro's", "hyprland": "Hyprland",
+                "noctalia": "Noctalia", "noctalia's": "Noctalia's", "displaylink": "DisplayLink", "steam": "Steam"}
+
+
+def surface(p: Pattern) -> str:
+    """A readable example of a pattern: optional words kept, slots shown as <slot>."""
+    ws = []
+    for k, v, opt in p.toks:
+        if k == "lit":
+            ws.append(DISPLAY_CASE.get(v[0], v[0]))
+        else:
+            ws.append(f"<{v}>")
+    return " ".join(ws)
+
+
+# ------------------------------------------------------------------------------------------- completion
+SLOT_VALUES = {"deck": lambda: values.decks(), "level": lambda: values.send_levels() + [("auto", "Send decides")],
+               "fire": lambda: values.drip_fire(), "open": lambda: values.drip_open(), "close": lambda: values.drip_close(),
+               "saver": lambda: [("starfield", ""), ("plasma", ""), ("burnout", ""), ("glitch", "opt-in")],
+               "profile": lambda: [("cockpit", ""), ("hud", ""), ("island", "")], "comp": lambda: values.components(),
+               "scenario": lambda: values.lift_scenarios()}
+
+
+def _prefix_next(pat: Pattern, words: list[str]) -> list[tuple[str, str | None]]:
+    """After consuming `words` as a prefix of the pattern: [(next literal word | slot name, None|'slot')]."""
+    out = []
+
+    def rec(ti, wi):
+        if wi == len(words):
+            # what may come next
+            j = ti
+            while j < len(pat.toks):
+                kind, val, opt = pat.toks[j]
+                if kind == "lit":
+                    out.extend((a.split()[0], None) for a in val)
+                else:
+                    out.append((val, "slot"))
+                if not opt:
+                    break
+                j += 1
+            return
+        if ti == len(pat.toks):
+            return
+        kind, val, opt = pat.toks[ti]
+        if opt:
+            rec(ti + 1, wi)
+        if kind == "lit":
+            for alt in val:
+                aw = alt.split()
+                seg = words[wi:wi + len(aw)]
+                if seg == aw:
+                    rec(ti + 1, wi + len(aw))
+                elif len(seg) < len(aw) and aw[:len(seg)] == seg and wi + len(seg) == len(words):
+                    out.append((aw[len(seg)], None))
+            if words[wi] in FILLER:
+                rec(ti, wi + 1)
+        else:
+            fn, maxw = SLOTS[val]
+            for k in range(1, maxw + 1):
+                if wi + k > len(words):
+                    break
+                if fn(words[wi:wi + k]):
+                    rec(ti + 1, wi + k)
+    rec(0, 0)
+    return out
+
+
+def next_words(typed: list[str], cur: str = "", cat=None, limit: int = 40) -> list[tuple[str, str]]:
+    """Word-by-word sentence completion: what can follow `typed` (normalized), filtered by `cur`.
+    -> [(word, "→ example sentence = bro canonical")]"""
+    words = normalize(typed)
+    if words and words[0] == "bro":
+        words = words[1:]
+    cur_n = cur.lower()
+    found = {}
+    for ph in phrases(cat):
+        for pat in ph.patterns:
+            if pat.toks and pat.toks[0][0] == "slot" and pat.toks[0][1] in ("app", "word", "rest", "thing", "task", "text", "number", "color"):
+                continue  # "{app} is frozen" would follow any word: don't steer completion with it
+            for w, kind in _prefix_next(pat, words):
+                if kind == "slot":
+                    prov = SLOT_VALUES.get(w)
+                    vals = prov() if prov else []
+                    for v, d in vals:
+                        if v.startswith(cur_n) and v not in found:
+                            found[v] = f"{w}: {d}" if d else w
+                    if not vals and w not in found and not cur_n:
+                        found[f"<{w}>"] = f"type a {w}"
+                elif w.startswith(cur_n) and w not in found:
+                    found[w] = f"{surface(pat)} → bro " + re.sub(r"\{(\w+)\}", r"<\1>", ph.run)
+    return list(found.items())[:limit]
+
+
+def sentence_items(text: str, cat=None, limit: int = 60) -> list[tuple[str, str]]:
+    """Whole sentences whose words fuzzy-match what's typed (the palette): [(surface, "= bro canonical")]."""
+    from .catalog import norm, score
+    q = norm(text)
+    out = []
+    for ph in phrases(cat):
+        best, bs = None, 0
+        for pat in ph.patterns:
+            sf = surface(pat)
+            s = score(q, norm(sf)) if q else 1
+            if s > bs:
+                best, bs = sf, s
+        if best and bs:
+            out.append((bs, best, "= bro " + re.sub(r"\{(\w+)\}", r"<\1>", ph.run), ph.summary))
+    out.sort(key=lambda x: -x[0])
+    return [(sf, f"{summ}  {canon}" if summ else canon) for _s, sf, canon, summ in out[:limit]]
+
+
+_surf = None
+
+
+def all_surfaces(cat=None) -> list[tuple[str, str]]:
+    """Every pattern as a readable sentence + '<summary>  = bro <canonical>' (palette), catalog order."""
+    global _surf
+    if _surf is None:
+        out, seen = [], set()
+        for ph in phrases(cat):
+            canon = "= bro " + re.sub(r"\{(\w+)\}", r"<\1>", ph.run)
+            for pat in ph.patterns:
+                if pat.toks and pat.toks[0][0] == "slot":
+                    continue
+                sf = surface(pat)
+                if sf not in seen:
+                    seen.add(sf)
+                    out.append((sf, f"{ph.summary}  {canon}" if ph.summary else canon))
+        _surf = out
+    return _surf

@@ -1,0 +1,14 @@
+# HyprBro Fit: point launchers at their HyprBro tiles (Icon= of .desktop files Fit overrides or patches).
+# Triggered by hyprbro-fit-launchers.path. @HYPRBRO_ROOT@ is filled in by fit/toolkit/fitapply.py.
+[Unit]
+Description=HyprBro Fit: point app launchers at their tiles
+# pacman writes many .desktop files in a burst: never let the rate limiter switch the watcher off
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# let the app finish writing (T3 Code writes its .desktop and its icon one after the other)
+ExecStartPre=/usr/bin/sleep 1
+ExecStart=@HYPRBRO_ROOT@/fit/bin/bro-fit launchers --quiet
+Nice=10
+IOSchedulingClass=idle

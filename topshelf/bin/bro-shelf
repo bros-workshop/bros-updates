@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# bro-help: Top Shelf (the bar): skins, colors, spectrum, profile, timers
+#
+# bro shelf                         show the local Top Shelf options (~/.config/hyprbro/topshelf.json)
+# bro shelf set KEY VALUE           set one option for this machine, then rebuild the bar layer
+#                                   (VALUE is JSON when it parses as JSON: true, 3, ["a"], {"temp":"heat"}; else a string)
+# bro shelf get KEY               read an island or polling preference
+# bro shelf get --json            read the four Noctalia plugin preferences as JSON
+# bro shelf get --studio-json     also resolve the active profile’s inherited island event list
+# bro shelf unset KEY               back to the deck's value
+# bro shelf skin segments|hearts|potion
+# bro shelf colors deck|heat|accent [METER]   whole bar, or one meter (cpu gpu ram temp disk swap net watts)
+# bro shelf viz on|off              LED spectrum next to the media widget (full-send only; still when silent)
+# bro shelf profile cockpit|hud|island
+# bro shelf timer 25m [label]       island timer      bro shelf demo volume|media|notify|...   show a card
+# bro shelf close                   put the shelf panel away if it is open (no-op otherwise; always exit 0)
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+TS_COMP="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$TS_COMP")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=topshelf
+. "$TS_COMP/lib/common.sh"
+
+edit() { # python op key [value]
+    ts_guard
+    python3 -I - "$TS_LOCAL" "$TS_COMP/tools/gen-noctalia.py" "$@" <<'PY'
+import json, runpy, sys
+from pathlib import Path
+path, generator, op, key, *args = sys.argv[1:]
+p = Path(path)
+try:
+    d = json.loads(p.read_text())
+except (OSError, ValueError):
+    d = {}
+if op in ("set", "merge"):
+    raw = args[0]
+    try:
+        val = json.loads(raw)
+    except ValueError:
+        val = raw
+    try:
+        runpy.run_path(generator)["validate_local"](key, val)
+    except ValueError as error:
+        sys.exit(f"bro shelf: {error}")
+    if op == "merge":
+        d.setdefault(key, {}).update(val)
+    else:
+        d[key] = val
+else:
+    d.pop(key, None)
+p.parent.mkdir(parents=True, exist_ok=True)
+p.write_text(json.dumps(d, indent=2) + "\n")
+print(json.dumps(d, indent=2))
+PY
+    "$TS_COMP/hooks/deck" "$HYPRBRO_DECK"
+}
+
+cmd="${1:-show}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+    show) cat "$TS_LOCAL" 2>/dev/null || echo "{}  (no local options; the deck decides)" ;;
+    get)
+        [ $# -eq 1 ] || bro_die "usage: bro shelf get KEY | --json"
+        if [ "$1" = island_hold_ms ]; then
+            python3 -I - "$TS_LOCAL" "$HYPRBRO_DECK" <<'PYGET'
+import json, sys
+from pathlib import Path
+
+for name, key in zip(sys.argv[1:], (None, "topshelf")):
+    try:
+        data = json.loads(Path(name).read_text())
+        value = (data.get(key, {}) if key else data).get("island_hold_ms")
+        if type(value) is int:
+            print(value)
+            break
+    except (OSError, ValueError, AttributeError):
+        pass
+else:
+    print(1600)
+PYGET
+        else
+            python3 -I - "$TS_COMP/tools/gen-noctalia.py" "$1" "$HYPRBRO_DECK" "$TS_LOCAL" <<'PYPREFS'
+import json, runpy, subprocess, sys
+
+generator = runpy.run_path(sys.argv[1])
+key = sys.argv[2]
+if key not in ("--json", "--studio-json") and key not in generator["PLUGIN_PREF_DEFAULTS"]:
+    sys.exit(f"bro shelf: unknown readable preference {key!r}")
+try:
+    values = generator["plugin_preferences"]()
+except (OSError, subprocess.SubprocessError, ValueError):
+    sys.exit("bro shelf: could not read Noctalia's effective plugin preferences")
+if key == "--studio-json":
+    deck = generator["load_json"](sys.argv[3])
+    local = generator["load_json"](sys.argv[4])
+    profile = local.get("profile", (deck.get("topshelf") or {}).get("profile", "cockpit"))
+    events = generator["ISLAND_EVENTS"]
+    values["inherited_island_events"] = events.get(profile, events["cockpit"])
+print(json.dumps(values if key in ("--json", "--studio-json") else values[key]))
+PYPREFS
+        fi
+        ;;
+    set) [ $# -eq 2 ] || bro_die "usage: bro shelf set KEY VALUE"; edit set "$1" "$2" ;;
+    unset) [ $# -eq 1 ] || bro_die "usage: bro shelf unset KEY"; edit unset "$1" ;;
+    skin) case "${1:-}" in segments | hearts | potion) edit set battery_skin "$1" ;; *) bro_die "skins: segments hearts potion" ;; esac ;;
+    colors)
+        case "${1:-}" in deck | heat | accent) ;; *) bro_die "colors: deck heat accent" ;; esac
+        if [ -n "${2:-}" ]; then edit merge meter_color_overrides "{\"$2\": \"$1\"}"; else edit set meter_colors "$1"; fi ;;
+    viz) case "${1:-}" in on) edit set viz true ;; off) edit set viz false ;; *) bro_die "usage: bro shelf viz on|off" ;; esac ;;
+    profile) case "${1:-}" in cockpit | hud | island) edit set profile "$1" ;; *) bro_die "profiles: cockpit hud island" ;; esac ;;
+    timer) [ $# -ge 1 ] || bro_die "usage: bro shelf timer 25m [label]"; ts_live || bro_die "Noctalia is not running"
+        noctalia msg plugin "$TS_ID:pulse" all timer "$*" ;;
+    close) ts_live && noctalia msg panel-close "$TS_ID:shelf" >/dev/null 2>&1; exit 0 ;;
+    demo) [ $# -ge 1 ] || bro_die "usage: bro shelf demo KIND"; ts_live || bro_die "Noctalia is not running"
+        noctalia msg plugin "$TS_ID:pulse" all demo "$*" ;;
+    *) bro_die "bro shelf: unknown '$cmd' (try: bro shelf help via the header of $self)" ;;
+esac

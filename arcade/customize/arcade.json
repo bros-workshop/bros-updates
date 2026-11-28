@@ -1,0 +1,247 @@
+{
+  "contract": 1,
+  "id": "arcade",
+  "title": "Arcade",
+  "icon": "device-gamepad",
+  "order": 70,
+  "store": {
+    "get": [
+      "bro",
+      "arcade",
+      "get",
+      "--json"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Display",
+      "options": [
+        {
+          "key": "arcade.colors",
+          "label": "Game colors",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "deck",
+          "help": "Follow your current deck or keep the arcade rainbow. The deck preview shows Hellfire.",
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Follow deck",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/deck.webp"
+              }
+            },
+            {
+              "value": "classic",
+              "label": "BrOS classic",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/classic.webp"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "colors",
+            "{value}"
+          ]
+        },
+        {
+          "key": "arcade.crt",
+          "label": "CRT filter",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "subtle",
+          "help": "Choose the scanlines and glow. Chill caps the filter at Subtle.",
+          "choices": [
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/off.webp"
+              }
+            },
+            {
+              "value": "subtle",
+              "label": "Subtle",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/subtle.webp"
+              }
+            },
+            {
+              "value": "medium",
+              "label": "Medium",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/medium.webp"
+              }
+            },
+            {
+              "value": "full",
+              "label": "Full",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/full.webp"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "crt",
+            "{value}"
+          ]
+        },
+        {
+          "key": "arcade.fullscreen",
+          "label": "Window size",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "off",
+          "help": "Fill the display or play in a window. Press F11 while playing to switch.",
+          "choices": [
+            {
+              "value": "off",
+              "label": "Windowed",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/windowed.webp"
+              }
+            },
+            {
+              "value": "on",
+              "label": "Fullscreen",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/fullscreen.webp"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "fullscreen",
+            "{value}"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Play",
+      "options": [
+        {
+          "key": "arcade.shake",
+          "label": "Screen shake",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "on",
+          "help": "The board jolts briefly on impact. Compare the same hit in both previews.",
+          "choices": [
+            {
+              "value": "off",
+              "label": "Steady",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/steady.webp",
+                "loop": "{root}/arcade/customize/previews/steady-loop.webp"
+              }
+            },
+            {
+              "value": "on",
+              "label": "Shake",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/jolt.webp",
+                "loop": "{root}/arcade/customize/previews/jolt-loop.webp"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "shake",
+            "{value}"
+          ]
+        },
+        {
+          "key": "arcade.grind.mode",
+          "label": "Grind arena",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "walls",
+          "help": "In Infinite, crossing an edge brings you back on the opposite side.",
+          "choices": [
+            {
+              "value": "walls",
+              "label": "Walls",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/grind-walls.webp"
+              }
+            },
+            {
+              "value": "infinite",
+              "label": "Infinite",
+              "preview": {
+                "image": "{root}/arcade/customize/previews/grind-infinite.webp"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "grind.mode",
+            "{value}"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Audio",
+      "options": [
+        {
+          "key": "arcade.sound",
+          "label": "Game sounds",
+          "type": "toggle",
+          "default": false,
+          "help": "Play sound effects during games.",
+          "preview": {
+            "image": "{root}/arcade/customize/previews/sound.webp"
+          },
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "sound",
+            "{value}"
+          ]
+        },
+        {
+          "key": "arcade.volume",
+          "label": "Game volume",
+          "type": "slider",
+          "default": 2,
+          "help": "Set the sound effect level from 1 (quietest) to 5 (loudest).",
+          "preview": {
+            "image": "{root}/arcade/customize/previews/volume-sample.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/arcade/customize/volume-preview.py",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "min": 1,
+          "max": 5,
+          "step": 1,
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "volume",
+            "{value}"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# fit hooks/deck FILE: recolour/regenerate for the deck (stamped: unchanged inputs = instant) and apply.
+# Live: hyprctl setcursor + gsettings (GTK apps follow at once), kitty reload when its config changed.
+# GTK3 apps pick up the new CSS colors on their next start.
+# Cursors: a theme the deck needs that isn't built yet shows as its still variant within ~2 s; the animated set
+# is finished in the background (fit_cursor_follow). In a sandbox everything is built before the hook returns.
+set -euo pipefail
+. "$(dirname "$(readlink -f "$0")")/_common"
+fit_guard_home
+[ -n "${1:-}" ] && export HYPRBRO_DECK="$1"
+fit_pairing_upgrade
+fit_build_icons >/dev/null
+fit_build_folderthumb
+out=$(fit_apply_toolkit "$HYPRBRO_SEND")
+fit_record_apply "$out"
+fit_fragment "$HYPRBRO_SEND"
+if bro_bailed; then
+    # keep the bail look: CSS layer stays neutral, cursor stays stock (unbail re-applies everything)
+    "$(dirname "$(readlink -f "$0")")/bail" --quiet
+    exit 0
+fi
+fit_cursor_follow "$HYPRBRO_SEND"
+printf '%s' "$out" | grep -q '"kitty' && fit_reload_kitty
+exit 0

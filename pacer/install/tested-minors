@@ -1,0 +1,4 @@
+# Hyprland minor releases hypr-pacer has been tested on (one per line).
+# The plugin refuses to activate on any other minor, even if it builds.
+# Add a line only after testing the new minor in a nested Hyprland (see README).
+0.57

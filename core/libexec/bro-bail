@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+# bro-help: panic key — every HyprBro plugin + effect off, right now, and on every login until unbail
+# bro-help-unbail: undo bail — every HyprBro effect back on
+# bro bail [--reason TEXT] [--status]      (also: SUPER+CTRL+ALT+B, or from a TTY / SSH)
+# bro unbail                               bring it all back (SUPER+CTRL+ALT+SHIFT+B)
+#
+# Deliberately self-contained: bash + coreutils only. No jq, no python, no helper library, so it still
+# works when the rest of HyprBro (or the desktop) is broken. hyprctl and systemctl are used when present.
+#
+# bail:   1. writes $HYPRBRO_STATE/bailed (the Lua loader then skips every fragment and plugin, now and
+#            on every start, until unbail)
+#         2. if a Hyprland is running (found via $XDG_RUNTIME_DIR/hypr/*/hyprland.lock, so TTY/SSH work):
+#            screen shader off, `hyprctl reload` (the loader drops every plugin: Hyprland unloads config-
+#            loaded plugins that are not registered again), then unloads any HyprBro .so still mapped
+#         3. stops effect services (cursor-fluid.service, hyprbro-fx-*.service) and runs every component's
+#            hooks/bail (5 s timeout each; a broken hook can't block the bail)
+# unbail: removes the marker, clears crash-guard "bench"/"bail" decisions of the running session, runs
+#         hooks/unbail, restarts the services bail stopped, `hyprctl reload`.
+set -uo pipefail
+
+mode=bail
+case "${0##*/}" in bro-unbail) mode=unbail ;; esac
+from_key=0 reason="" status_only=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --from-key) from_key=1 ;;
+        --reason) reason="${2:-}"; shift ;;
+        --reason=*) reason="${1#*=}" ;;
+        --status | status) status_only=1 ;;
+        -h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "bro $mode: unknown option '$1' (try --help)" >&2; exit 64 ;;
+    esac
+    shift
+done
+
+self=$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "$0")
+root="${HYPRBRO_ROOT:-$(cd "$(dirname "$self")/../.." 2>/dev/null && pwd)}"
+case "${XDG_STATE_HOME:-}" in /*) ;; *) XDG_STATE_HOME="$HOME/.local/state" ;; esac
+case "${XDG_CONFIG_HOME:-}" in /*) ;; *) XDG_CONFIG_HOME="$HOME/.config" ;; esac
+state="${HYPRBRO_STATE:-$XDG_STATE_HOME/hyprbro}"
+lib="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}"
+rt="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+marker="$state/bailed"
+stopped="$state/bail-stopped-units"
+log="$state/bail.log"
+export HYPRBRO_ROOT="$root" HYPRBRO_STATE="$state" HYPRBRO_LIB="$lib"
+
+say() { printf '%s\n' "$*"; }
+logline() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$log" 2>/dev/null || true; }
+has() { command -v "$1" >/dev/null 2>&1; }
+
+# newest Hyprland instance of this user whose lock file names a live Hyprland process
+hypr_sig() {
+    local d pid best="" bestt=0 t
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -S "$rt/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ]; then
+        echo "$HYPRLAND_INSTANCE_SIGNATURE"; return 0
+    fi
+    for d in "$rt"/hypr/*/; do
+        [ -f "$d/hyprland.lock" ] || continue
+        pid=$(head -n1 "$d/hyprland.lock" 2>/dev/null)
+        case "$pid" in '' | *[!0-9]*) continue ;; esac
+        [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = Hyprland ] || continue
+        t=$(stat -c %Y "$d/hyprland.lock" 2>/dev/null || echo 0)
+        if [ "$t" -ge "$bestt" ]; then best=$(basename "$d"); bestt=$t; fi
+    done
+    echo "$best"
+}
+sig=$(hypr_sig)
+hc() { [ -n "$sig" ] && has hyprctl && timeout 5 hyprctl --instance "$sig" "$@"; }
+notify() { hc notify "${2:-1}" 8000 "rgb(ffdf44)" "$1" >/dev/null 2>&1 || true; }
+
+# Every place a hook may write must be under $HOME (a half-sandboxed environment once made unbail hooks
+# write into a real ~/.config: CHARTER incident 2026-11-25). Same rule as bro_env_sane in core/lib/hooks.sh.
+env_split() {
+    [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 1
+    [ "${HYPRBRO_ALLOW_SPLIT_HOME:-0}" = 1 ] && return 1
+    local v val bad=""
+    for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME HYPRBRO_CONFIG HYPRBRO_STATE HYPRBRO_LIB HYPRBRO_HYPR; do
+        val="${!v:-}"
+        [ -n "$val" ] || continue
+        case "$val" in "$HOME" | "$HOME"/*) ;; *) bad="$bad $v=$val" ;; esac
+    done
+    [ -n "$bad" ] && { echo "$bad"; return 0; }
+    return 1
+}
+
+# components with a hook, in order (component.json "order" read with sed: no jq needed)
+# installed components only (registry $state/installed/<comp>, seeded once from installed.json), not on
+# hold ($state/hold/<comp>) — same rule as bro_hook_targets in core/lib/hooks.sh, without jq
+registered() {
+    if [ ! -d "$state/installed" ] && [ -f "$state/installed.json" ]; then
+        local c
+        mkdir -p "$state/installed" && for c in $(sed -n 's/.*"components":"\([^"]*\)".*/\1/p' "$state/installed.json" | head -n1); do
+            printf 'time=%s\nby=migrated from installed.json\n' "$(date -Is)" >"$state/installed/$c"
+        done
+    fi
+    [ -e "$state/installed/$1" ] && [ ! -e "$state/hold/$1" ]
+}
+components_with() {
+    local d o
+    for d in "$root"/*/; do
+        d=${d%/}
+        [ -f "$d/component.json" ] && [ -x "$d/hooks/$1" ] || continue
+        registered "${d##*/}" || continue
+        o=$(sed -n 's/.*"order"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$d/component.json" 2>/dev/null | head -n1)
+        printf '%s\t%s\n' "${o:-50}" "$d"
+    done | sort -n -k1,1 -k2,2 | cut -f2
+}
+run_hooks() {
+    local d rc fails=0 split
+    if split=$(env_split); then
+        say "  ! component $1 hooks skipped: not under HOME=$HOME:$split (half-sandboxed environment;"
+        say "    set HOME and all XDG_* dirs consistently, or HYPRBRO_ALLOW_SPLIT_HOME=1)"
+        return 1
+    fi
+    while IFS= read -r d; do
+        [ -n "$d" ] || continue
+        rc=0
+        HYPRBRO_COMPONENT="${d##*/}" HYPRBRO_COMPONENT_DIR="$d" timeout -k 2 5 "$d/hooks/$1" >>"$log" 2>&1 || rc=$?
+        if [ "$rc" -ne 0 ]; then
+            fails=$((fails + 1))
+            say "  ! ${d##*/}: $1 hook failed (exit $rc$([ "$rc" = 124 ] && echo ', timed out after 5 s')) — see $log"
+        else
+            say "  ✓ ${d##*/}"
+        fi
+    done < <(components_with "$1")
+    return "$fails"
+}
+
+effect_units() {
+    has systemctl || return 0
+    timeout 5 systemctl --user list-units --type=service --state=active --no-legend --plain 2>/dev/null |
+        awk '{print $1}' | grep -E '^(cursor-fluid|hyprbro-fx-.*)\.service$' || true
+}
+
+if [ "$status_only" = 1 ]; then
+    if [ -e "$marker" ]; then
+        say "Bailed. $(sed -n 's/^reason=//p' "$marker") ($(sed -n 's/^by=//p' "$marker"), $(sed -n 's/^time=//p' "$marker"))"
+        say "Bring it back: bro unbail"
+        exit 0
+    fi
+    say "Not bailed. Panic key: SUPER+CTRL+ALT+B (or run: bro bail)"
+    exit 1
+fi
+
+if ! mkdir -p "$state" 2>/dev/null || ! [ -w "$state" ]; then
+    echo "bro $mode: can't write the state dir $state (is the disk full or read-only?). Without it Bail can't stick across logins." >&2
+    [ "$mode" = bail ] && [ -n "$sig" ] && { hc eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1; }
+    exit 1
+fi
+
+# ------------------------------------------------------------------------------------------- bail
+if [ "$mode" = bail ]; then
+    logline "bail start (from_key=$from_key sig=${sig:-none})"
+    if [ ! -e "$marker" ] || [ "$from_key" = 0 ]; then
+        by=user; [ "$from_key" = 1 ] && by=key
+        if ! { echo "by=$by"; echo "time=$(date '+%FT%T')"; echo "reason=${reason:-bro bail${SSH_CONNECTION:+ over SSH}}"; } >"$marker.tmp" ||
+            ! mv -f "$marker.tmp" "$marker"; then
+            echo "bro bail: could not write $marker" >&2
+            exit 1
+        fi
+    fi
+    say "Bailing. Marker set: $marker"
+
+    if [ -n "$sig" ]; then
+        hc eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1 && say "  ✓ screen shader off"
+        if hc reload >/dev/null 2>&1; then say "  ✓ config reloaded without fragments (plugins drop out)"; else say "  ! hyprctl reload failed (Hyprland not answering?) — next login comes up bailed anyway"; fi
+        # leftovers: plugins loaded by hand (hyprctl plugin load) are not dropped by a reload
+        for so in "$lib"/*/*.so "$HOME/.local/lib/hypr-burn/hypr-burn.so" "$HOME/.local/lib/hypr-pacer"/hypr-pacer*.so; do
+            [ -e "$so" ] || continue
+            hc plugin unload "$so" >/dev/null 2>&1 && say "  ✓ unloaded ${so##*/}"
+        done
+    else
+        say "  (no running Hyprland found: the next start comes up bailed)"
+    fi
+
+    units=$(effect_units)
+    : >"$stopped.tmp"
+    for u in $units; do
+        if timeout 5 systemctl --user stop "$u" 2>/dev/null; then echo "$u" >>"$stopped.tmp"; say "  ✓ stopped $u"; fi
+    done
+    [ -s "$stopped.tmp" ] && cat "$stopped.tmp" >>"$stopped" 2>/dev/null
+    rm -f "$stopped.tmp"
+
+    say "Component bail hooks:"
+    run_hooks bail
+    fails=$?
+    logline "bail done (hook failures: $fails)"
+    notify "Bailed. Deep breaths, bro. Plain Hyprland until you unbail (SUPER+CTRL+ALT+SHIFT+B or: bro unbail)."
+    say "Bailed. Deep breaths, bro. It stays this way across logins until: bro unbail"
+    exit 0
+fi
+
+# ------------------------------------------------------------------------------------------- unbail
+if split=$(env_split); then
+    echo "bro unbail: refusing: not under HOME=$HOME:$split — a half-sandboxed environment would bring the" >&2
+    echo "  effects back in the wrong home. Set HOME and all XDG_* dirs consistently (or HYPRBRO_ALLOW_SPLIT_HOME=1)." >&2
+    exit 78
+fi
+logline "unbail start (sig=${sig:-none})"
+if [ -e "$marker" ]; then
+    was=$(sed -n 's/^by=//p' "$marker")
+    rm -f "$marker"
+    say "Unbailing (was bailed by: ${was:-?})."
+    [ "$was" = auto ] && say "  heads up: that was an automatic bail after crashes. If it crashes again, it bails again — run: bro doctor"
+else
+    say "Wasn't bailed — re-applying anyway."
+fi
+# a fresh start for the crash guard: forget past sessions (so old crashes don't re-bail at the next
+# start) and un-bench the running one; keep only live sessions, marked ok
+if [ -f "$state/sessions" ]; then
+    tmp="$state/sessions.tmp.$$"
+    while read -r boot pid start epoch s _decision; do
+        [ -n "${pid:-}" ] && [ -e "/proc/$pid" ] && echo "$boot $pid $start $epoch $s ok"
+    done <"$state/sessions" >"$tmp"
+    mv -f "$tmp" "$state/sessions"
+fi
+rm -f "$state/armed"
+say "Component unbail hooks:"
+run_hooks unbail
+if [ -s "$stopped" ] && has systemctl; then
+    sort -u "$stopped" | while read -r u; do
+        timeout 5 systemctl --user start "$u" 2>/dev/null && say "  ✓ started $u"
+    done
+fi
+rm -f "$stopped"
+if [ -n "$sig" ]; then
+    if hc reload >/dev/null 2>&1; then say "  ✓ config reloaded with every fragment"; else say "  ! hyprctl reload failed — log out and back in"; fi
+fi
+logline "unbail done"
+notify "Back in it. HyprBro effects are on." 1
+say "Back in it, bro."

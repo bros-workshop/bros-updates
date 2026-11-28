@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# fluid hooks/doctor: one line. 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bin="$HYPRBRO_LIB/fluid/cursor-fluid"
+[ -x "$bin" ] || { echo "fluid: not installed ($bin missing)"; exit 2; }
+state=$(systemctl --user is-active cursor-fluid.service 2>/dev/null || true)
+enabled=$(systemctl --user is-enabled cursor-fluid.service 2>/dev/null || true)
+exec_path=$(systemctl --user show -p ExecStart --value cursor-fluid.service 2>/dev/null | sed -n 's/.*path=\([^ ;]*\).*/\1/p')
+[ -n "$exec_path" ] && [ "$exec_path" != "$bin" ] && { echo "fluid: the service runs $exec_path, not HyprBro's $bin (daemon-reload pending?)"; exit 1; }
+[ -e "$HYPRBRO_STATE/fluid.stopped-by-send" ] && { echo "fluid: paused by Send (locked-in)"; exit 0; }
+look=$(sed -n 's/^# look = //p' "${XDG_CONFIG_HOME:-$HOME/.config}/cursor-fluid/config.look" 2>/dev/null | head -n1)
+if [ -n "$look" ] && ! grep -aq 'config reloaded' "$bin"; then
+    echo "fluid: look '$look' is set but this plasma build ignores looks (bro plasma rebuild --restart)"; exit 1
+fi
+case "$state" in
+    active) echo "fluid: ok — plasma running ($enabled), look ${look:-classic}"; exit 0 ;;
+    *) [ "$enabled" = enabled ] && { echo "fluid: enabled but $state right now (toggle: SUPER+ALT+F)"; exit 0; }
+       echo "fluid: installed, service ${enabled:-unknown}/${state:-unknown}"; exit 0 ;;
+esac

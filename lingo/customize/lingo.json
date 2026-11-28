@@ -1,0 +1,218 @@
+{
+  "contract": 1,
+  "id": "lingo",
+  "title": "Terminal",
+  "subtitle": "the HyprBro terminal: welcome art and text colors",
+  "icon": "terminal-2",
+  "order": 40,
+  "store": {
+    "local": "~/.config/hyprbro/lingo/settings.json",
+    "deck_key": "lingo",
+    "set": [
+      "bro",
+      "term",
+      "set",
+      "{key}",
+      "{json}"
+    ],
+    "unset": [
+      "bro",
+      "term",
+      "unset",
+      "{key}"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Welcome",
+      "options": [
+        {
+          "key": "welcome",
+          "label": "Welcome art",
+          "help": "what SUPER + Return opens on — drawn for the window it gets, the prompt on the last line",
+          "type": "choice",
+          "default": "neon",
+          "choices": [
+            {
+              "value": "neon",
+              "label": "HyprBro",
+              "help": "the glowing HyprBro wordmark (default)",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/welcome-neon.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "bros",
+              "label": "BrOS",
+              "help": "the BrOS mark: the rainbow ring is the O (word art where a picture can't show)",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/welcome-bros.jpg"
+              }
+            },
+            {
+              "value": "motif",
+              "label": "Motif",
+              "help": "the deck's ring, star, flame or grid",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/welcome-motif.jpg"
+              }
+            },
+            {
+              "value": "sunset",
+              "label": "Sunset",
+              "help": "a striped sun over a grid",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/welcome-sunset.jpg"
+              }
+            },
+            {
+              "value": "cube",
+              "label": "Cube",
+              "help": "Kickflip's cube in a starfield",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/welcome-cube.jpg"
+              }
+            },
+            {
+              "value": "random",
+              "label": "Rotate",
+              "help": "a different piece each time; the HyprBro wordmark comes up most",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/welcome-random.jpg",
+                "loop": "{root}/lingo/customize/previews/welcome-random.webp"
+              }
+            },
+            {
+              "value": "daily",
+              "label": "One a day",
+              "help": "the same piece all day",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/welcome-daily.jpg",
+                "loop": "{root}/lingo/customize/previews/welcome-daily.webp"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "help": "just the prompt",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/welcome-off.jpg"
+              }
+            }
+          ],
+          "layout": "tiles"
+        },
+        {
+          "key": "motion",
+          "label": "Motion",
+          "help": "full-send: one band of light down the art, the typed bro shimmers",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/motion.jpg",
+                "loop": "{root}/lingo/customize/previews/motion.webp"
+              }
+            },
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/motion.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Text",
+      "options": [
+        {
+          "key": "text",
+          "label": "Text colors",
+          "help": "headings, cards, the welcome, the rainbow bro, the prompt segment",
+          "type": "choice",
+          "default": "rainbow",
+          "choices": [
+            {
+              "value": "rainbow",
+              "label": "Rainbow",
+              "help": "every color, pink first",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/text-rainbow.jpg"
+              }
+            },
+            {
+              "value": "deck",
+              "label": "The deck's",
+              "help": "the riding deck's own colors",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/text-deck.jpg"
+              }
+            },
+            {
+              "value": "synthwave",
+              "label": "Synthwave",
+              "help": "pink, violet, blue, cyan",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/text-synthwave.jpg"
+              }
+            },
+            {
+              "value": "sunset",
+              "label": "Sunset",
+              "help": "gold, orange, pink, violet",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/text-sunset.jpg"
+              }
+            },
+            {
+              "value": "ice",
+              "label": "Ice",
+              "help": "white, cyan, blue, violet",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/text-ice.jpg"
+              }
+            },
+            {
+              "value": "candy",
+              "label": "Candy",
+              "help": "pastels",
+              "preview": {
+                "image": "{root}/lingo/customize/previews/text-candy.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "pink_bias",
+          "label": "Pink",
+          "help": "how far the rainbow leans to pink",
+          "type": "number",
+          "default": 0.25,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/lingo/customize/previews/text-rainbow.jpg",
+            "argv": [
+              "python3",
+              "-I",
+              "-B",
+              "{root}/lingo/customize/make-previews.py",
+              "--pink",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

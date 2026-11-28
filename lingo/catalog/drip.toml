@@ -1,0 +1,457 @@
+# lingo catalog: drip (window FX plugin). Written by lingo until drip adopts it as drip/lingo.toml.
+format = 1
+component = "drip"
+title = "Drip"
+group = "look"
+summary = "window effects: drop-ins on open, burn & co on close"
+headline = "Windows drop in. Windows go out in style."
+body = """
+**Drip** is a Hyprland plugin (`hypr-drip.so`) that gives windows an entrance and an exit. Opening, a
+window **drops in**: `stardust` (stars swirl in and land where its pixels resolve, the default), `liquid`
+(beads of liquid glass flow together) or `portal` (a spinning ring of energy tears open). Closing, it goes
+out: `burn` (the fire, the default), or `scatter` (grains turn to stars and spiral away).
+
+The glitchy ones (`glitch`, `glitch-out`) look like breakage on purpose, so they are **opt-in only** —
+only run when you pick them or ride a deck explicitly marked as glitch opt-in. The deck picks the effects and
+fire color; games, menus and tiny windows never get an effect; power levels shorten or skip them.
+"""
+see = ["concept:drop-ins", "concept:burn", "bro fx effects"]
+names = ["window fx", "effects", "fire", "burn", "drop-in", "animations", "hypr-drip"]
+tips = [
+    "`bro fx preview portal` renders an effect offscreen to an image — it never touches your desktop.",
+    "Close a window with three fingers up on the touchpad: flick it into the flames.",
+    "`bro deck set drip.fire spirit` makes the fire blue; `hellfire` makes it green.",
+]
+
+[[command]]
+path = "fx"
+exe = "fx"
+aliases = ["drip"]
+default = "status"
+summary = "window FX: status, the effect list, offscreen previews"
+headline = "Windows go out in style."
+safety = "read"
+body = """
+`bro fx` prints drip's status line and the settings it runs with right now (open, close, fire, per-app
+rules). `bro fx effects` lists what exists. `bro fx preview EFFECT` renders the effect **offscreen**
+into a contact sheet (or a video) and prints the path — a safe way to look at glitch-out without opting in.
+Choose an effect with `bro drip set open portal`, or start a safe rotation with `bro drip set open shuffle`.
+"""
+examples = [["bro fx", "status + current settings"], ["bro fx preview liquid", "render a drop-in to an image"], ["bro deck set drip.close scatter", "change the close effect"]]
+see = ["concept:drop-ins", "concept:burn", "bro deck set"]
+validate = { kind = "source", files = ["drip/bin/bro-drip"], subs = "case", ignore = ["--effect", "--name"] }
+
+[[command]]
+path = "fx status"
+summary = "one status line + the effect settings in use"
+safety = "read"
+
+[[command]]
+path = "fx effects"
+summary = "every open/close effect and fire color"
+safety = "read"
+
+[[command]]
+path = "fx preview"
+summary = "render an effect offscreen to an image (or video)"
+safety = "read"
+body = "Uses drip's offscreen harness (GPU, no window, nothing on your desktop) and prints the path of the contact sheet."
+args = [{ name = "EFFECT", values = "@drip-effects", summary = "stardust liquid portal glitch burn scatter glitch-out" }]
+flags = [
+    { name = "--fire", arg = "COLOR", values = "@drip-fire", summary = "fire color for burn" },
+    { name = "--window", arg = "KIND", values = ["terminal", "contract"], summary = "what the test window shows" },
+    { name = "--video", summary = "a video instead of a contact sheet" },
+]
+
+[[command]]
+path = "fx get"
+summary = "show the saved pools and window effect settings"
+safety = "read"
+usage = "bro fx get [KEY]"
+args = [{ name = "KEY", optional = true, values = [["open_pool", "the opening effects (a list)"], ["close_pool", "the closing effects (a list)"], ["open", "one opening effect, shuffle or none"], ["close", "one closing effect, shuffle or none"], ["fire", "the burn color"], ["per_app", "per-app rules (JSON)"], ["neighbor_delay", "seconds between neighbors closing together, 0-3"], ["max_fps", "frame cap for effects, 0 = display rate"], ["blur_xray", "blur behind effects: 0 off, 1 cheap, 2 full"], ["scanlines", "the house scanlines on effects"], ["sound", "the burn crackle (opt-in)"], ["quality", "effect resolution, 0.25-1"], ["enabled", "every Drip effect on or off"]], summary = "one setting (none: all of them)" }]
+examples = [["bro fx get", "every Drip setting"], ["bro fx get open_pool", "what windows open with"]]
+
+[[command]]
+path = "fx set"
+summary = "choose effects or set a Drip setting"
+safety = "changes"
+usage = "bro fx set KEY VALUE | bro fx set open|close only EFFECT"
+body = """
+Sets one Drip setting for every deck (a deck's own choice comes back with `bro fx unset KEY`). Pools take a list
+(`bro fx set open_pool '["stardust","portal"]'`), `bro fx set open only portal` keeps one effect, `shuffle` uses
+the deck's mix, `none` leaves it to Hyprland. Glitch effects are opt-in: they only run once you pick them.
+"""
+args = [{ name = "KEY", values = [["open_pool", "the opening effects (a list)"], ["close_pool", "the closing effects (a list)"], ["open", "one opening effect, shuffle or none"], ["close", "one closing effect, shuffle or none"], ["fire", "the burn color"], ["per_app", "per-app rules (JSON)"], ["neighbor_delay", "seconds between neighbors closing together, 0-3"], ["max_fps", "frame cap for effects, 0 = display rate"], ["blur_xray", "blur behind effects: 0 off, 1 cheap, 2 full"], ["scanlines", "the house scanlines on effects"], ["sound", "the burn crackle (opt-in)"], ["quality", "effect resolution, 0.25-1"], ["enabled", "every Drip effect on or off"]], summary = "the setting" }, { name = "VALUE", summary = "the value (JSON for lists and rules)" }]
+examples = [["bro fx set open only portal", "every window opens through a portal"], ["bro fx set max_fps 30", "cap effects at 30 fps"], ["bro fx set sound true", "the burn crackles"]]
+
+[[command]]
+path = "fx unset"
+summary = "return a setting to the deck’s choice"
+safety = "changes"
+usage = "bro fx unset KEY"
+args = [{ name = "KEY", values = [["open_pool", "the opening effects (a list)"], ["close_pool", "the closing effects (a list)"], ["open", "one opening effect, shuffle or none"], ["close", "one closing effect, shuffle or none"], ["fire", "the burn color"], ["per_app", "per-app rules (JSON)"], ["neighbor_delay", "seconds between neighbors closing together, 0-3"], ["max_fps", "frame cap for effects, 0 = display rate"], ["blur_xray", "blur behind effects: 0 off, 1 cheap, 2 full"], ["scanlines", "the house scanlines on effects"], ["sound", "the burn crackle (opt-in)"], ["quality", "effect resolution, 0.25-1"], ["enabled", "every Drip effect on or off"]], summary = "the setting" }]
+
+[[command]]
+path = "fx add"
+summary = "add one effect to an opening or closing rotation"
+safety = "changes"
+usage = "bro fx add open|close EFFECT"
+args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = "@drip-effects", summary = "stardust liquid portal glitch (opening), burn scatter glitch-out (closing)" }]
+examples = [["bro fx add open portal", "portal joins the shuffle"], ["bro fx add close glitch-out", "opt in to the glitch exit"]]
+
+[[command]]
+path = "fx remove"
+summary = "take one effect out of a rotation"
+safety = "changes"
+usage = "bro fx remove open|close EFFECT"
+args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = "@drip-effects", summary = "the effect to take out" }]
+
+[[concept]]
+id = "drop-ins"
+title = "Drop-ins"
+names = ["drop-in", "drop ins", "open effect", "open animation", "stardust", "liquid", "portal", "glitch"]
+summary = "how windows arrive: stardust, liquid, portal"
+headline = "Every window makes an entrance."
+body = """
+A **drop-in** is the effect a window opens with (Drip):
+- `stardust` (default) — stars swirl in from one vortex and land exactly where and when each pixel appears
+- `liquid` — beads of liquid glass condense and flow together, ripples settle, the content swims into focus
+- `portal` — a spark tears open a spinning ring of deck-colored energy; the window is seen through it
+- `glitch` _(opt-in)_ — the window boots in broken blocks and snaps clean
+- `shuffle` — rotate among selected effects without an immediate repeat; `none` — Hyprland's own pop-in
+
+Set it per deck (`drip.open`) or per app (`drip.per_app`, e.g. `{"kitty": {"open": "portal"}}`).
+"""
+try = [["bro fx preview stardust", "see one offscreen"], ["bro deck set drip.open portal", "use it"]]
+see = ["bro fx", "concept:burn"]
+
+[[concept]]
+id = "burn"
+title = "The burn"
+names = ["fire", "burn", "close effect", "flames", "inferno", "spirit", "hellfire fire", "scatter", "glitch-out"]
+summary = "windows burn away when you close them"
+headline = "Close it and watch it burn."
+body = """
+Closing a window plays a close effect (Drip): `burn` (default) — a roaring fire front sweeps the window,
+it chars and crumbles into embers and ash; `scatter` — it dissolves into glowing grains that become stars;
+`glitch-out` _(opt-in)_ — RGB split, torn blocks, then a CRT power-off. Fire colors: `inferno` (orange,
+default), `spirit` (blue), `hellfire` (green), `palette` (the deck's rainbow). The windows around it wait for
+the fire before they slide over. Three fingers up on the touchpad closes a window into the flames.
+"""
+try = [["bro deck set drip.fire spirit", "blue fire"], ["bro fx preview burn --fire hellfire", "green, offscreen"]]
+see = ["bro fx", "concept:drop-ins", "key:3 fingers up"]
+
+[[concept]]
+id = "glitch-opt-in"
+title = "Opt-in glitch effects"
+names = ["glitch", "opt in", "scary effects", "looks broken"]
+summary = "effects that look like breakage are never on by default"
+headline = "If it looks broken, you have to ask for it."
+body = """
+House rule: anything that could look like your computer breaking — the `glitch` drop-in, `glitch-out` close,
+the glitch screensaver — is opt-in. Pick it by name to use it alone, or add it to the rotation with
+`bro drip add open glitch` or `bro drip add close glitch-out`.
+"""
+see = ["concept:drop-ins"]
+
+[[place]]
+id = "drip-fragment"
+thing = "the window effects settings in Hyprland"
+names = ["60-drip.lua", "plugin:drip", "fire settings"]
+path = "$HYPRBRO_HYPR/hyprbro/60-drip.lua"
+owner = "drip"
+edit = "no — generated from the deck's drip.* keys"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["turn off (the) fire", "no fire", "stop burning windows", "stop the fire", "no close effect", "fire off", "put out the fire"]
+run = "deck set drip.close none"
+theme = "window effects"
+summary = "closing windows don't burn"
+
+[[phrase]]
+say = ["turn on (the) fire", "bring the fire back", "burn windows again", "fire on", "light it up"]
+run = "deck set drip.close burn"
+theme = "window effects"
+summary = "closing windows burn again"
+
+[[phrase]]
+say = ["turn off (the) fire for {app}", "no fire for {app}", "do not burn {app}", "stop burning {app}"]
+run = "deck set drip.per_app.{app}.close none"
+theme = "window effects"
+summary = "one app closes without the fire"
+
+[[phrase]]
+say = ["turn off (the) effects for {app}", "no effects for {app}", "leave {app} alone"]
+run = "deck set drip.per_app.{app} {\"open\":\"none\",\"close\":\"none\"}"
+theme = "window effects"
+summary = "one app gets no window effects at all"
+
+[[phrase]]
+say = ["open windows with {open}", "new windows with {open}", "make windows open with {open}", "windows open with {open}", "use {open} for new windows"]
+run = "deck set drip.open {open}"
+theme = "window effects"
+summary = "how windows arrive"
+
+[[phrase]]
+say = ["open {app} with {open}", "make {app} open with {open}"]
+run = "deck set drip.per_app.{app}.open {open}"
+theme = "window effects"
+summary = "how one app's windows arrive"
+
+[[phrase]]
+say = ["close windows with {close}", "make windows close with {close}", "windows close with {close}"]
+run = "deck set drip.close {close}"
+theme = "window effects"
+summary = "how windows leave"
+
+[[phrase]]
+say = ["make the fire {fire}", "{fire} fire", "burn in {fire}", "use {fire} fire", "i want {fire} fire"]
+run = "deck set drip.fire {fire}"
+theme = "window effects"
+summary = "the fire's color: inferno, spirit (blue), hellfire (green), palette"
+
+[[phrase]]
+say = ["turn off (the) drop ins", "no drop ins", "no open effect", "turn off the open effect", "drop ins off"]
+run = "deck set drip.open none"
+theme = "window effects"
+summary = "windows just appear"
+
+[[phrase]]
+say = ["show me the effects", "what effects are there", "list the effects", "which effects are there", "what effects do i have"]
+run = "fx effects"
+theme = "window effects"
+summary = "every open and close effect"
+
+[[phrase]]
+say = ["preview (the) {open} (effect)", "show me (the) {open} (effect)", "what does (the) {open} (effect) look like"]
+run = "fx preview {open}"
+theme = "window effects"
+summary = "render a drop-in offscreen"
+
+[[phrase]]
+say = ["preview (the) {close} (effect)", "show me (the) {close} (effect)", "what does (the) {close} (effect) look like"]
+run = "fx preview {close}"
+theme = "window effects"
+summary = "render a close effect offscreen"
+
+# ======================================================================================= round 3: every setting
+[[phrase]]
+say = ["random open effects", "surprise me when windows open", "random drop ins", "mix up the open effects", "open windows with something random"]
+run = "deck set drip.open random"
+theme = "window effects"
+
+[[phrase]]
+say = ["random close effects", "surprise me when windows close", "mix up the close effects", "close windows with something random"]
+run = "deck set drip.close random"
+theme = "window effects"
+
+[[phrase]]
+say = ["let random pick glitch", "glitch in the mix", "allow glitch effects", "include glitch in random"]
+run = "deck set drip.glitch_opt_in true"
+theme = "window effects"
+
+[[phrase]]
+say = ["no glitch in random", "keep glitch out of the mix", "don't pick glitch at random"]
+run = "deck set drip.glitch_opt_in false"
+theme = "window effects"
+
+[[phrase]]
+say = ["make the open dice favor {text}", "random open weights {text}"]
+run = "deck set drip.random_open {text}"
+theme = "window effects"
+summary = "weights for random opens, like \"stardust:3 portal:1\""
+
+[[phrase]]
+say = ["make the close dice favor {text}", "random close weights {text}"]
+run = "deck set drip.random_close {text}"
+theme = "window effects"
+summary = "weights for random closes, like \"burn:3 scatter:1\""
+
+[[phrase]]
+say = ["neighbors slide in faster", "fill the gap faster", "windows slide in sooner after a close"]
+run = "deck set drip.neighbor_delay 0.4"
+theme = "window effects"
+
+[[phrase]]
+say = ["neighbors slide in slower", "let the fire finish before windows slide in", "wait longer before filling the gap"]
+run = "deck set drip.neighbor_delay 1.8"
+theme = "window effects"
+
+[[phrase]]
+say = ["make {app} effects {number} seconds (long)", "{app} effects last {number} seconds"]
+run = "deck set drip.per_app.{app}.duration {number}"
+theme = "window effects"
+
+[[phrase]]
+say = ["close {app} with {close}", "make {app} close with {close}", "{app} closes with {close}"]
+run = "deck set drip.per_app.{app}.close {close}"
+theme = "window effects"
+
+[[phrase]]
+say = ["effects for {app} like everything else (again)", "reset the effects for {app}", "forget the rule for {app}"]
+run = "deck unset drip.per_app.{app}"
+theme = "window effects"
+
+[[phrase]]
+say = ["how are the effects", "effects status", "what effects are on", "which effects am i using"]
+run = "fx status"
+theme = "window effects"
+
+[[setting]]
+key = "drip.random_open"
+summary = "weights for open = random (\"stardust:3 liquid:2 portal:2 glitch:1\")"
+[[setting]]
+key = "drip.random_close"
+summary = "weights for close = random (\"burn:3 scatter:2 glitch-out:1\")"
+[[setting]]
+key = "drip.glitch_opt_in"
+values = ["true", "false"]
+summary = "let random pick glitch / glitch-out"
+[[setting]]
+key = "drip.neighbor_delay"
+summary = "seconds re-tiling neighbors wait after a close"
+
+[[phrase]]
+say = ["shuffle how windows open"]
+run = "fx set open shuffle"
+theme = "window effects"
+
+[[phrase]]
+say = ["shuffle how windows close"]
+run = "fx set close shuffle"
+theme = "window effects"
+
+[[phrase]]
+say = ["let windows glitch sometimes", "let windows glitch open sometimes"]
+run = "fx add open glitch"
+theme = "window effects"
+
+[[phrase]]
+say = ["let windows glitch closed sometimes"]
+run = "fx add close glitch-out"
+theme = "window effects"
+
+[[phrase]]
+say = ["make windows only glitch open"]
+run = "fx set open only glitch"
+theme = "window effects"
+
+[[phrase]]
+say = ["make windows only glitch closed"]
+run = "fx set close only glitch-out"
+theme = "window effects"
+
+[[phrase]]
+say = ["keep glitch out of window openings"]
+run = "fx remove open glitch"
+theme = "window effects"
+
+[[phrase]]
+say = ["keep glitch out of window closings"]
+run = "fx remove close glitch-out"
+theme = "window effects"
+
+[[phrase]]
+say = ["show my window effect settings"]
+run = "fx get"
+theme = "window effects"
+
+[[phrase]]
+say = ["reset window effects setting {word}"]
+run = "fx unset {word}"
+theme = "window effects"
+
+[[phrase]]
+say = ["cap window effects at {number} fps"]
+run = "fx set max_fps {number}"
+theme = "window effects"
+
+[[phrase]]
+say = ["let window effects follow the monitor refresh rate"]
+run = "fx set max_fps 0"
+theme = "window effects"
+
+[[phrase]]
+say = ["use live frost on window closes"]
+run = "fx set blur_xray 0"
+theme = "window effects"
+
+[[phrase]]
+say = ["cache the frost when a window is alone"]
+run = "fx set blur_xray 1"
+theme = "window effects"
+
+[[phrase]]
+say = ["cache the frost for tiled windows"]
+run = "fx set blur_xray 2"
+theme = "window effects"
+
+[[phrase]]
+say = ["turn on effect scanlines"]
+run = "fx set scanlines true"
+theme = "window effects"
+
+[[phrase]]
+say = ["turn off effect scanlines"]
+run = "fx set scanlines false"
+theme = "window effects"
+
+[[phrase]]
+say = ["let the burn make a sound"]
+run = "fx set sound true"
+theme = "window effects"
+
+[[phrase]]
+say = ["mute the burn sound"]
+run = "fx set sound false"
+theme = "window effects"
+
+[[phrase]]
+say = ["turn on all window effects"]
+run = "fx set enabled true"
+theme = "window effects"
+
+[[phrase]]
+say = ["turn off all window effects"]
+run = "fx set enabled false"
+theme = "window effects"
+
+[[phrase]]
+say = ["window effect quality {number}"]
+run = "fx set quality {number}"
+theme = "window effects"
+
+[[setting]]
+key = "drip.max_fps"
+command = "fx set max_fps"
+summary = "effect frame cap, 0 follows the monitor"
+
+[[setting]]
+key = "drip.blur_xray"
+command = "fx set blur_xray"
+summary = "when the close effect uses the cached frost"
+values = ["0", "1", "2"]
+
+[[setting]]
+key = "drip.scanlines"
+command = "fx set scanlines"
+summary = "CRT scanlines on compatible effects"
+values = ["true", "false"]
+
+[[setting]]
+key = "drip.sound"
+command = "fx set sound"
+summary = "play the burn sound"
+values = ["true", "false"]
+
+[[setting]]
+key = "drip.quality"
+command = "fx set quality"
+summary = "particle quality, 0.25–1"
+
+[[setting]]
+key = "drip.enabled"
+command = "fx set enabled"
+summary = "window effects on or off"
+values = ["true", "false"]

@@ -1,0 +1,508 @@
+# Top Shelf - HyprBro's living top bar for Noctalia 5.6 (plugin API 56).
+#
+#   rack    bar widget: LED meters (CPU/GPU/RAM/temp/disk/net/watts/battery) with peak hold + sparklines.
+#           One instance = one tree = at most one bar repaint per tick; ticks are wall-clock aligned so
+#           several racks on one bar repaint together.
+#   chip    bar widget: Send level (full-send / chill / locked-in), deck swatch, BAILED/REC markers. Event-driven.
+#   viz     bar widget (opt-in): LED spectrum from Noctalia's PipeWire analyzer; full-send only.
+#   pulse   service: event hub. Hyprland socket2 (fullscreen/screencast), idle watch, optional event streams
+#           (pactl / udevadm / dbus-monitor), IPC from HyprBro hooks. Publishes shared state; shows the island.
+#   island  layer: the morphing pill over the bar center. Exists only while a card is up (hidden = destroyed).
+#
+# Generated Noctalia config: topshelf/tools/gen-noctalia.py (installed as ~/.config/noctalia/topshelf.toml).
+
+id          = "hyprbro/topshelf"
+name        = "Top Shelf"
+version     = "0.1.0"
+plugin_api  = 56
+author      = "hyprbro"
+license     = "MIT"
+icon        = "layout-navbar"
+description = "HyprBro's living top bar: LED meters, real watts, Send level and a morphing island."
+tags        = ["hyprbro", "system", "hud"]
+dependencies = []
+
+# ---------------------------------------------------------------- plugin-level settings (deck + behavior)
+[[setting]]
+key = "rainbow"
+type = "string_list"
+label_key = "settings.rainbow.label"
+description_key = "settings.rainbow.description"
+default = ["#ff4545", "#ff922b", "#ffdf44", "#45da72", "#38d9de", "#5185ff", "#b669ff"]
+
+[[setting]]
+key = "accent"
+type = "color"
+label_key = "settings.accent.label"
+default = "#38d9de"
+
+[[setting]]
+key = "accent2"
+type = "color"
+label_key = "settings.accent2.label"
+default = "#b669ff"
+
+[[setting]]
+key = "good"
+type = "color"
+label_key = "settings.good.label"
+default = "#45da72"
+
+[[setting]]
+key = "warn"
+type = "color"
+label_key = "settings.warn.label"
+default = "#ffdf44"
+
+[[setting]]
+key = "bad"
+type = "color"
+label_key = "settings.bad.label"
+default = "#ff4545"
+
+[[setting]]
+key = "accent_style"
+type = "select"
+label_key = "settings.accent_style.label"
+default = "rainbow"
+options = [
+  { value = "rainbow", label_key = "settings.accent_style.rainbow" },
+  { value = "accent", label_key = "settings.accent_style.accent" },
+]
+
+[[setting]]
+key = "deck_name"
+type = "string"
+label_key = "settings.deck_name.label"
+default = "Golden Era"
+
+[[setting]]
+key = "state_dir"
+type = "string"
+label_key = "settings.state_dir.label"
+description_key = "settings.state_dir.description"
+default = "~/.local/state/hyprbro"
+advanced = true
+
+[[setting]]
+key = "period_ms"
+type = "int"
+label_key = "settings.period_ms.label"
+description_key = "settings.period_ms.description"
+default = 2000
+min = 1000
+max = 10000
+step = 500
+
+[[setting]]
+key = "chill_factor"
+type = "int"
+label_key = "settings.chill_factor.label"
+default = 2
+min = 1
+max = 5
+
+[[setting]]
+key = "idle_seconds"
+type = "int"
+label_key = "settings.idle_seconds.label"
+description_key = "settings.idle_seconds.description"
+default = 90
+min = 0
+max = 3600
+
+[[setting]]
+key = "idle_period_ms"
+type = "int"
+label_key = "settings.idle_period_ms.label"
+default = 15000
+min = 2000
+max = 120000
+
+[[setting]]
+key = "pause_fullscreen"
+type = "bool"
+label_key = "settings.pause_fullscreen.label"
+default = true
+
+[[setting]]
+key = "island"
+type = "bool"
+label_key = "settings.island.label"
+default = true
+
+[[setting]]
+key = "island_events"
+type = "string_list"
+label_key = "settings.island_events.label"
+description_key = "settings.island_events.description"
+default = ["volume", "brightness", "media", "charging", "recording", "send", "deck", "timer"]
+
+[[setting]]
+key = "island_hold_ms"
+type = "int"
+label_key = "settings.island_hold_ms.label"
+default = 1600
+min = 500
+max = 10000
+
+[[setting]]
+key = "island_width"
+type = "int"
+label_key = "settings.island_width.label"
+default = 440
+min = 240
+max = 900
+advanced = true
+
+[[setting]]
+key = "bar_height"
+type = "int"
+label_key = "settings.bar_height.label"
+description_key = "settings.bar_height.description"
+default = 0
+min = 0
+max = 120
+advanced = true
+
+# ---------------------------------------------------------------- bar widget: meter rack
+[[widget]]
+id = "rack"
+entry = "rack.luau"
+hover_highlight = false
+
+  [widget.actions]
+  middle = "none"
+
+  [[widget.setting]]
+  key = "meters"
+  type = "string_list"
+  label_key = "settings.meters.label"
+  description_key = "settings.meters.description"
+  default = ["cpu", "gpu", "ram", "temp"]
+
+  [[widget.setting]]
+  key = "spark"
+  type = "string_list"
+  label_key = "settings.spark.label"
+  description_key = "settings.spark.description"
+  default = ["cpu"]
+
+  [[widget.setting]]
+  key = "style"
+  type = "select"
+  label_key = "settings.style.label"
+  default = "led"
+  options = [
+    { value = "led", label_key = "settings.style.led" },
+    { value = "bar", label_key = "settings.style.bar" },
+    { value = "ring", label_key = "settings.style.ring" },
+    { value = "stack", label_key = "settings.style.stack" },
+  ]
+
+  [[widget.setting]]
+  key = "colors"
+  type = "select"
+  label_key = "settings.colors.label"
+  default = "deck"
+  options = [
+    { value = "deck", label_key = "settings.colors.deck" },
+    { value = "heat", label_key = "settings.colors.heat" },
+    { value = "accent", label_key = "settings.colors.accent" },
+  ]
+
+  [[widget.setting]]
+  key = "gpu_card"
+  type = "string"
+  label_key = "settings.gpu_card.label"
+  default = ""
+  advanced = true
+
+  [[widget.setting]]
+  key = "meter_colors"
+  type = "string_map"
+  label_key = "settings.meter_colors.label"
+  description_key = "settings.meter_colors.description"
+  default = { }
+
+  [[widget.setting]]
+  key = "spark_style"
+  type = "select"
+  label_key = "settings.spark_style.label"
+  default = "rainbow"
+  options = [
+    { value = "rainbow", label_key = "settings.spark_style.rainbow" },
+    { value = "time", label_key = "settings.spark_style.time" },
+    { value = "accent", label_key = "settings.spark_style.accent" },
+  ]
+
+  [[widget.setting]]
+  key = "net_spark"
+  type = "select"
+  label_key = "settings.net_spark.label"
+  default = "split"
+  options = [
+    { value = "split", label_key = "settings.net_spark.split" },
+    { value = "mirror", label_key = "settings.net_spark.mirror" },
+    { value = "accent", label_key = "settings.net_spark.accent" },
+  ]
+
+  [[widget.setting]]
+  key = "segments"
+  type = "int"
+  label_key = "settings.segments.label"
+  default = 8
+  min = 4
+  max = 16
+
+  [[widget.setting]]
+  key = "labels"
+  type = "bool"
+  label_key = "settings.labels.label"
+  default = true
+
+  [[widget.setting]]
+  key = "values"
+  type = "bool"
+  label_key = "settings.values.label"
+  default = true
+
+  [[widget.setting]]
+  key = "peak_hold"
+  type = "bool"
+  label_key = "settings.peak_hold.label"
+  default = true
+
+  [[widget.setting]]
+  key = "spark_samples"
+  type = "int"
+  label_key = "settings.spark_samples.label"
+  default = 30
+  min = 8
+  max = 120
+
+# ---------------------------------------------------------------- bar widget: Send / deck chip
+[[widget]]
+id = "chip"
+entry = "chip.luau"
+hover_highlight = false
+
+  [widget.actions]
+  middle = "none"
+
+  [[widget.setting]]
+  key = "show_level"
+  type = "bool"
+  label_key = "settings.show_level.label"
+  default = false
+
+  [[widget.setting]]
+  key = "show_send"
+  type = "bool"
+  label_key = "settings.show_send.label"
+  default = false
+
+  [[widget.setting]]
+  key = "show_swatch"
+  type = "bool"
+  label_key = "settings.show_swatch.label"
+  default = true
+
+# ---------------------------------------------------------------- bar widget: cached BrOS update
+[[widget]]
+id = "update"
+entry = "update.luau"
+hover_highlight = false
+
+  [widget.actions]
+  middle = "none"
+
+# ---------------------------------------------------------------- bar widget: battery (skins)
+[[widget]]
+id = "cell"
+entry = "cell.luau"
+hover_highlight = false
+
+  [widget.actions]
+  middle = "none"
+
+  [[widget.setting]]
+  key = "skin"
+  type = "select"
+  label_key = "settings.skin.label"
+  default = "segments"
+  options = [
+    { value = "segments", label_key = "settings.skin.segments" },
+    { value = "hearts", label_key = "settings.skin.hearts" },
+    { value = "potion", label_key = "settings.skin.potion" },
+  ]
+
+  [[widget.setting]]
+  key = "colors"
+  type = "select"
+  label_key = "settings.colors.label"
+  default = "deck"
+  options = [
+    { value = "deck", label_key = "settings.colors.deck" },
+    { value = "heat", label_key = "settings.colors.heat" },
+    { value = "accent", label_key = "settings.colors.accent" },
+  ]
+
+  [[widget.setting]]
+  key = "show_time"
+  type = "bool"
+  label_key = "settings.show_time.label"
+  default = true
+
+# ---------------------------------------------------------------- bar widget: power button (Send-colored)
+[[widget]]
+id = "power"
+entry = "power.luau"
+hover_highlight = false
+
+  [widget.actions]
+  middle = "none"
+
+# ---------------------------------------------------------------- bar widget: workspaces (gems, Kickflip companion)
+[[widget]]
+id = "spaces"
+entry = "spaces.luau"
+hover_highlight = false
+
+  [widget.actions]
+  middle = "none"
+
+  [[widget.setting]]
+  key = "style"
+  type = "select"
+  label_key = "settings.spaces_style.label"
+  default = "gems"
+  options = [
+    { value = "gems", label_key = "settings.spaces_style.gems" },
+    { value = "cube", label_key = "settings.spaces_style.cube" },
+  ]
+
+# ---------------------------------------------------------------- bar widget: LED spectrum (opt-in)
+[[widget]]
+id = "viz"
+entry = "viz.luau"
+hover_highlight = false
+
+  [[widget.setting]]
+  key = "audio_spectrum"
+  type = "bool"
+  label_key = "settings.audio_spectrum.label"
+  default = true
+
+  [[widget.setting]]
+  key = "audio_spectrum_bands"
+  type = "int"
+  label_key = "settings.audio_spectrum_bands.label"
+  default = 10
+  min = 4
+  max = 32
+
+  [[widget.setting]]
+  key = "fps"
+  type = "int"
+  label_key = "settings.fps.label"
+  default = 15
+  min = 5
+  max = 30
+
+# ---------------------------------------------------------------- house-style panels (replace stock ones by binding)
+# volume widget -> audio, network widget -> wifi, SUPER+X -> shelf (see gen-noctalia.py / REPORT.md)
+[[panel]]
+id = "audio"
+entry = "panel_audio.luau"
+width = 404
+height = "content"
+max_height = 640
+placement = "attached"
+open_near_click = true
+dismiss_on_outside_click = true
+
+[[panel]]
+id = "wifi"
+entry = "panel_wifi.luau"
+width = 384
+height = "content"
+max_height = 620
+placement = "attached"
+open_near_click = true
+keyboard_focus = "on_demand"
+
+[[panel]]
+id = "shelf"
+entry = "panel_shelf.luau"
+width = 424
+height = "content"
+max_height = 640
+placement = "attached"
+position = "top_center"
+dismiss_on_outside_click = true
+
+# house replacements for Noctalia's control-center tabs: bell -> notifications, clock -> calendar, media widget ->
+# media; middle click on any bar widget, the shelf's settings button, the launcher entry and `bro customize` ->
+# customize (the HyprBro settings GUI)
+[[panel]]
+id = "notifications"
+entry = "panel_notifications.luau"
+width = 404
+height = "content"
+max_height = 640
+placement = "attached"
+open_near_click = true
+dismiss_on_outside_click = true
+
+[[panel]]
+id = "calendar"
+entry = "panel_calendar.luau"
+width = 384
+height = "content"
+max_height = 640
+placement = "attached"
+open_near_click = true
+dismiss_on_outside_click = true
+
+[[panel]]
+id = "media"
+entry = "panel_media.luau"
+width = 384
+height = "content"
+max_height = 420
+placement = "attached"
+open_near_click = true
+dismiss_on_outside_click = true
+
+[[panel]]
+id = "customize"
+entry = "panel_customize.luau"
+width = 520
+height = "content"
+max_height = 680
+placement = "attached"
+position = "top_center"
+dismiss_on_outside_click = true
+# the body scrolls (Noctalia caps the panel at what the output shows): these keys move the option cursor and the body
+# follows it; Ctrl+Tab / Ctrl+Shift+Tab switch sections, Ctrl+Page Down/Up pages. Tab / Shift+Tab / Enter / Space /
+# Escape stay with Noctalia.
+capture_keys = ["up", "down", "page_up", "page_down", "home", "end", "ctrl+tab", "ctrl+shift+tab", "ctrl+shift+iso_left_tab",
+  "ctrl+page_down", "ctrl+page_up"]
+
+# ---------------------------------------------------------------- service + island layer
+[[service]]
+id = "pulse"
+entry = "pulse.luau"
+
+[[layer]]
+id = "island"
+entry = "island.luau"
+layer = "overlay"
+anchors = ["top"]
+width = 460
+height = 150
+exclusive_zone = -1
+keyboard = "none"
+click_through = true
+output = "focused"

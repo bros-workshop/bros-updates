@@ -1,0 +1,374 @@
+# lingo catalog: zone (idle screensaver). Written by lingo until zone adopts it as zone/lingo.toml.
+format = 1
+component = "zone"
+title = "Zone"
+group = "screens"
+summary = "idle: screensaver (\"zoned out\") → lock → screen off"
+headline = "Walk away and the desktop zones out."
+body = """
+**Zone** owns what happens when nobody touches the machine: after a while a screensaver plays (starfield,
+plasma, burnout; glitch is opt-in), then it hands over to the lock screen on the same frame, then the
+screen turns off. On battery it skips the saver and locks sooner. Never during games, never when a video
+player or a browser asks the system to stay awake, plain while bailed.
+"""
+see = ["component:bouncer", "concept:ring"]
+names = ["screensaver", "idle", "screen saver", "zoned out", "screen off", "dpms", "starfield"]
+
+[[command]]
+path = "zone"
+default = "status"
+summary = "the idle screensaver: status, zone out now, previews, stay awake"
+headline = "Zoned out — on purpose."
+safety = "read"
+body = """
+`bro zone` shows the idle pipeline right now: how long until the saver, which saver, when the lock and
+screen-off follow, and what is keeping the screen awake (a video, a browser, `bro zone inhibit`).
+`bro zone now` zones out immediately (same as `SUPER + ALT + Z`). `bro zone inhibit` keeps the screen
+awake — toggle it, give it a number of seconds, or wrap a command: `bro zone inhibit -- make -j8`.
+`bro zone preview plasma` plays a saver right now. Pick your saver with `bro deck set zone.saver plasma`.
+"""
+examples = [["bro zone", "what happens when you walk away"], ["bro zone inhibit 3600", "stay awake for an hour"], ["bro zone inhibit -- ./long-build.sh", "awake while it runs"], ["bro zone preview burnout", "watch a saver now"]]
+see = ["component:zone", "key:super+alt+z", "concept:ring"]
+validate = { kind = "source", subs = "case", ignore = [] }
+
+[[command]]
+path = "zone status"
+summary = "the idle pipeline and what's holding it (the default)"
+safety = "read"
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "zone now"
+summary = "zone out now: saver, then the lock"
+safety = "changes"
+
+[[command]]
+path = "zone inhibit"
+summary = "keep the screen awake: on, off, toggle, SECONDS, or -- CMD"
+safety = "changes"
+args = [{ name = "HOW", optional = true, values = [["on", "until you turn it off"], ["off", "idle works again"], ["toggle", "flip it (default)"], ["3600", "for this many seconds"], ["--", "while the command after it runs"]], summary = "on | off | toggle | SECONDS | -- CMD…" }]
+
+[[command]]
+path = "zone preview"
+summary = "play a saver now (any input ends it)"
+safety = "read"
+args = [{ name = "SAVER", optional = true, values = [["starfield", "flying through stars (default)"], ["plasma", "the plasma drifting by itself"], ["burnout", "the desktop smoulders into embers"], ["glitch", "opt-in: glitches until static"]], summary = "saver" }]
+
+[[command]]
+path = "zone savers"
+summary = "every saver and how to pick one"
+safety = "read"
+
+[[command]]
+path = "zone reload"
+summary = "re-read zone.toml and the deck"
+safety = "changes"
+
+[[command]]
+path = "zone dismiss"
+summary = "end a running saver"
+safety = "changes"
+
+[[command]]
+path = "zone render"
+summary = "render a saver offscreen to frames (development)"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "zone help"
+summary = "usage"
+safety = "read"
+hidden = true
+
+[[key]]
+chord = "SUPER + ALT + Z"
+title = "Zone out"
+summary = "screensaver now, then the lock"
+group = "system"
+names = ["screensaver key", "zone now"]
+see = ["bro zone now"]
+
+[[place]]
+id = "zone-config"
+thing = "your idle timings (saver, lock, screen off)"
+names = ["zone.toml", "idle settings", "screensaver settings"]
+path = "$HYPRBRO_CONFIG/zone.toml"
+owner = "you"
+edit = "yes — HyprBro never writes it; `bro zone reload` applies it"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["zone out", "screensaver now", "start the screensaver", "zone"]
+run = "zone now"
+theme = "screens"
+summary = "saver now, then the lock"
+
+[[phrase]]
+say = ["keep the screen awake", "stay awake", "do not sleep", "no screensaver", "keep it awake", "do not lock", "keep the screen on", "i am watching something"]
+run = "zone inhibit on"
+theme = "screens"
+summary = "the screen stays awake until you say"
+
+[[phrase]]
+say = ["stay awake for {seconds}", "keep the screen awake for {seconds}", "keep it awake for {seconds}", "do not sleep for {seconds}", "no screensaver for {seconds}"]
+run = "zone inhibit {seconds}"
+theme = "screens"
+summary = "awake for a while"
+
+[[phrase]]
+say = ["you can sleep again", "let it sleep", "sleep normally", "screensaver back on", "allow sleep", "stop keeping it awake"]
+run = "zone inhibit off"
+theme = "screens"
+summary = "idle works again"
+
+[[phrase]]
+say = ["show me the screensaver", "preview the screensaver", "screensaver preview"]
+run = "zone preview"
+theme = "screens"
+summary = "play the saver now"
+
+[[phrase]]
+say = ["preview (the) {saver} (screensaver|saver)", "show me the {saver} screensaver|saver"]
+run = "zone preview {saver}"
+theme = "screens"
+summary = "play one saver now"
+
+[[phrase]]
+say = ["what is keeping it awake", "why does it not sleep", "why is the screen still on", "why will it not sleep", "when does it sleep", "when will it lock"]
+run = "zone"
+theme = "screens"
+summary = "the idle pipeline and what's holding it"
+
+[[phrase]]
+say = ["what screensavers are there", "list the screensavers", "show me the screensavers"]
+run = "zone savers"
+theme = "screens"
+summary = "every saver"
+
+# ======================================================================================= round 3: every setting
+[[phrase]]
+say = ["use (the) {saver} screensaver|saver", "{saver} screensaver|saver", "make the screensaver {saver}", "screensaver {saver}"]
+run = "deck set zone.saver {saver}"
+theme = "screens"
+
+[[phrase]]
+say = ["random screensaver", "surprise me with the screensaver", "mix up the screensavers", "a different screensaver every time"]
+run = "deck set zone.saver random"
+theme = "screens"
+
+[[phrase]]
+say = ["no screensaver at all", "skip the screensaver", "straight to the lock screen", "never show a screensaver"]
+run = "deck set zone.saver none"
+theme = "screens"
+
+[[phrase]]
+say = ["reload the screensaver settings", "re read zone dot toml", "apply my idle settings"]
+run = "zone reload"
+theme = "screens"
+
+[[phrase]]
+say = ["stop the screensaver", "dismiss the screensaver|saver", "end the screensaver|saver", "wake up"]
+run = "zone dismiss"
+theme = "screens"
+
+[[setting]]
+key = "zone.saver"
+values = ["starfield", "plasma", "burnout", "glitch", "random", "none"]
+[[setting]]
+key = "zone.chill"
+command = "zone behavior chill"
+values = ["half", "skip"]
+summary = "run a lighter screensaver or lock right away in Chill"
+[[setting]]
+key = "zone.power_key"
+command = "zone behavior power_key"
+values = ["menu", "logind"]
+summary = "choose which action the physical power button takes"
+
+[[command]]
+path = "zone set"
+summary = "change a profile timing in seconds"
+safety = "changes"
+args = [{name = "KEY", optional = false, values = ["ac.idle", "ac.screen_off", "ac.suspend", "ac.saver", "battery.idle", "battery.screen_off", "battery.suspend", "battery.saver"], summary = "power profile and timing"}, {name = "SECONDS", summary = "time without input"}]
+
+[[command]]
+path = "zone get"
+summary = "show a setting or list both idle profiles"
+safety = "read"
+args = [{name = "KEY", optional = true, values = ["ac.idle", "ac.screen_off", "ac.suspend", "ac.saver", "battery.idle", "battery.screen_off", "battery.suspend", "battery.saver"], summary = "power profile and timing"}]
+
+[[command]]
+path = "zone reset"
+summary = "restore the default timings for both idle profiles"
+safety = "changes"
+
+[[phrase]]
+say = ["reset my idle timings", "restore the screensaver timers"]
+run = "zone reset"
+theme = "screens"
+
+[[phrase]]
+say = ["show me my idle timings"]
+run = "zone get"
+theme = "screens"
+
+[[phrase]]
+say = ["start the screensaver after {seconds} when plugged in", "start the screensaver after {seconds}"]
+run = "zone set ac.idle {seconds}"
+theme = "screens"
+
+[[setting]]
+key = "zone.ac.idle"
+command = "zone set ac.idle"
+
+[[phrase]]
+say = ["make the screen sleep after {seconds} when plugged in", "make the screen sleep after {seconds}"]
+run = "zone set ac.screen_off {seconds}"
+theme = "screens"
+
+[[setting]]
+key = "zone.ac.screen_off"
+command = "zone set ac.screen_off"
+
+[[phrase]]
+say = ["put the computer to sleep after {seconds} when plugged in", "put the computer to sleep after {seconds}"]
+run = "zone set ac.suspend {seconds}"
+theme = "screens"
+
+[[setting]]
+key = "zone.ac.suspend"
+command = "zone set ac.suspend"
+
+[[phrase]]
+say = ["play the screensaver for {seconds} when plugged in", "play the screensaver for {seconds}"]
+run = "zone set ac.saver {seconds}"
+theme = "screens"
+
+[[setting]]
+key = "zone.ac.saver"
+command = "zone set ac.saver"
+
+[[phrase]]
+say = ["start the screensaver after {seconds} on battery"]
+run = "zone set battery.idle {seconds}"
+theme = "screens"
+
+[[setting]]
+key = "zone.battery.idle"
+command = "zone set battery.idle"
+
+[[phrase]]
+say = ["make the screen sleep after {seconds} on battery"]
+run = "zone set battery.screen_off {seconds}"
+theme = "screens"
+
+[[setting]]
+key = "zone.battery.screen_off"
+command = "zone set battery.screen_off"
+
+[[phrase]]
+say = ["put the computer to sleep after {seconds} on battery"]
+run = "zone set battery.suspend {seconds}"
+theme = "screens"
+
+[[setting]]
+key = "zone.battery.suspend"
+command = "zone set battery.suspend"
+
+[[phrase]]
+say = ["play the screensaver for {seconds} on battery"]
+run = "zone set battery.saver {seconds}"
+theme = "screens"
+
+[[setting]]
+key = "zone.battery.saver"
+command = "zone set battery.saver"
+
+[[phrase]]
+say = ["run a lighter screensaver in chill"]
+run = "zone behavior chill half"
+theme = "power"
+
+[[phrase]]
+say = ["skip the screensaver in chill"]
+run = "zone behavior chill skip"
+theme = "power"
+
+[[phrase]]
+say = ["open the power menu with the power key"]
+run = "zone behavior power_key menu"
+theme = "power"
+
+[[phrase]]
+say = ["use the system default for the power key"]
+run = "zone behavior power_key logind"
+theme = "power"
+
+[[command]]
+path = "zone settings"
+summary = "read the idle timers and power behavior as JSON"
+safety = "read"
+
+[[phrase]]
+say = ["show my idle and power key settings"]
+run = "zone settings"
+theme = "power"
+
+[[command]]
+path = "zone behavior"
+summary = "read or set the Chill screensaver or physical power-key behavior"
+safety = "changes"
+args = [{name = "KEY", values = ["chill", "power_key"]}, {name = "VALUE", optional = true, values = ["half", "skip", "menu", "logind"]}]
+
+[[setting]]
+key = "zone.lock"
+command = "zone locker set"
+summary = "choose the locker for the idle handoff"
+
+[[command]]
+path = "zone locker get"
+summary = "read the configured lock handoff command"
+safety = "read"
+
+[[command]]
+path = "zone locker list"
+summary = "list available lockers and the configured command"
+safety = "read"
+
+[[command]]
+path = "zone locker set"
+summary = "save the command for the next lock handoff"
+safety = "changes"
+args = [{name = "COMMAND", summary = "the complete shell command as one argument"}]
+
+[[command]]
+path = "zone locker reset"
+summary = "restore Bouncer with the system session-lock fallback"
+safety = "changes"
+
+[[phrase]]
+say = ["restore the default screensaver locker"]
+run = "zone locker reset"
+theme = "screens"
+
+[[command]]
+path = "zone locker"
+summary = "read, select or restore the idle lock handoff"
+safety = "changes"
+args = [{name = "ACTION", optional = true, values = ["get", "list", "set", "reset"]}, {name = "COMMAND", optional = true, summary = "complete shell command for set"}]
+
+[[phrase]]
+say = ["show my screensaver locker"]
+run = "zone locker get"
+theme = "screens"
+
+[[phrase]]
+say = ["list my screensaver lockers"]
+run = "zone locker list"
+theme = "screens"
+
+[[phrase]]
+say = ["use hyprlock after the screensaver"]
+run = "zone locker set hyprlock"
+theme = "screens"

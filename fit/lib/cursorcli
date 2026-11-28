@@ -1,0 +1,252 @@
+#!/usr/bin/env bash
+# bro cursor (= bro fit cursors, bro style cursors): the cursor's look, size and stance.
+#   bro cursor list                       every look, size and stance (▶ = yours); also bare `bro cursor`
+#   bro cursor set LOOK                   rainbow | deck | neon | pink | chrome | phosphor | brimstone | ice;
+#                                         deck-default = let each deck pick (its pairing)
+#   bro cursor size N|bigger|smaller      32 · 48 (default) · 64; any 16-128 works
+#   bro cursor stance regular|goofy       right-handed, or goofy: the mirrored left-handed set
+#   bro cursor goofy | bro cursor regular the same, shorter
+#   bro cursor get [look|size|stance|style|theme]
+#   bro cursor status                     one line
+# A change shows at once (Hyprland, GTK, Qt; X11 apps you open from now on) and is remembered for every deck
+# and the next login. Old form, still works: bro cursor [--goofy|--regular] [--sharp|--soft] [--lean DEG]
+#   [--force] [--save] [--sync]   (without --save it changes this session only)
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+. "$HYPRBRO_ROOT/fit/lib/fit.sh"
+LB="$HYPRBRO_ROOT/longboard/bin/bro-longboard"
+SIZES_UP=(16 24 32 48 64 72 96 128)
+
+usage() { sed -n '2,13p' "$self" | sed 's/^# \{0,1\}//'; }
+
+looks_py() { python3 "$FIT_DIR/cursors/looks.py" "$@"; }
+
+# per-deck overrides of KEY (a per-deck value beats the every-deck one on that deck)
+decks_overriding() {
+    python3 - "$HYPRBRO_CONFIG/deck-overrides.json" "$1" <<'EOF' 2>/dev/null || true
+import json, sys
+try:
+    ov = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    sys.exit(0)
+for name, layer in (ov.get("decks") or {}).items():
+    cur = layer
+    for part in sys.argv[2].split("."):
+        cur = cur.get(part) if isinstance(cur, dict) else None
+    if cur is not None:
+        print(name)
+EOF
+}
+
+# save KEY VALUE(JSON): remembered for every deck (handedness, size and taste belong to the person, not the deck)
+save() {
+    [ -x "$LB" ] || bro_die "cursor: LongBoard isn't installed here, there's no deck to remember this in"
+    "$LB" set "cursor.$1" "$2" --all --no-apply >/dev/null || bro_die "cursor: could not save cursor.$1"
+    local d
+    for d in $(decks_overriding "cursor.$1"); do
+        "$LB" unset "cursor.$1" --deck "$d" --no-apply >/dev/null 2>&1 || true
+    done
+}
+
+# unsave KEY: drop cursor.KEY from the every-deck layer and from every deck's own layer
+unsave() {
+    [ -x "$LB" ] || return 0
+    "$LB" unset "cursor.$1" --all --no-apply >/dev/null 2>&1 || true
+    local d
+    for d in $(decks_overriding "cursor.$1"); do
+        "$LB" unset "cursor.$1" --deck "$d" --no-apply >/dev/null 2>&1 || true
+    done
+}
+
+# source: "yours|deck LOOK PAIRED DECKNAME DECKTITLE…" (fit/lib/pairing.py)
+source_line() { fit_py "$FIT_DIR/lib/pairing.py" source 2>/dev/null || echo "deck - - - -"; }
+
+# who picked the look, in words
+whose() {
+    local src look paired name title
+    read -r src look paired name title < <(source_line)
+    if [ "$src" = yours ]; then
+        if [ "$paired" != "$look" ] && [ "$paired" != - ]; then
+            echo "your pick (${title} pairs $(looks_py title "$paired"); bro cursor set deck-default)"
+        else
+            echo "your pick"
+        fi
+    else
+        echo "${title}'s pairing"
+    fi
+}
+
+# apply: re-resolve the riding deck (no other component's hook runs), write Fit's files, switch the cursor
+apply_now() {
+    "$LB" ride current --no-hooks >/dev/null 2>&1 || bro_die "cursor: no deck riding yet (bro deck ride golden-era)"
+    local result
+    result=$(fit_apply_toolkit "$HYPRBRO_SEND")
+    fit_record_apply "$result"
+    fit_fragment "$HYPRBRO_SEND"
+    fit_cursor_follow "$HYPRBRO_SEND"
+    report
+}
+
+report() {
+    local theme size anim stance style look title note=""
+    read -r theme size anim stance style look < <(fit_cursor_target6 "$HYPRBRO_SEND")
+    if [ "$look" = - ]; then bro_ok "cursor: $theme @ $size ($stance stance)"; return 0; fi
+    title=$(looks_py title "$look")
+    [ "${FIT_CURSOR_LATER:-0}" = 1 ] && note=" — showing the still set now, the animated set will load when the build finishes"
+    bro_bailed && note=" — bailed: you'll see it after bro unbail"
+    bro_ok "cursor: $title, $size px, $stance stance ($theme) — $(whose)$note"
+}
+
+cursor_size_of() { read -r _ s _ < <(fit_cursor_target6 full-send); echo "$s"; }
+
+configured_size() {
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(int((d.get("cursor") or {}).get("size", 48)))' \
+        "$HYPRBRO_DECK" 2>/dev/null || echo 48
+}
+
+do_size() {
+    local want="${1:-}" cur i
+    cur=$(configured_size)
+    case "$want" in
+    bigger | up | larger | more)
+        want=""; for i in "${SIZES_UP[@]}"; do [ "$i" -gt "$cur" ] && { want=$i; break; }; done
+        [ -n "$want" ] || bro_die "cursor: $cur is already the biggest (128)" ;;
+    smaller | down | less)
+        want=""; for i in "${SIZES_UP[@]}"; do [ "$i" -lt "$cur" ] && want=$i; done
+        [ -n "$want" ] || bro_die "cursor: $cur is already the smallest (16)" ;;
+    default | normal | house) want=48 ;;
+    huge) want=64 ;;
+    small) want=32 ;;
+    esac
+    [[ "$want" =~ ^[0-9]+$ ]] && [ "$want" -ge 16 ] && [ "$want" -le 128 ] ||
+        bro_die "cursor size: a number from 16 to 128 (32, 48 or 64 look best), or bigger / smaller"
+    save size "$want"
+    apply_now
+    local eff; eff=$(cursor_size_of)
+    [ "$eff" = "$want" ] || bro_warn "on this rig the cursor stays at $eff px (DisplayLink cursor plane; bro deck set cursor.displaylink_cap false lifts it)"
+}
+
+do_stance() {
+    local s
+    case "${1:-}" in
+    goofy | left | lefty | left-handed) s=goofy ;;
+    regular | right | righty | right-handed | normal) s=regular ;;
+    *) bro_die "cursor stance: regular or goofy" ;;
+    esac
+    save stance "\"$s\""
+    apply_now
+}
+
+do_set() {
+    local want="${*:-}" look
+    [ -n "$want" ] || bro_die "cursor set: which look? $(looks_py names)"
+    case "$want" in
+    soft) save style '"soft"'; save look '"rainbow"'; unsave theme; apply_now; return ;;
+    sharp) save style '"sharp"'; apply_now; return ;;
+    deck-default | "deck default" | "the deck" | default-deck | pairing | deck-pick)
+        unsave look; unsave theme; apply_now; return ;;
+    esac
+    look=$(looks_py norm "$want") || bro_die "cursor set: no look called '$want' (try: $(looks_py names), or deck-default)"
+    save look "\"$look\""
+    unsave theme          # a cursor.theme you set earlier (bro deck set cursor.theme X) would hide the look
+    apply_now
+}
+
+# the old flag form: bro cursor [--goofy|--regular] [--sharp|--soft] [--lean DEG] [--force] [--save] [--sync]
+do_flags() {
+    local stance="" style="" lean="" force=0 keep=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+        --goofy) stance=goofy ;; --regular) stance=regular ;; --sharp) style=sharp ;; --soft) style=soft ;;
+        --lean) lean="${2:-}"; shift ;; --force) force=1 ;; --save) keep=1 ;; --sync) export HYPRBRO_FIT_SYNC=1 ;;
+        *) bro_die "cursor: unknown option $1 (try: bro cursor help)" ;;
+        esac
+        shift
+    done
+    if [ -n "$lean" ]; then
+        [[ "$lean" =~ ^[0-9]+([.][0-9]+)?$ ]] || bro_die "cursor --lean: degrees, 0-50"
+    fi
+    if [ "$keep" = 1 ]; then
+        [ -n "$stance" ] && save stance "\"$stance\""
+        [ -n "$style" ] && save style "\"$style\""
+        [ -n "$lean" ] && save lean "$lean"
+        if [ "$force" = 1 ]; then "$LB" ride current --no-hooks >/dev/null 2>&1 || true; fit_build_cursors --force; fi
+        apply_now
+        return
+    fi
+    # session only: a private copy of the riding deck with the flags on top; nothing is saved
+    local tmp="$FIT_STATE/session-deck.json"
+    python3 - "$HYPRBRO_DECK" "$tmp" "$stance" "$style" "$lean" <<'EOF'
+import json, sys
+src, dst, stance, style, lean = sys.argv[1:6]
+try:
+    d = json.load(open(src))
+except (OSError, ValueError):
+    d = {}
+c = d.setdefault("cursor", {})
+if stance:
+    c["stance"] = stance
+if style:
+    c["style"] = style
+    if style == "soft":
+        c["look"] = "rainbow"
+if lean:
+    c["lean"] = float(lean)
+json.dump(d, open(dst, "w"), indent=1)
+EOF
+    export HYPRBRO_DECK="$tmp"
+    [ "$force" = 1 ] && fit_build_cursors --force
+    fit_cursor_follow "$HYPRBRO_SEND"
+    report
+    bro_say "  (this session only; add --save to keep it)"
+}
+
+do_get() {
+    local theme size anim stance style look
+    read -r theme size anim stance style look < <(fit_cursor_target6 "$HYPRBRO_SEND")
+    case "${1:-all}" in
+    look) echo "$look" ;; size) echo "$size" ;; stance) echo "$stance" ;; style) echo "$style" ;; theme) echo "$theme" ;;
+    source) read -r src _ _ _ _ < <(source_line); echo "$src" ;;
+    pairing) read -r _ _ paired _ _ < <(source_line); echo "$paired" ;;
+    all) printf 'look    %s — %s\nsize    %s\nstance  %s\nstyle   %s\ntheme   %s\nanim    %s\n' "$look" "$(whose)" "$size" "$stance" "$style" "$theme" "$anim" ;;
+    *) bro_die "cursor get: look, size, stance, style, theme, source or pairing" ;;
+    esac
+}
+
+sub="${1:-list}"
+[ $# -gt 0 ] || set -- list
+if [[ "$sub" == -* ]]; then
+    set -- flags "$@"
+    sub=flags
+fi
+shift
+[ "$sub" = list ] || [ "$sub" = get ] || [ "$sub" = status ] || [ "$sub" = help ] || fit_guard_home
+case "$sub" in
+list)
+    read -r theme size anim stance style look < <(fit_cursor_target6 "$HYPRBRO_SEND")
+    read -r src _ paired _ _ < <(source_line)
+    looks_py list --look "$look" --source "$src" --paired "$paired" --size "$size" --configured "$(configured_size)" --stance "$stance" --style "$style" \
+        --theme "$theme" --anim "$anim" --icons "$FIT_ICONS"
+    ;;
+set) do_set "$@" ;;
+size) do_size "${1:-}" ;;
+stance) do_stance "${1:-}" ;;
+animation) # Internal entry point for bro fit set cursor.animation.
+    case "${1:-}" in
+        full|chill|still) save animation "\"$1\""; apply_now ;;
+        *) bro_die "cursor animation: full, chill or still" ;;
+    esac
+    ;;
+goofy | regular) do_stance "$sub" ;;
+get) do_get "${1:-all}" ;;
+status)
+    rc=0; "$FIT_DIR/hooks/doctor" || rc=$?
+    read -r _ look _ < <(source_line)
+    echo "cursor look: $(looks_py title "$look") — $(whose)"
+    exit "$rc" ;;
+flags) do_flags "$@" ;;
+help) usage ;;
+*) bro_die "cursor: no such move: $sub (try: bro cursor help)" ;;
+esac

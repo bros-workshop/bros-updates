@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+if [[ $1 == list ]]; then
+    echo '{"lift":1,"scenarios":[{"id":"rain","title":"Root Access phosphor rain on a bare output","kind":"continuous","nested":true,"live":true,"verbs":["check"]}]}'
+    exit 0
+fi
+: "${LIFT_STATE_DIR:?}"
+bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/rain/rain"
+pidfile="$LIFT_STATE_DIR/rain.pid"
+stop() {
+    if [[ -f $pidfile ]]; then
+        read -r pid start < "$pidfile"
+        if [[ $(readlink "/proc/$pid/exe" || true) == "$bin" && $(awk '{print $22}' "/proc/$pid/stat") == "$start" ]]; then kill "$pid" || true; fi
+        rm -f "$pidfile"
+    fi
+}
+case $1 in
+stop|restore) stop; exit;;
+check|start) ;;
+*) exit 2;;
+esac
+if [[ ${LIFT_TARGET:-} == live && ${HYPRBRO_NO_LIVE:-0} == 1 ]]; then
+    echo 'live interaction is disabled'; exit 3
+fi
+if [[ -e "${HYPRBRO_STATE:?}/bailed" ]]; then echo 'Bail is active'; exit 3; fi
+: "${HYPRLAND_INSTANCE_SIGNATURE:?}" "${WAYLAND_DISPLAY:?}" "${LIFT_MONITOR:?}"
+[[ -x $bin ]] || { echo 'install Rain Check for this target'; exit 3; }
+hc() { hyprctl -i "$HYPRLAND_INSTANCE_SIGNATURE" -j "$@"; }
+if hc layers | jq -e --arg m "$LIFT_MONITOR" '.[$m].levels[][] | select(.namespace == "hyprbro-rain")' >/dev/null; then
+    echo 'select bro rain still for the A/B run'; exit 3
+fi
+scale=$(hc monitors | jq -er --arg m "$LIFT_MONITOR" '.[]|select(.name==$m and .dpmsStatus)|.scale') || { echo 'target output is unavailable'; exit 3; }
+[[ $1 == start && ${3:?} == effect && ${LIFT_LEVEL:-full-send} == full-send ]] || exit 0
+"$bin" "$(dirname "$bin")/atlas.bin" "$LIFT_MONITOR" "$scale" 00ff53 020a04 c9ffd9 </dev/null >>"$LIFT_STATE_DIR/rain.log" 2>&1 &
+pid=$!
+echo "$pid $(awk '{print $22}' "/proc/$pid/stat")" >"$pidfile"
+
+for _ in {1..10}; do
+    if hc layers | jq -e --arg m "$LIFT_MONITOR" --argjson p "$pid" '.[$m].levels[][] | select(.pid == $p and .namespace == "hyprbro-rain")' >/dev/null; then exit 0; fi
+    kill -0 "$pid" 2>/dev/null || break
+    sleep .05
+done
+stop
+echo 'rain surface unavailable on the target output'
+exit 3

@@ -1,0 +1,105 @@
+{
+  "contract": 1,
+  "extend": {
+    "lock": {
+      "options": [
+        {
+          "id": "welcome_line",
+          "tab": "Words",
+          "type": "choice",
+          "layout": "chips",
+          "journal": "deck",
+          "label": {
+            "bro": "Welcome-back line",
+            "plain": "Line after unlocking"
+          },
+          "help": "rides in as the desktop comes back",
+          "get": [
+            "bro",
+            "lock",
+            "get",
+            "text_success"
+          ],
+          "set": [
+            "bro",
+            "lock",
+            "set",
+            "text_success",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "welcome home, bro",
+              "label": "welcome home, bro"
+            },
+            {
+              "value": "welcome back",
+              "label": "welcome back"
+            },
+            {
+              "value": "back in action",
+              "label": "back in action"
+            },
+            {
+              "value": "",
+              "label": "no line"
+            }
+          ],
+          "text": {
+            "placeholder": "or type your own",
+            "max_chars": 60
+          },
+          "source": {
+            "page": "bouncer",
+            "key": "text.success"
+          }
+        },
+        {
+          "id": "slide_text",
+          "tab": "Words",
+          "source": {
+            "page": "bouncer",
+            "key": "slide_text"
+          },
+          "no_try": true,
+          "label": {
+            "bro": "Slide text",
+            "plain": "Unlock slider text"
+          },
+          "help": "what the slider says",
+          "journal": "deck",
+          "labels": {
+            "slide": {
+              "label": "slide to unlock"
+            },
+            "third-eye": {
+              "label": "third eye to unlock"
+            },
+            "warrant": {
+              "label": "get a warrant"
+            }
+          },
+          "get": [
+            "bro",
+            "lock",
+            "get",
+            "slide_text"
+          ],
+          "set": [
+            "bro",
+            "lock",
+            "set",
+            "slide_text",
+            "{value}"
+          ],
+          "text": {
+            "placeholder": "or type your own",
+            "max_chars": 60
+          },
+          "layout": "chips",
+          "type": "choice"
+        }
+      ]
+    }
+  }
+}

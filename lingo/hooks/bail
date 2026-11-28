@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# lingo hooks/bail: the HyprBro terminal goes plain right now (opaque, no cursor trail); open ones reload.
+. "$(dirname "$0")/_common"
+bro_installed lingo || exit 0   # docs/COMPONENTS.md: runtime hooks guard themselves
+lingo_guard
+lingo_pyc 'from lingo import brot; brot.write_conf("bailed") and brot.reload_terms()'
+# keep the manifest's record current (we rewrote a file we own), so uninstall removes it instead of keeping it
+f="$HYPRBRO_CONFIG/lingo/kitty.conf"
+if [ -f "$f" ] && awk -F'\t' -v p="$f" '$3 == p { found = 1 } END { exit !found }' "$(_bro_manifest)" 2>/dev/null; then
+    _bro_manifest_set "$(_bro_sha "$f")" file "$f"
+fi
+exit 0

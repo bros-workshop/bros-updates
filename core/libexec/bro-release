@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# bro-help: the release long-running services run (committed code only): make, rollback, status
+# bro release [make] [--restart]   snapshot the committed HEAD into $HYPRBRO_LIB/release/<commit> and point
+#                                  release/current at it (atomic). --restart: try-restart the services of the
+#                                  installed components (component.json "services") so they run it right away
+# bro release rollback [--restart] back to the previous release (kept until the next one)
+# bro release status               current / previous / HEAD, what isn't released yet, which services use it
+# bro release root                 the HYPRBRO_ROOT a service should get (release/current; the repo before the first)
+# Why (docs/COMPONENTS.md §10): a service restart — a crash, a login, a test, `systemctl restart` — loads whatever its
+# code dir holds at that moment. From the working tree that can be a half-applied patch or someone's work in
+# progress (it took Send's daemon down once). From a release it's the last committed state you released. The `bro`
+# command line keeps running your working tree. `bro install` / `bro update` make a release before the components'
+# install hooks run and restart the services when it changed.
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+rel="$HYPRBRO_LIB/release"
+repo=$(bro_repo)   # always the checkout (when this runs from a release, that's the release's from=)
+quiet=0 restart=0 cmd=make
+for a in "$@"; do
+    case "$a" in
+        --quiet) quiet=1 ;; --restart) restart=1 ;;
+        make | rollback | status | root | services) cmd="$a" ;;
+        -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) bro_die "release: unknown '$a' (make | rollback | status | root, --restart)" ;;
+    esac
+done
+say() { [ "$quiet" = 1 ] || bro_say "$*"; }
+current() { readlink "$rel/current" 2>/dev/null || true; }
+head_id() { git -C "$repo" rev-parse -q --verify --short=12 HEAD 2>/dev/null || true; }
+
+services() { # the user units of installed components that run from the release
+    local d
+    while IFS= read -r d; do
+        bro_installed "${d##*/}" || continue
+        jq -r '.services[]? // empty' "$d/component.json" 2>/dev/null || true
+    done < <(bro_components)
+}
+restart_services() {
+    local u=()
+    mapfile -t u < <(services)
+    [ ${#u[@]} -gt 0 ] || return 0
+    if [ "${HYPRBRO_NO_SYSTEMCTL:-0}" = 1 ] || [ "${HYPRBRO_NO_LIVE:-0}" = 1 ]; then say "  (would restart: ${u[*]})"; return 0; fi
+    bro_run systemctl --user try-restart "${u[@]}" && say "  restarted (if running): ${u[*]}"
+}
+switch_to() { # ID: make release/current point at ID (atomic), remember what it was
+    local was
+    was=$(current)
+    ln -sfn "$1" "$rel/current.new" && mv -Tf "$rel/current.new" "$rel/current" || return 1
+    [ -n "$was" ] && [ "$was" != "$1" ] && echo "$was" >"$rel/previous"
+    return 0
+}
+prune() { # keep current + previous
+    local c p d
+    c=$(current) p=$(cat "$rel/previous" 2>/dev/null || true)
+    for d in "$rel"/*/; do
+        d="${d%/}"; d="${d##*/}"
+        [[ $d != "$c" && $d != "$p" && $d =~ ^(tree-)?[0-9a-f]{12,64}$ ]] || continue
+        # Activation has completed. A legacy root-owned build cache can prevent cleanup.
+        rm -rf -- "${rel:?}/$d" || bro_warn "release $c is active; could not finish pruning $rel/$d (will retry on the next release make)"
+    done
+}
+make_release() {
+    local id tmp
+    mkdir -p "$rel"
+    if [ -n "${HYPRBRO_STAGE_COMMIT:-}" ]; then
+        id=$(git -C "$repo" rev-parse --verify "$HYPRBRO_STAGE_COMMIT^{commit}") || return 1
+    else
+        id=$(head_id)
+    fi
+    tmp="$rel/.new.$$"
+    rm -rf -- "$tmp"
+    if [ -n "$id" ]; then
+        if [ ! -f "$rel/$id/.hyprbro-release" ]; then
+            mkdir -p "$tmp"
+            # committed code only; screenshots and perf notes aren't needed to run anything
+            git -C "$repo" archive "${HYPRBRO_STAGE_COMMIT:-HEAD}" -- . ':(exclude)*/shots/*' ':(exclude)docs/perf/*' | tar -x -C "$tmp"
+        fi
+    else # no git (a copied tree): the tree itself, named by its content
+        id="tree-$(cd "$repo" && find . \( -path ./.git -o -path './*/build' -o -path './*/shots' \) -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum | sha256sum | cut -c1-12)"
+        if [ ! -f "$rel/$id/.hyprbro-release" ]; then
+            mkdir -p "$tmp"
+            (cd "$repo" && tar --exclude=./.git --exclude='./*/shots' --exclude='./*/build' -cf - .) | tar -x -C "$tmp"
+        fi
+    fi
+    if [ -d "$tmp" ]; then
+        printf 'commit=%s\ntime=%s\nfrom=%s\n' "$id" "$(date -Is)" "$repo" >"$tmp/.hyprbro-release"
+        rm -rf -- "${rel:?}/$id"
+        mv -T "$tmp" "$rel/$id"
+    fi
+    if [ -n "${HYPRBRO_STAGE_COMMIT:-}" ]; then printf '%s\n' "$id"; return 0; fi
+    if [ "$(current)" = "$id" ]; then say "release $id is current"; else switch_to "$id"; say "release $id is current (was: $(cat "$rel/previous" 2>/dev/null || echo none))"; fi
+    prune
+    if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+        say "  note: the working tree has uncommitted changes — services don't get them until you commit and run bro release"
+    fi
+}
+
+if [[ "$cmd" = make || "$cmd" = rollback ]] && [ -z "${HYPRBRO_INSTALL_LOCKED:-}" ]; then
+    bro_run_install_locked "$0" "$@"
+fi
+
+case "$cmd" in
+    make)
+        if [ -n "${HYPRBRO_ACTIVATE_RELEASE:-}" ]; then
+            id=$HYPRBRO_ACTIVATE_RELEASE
+            [[ "$id" =~ ^[0-9a-f]{12,64}$ ]] && [ -f "$rel/$id/.hyprbro-release" ] || bro_die "invalid staged release"
+            switch_to "$id"
+            [ "$restart" = 0 ] || restart_services
+            exit
+        fi
+        make_release
+        [ "$restart" = 0 ] || restart_services ;;
+    rollback)
+        p=$(cat "$rel/previous" 2>/dev/null || true)
+        [ -n "$p" ] && [ -f "$rel/$p/.hyprbro-release" ] || bro_die "release: no previous release to go back to"
+        switch_to "$p"
+        say "release $p is current again (bro release goes forward to HEAD)"
+        [ "$restart" = 0 ] || restart_services ;;
+    root) bro_release_root ;;
+    services) services ;;
+    status)
+        c=$(current) h=$(head_id)
+        echo "current   ${c:-none} ($([ -n "$c" ] && sed -n 's/^time=//p' "$rel/$c/.hyprbro-release" 2>/dev/null))"
+        echo "previous  $(cat "$rel/previous" 2>/dev/null || echo none)"
+        echo "HEAD      ${h:-no git}$([ -n "$h" ] && [ "$h" != "$c" ] && echo '  (not released yet: bro release --restart)')"
+        while IFS= read -r u; do
+            [ -n "$u" ] || continue
+            x=$(systemctl --user show -p ExecStart --value "$u" 2>/dev/null | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -n1)
+            case "$x" in "$rel"/current/*) echo "service   $u → release" ;; "") echo "service   $u (not loaded)" ;; *) echo "service   $u → $x (not the release)" ;; esac
+        done < <(services) ;;
+esac

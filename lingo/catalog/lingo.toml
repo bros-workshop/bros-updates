@@ -1,0 +1,801 @@
+# lingo catalog: lingo itself — the conversational moves, the palette, the HyprBro terminal.
+format = 1
+component = "lingo"
+title = "Lingo"
+group = "lingo"
+summary = "the language of bro: explain, suggest, complete, the terminal"
+headline = "Ask it anything. It answers like a friend who knows the desktop."
+body = """
+**Lingo** is how HyprBro talks: one catalog of every move, idea, key, recipe and file (checked against the
+real commands, so it can't go stale), the moves that just answer questions — `bro what`, `bro why`,
+`bro how`, `bro where`, `bro keys`, `bro sup`, `bro oops`, `bro rig` — TAB completions with descriptions in
+fish, zsh and bash, a filter-as-you-type move palette, and the glassy **HyprBro terminal** (`bro term`,
+`SUPER + ALT + Return`).
+"""
+see = ["bro what", "bro palette", "bro term", "place:misses-log"]
+names = ["help", "docs", "documentation", "explain", "language", "completions"]
+tips = [
+    "In the HyprBro terminal, `CTRL + Space` opens the move palette: type a few letters, Enter.",
+    "`bro where --path send-config` prints just the path: `$EDITOR (bro where --path send-config)`.",
+]
+
+[[command]]
+path = "what"
+summary = "explain a move, an idea, a key or a component"
+headline = "What's that, bro?"
+safety = "read"
+body = """
+`bro what deck` explains decks; `bro what send why` explains that move; `bro what super+q` explains a key;
+`bro what drip` explains a component. Typos and partial words are fine — it finds the closest thing and
+says what else matched. With nothing after it, `bro what` draws the whole map: every part of HyprBro, every
+move, and the questions you can ask.
+"""
+usage = "bro what [THING…] [--list [KIND]]"
+examples = [
+    ["bro what", "the map of everything"],
+    ["bro what bail", "the panic key, explained"],
+    ["bro what deck ride", "one move in detail"],
+    ["bro what --list keys", "every key it knows"],
+]
+args = [{ name = "THING", values = "@things", optional = true, repeat = true, summary = "anything: a move, idea, key, component" }]
+flags = [
+    { name = "--list", arg = "KIND", values = ["moves", "ideas", "keys", "components", "recipes", "places"], summary = "list everything of a kind" },
+    { name = "--json", summary = "the matched entry as JSON" },
+]
+see = ["bro why", "bro how", "bro where"]
+validate = { kind = "source", files = ["lingo/bin/bro-what", "lingo/lib/lingo/what.py"], subs = "none", ignore = [] }
+
+[[command]]
+path = "why"
+summary = "why your desktop looks and behaves like this right now"
+headline = "Why's it doing that?"
+safety = "read"
+body = """
+Reads HyprBro's state (never changes it) and answers in plain words: which deck is riding and what that
+means, which power level you're at and the reason (charger, battery, a game), whether you're bailed or the
+plugins are benched after a crash, what's on hold, what failed to load, what's switched off by the deck or
+the level, and what to run to change each one.
+"""
+usage = "bro why [--json]"
+examples = [["bro why", "the whole explanation"], ["bro send why", "just the power level, with live inputs"]]
+flags = [{ name = "--json", summary = "the facts as JSON" }]
+see = ["bro sup", "bro send why", "bro doctor", "bro oops"]
+validate = { kind = "source", files = ["lingo/bin/bro-why", "lingo/lib/lingo/why.py"], subs = "none", ignore = [] }
+
+[[command]]
+path = "how"
+summary = "step-by-step recipes: how do I …?"
+headline = "How do I …?"
+safety = "read"
+body = """
+`bro how save battery`, `bro how change the look`, `bro how add a keybind`, `bro how recover` — each recipe
+is a few commands with what each one does. Words are matched loosely. Bare `bro how` lists every recipe.
+"""
+usage = "bro how [TASK…]"
+examples = [["bro how", "every recipe"], ["bro how make my own deck", "a recipe"], ["bro how recover", "when the screen is broken"]]
+args = [{ name = "TASK", values = "@recipes", optional = true, repeat = true, summary = "what you want to do" }]
+see = ["bro what", "bro where"]
+validate = { kind = "source", files = ["lingo/bin/bro-how", "lingo/lib/lingo/what.py"], subs = "none", ignore = [] }
+
+[[command]]
+path = "where"
+summary = "which file or folder owns a thing (and may you edit it)"
+headline = "Where does that live?"
+safety = "read"
+body = """
+`bro where border` → the generated Hyprland fragment, owned by LongBoard, changed through the deck.
+`bro where my keybinds` → `~/.config/hypr/local/`, yours, never touched. Each answer says who writes the
+file, whether you should edit it, and whether it exists on this machine. `--path` prints only the path.
+"""
+usage = "bro where [THING…] [--path]"
+examples = [["bro where", "every place"], ["bro where send.toml", "your power rules"], ["bro where --path local", "just the path"]]
+args = [{ name = "THING", values = "@places", optional = true, repeat = true, summary = "a file, a setting, a thing" }]
+flags = [{ name = "--path", summary = "print only the path (for scripts)" }]
+see = ["bro what"]
+validate = { kind = "source", files = ["lingo/bin/bro-where", "lingo/lib/lingo/what.py"], subs = "none", ignore = [] }
+
+[[command]]
+path = "keys"
+summary = "every keybind and gesture, grouped (+ what's bound live)"
+headline = "The moves your hands make."
+safety = "read"
+body = """
+HyprBro's keys and gestures grouped by what they're for — safety first. When a Hyprland session is
+running, keys are checked against what's actually bound right now (read-only), and `--all` adds every
+other key bound in your session. A word after it filters: `bro keys workspace`.
+"""
+usage = "bro keys [FILTER…] [--all]"
+examples = [["bro keys", "every key, grouped"], ["bro keys bail", "filter"], ["bro keys --all", "include everything bound live"]]
+args = [{ name = "FILTER", values = "@key-groups", optional = true, repeat = true, summary = "a word or group" }]
+flags = [{ name = "--all", summary = "also every other key bound in the session" }, { name = "--json", summary = "machine-readable" }]
+see = ["key:super+/", "recipe:add-keybind"]
+validate = { kind = "source", files = ["lingo/bin/bro-keys", "lingo/lib/lingo/keys.py"], subs = "none", ignore = [] }
+
+[[command]]
+path = "sup"
+summary = "a one-second status glance"
+headline = "Sup?"
+safety = "read"
+body = """
+One card: the riding deck, the power level and why, bailed or not, how many components are installed and
+happy, and the one thing to look at if something's off. Reads state files only, so it's instant. The full
+check is `bro doctor`; the full explanation is `bro why`. `--line` prints a single line (for prompts, bars).
+"""
+usage = "bro sup [--line] [--json]"
+examples = [["bro sup", "the glance"], ["bro sup --line", "one line"]]
+flags = [{ name = "--line", summary = "one line" }, { name = "--json", summary = "machine-readable" }]
+see = ["bro why", "bro doctor"]
+validate = { kind = "source", files = ["lingo/bin/bro-sup", "lingo/lib/lingo/why.py"], subs = "none", ignore = [] }
+
+[[command]]
+path = "oops"
+summary = "undo and recover: what to run to take it back"
+headline = "Oops? Here's the way back."
+safety = "read"
+body = """
+Looks at what changed recently and lists the undo for each: the deck you rode before (`bro deck ride …`),
+a pinned power level (`bro send auto`), deck tweaks (`bro deck unset …`), bail (`bro unbail`), a component
+on hold, an interrupted benchmark (`bro lift restore`), backups HyprBro made of your files — and the panic
+key and text-console steps for when the screen itself is the problem.
+"""
+usage = "bro oops"
+examples = [["bro oops", "the way back"]]
+see = ["bro bail", "recipe:recover"]
+validate = { kind = "source", files = ["lingo/bin/bro-oops", "lingo/lib/lingo/why.py"], subs = "none", ignore = [] }
+
+[[command]]
+path = "rig"
+summary = "your machine in plain words, and what HyprBro decided"
+headline = "Here's what you're riding, bro."
+safety = "read"
+body = """
+Turns the rig (what `bro spot` found) into sentences: the tier and why, the GPU and what it means for the
+effects, the monitors (and why DisplayLink ones get a frame cap), battery and touchpad, and which defaults
+HyprBro picked because of them. Read-only; `bro spot` looks again.
+"""
+usage = "bro rig [--json]"
+examples = [["bro rig", "the rig, explained"], ["bro spot", "look again"]]
+flags = [{ name = "--json", summary = "the rig JSON" }]
+see = ["concept:rig", "bro spot"]
+validate = { kind = "source", files = ["lingo/bin/bro-rig", "lingo/lib/lingo/why.py"], subs = "none", ignore = [] }
+
+[[command]]
+path = "palette"
+summary = "the move palette: type a few letters, pick, Enter"
+headline = "Type a few letters. Pick. Go."
+safety = "read"
+body = """
+A drop-down menu of every move, filtered as you type — like a slash-command menu. Arrow keys (or Ctrl-P/N)
+move, Tab completes the highlighted move and shows its subcommands and arguments, the side pane explains it,
+Enter runs it (moves that install, uninstall or take long ask first), Esc leaves. In the HyprBro terminal
+it is on `CTRL + Space` and Enter puts the command on your prompt instead.
+"""
+usage = "bro palette [--query TEXT] [--print] [--ui builtin|fzf]"
+examples = [["bro palette", "open it"], ["bro palette --query deck", "start filtered"]]
+flags = [
+    { name = "--query", arg = "TEXT", summary = "start with this typed" },
+    { name = "--print", summary = "print the chosen command instead of running it (shell key bindings)" },
+    { name = "--ui", arg = "UI", values = ["auto", "builtin", "fzf"], summary = "the built-in menu (default) or fzf" },
+]
+see = ["bro term", "concept:bro"]
+validate = { kind = "source", files = ["lingo/bin/bro-palette", "lingo/lib/lingo/palette.py"], subs = "none", ignore = ["--ansi", "--border", "--delimiter", "--height", "--layout", "--preview", "--preview-window", "--prompt", "--with-nth", "--yes"] }  # fzf's flags (--ui fzf)
+
+[[command]]
+path = "term"
+summary = "open the HyprBro terminal (glassy, deck-colored)"
+headline = "Step into the glass."
+safety = "read"
+body = """
+Opens kitty dressed for HyprBro: translucent smoked glass in the deck's colors, the house fonts, a welcome —
+a piece of terminal art in the deck's rainbow drawn for exactly the window it got, the prompt on the last
+line — a prompt segment showing deck and level, the move palette on `CTRL + Space`, and completions loaded,
+without touching your normal shell or kitty config. `SUPER + Return` opens it (`SUPER + ALT + Return` is the
+plain terminal). Follows deck changes live; plain and opaque while bailed. `bro term art` picks the welcome.
+"""
+usage = "bro term [--palette] [-- COMMAND…] | bro term art [NAME|random|daily|off|deck-default]"
+examples = [["bro term", "open it"], ["bro term --palette", "a floating palette window (pick a move, it runs, closes)"]]
+args = [{ name = "COMMAND", optional = true, repeat = true, summary = "run this inside instead of a shell" }]
+flags = [
+    { name = "--palette", summary = "a small floating window with the palette only" },
+    { name = "--shell", arg = "SHELL", values = ["fish", "zsh", "bash"], summary = "shell to start (default: your login shell)" },
+    { name = "--print-config", summary = "print the kitty config it would use" },
+    { name = "--dry-run", summary = "print the kitty command line, start nothing" },
+]
+see = ["key:super+alt+return", "bro palette", "place:bro-term-config"]
+validate = { kind = "source", files = ["lingo/bin/bro-term", "lingo/lib/lingo/brot.py"], subs = "py:TERM_SUBS", ignore = ["--class", "--config", "--title", "--override", "--directory", "--detach", "--rcfile", "--init-command", "--login", "--interactive", "--static", "--single-instance", "--instance-group", "--prerender", "--sweep"] }  # kitty/shell flags; --static is `bro lingo motd`'s
+
+[[command]]
+path = "term art"
+summary = "the welcome art: neon (default), bros, motif, sunset, cube, random, off"
+headline = "Pick your welcome."
+safety = "changes"
+body = """
+The HyprBro terminal opens on a piece of terminal art drawn for the exact window it got (fullscreen, a tiled
+half, a small float — the prompt always lands on the last line): **neon** (the default: the HyprBro wordmark,
+sharp, glowing, "on BrOS"), **bros** (the BrOS mark from the logo kit, pixel-sharp; as word art where a picture
+can't show), **motif** (the deck's ring, star, flame or grid), **sunset** (a striped sun over a grid), **cube**
+(Kickflip's cube in a starfield). **random** rotates them, **daily** shows one a day, **off** just the prompt.
+Tiny windows get a one-line rainbow wordmark. At full-send one band of light runs down it after the prompt.
+
+Decks bring their own: sunset-cruise opens on the sunset, root-access on the BrOS mark, hellfire and
+brain-freeze on their motif (flame, star); the rest on the wordmark. A piece you pick wins on every deck
+until `bro term art deck-default`.
+"""
+usage = "bro term art [NAME|random|daily|off|deck-default]"
+args = [{ name = "NAME", optional = true, values = [["neon", "the HyprBro wordmark, sharp (default)"], ["bros", "the BrOS mark"], ["motif", "the deck's shape"], ["sunset", "sun over a grid"], ["cube", "the cube in a starfield"], ["random", "rotate (features the wordmark)"], ["daily", "one a day"], ["off", "no art"], ["deck-default", "let each deck pick"]], summary = "the piece (none: show the current one)" }]
+examples = [["bro term art cube", "open on the cube from now on"], ["bro term art off", "just the prompt"], ["bro term art deck-default", "each deck its own art"]]
+
+[[phrase]]
+say = ["open the terminal with (the) {welcome}", "{welcome} welcome", "make (the) {welcome} the welcome", "welcome me with (the) {welcome}", "terminal art {welcome}", "show me the {welcome} when the terminal opens", "use the {welcome} welcome"]
+run = "term art {welcome}"
+theme = "the look"
+summary = "the HyprBro terminal's welcome art"
+
+[[phrase]]
+say = ["let the deck pick the welcome|art", "let each deck pick the terminal art", "terminal art follows the deck", "deck default welcome", "match the welcome to the deck"]
+run = "term art deck-default"
+theme = "the look"
+summary = "drop your pick: every deck brings its own welcome art"
+
+[[phrase]]
+say = ["no welcome art", "turn off the welcome", "no terminal art", "just the prompt", "skip the welcome"]
+run = "term art off"
+theme = "the look"
+
+[[phrase]]
+say = ["random welcome", "surprise me when the terminal opens", "different art every time", "mix up the welcome"]
+run = "term art random"
+theme = "the look"
+
+[[phrase]]
+say = ["one welcome a day", "daily welcome", "new art every day"]
+run = "term art daily"
+theme = "the look"
+
+[[phrase]]
+say = ["which welcome do i have", "what does the terminal open on", "show me the welcome pieces"]
+run = "term art"
+theme = "the look"
+
+[[slot]]
+name = "welcome"
+values = [["bros", ""], ["neon", ""], ["motif", ""], ["sunset", ""], ["cube", ""]]
+synonyms = { "the bros logo" = "bros", "bros logo" = "bros", "the logo" = "bros", "logo" = "bros", "the os" = "bros", "wordmark" = "neon", "hyprbro" = "neon", "glow" = "neon", "ring" = "motif", "shape" = "motif", "the deck's shape" = "motif", "star" = "motif", "flame" = "motif", "sun" = "sunset", "synthwave" = "sunset", "grid" = "sunset", "kickflip" = "cube", "stars" = "cube", "space" = "cube" }
+sample = "cube"
+
+[[setting]]
+key = "lingo.welcome"
+command = "term art"
+values = ["bros", "neon", "motif", "sunset", "cube", "random", "daily", "off"]
+summary = "the welcome art the HyprBro terminal opens on"
+
+[[command]]
+path = "term text"
+summary = "the terminal's text colors: rainbow (default), deck, or a named set"
+headline = "Taste the rainbow."
+safety = "changes"
+body = """
+Everything bro draws in the HyprBro terminal — headings, cards, the welcome art, the rainbow `bro` as you type,
+the prompt segment — uses one gradient. **rainbow** (the default for every deck): every color, pink first and
+a little wider than the others (`bro term pink` tips the balance). **deck**: the riding deck's own colors (what
+hellfire shows as red-orange). Or a named set: synthwave, sunset, ice, candy. A deck can opt out with
+`lingo.text = "deck"`; your choice here wins over the deck's. Light decks get darker stops so text stays
+readable. Bare: show them all.
+"""
+usage = "bro term text [rainbow|deck|synthwave|sunset|ice|candy]"
+args = [{ name = "NAME", optional = true, values = [["rainbow", "every color, pink first"], ["deck", "the deck's own colors"], ["synthwave", "pink, violet, blue, cyan"], ["sunset", "gold, orange, pink, violet"], ["ice", "white, cyan, blue, violet"], ["candy", "pastels"]], summary = "the set (none: show them)" }]
+
+[[command]]
+path = "term pink"
+summary = "how much pink the rainbow leans to: 0–1, more, less, none"
+safety = "changes"
+usage = "bro term pink [0–1|more|less|none|default]"
+args = [{ name = "AMOUNT", optional = true, values = [["more", "+0.15"], ["less", "−0.15"], ["none", "an even rainbow"], ["default", "0.25"]], summary = "the bias (none: show it)" }]
+
+[[command]]
+path = "term set"
+summary = "set one terminal setting (welcome, text, pink_bias, motion)"
+safety = "changes"
+usage = "bro term set KEY VALUE"
+args = [{ name = "KEY", values = ["welcome", "text", "pink_bias", "motion"], summary = "setting" }, { name = "VALUE", summary = "JSON or a bare word" }]
+
+[[command]]
+path = "term unset"
+summary = "back to the deck's (or the default) value for one terminal setting"
+safety = "changes"
+usage = "bro term unset KEY"
+args = [{ name = "KEY", values = ["welcome", "text", "pink_bias", "motion"], summary = "setting" }]
+
+[[slot]]
+name = "textset"
+values = [["rainbow", ""], ["deck", ""], ["synthwave", ""], ["sunset", ""], ["ice", ""], ["candy", ""]]
+synonyms = { "the deck" = "deck", "the deck's colors" = "deck", "deck colors" = "deck", "my deck" = "deck", "synth" = "synthwave", "vaporwave" = "synthwave", "pastel" = "candy", "pastels" = "candy", "icy" = "ice", "cold" = "ice", "frozen" = "ice", "warm" = "sunset" }
+sample = "synthwave"
+
+[[phrase]]
+say = ["make the terminal rainbow", "rainbow terminal", "rainbow text", "make the text rainbow", "taste the rainbow", "all the colors"]
+run = "term text rainbow"
+theme = "the look"
+
+[[phrase]]
+say = ["make the terminal {textset}", "{textset} text", "terminal colors {textset}", "make the text {textset}", "color the terminal {textset}"]
+run = "term text {textset}"
+theme = "the look"
+
+[[phrase]]
+say = ["make the terminal match the deck", "terminal colors like the deck", "text like the deck"]
+run = "term text deck"
+theme = "the look"
+
+[[phrase]]
+say = ["more pink", "pinker", "make it pinker", "even more pink", "pink it up"]
+run = "term pink more"
+theme = "the look"
+
+[[phrase]]
+say = ["less pink", "not so pink", "tone down the pink", "less pink please"]
+run = "term pink less"
+theme = "the look"
+
+[[phrase]]
+say = ["no pink", "even rainbow", "no pink bias", "balanced rainbow"]
+run = "term pink none"
+theme = "the look"
+
+[[phrase]]
+say = ["pink {number}", "pink bias {number}", "set the pink to {number}"]
+run = "term pink {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["no motion in the terminal", "stop the terminal animations", "no shimmer", "no light band", "keep the terminal still"]
+run = "term set motion false"
+theme = "the look"
+
+[[phrase]]
+say = ["motion in the terminal", "terminal animations on", "bring the shimmer back", "let the terminal shimmer"]
+run = "term set motion true"
+theme = "the look"
+
+[[phrase]]
+say = ["show me the terminal colors", "which terminal colors are there", "what text colors are there"]
+run = "term text"
+theme = "the look"
+
+[[setting]]
+key = "lingo.text"
+command = "term text"
+values = ["rainbow", "deck", "synthwave", "sunset", "ice", "candy"]
+summary = "the HyprBro terminal's text gradient (a deck may set lingo.text = \"deck\" to opt out)"
+
+[[setting]]
+key = "lingo.pink_bias"
+command = "term pink"
+summary = "how far the rainbow leans to pink (0–1, default 0.25)"
+
+[[setting]]
+key = "lingo.motion"
+command = "term set motion"
+values = ["true", "false"]
+summary = "the welcome's light band and the typing shimmer (full-send only)"
+
+[[command]]
+path = "say"
+summary = "say it in plain English (alone: the phrasebook)"
+headline = "Just say it, bro."
+safety = "read"
+body = """
+Most moves can be said as a sentence: `bro ride the hellfire deck`, `bro why is my fan loud`, `bro make it chill`,
+`bro i'm good now`. Filler words (the, my, please…) are fine. Every sentence maps to one exact move, shown dimmed
+afterwards (`= bro deck ride hellfire`) so you learn both. Anything risky — and anything where I had to guess a
+name — asks first; two readings that mean different things never run. `bro say` alone is the phrasebook
+(also `bro what can i say`). Once core routes unknown words here, you can drop the `say`.
+"""
+usage = "bro say [SENTENCE…] [--yes] [--dry-run] [--theme THEME]"
+examples = [["bro say", "the phrasebook"], ["bro say ride the hellfire deck", "= bro deck ride hellfire"], ["bro say --dry-run kill firefox", "show the move, run nothing"]]
+args = [{ name = "SENTENCE", optional = true, repeat = true, summary = "what you want, in words" }]
+flags = [
+    { name = "--yes", summary = "don't ask before risky moves (scripts)" },
+    { name = "--dry-run", summary = "print the move it resolves to, run nothing" },
+    { name = "--theme", arg = "THEME", summary = "phrasebook: only this theme" },
+]
+see = ["concept:sentences", "bro what"]
+validate = { kind = "source", files = ["lingo/bin/bro-say", "lingo/lib/lingo/say.py"], subs = "none", ignore = [] }
+
+[[command]]
+path = "battery"
+summary = "how much battery is left: charge, time left, draw, health"
+headline = "How much juice?"
+safety = "read"
+body = "Charge, time left at the current draw (or time to full), watts in or out, battery health against new, cycles, and what Send does about it. Read-only."
+flags = [{ name = "--json", summary = "machine-readable" }]
+examples = [["bro battery", "the answer"], ["bro how much battery is left", "the same, said"]]
+see = ["bro hogs", "concept:send-levels"]
+validate = { kind = "source", files = ["lingo/bin/bro-battery", "lingo/lib/lingo/stats.py"], subs = "none", ignore = ["--all", "--hours", "--force", "--instance"] }
+
+[[command]]
+path = "heat"
+summary = "why is my fan loud: temperatures, fans, who's making heat"
+headline = "Why's it so loud?"
+safety = "read"
+body = "Hottest sensors, fan speeds (where the machine reports them), the programs using the CPU and GPU over a short sample, package watts, and what HyprBro is doing at your power level — with what to do about it. Read-only."
+flags = [{ name = "--json", summary = "machine-readable" }]
+see = ["bro load", "bro hogs", "concept:send-levels"]
+validate = { kind = "source", files = ["lingo/bin/bro-heat", "lingo/lib/lingo/stats.py"], subs = "none", ignore = ["--all", "--hours", "--force", "--instance"] }
+
+[[command]]
+path = "load"
+summary = "why is it slow: CPU/memory/disk pressure, busiest programs"
+headline = "Why's it slow?"
+safety = "read"
+body = "Reads the kernel's pressure stall information (how often tasks wait for CPU, memory, disk), load, memory and swap, samples the busiest programs, and says what the compositor itself costs. Names the reason in one sentence."
+flags = [{ name = "--json", summary = "machine-readable" }]
+see = ["bro heat", "bro hogs", "concept:bail"]
+validate = { kind = "source", files = ["lingo/bin/bro-load", "lingo/lib/lingo/stats.py"], subs = "none", ignore = ["--all", "--hours", "--force", "--instance"] }
+
+[[command]]
+path = "hogs"
+summary = "who is eating my battery: top CPU/GPU users and watts"
+headline = "Who's eating the battery?"
+safety = "read"
+body = "A one-second sample: the programs using the most CPU and GPU (per-process GPU time from the graphics driver), package and graphics watts when readable, the whole laptop's draw on battery, and what the effects cost here when Lift has measured them."
+flags = [{ name = "--json", summary = "machine-readable" }]
+see = ["bro battery", "bro lift report"]
+validate = { kind = "source", files = ["lingo/bin/bro-hogs", "lingo/lib/lingo/stats.py"], subs = "none", ignore = ["--all", "--hours", "--force", "--instance"] }
+
+[[command]]
+path = "changes"
+summary = "what changed: decks, levels, bails, installs, upgrades"
+headline = "What changed?"
+safety = "read"
+body = "A timeline of the last three days: decks ridden, power levels, bails, HyprBro installs, and system package upgrades (from pacman's log — a new Hyprland or kernel shows in bold). The first stop when something suddenly looks or behaves different."
+flags = [{ name = "--hours", arg = "N", summary = "how far back (default 72)" }, { name = "--all", summary = "every row, not just the newest 14" }, { name = "--json", summary = "machine-readable" }]
+see = ["bro undo", "bro oops"]
+validate = { kind = "source", files = ["lingo/bin/bro-changes", "lingo/lib/lingo/stats.py"], subs = "none", ignore = ["--force", "--instance"] }
+
+[[command]]
+path = "kill"
+summary = "close a stuck app by name (asks first)"
+headline = "Put it out of its misery."
+safety = "careful"
+body = "Finds the app by window class or process name (your own processes only; never the desktop's own: Hyprland, the bar, audio, your shells), says what it found and asks before closing it politely (SIGTERM). Still there? `--force` ends it hard."
+args = [{ name = "APP", summary = "app or window name, e.g. firefox" }]
+flags = [{ name = "--force", summary = "end it hard (SIGKILL)" }, { name = "--yes", summary = "don't ask" }]
+examples = [["bro kill firefox", "asks, then closes it"]]
+see = ["key:super+escape"]
+validate = { kind = "source", files = ["lingo/bin/bro-kill", "lingo/lib/lingo/stats.py"], subs = "none", ignore = ["--all", "--hours", "--json", "--instance"] }
+
+[[command]]
+path = "undo"
+summary = "undo the last change (asks first)"
+headline = "Take that back."
+safety = "changes"
+body = "Finds the newest change that has a safe way back — a deck ride (back to the one before), a pinned power level (back to auto), a bail (unbail), an interrupted benchmark (restore) — says what it will run and asks. Anything else: `bro oops` lists every way back."
+flags = [{ name = "--yes", summary = "don't ask" }]
+see = ["bro oops", "bro changes"]
+validate = { kind = "source", files = ["lingo/bin/bro-undo", "lingo/lib/lingo/stats.py"], subs = "none", ignore = ["--all", "--hours", "--json", "--force", "--instance"] }
+
+[[command]]
+path = "lingo"
+hidden = true
+default = "check"
+summary = "catalog tools: check, completions, export"
+safety = "read"
+body = """
+Tools for the catalog: `bro lingo check` validates every entry against the real commands (the same check
+the tests run), `bro lingo gen fish|zsh|bash` prints a completion script, `bro lingo export` prints the
+whole catalog as JSON.
+"""
+examples = [["bro lingo check", "is every move documented?"], ["bro lingo gen fish", "the fish completions"]]
+see = ["component:lingo"]
+validate = { kind = "source", files = ["lingo/bin/bro-lingo", "lingo/lib/lingo/main.py", "lingo/lib/lingo/complete.py"], subs = "py:LINGO_SUBS", ignore = ["--version"] }  # complete.py offers bro's own top-level --version
+
+[[command]]
+path = "lingo check"
+summary = "validate the catalog against the real commands"
+safety = "read"
+
+[[command]]
+path = "lingo gen"
+summary = "print the completion script for a shell"
+safety = "read"
+args = [{ name = "SHELL", values = [["fish", ""], ["zsh", ""], ["bash", ""], ["routes", "the dispatcher's sentence routes"]], summary = "fish | zsh | bash | routes" }]
+
+[[command]]
+path = "lingo export"
+summary = "the whole catalog as JSON"
+safety = "read"
+
+[[command]]
+path = "left on read"
+handler = "misses"
+aliases = ["left-on-read", "leftonread"]
+legacy_aliases = ["lingo misses"]
+headline = "Left on read, bro"
+empty = "Nothing left on read. Clean run."
+summary = "see which command and sentence misses keep coming back"
+body = "Counts the latest 200 local command and sentence misses. If you picked a repair, the report shows what you meant. The private log keeps recognizable command words and typos and redacts arbitrary operands."
+safety = "read"
+see = ["bro say", "place:misses-log"]
+say = ["what did you leave me on read", "show what got left on read"]
+theme = "help"
+
+[[command]]
+path = "lingo complete"
+summary = "completion candidates for a command line (plumbing)"
+safety = "read"
+hidden = true
+args = [{ name = "WORDS", repeat = true, optional = true, summary = "the words typed after bro" }]
+flags = [{ name = "--shell", arg = "SHELL", values = "@shells", summary = "output format" }]
+
+[[command]]
+path = "lingo values"
+summary = "argument values from a provider (plumbing)"
+safety = "read"
+hidden = true
+args = [{ name = "PROVIDER", summary = "decks, components, send-levels, …" }]
+
+[[command]]
+path = "lingo tip"
+summary = "one rotating tip"
+safety = "read"
+hidden = true
+flags = [{ name = "--next", summary = "advance the rotation" }]
+
+[[command]]
+path = "lingo routes"
+summary = "the sentence routes file for the dispatcher"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "lingo help"
+summary = "usage"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "lingo motd"
+summary = "the HyprBro terminal's banner"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "lingo welcome"
+summary = "the HyprBro terminal's welcome art (the shells call this)"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "lingo prompt"
+summary = "the prompt segment text (deck · level)"
+safety = "read"
+hidden = true
+
+[[concept]]
+id = "sentences"
+title = "Sentences"
+names = ["sentence", "english", "natural language", "phrasebook", "say", "plain english"]
+summary = "say a move as a sentence: bro ride the hellfire deck"
+headline = "Talk to it like a friend."
+body = """
+Most things you can do have a sentence: `bro ride the hellfire deck`, `bro make it chill`, `bro why is my fan
+loud`, `bro who is eating my battery`, `bro turn off the fire for kitty`, `bro i'm good now`. Little words like
+the, my, please don't matter. It's a fixed phrasebook, not a chatbot: the same words always do the same thing,
+and the exact move is shown afterwards (`= bro deck ride hellfire`). Risky ones ask first, guesses ask first,
+and two readings never run. TAB completes sentences too.
+"""
+try = [["bro what can i say", "the phrasebook"], ["bro why is it slow", "a sentence"]]
+see = ["bro say"]
+
+# ------------------------------------------------------------------------------------------- keys
+[[key]]
+chord = "SUPER + ALT + Return"
+title = "HyprBro terminal"
+summary = "the glassy HyprBro terminal (bro term)"
+group = "apps"
+names = ["bro term", "bro terminal"]
+see = ["bro term"]
+
+[[key]]
+chord = "CTRL + Space"
+title = "Move palette"
+summary = "(HyprBro terminal) the filter-as-you-type move menu"
+group = "apps"
+names = ["palette key", "command menu"]
+see = ["bro palette"]
+
+# ------------------------------------------------------------------------------------------- places
+[[place]]
+id = "bro-term-config"
+thing = "the HyprBro terminal's look (kitty)"
+names = ["bro term config", "terminal look", "kitty bro"]
+path = "$HYPRBRO_CONFIG/lingo/kitty.conf"
+owner = "lingo"
+edit = "no — generated from the deck; add your own lines to $HYPRBRO_CONFIG/lingo/kitty-local.conf"
+
+[[place]]
+id = "completions"
+thing = "the TAB completions for bro"
+names = ["completion", "tab completion", "bro.fish", "_bro"]
+path = "$XDG_DATA_HOME/fish/vendor_completions.d/bro.fish"
+owner = "lingo"
+edit = "no — generated (zsh: ~/.local/share/zsh/site-functions/_bro, bash: ~/.local/share/bash-completion/completions/bro)"
+
+[[place]]
+id = "catalog"
+thing = "the catalog this help comes from"
+names = ["catalog", "lingo.toml", "help text", "docs source"]
+path = "$HYPRBRO_ROOT/lingo/catalog/"
+owner = "lingo (components can own theirs as <comp>/lingo.toml)"
+edit = "yes, if you're improving HyprBro — then `bro lingo check`"
+
+[[place]]
+id = "palette-history"
+thing = "the moves you picked in the palette"
+names = ["palette history", "recent moves"]
+path = "$HYPRBRO_STATE/lingo/history"
+owner = "lingo"
+edit = "delete it any time"
+
+[[place]]
+id = "misses-log"
+thing = "recent command and sentence misses"
+names = ["command misses", "typo log"]
+path = "$HYPRBRO_STATE/lingo/misses.jsonl"
+owner = "lingo"
+edit = "delete it any time"
+
+# ------------------------------------------------------------------------------------------- recipes
+[[recipe]]
+id = "zsh-completions"
+task = "get TAB completions in zsh (or bash, fish)"
+names = ["completion", "tab", "zsh", "bash", "fish", "autocomplete", "suggestions"]
+body = "fish and bash get them by themselves after the install. zsh needs one line in your ~/.zshrc (HyprBro never edits it):"
+steps = [
+    ["echo 'source ~/.config/hyprbro/lingo/bro.zsh' >> ~/.zshrc", "zsh: completions everywhere"],
+    ["echo 'HYPRBRO_LINGO_EVERYWHERE=1' >> ~/.zshrc", "(optional, before that line) prompt segment + CTRL+Space in every zsh"],
+    ["set -U hyprbro_lingo_everywhere 1", "fish: prompt segment + CTRL+Space in every fish (undo: set -e -U …)"],
+    ["bro term", "or just use the HyprBro terminal: all of it, nothing to set up"],
+]
+see = ["bro term", "bro palette", "place:completions"]
+
+[[recipe]]
+id = "explore"
+task = "find a move without knowing its name"
+names = ["find command", "search moves", "which command", "what can it do"]
+steps = [
+    ["bro palette", "type a few letters, the menu filters as you type"],
+    ["bro ⇥", "TAB after bro: every move with what it does"],
+    ["bro what --list moves", "every move, one line each"],
+    ["bro what <word>", "explain whatever you found"],
+]
+see = ["bro palette", "bro what"]
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["how much battery is left", "how much battery do i have", "how much juice is left", "how is my battery", "battery status", "is my battery ok|okay|good|healthy", "how long will my|the battery last", "when will it be charged", "how long until full"]
+run = "battery"
+theme = "the machine"
+summary = "charge, time left, draw, health"
+
+[[phrase]]
+say = ["why is my|the fan loud|on|running|spinning|screaming|so_loud", "why is it hot|so_hot|warm|loud|so_loud", "why is my laptop|computer|pc hot|loud", "how hot is it", "is it overheating", "how warm is it", "check the temperatures|temps", "show me the temps|temperatures", "(my) fan is loud|so_loud|on|spinning", "the fan is loud|so_loud|on|spinning", "(my) laptop|computer|pc is hot|loud|so_hot", "it is hot|so_hot|loud|so_loud"]
+run = "heat"
+theme = "the machine"
+summary = "temperatures, fans, who's making the heat"
+
+[[phrase]]
+say = ["why is it slow|lagging|laggy|stuttering|sluggish", "why is everything slow", "why is my computer|laptop|pc|desktop slow|laggy", "why does it lag|stutter", "what is slowing it down", "what is slowing me down", "it is slow", "everything is slow"]
+run = "load"
+theme = "the machine"
+summary = "CPU, memory and disk pressure; the busiest programs"
+
+[[phrase]]
+say = ["who|what is eating my battery", "who|what is using my battery|power", "what is draining my battery", "who|what is using the cpu|gpu", "who is hogging the cpu|gpu", "who|what is hogging (it|everything|the_machine|my_computer)", "hogs", "show me the hogs", "what is hogging the cpu|gpu", "show me the hogs", "who is the hog", "battery hogs"]
+run = "hogs"
+theme = "the machine"
+summary = "top CPU and GPU users, watts right now"
+
+[[phrase]]
+say = ["kill {app}", "close {app}", "force quit|close {app}", "end {app}", "{app} is frozen|stuck|not_responding", "{app} froze"]
+run = "kill {app}"
+theme = "apps"
+summary = "close a stuck app (asks first)"
+
+[[phrase]]
+say = ["undo that|it", "undo", "take that back", "go back", "revert that|it", "never mind", "put it back"]
+run = "undo"
+theme = "safety"
+summary = "undo the last change (asks first)"
+
+[[phrase]]
+say = ["oops", "i messed up", "i broke it", "i broke something", "how do i undo", "how do i go back", "get me out of here", "how do i fix it"]
+run = "oops"
+theme = "safety"
+summary = "every way back from what changed"
+
+[[phrase]]
+say = ["reset the terminal colors", "reset the text colors", "default terminal colors", "terminal colors like the deck says"]
+run = "term unset text"
+theme = "the look"
+
+[[phrase]]
+say = ["reset the pink", "default pink", "normal amount of pink"]
+run = "term unset pink_bias"
+theme = "the look"
+
+[[phrase]]
+say = ["reset the welcome", "default welcome", "welcome like the deck says"]
+run = "term unset welcome"
+theme = "the look"
+
+[[command]]
+path = "set"
+body = "Pick an area, then a setting. A value with one home can follow the area directly. Numbers and switches need their setting name."
+summary = "change a setting by area"
+safety = "changes"
+args = [{ name = "area", optional = true }, { name = "setting words", optional = true, repeat = true }]
+validate = { kind = "source", files = ["lingo/bin/bro-set"], subs = "none" }
+
+[[phrase]]
+say = ["show me what i can change"]
+run = "set"
+theme = "settings"
+summary = "change a setting by area"
+
+[[command]]
+path = "get"
+body = "Pick an area and a setting to read its current value."
+summary = "read the current value of a setting"
+safety = "read"
+args = [{ name = "area", optional = true }, { name = "setting words", optional = true, repeat = true }]
+validate = { kind = "source", files = ["lingo/bin/bro-get"], subs = "none" }
+
+[[phrase]]
+say = ["show me my current settings"]
+run = "get"
+theme = "settings"
+summary = "read the current value of a setting"
+
+[[command]]
+path = "reset"
+body = "Pick an area and a setting to restore that setting's default."
+summary = "restore a setting to its default"
+safety = "changes"
+args = [{ name = "area", optional = true }, { name = "setting words", optional = true, repeat = true }]
+validate = { kind = "source", files = ["lingo/bin/bro-reset"], subs = "none" }
+
+[[phrase]]
+say = ["show me what i can reset"]
+run = "reset"
+theme = "settings"
+summary = "restore a setting to its default"
+
+[[command]]
+path = "list"
+body = "Pick an area to see its setting names. Pick a name to see its choices."
+summary = "list setting keys and choices"
+safety = "read"
+args = [{ name = "area", optional = true }, { name = "setting words", optional = true, repeat = true }]
+validate = { kind = "source", files = ["lingo/bin/bro-list"], subs = "none" }
+
+[[phrase]]
+say = ["list the setting areas"]
+run = "list"
+theme = "settings"
+summary = "list setting keys and choices"
+
+[[command]]
+path = "try"
+body = "Pick an area and a value to preview it with the component that owns it."
+summary = "preview a setting before saving it"
+safety = "changes"
+args = [{ name = "area", optional = true }, { name = "setting words", optional = true, repeat = true }]
+validate = { kind = "source", files = ["lingo/bin/bro-try"], subs = "none" }
+
+[[phrase]]
+say = ["show me what i can preview"]
+run = "try"
+theme = "settings"
+summary = "preview a setting before saving it"

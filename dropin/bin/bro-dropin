@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# bro dropin — the boot chain (Limine menu → splash → greeter → desktop entrance).
+#
+#   bro dropin status              what is installed, what the deck wants, anything pending
+#   bro dropin apply [--dry-run]   put the current deck on the boot screens (asks for sudo; --dry-run doesn't)
+#   bro dropin apply --uninstall   put the original boot screens back
+#   bro boot get                  read the effective boot settings as JSON
+#   bro boot set KEY VALUE        change a setting, applying boot files when needed
+#   bro boot spin KEY STYLE       play a splash or desktop entrance preview
+#   bro dropin acts                list the splash acts and which ones are in the shuffle
+#   bro dropin shuffle ACT,ACT...  choose the acts in rotation (or "all"); then: bro dropin apply
+#   bro dropin preview [ACT]       render an act (or the shuffle) through the real Plymouth engine to a PNG strip
+#   bro dropin entrance [MODE]     render the desktop entrance offscreen to a PNG strip (iris | crt-warmup)
+#   bro dropin brand [OUTDIR]      the BrOS logo kit (wordmark, badge, ring: SVG + PNG + terminal art) in the deck's colors
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+PY=${PYTHON:-python3}
+out="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/dropin"
+acts=$("$PY" -c "import sys; sys.path.insert(0, '$comp/lib'); from dropin_common import ALL_ACTS; print(' '.join(ALL_ACTS))")
+
+root_env=("HYPRBRO_ROOT=$HYPRBRO_ROOT" "HYPRBRO_USER=$(id -un)" "HYPRBRO_USER_HOME=$HOME"
+          "DROPIN_USER_CONFIG=$HYPRBRO_CONFIG" "DROPIN_USER_DECK=$HYPRBRO_DECK" "DROPIN_USER_RIG=$HYPRBRO_RIG")
+if [ -n "${DROPIN_APPLY_SETTINGS:-}" ]; then
+    root_env+=("DROPIN_SETTINGS_FILE=$DROPIN_APPLY_SETTINGS")
+fi
+
+case "${1:-status}" in
+    status)
+        HYPRBRO_COMPONENT=dropin "$comp/hooks/doctor" || true
+        inst="${DROPIN_VARLIB:-/var/lib/hyprbro/dropin}/installed.json"
+        if [ -f "$inst" ]; then
+            bro_say "  installed: $(jq -c '{stages, time, version}' "$inst" 2>/dev/null)"
+            bro_say "  originals: $(jq -c '.original // {}' "$inst" 2>/dev/null)"
+        fi
+        bro_say "  splash theme now: $(plymouth-set-default-theme 2>/dev/null || echo '?')"
+        bro_say "  shuffle: $("$PY" -c "import sys; sys.path.insert(0, '$comp/lib'); from dropin_common import load_deck; d = load_deck(); print(d['dropin']['plymouth'], '->', ', '.join(d['dropin']['rotation']))")"
+        [ -f "$HYPRBRO_STATE/dropin/root-pending" ] && sed 's/^/  /' "$HYPRBRO_STATE/dropin/root-pending"
+        exit 0 ;;
+    apply)
+        shift
+        if [[ " $* " == *" --dry-run "* ]]; then
+            exec env "${root_env[@]}" "$comp/hooks/install-root" "$@"
+        fi
+        bro_say "dropin: this changes boot files (limine.conf, the initramfs, the splash and greeter themes)."
+        bro_say "        Backups go to /var/lib/hyprbro/backup/dropin. Plan first: bro dropin apply --dry-run"
+        bro_live_ok || bro_die "boot apply requires a live session; use --dry-run"
+        bro_sudo env "${root_env[@]}" "$comp/hooks/install-root" "$@" ;;
+    acts)
+        cur=$("$PY" -c "import sys; sys.path.insert(0, '$comp/lib'); from dropin_common import load_deck; print(' '.join(load_deck()['dropin']['rotation']))")
+        for a in $acts; do
+            case " $cur " in *" $a "*) mark="in shuffle" ;; *) mark="-" ;; esac
+            printf '  %-9s %s\n' "$a" "$mark"
+        done
+        exit 0 ;;
+    get | set | shuffle)
+        . "$comp/hooks/_common"
+        dropin_guard_home
+        exec "$PY" -B "$comp/lib/settings.py" "$@" ;;
+    spin)
+        [ "$#" = 3 ] || bro_die "boot spin KEY STYLE"
+        key=$2
+        value=$3
+        case "$key:$value" in
+            dropin.plymouth:shuffle)
+                value=$("$PY" -B -c 'import random, sys; sys.path.insert(0, sys.argv[1]); from dropin_common import load_deck; print(random.choice(load_deck()["dropin"]["rotation"]))' "$comp/lib") ;;
+            dropin.rotation:orbit | dropin.rotation:ripple | dropin.rotation:spectrum | dropin.rotation:torus | dropin.rotation:warp | dropin.rotation:verbose) ;;
+            dropin.plymouth:orbit | dropin.plymouth:ripple | dropin.plymouth:spectrum | dropin.plymouth:torus | dropin.plymouth:warp | dropin.plymouth:verbose) ;;
+            dropin.entrance:iris | dropin.entrance:crt-warmup) ;;
+            *) bro_die "boot spin: choose a splash act or desktop entrance" ;;
+        esac
+        exec mpv --no-config --force-window=yes --title="BrOS Boot Preview" --no-audio -- "$comp/customize/previews/$value.mp4" ;;
+    preview)
+        act=${2:--}
+        make -s -C "$comp/tools/plyshot" >/dev/null
+        mkdir -p "$out"
+        "$PY" "$comp/plymouth/gen_plymouth.py" "$out/theme" --deck "$HYPRBRO_DECK" --size 1280x720 >/dev/null
+        "$comp/tools/plyshot/render.sh" "$out/theme" "$out/preview-$act" "$act" boot 1280x720 5 8 >/dev/null
+        "$comp/tools/plyshot/sheet.sh" "$out/preview-$act" 1280x720 3 5 320
+        exit 0 ;;
+    entrance)
+        mode=${2:-iris}
+        make -s -C "$comp/entrance" >/dev/null
+        d="$out/entrance-$mode"; mkdir -p "$d"
+        "$PY" "$comp/lib/dropin_common.py" entrance-conf "$HYPRBRO_DECK" "$d/wordmark.pgm" > "$d/entrance.conf"
+        "$comp/entrance/build/hyprbro-entrance" --config "$d/entrance.conf" --selftest "$d" --size 960x540 --fps 12 \
+            --mode "$mode" --send full-send
+        magick "$d"/0*.ppm -resize 240x +append "$d/strip.png" 2>/dev/null && echo "$d/strip.png"
+        exit 0 ;;
+    brand)
+        d=${2:-$out/brand}
+        "$PY" "$comp/brand/gen_brand.py" "$d" --deck "$HYPRBRO_DECK"
+        exit 0 ;;
+    -h|--help|help) sed -n '2,14p' "$self"; exit 0 ;;
+    *) bro_die "dropin: no such move: $1 (bro dropin help)" ;;
+esac

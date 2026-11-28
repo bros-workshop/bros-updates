@@ -1,0 +1,118 @@
+{
+  "contract": 1,
+  "id": "fluid",
+  "title": "Plasma",
+  "subtitle": "the glowing plasma that trails your cursor",
+  "icon": "droplet",
+  "order": 35,
+  "store": {
+    "local": "~/.local/state/hyprbro/fluid/plasma.json",
+    "deck_key": "plasma",
+    "get": ["bro", "fluid", "get", "--json"],
+    "set": ["bro", "plasma", "set", "{key}", "{value}"],
+    "unset": ["bro", "plasma", "set", "look", "classic"]
+  },
+  "sections": [
+    {
+      "title": "Look",
+      "options": [
+        {
+          "key": "look",
+          "label": "Plasma look",
+          "help": "applies live: move the mouse to see it (classic is your own config, exactly as it was)",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "classic",
+          "set": ["bro", "plasma", "set", "look", "{value}"],
+          "choices": [
+            {"value": "classic", "label": "Classic", "help": "the original: a big swirly rainbow brush that burns white where it piles up", "preview": {"image": "{root}/fluid/previews/classic.jpg"}},
+            {"value": "silk", "label": "Silk", "help": "long soft ribbons that drift and flow, the rainbow walking along the stroke", "preview": {"image": "{root}/fluid/previews/silk.jpg"}},
+            {"value": "storm", "label": "Storm", "help": "big electric-blue swirls that flash white-hot and burn out fast", "preview": {"image": "{root}/fluid/previews/storm.jpg"}},
+            {"value": "ink", "label": "Ink", "help": "dense dark smoke under neon light, slow to spread, catching light on its folds", "preview": {"image": "{root}/fluid/previews/ink.jpg"}},
+            {"value": "neon", "label": "Neon", "help": "thin candy-bright strokes with white-hot cores, in your deck's colors", "preview": {"image": "{root}/fluid/previews/neon.jpg"}}
+          ]
+        },
+        {
+          "key": "enabled",
+          "label": "Plasma on this deck",
+          "help": "Business turns it off; every other deck has it on",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {"value": true, "label": "On", "preview": {"image": "{root}/fluid/previews/enabled-on.jpg"}},
+            {"value": false, "label": "Off", "preview": {"image": "{root}/fluid/previews/enabled-off.jpg"}}
+          ],
+          "default": true,
+          "set": ["bro", "deck", "set", "plasma.enabled", "{json}"]
+        }
+      ]
+    },
+    {
+      "title": "Knobs",
+      "options": [
+        {
+          "key": "brush",
+          "preview": {
+            "stage": "plasma",
+            "image": "{root}/fluid/previews/classic.jpg",
+            "argv": ["bro", "fluid", "preview", "{key}", "{value}", "--output", "{output}"]
+          },
+          "label": "Brush size",
+          "help": "how wide the plasma paints around the cursor (classic 1.0); picking a look resets the knobs",
+          "type": "slider",
+          "default": 1.0,
+          "min": 0.1,
+          "max": 3.0,
+          "step": 0.1
+        },
+        {
+          "key": "swirl",
+          "preview": {
+            "stage": "plasma",
+            "image": "{root}/fluid/previews/classic.jpg",
+            "argv": ["bro", "fluid", "preview", "{key}", "{value}", "--output", "{output}"]
+          },
+          "label": "Swirl",
+          "help": "how hard it curls and eddies (classic 50)",
+          "type": "slider",
+          "default": 50,
+          "min": 0,
+          "max": 120,
+          "step": 5
+        },
+        {
+          "key": "linger",
+          "preview": {
+            "stage": "plasma",
+            "image": "{root}/fluid/previews/classic.jpg",
+            "argv": ["bro", "fluid", "preview", "{key}", "{value}", "--output", "{output}"]
+          },
+          "label": "Linger",
+          "help": "seconds a fresh color takes to fade out (classic 6.6); longer costs more frames after you stop",
+          "type": "slider",
+          "default": 6.6,
+          "min": 1.5,
+          "max": 15,
+          "step": 0.5,
+          "unit": "s"
+        },
+        {
+          "key": "brightness",
+          "preview": {
+            "stage": "plasma",
+            "image": "{root}/fluid/previews/classic.jpg",
+            "argv": ["bro", "fluid", "preview", "{key}", "{value}", "--output", "{output}"]
+          },
+          "label": "Brightness",
+          "help": "how bright each new color is, percent of classic",
+          "type": "slider",
+          "default": 100,
+          "min": 30,
+          "max": 300,
+          "step": 10,
+          "unit": "%"
+        }
+      ]
+    }
+  ]
+}

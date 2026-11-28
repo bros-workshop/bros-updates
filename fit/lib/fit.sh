@@ -1,0 +1,255 @@
+# shellcheck shell=bash
+# Fit shared shell helpers (source me from bash after core/lib/hooks.sh).
+# Live actions (hyprctl setcursor, gsettings, kitty reload) only happen when fit_live_ok: never in a
+# sandbox HOME (unless HYPRBRO_HYPR_SIG names a nested test compositor), never with HYPRBRO_NO_LIVE=1,
+# never in dry-run.
+
+FIT_DIR="${FIT_DIR:-$HYPRBRO_ROOT/fit}"
+FIT_ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+FIT_STATE="$HYPRBRO_STATE/fit"
+export PYTHONDONTWRITEBYTECODE=1
+: "${TMPDIR:=${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/fit}"
+export TMPDIR
+FIT_DIRS_LOG="$FIT_STATE/dirs-created"
+
+# fit_mkdirs DIR...: mkdir -p, remembering every directory that did not exist yet, so --uninstall can take
+# exactly those away again when they are empty (core's system test found empty leftovers otherwise).
+fit_mkdirs() {
+    local d p new=()
+    for d in "$@"; do
+        p="$d"
+        while [ -n "$p" ] && [ "$p" != / ] && [ ! -d "$p" ]; do new+=("$p"); p=$(dirname "$p"); done
+        mkdir -p "$d" 2>/dev/null || return 1
+    done
+    mkdir -p "$FIT_STATE" 2>/dev/null || return 0
+    for p in "${new[@]}"; do printf '%s\n' "$p" >>"$FIT_DIRS_LOG"; done
+}
+
+# fit_rmdirs_created < LIST: remove the listed (recorded) directories that are empty now, deepest first
+fit_rmdirs_created() {
+    local d
+    # unique paths, then deepest first (a numeric -u would drop different paths of equal depth)
+    sort -u | awk 'NF { print gsub("/", "/") "\t" $0 }' | sort -t "$(printf '\t')" -k1,1nr | cut -f2- |
+        while IFS= read -r d; do
+            if [ -d "$d" ]; then rmdir -- "$d" 2>/dev/null || true; fi
+        done || true
+    return 0
+}
+
+fit_mkdirs "$TMPDIR" "$FIT_STATE" || true
+
+fit_py() { python3 "$@"; }
+
+# fit_guard_home: refuse to write config when any XDG home or HyprBro dir lies outside the HOME being
+# written. That is the signature of a test harness that sandboxed HOME but inherited XDG_CONFIG_HOME & co.
+# from an agent shell (they point at the real home) - the 2026-11-25 01:59 incident - or redirected the
+# state dir (the restore ledger would be lost). core's dry-run jail (HYPRBRO_IN_JAIL=1) is fine.
+fit_guard_home() {
+    [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 0
+    local h v bad=""
+    h="$(readlink -m "$HOME")"
+    for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME HYPRBRO_STATE HYPRBRO_CONFIG HYPRBRO_HYPR HYPRBRO_LIB; do
+        [ -n "${!v:-}" ] || continue
+        case "$(readlink -m "${!v}")/" in "$h"/*) ;; *) bad="$bad $v=${!v}" ;; esac
+    done
+    [ -z "$bad" ] && return 0
+    bro_err "fit: refusing to touch config for HOME=$HOME, outside it:$bad (sandbox HOME without sandboxed XDG dirs?)"
+    exit 3
+}
+
+fit_sandboxed() {
+    local real
+    real=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)
+    [ -n "$real" ] || return 0
+    [ "$(readlink -f "$HOME")" != "$(readlink -f "$real")" ]
+}
+
+fit_live_ok() {
+    [ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && return 1
+    bro_dry_run && return 1
+    if fit_sandboxed && [ -z "${HYPRBRO_HYPR_SIG:-}" ]; then return 1; fi
+    return 0
+}
+
+# fit_launcher_watch on|off: the launcher watcher (hyprbro-fit-launchers.path) on the live user manager only.
+# Never from tests or sandboxes (they would reach the real session's systemd).
+fit_launcher_watch() {
+    fit_live_ok || return 0
+    fit_sandboxed && return 0
+    command -v systemctl >/dev/null 2>&1 || return 0
+    if [ "$1" = on ]; then
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+        systemctl --user enable --now hyprbro-fit-launchers.path >/dev/null 2>&1 || true
+    else
+        systemctl --user disable --now hyprbro-fit-launchers.path >/dev/null 2>&1 || true
+        systemctl --user stop hyprbro-fit-launchers.service >/dev/null 2>&1 || true
+    fi
+}
+
+# hyprctl against the nested test instance when HYPRBRO_HYPR_SIG is set, else the session's instance
+fit_hyprctl() {
+    if [ -n "${HYPRBRO_HYPR_SIG:-}" ]; then
+        hyprctl --instance "$HYPRBRO_HYPR_SIG" "$@"
+    else
+        bro_hyprctl "$@"
+    fi
+}
+
+# gsettings only on the real session; in a sandbox it would still reach the live dconf
+fit_gsettings_ok() {
+    command -v gsettings >/dev/null 2>&1 || return 1
+    case "${GSETTINGS_BACKEND:-}" in memory | keyfile) return 0 ;; esac   # test backends, never the live dconf
+    fit_live_ok || return 1
+    fit_sandboxed && return 1
+    return 0
+}
+
+# fit_cursor_live THEME SIZE: switch the running session's cursor (Hyprland + GTK + X11 fallback)
+fit_cursor_live() {
+    local theme="$1" size="$2" sig reply
+    fit_live_ok || { echo "fit: live cursor switch skipped (sandbox/dry-run): $theme $size" >&2; return 0; }
+    sig="${HYPRBRO_HYPR_SIG:-$(bro_hypr_sig)}"
+    if [ -n "$sig" ] && command -v hyprctl >/dev/null; then
+        # A fragment reload can briefly leave the IPC request unanswered. Report
+        # failure after retrying rather than claiming a saved choice is on screen.
+        for _ in 1 2 3; do
+            reply=$(fit_hyprctl setcursor "$theme" "$size" 2>&1) && [ "$reply" = ok ] && break
+            sleep .12
+        done
+        if [ "$reply" != ok ]; then
+            bro_err "fit: Hyprland could not switch to $theme @ $size: $reply"
+            return 1
+        fi
+    fi
+    if fit_gsettings_ok; then
+        [ "$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null)" = "'$theme'" ] ||
+            gsettings set org.gnome.desktop.interface cursor-theme "$theme" 2>/dev/null || true
+        [ "$(gsettings get org.gnome.desktop.interface cursor-size 2>/dev/null)" = "$size" ] ||
+            gsettings set org.gnome.desktop.interface cursor-size "$size" 2>/dev/null || true
+    fi
+}
+
+# fit_cursor_target [LEVEL] -> "THEME SIZE ANIM STANCE" for the current deck and send level
+fit_cursor_target() {
+    fit_py "$FIT_DIR/toolkit/fitapply.py" cursor-theme --level "${1:-$HYPRBRO_SEND}"
+}
+
+# fit_cursor_target6 [LEVEL] -> "THEME SIZE ANIM STANCE STYLE LOOK" (LOOK "-" = a non-HyprBro theme the deck names)
+fit_cursor_target6() {
+    fit_py "$FIT_DIR/toolkit/fitapply.py" cursor-target --level "${1:-$HYPRBRO_SEND}"
+}
+
+# fit_build_cursors [--force] [LEVEL]: full, chill, and still for the deck's look and stance,
+# with the selected variant first. Stamped: unchanged inputs are a no-op.
+fit_build_cursors() {
+    local force="" level
+    [ "${1:-}" = --force ] && { force=--force; shift; }
+    level="${1:-$HYPRBRO_SEND}"
+    fit_mkdirs "$FIT_ICONS"
+    nice -n 10 python3 "$FIT_DIR/cursors/make.py" ensure --mode sync --level "$level" --deck "${HYPRBRO_DECK:-}" \
+        --icons "$FIT_ICONS" $force >/dev/null || return 1
+}
+
+# fit_cursor_follow [LEVEL]: put the deck's cursor (look, stance, size) on screen now, everywhere: Hyprland
+# (hyprctl setcursor), GTK (gsettings). Config files (env drop-in, X11 fallback, Hyprland fragment) are written by
+# fit_apply_toolkit / fit_fragment, which callers run first.
+# Missing themes: in a sandbox or with HYPRBRO_FIT_SYNC=1 everything is built first. On a session the still
+# variant (every shape, one frame, ~2 s) is built and shown at once; the animated set follows in the background
+# (lib/cursor-finish), which builds only the needed variant and rechecks the selection before switching.
+fit_cursor_follow() {
+    local level="${1:-$HYPRBRO_SEND}" theme size look out show later=0
+    FIT_CURSOR_LATER=0
+    read -r theme size _ _ _ look < <(fit_cursor_target6 "$level")
+    if [ "${look:--}" = - ]; then
+        bro_bailed || fit_cursor_live "$theme" "$size" || return 1
+        return 0
+    fi
+    fit_mkdirs "$FIT_ICONS"
+    if [ "${HYPRBRO_FIT_SYNC:-0}" = 1 ] || ! fit_live_ok; then
+        fit_build_cursors "$level" || return 1
+        bro_bailed || fit_cursor_live "$theme" "$size" || return 1
+        return 0
+    fi
+    out=$(nice -n 10 python3 "$FIT_DIR/cursors/make.py" ensure --mode quick --level "$level" --deck "${HYPRBRO_DECK:-}" \
+        --icons "$FIT_ICONS") || return 1
+    show=$(awk '$1 == "target" || $1 == "standin" { print $2; exit }' <<<"$out")
+    grep -qx later <<<"$out" && later=1
+    bro_bailed || fit_cursor_live "${show:-$theme}" "$size" || return 1
+    FIT_CURSOR_LATER=$later
+    if [ "$later" = 1 ]; then
+        setsid -f "$FIT_DIR/lib/cursor-finish" "$level" "$theme" >>"$FIT_STATE/cursor-build.log" 2>&1 </dev/null || true
+    fi
+    return 0
+}
+
+# fit_pairing_upgrade: once per install that predates deck pairings (round 8), keep the cursor look it had
+# (rainbow) as an explicit pick, so an update never changes anyone's cursor by itself; then the riding deck is
+# re-resolved (no hooks) so this run already sees it. Fresh installs skip it (pairings apply from the start).
+fit_pairing_upgrade() {
+    local out
+    out=$(fit_py "$FIT_DIR/lib/pairing.py" upgrade 2>/dev/null) || return 0
+    if [ "$out" = pinned ] && [ -x "$HYPRBRO_ROOT/longboard/bin/bro-longboard" ]; then
+        "$HYPRBRO_ROOT/longboard/bin/bro-longboard" ride current --no-hooks >/dev/null 2>&1 || true
+        bro_say "fit: kept your rainbow cursor; let each deck pick its own with: bro cursor set deck-default" >&2
+    fi
+    return 0
+}
+
+# fit_build_folderthumb: the Dolphin live folder-preview thumbnailer -> $HYPRBRO_LIB/fit/plugins (user-local
+# Qt plugin path, no root). Stamped on its sources; skipped (warning only) without gcc/qt6-base/kio headers.
+fit_build_folderthumb() {
+    local out="$HYPRBRO_LIB/fit/plugins" src="$FIT_DIR/folderthumb" stamp
+    if ! command -v g++ >/dev/null 2>&1 || [ ! -x /usr/lib/qt6/moc ] || [ ! -f /usr/include/KF6/KIOGui/KIO/ThumbnailCreator ]; then
+        bro_warn "fit: Dolphin folder previews skipped (needs gcc, qt6-base, kio)"
+        return 0
+    fi
+    stamp=$(cat "$src/hyprbrofolderthumbnail.cpp" "$src/hyprbrofolderthumbnail.json" "$src/build.sh" | sha1sum | cut -c1-16)
+    if [ "$(cat "$out/.stamp" 2>/dev/null)" = "$stamp" ] && [ -f "$out/kf6/thumbcreator/hyprbrofolderthumbnail.so" ]; then
+        return 0
+    fi
+    fit_mkdirs "$out"
+    if nice -n 10 bash "$src/build.sh" "$out" >/dev/null 2>"$FIT_STATE/folderthumb-build.log"; then
+        echo "$stamp" >"$out/.stamp"
+    else
+        bro_warn "fit: folder preview plugin did not build (log: $FIT_STATE/folderthumb-build.log); stock previews stay"
+    fi
+    return 0
+}
+
+fit_build_icons() {
+    local force=""
+    [ "${1:-}" = --force ] && force=--force
+    fit_mkdirs "$FIT_ICONS"
+    nice -n 10 python3 "$FIT_DIR/icons/build.py" --out "$FIT_ICONS/HyprBro" \
+        --deck "$HYPRBRO_DECK" $force
+}
+
+# fit_fragment: Hyprland env for the cursor (deck-level theme; never changes with the send level)
+fit_fragment() {
+    fit_py "$FIT_DIR/toolkit/fitapply.py" fragment | bro_fragment 30 fit
+}
+
+# fit_apply_toolkit: config files (+ gsettings on the live session) -> JSON summary on stdout
+fit_apply_toolkit() {
+    local gs=--no-gsettings
+    fit_gsettings_ok && gs=""
+    fit_py "$FIT_DIR/toolkit/fitapply.py" apply --level "${1:-$HYPRBRO_SEND}" $gs
+}
+
+# Keep the last effective change when reapplying an identical toolkit configuration.
+fit_record_apply() {
+    local summary="$FIT_STATE/last-apply.json" result="$1"
+    if [ -f "$summary" ] && jq -e --argjson next "$result" '
+        ($next.changed == [] and $next.gsettings == [] and
+         (del(.changed, .gsettings) == ($next | del(.changed, .gsettings))))' "$summary" >/dev/null; then
+        return 0
+    fi
+    printf '%s\n' "$result" >"$summary.new.$$" && mv -f "$summary.new.$$" "$summary"
+}
+
+# fit_reload_kitty: ask running kitty instances to re-read their config (only when we changed it)
+fit_reload_kitty() {
+    fit_live_ok || return 0
+    fit_sandboxed && return 0
+    pkill -USR1 -x kitty >/dev/null 2>&1 || true
+}

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# arcade hooks/deck FILE: the arcade reads the deck itself (when it opens and whenever it gets focus);
+# if one is open right now, tell it to re-read at once. Nothing is written.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed arcade || exit 0
+[ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && exit 0
+pkill -USR1 -x -u "$(id -u)" hyprbro-arcade 2>/dev/null || true
+exit 0

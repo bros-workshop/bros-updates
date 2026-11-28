@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# arcade hooks/install [--uninstall]: user-level, no root.
+#   * builds build/hyprbro-arcade and installs it to $HYPRBRO_LIB/arcade/ (+ its OFL display font)
+#   * app glyphs into ~/.local/share/icons/hicolor (Fit puts them on its tiles: `bro fit icons`)
+#   * launchers: BrOS Arcade + one per game in ~/.local/share/applications
+# Your settings (~/.config/hyprbro/arcade.conf) and high scores (~/.local/state/hyprbro/arcade/) are yours:
+# uninstall leaves them.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+export HYPRBRO_COMPONENT="${HYPRBRO_COMPONENT:-arcade}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+lib="$HYPRBRO_LIB/arcade"
+share="${XDG_DATA_HOME:-$HOME/.local/share}"
+
+if [ "${1:-}" = --uninstall ]; then
+    bro_unput_all
+    rmdir "$lib/fonts/chakra-petch" "$lib/fonts" "$lib" 2>/dev/null || true
+    bro_ok "arcade: removed (your high scores and settings stay: ~/.local/state/hyprbro/arcade, ~/.config/hyprbro/arcade.conf)"
+    exit 0
+fi
+
+export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/arcade"
+made_tmp=()   # only the levels we create get removed again (uninstall must leave $HOME as it was)
+for d in "${TMPDIR%/hyprbro/tmp/arcade}" "${TMPDIR%/tmp/arcade}" "${TMPDIR%/arcade}" "$TMPDIR"; do
+    [ -d "$d" ] || made_tmp=("$d" "${made_tmp[@]}")
+done
+mkdir -p "$TMPDIR"
+cleanup_tmp() { local d; for d in "${made_tmp[@]}"; do rmdir "$d" 2>/dev/null || true; done; }
+trap cleanup_tmp EXIT
+src="$comp/build/hyprbro-arcade"
+if bro_dry_run; then
+    echo "would build: nice -n 10 make -C $comp -j3 build/hyprbro-arcade" >&2
+else
+    nice -n 10 make -s -C "$comp" -j3 build/hyprbro-arcade >/dev/null || bro_die "arcade: build failed (needs sdl3, mesa, pango, json-c: see component.json)"
+    [ -x "$src" ] || bro_die "arcade: build failed ($src missing)"
+    "$src" --version >/dev/null 2>&1 || bro_die "arcade: the built binary does not run"
+fi
+[ -x "$src" ] && bro_put "$src" "$lib/hyprbro-arcade" 0755
+for f in "$comp"/fonts/*/*; do
+    [ -f "$f" ] && bro_put "$f" "$lib/fonts/${f#"$comp"/fonts/}" 0644
+done
+for f in "$comp"/data/icons/*/*.png; do
+    size="$(basename "$(dirname "$f")")"
+    bro_put "$f" "$share/icons/hicolor/$size/apps/$(basename "$f")" 0644
+done
+
+jq --arg root "$(bro_release_root)" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$comp/customize/arcade.json" |
+    bro_put_text "$share/hyprbro/customize/arcade.json"
+
+# launchers (Exec points at the installed binary: app launchers don't always have ~/.local/bin on PATH)
+desktop() {   # id name generic comment icon args keywords
+    cat <<D
+[Desktop Entry]
+Type=Application
+Name=$2
+GenericName=$3
+Comment=$4
+Exec=$lib/hyprbro-arcade$6
+Icon=$5
+Terminal=false
+Categories=Game;ArcadeGame;
+Keywords=$7
+StartupWMClass=hyprbro-arcade
+StartupNotify=false
+X-HyprBro-Component=arcade
+D
+}
+desktop hyprbro-arcade "BrOS Arcade" "Arcade games" "Snake, a skatepark chase, a brick breaker and two-player snake, in neon" hyprbro-arcade "" "games;arcade;play;snake;maze;bricks;retro;two player;" | {
+    cat
+    cat <<D
+Actions=grind;night;shatter;skate;
+
+[Desktop Action grind]
+Name=Grind (snake)
+Exec=$lib/hyprbro-arcade grind
+
+[Desktop Action night]
+Name=Night Session (maze chase)
+Exec=$lib/hyprbro-arcade night
+
+[Desktop Action shatter]
+Name=Shatter (brick breaker)
+Exec=$lib/hyprbro-arcade shatter
+
+[Desktop Action skate]
+Name=S.K.A.T.E. (two-player snake)
+Exec=$lib/hyprbro-arcade skate
+D
+} | bro_put_text "$share/applications/hyprbro-arcade.desktop" 0644
+desktop hyprbro-arcade-grind "Grind" "Snake game" "Snake: eat the gems, grow the line, don't bite your own tail" hyprbro-arcade-grind " grind" "snake;arcade;game;" |
+    bro_put_text "$share/applications/hyprbro-arcade-grind.desktop" 0644
+desktop hyprbro-arcade-night "Night Session" "Chase game" "Skate a two-sided park at night: grab every spark, dodge four drones" hyprbro-arcade-night " night" "chase;skatepark;arcade;game;" |
+    bro_put_text "$share/applications/hyprbro-arcade-night.desktop" 0644
+desktop hyprbro-arcade-shatter "Shatter" "Brick breaker game" "Brick breaker: keep the ball alive, smash the glass" hyprbro-arcade-shatter " shatter" "bricks;brick breaker;arcade;game;" |
+    bro_put_text "$share/applications/hyprbro-arcade-shatter.desktop" 0644
+desktop hyprbro-arcade-skate "S.K.A.T.E." "Two-player snake" "Two ribbons, one arena: crash and you take a letter" hyprbro-arcade-skate " skate" "two player;versus;snake;arcade;game;" |
+    bro_put_text "$share/applications/hyprbro-arcade-skate.desktop" 0644
+bro_ok "arcade: installed - bro arcade (or \"bro let's play\"). Tiles for the icons: bro fit icons"

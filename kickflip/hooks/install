@@ -1,0 +1,247 @@
+#!/usr/bin/env bash
+# kickflip hooks/install [--uninstall | --fragment] — build + install hypr-kickflip and write fragment 50-kickflip.lua.
+#   (default)   build from source (make build test install) unless a build for the installed Hyprland exists,
+#               then write the fragment
+#   --fragment  only rewrite the fragment (deck/send hooks use this; HyprBro's loader auto-reloads on it)
+#   --uninstall remove the fragment and $HYPRBRO_LIB/kickflip
+# Settings baked into the fragment (plugin:kickflip:*): enabled/backdrop/bar/wrap/prism/flick from the deck
+# (kickflip.*), per-face wallpapers from the deck's `wallpapers` list (+ noctalia.wallpaper_fill), glow + backdrop
+# colors from the deck palette, faces/reflection/holo/rays from the Send level (full-send: live faces, holo, rays;
+# chill: one snapshot per face, no reflection, half holo, no rays; locked-in: off = Hyprland's stock slide), rig
+# tier (potato: like chill).
+# A build is reused only if it was made for the installed Hyprland AND from the current kickflip sources
+# ($lib/source): a code update always rebuilds, then asks for one config reload so the loader swaps the plugin.
+# HYPRBRO_NO_LIVE=1 (tests): never talk to a running Hyprland. HYPRBRO_KICKFLIP_SKIP_TESTS=1 skips `make test`.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=kickflip
+# never write into a home other than $HOME (half-sandboxed test runs; CHARTER incident 2026-11-25)
+bro_env_sane || exit 3
+here="$HYPRBRO_ROOT/kickflip"
+lib="$HYPRBRO_LIB/kickflip"
+
+if [ "${1:-}" = --uninstall ]; then
+    bro_unput_all
+    bro_remove_fragment kickflip
+    make -s -C "$here" uninstall PREFIX="$lib" >/dev/null 2>&1 || true
+    exit 0
+fi
+
+lua_str() { printf '[==[%s]==]' "$1"; }  # Lua long-bracket literal: no escaping, never closes early
+num_or() { case "$1" in '' | *[!0-9.]* | *.*.*) echo "$2" ;; *) echo "$1" ;; esac; }
+# deck_bool PATH DEFAULT: true/false from the deck. (bro_deck uses jq's `//`, which treats false as missing.)
+deck_bool() {
+    local v=""
+    if [ -f "$HYPRBRO_DECK" ] && command -v jq >/dev/null 2>&1; then
+        v=$(jq -r --argjson p "$1" 'getpath($p) | if type == "boolean" then tostring else empty end' "$HYPRBRO_DECK" 2>/dev/null || true)
+    fi
+    case "$v" in true | false) echo "$v" ;; *) echo "$2" ;; esac
+}
+
+write_fragment() {
+    # contract: never point a fragment at a build that doesn't exist (no build -> no fragment)
+    if [ ! -f "$lib/current" ] || [ ! -f "$lib/$(head -n1 "$lib/current")" ]; then
+        bro_warn "kickflip: no build in $lib yet, fragment not written (run: bro install --only kickflip)"
+        return 0
+    fi
+    local enabled backdrop bar palette accent accent2 bg level faces reflection tier zoom glow spin wrap prism flick holo rays wallpapers fill fit wait walls settle why profile deckname
+    enabled=$(deck_bool '["kickflip","enabled"]' true)
+    backdrop=$(bro_deck '.kickflip.backdrop' starfield)
+    case "$backdrop" in
+        starfield | aurora | grid | wallpaper | solid | embers | rain) ;;
+        plain) backdrop=solid ;;
+        *) bro_warn "kickflip: deck kickflip.backdrop = '$backdrop' is not one of starfield/aurora/grid/embers/rain/wallpaper/solid, using starfield"; backdrop=starfield ;;
+    esac
+    wrap=$(deck_bool '["kickflip","wrap"]' false)
+    prism=$(deck_bool '["kickflip","prism"]' false)
+    flick=$(bro_deck '.kickflip.flick' calmer)
+    case "$flick" in current | calmer | calmest) ;; *) flick=calmer ;; esac
+    walls=$(deck_bool '["kickflip","walls"]' true)
+    settle=$(bro_deck '.kickflip.settle' tight)
+    case "$settle" in tight | soft | pop) ;; *) settle=tight ;; esac
+    # per-face wallpapers (longboard round 2): $HYPRBRO_STATE/wallpapers.json, written on every deck ride, is the
+    # contract - its `cycle` (4K originals) or `display` copies (output-sized, same order: faster to decode), the
+    # rule (cycle: workspace k shows panel (k-1) mod N; first: panel 1 beyond N) and the at-rest crossfade.
+    # Fallback: the resolved deck's .wallpapers.active. Single mode = every face the same picture: nothing to do.
+    wallpapers="" wait=0.4
+    local wpj="$HYPRBRO_STATE/wallpapers.json"
+    if command -v jq >/dev/null 2>&1; then
+        if [ -f "$wpj" ]; then
+            wallpapers=$(jq -r '
+                if (.mode // "single") == "single" or ((.cycle // []) | length) < 2 then "" else
+                    (.cycle) as $c | (.display // []) as $d
+                    | [range(0; $c | length) | (if ($d[.] // "") != "" then $d[.] else $c[.] end)] as $p
+                    | if (.rule // "cycle") == "first"
+                      then ([range(0; $p | length) | "\(. + 1)=\($p[.])"] + [$p[0]]) | join(";")
+                      else $p | join(";") end
+                end' "$wpj" 2>/dev/null || true)
+            # display copies are a cache: if one is gone, use the originals
+            if [ -n "$wallpapers" ]; then
+                local missing=0 IFS=';' item path
+                for item in $wallpapers; do
+                    path=${item#*=}; path=${path/#\~/$HOME}
+                    [ -f "$path" ] || missing=1
+                done
+                if [ "$missing" = 1 ]; then
+                    wallpapers=$(jq -r 'if (.rule // "cycle") == "first" then ([range(0; .cycle | length) as $i | "\($i + 1)=\(.cycle[$i])"] + [.cycle[0]]) | join(";") else .cycle | join(";") end' "$wpj" 2>/dev/null || true)
+                fi
+            fi
+            # wait for the at-rest crossfade (starts ~50-90 ms after the switch) before handing off
+            wait=$(jq -r '((.transition_ms // 300) | tonumber) as $t | (($t + 150) / 1000) | if . < 0.2 then 0.2 elif . > 1.5 then 1.5 else . end' "$wpj" 2>/dev/null || echo 0.4)
+        elif [ -f "$HYPRBRO_DECK" ]; then
+            # (an array is the pre-contract form; indexing it with .active would be a jq error)
+            wallpapers=$(jq -r '((.wallpapers | if type == "object" then .active elif type == "array" then . else null end) // []) | map(select(type == "string" and length > 0)) | if length > 1 then join(";") else "" end' "$HYPRBRO_DECK" 2>/dev/null || true)
+        fi
+    fi
+    wait=$(num_or "$wait" 0.4)
+    fill=$(bro_deck '.noctalia.wallpaper_fill' crop)
+    case "$fill" in fit) fit=contain ;; stretch) fit=stretch ;; *) fit=cover ;; esac
+    bar=$(bro_deck '.kickflip.bar' fixed)
+    case "$bar" in fixed | ride) ;; *) bar=fixed ;; esac
+    zoom=$(num_or "$(bro_deck '.kickflip.zoom' 1.0)" 1.0)
+    glow=$(num_or "$(bro_deck '.kickflip.edge_glow' 1.0)" 1.0)
+    spin=$(num_or "$(bro_deck '.kickflip.spin_speed' 1.0)" 1.0)
+    palette=""
+    if [ -f "$HYPRBRO_DECK" ] && command -v jq >/dev/null 2>&1; then
+        palette=$(jq -r '(.palette.rainbow // []) | map(select(type == "string")) | .[0:8] | join(" ")' "$HYPRBRO_DECK" 2>/dev/null || true)
+    fi
+    [ -n "$palette" ] || palette="#ff4545 #ff922b #ffdf44 #45da72 #38d9de #5185ff #b669ff"
+    accent=$(bro_deck '.palette.accent' '#38d9de')
+    accent2=$(bro_deck '.palette.accent2' '#b669ff')
+    bg=$(bro_deck '.palette.bg' '#0b0d12')
+
+    level="${HYPRBRO_SEND_NOW:-}"   # set by hooks/send (the level being applied right now)
+    [ -n "$level" ] || level=$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$HYPRBRO_SEND")
+    faces=live
+    # the look at full strength: deck keys (defaults = the approved look); chill and a potato rig scale it down
+    reflection=$(num_or "$(bro_deck '.kickflip.reflection' 1.0)" 1.0)
+    holo=$(num_or "$(bro_deck '.kickflip.holo' 0.7)" 0.7)
+    rays=$(num_or "$(bro_deck '.kickflip.rays' 0.7)" 0.7)
+    local rays_ambient rays_mix fov shine hold_fingers swipe_distance
+    rays_ambient=$(num_or "$(bro_deck '.kickflip.rays_ambient' 1.0)" 1.0)
+    rays_mix=$(num_or "$(bro_deck '.kickflip.rays_mix' 0.6)" 0.6)
+    fov=$(num_or "$(bro_deck '.kickflip.fov' 40)" 40)
+    shine=$(num_or "$(bro_deck '.kickflip.shine' 1.0)" 1.0)
+    hold_fingers=$(bro_deck '.kickflip.hold_fingers' 4)
+    case "$hold_fingers" in 0 | 1 | 2 | 3 | 4 | 5) ;; *) hold_fingers=4 ;; esac
+    swipe_distance=$(num_or "$(bro_deck '.kickflip.swipe_distance' 0)" 0)
+    tier=$(bro_rig '.tier' solid)
+    local weak=0
+    case "$level" in
+        chill) weak=1 ;;
+        locked-in) enabled=false ;;   # a game is running: Hyprland's stock slide, zero cube cost
+    esac
+    [ "$tier" = potato ] && weak=1
+    if [ "$weak" = 1 ]; then faces=snapshot; reflection=0.0; holo=$(awk -v h="$holo" 'BEGIN { printf "%.2f", h / 2 }'); rays=0.0; fi
+    # who chose what, for `hyprctl kickflip` ("why does it look weaker on battery?")
+    why=""
+    if [ -f "$HYPRBRO_STATE/send.json" ] && command -v jq >/dev/null 2>&1; then
+        why=$(jq -r '(.reasons // []) | map(tostring) | join(", ")' "$HYPRBRO_STATE/send.json" 2>/dev/null || true)
+    fi
+    deckname=$(bro_deck '.name' default)
+    profile="Send ${level:-full-send}${why:+ ($why)}: faces $faces, reflection $reflection, holo $holo, rays $rays"
+    [ "$level" = locked-in ] && profile="Send locked-in${why:+ ($why)}: the cube is off (walls stays on)"
+    [ "$tier" = potato ] && profile="$profile; rig potato: snapshot faces, no reflection, half holo, no rays"
+    profile="$profile | deck $deckname: backdrop $backdrop, bar $bar, wrap $wrap, flick $flick, settle $settle, walls $walls"
+
+    bro_fragment 50 kickflip <<EOF
+-- kickflip (HyprBro component; generated by kickflip/hooks/install — don't edit, it is rewritten on deck/send changes).
+-- Outside 3D cube for horizontal workspace switches: 3/4-finger drags turn it 1:1, keyboard switches spin it.
+-- The HyprBro loader's plugin gate skips it when bailed, benched after a crash, or on an untested Hyprland.
+-- Your own tweaks go in ~/.config/hypr/local/*.lua (loaded after this), guarded the same way:
+--   if hl.get_config("plugin.kickflip.enabled") ~= nil then hl.config({ plugin = { kickflip = { bar = "ride" } } }) end
+-- deck: backdrop=$backdrop bar=$bar wrap=$wrap prism=$prism flick=$flick | send: $level | rig: $tier
+-- the build made for the RUNNING Hyprland (current + builds), through the gate; a refusal and its reason land in
+-- the loader status (bro doctor)
+if HyprBro and HyprBro.load_plugin then HyprBro.load_plugin("kickflip") end
+-- plugin.kickflip.* exist once the plugin is loaded (Hyprland parses the config again right after loading it)
+if hl.get_config("plugin.kickflip.enabled") ~= nil then
+    local kf = {
+        enabled = $enabled,
+        faces = $(lua_str "$faces"),
+        backdrop = $(lua_str "$backdrop"),
+        bar = $(lua_str "$bar"),
+        palette = $(lua_str "$palette"),
+        accent = $(lua_str "$accent"),
+        accent2 = $(lua_str "$accent2"),
+        bg = $(lua_str "$bg"),
+        reflection = $reflection,
+        zoom = $zoom,
+        edge_glow = $glow,
+        spin_speed = $spin,
+    }
+    -- round-2 options, each only if the loaded build has it (a reload that swaps builds parses this once with
+    -- the old plugin still loaded)
+    local r2 = {
+        wrap = $wrap,
+        prism = $prism,
+        flick_preset = $(lua_str "$flick"),
+        holo = $holo,
+        rays = $rays,
+        rays_ambient = $rays_ambient,
+        rays_mix = $rays_mix,
+        fov = $fov,
+        shine = $shine,
+        hold_fingers = $hold_fingers,
+        swipe_distance = $swipe_distance,
+        wallpapers = $(lua_str "$wallpapers"),
+        wallpaper_fit = $(lua_str "$fit"),
+        wallpaper_wait = $wait,
+        walls = $walls,
+        settle = $(lua_str "$settle"),
+        profile = $(lua_str "$profile"),
+    }
+    for k, v in pairs(r2) do
+        if hl.get_config("plugin.kickflip." .. k) ~= nil then kf[k] = v end
+    end
+    hl.config({ plugin = { kickflip = kf } })
+end
+EOF
+}
+
+if [ "${1:-}" = --fragment ]; then write_fragment; exit 0; fi
+
+# --- build (skipped when a build for the installed Hyprland, made from these very sources, is installed)
+need_build=1
+src=$(make -s -C "$here" source-hash 2>/dev/null || true)
+if [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then
+    commit=$(Hyprland --version-json 2>/dev/null | jq -r '.commit // empty' 2>/dev/null || true)
+    cur=$(head -n1 "$lib/current")
+    if [ -n "$commit" ] && [ -f "$lib/$cur" ] && awk -F'\t' -v f="$cur" -v c="$commit" '$1 == f && $2 == c { found = 1 } END { exit !found }' "$lib/builds"; then
+        if [ -n "$src" ] && [ "$src" = "$(cat "$lib/source" 2>/dev/null)" ]; then
+            need_build=0
+            bro_say "  kickflip: $cur already fits the installed Hyprland and these sources"
+        else
+            bro_say "  kickflip: the sources changed since $cur was built: rebuilding"
+        fi
+    fi
+fi
+if [ "$need_build" = 1 ]; then
+    if bro_dry_run; then
+        echo "would build: make -C $here build test install PREFIX=$lib (1-2 minutes)" >&2
+    else
+        export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/kickflip"
+        mkdir -p "$TMPDIR"
+        jobs=$(nproc 2>/dev/null || echo 2)
+        [ "$jobs" -gt 4 ] && jobs=4
+        bro_say "  kickflip: building hypr-kickflip for your Hyprland (1-2 minutes)..."
+        nice -n 10 make -s -C "$here" build -j"$jobs" || bro_die "kickflip: build failed (output above)"
+        if [ "${HYPRBRO_KICKFLIP_SKIP_TESTS:-0}" != 1 ]; then
+            make -s -C "$here" test >"$TMPDIR/install-tests.log" 2>&1 || bro_die "kickflip: tests failed, not installed (log: $TMPDIR/install-tests.log)"
+        fi
+        make -s -C "$here" install PREFIX="$lib" || bro_die "kickflip: make install failed"
+        built=1
+    fi
+fi
+# {root} in preview paths = the install root (release/current), so the backdrop pictures resolve wherever the page is read
+jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$here/customize/kickflip.json" |
+    bro_put_text "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/kickflip.json"
+
+write_fragment
+# a new build: one config reload makes the loader swap it in (Hyprland unloads the old path, then loads the new
+# one) - even when the fragment text did not change
+if [ "${built:-0}" = 1 ] && [ "${HYPRBRO_NO_LIVE:-0}" != 1 ]; then
+    bro_reload_request || true
+fi

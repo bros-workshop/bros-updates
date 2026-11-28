@@ -1,0 +1,13 @@
+[Unit]
+Description=Cursor fluid effect (plasma that follows the mouse, between wallpaper and windows) — HyprBro fluid
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/lib/hyprbro/fluid/cursor-fluid
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

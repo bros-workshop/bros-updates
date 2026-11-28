@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# fluid hooks/unbail: core's unbail restarts the services bail stopped; here: apply the level Send recorded
+# while bailed (config.level for chill, stop for locked-in).
+[ -n "${HYPRBRO_ROOT:-}" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh" && { bro_installed fluid || exit 0; }  # installed only
+exec "$(dirname "$0")/send" "${HYPRBRO_SEND:-full-send}"

@@ -1,0 +1,38 @@
+# shellcheck shell=bash disable=SC2034
+# dropin hooks: shared setup (sourced). Plain variables only.
+self_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+comp="$(dirname "$self_dir")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+export HYPRBRO_COMPONENT="${HYPRBRO_COMPONENT:-dropin}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+DROPIN_BIN="$HYPRBRO_LIB/dropin/hyprbro-entrance"
+DROPIN_STATE="$HYPRBRO_STATE/dropin"
+DROPIN_CONF="$DROPIN_STATE/entrance.conf"
+DROPIN_PENDING="$DROPIN_STATE/root-pending"
+DROPIN_INSTALLED="${DROPIN_VARLIB:-/var/lib/hyprbro/dropin}/installed.json"
+DROPIN_PY="${PYTHON:-python3}"
+
+# dropin_root_status: "current" | "pending" | "not-installed" (root parts vs the current deck)
+dropin_root_status() {
+    local want have
+    [ -f "$DROPIN_INSTALLED" ] || { echo not-installed; return; }
+    have=$(jq -r '.boot_hash // empty' "$DROPIN_INSTALLED" 2>/dev/null)
+    want=$("$DROPIN_PY" "$comp/lib/dropin_common.py" boot-hash "$HYPRBRO_DECK" "$HYPRBRO_RIG" 2>/dev/null)
+    [ -n "$have" ] && [ "$have" = "$want" ] && echo current || echo pending
+}
+
+# dropin_guard_home: refuse to write when HyprBro's dirs or any XDG base dir point outside $HOME. That is a
+# test harness that swapped HOME but not XDG_* (CHARTER incident 2026-11-25) about to write into a real
+# home. core's dry-run jail sets HYPRBRO_IN_JAIL and is fine.
+dropin_guard_home() {
+    [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 0
+    local h v
+    h="$(readlink -m "$HOME")/"
+    for v in "$HYPRBRO_STATE" "$HYPRBRO_LIB" "$HYPRBRO_HYPR" "${XDG_CONFIG_HOME:-$HOME}" "${XDG_DATA_HOME:-$HOME}" \
+             "${XDG_CACHE_HOME:-$HOME}" "${XDG_STATE_HOME:-$HOME}"; do
+        case "$(readlink -m "$v")/" in "$h"*) ;; *)
+            bro_err "dropin: refusing to write: $v is outside HOME=$HOME (sandbox HOME without sandbox XDG_* dirs?)"
+            exit 3 ;;
+        esac
+    done
+}

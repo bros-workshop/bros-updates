@@ -1,0 +1,9 @@
+{
+  "name": "fluid",
+  "title": "Fluid",
+  "description": "cursor-fluid: the colorful fluid plasma that follows your cursor between wallpaper and windows (native EGL/GLES3, layer-shell). Removes itself when idle (0 W), pauses for games and fullscreen.",
+  "order": 45,
+  "pacman": ["wayland", "mesa", "libglvnd", "gcc", "make", "pkgconf", "libpng"],
+  "aur": [],
+  "optional": true
+}

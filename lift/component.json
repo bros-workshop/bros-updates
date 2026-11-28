@@ -1,0 +1,17 @@
+{
+  "name": "lift",
+  "title": "Lift",
+  "description": "bro, do you even lift? The benchmark: watts per effect (\"gains\") from interleaved A/B rounds with a confidence interval, a power budget per tier for bro doctor, and suggested settings for the rig. The installer only offers it.",
+  "order": 90,
+  "pacman": [
+    "python",
+    "jq",
+    "wayland",
+    "cairo",
+    "gcc",
+    "make",
+    "pkgconf"
+  ],
+  "aur": [],
+  "optional": true
+}

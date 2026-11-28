@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# core hooks/doctor: core's checks run inside `bro doctor` itself; this line is for the component list.
+echo "core: bro $(git -C "$HYPRBRO_ROOT" describe --always --dirty 2>/dev/null || echo '?') at $HYPRBRO_ROOT"
+exit 0

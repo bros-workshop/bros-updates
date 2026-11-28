@@ -1,0 +1,722 @@
+"""BrOS update transport, policy, and recovery. Called by bro-update."""
+import argparse
+import base64
+import binascii
+import hashlib
+from contextlib import contextmanager, nullcontext
+import errno
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+from threading import Event, Thread
+import time
+import unicodedata
+from urllib.parse import urlsplit
+
+
+VERSION = re.compile(r"v(20[0-9]{2})\.(1[0-2]|[1-9])\.(0|[1-9][0-9]{0,5})")
+OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+RELEASE_ID = re.compile(r"[0-9a-f]{12,64}")
+HOME = Path.home()
+ROOT = Path(os.environ.get("HYPRBRO_ROOT", Path(__file__).resolve().parents[2])).resolve()
+REPO = Path(os.environ.get("HYPRBRO_REPO", ROOT))
+CONFIG = Path(os.environ.get("HYPRBRO_CONFIG", HOME / ".config/hyprbro")) / "updates"
+STATE = Path(os.environ.get("HYPRBRO_STATE", HOME / ".local/state/hyprbro")) / "updates"
+RELEASE = Path(os.environ.get("HYPRBRO_LIB", HOME / ".local/lib/hyprbro")) / "release"
+TRUST = CONFIG / "allowed_signers"
+SHIPPED_TRUST = ROOT / "core/update/allowed_signers"
+RECORD = STATE / "releases.json"
+STATUS = STATE / "status.json"
+PROTOCOL = "core/update/protocol"
+REF = "refs/hyprbro/candidate"
+GIT_RULES = ("-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
+             "-c", "protocol.https.allow=always", "-c", "http.followRedirects=false")
+INSTALL_ENV = {"HYPRBRO_INSTALL_LOCKED": "1", "HYPRBRO_UPDATE_SUDO": "1",
+               "HYPRBRO_STAGED_UPDATE": "1", "HYPRBRO_BATCH": "1"}
+
+
+class UpdateError(Exception):
+    pass
+
+
+class NoStableReleases(UpdateError):
+    """A successful remote listing found no published version tags."""
+
+
+def run(*args, capture=True, check=True, extra=None, timeout=None):
+    return subprocess.run(args, text=True, encoding="utf-8", errors="replace", check=check,
+                          capture_output=capture, timeout=timeout, env=os.environ | (extra or {}))
+
+
+def git(*args, capture=True, check=True):
+    return run("git", "-C", REPO, *GIT_RULES, *args, capture=capture, check=check,
+               extra={"GIT_NO_REPLACE_OBJECTS": "1"})
+
+
+def remote_git(*args, sandbox, local=False):
+    rules = ("-c", "protocol.file.allow=always") if local else ()
+    return run("git", "-C", sandbox, *GIT_RULES, *rules, "-c", "http.sslVerify=true",
+               "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30", *args, timeout=300,
+               extra={"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/bin/false", "GIT_CONFIG_NOSYSTEM": "1",
+                      "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_SSL_NO_VERIFY": "false"})
+
+
+def read(path, default):
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return default
+
+
+def write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+        try:
+            tmp.write(content)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.replace(tmp.name, path)
+            fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def save(path, value):
+    write(path, json.dumps(value, ensure_ascii=True) + "\n")
+
+
+@contextmanager
+def lock(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise UpdateError("Another BrOS operation is running. Try again when it finishes.") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+def defaults():
+    return {"source": "", "channel": "stable", "auto": False} | read(CONFIG / "config.json", {})
+
+
+def local_source(source):
+    # Local bare repositories are only for deliberately isolated test runs.
+    return os.environ.get("HYPRBRO_NO_LIVE") == "1" and source.startswith("/")
+
+
+def validate_source(source):
+    if local_source(source):
+        if Path(source).is_dir():
+            return
+        raise UpdateError("The local update host does not exist.")
+    try:
+        url = urlsplit(source)
+        if (url.scheme == "https" and url.hostname and url.path not in ("", "/")
+                and url.username is None and url.password is None and not url.query and not url.fragment
+                and not re.search(r"[\s\\\x00-\x1f\x7f]", source)):
+            return
+    except ValueError:
+        pass
+    raise UpdateError("Use the public Git clone URL over HTTPS, without a login, query, or token.")
+
+
+def seed_trust():
+    # A locally installed baseline may enroll its shipped key. A subsequent update
+    # (especially edge) cannot supply a replacement if the local anchor goes missing.
+    if not TRUST.exists() and not read(RECORD, {}) and SHIPPED_TRUST.is_file():
+        write(TRUST, SHIPPED_TRUST.read_text())
+
+
+def trust(pubkey):
+    key = Path(pubkey).read_text().split()
+    if len(key) < 2 or key[0] != "ssh-ed25519" or not re.fullmatch(r"[A-Za-z0-9+/=]+", key[1]):
+        raise UpdateError("Use the release signer's SSH Ed25519 public key (.pub).")
+    run("ssh-keygen", "-l", "-f", pubkey)
+    entry = f'bros namespaces="git" {key[0]} {key[1]}\n'
+    if TRUST.exists() and TRUST.read_text() != entry:
+        raise UpdateError("A different key is already trusted. Follow the manual key-rotation instructions.")
+    write(TRUST, entry)
+    print("Trusted release signing key installed.")
+
+
+def release_version(ref):
+    result = VERSION.fullmatch(ref)
+    return tuple(map(int, result.groups())) if result else ()
+
+
+def safe_text(value):
+    return "\n".join("".join(ch for ch in line if not unicodedata.category(ch).startswith("C"))
+                     for line in value.splitlines()[:100])[:8192].strip()
+
+
+def available(config, target=None, import_commit=False):
+    source, channel = config["source"], config["channel"]
+    if not source:
+        raise UpdateError("No update source is configured. Ask the release maintainer for the public Git URL.")
+    if not local_source(source):
+        validate_source(source)
+    if channel == "stable" or target:
+        seed_trust()
+        if not TRUST.is_file():
+            raise UpdateError("No BrOS release signing key is trusted. Get the public key directly from the release maintainer.")
+    local = local_source(source)
+    STATE.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="fetch-", dir=STATE) as tmp:
+        sandbox = Path(tmp)
+        try:
+            remote_git("init", "--bare", "-q", sandbox=sandbox)
+            ref, oid, tag = remote_ref(source, channel, target, sandbox, local)
+            cache = read(STATE / "verified.json", {})
+            trust_hash = hashlib.sha256(TRUST.read_bytes()).hexdigest() if tag else None
+            identity = [source, ref, oid, trust_hash]
+            if not import_commit and cache.get("identity") == identity:
+                return cache["candidate"]
+            remote_git("fetch", "--quiet", "--no-tags", "--depth=1", "--no-write-fetch-head",
+                       "--", source, f"{ref}:{REF}", sandbox=sandbox, local=local)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            raise UpdateError("Cannot reach or fetch from the BrOS update host. Check the connection and source URL, then retry.") from exc
+
+        def fetched(*args, **kwargs):
+            return remote_git(*args, sandbox=sandbox, **kwargs)
+
+        if fetched("rev-parse", "--verify", REF).stdout.strip() != oid:
+            raise UpdateError("The update ref changed during the check. Try again.")
+        note = "Tip of the host's default branch. Edge does not verify a release signature."
+        if tag:
+            obj = fetched("cat-file", "-p", REF).stdout
+            headers = obj.split("\n\n", 1)[0].splitlines()
+            if f"tag {tag}" not in headers or "type commit" not in headers:
+                raise UpdateError(f"{tag} is not an annotated release tag for that version.")
+            try:
+                fetched("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={TRUST}",
+                        "verify-tag", REF)
+            except subprocess.CalledProcessError as exc:
+                raise UpdateError(f"{tag} has no valid signature from the trusted BrOS signing key. Nothing was installed.") from exc
+            try:
+                version = fetched("show", f"{REF}^{{commit}}:VERSION").stdout.split()
+            except subprocess.CalledProcessError as exc:
+                raise UpdateError(f"{tag} has no VERSION file in its signed tree.") from exc
+            if not version or tag != f"v{version[0]}":
+                raise UpdateError(f"{tag} does not match the signed tree's VERSION file.")
+            note = safe_text(fetched("for-each-ref", "--format=%(contents:subject)%0a%0a%(contents:body)", REF).stdout)
+        commit = fetched("rev-parse", "--verify", f"{REF}^{{commit}}").stdout.strip()
+        if import_commit:
+            # Import only the selected ref, after verification. Repository refs and tags cannot influence selection.
+            git("-c", "protocol.file.allow=always", "fetch", "--quiet", "--update-shallow",
+                "--no-tags", "--no-write-fetch-head", "--", sandbox, f"+{REF}:{REF}")
+            if git("rev-parse", "--verify", f"{REF}^{{commit}}").stdout.strip() != commit:
+                raise UpdateError("Git did not import the verified update commit.")
+        candidate = {"tag": tag, "commit": commit, "notes": note, "summary": note.split("\n", 1)[0][:180],
+                     "unsigned_edge": tag is None}
+        save(STATE / "verified.json", {"identity": identity, "candidate": candidate})
+        return candidate
+
+
+def remote_ref(source, channel, target, sandbox, local):
+    if channel == "edge" and not target:
+        lines = remote_git("ls-remote", "--symref", "--", source, "HEAD", sandbox=sandbox, local=local).stdout.splitlines()
+        branch = next((line.split()[1] for line in lines if line.startswith("ref: refs/heads/")), None)
+        oid = next((line.split("\t")[0] for line in lines if line.endswith("\tHEAD") and not line.startswith("ref:")), "")
+        if not branch or not OID.fullmatch(oid):
+            raise UpdateError("The update host has no default branch.")
+        return branch, oid, None
+    tags = {}
+    output = remote_git("ls-remote", "--tags", "--refs", "--", source, "refs/tags/v*",
+                        sandbox=sandbox, local=local).stdout
+    for line in output.splitlines():
+        oid, ref = line.split("\t", 1)
+        tag = ref.removeprefix("refs/tags/")
+        if release_version(tag) and OID.fullmatch(oid):
+            tags[tag] = oid
+    if not tags and not target:
+        raise NoStableReleases("No stable BrOS release has been published yet.")
+    if target and target not in tags:
+        raise UpdateError("The host has no matching BrOS release.")
+    tag = target or max(tags, key=release_version)
+    return f"refs/tags/{tag}", tags[tag], tag
+
+
+def metered():
+    try:
+        result = run("nmcli", "-t", "-g", "METERED", "general", timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and result.stdout.strip() in ("yes", "guess-yes", "guess yes")
+
+
+def active_version():
+    path = RELEASE / "current/VERSION"
+    version = path.read_text().split() if path.is_file() else []
+    return f"v{version[0]}" if version else ""
+
+
+def signer_fingerprint():
+    for line in (TRUST.read_text().splitlines() if TRUST.is_file() else ()):
+        fields = line.split()
+        if len(fields) != 4 or fields[0] != "bros" or fields[2] != "ssh-ed25519":
+            continue
+        try:
+            key = base64.b64decode(fields[3], validate=True)
+        except binascii.Error:
+            continue
+        digest = base64.b64encode(hashlib.sha256(key).digest()).decode().rstrip("=")
+        return f"SHA256:{digest}"
+    return "No trusted signer"
+
+
+def newer(candidate, config):
+    current = active_commit()
+    selected = read(RECORD, {}).get("current", {})
+    if candidate["commit"] == current:
+        return False
+    if config["channel"] == "stable" and selected.get("commit") == current and selected.get("tag"):
+        return release_version(candidate["tag"]) > release_version(selected["tag"])
+    return config["channel"] == "edge" or release_version(candidate["tag"]) >= release_version(active_version())
+
+
+def report(config, quiet):
+    if not quiet:
+        print(f"Checking the {config['channel']} update channel…")
+    try:
+        candidate = available(config)
+        has_update = newer(candidate, config)
+        save(STATUS, {"available": has_update, "checked_at": int(time.time()), "error": None,
+                      "tag": candidate["tag"] if has_update else None,
+                      "summary": candidate["summary"] if has_update else None})
+    except NoStableReleases as exc:
+        save(STATUS, {"available": False, "checked_at": int(time.time()), "error": None,
+                      "tag": None, "summary": None, "notice": str(exc)})
+        if not quiet:
+            print(exc)
+        return
+    except UpdateError as exc:
+        save(STATUS, {"available": False, "checked_at": int(time.time()), "error": str(exc),
+                      "tag": None, "summary": None})
+        raise
+    if not quiet:
+        if has_update:
+            print(f"Update available: {candidate['tag'] or candidate['commit'][:12]}\n{candidate['notes']}")
+        else:
+            print("You’re up to date on this channel.")
+
+
+def active_id():
+    path = RELEASE / "current"
+    if path.is_symlink() and RELEASE_ID.fullmatch(path.readlink().as_posix()):
+        return path.readlink().as_posix()
+    return ""
+
+
+def active_commit():
+    ident = active_id()
+    if ident:
+        result = git("rev-parse", "--verify", f"{ident}^{{commit}}", check=False)
+        if result.returncode == 0:
+            return result.stdout.strip()
+    return ""
+
+
+def checkout(commit, branch=None):
+    # A developer may have moved the old branch while the updater was running.
+    # Restore the saved commit exactly and leave a moved branch alone.
+    tip = git("rev-parse", "--verify", f"refs/heads/{branch}", check=False).stdout.strip() if branch else None
+    if tip == commit:
+        git("switch", "--no-guess", "--", branch, capture=False)
+    else:
+        git("switch", "--detach", commit, capture=False)
+
+
+def shell(tree, program, *args, extra=None, capture=False):
+    env = INSTALL_ENV | {"HYPRBRO_ROOT": str(tree), "HYPRBRO_REPO": str(REPO), "HYPRBRO_ONLY": "",
+                         "GIT_NO_REPLACE_OBJECTS": "1"}
+    return run(tree / "bin/bro", program, *args, capture=capture, extra=env | (extra or {}))
+
+
+def stage(commit, controller_id):
+    return shell(RELEASE / controller_id, "release", "make", "--quiet", capture=True,
+                 extra={"HYPRBRO_STAGE_COMMIT": commit}).stdout.strip()
+
+
+def flip(ident, controller_id):
+    shell(RELEASE / controller_id, "release", "make", "--quiet", extra={"HYPRBRO_ACTIVATE_RELEASE": ident})
+
+
+def refresh():
+    tree = RELEASE / "current"
+    if (STATE.parent / "reload.pending").exists():
+        shell(tree, "hooks", "commit")
+    else:
+        shell(tree, "hooks", "reload")
+    # The path was already switched. Restart running services without rebuilding or pruning snapshots.
+    shell(tree, "release", "make", "--quiet", "--restart",
+          extra={"HYPRBRO_ACTIVATE_RELEASE": active_id()})
+
+
+@contextmanager
+def sudo_ticket():
+    if os.geteuid() == 0:
+        raise UpdateError("Run bro update as your normal user.")
+    extra = None
+    if sys.stdin.isatty():
+        command = ("sudo", "-v")
+    elif os.environ.get("SUDO_ASKPASS"):
+        command = ("sudo", "-A", "-v")
+    elif os.environ.get("HYPRBRO_NO_LIVE") != "1" and (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        command = ("sudo", "-A", "-v")
+        extra = {"SUDO_ASKPASS": str(ROOT / "core/update/askpass")}
+    else:
+        command = ("sudo", "-n", "-v")
+    if run(*command, capture=False, check=False, extra=extra).returncode:
+        raise UpdateError("Administrator authorization failed.")
+    done = Event()
+
+    def keep_ticket():
+        while not done.wait(45):
+            if run("sudo", "-n", "-v", check=False).returncode:
+                break
+
+    worker = Thread(target=keep_ticket, daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        done.set()
+        worker.join()
+
+
+def snapshot():
+    try:
+        number = run("sudo", "-n", "snapper", "--no-dbus", "-c", "root", "create", "--print-number",
+                     "--description", f"BrOS before update ({active_version() or active_id()})").stdout.strip()
+    except subprocess.CalledProcessError as exc:
+        raise UpdateError("Could not take a Snapper root snapshot. The desktop was left as it was. Check that the root Snapper configuration works.") from exc
+    if not number.isdecimal():
+        raise UpdateError("Snapper did not return a snapshot number. The desktop was left as it was.")
+    print(f"Saved Snapper root snapshot #{number}.", flush=True)
+    return number
+
+
+def check_tree(tree, components, *, check_version=True):
+    if not (tree / PROTOCOL).is_file() or (tree / PROTOCOL).read_text().strip() != "1":
+        raise UpdateError("This release does not support this updater's install protocol.")
+    # Pin's package entry is exact, unlike the plugin loader's broader runtime allowlist.
+    tested = next((line.split()[1] for line in (tree / "core/pin/versions.lock").read_text().splitlines()
+                   if line.startswith("hyprland ") and len(line.split()) > 1), None)
+    result = run("pacman", "-Q", "hyprland", check=False)
+    version = result.stdout.split()
+    installed = version[1].split(":")[-1].rsplit("-", 1)[0] if len(version) == 2 else None
+    if check_version and (not tested or installed != tested):
+        raise UpdateError(f"This release supports Hyprland {tested or '(unspecified)'}. "
+                          f"This machine has {installed or '(unknown)'}. Use a release for this system.")
+    for comp in components:
+        path = tree / comp
+        if not os.access(path / "hooks/install", os.X_OK):
+            raise UpdateError(f"This release cannot reinstall {comp}. Ask the release maintainer for a supported transition.")
+        manifest = read(path / "component.json", {})
+        pkgs = manifest.get("pacman", []) + manifest.get("aur", [])
+        if pkgs:
+            deps = run("pacman", "-T", *pkgs, check=False)
+            if deps.returncode:
+                raise UpdateError(f"System prerequisites for {comp} need attention: {safe_text(deps.stdout) or 'pacman check failed'}. "
+                                  "No system packages were changed.")
+
+
+def ready():
+    ident, commit = active_id(), active_commit()
+    if not commit or git("rev-parse", "--verify", "HEAD").stdout.strip() != commit:
+        raise UpdateError("The checkout does not match the installed release. Use bro dev for local work, or ask the release maintainer to align them.")
+    if git("status", "--porcelain", "--untracked-files=all").stdout:
+        raise UpdateError("The checkout has local edits or untracked files. Save your work before updating.")
+    return ident, commit
+
+
+def install(ident, components):
+    shell(RELEASE / ident, "install", "--restart", "--force-root", "--no-packages", "--yes",
+          "--only", ",".join(components))
+
+
+def manifest_path(component):
+    return STATE.parent / "manifest" / f"{component}.tsv"
+
+
+def manifest_rows(component):
+    path = manifest_path(component)
+    return [line.split("\t", 2) for line in path.read_text().splitlines()] if path.is_file() else []
+
+
+def managed_paths(components):
+    return sorted({path for component in components for _, _, path in manifest_rows(component)})
+
+
+def under_home(path):
+    return path.is_absolute() and path != HOME and path.parent.resolve().is_relative_to(HOME.resolve())
+
+
+def remove_additions(components, keep):
+    """Remove files first introduced by the superseded install, using its manifest."""
+    keep = set(keep)
+    for component in components:
+        rows = manifest_rows(component)
+        remaining = []
+        for owner, kind, name in reversed(rows):
+            path = Path(name)
+            if name in keep or not under_home(path):
+                remaining.append((owner, kind, name))
+                continue
+            if kind in ("file", "fragment") and path.is_file() and not path.is_symlink():
+                with path.open("rb") as installed:
+                    current = hashlib.file_digest(installed, "sha256").hexdigest()
+                if current == owner:
+                    path.unlink()
+                else:
+                    print(f"Kept your edited file {path}.")
+            elif kind == "link" and path.is_symlink():
+                if owner == path.readlink().as_posix():
+                    path.unlink()
+                else:
+                    print(f"Kept your symlink {path}.")
+            elif kind == "restore" and os.path.lexists(path):
+                original = Path(owner)
+                if under_home(original) and not os.path.lexists(original):
+                    path.rename(original)
+                else:
+                    remaining.append((owner, kind, name))
+            elif kind == "dir" and path.is_dir() and not path.is_symlink():
+                try:
+                    path.rmdir()
+                except OSError as exc:
+                    if exc.errno != errno.ENOTEMPTY:
+                        raise
+                    remaining.append((owner, kind, name))
+        if rows:
+            write(manifest_path(component), "".join("\t".join(row) + "\n" for row in reversed(remaining)))
+
+
+def recover(record):
+    pending = record["pending"]
+    old = pending["old"]
+    print("Restoring the previous BrOS release and reinstalling its files…", flush=True)
+    flip(old["id"], old["id"])
+    checkout(old["commit"], pending["branch"])
+    remove_additions(pending["components"], old["managed"])
+    install(old["id"], pending["components"])
+    refresh()
+    if pending["release_previous"]:
+        write(RELEASE / "previous", pending["release_previous"] + "\n")
+    else:
+        (RELEASE / "previous").unlink(missing_ok=True)
+    record.pop("pending")
+    save(RECORD, record)
+    print("Restored the previous BrOS release.")
+
+
+def apply(config, target):
+    record = read(RECORD, {})
+    if "pending" in record:
+        if target != "undo":
+            raise UpdateError("An update was interrupted. Run bro update undo to recover, then retry.")
+        with sudo_ticket():
+            recover(record)
+        return
+    old_id, old_commit = ready()
+    if target == "undo":
+        candidate = record.get("previous")
+        if not candidate or record.get("current", {}).get("commit") != old_commit:
+            raise UpdateError("There is no recorded update to undo for this release.")
+        if config["channel"] == "stable" and candidate.get("unsigned_edge"):
+            raise UpdateError("The previous install was an unsigned edge commit. Select a signed release with bro update --to TAG.")
+    else:
+        candidate = available(config, target, import_commit=True)
+        if candidate["commit"] == old_commit or not target and not newer(candidate, config):
+            print("You’re up to date. To select a specific release, use bro update --to TAG.")
+            return
+        if config["channel"] == "edge" and not target:
+            print("Installing the unauthenticated edge branch you selected.", flush=True)
+
+    components = sorted(p.name for p in (STATE.parent / "installed").iterdir()
+                        if p.is_file() and re.fullmatch(r"[a-z0-9][a-z0-9-]*", p.name))
+    if "core" not in components:
+        raise UpdateError("Install the update-capable BrOS baseline before using this updater.")
+    check_tree(RELEASE / old_id, components, check_version=False)
+    new = candidate | {"id": stage(candidate["commit"], old_id)}
+    check_tree(RELEASE / new["id"], components)
+    for comp in components:
+        root_hook = f"{comp}/hooks/install-root"
+        if os.access(RELEASE / old_id / root_hook, os.X_OK) != os.access(RELEASE / new["id"] / root_hook, os.X_OK):
+            raise UpdateError(f"The root-hook layout changed for {comp}. Ask the release maintainer for a supported migration.")
+    old = {"id": old_id, "commit": old_commit, "tag": None, "managed": managed_paths(components)}
+    if record.get("current", {}).get("commit") == old_commit:
+        old["tag"] = record["current"]["tag"]
+        old["unsigned_edge"] = record["current"].get("unsigned_edge", False)
+    branch = git("symbolic-ref", "--short", "-q", "HEAD", check=False).stdout.strip() or None
+    with sudo_ticket():
+        number = snapshot()
+        # Keep the previous objects reachable independently of user branches and the next fetch.
+        git("update-ref", "refs/hyprbro/previous", old_commit)
+        prior = RELEASE / "previous"
+        record["pending"] = {"old": old, "branch": branch, "components": components, "snapshot": number,
+                             "release_previous": prior.read_text().strip() if prior.is_file() else ""}
+        save(RECORD, record)
+        try:
+            checkout(new["commit"])
+            install(new["id"], components)
+            if target == "undo":
+                remove_additions(components, new["managed"])
+            new["managed"] = managed_paths(components)
+            flip(new["id"], old_id)
+            refresh()
+            save(RECORD, {"current": new, "previous": old})
+        except (OSError, ValueError, subprocess.SubprocessError, UpdateError, KeyboardInterrupt) as exc:
+            try:
+                recover(record)
+            except (OSError, ValueError, subprocess.SubprocessError, UpdateError, KeyboardInterrupt) as recovery:
+                raise UpdateError(f"Recovery stopped ({type(recovery).__name__}). Use Bail if needed, then retry bro update undo. "
+                                  f"Snapper root snapshot #{number} is available for manual recovery.") from exc
+            raise UpdateError(f"Update failed. Restored the previous BrOS release. Snapper root snapshot #{number} was kept.") from exc
+    STATUS.unlink(missing_ok=True)
+    print(f"BrOS is now on {new['tag'] or new['commit'][:12]}. To go back, run bro update undo.")
+
+
+def auto(config, setting):
+    if setting:
+        run(ROOT / "core/hooks/install", "--update-timer", capture=False)
+    if os.environ.get("HYPRBRO_NO_LIVE") != "1":
+        try:
+            run("systemctl", "--user", "enable" if setting else "disable", "--now",
+                "hyprbro-update.timer", capture=False)
+        except subprocess.CalledProcessError as exc:
+            raise UpdateError("Could not configure the check timer. Run bro install first and retry.") from exc
+    config["auto"] = setting
+    save(CONFIG / "config.json", config)
+    print(f"Automatic checks {'on' if setting else 'off'}. Apply updates with bro update.")
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="bro update", description="Check, apply, or undo BrOS updates.")
+    parser.add_argument("--to", metavar="TAG", help="apply a specific signed release")
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("check", help="show the available update and release notes")
+    undo = sub.add_parser("undo", help="restore the previous release")
+    undo.add_argument("--confirm", action="store_true", help="ask for graphical confirmation first")
+    status = sub.add_parser("status", help="read the cached update check")
+    status.add_argument("--json", action="store_true")
+    sub.add_parser("set-source", help="set the anonymous public Git URL").add_argument("url")
+    sub.add_parser("channel", help="show or switch the channel").add_argument("value", nargs="?", choices=("stable", "edge"))
+    sub.add_parser("trust", help="install the release maintainer's independently obtained public signing key").add_argument("pubkey")
+    sub.add_parser("auto", help="turn daily checks on or off").add_argument("setting", choices=("on", "off"))
+    sub.add_parser("validate-source").add_argument("url")
+    sub.add_parser("daily")
+    sub.add_parser("me")
+    return parser
+
+
+def main():
+    parser = build_parser()
+    args = parser.parse_args()
+    if args.command and args.to:
+        parser.error("--to is used without a subcommand")
+    if args.to and not release_version(args.to):
+        parser.error("--to expects a tag such as v2026.11.1")
+    if args.command == "validate-source":
+        validate_source(args.url)
+        return
+    config = defaults()
+    if args.command == "status":
+        status_data = {"available": False, "checked_at": None, "error": None, "tag": None, "summary": None}
+        status_data |= read(STATUS, {})
+        status_data |= {key: config[key] for key in ("source", "channel", "auto")}
+        if args.json:
+            version = active_version()
+            if not version:
+                baseline = ROOT / "VERSION"
+                fields = baseline.read_text().split() if baseline.is_file() else []
+                version = f"v{fields[0]}" if fields else "Unknown"
+            status_data["update"] = {
+                "auto": "on" if status_data["auto"] else "off",
+                "source": status_data["source"],
+                "channel": status_data["channel"],
+                "version": version,
+                "trust": signer_fingerprint(),
+                "summary": (status_data["summary"] if status_data["available"] and status_data["summary"]
+                            else "No release summary available"),
+                "result": (status_data["error"] or status_data.get("notice")
+                           or (f"Update available ({status_data['tag'] or 'Edge'})" if status_data["available"]
+                               else "Up to date" if status_data["checked_at"] else "No check yet")),
+            }
+            print(json.dumps(status_data))
+        elif status_data["available"]:
+            print(f"Update available: {status_data['tag'] or 'edge'} — {status_data['summary']}")
+        else:
+            print(status_data["error"] or status_data.get("notice") or "No update recorded. Run bro update check.")
+        return
+    if args.command == "undo" and args.confirm:
+        if os.environ.get("HYPRBRO_NO_LIVE") == "1":
+            raise UpdateError("Undo requires administrator access and is unavailable in this test session.")
+        result = run(ROOT / "core/update/askpass", "--confirm", "Restore the previous BrOS release?",
+                     "BrOS asks for your administrator password.", capture=False, check=False)
+        if result.returncode:
+            raise UpdateError("Undo canceled.")
+    installed_source = args.command == "set-source" and os.environ.get("HYPRBRO_INSTALL_LOCKED") == "1"
+    with nullcontext() if installed_source else lock(HOME):
+        config = defaults()
+        match args.command:
+            case "set-source":
+                validate_source(args.url)
+                seed_trust()
+                config["source"] = args.url
+                save(CONFIG / "config.json", config)
+                STATUS.unlink(missing_ok=True)
+                print(f"Update source set to {args.url}")
+            case "channel":
+                if args.value:
+                    config["channel"] = args.value
+                    save(CONFIG / "config.json", config)
+                    STATUS.unlink(missing_ok=True)
+                    if args.value == "edge":
+                        print("Edge trusts the host's default branch without a release signature.")
+                print(config["channel"])
+            case "auto":
+                auto(config, args.setting == "on")
+            case "trust":
+                trust(args.pubkey)
+            case "daily":
+                now = int(time.time())
+                last = read(STATE / "last-attempt.json", 0)
+                if (config["auto"] and config["source"] and config["channel"] == "stable"
+                        and now - last >= 86400 and not metered()):
+                    save(STATE / "last-attempt.json", now)
+                    report(config, quiet=True)
+            case "check":
+                if config["source"]:
+                    report(config, quiet=False)
+                else:
+                    print("No update source configured. Set the public repository URL with bro update set-source URL.")
+            case _:
+                apply(config, "undo" if args.command == "undo" else args.to)
+
+
+def interrupted(_signal, _frame):
+    raise KeyboardInterrupt
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, interrupted)
+    try:
+        main()
+    except (UpdateError, OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        print(f"bro update: {error or 'Interrupted.'}", file=sys.stderr)
+        sys.exit(1)

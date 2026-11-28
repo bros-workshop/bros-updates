@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# kickflip hooks/rebuilt: Pin installed a fresh build. The fragment resolves the build at load time
+# (HyprBro.load_plugin: current + builds), so it only has to exist; rewrite it in case it was missing.
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed kickflip || exit 0
+exec "$(dirname "$self")/install" --fragment

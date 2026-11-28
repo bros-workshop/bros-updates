@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# topshelf hooks/lift - Lift scenarios (contract: lift/README.md "hooks/lift"). Live only: needs the target's Noctalia
+# with the Top Shelf plugin. Talks to the target through WAYLAND_DISPLAY (noctalia msg) only.
+#   topshelf.meters  continuous  baseline: racks frozen (Send locked-in) / effect: live meters at full-send
+#   topshelf.island  event, 2 s  a volume card every 2 s in both phases; baseline: island off / effect: island on
+#   topshelf.viz     continuous  baseline: no spectrum widget / effect: spectrum placed (silent: no audio is played)
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+TS_COMP="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$TS_COMP")}"
+sd="${LIFT_STATE_DIR:-${TMPDIR:-/tmp}}"
+ID="hyprbro/topshelf"
+msg() { timeout 3 noctalia msg "$@" >/dev/null 2>&1; }
+available() {
+    command -v noctalia >/dev/null 2>&1 || { echo "Noctalia not installed"; exit 3; }
+    noctalia msg plugins list 2>/dev/null | grep -q "^$ID .*enabled" || { echo "Top Shelf plugin not enabled on the target"; exit 3; }
+}
+shelf() { "$TS_COMP/bin/bro-shelf" "$@" >/dev/null 2>&1; }
+case "${1:-}" in
+list)
+    cat <<'JSON'
+{"lift": 1, "scenarios": [
+  {"id": "topshelf.meters", "title": "bar meters ticking (vs frozen)", "kind": "continuous", "nested": false, "live": true, "verbs": ["check"]},
+  {"id": "topshelf.island", "title": "island card per volume event", "kind": "event", "period_s": 2, "nested": false, "live": true, "verbs": ["check"]},
+  {"id": "topshelf.viz", "title": "spectrum widget placed, silence", "kind": "continuous", "nested": false, "live": true, "verbs": ["check"]}
+]}
+JSON
+    ;;
+check) available ;;
+start)
+    id="$2" phase="$3"
+    available
+    case "$id" in
+    topshelf.meters)
+        if [ "$phase" = effect ]; then msg plugin "$ID:pulse" all send full-send; else msg plugin "$ID:pulse" all send locked-in; fi ;;
+    topshelf.island)
+        msg plugin "$ID:pulse" all send full-send
+        if [ "$phase" = effect ]; then msg plugin "$ID:pulse" all island on; else msg plugin "$ID:pulse" all island off; fi
+        ( v=40; while :; do
+              v=$(( v >= 80 ? 40 : v + 5 ))
+              noctalia msg plugin "$ID:pulse" all demo volume "0.$v" >/dev/null 2>&1
+              echo >>"$sd/$id.events"; sleep 2
+          done ) &
+        echo $! >"$sd/$id.driver" ;;
+    topshelf.viz)
+        [ -f "$sd/viz.prev" ] || { python3 -I -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get("viz")))' \
+            "${HYPRBRO_CONFIG:-$HOME/.config/hyprbro}/topshelf.json" 2>/dev/null || echo null; } >"$sd/viz.prev"
+        msg plugin "$ID:pulse" all send full-send
+        if [ "$phase" = effect ]; then shelf viz on; else shelf viz off; fi
+        sleep 1 ;;
+    *) echo "unknown scenario $id"; exit 3 ;;
+    esac ;;
+stop | restore)
+    for f in "$sd"/topshelf.*.driver; do [ -f "$f" ] && { kill "$(cat "$f")" 2>/dev/null; rm -f "$f"; }; done
+    msg plugin "$ID:pulse" all island on
+    msg plugin "$ID:pulse" all reload-send          # back to Send's real level
+    if [ -f "$sd/viz.prev" ]; then
+        case "$(cat "$sd/viz.prev")" in true) shelf viz on ;; false) shelf viz off ;; *) shelf unset viz ;; esac
+        rm -f "$sd/viz.prev"
+    fi
+    exit 0 ;;
+*) echo "usage: hooks/lift list | check ID | start ID baseline|effect | stop ID | restore" >&2; exit 64 ;;
+esac

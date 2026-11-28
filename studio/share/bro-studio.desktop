@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BrOS Studio
+Comment=Browse, try and customize your desktop
+Icon=preferences-desktop-theme
+Exec=bro studio
+Terminal=false
+Categories=Settings;DesktopSettings;

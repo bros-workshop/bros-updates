@@ -1,0 +1,451 @@
+# lingo catalog: project-wide — what HyprBro is, the base config's keys and gestures, recipes that
+# cross components. Owned by lingo (keys mirror hypr/config/binds.lua + inputs.lua, the shipped base).
+format = 1
+component = "hyprbro"
+tips = [
+    "`bro what <anything>` explains a command, an idea, a key or a component. Typos are fine.",
+    "`bro why` tells you why your desktop looks the way it does right now.",
+    "`bro how` lists step-by-step recipes; `bro how save battery` gives you one.",
+    "`bro where my keybinds` tells you which file to edit (and that HyprBro never touches it).",
+    "`SUPER + /` shows every shortcut and lets you remap them on the spot.",
+    "Press TAB after `bro ` in fish, zsh or bash: every move, with what it does.",
+    "`bro oops` lists the undo for whatever you just changed.",
+    "`bro sup` is the one-second status glance.",
+    "Three fingers down makes a window fullscreen; three fingers up burns it away.",
+    "`SUPER + ALT + Return` opens the HyprBro terminal; `CTRL + Space` in it opens the move palette.",
+]
+
+[[concept]]
+id = "hyprbro"
+title = "HyprBro"
+names = ["hyprbro", "what is this", "this desktop", "about", "hypr bro"]
+summary = "a Hyprland desktop that goes hard — and is safe to bail out of"
+headline = "A desktop that goes hard. And lets you bail any time."
+body = """
+**HyprBro** is a ready-made Hyprland desktop with jailbreak-era eye candy: rainbow borders that slowly turn,
+glassy wobbly windows, windows that burn away when you close them and drop in when you open them, plasma
+under the cursor, a 3D cube when you switch workspaces, a living top bar, a lock screen, screensaver and
+boot screens that all agree on one look — and one command, `bro`, to drive it.
+
+It reads your hardware (**the rig**) to pick sensible defaults, scales itself down on battery and during
+games (**Send**), measures what each effect costs (**Lift**), and has a panic key (**Bail**,
+`SUPER + CTRL + ALT + B`) that makes everything plain until you say otherwise.
+"""
+try = [["bro what", "the whole map"], ["bro sup", "how it's doing right now"], ["bro keys", "the shortcuts"]]
+see = ["concept:bro", "concept:bail", "concept:deck", "concept:send-levels"]
+
+[[concept]]
+id = "bro"
+title = "The bro command"
+names = ["bro", "cli", "commands", "moves", "terminal commands"]
+summary = "one command for everything; its subcommands are called moves"
+headline = "One command. Every move."
+body = """
+Everything HyprBro can do is a **move** of one command: `bro deck ride hellfire`, `bro send chill`,
+`bro bail`. Press TAB after `bro ` to see every move with what it does (fish, zsh and bash), or run `bro`
+on its own in the HyprBro terminal for a filter-as-you-type menu. Four moves just answer questions:
+`bro what` (explain anything), `bro why` (why it looks like this now), `bro how` (recipes), `bro where`
+(which file). `bro help` is the plain list.
+"""
+try = [["bro what deck", "explain a word"], ["bro how", "recipes"], ["bro help", "every move, one line each"]]
+see = ["bro what", "bro palette", "concept:hyprbro"]
+
+[[concept]]
+id = "glass"
+title = "Glass"
+names = ["glass", "blur", "transparency", "translucent", "frosted", "opacity", "see-through"]
+summary = "translucent, blurred windows"
+headline = "Smoked glass: you see the plasma glowing through."
+body = """
+Windows are slightly see-through (70% when focused, 50% when not, in golden-era) with a blur behind them,
+so the wallpaper and the plasma glow through like frosted glass. Decks choose the blur style (`kawase`,
+`frost`, `haze`, …) and amount; chill trims it, locked-in makes windows opaque, bail turns it off.
+"""
+try = [["bro deck set window.opacity_active 0.9", "less see-through"], ["bro deck set window.blur false", "no blur"]]
+see = ["concept:deck", "concept:send-levels"]
+
+[[concept]]
+id = "wobble"
+title = "Wobble"
+names = ["wobbly windows", "jelly", "wobble"]
+summary = "windows wobble like jelly while you drag them"
+headline = "Drag a window. It jiggles."
+body = "Dragging a window bends it like jelly (`window.wobble` in the deck, with intensity, stiffness and damping). It costs nothing while nothing moves. Off in locked-in and while bailed."
+try = [["bro deck set window.wobble false", "no wobble"]]
+see = ["concept:deck"]
+
+[[concept]]
+id = "screen-shaders"
+title = "Screen effects"
+names = ["crt", "chromatic aberration", "screen shader", "screen effects", "retro"]
+summary = "optional CRT / chromatic aberration over the whole screen"
+headline = "CRT mode, on demand. Off by default."
+body = "`SUPER + ALT + S` cycles the screen effects: off → CRT → chromatic aberration → off. They always start off after a login or reload, so color work is never affected by accident. `SUPER + ALT + SHIFT + S` (or Bail) turns them off instantly."
+see = ["key:super+alt+s"]
+
+[[concept]]
+id = "oz"
+title = "Oz"
+names = ["oz", "friend", "usb stick", "first boot", "new machine"]
+summary = "the friend HyprBro is built for (USB stick + one installer)"
+headline = "Built to be handed to a friend on a USB stick."
+body = "HyprBro is built to be handed over: a USB stick with CachyOS and HyprBro, one script on first boot, and everything explains itself (this help is part of that). The friend-facing quickstart is `docs/OZ.md` in the HyprBro folder."
+see = ["recipe:install", "place:repo"]
+
+# ------------------------------------------------------------------------------------------- base keys
+[[key]]
+chord = "SUPER + /"
+title = "Shortcuts overlay"
+summary = "every shortcut, searchable — remap them right there"
+group = "system"
+names = ["shortcuts", "keybinds overlay", "cheat sheet", "slash"]
+[[key]]
+chord = "SUPER + Space"
+title = "Launcher"
+summary = "app launcher"
+group = "apps"
+names = ["apps", "launcher", "start menu"]
+[[key]]
+chord = "SUPER + Return"
+title = "Terminal"
+summary = "your terminal"
+group = "apps"
+[[key]]
+chord = "SUPER + E"
+title = "Files"
+summary = "file manager"
+group = "apps"
+[[key]]
+chord = "SUPER + T"
+title = "Editor"
+summary = "text editor"
+group = "apps"
+[[key]]
+chord = "SUPER + C"
+title = "Calculator"
+summary = "calculator"
+group = "apps"
+[[key]]
+chord = "SUPER + G"
+title = "Quick search"
+summary = "search bar (`yt …` for YouTube, `wiki …` for Wikipedia)"
+group = "apps"
+names = ["search", "google", "youtube"]
+[[key]]
+chord = "SUPER + Q"
+title = "Close window"
+summary = "close the window (watch it burn)"
+group = "windows"
+names = ["close", "quit", "kill window"]
+see = ["concept:burn"]
+[[key]]
+chord = "SUPER + W"
+title = "Close window"
+summary = "close the window (same as SUPER + Q)"
+group = "windows"
+[[key]]
+chord = "SUPER + Escape"
+title = "Force kill"
+summary = "click a frozen window to kill it"
+group = "windows"
+[[key]]
+chord = "SUPER + F"
+title = "Fullscreen"
+summary = "fullscreen the window"
+group = "windows"
+[[key]]
+chord = "SUPER + ALT + Space"
+title = "Float"
+summary = "float / tile the window"
+group = "windows"
+[[key]]
+chord = "SUPER + J"
+title = "Split"
+summary = "swap the split direction"
+group = "windows"
+[[key]]
+chord = "SUPER + Arrows"
+title = "Move window"
+summary = "move the window left/right/up/down"
+group = "windows"
+[[key]]
+chord = "SUPER + SHIFT + Arrows"
+title = "Window to monitor"
+summary = "move the window to the next monitor that way"
+group = "windows"
+[[key]]
+chord = "SUPER + Drag"
+title = "Drag / resize"
+summary = "left mouse drags, right mouse resizes"
+group = "windows"
+[[key]]
+chord = "SUPER + Tab"
+title = "Window switcher"
+summary = "switch windows"
+group = "windows"
+[[key]]
+chord = "ALT + Tab"
+title = "Window picker"
+summary = "pick a window"
+group = "windows"
+[[key]]
+chord = "SUPER + CTRL + Left/Right"
+title = "Workspace"
+summary = "previous / next workspace (the cube spins)"
+group = "workspaces"
+see = ["component:kickflip"]
+[[key]]
+chord = "SUPER + CTRL + Down"
+title = "Empty workspace"
+summary = "jump to the next empty workspace"
+group = "workspaces"
+[[key]]
+chord = "SUPER + ALT + 1…0"
+title = "Workspace N"
+summary = "go to workspace N"
+group = "workspaces"
+[[key]]
+chord = "SUPER + CTRL + SHIFT + 1…0"
+title = "Send to workspace"
+summary = "move the window to workspace N"
+group = "workspaces"
+[[key]]
+chord = "SUPER + S"
+title = "Scratchpad"
+summary = "show/hide the scratchpad (SUPER + SHIFT + S puts a window there)"
+group = "workspaces"
+[[key]]
+chord = "SUPER + D"
+title = "Desktop"
+summary = "peek at the wallpaper; again to come back"
+group = "workspaces"
+[[key]]
+chord = "SUPER + Plus/Minus"
+title = "Zoom"
+summary = "zoom the screen in/out"
+group = "system"
+[[key]]
+chord = "SUPER + V"
+title = "Clipboard"
+summary = "clipboard history"
+group = "system"
+[[key]]
+chord = "SUPER + A"
+title = "Notifications"
+summary = "notification center"
+group = "system"
+[[key]]
+chord = "SUPER + X"
+title = "Control center"
+summary = "quick settings"
+group = "system"
+[[key]]
+chord = "SUPER + Z"
+title = "Settings"
+summary = "bar/shell settings"
+group = "system"
+[[key]]
+chord = "SUPER + ALT + C"
+title = "Power menu"
+summary = "Peace Out: lock, sleep, log out, restart, shut down"
+group = "system"
+names = ["power menu", "shutdown", "reboot", "peace out"]
+body = "Peace Out's menu. While bailed (fragments skipped) this key is Noctalia's session panel again."
+see = ["bro peace"]
+[[key]]
+chord = "SUPER + SHIFT + W"
+title = "Wallpaper"
+summary = "wallpaper picker"
+group = "look"
+[[key]]
+chord = "SUPER + ALT + S"
+title = "Screen effects"
+summary = "cycle off → CRT → chromatic aberration"
+group = "look"
+see = ["concept:screen-shaders"]
+[[key]]
+chord = "SUPER + ALT + SHIFT + S"
+title = "Screen effects off"
+summary = "screen effects off, instantly"
+group = "look"
+[[key]]
+chord = "Print"
+title = "Screenshot"
+summary = "region to clipboard (SHIFT: to ~/Pictures/Screenshots, SUPER: full screen)"
+group = "system"
+names = ["screenshot", "screen capture"]
+[[key]]
+chord = "SUPER + P"
+title = "Color picker"
+summary = "pick a color from the screen"
+group = "system"
+[[key]]
+chord = "CTRL + SHIFT + 1…0"
+title = "Window opacity"
+summary = "set the window's opacity to 10%…100%"
+group = "look"
+[[key]]
+chord = "3 fingers up"
+title = "Close (gesture)"
+summary = "flick the window up into the flames"
+group = "gestures"
+see = ["concept:burn"]
+[[key]]
+chord = "3 fingers down"
+title = "Fullscreen (gesture)"
+summary = "bring the window closer (fullscreen)"
+group = "gestures"
+[[key]]
+chord = "3 fingers sideways"
+title = "Workspace (gesture)"
+summary = "switch workspace — the cube follows your fingers"
+group = "gestures"
+names = ["4 fingers sideways", "swipe"]
+see = ["component:kickflip"]
+
+# ------------------------------------------------------------------------------------------- recipes
+[[recipe]]
+id = "add-keybind"
+task = "add or change a keybind"
+names = ["keybind", "shortcut", "hotkey", "remap", "bind a key", "my own key"]
+body = "Two ways; both survive updates."
+steps = [
+    ["SUPER + /", "the Shortcuts overlay: search, remap, add — saved for you"],
+    ["$EDITOR ~/.config/hypr/local/binds.lua", "or by hand: hl.bind(\"SUPER + B\", hl.dsp.exec_cmd(\"firefox\"))"],
+    ["hl.unbind(\"SUPER + Q\")", "replacing a base key? unbind it first, then bind it"],
+    ["bro keys", "check what's bound"],
+]
+see = ["place:local", "bro keys"]
+
+[[recipe]]
+id = "find-shortcut"
+task = "find a shortcut"
+names = ["what key", "which key", "keyboard shortcut", "hotkeys", "keys"]
+steps = [["bro keys", "every key, grouped"], ["bro keys workspace", "filter"], ["SUPER + /", "the searchable overlay"]]
+see = ["bro keys"]
+
+[[recipe]]
+id = "learn"
+task = "learn this desktop"
+names = ["new here", "getting started", "tutorial", "start", "beginner", "first steps"]
+steps = [
+    ["bro what", "the map: every part and every move"],
+    ["bro keys", "the shortcuts that matter on day one"],
+    ["bro deck list", "the looks you can ride"],
+    ["bro how", "recipes for common tasks"],
+    ["SUPER + CTRL + ALT + B", "and the panic key, just in case"],
+]
+see = ["concept:hyprbro"]
+
+[[recipe]]
+id = "less-candy"
+task = "turn one effect off"
+names = ["turn off", "disable", "too much", "less effects", "no fire", "no cube", "no plasma", "no wobble"]
+body = "Every effect is a deck key; override it on the riding deck (or `--all` decks)."
+steps = [
+    ["bro deck set drip.close none", "no close effect (fire)"],
+    ["bro deck set drip.open none", "no drop-ins"],
+    ["bro deck set kickflip.enabled false", "no cube"],
+    ["bro deck set plasma.enabled false", "no plasma (or SUPER + ALT + F for this session)"],
+    ["bro deck set window.wobble false", "no wobble"],
+    ["bro deck unset drip.close", "undo any of them"],
+]
+see = ["concept:overrides", "concept:bail"]
+
+# ------------------------------------------------------------------------------------------- phrases
+# Sentences (lingo/lib/lingo/grammar.py): (optional) words, a|b alternatives, {slots}. `run` is the move.
+[[phrase]]
+say = ["what is going on", "what is happening", "what is up with my desktop", "why does it look like this", "why does my desktop look like this", "why is it like this"]
+run = "why"
+theme = "what's going on"
+summary = "why your desktop looks and behaves like this right now"
+
+[[phrase]]
+say = ["how is it going", "what is up", "status", "give me the status", "quick status"]
+run = "sup"
+theme = "what's going on"
+summary = "the one-second glance"
+
+[[phrase]]
+say = ["is everything ok|okay|fine|good|alright|healthy", "is it ok|okay|healthy|broken", "check everything", "check my setup", "run a health check|checkup", "health check", "anything wrong"]
+run = "doctor"
+theme = "what's going on"
+summary = "the full health check"
+
+[[phrase]]
+say = ["what changed", "what is new", "what happened", "what did i change", "what just changed", "what was updated", "show me what changed"]
+run = "changes"
+theme = "what's going on"
+summary = "decks, levels, bails, installs, upgrades — newest last"
+
+[[phrase]]
+say = ["am i bailed", "is it bailed", "why is everything plain", "why is it plain", "why are the effects off", "where did the effects go"]
+run = "why"
+theme = "what's going on"
+summary = "bailed? benched? on hold? — and why"
+
+[[phrase]]
+say = ["what can i say", "what can you do", "what do you understand", "show me the phrasebook", "phrasebook", "what are the sentences"]
+run = "say"
+theme = "help"
+summary = "this phrasebook"
+
+[[phrase]]
+say = ["help", "help me", "i am lost", "where do i start", "what is this", "what is hyprbro"]
+run = "what"
+theme = "help"
+summary = "the map of everything"
+
+[[phrase]]
+say = ["what is|are {thing}", "explain {thing}", "tell me about {thing}", "what does {thing} mean", "what the heck is {thing}"]
+run = "what {thing}"
+theme = "help"
+summary = "explain a move, an idea, a key or a part"
+
+[[phrase]]
+say = ["how do|can i {task}", "how to {task}", "teach me to|how to {task}", "show me how to {task}"]
+run = "how {task}"
+theme = "help"
+summary = "a step-by-step recipe"
+
+[[phrase]]
+say = ["where is|are {thing}", "where do i find {thing}", "where does {thing} live", "which file is {thing}", "where can i change {thing}"]
+run = "where {thing}"
+theme = "help"
+summary = "which file owns it, and may you edit it"
+
+[[phrase]]
+say = ["what does {key} do", "what is {key} for", "what happens when i press {key}", "what is {key}"]
+run = "what {key}"
+theme = "help"
+summary = "what a key does"
+
+[[phrase]]
+say = ["show me the keys|shortcuts|keybinds", "what are the keys|shortcuts|keybinds", "list the keys|shortcuts", "keyboard shortcuts", "what keys are there"]
+run = "keys"
+theme = "help"
+summary = "every key and gesture"
+
+[[phrase]]
+say = ["what is the panic key", "how do i panic", "what if it breaks", "what if something breaks"]
+run = "what bail"
+theme = "help"
+summary = "the panic key, explained"
+
+[[phrase]]
+say = ["show me the moves", "list all the moves", "what moves are there", "every move", "all the commands", "list the commands"]
+run = "what --list moves"
+theme = "help"
+summary = "every move, one line each"
+
+[[phrase]]
+say = ["open the palette", "show the palette", "palette please", "command menu"]
+run = "palette"
+theme = "help"
+summary = "the filter-as-you-type move menu"
+
+[[phrase]]
+say = ["open a|the bro terminal", "new bro terminal", "open the hyprbro terminal", "hyprbro terminal"]
+run = "term"
+theme = "help"
+summary = "the glassy HyprBro terminal"

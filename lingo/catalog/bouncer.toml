@@ -1,0 +1,778 @@
+# lingo catalog: bouncer (lock screen). Written by lingo until bouncer adopts it as bouncer/lingo.toml.
+format = 1
+component = "bouncer"
+title = "Bouncer"
+group = "screens"
+summary = "the lock screen: slide to unlock, CRT power-down"
+headline = "Nobody gets past the bouncer."
+body = """
+**Bouncer** is HyprBro's lock screen. Locking plays a CRT power-down of your desktop into the deck's lock
+scene; you slide to unlock and type your password into glowing gems that spring, spark and shatter; a
+correct password fuses into a light sweep and the desktop powers back on. It is fail-closed: if the lock
+ever crashed, the session stays locked and a supervisor brings a fresh lock screen back.
+`SUPER + L` locks; idle locking comes from Zone.
+"""
+see = ["bro lock", "key:super+l", "component:zone"]
+names = ["lock", "lock screen", "lockscreen", "slide to unlock", "password"]
+tips = ["`SUPER + L` locks with the CRT animation; `bro lock --no-anim` locks instantly."]
+
+[[command]]
+path = "lock"
+summary = "lock the screen with Bouncer (returns when unlocked)"
+headline = "Lock it down."
+safety = "changes"
+body = """
+Locks now with the deck's animation and returns when you unlock. `-d` returns as soon as the screen is
+locked (for scripts), `--no-anim` locks instantly, `--suspend` locks and then suspends once the lock is on
+screen. `--recover-help` explains what to do from a text console if a lock screen ever died. If Bouncer
+isn't installed, it falls back to hyprlock or swaylock rather than leave the screen open.
+"""
+usage = "bro lock [-d] [--no-anim] [--suspend] [--status] [--recover-help]"
+examples = [["bro lock", "lock with the animation"], ["bro lock --suspend", "lock, then sleep"], ["bro lock --recover-help", "if a lock screen ever died"]]
+see = ["component:bouncer", "key:super+l"]
+validate = { kind = "source", files = ["bouncer/bin/bro-lock", "bouncer/src/supervisor.c"], subs = "case:all", ignore = ["--recover", "--status-fd", "--safe"] }  # supervisor -> locker plumbing
+flags = [
+    { name = "-d", summary = "return once the screen is locked (scripts)" },
+    { name = "--daemonize", summary = "same as -d" },
+    { name = "--no-anim", summary = "instant lock, no CRT/glass animation" },
+    { name = "--suspend", summary = "lock (with animation), then suspend" },
+    { name = "--status", summary = "locked / locking / unlocking / unlocked" },
+    { name = "--recover-help", summary = "what to do from a TTY if the lock died" },
+    { name = "--style", arg = "STYLE", values = ["crt", "glass", "plain"], summary = "lock animation style (default: the deck's bouncer.style)" },
+    { name = "--plain", summary = "plain lock scene (what bail uses)" },
+    { name = "--sleep", summary = "instant lock for going to sleep (no animation, returns at once)" },
+    { name = "--verbose", summary = "log more (bouncer.log)" },
+    { name = "-v", summary = "same as --verbose" },
+    { name = "--help", summary = "usage" },
+]
+
+[[key]]
+chord = "SUPER + L"
+title = "Lock"
+summary = "lock the screen (Bouncer)"
+group = "system"
+names = ["lock key"]
+see = ["bro lock"]
+
+[[place]]
+id = "bouncer-log"
+thing = "the lock screen's log"
+names = ["bouncer.log", "lock log"]
+path = "$HYPRBRO_STATE/bouncer/bouncer.log"
+owner = "bouncer"
+edit = "no — read it when the lock misbehaved"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["lock (the) screen", "lock it", "lock (my) computer|laptop|pc|desktop", "lock up", "lock me out"]
+run = "lock"
+theme = "screens"
+summary = "lock with Bouncer"
+
+[[phrase]]
+say = ["lock and sleep", "lock it and sleep", "lock and suspend"]
+run = "lock --suspend"
+theme = "screens"
+summary = "lock, then suspend"
+
+[[phrase]]
+say = ["is it locked", "is the screen locked"]
+run = "lock --status"
+theme = "screens"
+summary = "locked / unlocked"
+
+# ======================================================================================= round 3: every setting
+# Lock-screen options are deck keys (`bouncer.*`); looks follow the deck, personal ones (what the slider says,
+# 12/24 h, seconds, widgets) are set for every deck.
+[[slot]]
+name = "lockpreset"
+values = [["neon", ""], ["golden-era", ""], ["terminal", ""], ["minimal", ""]]
+synonyms = { "golden" = "golden-era", "golden era" = "golden-era", "the og" = "golden-era", "hacker" = "terminal", "matrix" = "terminal", "clean" = "minimal", "simple" = "minimal", "plain" = "minimal" }
+sample = "terminal"
+
+[[slot]]
+name = "locktransition"
+values = [["crt", ""], ["glass", ""], ["none", ""], ["plain", ""]]
+synonyms = { "old tv" = "crt", "tv" = "crt", "frosted" = "glass", "nothing" = "none", "instant" = "none", "no animation" = "none" }
+sample = "glass"
+
+[[slot]]
+name = "bands"
+values = [["scanlines", ""], ["glass", ""], ["classic", ""], ["none", ""]]
+synonyms = { "scan lines" = "scanlines", "crt" = "scanlines", "frosted" = "glass", "ios" = "classic", "iphone" = "classic", "old school" = "classic", "nothing" = "none", "no" = "none" }
+sample = "glass"
+
+[[slot]]
+name = "clockstyle"
+values = [["neon", ""], ["classic", ""], ["glitch", ""]]
+synonyms = { "glitchy" = "glitch", "glitched" = "glitch", "broken" = "glitch", "glowing" = "neon", "normal" = "classic", "plain" = "classic", "simple" = "classic" }
+sample = "glitch"
+
+[[slot]]
+name = "lockscene"
+values = [["auto", ""], ["wallpaper", ""], ["motif", ""], ["monolith", ""], ["plasma", ""], ["rainglass", ""], ["oilslick", ""], ["prism", ""], ["shadows", ""], ["bokeh", ""], ["lavalamp", ""], ["nightmarket", ""]]
+synonyms = { "night market" = "nightmarket", "market" = "nightmarket", "neon alley" = "nightmarket", "the alley" = "nightmarket", "oil" = "oilslick", "oil slick" = "oilslick", "black water" = "oilslick", "rainbow" = "prism", "rain" = "rainglass", "rain on glass" = "rainglass", "rainy window" = "rainglass", "lava lamp" = "lavalamp", "lava" = "lavalamp", "lights" = "bokeh", "blurry lights" = "bokeh", "my wallpaper" = "wallpaper", "the wallpaper" = "wallpaper", "the motif" = "motif", "slab" = "monolith", "2001" = "monolith" }
+sample = "rainglass"
+
+[[slot]]
+name = "ambient"
+values = [["auto", ""], ["mirror", ""], ["static", ""], ["off", ""], ["plasma", ""], ["rainglass", ""], ["shadows", ""], ["bokeh", ""], ["lavalamp", ""], ["monolith", ""]]
+synonyms = { "same" = "mirror", "the same" = "mirror", "copy" = "mirror", "still" = "static", "nothing" = "off", "black" = "off", "rain" = "rainglass", "lava lamp" = "lavalamp" }
+sample = "bokeh"
+
+[[slot]]
+name = "crtlevel"
+values = [["off", ""], ["subtle", ""], ["medium", ""], ["full", ""]]
+synonyms = { "none" = "off", "no" = "off", "a little" = "subtle", "light" = "subtle", "some" = "medium", "half" = "medium", "heavy" = "full", "max" = "full", "all the way" = "full", "strong" = "full" }
+sample = "full"
+
+[[phrase]]
+say = ["make the lock screen say {text}", "lock screen says {text}", "slide text {text}", "change the slider text to {text}", "the slider says {text}"]
+run = "deck set bouncer.slide_text {text} --all"
+theme = "screens"
+summary = "what the unlock slider says (or a preset: slide, third eye, warrant)"
+
+[[phrase]]
+say = ["third eye lock screen", "open your third eye", "make the lock screen say third eye"]
+run = "deck set bouncer.slide_text third-eye --all"
+theme = "screens"
+
+[[phrase]]
+say = ["slide to unlock (again)", "normal slider text", "reset the slider text"]
+run = "deck unset bouncer.slide_text --all"
+theme = "screens"
+
+[[phrase]]
+say = ["use the {lockpreset} lock screen", "{lockpreset} lock screen", "make the lock screen {lockpreset}", "lock screen preset {lockpreset}"]
+run = "deck set bouncer.preset {lockpreset}"
+theme = "screens"
+
+[[phrase]]
+say = ["lock with (a|the) {locktransition} (animation|transition)", "{locktransition} lock animation", "make the lock animation {locktransition}", "lock animation {locktransition}"]
+run = "deck set bouncer.style {locktransition}"
+theme = "screens"
+
+[[phrase]]
+say = ["{bands} bands (on the lock screen)", "make the lock bands {bands}", "lock screen bands {bands}"]
+run = "deck set bouncer.bands {bands}"
+theme = "screens"
+
+[[phrase]]
+say = ["neon slider", "glowing slider", "make the slider neon"]
+run = "deck set bouncer.slider neon"
+theme = "screens"
+
+[[phrase]]
+say = ["classic slider", "old iphone slider", "make the slider classic"]
+run = "deck set bouncer.slider classic"
+theme = "screens"
+
+[[phrase]]
+say = ["gems for the password", "show gems when i type", "password gems"]
+run = "deck set bouncer.gems gems --all"
+theme = "screens"
+
+[[phrase]]
+say = ["dots for the password", "show dots when i type", "password dots"]
+run = "deck set bouncer.gems dots --all"
+theme = "screens"
+
+[[phrase]]
+say = ["diamonds for the password", "show diamonds when i type", "password diamonds"]
+run = "deck set bouncer.gems diamonds --all"
+theme = "screens"
+
+[[phrase]]
+say = ["padlock on the lock screen", "lock emblem", "show the padlock"]
+run = "deck set bouncer.emblem lock"
+theme = "screens"
+
+[[phrase]]
+say = ["key on the lock screen", "holographic key", "show the key"]
+run = "deck set bouncer.emblem key"
+theme = "screens"
+
+[[phrase]]
+say = ["no emblem (on the lock screen)", "hide the padlock", "no padlock"]
+run = "deck set bouncer.emblem none"
+theme = "screens"
+
+[[phrase]]
+say = ["{clockstyle} the clock", "{clockstyle} clock", "make the clock {clockstyle}", "lock screen clock {clockstyle}"]
+run = "deck set bouncer.clock_style {clockstyle}"
+theme = "screens"
+summary = "the lock clock: neon, classic, or glitching seconds"
+
+[[phrase]]
+say = ["24 hour clock", "twenty four hour clock", "military time", "make the lock clock 24 hour"]
+run = "deck set bouncer.clock_format 24h --all"
+theme = "screens"
+
+[[phrase]]
+say = ["12 hour clock", "twelve hour clock", "am pm clock", "make the lock clock 12 hour"]
+run = "deck set bouncer.clock_format 12h --all"
+theme = "screens"
+
+[[phrase]]
+say = ["clock format like the bar", "auto clock format", "clock follows my locale"]
+run = "deck set bouncer.clock_format auto --all"
+theme = "screens"
+
+[[phrase]]
+say = ["show seconds (on the lock screen)", "seconds on the lock clock", "lock clock with seconds"]
+run = "deck set bouncer.seconds true --all"
+theme = "screens"
+
+[[phrase]]
+say = ["hide (the) seconds (on the lock screen)", "no seconds on the lock clock"]
+run = "deck set bouncer.seconds false --all"
+theme = "screens"
+
+[[phrase]]
+say = ["clock in the middle (of the lock screen)", "center the lock clock", "centered lock clock"]
+run = "deck set bouncer.clock_position center"
+theme = "screens"
+
+[[phrase]]
+say = ["clock at the top (of the lock screen)", "lock clock at the top"]
+run = "deck set bouncer.clock_position top"
+theme = "screens"
+
+[[phrase]]
+say = ["show the date (on the lock screen)", "date on the lock screen"]
+run = "deck set bouncer.date true --all"
+theme = "screens"
+
+[[phrase]]
+say = ["hide the date (on the lock screen)", "no date on the lock screen"]
+run = "deck set bouncer.date false --all"
+theme = "screens"
+
+[[phrase]]
+say = ["lock clock font {text}", "make the lock clock font {text}", "use {text} for the lock clock"]
+run = "deck set bouncer.font_clock {text}"
+theme = "screens"
+
+[[phrase]]
+say = ["lock screen font {text}", "make the lock screen font {text}"]
+run = "deck set bouncer.font_ui {text}"
+theme = "screens"
+
+[[phrase]]
+say = ["show the music on the lock screen", "now playing on the lock screen", "music in the middle of the lock screen"]
+run = "deck set bouncer.media center --all"
+theme = "screens"
+
+[[phrase]]
+say = ["music at the bottom of the lock screen", "now playing at the bottom"]
+run = "deck set bouncer.media bottom --all"
+theme = "screens"
+
+[[phrase]]
+say = ["hide the music on the lock screen", "no now playing on the lock screen", "no music on the lock screen"]
+run = "deck set bouncer.media off --all"
+theme = "screens"
+
+[[phrase]]
+say = ["let me skip songs on the lock screen", "music controls on the lock screen"]
+run = "deck set bouncer.media_controls true --all"
+theme = "screens"
+
+[[phrase]]
+say = ["no music controls on the lock screen", "don't let anyone skip songs"]
+run = "deck set bouncer.media_controls false --all"
+theme = "screens"
+
+[[phrase]]
+say = ["download album art", "fetch album art", "album art on the lock screen"]
+run = "deck set bouncer.fetch_art true --all"
+theme = "screens"
+
+[[phrase]]
+say = ["don't download album art", "no album art downloads", "keep the lock screen offline"]
+run = "deck set bouncer.fetch_art false --all"
+theme = "screens"
+
+[[phrase]]
+say = ["show the battery on the lock screen", "battery on the lock screen"]
+run = "deck set bouncer.battery top-right --all"
+theme = "screens"
+
+[[phrase]]
+say = ["battery top left on the lock screen", "move the lock battery to the left"]
+run = "deck set bouncer.battery top-left --all"
+theme = "screens"
+
+[[phrase]]
+say = ["hide the battery on the lock screen", "no battery on the lock screen"]
+run = "deck set bouncer.battery off --all"
+theme = "screens"
+
+[[phrase]]
+say = ["show notifications on the lock screen", "notification count on the lock screen"]
+run = "deck set bouncer.notifications top --all"
+theme = "screens"
+
+[[phrase]]
+say = ["notifications top left on the lock screen"]
+run = "deck set bouncer.notifications top-left --all"
+theme = "screens"
+
+[[phrase]]
+say = ["hide notifications on the lock screen", "no notifications on the lock screen", "private lock screen"]
+run = "deck set bouncer.notifications off --all"
+theme = "screens"
+
+[[phrase]]
+say = ["{lockscene} behind the lock (screen)", "make the lock screen {lockscene}", "lock screen background {lockscene}", "lock screen scene {lockscene}", "lock with {lockscene}"]
+run = "deck set bouncer.background {lockscene}"
+theme = "screens"
+summary = "the lock backdrop: monolith, plasma, rain on glass, your wallpaper, the motif…"
+
+[[phrase]]
+say = ["use {text} as the lock screen picture|wallpaper", "lock screen picture|wallpaper {text}"]
+run = "deck set bouncer.wallpaper {text}"
+theme = "screens"
+
+[[phrase]]
+say = ["blur the lock screen more", "blurrier lock screen", "more blur on the lock screen"]
+run = "deck set bouncer.background_blur 2.5"
+theme = "screens"
+
+[[phrase]]
+say = ["blur the lock screen less", "sharper lock screen", "no blur on the lock screen"]
+run = "deck set bouncer.background_blur 0"
+theme = "screens"
+
+[[phrase]]
+say = ["brighter lock screen", "dim the lock screen less", "make the lock screen brighter"]
+run = "deck set bouncer.background_dim 0.6"
+theme = "screens"
+
+[[phrase]]
+say = ["darker lock screen", "dim the lock screen more", "make the lock screen darker"]
+run = "deck set bouncer.background_dim 0.95"
+theme = "screens"
+
+[[slot]]
+name = "lockquality"
+values = [["auto", ""], ["low", ""], ["medium", ""], ["high", ""], ["static", ""]]
+synonyms = { "best" = "high", "max" = "high", "cheap" = "low", "potato" = "low", "still" = "static", "frozen" = "static", "normal" = "auto" }
+sample = "high"
+
+[[phrase]]
+say = ["lock screen quality {lockquality}", "render the lock screen at {lockquality} quality", "{lockquality} quality lock screen"]
+run = "deck set bouncer.background_quality {lockquality}"
+theme = "screens"
+summary = "auto, low, medium, high or static"
+
+[[phrase]]
+say = ["still lock screen", "static lock screen", "don't animate the lock screen (background)"]
+run = "deck set bouncer.background_quality static"
+theme = "screens"
+
+[[phrase]]
+say = ["lock screen at {number} fps", "lock screen fps {number}"]
+run = "deck set bouncer.background_fps {number}"
+theme = "screens"
+
+[[phrase]]
+say = ["{ambient} on the other screens|monitors", "other monitors show {ambient}", "make the other screens {ambient}"]
+run = "deck set bouncer.ambient {ambient}"
+theme = "screens"
+
+[[phrase]]
+say = ["{crtlevel} crt (on the lock screen)", "make the lock crt {crtlevel}", "crt effect {crtlevel}", "lock screen crt {crtlevel}"]
+run = "deck set bouncer.crt {crtlevel}"
+theme = "screens"
+
+[[phrase]]
+say = ["glitch when i type", "crt kicks on", "glitch on a wrong password"]
+run = "deck set bouncer.crt_kicks true"
+theme = "screens"
+
+[[phrase]]
+say = ["don't glitch when i type", "crt kicks off", "no glitch on a wrong password"]
+run = "deck set bouncer.crt_kicks false"
+theme = "screens"
+
+[[phrase]]
+say = ["just the clock on the other screens|monitors", "other monitors show the clock"]
+run = "deck set bouncer.others clock --all"
+theme = "screens"
+
+[[phrase]]
+say = ["full lock on every screen|monitor", "other monitors show everything"]
+run = "deck set bouncer.others full --all"
+theme = "screens"
+
+[[phrase]]
+say = ["black out the other screens|monitors", "blank the other monitors", "other monitors black"]
+run = "deck set bouncer.others blank --all"
+theme = "screens"
+
+[[phrase]]
+say = ["lock on {word} (first)", "main lock screen on {word}", "put the lock on {word}"]
+run = "deck set bouncer.main_output {word} --all"
+theme = "screens"
+summary = "which monitor gets the full lock (a connector name, like DP-1)"
+
+[[phrase]]
+say = ["stop the lock animation after {number} seconds", "lock shimmer for {number} seconds"]
+run = "deck set bouncer.shimmer_seconds {number} --all"
+theme = "screens"
+
+[[phrase]]
+say = ["fold the password away after {number} seconds", "hide the password field after {number} seconds"]
+run = "deck set bouncer.password_seconds {number} --all"
+theme = "screens"
+
+[[phrase]]
+say = ["preview the lock screen", "show me the lock screen", "what does the lock screen look like"]
+run = "lock preview"
+theme = "screens"
+
+[[phrase]]
+say = ["check my lock screen settings|config", "is my lock screen config ok", "lock screen settings"]
+run = "lock config --check"
+theme = "screens"
+
+[[command]]
+path = "lock preview"
+summary = "render the lock screen offscreen to a PNG (try options with flags)"
+safety = "read"
+body = "Draws the lock screen as it would look, without locking: `--clock glitch`, `--bands glass`, `--background rainglass`, `--crt full`, `--slide-text \"get a warrant\"` and the other options try a look before you set it (`--size WxH`, `--shot FILE.png`)."
+usage = "bro lock preview [--size WxH] [--shot FILE.png] [--OPTION VALUE…]"
+
+[[command]]
+path = "lock config"
+summary = "the lock screen's settings (--check validates, --init writes a file)"
+safety = "read"
+body = "Prints the effective lock-screen options (defaults < deck `bouncer.*` < `~/.config/hyprbro/bouncer.toml` < env). `--check [FILE]` names unknown keys and bad values, `--template` prints a commented file, `--init` writes one."
+usage = "bro lock config [--check [FILE] | --template | --init]"
+
+[[setting]]
+key = "bouncer.preset"
+values = ["neon", "golden-era", "terminal", "minimal"]
+[[setting]]
+key = "bouncer.style"
+values = ["crt", "glass", "none", "plain"]
+summary = "the lock/unlock animation (bouncer.transition is the same key)"
+[[setting]]
+key = "bouncer.bands"
+values = ["scanlines", "glass", "classic", "none"]
+[[setting]]
+key = "bouncer.slider"
+values = ["neon", "classic"]
+[[setting]]
+key = "bouncer.gems"
+values = ["gems", "dots", "diamonds"]
+[[setting]]
+key = "bouncer.emblem"
+values = ["lock", "key", "none"]
+[[setting]]
+key = "bouncer.clock_style"
+values = ["neon", "classic", "glitch"]
+[[setting]]
+key = "bouncer.clock_format"
+values = ["auto", "24h", "12h"]
+[[setting]]
+key = "bouncer.seconds"
+values = ["true", "false"]
+[[setting]]
+key = "bouncer.clock_position"
+values = ["top", "center"]
+[[setting]]
+key = "bouncer.date"
+values = ["true", "false"]
+[[setting]]
+key = "bouncer.slide_text"
+summary = "what the slider says (≤ 127 bytes) or a preset"
+[[setting]]
+key = "bouncer.font_clock"
+[[setting]]
+key = "bouncer.font_ui"
+[[setting]]
+key = "bouncer.media"
+values = ["center", "bottom", "off"]
+[[setting]]
+key = "bouncer.media_controls"
+values = ["true", "false"]
+[[setting]]
+key = "bouncer.fetch_art"
+values = ["true", "false"]
+[[setting]]
+key = "bouncer.battery"
+values = ["top-right", "top-left", "off"]
+[[setting]]
+key = "bouncer.notifications"
+values = ["top", "top-left", "off"]
+[[setting]]
+key = "bouncer.background"
+values = ["auto", "wallpaper", "motif", "monolith", "plasma", "rainglass", "oilslick", "prism", "shadows", "bokeh", "lavalamp", "nightmarket"]
+[[setting]]
+key = "bouncer.wallpaper"
+[[setting]]
+key = "bouncer.background_blur"
+[[setting]]
+key = "bouncer.background_dim"
+[[setting]]
+key = "bouncer.background_quality"
+values = ["auto", "low", "medium", "high", "static"]
+[[setting]]
+key = "bouncer.background_fps"
+[[setting]]
+key = "bouncer.ambient"
+values = ["auto", "mirror", "static", "off"]
+[[setting]]
+key = "bouncer.crt"
+values = ["off", "subtle", "medium", "full"]
+[[setting]]
+key = "bouncer.crt_kicks"
+values = ["true", "false"]
+[[setting]]
+key = "bouncer.others"
+values = ["clock", "full", "blank"]
+[[setting]]
+key = "bouncer.main_output"
+[[setting]]
+key = "bouncer.shimmer_seconds"
+[[setting]]
+key = "bouncer.password_seconds"
+[[setting]]
+key = "bouncer.crt_scanlines"
+no_sentence = "eight fine CRT strengths (crt_aberration, _scanlines, _mask, _curvature, _vignette, _flicker, _humbar, _bloom, 0–1): `bro full crt` / `bro subtle crt` cover what people mean; the fine knobs stay `bro deck set bouncer.crt_<name> 0.4`"
+[[setting]]
+key = "bouncer.pam_service"
+no_sentence = "the PAM service name is system plumbing, not a look"
+[[setting]]
+key = "bouncer.colors"
+waiting = "lock-only colors: ~/.config/hyprbro/bouncer.toml [colors] (the deck's palette.* colors every component — `bro make the accent pink`)"
+
+[[command]]
+path = "lock tour"
+summary = "every lock screen scene in turn, in a window (nothing locks)"
+safety = "read"
+body = "Opens the lock screen in a window and steps through every scene: arrows step, Esc quits. Nothing is locked."
+
+[[command]]
+path = "lock set"
+summary = "change a lock-screen option on this machine (every deck)"
+safety = "changes"
+usage = "bro lock set KEY VALUE"
+args = [{ name = "KEY", summary = "an option: background, crt, clock, bands, slide_text…" }, { name = "VALUE", summary = "its value" }]
+examples = [["bro lock set background rainglass", "rain on glass behind the lock"]]
+
+[[command]]
+path = "lock unset"
+summary = "a lock-screen option back to the deck's value / the default"
+safety = "changes"
+usage = "bro lock unset KEY"
+args = [{ name = "KEY", summary = "the option" }]
+
+[[command]]
+path = "lock get"
+summary = "the value of a lock-screen option in effect"
+safety = "read"
+usage = "bro lock get KEY"
+args = [{ name = "KEY", summary = "the option" }]
+
+[[command]]
+path = "lock crt"
+summary = "the lock screen's CRT one step stronger or weaker"
+safety = "changes"
+usage = "bro lock crt up|down"
+args = [{ name = "WAY", values = [["up", "stronger"], ["down", "weaker"]], summary = "up or down" }]
+
+[[phrase]]
+say = ["show me every lock screen", "show me the lock screens", "lock screen tour", "tour the lock screens", "walk me through the lock screens"]
+run = "lock tour"
+theme = "screens"
+
+[[phrase]]
+say = ["more crt", "more crt on the lock screen", "crank the crt", "stronger crt", "turn the crt up"]
+run = "lock crt up"
+theme = "screens"
+
+[[phrase]]
+say = ["less crt", "less crt on the lock screen", "weaker crt", "tone down the crt", "turn the crt down"]
+run = "lock crt down"
+theme = "screens"
+
+[[phrase]]
+say = ["what is the lock screen {word}", "what is the lock {word} set to", "lock screen {word} setting"]
+run = "lock get {word}"
+theme = "screens"
+
+[[phrase]]
+say = ["reset the lock screen {word}", "lock {word} like the deck again"]
+run = "lock unset {word}"
+theme = "screens"
+
+[[phrase]]
+say = ["set the lock screen {word} to {text}", "lock screen {word} {text}"]
+run = "lock set {word} {text}"
+theme = "screens"
+
+[[command]]
+path = "lock thumbs"
+summary = "redraw HyprBro Customize's lock screen thumbnails (after a deck switch)"
+safety = "read"
+hidden = true
+
+# ---- round 5: bouncer round 3 (copy presets, the lines, label case, font pairs, new scenes) — through
+# `bro lock set`, Bouncer's own validated write
+[[slot]]
+name = "lockfont"
+values = [["chakra-petch", "the default pair"], ["orbitron", ""], ["michroma", ""], ["share-tech-mono", ""]]
+synonyms = { "chakra" = "chakra-petch", "chakra petch" = "chakra-petch", "share tech" = "share-tech-mono", "share tech mono" = "share-tech-mono", "mono" = "share-tech-mono" }
+sample = "orbitron"
+
+[[phrase]]
+say = ["make the lock screen rain", "rain on the lock screen", "rainy lock screen"]
+run = "lock set background rainglass"
+theme = "screens"
+
+[[phrase]]
+say = ["show me the lock screen with {lockscene}", "preview the lock screen with {lockscene}", "what does {lockscene} look like on the lock screen"]
+run = "lock preview --background {lockscene}"
+theme = "screens"
+
+[[phrase]]
+say = ["make the lock screen talk plain", "plain words on the lock screen", "normal lock screen words", "no bro talk on the lock screen"]
+run = "lock set copy plain"
+theme = "screens"
+
+[[phrase]]
+say = ["make the lock screen talk bro", "the lock screen in the bro voice", "house voice on the lock screen"]
+run = "lock set copy bro"
+theme = "screens"
+
+[[phrase]]
+say = ["make the lock screen say {text} when i get the password wrong", "wrong password says {text}", "when i miss the password say {text}"]
+run = "lock set text.wrong {text}"
+theme = "screens"
+
+[[phrase]]
+say = ["make the lock screen say {text} when i unlock", "welcome me back with {text}", "unlock message {text}"]
+run = "lock set text.success {text}"
+theme = "screens"
+
+[[phrase]]
+say = ["the password field says {text}", "password prompt {text}", "make the password prompt say {text}"]
+run = "lock set text.prompt {text}"
+theme = "screens"
+
+[[phrase]]
+say = ["lowercase the lock screen", "lock screen labels as written", "no capitals on the lock screen"]
+run = "lock set label_case as-written"
+theme = "screens"
+
+[[phrase]]
+say = ["capitals on the lock screen", "uppercase the lock screen", "spaced caps on the lock screen"]
+run = "lock set label_case upper"
+theme = "screens"
+
+[[phrase]]
+say = ["use {lockfont} on the lock screen", "lock screen fonts {lockfont}", "make the lock screen {lockfont}", "{lockfont} lock screen"]
+run = "lock set fonts {lockfont}"
+theme = "screens"
+
+[[phrase]]
+say = ["redraw the lock screen thumbnails", "refresh the lock screen thumbnails"]
+run = "lock thumbs"
+theme = "screens"
+
+[[setting]]
+key = "bouncer.copy"
+command = "lock set copy"
+values = ["bro", "plain"]
+summary = "the lock screen's words: the house bro voice or plain"
+[[setting]]
+key = "bouncer.text"
+command = "lock set text"
+summary = "any one line: prompt, subtext, checking, empty, wrong, tries, cooldown, caps, success"
+[[setting]]
+key = "bouncer.label_case"
+command = "lock set label_case"
+values = ["upper", "as-written"]
+[[setting]]
+key = "bouncer.fonts"
+command = "lock set fonts"
+values = ["chakra-petch", "orbitron", "michroma", "share-tech-mono"]
+summary = "the clock + interface font pair"
+
+[[phrase]]
+say = ["glitch the unlock slider"]
+run = "lock set slide_effect zalgo"
+theme = "screens"
+
+[[phrase]]
+say = ["steady the unlock slider"]
+run = "lock set slide_effect none"
+theme = "screens"
+
+[[setting]]
+key = "bouncer.slide_effect"
+command = "lock set slide_effect"
+values = ["none", "zalgo"]
+summary = "the unlock slider's first word glitches on purpose"
+
+# --- sweep 2026-11-26: Prism's cuts and Night Market's dolly and props (bouncer/src/config.c background.*)
+[[setting]]
+key = "bouncer.prism_shape"
+command = "lock set prism_shape"
+values = ["crystal", "d20", "d6", "d8"]
+summary = "the cut that catches the beam in the Prism scene"
+
+[[phrase]]
+say = ["make the prism a crystal", "give the prism the crystal cut"]
+run = "lock set prism_shape crystal"
+theme = "screens"
+
+[[phrase]]
+say = ["make the prism a d20", "make the prism a twenty sided die", "roll a d20 on the lock screen"]
+run = "lock set prism_shape d20"
+theme = "screens"
+
+[[phrase]]
+say = ["make the prism a d6", "make the prism a six sided die"]
+run = "lock set prism_shape d6"
+theme = "screens"
+
+[[phrase]]
+say = ["make the prism a d8", "make the prism an eight sided die"]
+run = "lock set prism_shape d8"
+theme = "screens"
+
+[[setting]]
+key = "bouncer.nightmarket_walk"
+command = "lock set nightmarket_walk"
+values = ["true", "false"]
+summary = "a slow camera move down the Night Market alley"
+
+[[phrase]]
+say = ["walk down the night market", "let the camera walk the night market", "night market dolly on"]
+run = "lock set nightmarket_walk true"
+theme = "screens"
+
+[[phrase]]
+say = ["hold the night market camera still", "night market dolly off"]
+run = "lock set nightmarket_walk false"
+theme = "screens"
+
+[[setting]]
+key = "bouncer.nightmarket_props"
+command = "lock set nightmarket_props"
+values = ["true", "false"]
+summary = "crates, lanterns, bollards and street details in the Night Market"
+
+[[phrase]]
+say = ["fill the night market with props", "add props to the night market", "night market props on"]
+run = "lock set nightmarket_props true"
+theme = "screens"
+
+[[phrase]]
+say = ["clear the night market props", "night market props off"]
+run = "lock set nightmarket_props false"
+theme = "screens"

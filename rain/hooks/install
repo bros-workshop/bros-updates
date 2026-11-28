@@ -1,0 +1,56 @@
+#!/bin/bash
+set -euo pipefail
+source "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane
+export HYPRBRO_COMPONENT=rain
+comp="$HYPRBRO_ROOT/rain"
+unit=hyprbro-fx-rain.service
+live() { [[ ${HYPRBRO_NO_LIVE:-0} != 1 && ${HYPRBRO_DRY_RUN:-0} != 1 ]]; }
+if [[ ${1:-} == --uninstall ]]; then
+    if live && systemctl --user is-active --quiet "$unit"; then systemctl --user stop "$unit"; fi
+    rm -f "$HYPRBRO_STATE"/rain.{level,bailed,still,deck}
+    bro_unput_all
+    if live; then bro_reload_request; fi
+    if live; then systemctl --user daemon-reload; fi
+    exit 0
+fi
+if ! bro_dry_run; then
+    build=$(mktemp -d "${TMPDIR:-/tmp}/rain-build.XXXXXX")
+    trap 'rm -rf -- "$build"' EXIT
+    nice -n 10 make -C "$comp" BUILD="$build" -j3
+    bro_put "$build/rain" "$HYPRBRO_LIB/rain/rain" 0755
+    bro_put "$build/atlas.bin" "$HYPRBRO_LIB/rain/atlas.bin"
+fi
+# Static fragment. Core indexes it at install completion. Direct live installs
+# also request an index refresh if its contents changed.
+fragment="$HYPRBRO_HYPR/hyprbro/48-rain.lua"
+changed=false
+cmp -s "$comp/rain.lua" "$fragment" || changed=true
+luac -p "$comp/rain.lua"
+bro_put "$comp/rain.lua" "$fragment"
+if "$changed" && live; then bro_reload_request; fi
+bro_mkdir "$HYPRBRO_CONFIG"
+root=$(bro_release_root)
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+bro_put_text "$units/$unit" <<UNIT
+[Unit]
+Description=HyprBro Rain Check live wallpaper
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+ConditionPathExists=!$HYPRBRO_STATE/bailed
+
+[Service]
+Environment="HYPRBRO_ROOT=$root"
+Environment="HYPRBRO_STATE=$HYPRBRO_STATE"
+Environment="HYPRBRO_CONFIG=$HYPRBRO_CONFIG"
+Environment="HYPRBRO_LIB=$HYPRBRO_LIB"
+Environment="HYPRBRO_RIG=$HYPRBRO_RIG"
+ExecStart=/usr/bin/python3 -IB "$root/rain/watch.py"
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target
+UNIT
+bro_put_link "../$unit" "$units/graphical-session.target.wants/$unit"
+if live; then systemctl --user daemon-reload; fi

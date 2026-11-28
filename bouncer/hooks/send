@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# bouncer hooks/send LEVEL: Bouncer reads the level at every lock; a lock that is up right now is told too
+# (chill: cheaper shimmer, no CRT shaders next time; locked-in: no animation at all). Never unlocks anything.
+set -uo pipefail
+bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/bouncer/bouncer"
+case "${1:-}" in full-send | chill | locked-in) ;; *) exit 0 ;; esac
+[ -x "$bin" ] && "$bin" ctl send "$1" >/dev/null 2>&1
+exit 0

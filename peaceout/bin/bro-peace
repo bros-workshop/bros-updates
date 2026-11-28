@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# bro-help: Peace Out, the power menu: bro peace [shutdown|reboot|logout|lock|sleep|firmware|windows|bootmenu] [--force]
+set -uo pipefail
+case "${1:-}" in
+    get | set)
+        comp=$(dirname "$(dirname "$(readlink -f "$0")")")
+        exec python3 -I "$comp/lib/settings.py" "$@" ;;
+    power-key)
+        root=${HYPRBRO_ROOT:-$(dirname "$(dirname "$(readlink -f "$0")")")/..}
+        behavior=$("$root/zone/bin/bro-zone" behavior power_key) || exit $?
+        [ "$behavior" = menu ] || exit 0
+        shift ;;
+esac
+bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/peaceout/hyprbro-peace"
+[ -x "$bin" ] || bin="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(readlink -f "$0")")")/..}/peaceout/build/hyprbro-peace"
+if [ ! -x "$bin" ]; then
+    # never leave someone without a way out: plain fallbacks
+    case "${1:-}" in
+        shutdown | poweroff) exec systemctl poweroff ;;
+        reboot | restart) exec systemctl reboot ;;
+        sleep | suspend) exec systemctl suspend ;;
+        lock) exec loginctl lock-session ;;
+        logout) exec loginctl terminate-session "${XDG_SESSION_ID:-self}" ;;
+        *) exec noctalia msg panel-toggle session ;;
+    esac
+fi
+case "${1:-}" in
+    -h | --help | help) exec "$bin" --help ;;
+    *) exec "$bin" "$@" ;;
+esac

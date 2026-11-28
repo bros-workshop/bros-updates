@@ -1,0 +1,13 @@
+[Unit]
+Description=HyprBro Bouncer watcher (lock on lock-session, lid and before sleep)
+Documentation=file://@ROOT@/bouncer/README.md
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=@BOUNCER@ watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

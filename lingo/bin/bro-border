@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# bro-help: the rotating rainbow border: status and settings (= bro pacer)
+# bro border: the friendly name of `bro pacer` (lingo/NAMING.md). Passes everything through.
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+exec "$HYPRBRO_ROOT/pacer/bin/bro-pacer" "$@"

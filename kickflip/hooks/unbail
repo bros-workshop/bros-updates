@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# kickflip hooks/unbail: nothing to do (bro unbail reloads Hyprland and the fragment loads the plugin again).
+exit 0

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# drip hooks/unbail: nothing to do (bro unbail reloads Hyprland and the fragment loads the plugin again).
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_installed drip || exit 0   # self-guard (docs/COMPONENTS.md)
+exit 0

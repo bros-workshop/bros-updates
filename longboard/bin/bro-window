@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# bro-help: pick window appearance presets and try motion
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from longboard.window_cli import main; sys.exit(main(sys.argv[1:]))' \
+  "$(dirname "$self")/../lib" "$@"

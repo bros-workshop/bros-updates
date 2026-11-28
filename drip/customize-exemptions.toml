@@ -1,0 +1,9 @@
+[[exemption]]
+key = "drip.open"
+surface = "customize"
+reason = "The open_pool chips and weighted_open switch edit the same legacy deck selector."
+
+[[exemption]]
+key = "drip.close"
+surface = "customize"
+reason = "The close_pool chips and weighted_close switch edit the same legacy deck selector."

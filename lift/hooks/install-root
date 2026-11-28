@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# lift hooks/install-root [--uninstall] (as root, from bro install). OPT-IN ONLY: with HYPRBRO_LIFT_RAPL=1
+# it installs /etc/udev/rules.d/99-hyprbro-rapl.rules (RAPL energy counters readable by users) and applies
+# it to the running system. Without the opt-in it does nothing. `bro lift setup-rapl` explains the trade-off.
+# --uninstall removes our rule (a rule file that isn't ours is never touched; a replaced one is restored).
+set -euo pipefail
+here="$(dirname "$(dirname "$(readlink -f "$0")")")"
+R="${LIFT_ROOT_PREFIX:-}"   # tests only: a scratch root instead of /
+RULE=$R/etc/udev/rules.d/99-hyprbro-rapl.rules
+B=$R/var/lib/hyprbro/backup/lift
+SRC="$here/system/99-hyprbro-rapl.rules"
+if [ "${1:-}" = --uninstall ]; then
+    if [ -f "$RULE" ] && cmp -s "$SRC" "$RULE"; then
+        rm -f "$RULE"
+        echo "lift: removed $RULE (the counters go back to root-only at the next boot)"
+        [ -f "$B/99-hyprbro-rapl.rules" ] && cp --preserve=mode,timestamps "$B/99-hyprbro-rapl.rules" "$RULE"
+    fi
+    exit 0
+fi
+[ "${HYPRBRO_LIFT_RAPL:-0}" = 1 ] || exit 0
+if [ -e "$RULE" ] && ! cmp -s "$SRC" "$RULE"; then
+    install -d -m 0755 "$B"
+    cp --preserve=mode,timestamps "$RULE" "$B/99-hyprbro-rapl.rules"
+fi
+install -D -m 0644 "$SRC" "$RULE"
+# apply now without a reboot (only the energy_uj files, same as the rule)
+if [ -z "$R" ]; then
+    for f in /sys/class/powercap/intel-rapl*/energy_uj; do [ -e "$f" ] && chmod a+r "$f" 2>/dev/null || true; done
+fi
+echo "lift: RAPL energy counters readable by users ($RULE)"
+exit 0

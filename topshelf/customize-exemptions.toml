@@ -1,0 +1,9 @@
+[[exemption]]
+key = "topshelf"
+surface = "customize"
+reason = "This is the group name for the individual bar settings on the Top Shelf page."
+
+[[exemption]]
+key = "topshelf"
+surface = "preview"
+reason = "The individual bar controls own the relevant previews."

@@ -1,0 +1,4 @@
+{"name": "spirit", "title": "Spirit Fire",
+ "palette": {"rainbow": ["#1b3cff", "#3a7bff", "#38d9de", "#9be7ff", "#b669ff"], "accent": "#38d9de", "accent2": "#b669ff",
+             "good": "#38d9de", "warn": "#9be7ff", "bad": "#ff4fd8"},
+ "topshelf": {"segments": 8}}

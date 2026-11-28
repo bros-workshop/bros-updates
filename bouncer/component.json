@@ -1,0 +1,10 @@
+{
+  "name": "bouncer",
+  "title": "Bouncer",
+  "description": "Lock screen: slide to unlock with the shimmer, big clock, now-playing, CRT switch-off on lock and warm-up on unlock. Native ext-session-lock client, PAM, fail-closed.",
+  "order": 60,
+  "pacman": ["wayland", "libxkbcommon", "mesa", "libglvnd", "pango", "cairo", "systemd-libs", "pam", "json-c", "libpng", "libjpeg-turbo", "libwebp", "wayland-protocols", "noto-fonts"],
+  "aur": [],
+  "optional": false,
+  "services": ["hyprbro-bouncer-watch.service"]
+}

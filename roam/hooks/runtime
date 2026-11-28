@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$0")")")}
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+bro_installed roam || exit 0
+case ${0##*/} in
+    deck) ;;
+    send) case ${1:-} in full-send|chill|locked-in) printf '%s\n' "$1" > "$HYPRBRO_STATE/roam.level.tmp"; mv "$HYPRBRO_STATE/roam.level.tmp" "$HYPRBRO_STATE/roam.level";; *) exit 2;; esac ;;
+    bail) [[ ${HYPRBRO_NO_LIVE:-0} == 1 ]] || systemctl --user stop hyprbro-roam.service ;;
+    unbail) if [[ ${HYPRBRO_NO_LIVE:-0} != 1 && ! -e $HYPRBRO_STATE/roam.off ]] && ! bro_held roam; then systemctl --user start hyprbro-roam.service; fi ;;
+    doctor) if [[ -e $HYPRBRO_STATE/roam.off ]] || bro_bailed; then echo 'Roam is paused.'
+            elif [[ ${HYPRBRO_NO_LIVE:-0} == 1 ]] || systemctl --user is-active --quiet hyprbro-roam.service; then echo 'Roam is ready.'
+            else echo 'Roam service is inactive.'; exit 1; fi ;;
+esac

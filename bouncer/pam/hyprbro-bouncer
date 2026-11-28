@@ -1,0 +1,5 @@
+#%PAM-1.0
+# HyprBro Bouncer (lock screen). Installed by bouncer/hooks/install-root.
+# Same checks as a console login. Edit here to change only the lock screen, e.g. for a fingerprint
+# reader put "auth sufficient pam_fprintd.so" above the include.
+auth      include   login

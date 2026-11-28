@@ -1,0 +1,672 @@
+"""bro longboard (alias: bro deck) — pick and ride theme presets."""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import archive, colors, deck as deckmod, env, schema
+
+USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
+
+
+def say(msg: str = "") -> None:
+    print(msg, flush=True)
+
+
+def warn(msg: str) -> None:
+    print(f"bro deck: {msg}", file=sys.stderr, flush=True)
+
+
+def swatch(c: str, width: int = 2) -> str:
+    if not USE_COLOR:
+        return c
+    r, g, b, _ = colors.parse(c)
+    return f"\x1b[48;2;{round(r*255)};{round(g*255)};{round(b*255)}m{' ' * width}\x1b[0m"
+
+
+def gradient_bar(cols: list[str], width: int = 42) -> str:
+    if not USE_COLOR:
+        return " ".join(cols)
+    out = []
+    for i in range(width):
+        t = i / max(1, width - 1) * (len(cols) - 1)
+        j = min(int(t), len(cols) - 2) if len(cols) > 1 else 0
+        c = colors.mix(cols[j], cols[min(j + 1, len(cols) - 1)], t - j) if len(cols) > 1 else cols[0]
+        out.append(swatch(c, 1))
+    return "".join(out)
+
+
+def current_name() -> str | None:
+    f = env.state_dir() / "longboard" / "current"
+    try:
+        return f.read_text().strip() or None
+    except OSError:
+        pass
+    try:
+        return json.loads(env.deck_file().read_text())["name"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+# ------------------------------------------------------------------------------------- hooks
+def run_hooks(deck_path: Path, only: list[str] | None = None) -> int:
+    """Run every component's hooks/deck (core's bro_run_hook keeps the component order)."""
+    root = str(env.ROOT)
+    e = dict(os.environ, HYPRBRO_ROOT=root, HYPRBRO_DECK=str(deck_path),
+             HYPRBRO_CONFIG=str(env.config_dir()), HYPRBRO_STATE=str(env.state_dir()))
+    helper = env.ROOT / "core" / "lib" / "hooks.sh"
+    if only:
+        # explicit list (longboard's own install hook: not registered yet, so no registry filter here), but
+        # still one batch: one reload or one round of live evals at the end (core's bro_reload_commit)
+        outer_batch = bool(os.environ.get("HYPRBRO_BATCH"))
+        fails = 0
+        for comp in only:
+            if comp != "longboard" and not env.installed(comp):
+                warn(f"{comp} is not installed: its deck hook does not run")
+                continue
+            h = env.ROOT / comp / "hooks" / "deck"
+            if os.access(h, os.X_OK):
+                fails += subprocess.run([str(h), str(deck_path)], env=dict(e, HYPRBRO_BATCH="1")).returncode != 0
+        if helper.is_file() and not outer_batch:
+            subprocess.run(["bash", "-c", '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_reload_commit'], env=e)
+        return fails
+    if helper.is_file():
+        r = subprocess.run(["bash", "-c", '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_run_hook deck "$1"', "bro", str(deck_path)], env=e)
+        return r.returncode
+    warn("core/lib/hooks.sh missing; running only longboard's own hook")
+    h = env.LONGBOARD_DIR / "hooks" / "deck"
+    return subprocess.run([str(h), str(deck_path)], env=e).returncode
+
+
+def write_current(d: dict) -> Path:
+    # every wallpaper path the deck hands out points into the content-addressed store (store.py): releases get
+    # pruned, user pictures get moved; the store copy stays
+    from . import store
+    d = store.stabilize_deck(d)
+    p = env.deck_file()
+    try:
+        previous = json.loads(p.read_text())
+        timestamp = previous["_resolved"]["at"]
+        candidate = dict(d["_resolved"], at=timestamp)
+        same = isinstance(timestamp, str) and dict(d, _resolved=candidate) == previous
+    except (OSError, ValueError, KeyError, TypeError):
+        same = False
+    if not same:
+        env.atomic_write(p, json.dumps(d, indent=2, sort_keys=False) + "\n")
+    env.write_if_changed(env.state_dir() / "longboard" / "current", d["name"] + "\n")
+    return p
+
+
+def _runnable_components() -> list[str]:
+    """Components a ride reaches right now: registered (core's registry), not on hold, with a deck hook."""
+    st = env.state_dir()
+    reg = st / "installed"
+    out = []
+    for h in sorted(env.ROOT.glob("*/hooks/deck")):
+        comp = h.parent.parent.name
+        if reg.is_dir() and not (reg / comp).exists() and comp != "longboard":
+            continue
+        hold = st / "hold" / comp
+        try:
+            if hold.exists() and "by=registry" not in hold.read_text():
+                continue
+        except OSError:
+            continue
+        out.append(comp)
+    return out
+
+
+def _classes_of_name(name: str | None) -> list[str]:
+    from . import optin
+    if not name:
+        return []
+    try:
+        p, _d, _o = deckmod.find(name)
+        return optin.classes_of(deckmod.load_json(p))
+    except deckmod.DeckError:
+        return []
+
+
+def do_ride(name: str, hooks: bool = True, only: list[str] | None = None, quiet: bool = False, yes: bool = False) -> int:
+    from . import optin
+    prev = current_name()
+    d = deckmod.resolve(name)
+    errors, warnings = deckmod.lint_resolved(d)
+    for w in warnings:
+        warn(f"warning: {w}")
+    if errors:
+        for e in errors:
+            warn(f"error: {e}")
+        warn(f"not riding {name!r}: fix the errors above (bro deck lint {name})")
+        return 2
+    classes = optin.deck_classes(d)
+    sess = optin.session()
+    came_from = (sess or {}).get("came_from") if _classes_of_name(prev) else prev
+    if classes and not optin.acknowledged(name, classes):
+        # house rule 9: riding an opt-in deck IS the opt-in, so the first ride says what's coming and asks once
+        try:
+            ok, via = optin.ask(d, came_from, yes)
+        except optin.NeedsConsent as e:
+            for line in str(e).splitlines():
+                warn(line)
+            warn(f"riding {name} needs one yes from you (asked once, remembered): bro deck ride {name} --yes")
+            return 3
+        if not ok:
+            say(f"ok, not riding {d['title']}. Nothing changed.")
+            return 1
+        optin.acknowledge(name, classes, via)
+    ending = optin.leaving(classes)
+    restored: list[str] = []
+    if ending:
+        ov, restored = optin.restore(ending, deckmod.read_overrides(), classes)
+        if restored:
+            deckmod.write_overrides(ov)
+            d = deckmod.resolve(name)
+    if classes:
+        glitchy = sorted({p[0] for p in optin.hits(d, classes)})
+        optin.begin(name, classes, came_from, deckmod.read_overrides(),
+                    [c for c in _runnable_components() if c in glitchy])
+    p = write_current(d)
+    if not quiet:
+        say(f"🛹 riding {d['title']} ({name})  — {d['blurb']}")
+        if classes:
+            say(f"   {optin.mark(classes)} · panic key SUPER+CTRL+ALT+B · back: bro deck ride {came_from or 'golden-era'}")
+    rc = 0
+    if not hooks:
+        say(f"wrote {p} (hooks skipped)")
+    else:
+        fails = run_hooks(p, only)
+        if fails:
+            warn(f"{fails} hook(s) failed; the deck is set, the rest applied")
+            rc = 1
+    if ending:
+        optin.end()
+        what = ", ".join(ending.get("classes") or [])
+        if not quiet:
+            say(f"   {what} is off again: {ending['deck']} switched it on, {d['title']} doesn't.")
+        for r in restored:
+            say(f"   took out {r}: it came on while {ending['deck']} rode (keep it: set it again now)")
+        missed = [c for c in ending.get("components") or [] if c not in _runnable_components()]
+        if hooks and missed:
+            warn(f"{', '.join(missed)} didn't get this ride (on hold or not installed): their {what} effects stay "
+                 f"until they do (bro hooks release …, then bro deck ride current)")
+    return rc
+
+
+# ------------------------------------------------------------------------------------- commands
+def cmd_list(a) -> int:
+    cur = current_name()
+    rows = []
+    for e in deckmod.all_decks():
+        try:
+            raw = deckmod.load_json(e["path"])
+            d = deckmod.resolve(e["name"])
+            rows.append((e, raw, d, None))
+        except deckmod.DeckError as ex:
+            rows.append((e, {}, None, str(ex)))
+    from . import optin
+    if a.json:
+        out = []
+        for e, raw, d, err in rows:
+            cls = optin.deck_classes(d) if d else []
+            m = optin.mark(cls)
+            title = d["title"] if d else None
+            out.append({"name": e["name"], "origin": e["origin"], "path": str(e["path"]), "dir": str(e["path"].parent),
+                        "title": title, "blurb": d["blurb"] if d else None,
+                        # pickers: label/help carry the opt-in mark; auto_pick false = never in a rotation
+                        "label": f"{title} · {m}" if (title and m) else title,
+                        "help": (d["blurb"] if d else None),
+                        "opt_in": cls, "mark": m or None, "auto_pick": bool(d) and not cls,
+                        "current": e["name"] == cur, "error": err})
+        say(json.dumps(out, indent=2))
+        return 0
+    for e, raw, d, err in rows:
+        mark = "▶" if e["name"] == cur else " "
+        if err:
+            say(f" {mark} {e['name']:<16} (broken: {err})")
+            continue
+        tag = " [yours]" if e["origin"] == "user" else ""
+        m = optin.mark(optin.deck_classes(d))
+        if m:
+            tag += f" \x1b[1;38;2;255;214;64m[{m}]\x1b[0m" if USE_COLOR else f" [{m}]"
+        bar = gradient_bar(deckmod.effective_colors(d)["border"], 12)
+        say(f" {mark} {e['name']:<16} {bar}  {d['title']}{tag} — {d['blurb']}")
+    return 0
+
+
+def cmd_surprise(a) -> int:
+    """Ride a random deck (never the riding one, never an opt-in deck)."""
+    import random
+    from . import optin
+    cur = current_name()
+    pool = [n for n in optin.rotation(deckmod.all_decks(), deckmod.resolve) if n != cur]
+    if not pool:
+        warn("no other deck to surprise you with")
+        return 1
+    rng = random.Random(a.seed) if a.seed is not None else random.SystemRandom()
+    pick_ = rng.choice(sorted(pool))
+    if a.dry_run:
+        say(pick_)
+        return 0
+    return do_ride(pick_)
+
+
+def cmd_ride(a) -> int:
+    name = a.deck
+    if name in ("current", "."):
+        name = current_name()
+        if not name:
+            warn("no current deck yet")
+            return 1
+    return do_ride(name, hooks=not a.no_hooks, only=a.only, yes=a.yes)
+
+
+def cmd_current(a) -> int:
+    p = env.deck_file()
+    if not p.exists():
+        say("no deck riding yet (bro deck ride golden-era)")
+        return 1
+    if a.path:
+        say(str(p))
+        return 0
+    d = json.loads(p.read_text())
+    if a.json:
+        say(json.dumps(d, indent=2))
+        return 0
+    r = d.get("_resolved", {})
+    say(f"{d['name']}: {d['title']} — {d['blurb']}")
+    say(f"  chain: {' → '.join(r.get('chain', []))}   overrides: {', '.join(r.get('overrides') or []) or 'none'}")
+    say(f"  file:  {p}   (resolved {r.get('at', '?')})")
+    return 0
+
+
+def cmd_show(a) -> int:
+    d = deckmod.resolve(a.deck, use_overrides=not a.raw)
+    say(json.dumps(d, indent=2))
+    return 0
+
+
+def cmd_get(a) -> int:
+    d = deckmod.resolve(a.deck or current_name() or "golden-era")
+    try:
+        v = deckmod.get_path(d, a.key)
+    except KeyError:
+        warn(f"no key {a.key}")
+        return 1
+    say(json.dumps(v) if not isinstance(v, str) else v)
+    return 0
+
+
+def _preview_image(name: str) -> Path | None:
+    try:
+        _p, d, _o = deckmod.find(name)
+    except deckmod.DeckError:
+        return None
+    for c in (d / "preview.webp", d / name / "preview.webp"):
+        if c.is_file():
+            return c
+    return None
+
+
+def cmd_preview(a) -> int:
+    d = deckmod.resolve(a.deck)
+    pal, w = d["palette"], d["window"]
+    eff = deckmod.effective_colors(d)
+    say(f"\n  {d['title']}  ({d['name']})")
+    say(f"  {d['blurb']}\n")
+    say("  border  " + gradient_bar(eff["border"]) + ("   rotates every %gs" % w["border_period"] if len(eff["border"]) > 1 and w["border_period"] else ""))
+    if w["glow"]:
+        say("  glow    " + gradient_bar(eff["glow"]) + f"   {w['glow_range']}px")
+    say("  palette " + " ".join(swatch(pal[k], 3) for k in ("bg", "surface", "muted", "fg", "accent", "accent2", "good", "warn", "bad")))
+    say("          bg  surf mute fg  acc acc2 good warn bad")
+    say(f"  windows rounding {w['rounding']} (power {w['rounding_power']}), border {w['border']}px, "
+        f"opacity {w['opacity_active']}/{w['opacity_inactive']}")
+    blur = f"{w['blur_variant']} size {w['blur_size']} × {w['blur_passes']} passes" if w["blur"] else "off"
+    say(f"  glass   blur {blur}; wobble {'on' if w['wobble'] else 'off'}; motion blur {'on' if w['motion_blur'] else 'off'}; "
+        f"animations {d['animations']['preset']}")
+    dr = d.get("drip", {})
+    say(f"  fx      close {dr.get('close')} ({dr.get('fire')} fire), open {dr.get('open')}, cube backdrop "
+        f"{d.get('kickflip', {}).get('backdrop')}, plasma {'on' if d.get('plasma', {}).get('enabled') else 'off'}")
+    say(f"  shell   noctalia palette: {d['noctalia']['palette']}, motif {d['motif']}")
+    say(f"  wall    {d.get('wallpaper') or '(none)'}")
+    img = _preview_image(a.deck)
+    if img:
+        if a.open:
+            subprocess.Popen(["xdg-open", str(img)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif (os.environ.get("KITTY_WINDOW_ID") or os.environ.get("TERM") == "xterm-kitty") and shutil.which("kitty") and sys.stdout.isatty():
+            say("")
+            subprocess.run(["kitty", "+kitten", "icat", "--align", "left", str(img)])
+        else:
+            say(f"  card    {img}  (--open to view)")
+    say("")
+    return 0
+
+
+def cmd_new(a) -> int:
+    if schema.validate({"name": a.name}):
+        warn(f"bad name {a.name!r}: lowercase letters, digits and dashes")
+        return 2
+    dest = env.user_decks_dir() / a.name
+    if dest.exists():
+        warn(f"{dest} already exists")
+        return 1
+    base = a.base or current_name() or "golden-era"
+    deckmod.find(base)
+    body = {"name": a.name, "title": a.title or a.name.replace("-", " ").title(),
+            "blurb": a.blurb or f"My spin on {base}.", "extends": base}
+    dest.mkdir(parents=True)
+    env.atomic_write(dest / "deck.json", json.dumps(body, indent=2) + "\n")
+    say(f"new deck {a.name} (extends {base}): {dest / 'deck.json'}")
+    say(f"  tweak it:  bro deck set --deck {a.name} window.rounding 20")
+    say(f"  wallpaper: drop a wallpaper.jpg next to deck.json and set \"wallpaper\": \"wallpaper.jpg\"")
+    say(f"  ride it:   bro deck ride {a.name}")
+    return 0
+
+
+def scope_flags(parser):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--deck", help="override this deck (default: the riding one)")
+    group.add_argument("--all", action="store_true", help="override every deck")
+    parser.add_argument("--no-apply", action="store_true")
+
+def _scope(a) -> tuple[str, str | None]:
+    if a.all:
+        return "all", None
+    name = a.deck or current_name()
+    if not name:
+        raise deckmod.DeckError("no current deck: pass --deck NAME or --all")
+    deckmod.find(name)
+    return "deck", name
+
+
+def save_values(a, values: dict) -> int:
+    scope, name = _scope(a)
+    overrides = deckmod.read_overrides()
+    layer = overrides["all"] if scope == "all" else overrides["decks"].setdefault(name, {})
+    for key, value in values.items():
+        deckmod.set_path(layer, key, value)
+    check = [name] if name else [entry["name"] for entry in deckmod.all_decks()]
+    for deck_name in check:
+        errors, _ = deckmod.lint_resolved(deckmod.resolve(deck_name, overrides=overrides))
+        if errors:
+            for error in errors:
+                warn(f"error: {error}")
+            warn("override not saved")
+            return 2
+    deckmod.write_overrides(overrides)
+    label = "every deck" if scope == "all" else name
+    for key, value in values.items():
+        say(f"set {key} = {json.dumps(value)} ({label})")
+    current = current_name()
+    if not a.no_apply and current and (scope == "all" or name == current):
+        return do_ride(current, quiet=True)
+    return 0
+
+
+def validate_preference(key, value):
+    if key in {"palette.terminal.normal", "palette.terminal.bright"}:
+        from . import noctalia
+        if isinstance(value, str):
+            value = [color.strip() for color in value.split(",")]
+        if isinstance(value, list):
+            if len(value) != len(noctalia.ANSI_ORDER):
+                raise deckmod.DeckError("enter exactly eight terminal colors")
+            value = dict(zip(noctalia.ANSI_ORDER, value))
+    elif key in {"wallpapers.continuation", "wallpapers.variants"} and isinstance(value, list):
+        from . import store
+        for path in value:
+            if not isinstance(path, str) or not path:
+                raise deckmod.DeckError("each wallpaper must be an image path")
+            image = deckmod.abspath(path, env.config_dir())
+            try:
+                valid = store.is_image(image) and store.image_size(image) is not None
+            except OSError:
+                valid = False
+            if not valid:
+                raise deckmod.DeckError(f"not a readable wallpaper image: {path}")
+    elif key == "noctalia.builtin" and not (isinstance(value, str) and 0 < len(value.strip()) <= 80
+                                            and all(c.isprintable() for c in value)):
+        raise deckmod.DeckError("enter a built-in Noctalia palette name")
+    elif key == "noctalia.wallpaper_transition" and value is not None:
+        from . import noctalia
+
+        if not isinstance(value, list) or not value or any(
+            not isinstance(item, str) or item not in noctalia.TRANSITIONS for item in value
+        ):
+            raise deckmod.DeckError("choose one or more supported Noctalia transitions")
+    return value
+
+
+def cmd_set(a) -> int:
+    if a.key in ("name", "extends", "opt_in") or a.key.startswith(("_", "opt_in.")):
+        warn(f"{a.key} cannot be overridden" + (" (an opt-in belongs to a deck file: riding that deck is the opt-in)"
+                                               if a.key.startswith("opt_in") else ""))
+        return 2
+    value = deckmod.parse_value(a.value)
+    # The Customize text field accepts a comma-separated list as well as a JSON array.
+    if isinstance(value, str) and a.key in {"window.border_colors", "window.glow_colors", "palette.rainbow"}:
+        value = [color.strip() for color in value.split(",")]
+    if isinstance(value, str) and a.key == "window.blur_tuning":
+        value = deckmod.parse_value(value)
+    return save_values(a, {a.key: validate_preference(a.key, value)})
+
+
+def cmd_unset(a) -> int:
+    scope, name = _scope(a)
+    ov = deckmod.read_overrides()
+    layer = ov["all"] if scope == "all" else ov["decks"].get(name, {})
+    if not deckmod.unset_path(layer, a.key):
+        warn(f"no override {a.key} ({'all' if scope == 'all' else name})")
+        return 1
+    if scope == "deck" and not layer:
+        ov["decks"].pop(name, None)
+    deckmod.write_overrides(ov)
+    say(f"unset {a.key}")
+    cur = current_name()
+    if not a.no_apply and cur and (scope == "all" or name == cur):
+        return do_ride(cur, quiet=True)
+    return 0
+
+
+def cmd_overrides(a) -> int:
+    say(json.dumps(deckmod.read_overrides(), indent=2))
+    return 0
+
+
+def cmd_lint(a) -> int:
+    names = a.decks or ([e["name"] for e in deckmod.all_decks()] if a.all or not a.decks else [])
+    bad = 0
+    for n in names:
+        try:
+            errors, warnings = deckmod.lint(n)
+        except deckmod.DeckError as e:
+            errors, warnings = [str(e)], []
+        status = "ok" if not errors and not warnings else ("FAIL" if errors else "warn")
+        say(f"{n}: {status}")
+        for e in errors:
+            say(f"  error: {e}")
+        for w in warnings:
+            say(f"  warning: {w}")
+        bad += bool(errors) or (a.strict and bool(warnings))
+    return 1 if bad else 0
+
+
+def cmd_export(a) -> int:
+    name = a.deck or current_name()
+    if not name:
+        warn("which deck?")
+        return 2
+    dest = Path(a.output) if a.output else Path.cwd()
+    out = archive.export(name, dest)
+    say(f"exported {name} → {out} ({out.stat().st_size // 1024} KiB)")
+    return 0
+
+
+def cmd_import(a) -> int:
+    try:
+        name, dest, warnings = archive.import_(Path(a.file), a.as_name, a.force)
+    except archive.ImportError_ as e:
+        warn(f"import refused: {e}")
+        return 2
+    for w in warnings:
+        warn(f"warning: {w}")
+    say(f"imported {name} → {dest}")
+    if a.ride:
+        return do_ride(name)
+    say(f"  ride it: bro deck ride {name}")
+    return 0
+
+
+def cmd_pick(a) -> int:
+    from . import pick
+    return pick.main(a)
+
+
+def cmd_reapply(a) -> int:
+    from . import noctalia
+    if a.if_pending and not noctalia.pending():
+        return 0
+    cur = current_name()
+    if not cur:
+        return 0 if a.if_pending else 1
+    return do_ride(cur, quiet=True)
+
+
+def cmd_doctor(a) -> int:
+    cur = current_name()
+    if not cur:
+        say("longboard: no deck riding (bro deck ride golden-era)")
+        return 1
+    try:
+        errors, warnings = deckmod.lint(cur)
+    except deckmod.DeckError as e:
+        say(f"longboard: current deck {cur} broken: {e}")
+        return 2
+    from . import hypr
+    frag = hypr.fragment_path()
+    if errors:
+        say(f"longboard: deck {cur} has errors ({errors[0]})")
+        return 2
+    if not frag.exists():
+        say(f"longboard: riding {cur}, but {frag} is missing (bro deck ride current)")
+        return 1
+    say(f"longboard: riding {cur}" + (f" ({len(warnings)} warnings)" if warnings else ""))
+    return 1 if warnings else 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="bro deck", description="LongBoard: theme presets (decks) for HyprBro.")
+    sp = p.add_subparsers(dest="cmd", metavar="COMMAND")
+
+    s = sp.add_parser("list", help="list decks (▶ = riding)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_list)
+
+    s = sp.add_parser("ride", help="switch to a deck: resolve, write $HYPRBRO_DECK, run every hooks/deck")
+    s.add_argument("deck")
+    s.add_argument("--no-hooks", action="store_true", help="only write the resolved deck")
+    s.add_argument("--only", nargs="+", metavar="COMP", help="run only these components' deck hooks")
+    s.add_argument("--yes", action="store_true",
+                   help="an opt-in deck (e.g. one that glitches on purpose): yes, I know, ride it (asked once otherwise)")
+    s.set_defaults(fn=cmd_ride)
+
+    s = sp.add_parser("surprise", help="ride a random deck (never the riding one, never an opt-in deck)")
+    s.add_argument("--dry-run", action="store_true", help="only say which deck")
+    s.add_argument("--seed", type=int, help=argparse.SUPPRESS)
+    s.set_defaults(fn=cmd_surprise)
+
+    s = sp.add_parser("current", help="what is riding")
+    s.add_argument("--json", action="store_true", help="print the resolved deck")
+    s.add_argument("--path", action="store_true", help="print the resolved deck's file")
+    s.set_defaults(fn=cmd_current)
+
+    s = sp.add_parser("show", help="print a deck resolved (extends + overrides)")
+    s.add_argument("deck")
+    s.add_argument("--raw", action="store_true", help="without user overrides")
+    s.set_defaults(fn=cmd_show)
+
+    s = sp.add_parser("get", help="print one resolved value, e.g. window.rounding")
+    s.add_argument("key")
+    s.add_argument("--deck")
+    s.set_defaults(fn=cmd_get)
+
+    s = sp.add_parser("preview", help="show a deck in the terminal (palette, look, preview card)")
+    s.add_argument("deck")
+    s.add_argument("--open", action="store_true", help="open the preview card in an image viewer")
+    s.set_defaults(fn=cmd_preview)
+
+    s = sp.add_parser("new", help="make your own deck (extends another)")
+    s.add_argument("name")
+    s.add_argument("--from", dest="base", metavar="DECK")
+    s.add_argument("--title")
+    s.add_argument("--blurb")
+    s.set_defaults(fn=cmd_new)
+
+    for nm, fn, hp in (("set", cmd_set, "override a key, e.g. set window.rounding 20"),
+                       ("unset", cmd_unset, "drop an override")):
+        s = sp.add_parser(nm, help=hp)
+        scope_flags(s)
+        s.add_argument("key")
+        if nm == "set":
+            s.add_argument("value", help="JSON (20, true, \"x\", [..]) or a bare string")
+        s.set_defaults(fn=fn)
+
+    s = sp.add_parser("overrides", help="print your overrides file")
+    s.set_defaults(fn=cmd_overrides)
+
+    s = sp.add_parser("lint", help="validate decks (schema + taste checks)")
+    s.add_argument("decks", nargs="*")
+    s.add_argument("--all", action="store_true")
+    s.add_argument("--strict", action="store_true", help="warnings fail too")
+    s.set_defaults(fn=cmd_lint)
+
+    s = sp.add_parser("export", help="pack a deck + wallpaper into one shareable .deck file")
+    s.add_argument("deck", nargs="?")
+    s.add_argument("-o", "--output", help="file or directory (default: .)")
+    s.set_defaults(fn=cmd_export)
+
+    s = sp.add_parser("import", help="install a .deck file as your deck")
+    s.add_argument("file")
+    s.add_argument("--as", dest="as_name", metavar="NAME")
+    s.add_argument("--force", action="store_true")
+    s.add_argument("--ride", action="store_true")
+    s.set_defaults(fn=cmd_import)
+
+    s = sp.add_parser("pick", help="visual deck picker")
+    s.add_argument("--ui", choices=["auto", "gtk", "dmenu", "fzf"], default="auto")
+    s.add_argument("--screenshot", metavar="PNG", help=argparse.SUPPRESS)
+    s.set_defaults(fn=cmd_pick)
+
+    s = sp.add_parser("reapply", help="apply the riding deck again (e.g. once Noctalia is up)")
+    s.add_argument("--if-pending", action="store_true", help="only if an earlier ride could not reach Noctalia")
+    s.set_defaults(fn=cmd_reapply)
+
+    s = sp.add_parser("doctor", help="one status line")
+    s.set_defaults(fn=cmd_doctor)
+    return p
+
+
+def main(argv=None) -> int:
+    p = build_parser()
+    a = p.parse_args(argv)
+    if not getattr(a, "fn", None):
+        p.print_help()
+        return 0
+    if a.cmd in ("ride", "set", "unset", "new", "import", "pick", "reapply", "export", "surprise"):
+        env.require_sane_env("bro deck")
+    try:
+        return a.fn(a)
+    except deckmod.DeckError as e:
+        warn(str(e))
+        return 2
+    except BrokenPipeError:
+        return 0
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

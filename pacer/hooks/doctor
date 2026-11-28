@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# pacer hooks/doctor: one line. 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+lib="$HYPRBRO_LIB/pacer"
+status="$HYPRBRO_STATE/loader.json"
+frag="$HYPRBRO_HYPR/hyprbro/40-pacer.lua"
+[ -f "$frag" ] || { echo "pacer: not installed (no fragment)"; exit 1; }
+if grep -q "hypr-pacer/loader.lua" "$frag"; then mode="adopted build in ~/.local/lib/hypr-pacer"; else
+    [ -f "$lib/current" ] || { echo "pacer: no build in $lib (run: bro pin rebuild pacer)"; exit 2; }
+    mode="$(head -n1 "$lib/current")"
+fi
+why=""
+if [ -f "$status" ] && command -v jq >/dev/null; then
+    why=$(jq -r '[.plugins[]? | select((.path // "" | test("pacer")) or .comp == "pacer") | select(.loaded == false) | .why] | first // empty' "$status")
+fi
+live=$(bro_hyprctl plugin list 2>/dev/null | grep -c 'hypr-pacer' || true)
+if [ -n "$why" ]; then echo "pacer: not loaded — $why ($mode)"; exit 1; fi
+if [ -n "$(bro_hypr_sig)" ] && [ "$live" = 0 ]; then echo "pacer: Hyprland runs but the plugin isn't loaded ($mode); log out/in or: hyprctl reload"; exit 1; fi
+echo "pacer: ok — border at $(grep -o 'border_fps = [0-9]*' "$frag" | head -n1 | grep -o '[0-9]*' || echo '?') fps ($mode)"
+exit 0

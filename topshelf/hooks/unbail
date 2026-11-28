@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# topshelf hooks/unbail: bring the Top Shelf bar back (regenerated, so deck/send changes made while bailed apply).
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+TS_COMP="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$TS_COMP")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=topshelf
+. "$TS_COMP/lib/common.sh"
+ts_guard
+if command -v python3 >/dev/null 2>&1 && ts_write_toml; then
+    rm -f -- "$TS_STATE/topshelf.toml.bailed"
+elif [ -f "$TS_STATE/topshelf.toml.bailed" ]; then
+    mkdir -p -- "$TS_NOCT_CONFIG"
+    mv -f -- "$TS_STATE/topshelf.toml.bailed" "$TS_TOML"
+fi
+ts_msg plugin "$TS_ID:pulse" all unbail
+exit 0

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# bro-help: build and switch the cursor set (= bro fit cursors)
+# bro cursor: the friendly name of `bro fit cursors` (lingo/NAMING.md). Passes everything through.
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+exec "$HYPRBRO_ROOT/fit/bin/bro-fit" cursors "$@"

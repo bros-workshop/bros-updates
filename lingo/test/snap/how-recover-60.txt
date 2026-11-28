@@ -1,0 +1,22 @@
+
+╭─ ≡ recipe recover from a broken or laggy screen ─────────╮
+│ Work down this list; most problems end at step 1.        │
+│                                                          │
+│ 1. [SUPER]+[CTRL]+[ALT]+[B]  Bail: every effect off,     │
+│                              right now                   │
+│ 2. bro doctor                what's off, in plain words  │
+│ 3. bro why                   why the desktop             │
+│                              looks/behaves like this     │
+│ 4. [CTRL]+[ALT]+[F3]         can't see anything? a text  │
+│                              console; log in there       │
+│ 5. ~/.local/bin/bro bail     …and bail from it, then     │
+│                              CTRL + ALT + F1 to go back  │
+│ 6. reboot                    still bad? it comes back up │
+│                              bailed (two crashes in a    │
+│                              row auto-bail)              │
+│ 7. bro unbail                when you're ready to try    │
+│                              the effects again           │
+│                                                          │
+│ see also bro what bail · bro oops                        │
+╰──────────────────────────────────────────────────────────╯
+

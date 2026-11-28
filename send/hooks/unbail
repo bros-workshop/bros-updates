@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# send hooks/unbail: Send ran no hooks while bailed; put its own fragment at the current level again
+# (core reloads after every unbail hook ran, so no live eval here).
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed send || exit 0
+HYPRBRO_BATCH=1 exec "$(dirname "$self")/send" "$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "${HYPRBRO_SEND:-full-send}")"

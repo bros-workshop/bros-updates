@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# bouncer hooks/install [--uninstall]: user-level.
+#   * builds the PRODUCTION binary (make build/bouncer) and installs it to $HYPRBRO_LIB/bouncer/bouncer;
+#     a binary carrying the test marker is refused (the test build's password is public)
+#   * writes the Hyprland fragment ~/.config/hypr/hyprbro/60-bouncer.lua (SUPER+L, crash-restore, layer rule)
+#   * installs + enables the watcher unit hyprbro-bouncer-watch.service (HYPRBRO_NO_SYSTEMCTL=1: files only)
+#   * HyprBro Customize: the lock screen's page + a thumbnail per choice in ~/.local/share/hyprbro/customize
+#     (--customize: only that, again - `bro lock thumbs` after a deck switch)
+# Fresh installs provide a manifest-owned Noctalia lock setting once Bouncer is installed.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+export HYPRBRO_COMPONENT="${HYPRBRO_COMPONENT:-bouncer}"  # our manifest, also when run directly
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+lib="$HYPRBRO_LIB/bouncer"
+bin="$lib/bouncer"
+unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+unit="$unit_dir/hyprbro-bouncer-watch.service"
+MARKER=BOUNCER-TEST-BUILD-DO-NOT-INSTALL
+sysd() { [ "${HYPRBRO_NO_SYSTEMCTL:-0}" = 1 ] && return 0; bro_run systemctl --user "$@"; }
+
+share="${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize"
+
+# Install the composed sample assets. `bro lock thumbs` can regenerate them for the riding deck.
+customize_page() {
+    local tdir source f
+    tdir=$(mktemp -d "${TMPDIR:-/tmp}/bouncer-customize.XXXXXX") || return 1
+    source="$comp/customize/previews"
+    if [ "${1:-}" = refresh ] &&
+        BOUNCER_CONFIG=/dev/null nice -n 10 timeout 120 "$bin" customize --thumbs "$tdir/thumbs" \
+            --images-at "$share/bouncer" --page "$tdir/bouncer.json"; then
+        source="$tdir/thumbs"
+    else
+        "$bin" customize --images-at "$share/bouncer" --page "$tdir/bouncer.json"
+    fi
+    local result=0
+    for f in "$source"/*.jpg; do
+        bro_put "$f" "$share/bouncer/${f##*/}" 0644 || { result=1; break; }
+    done
+    for f in "$comp"/customize/previews/*.webp "$comp"/customize/previews/*.webm; do
+        [ -f "$f" ] || continue
+        bro_put "$f" "$share/bouncer/${f##*/}" 0644 || { result=1; break; }
+    done
+    if [ "$result" = 0 ]; then
+        bro_put "$tdir/bouncer.json" "$share/bouncer.json" 0644 || result=1
+    fi
+    rm -rf -- "$tdir"
+    return "$result"
+}
+
+if [ "${1:-}" = --customize ]; then   # bro lock thumbs: the thumbnails again, in the riding deck's colors
+    [ -x "$bin" ] || bro_die "bouncer: not installed"
+    export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/bouncer"
+    mkdir -p "$TMPDIR"
+    customize_page
+    bro_ok "bouncer: HyprBro Customize page and thumbnails refreshed"
+    exit 0
+fi
+
+if [ "${1:-}" = --uninstall ]; then
+    sysd disable --now hyprbro-bouncer-watch.service 2>/dev/null || true
+    bro_remove_fragment bouncer
+    bro_unput_all                       # binary, fonts, unit: exactly what install put (recorded)
+    rm -f -- "$unit" "$bin"             # installs from before the manifest
+    sysd daemon-reload || true
+    rmdir "$lib/fonts"/* "$lib/fonts" "$lib" "$share/bouncer" 2>/dev/null || true
+    bro_ok "bouncer: removed (logs kept in $HYPRBRO_STATE/bouncer; Noctalia: tools/noctalia-handoff.sh --revert)"
+    exit 0
+fi
+
+export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/bouncer"
+mkdir -p "$TMPDIR"
+if bro_dry_run; then
+    echo "would build: nice -n 10 make -C $comp -j3 build/bouncer and install $bin" >&2
+    msg="bouncer: production build planned; SUPER+L locks"
+else
+    nice -n 10 make -s -C "$comp" -j3 build/bouncer >/dev/null
+    src="$comp/build/bouncer"
+    [ -x "$src" ] || bro_die "bouncer: build failed ($src missing)"
+    if grep -q -a "$MARKER" "$src"; then bro_die "bouncer: refusing to install a TEST build ($src)"; fi
+    "$src" --version >/dev/null 2>&1 || bro_die "bouncer: the built binary does not run"
+    bro_put "$src" "$bin" 0755
+    msg="bouncer: $("$bin" --version) installed; SUPER+L locks"
+fi
+# the display fonts Bouncer ships (OFL): loaded by the binary as application fonts, never installed system-wide
+for f in "$comp"/fonts/*/*; do
+    [ -f "$f" ] && bro_put "$f" "$lib/fonts/${f#"$comp"/fonts/}" 0644
+done
+
+bro_dry_run || customize_page
+
+# SUPER+L runs the release's `bro` (docs/COMPONENTS.md §10): ~/.local/bin/bro, else release/current (or the
+# checkout before the first release) - never a path inside a working tree that agents are editing
+bro_cmd="$HOME/.local/bin/bro"
+[ -x "$bro_cmd" ] || bro_cmd="$(bro_release_root)/bin/bro"
+sed -e "s#@BRO@#$bro_cmd#g" -e "s#@BOUNCER@#$bin#g" "$comp/hypr/60-bouncer.lua" | bro_fragment 60 bouncer
+
+unit_before=$(sha256sum -- "$unit" 2>/dev/null || true)
+sed -e "s#@ROOT@#$(bro_release_root)#g" -e "s#@BOUNCER@#$bin#g" "$comp/systemd/hyprbro-bouncer-watch.service.in" | bro_put_text "$unit"
+[ "$unit_before" = "$(sha256sum -- "$unit")" ] || sysd daemon-reload
+if [[ ${HYPRBRO_NO_SYSTEMCTL:-0} != 1 ]] &&
+    { ! systemctl --user is-enabled --quiet hyprbro-bouncer-watch.service || ! systemctl --user is-active --quiet hyprbro-bouncer-watch.service; }; then
+    sysd enable --now hyprbro-bouncer-watch.service
+fi
+
+# Noctalia loads user config layers before starting its built-in locker.
+# Keep adoption explicit; removal of Bouncer restores the previous policy
+# through bro_unput_all. Top Shelf supplies the session-menu commands.
+if [ "${HYPRBRO_ADOPT:-0}" != 1 ] && command -v noctalia >/dev/null; then
+    printf '[lockscreen]\nenabled = false\n' |
+        bro_put_text "${XDG_CONFIG_HOME:-$HOME/.config}/noctalia/bouncer.toml"
+fi
+
+if [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && command -v noctalia >/dev/null 2>&1; then
+    # A running shell reloads TOML asynchronously. Give it a moment before
+    # warning about a state-file override or an adopted user's existing lock.
+    for delay in 0 0.25 0.5 1; do
+        sleep "$delay"
+        lock_enabled=$(timeout 2 noctalia msg config-get lockscreen.enabled 2>/dev/null) || break
+        [ "$lock_enabled" = true ] || break
+    done
+    if [ "${lock_enabled:-}" = true ]; then
+        msg="$msg — Noctalia's own lock is still on: run bouncer/tools/noctalia-handoff.sh (one locker only)"
+    fi
+fi
+bro_ok "$msg"

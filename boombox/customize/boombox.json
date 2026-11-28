@@ -1,0 +1,1051 @@
+{
+  "contract": 1,
+  "id": "boombox",
+  "title": "Sounds",
+  "subtitle": "Desktop sound packs and cues",
+  "icon": "volume",
+  "order": 38,
+  "store": {
+    "local": null,
+    "deck_key": "boombox",
+    "set": [
+      "bro",
+      "boombox",
+      "set",
+      "{key}",
+      "{value}"
+    ],
+    "unset": [
+      "bro",
+      "boombox",
+      "set",
+      "{key}",
+      "default"
+    ]
+  },
+  "try": [
+    "bro",
+    "boombox",
+    "preview",
+    "{key}",
+    "{value}"
+  ],
+  "sections": [
+    {
+      "title": "Packs",
+      "options": [
+        {
+          "key": "pack",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Sound pack",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "off",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--json"
+            ],
+            "value": "value",
+            "label": "label",
+            "help": "description",
+            "current": "current",
+            "badge": "pick",
+            "image_field": "image"
+          }
+        },
+        {
+          "key": "enabled",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Desktop sounds",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "volume",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Boombox volume",
+          "type": "slider",
+          "default": 20,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%",
+          "try": ["bro", "boombox", "preview", "volume", "{value}"]
+        }
+      ]
+    },
+    {
+      "title": "Chimes",
+      "options": [
+        {
+          "key": "welcome_chime",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "First boot welcome",
+          "type": "choice",
+          "default": "pack",
+          "help": "Choose the first sound on a fresh BrOS install.",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--welcome-chimes"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "login_chime",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Login chime",
+          "type": "choice",
+          "default": "pack",
+          "help": "Choose the sound for later sign-ins.",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--chimes"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Session",
+      "options": [
+        {
+          "key": "login",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Login",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-login",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Login sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "login"
+            ],
+            "value": "value",
+            "label": "label"
+          },
+          "help": "Applies when the corresponding setting in Chimes is Pack default."
+        },
+        {
+          "key": "custom-login",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-login", "--", "{value}"],
+          "label": "Login WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "welcome",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "First boot welcome",
+          "type": "toggle",
+          "default": true,
+          "help": "Once on a fresh BrOS install."
+        },
+        {
+          "key": "sound-welcome",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "First boot welcome sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "welcome"
+            ],
+            "value": "value",
+            "label": "label"
+          },
+          "help": "Applies when the corresponding setting in Chimes is Pack default."
+        },
+        {
+          "key": "custom-welcome",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-welcome", "--", "{value}"],
+          "label": "First boot welcome WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "logout",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Log out",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-logout",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Log out sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "logout"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-logout",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-logout", "--", "{value}"],
+          "label": "Log out WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "lock",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Lock",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-lock",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Lock sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "lock"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-lock",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-lock", "--", "{value}"],
+          "label": "Lock WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "unlock",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Unlock",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-unlock",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Unlock sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "unlock"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-unlock",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-unlock", "--", "{value}"],
+          "label": "Unlock WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        }
+      ]
+    },
+    {
+      "title": "Power",
+      "options": [
+        {
+          "key": "power-menu",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Power menu",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-power-menu",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Power menu sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "power-menu"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-power-menu",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-power-menu", "--", "{value}"],
+          "label": "Power menu WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "shutdown",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Shutdown",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-shutdown",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Shutdown sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "shutdown"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-shutdown",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-shutdown", "--", "{value}"],
+          "label": "Shutdown WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "reboot",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Reboot",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-reboot",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Reboot sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "reboot"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-reboot",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-reboot", "--", "{value}"],
+          "label": "Reboot WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "sleep",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Sleep",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-sleep",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Sleep sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "sleep"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-sleep",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-sleep", "--", "{value}"],
+          "label": "Sleep WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "send-level",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Send level",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-send-level",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Power profile sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "send-level"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-send-level",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-send-level", "--", "{value}"],
+          "label": "Power profile WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        }
+      ]
+    },
+    {
+      "title": "Desktop",
+      "options": [
+        {
+          "key": "workspace",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Workspace switch",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "sound-workspace",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Workspace switch sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "workspace"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-workspace",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-workspace", "--", "{value}"],
+          "label": "Workspace switch WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "kickflip",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Cube flip",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-kickflip",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Workspace cube sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "kickflip"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-kickflip",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-kickflip", "--", "{value}"],
+          "label": "Workspace cube WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "deck",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Deck ride",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-deck",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Deck change sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "deck"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-deck",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-deck", "--", "{value}"],
+          "label": "Deck change WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "window-open",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Window opened",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "sound-window-open",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Window open sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "window-open"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-window-open",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-window-open", "--", "{value}"],
+          "label": "Window open WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "window-close",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Window closed",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "sound-window-close",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Window close sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "window-close"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-window-close",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-window-close", "--", "{value}"],
+          "label": "Window close WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        }
+      ]
+    },
+    {
+      "title": "Alerts",
+      "options": [
+        {
+          "key": "notification",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Notification",
+          "type": "toggle",
+          "default": true,
+          "help": "Audition available. Automatic sound needs the shell callback."
+        },
+        {
+          "key": "sound-notification",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Notification sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "notification"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-notification",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-notification", "--", "{value}"],
+          "label": "Notification WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "volume-tick",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Output volume tick",
+          "type": "toggle",
+          "default": true,
+          "help": "Plays when Noctalia volume sounds are off."
+        },
+        {
+          "key": "sound-volume-tick",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Volume tick sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "volume-tick"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-volume-tick",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-volume-tick", "--", "{value}"],
+          "label": "Volume tick WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "screenshot",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Saved screenshot",
+          "type": "toggle",
+          "default": true,
+          "help": "Default-named PNG saves when Noctalia screenshot sounds are off."
+        },
+        {
+          "key": "sound-screenshot",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Screenshot sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "screenshot"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-screenshot",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-screenshot", "--", "{value}"],
+          "label": "Screenshot WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "denied",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Denied",
+          "type": "toggle",
+          "default": true,
+          "help": "Audition available. The locked screen stays quiet."
+        },
+        {
+          "key": "sound-denied",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Authentication denied sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "denied"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-denied",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-denied", "--", "{value}"],
+          "label": "Authentication denied WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "update-available",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Update available",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-update-available",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Update available sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "update-available"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-update-available",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-update-available", "--", "{value}"],
+          "label": "Update available WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        }
+      ]
+    },
+    {
+      "title": "Devices",
+      "options": [
+        {
+          "key": "charger-in",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Charger connected",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-charger-in",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Charger in sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "charger-in"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-charger-in",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-charger-in", "--", "{value}"],
+          "label": "Charger in WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "charger-out",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Charger disconnected",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-charger-out",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Charger out sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "charger-out"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-charger-out",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-charger-out", "--", "{value}"],
+          "label": "Charger out WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "low-battery",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Low battery",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "sound-low-battery",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "Low battery sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "low-battery"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-low-battery",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-low-battery", "--", "{value}"],
+          "label": "Low battery WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "usb-in",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "USB connected",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "sound-usb-in",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "USB connected sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "usb-in"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-usb-in",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-usb-in", "--", "{value}"],
+          "label": "USB connected WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        },
+        {
+          "key": "usb-out",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "USB disconnected",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "sound-usb-out",
+          "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
+          "label": "USB disconnected sound",
+          "type": "choice",
+          "default": "pack",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "boombox",
+              "list",
+              "--sounds",
+              "usb-out"
+            ],
+            "value": "value",
+            "label": "label"
+          }
+        },
+        {
+          "key": "custom-usb-out",
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "try": ["bro", "boombox", "preview", "custom-usb-out", "--", "{value}"],
+          "label": "USB disconnected WAV path",
+          "type": "text",
+          "default": "",
+          "placeholder": "~/Sounds/cue.wav",
+          "help": "Enter a PCM16 WAV path to use it for this cue."
+        }
+      ]
+    },
+    {
+      "title": "Import",
+      "options": [
+        {
+          "key": "import-directory",
+          "preview": {"image": "{root}/boombox/customize/import-folder.webp"},
+          "label": "Add your own pack",
+          "type": "text",
+          "picker": "directory",
+          "placeholder": "~/my-sound-pack",
+          "help": "Choose a folder containing pack.toml and WAV cues. The preview shows one cue before import.",
+          "try": false,
+          "set": [
+            "bro",
+            "boombox",
+            "add",
+            "{value}"
+          ]
+        }
+      ]
+    }
+  ],
+  "try_peek_ms": 4500
+}

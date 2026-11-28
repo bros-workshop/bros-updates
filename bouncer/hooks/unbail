@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# bouncer hooks/unbail: nothing to restore - the next lock reads the bail flag again (gone) and is fancy.
+exit 0

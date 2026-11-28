@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# bro-help: open BrOS Studio to browse and try desktop customizations
+# bro studio check [--json | --markdown] audits customization coverage.
+set -eu
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
+case "${1:-}" in
+  -h|--help) echo 'bro studio [PAGE] | bro studio check'; exit ;;
+  check) shift; exec python3 -IB "$HYPRBRO_ROOT/studio/check.py" "$@" ;;
+esac
+[ "$#" -le 1 ] || { echo "usage: bro studio [PAGE]" >&2; exit 2; }
+export STUDIO_PAGE=${1:-}
+exec qs -p "$HYPRBRO_ROOT/studio/ui/shell.qml"

@@ -1,0 +1,31 @@
+# Apply rows exercise the verb-first spelling and read back through the owning CLI.
+# The equivalent old invocation also serves as an independent reference for the migration table.
+id	mode	input	owner	verify	expected
+lock-scene	apply	set lock prism	lock set background prism	lock get background	^prism$
+lock-slide	apply	set lock zalgo	lock set slide_effect zalgo	lock get slide_effect	^zalgo$
+lock-crt	apply	set lock crt subtle	lock set crt subtle	lock get crt	^subtle$
+bar-profile	apply	set bar hud	bar set profile hud	bar show	"profile": "hud"
+bar-battery	apply	set bar hearts	bar set battery_skin hearts	bar show	"battery_skin": "hearts"
+cube-backdrop	apply	set cube aurora	kickflip set backdrop aurora	kickflip get backdrop	^"aurora"$
+cube-zoom	apply	set cube zoom 1.6	kickflip set zoom 1.6	kickflip get zoom	^1.6$
+fx-open	apply	set fx portal	fx set open portal	fx get open	^"portal"$
+fx-close	apply	set fx scatter	fx set close scatter	fx get close	^"scatter"$
+sound-pack	apply	set sound arcade	sound set pack arcade	sound get pack	arcade
+sound-volume	apply	set sound volume 60	sound set volume 60	sound get volume	^60$
+saver-battery	apply	set saver battery.screen-off 90	zone set battery.screen_off 90	zone get battery.screen_off	^90$
+saver-ac	apply	set saver ac.idle 420	zone set ac.idle 420	zone get ac.idle	^420$
+cursor-stance	apply	set cursor goofy	cursor stance goofy	cursor get stance	goofy
+cursor-size	apply	set cursor size 64	cursor size 64	cursor get size	64
+unknown-area	repair	set lck prism	lock set background prism
+wrong-area	repair	set bar prism	lock set background prism
+value-typo	repair	set lock prisim	lock set background prism
+key-typo	repair	set sound volme 60	sound set volume 60
+old-typo	repair	sound set pack glsas	sound set pack glass
+ambiguous-effect	ambiguous	set fx shuffle	fx set open shuffle|fx set close shuffle
+bare-number	repair	set sound 60	sound set volume 60
+bare-boolean	repair	set fx true	fx set enabled true|fx set sound true
+reversed-key	repair	set saver 90 battery.screen-off	zone set battery.screen_off 90
+missing-scene	teach	set lock scene			(?s)prism.*bokeh
+missing-volume	teach	set sound volume			whole number.*0.*100
+missing-boolean	teach	set fx enabled			(?s)(?:true.*false|false.*true)
+area-overview	teach	set sound			(?s)pack.*volume|volume.*pack

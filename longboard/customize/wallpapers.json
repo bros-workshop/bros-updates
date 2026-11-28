@@ -1,0 +1,548 @@
+{
+  "contract": 1,
+  "id": "wallpapers",
+  "title": "Wallpapers",
+  "subtitle": "the deck's own art, the BrOS collection, or your own pictures: click to use, ▶ to try first",
+  "icon": "photo",
+  "order": 6,
+  "_owner": "longboard (bro wallpaper). The full picker with every thumbnail at once: bro wallpaper pick --window",
+  "store": {
+    "local": null,
+    "deck_key": null,
+    "set": [
+      "bro",
+      "deck",
+      "set",
+      "{key}",
+      "{json}"
+    ],
+    "unset": [
+      "bro",
+      "deck",
+      "unset",
+      "{key}"
+    ]
+  },
+  "try": [
+    "bro",
+    "wallpaper",
+    "try",
+    "{value}"
+  ],
+  "after_try": {
+    "keep": [
+      "bro",
+      "wallpaper",
+      "keep"
+    ],
+    "revert": [
+      "bro",
+      "wallpaper",
+      "undo"
+    ],
+    "status": [
+      "bro",
+      "wallpaper",
+      "preview-active"
+    ]
+  },
+  "drop": [
+    "bro",
+    "wallpaper",
+    "add",
+    "--",
+    "{paths}"
+  ],
+  "sections": [
+    {
+      "title": "Across your desktops",
+      "options": [
+        {
+          "key": "wallpapers.mode",
+          "label": "How many pictures",
+          "help": "one picture everywhere, one scene that continues across your desktops, or a different picture on each",
+          "type": "choice",
+          "set": [
+            "bro",
+            "wallpaper",
+            "mode",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "wallpaper",
+            "mode",
+            "default"
+          ],
+          "choices": [
+            {
+              "value": "single",
+              "label": "One picture",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/single.webp"
+              }
+            },
+            {
+              "value": "continuation",
+              "label": "Infinite",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/continuation-order.webp"
+              }
+            },
+            {
+              "value": "variants",
+              "label": "Variations",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/variants-order.webp"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Panel order",
+      "options": [
+        {
+          "key": "wallpapers.continuation",
+          "label": "Infinite panel order",
+          "type": "order",
+          "help": "Move panels to change their desktop order.",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "wallpaper",
+              "choices",
+              "continuation"
+            ],
+            "value": "value",
+            "label": "label",
+            "help": "help",
+            "image_field": "thumb"
+          },
+          "preview": {
+            "image": "{root}/longboard/customize/previews/preferences/continuation-order.webp"
+          },
+          "try": false
+        },
+        {
+          "key": "wallpapers.variants",
+          "label": "Variation order",
+          "type": "order",
+          "help": "Move panels to change their desktop order.",
+          "choices_from": {
+            "argv": [
+              "bro",
+              "wallpaper",
+              "choices",
+              "variants"
+            ],
+            "value": "value",
+            "label": "label",
+            "help": "help",
+            "image_field": "thumb"
+          },
+          "preview": {
+            "image": "{root}/longboard/customize/previews/preferences/variants-order.webp"
+          },
+          "try": false
+        }
+      ]
+    },
+    {
+      "title": "Wallpaper playback",
+      "options": [
+        {
+          "key": "wallpapers.transition_ms",
+          "label": "Workspace fade time",
+          "type": "slider",
+          "min": 0,
+          "max": 2000,
+          "step": 25,
+          "unit": " ms",
+          "default": 300,
+          "help": "Fade between wallpaper panels. Zero switches instantly. Kickflip has its own animation.",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/wallpapers/transition-duration-sample.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/longboard/customize/fade-preview.py",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "try": false
+        },
+        {
+          "key": "noctalia.set_wallpaper",
+          "label": "Let the deck set Noctalia’s wallpaper",
+          "help": "Let Noctalia keep its current picture when this is off.",
+          "type": "choice",
+          "layout": "chips",
+          "choices": [
+            {
+              "value": true,
+              "label": "Set wallpaper",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/set_wallpaper-true.webp"
+              }
+            },
+            {
+              "value": false,
+              "label": "Leave wallpaper alone",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/set_wallpaper-false.webp"
+              }
+            }
+          ],
+          "try": false
+        },
+        {
+          "key": "noctalia.wallpaper_fill",
+          "label": "Picture fit",
+          "help": "Choose how Noctalia fits the picture to the output.",
+          "type": "choice",
+          "layout": "chips",
+          "choices": [
+            {
+              "value": "center",
+              "label": "Center",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-center.webp"
+              }
+            },
+            {
+              "value": "crop",
+              "label": "Crop",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-crop.webp"
+              }
+            },
+            {
+              "value": "fit",
+              "label": "Fit",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-fit.webp"
+              }
+            },
+            {
+              "value": "stretch",
+              "label": "Stretch",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-stretch.webp"
+              }
+            },
+            {
+              "value": "repeat",
+              "label": "Repeat",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-repeat.webp"
+              }
+            },
+            {
+              "value": "span",
+              "label": "Span",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-span.webp"
+              }
+            },
+            {
+              "value": "keep",
+              "label": "Keep current",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-keep.webp"
+              }
+            }
+          ],
+          "try": false
+        },
+        {
+          "key": "noctalia.wallpaper_transition",
+          "label": "Single-picture transitions",
+          "type": "order",
+          "help": "Choose the effects Noctalia can use. Per-workspace panels use a fade.",
+          "choices": [
+            {
+              "value": "fade",
+              "label": "Fade",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-fade.webp"
+              }
+            },
+            {
+              "value": "wipe",
+              "label": "Wipe",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-wipe.webp"
+              }
+            },
+            {
+              "value": "disc",
+              "label": "Disc",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-disc.webp"
+              }
+            },
+            {
+              "value": "stripes",
+              "label": "Stripes",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-stripes.webp"
+              }
+            },
+            {
+              "value": "zoom",
+              "label": "Zoom",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-zoom.webp"
+              }
+            },
+            {
+              "value": "honeycomb",
+              "label": "Honeycomb",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-honeycomb.webp"
+              }
+            },
+            {
+              "value": "vortex",
+              "label": "Vortex",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-vortex.webp"
+              }
+            },
+            {
+              "value": "pixel",
+              "label": "Pixel",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-pixel.webp"
+              }
+            },
+            {
+              "value": "diamond",
+              "label": "Diamond",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-diamond.webp"
+              }
+            },
+            {
+              "value": "golden",
+              "label": "Golden",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-golden.webp"
+              }
+            },
+            {
+              "value": "melt",
+              "label": "Melt",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-melt.webp"
+              }
+            },
+            {
+              "value": "crt",
+              "label": "CRT",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-crt.webp"
+              }
+            }
+          ],
+          "try": false
+        }
+      ]
+    },
+    {
+      "title": "Rain Check",
+      "options": [
+        {
+          "key": "live.wallpaper",
+          "label": "Rain Check",
+          "help": "Auto lets the rain fall on Root Access at Full Send. Still holds the picture on every deck.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "auto",
+          "state_flag": {
+            "file": "rain.still",
+            "value": "still"
+          },
+          "set": [
+            "bro",
+            "rain",
+            "{value}"
+          ],
+          "try": false,
+          "choices": [
+            {
+              "value": "still",
+              "label": "Still",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/rain-still.webp"
+              }
+            },
+            {
+              "value": "auto",
+              "label": "Auto",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/rain-live.png"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "This deck",
+      "options": [
+        {
+          "key": "wallpaper.deck",
+          "label": "The deck's own art",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/preferences/single.webp"
+          },
+          "help": "its picture, the panels of its sets, and the sets (shown as a cube corner)",
+          "type": "choice",
+          "layout": "tiles",
+          "set": [
+            "bro",
+            "wallpaper",
+            "set",
+            "{value}"
+          ],
+          "choices_from": {
+            "argv": [
+              "bro",
+              "wallpaper",
+              "list",
+              "--json",
+              "--group",
+              "deck"
+            ],
+            "value": "id",
+            "label": "label",
+            "help": "help",
+            "image_field": "path",
+            "current": "current"
+          }
+        }
+      ]
+    },
+    {
+      "title": "BrOS collection",
+      "options": [
+        {
+          "key": "wallpaper.collection",
+          "label": "Shipped with BrOS",
+          "help": "★ = a BrOS pick. Every deck's art and sets are here too",
+          "type": "choice",
+          "layout": "tiles",
+          "set": [
+            "bro",
+            "wallpaper",
+            "set",
+            "{value}"
+          ],
+          "choices_from": {
+            "argv": [
+              "bro",
+              "wallpaper",
+              "list",
+              "--json",
+              "--group",
+              "collection"
+            ],
+            "value": "id",
+            "label": "label",
+            "help": "help",
+            "image_field": "path",
+            "current": "current"
+          },
+          "preview": {
+            "image": "{root}/longboard/customize/previews/wallpapers/collection.webp"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Yours",
+      "options": [
+        {
+          "key": "wallpaper.yours",
+          "label": "Your pictures",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/wallpapers/yours.webp"
+          },
+          "help": "~/Pictures/Wallpapers and the folders you add",
+          "type": "choice",
+          "layout": "tiles",
+          "set": [
+            "bro",
+            "wallpaper",
+            "set",
+            "{value}"
+          ],
+          "choices_from": {
+            "argv": [
+              "bro",
+              "wallpaper",
+              "list",
+              "--json",
+              "--group",
+              "yours"
+            ],
+            "value": "id",
+            "label": "label",
+            "help": "help",
+            "image_field": "path",
+            "current": "current"
+          }
+        },
+        {
+          "key": "wallpaper.add_folder",
+          "label": "Add a folder",
+          "help": "a folder of your pictures (or one picture): its thumbnails are made once, now",
+          "type": "text",
+          "placeholder": "~/Pictures/Wallpapers",
+          "max_bytes": 1024,
+          "set": [
+            "bro",
+            "wallpaper",
+            "add",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/longboard/customize/previews/wallpapers/add_folder.webp"
+          }
+        },
+        {
+          "key": "wallpaper.folders",
+          "label": "Remove a registered folder",
+          "help": "Choose a folder to remove it from this library. Missing folders can also be removed.",
+          "type": "choice",
+          "layout": "chips",
+          "try": false,
+          "confirm": "Remove this folder from the wallpaper library? Your files will stay on disk.",
+          "set": [
+            "bro",
+            "wallpaper",
+            "remove",
+            "{value}"
+          ],
+          "choices_from": {
+            "argv": [
+              "{root}/longboard/bin/bro-wallpaper",
+              "choices",
+              "folders"
+            ],
+            "value": "value",
+            "label": "label",
+            "image": "{root}/longboard/customize/previews/wallpapers/folders.webp"
+          },
+          "preview": {
+            "image": "{root}/longboard/customize/previews/wallpapers/folders.webp"
+          }
+        }
+      ]
+    }
+  ]
+}

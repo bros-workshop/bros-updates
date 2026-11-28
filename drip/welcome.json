@@ -1,0 +1,148 @@
+{
+  "contract": 1,
+  "extend": {
+    "effects": {
+      "options": [
+        {
+          "id": "open",
+          "source": {
+            "page": "drip",
+            "key": "open_pool"
+          },
+          "type": "choice",
+          "pool_choice": true,
+          "get": [
+            "bro",
+            "fx",
+            "get",
+            "open_pool"
+          ],
+          "get_json": "pool_choice",
+          "set": [
+            "bro",
+            "fx",
+            "set",
+            "open",
+            "only",
+            "{value}"
+          ],
+          "layout": "tiles",
+          "only": [
+            "stardust",
+            "liquid",
+            "portal",
+            "glitch"
+          ],
+          "label": {
+            "bro": "When a window opens",
+            "plain": "Open effect"
+          },
+          "try_action": "open-sample",
+          "journal": "deck",
+          "labels": {
+            "glitch": {
+              "label": "Glitch · opt-in"
+            }
+          },
+          "images": {
+            "stardust": "../drip/customize/previews/fx-stardust.jpg",
+            "liquid": "../drip/customize/previews/fx-liquid.jpg",
+            "portal": "../drip/customize/previews/fx-portal.jpg",
+            "glitch": "../drip/customize/previews/fx-glitch.jpg",
+            "shuffle": "../drip/customize/previews/weighted-open-0.jpg",
+            "none": "../drip/customize/previews/enabled-0.jpg"
+          },
+          "anims": {
+            "stardust": "../drip/customize/previews/fx-stardust.webp",
+            "liquid": "../drip/customize/previews/fx-liquid.webp",
+            "portal": "../drip/customize/previews/fx-portal.webp",
+            "glitch": "../drip/customize/previews/fx-glitch.webp"
+          }
+        },
+        {
+          "id": "close",
+          "source": {
+            "page": "drip",
+            "key": "close_pool"
+          },
+          "type": "choice",
+          "pool_choice": true,
+          "get": [
+            "bro",
+            "fx",
+            "get",
+            "close_pool"
+          ],
+          "get_json": "pool_choice",
+          "set": [
+            "bro",
+            "fx",
+            "set",
+            "close",
+            "only",
+            "{value}"
+          ],
+          "layout": "tiles",
+          "only": [
+            "burn",
+            "scatter",
+            "glitch-out"
+          ],
+          "label": {
+            "bro": "When a window closes",
+            "plain": "Close effect"
+          },
+          "try_action": "close-sample",
+          "journal": "deck",
+          "labels": {
+            "glitch-out": {
+              "label": "Glitch out · opt-in"
+            }
+          },
+          "images": {
+            "burn": "../drip/customize/previews/fx-burn.jpg",
+            "scatter": "../drip/customize/previews/fx-scatter.jpg",
+            "glitch-out": "../drip/customize/previews/fx-glitch-out.jpg",
+            "shuffle": "../drip/customize/previews/weighted-close-0.jpg",
+            "none": "../drip/customize/previews/enabled-0.jpg"
+          },
+          "anims": {
+            "burn": "../drip/customize/previews/fx-burn.webp",
+            "scatter": "../drip/customize/previews/fx-scatter.webp",
+            "glitch-out": "../drip/customize/previews/fx-glitch-out.webp"
+          }
+        },
+        {
+          "id": "fire",
+          "source": {
+            "page": "drip",
+            "key": "fire"
+          },
+          "type": "choice",
+          "layout": "tiles",
+          "when": {
+            "close": "burn"
+          },
+          "label": {
+            "bro": "Fire",
+            "plain": "Fire colors"
+          },
+          "try_action": "close-sample",
+          "journal": "deck",
+          "images": {
+            "inferno": "../drip/customize/previews/fire-inferno.jpg",
+            "spirit": "../drip/customize/previews/fire-spirit.jpg",
+            "hellfire": "../drip/customize/previews/fire-hellfire.jpg",
+            "palette": "../drip/customize/previews/fx-burn.jpg"
+          },
+          "anims": {
+            "inferno": "../drip/customize/previews/fire-inferno.webp",
+            "spirit": "../drip/customize/previews/fire-spirit.webp",
+            "hellfire": "../drip/customize/previews/fire-hellfire.webp",
+            "palette": "../drip/customize/previews/fx-burn.webp"
+          }
+        }
+      ]
+    }
+  }
+}

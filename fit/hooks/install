@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# fit hooks/install [--uninstall]: build the cursor set (deck stance, full/chill/still), the HyprBro icon
+# theme, apply the toolkit layer (GTK/Qt/kitty/fonts/env) and the Hyprland fragment.
+# Takes ~15-25 s on first run (theme generation); later runs are stamped no-ops.
+# --uninstall: restore every file/key from the ledger, remove the generated themes and the fragment.
+set -euo pipefail
+. "$(dirname "$(readlink -f "$0")")/_common"
+fit_guard_home
+
+if [ "${1:-}" = --uninstall ]; then
+    bro_step "fit: putting your old look back"
+    fit_launcher_watch off
+    fit_py "$FIT_DIR/toolkit/fitapply.py" restore || true
+    fit_live_ok && ! fit_sandboxed && systemctl --user daemon-reload >/dev/null 2>&1 || true
+    bro_remove_fragment fit
+    bro_unput_all   # the Customize page (recorded with bro_put_text)
+    rm -rf -- "$HYPRBRO_LIB/fit"
+    if [[ -d $FIT_ICONS ]]; then
+        (
+            flock -x 9
+            # Older builders used an empty lock file next to the generated theme.
+            legacy="$FIT_ICONS/.HyprBro.build.lock"
+            if [[ -f $FIT_ICONS/HyprBro/.hyprbro-fit-stamp && -f $legacy && ! -L $legacy && ! -s $legacy ]]; then
+                exec {legacy_fd}<"$legacy"
+                flock -x "$legacy_fd"
+                rm -f -- "$legacy"
+            fi
+            for d in "$FIT_ICONS"/HyprBro "$FIT_ICONS"/HyprBro-*; do
+                if [[ -f $d/.hyprbro-fit-stamp ]]; then rm -rf -- "$d"; fi
+            done
+            rm -rf -- "$FIT_ICONS"/HyprBro-*.hyprbro-new "$FIT_ICONS"/HyprBro-*.hyprbro-old
+        ) 9<"$FIT_ICONS"
+    fi
+    created=$(cat -- "$FIT_DIRS_LOG" 2>/dev/null || true)
+    rm -rf -- "$FIT_STATE" "${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/fit"   # Fit's own tmp only, never $TMPDIR
+    fit_rmdirs_created <<<"$created"
+    if fit_live_ok && fit_gsettings_ok; then
+        ct=$(gsettings get org.gnome.desktop.interface cursor-theme | tr -d "'")
+        cs=$(gsettings get org.gnome.desktop.interface cursor-size)
+        fit_hyprctl setcursor "$ct" "$cs" >/dev/null 2>&1 || true
+    fi
+    bro_ok "fit: uninstalled"
+    exit 0
+fi
+
+fit_pairing_upgrade
+bro_step "fit: cutting the cursor set"
+fit_build_cursors
+bro_step "fit: tiling every app icon"
+fit_build_icons
+bro_step "fit: live folder previews for Dolphin"
+fit_build_folderthumb
+bro_step "fit: GTK, Qt, kitty and fonts follow the deck"
+result=$(fit_apply_toolkit "$HYPRBRO_SEND")
+fit_record_apply "$result"
+fit_launcher_watch on
+fit_fragment "$HYPRBRO_SEND"
+read -r theme size _anim _stance < <(fit_cursor_target "$HYPRBRO_SEND")
+bro_bailed || fit_cursor_live "$theme" "$size"
+fit_py "$FIT_DIR/lib/pairing.py" mark
+# {root} in preview paths is the release root.
+for page in fit appearance; do
+    jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$FIT_DIR/customize/$page.json" |
+        bro_put_text "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/$page.json"
+done
+bro_ok "fit: $theme @ $size, icons $(bro_deck '.fit.icons' HyprBro)"

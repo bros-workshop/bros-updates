@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+comp=$(dirname "$(dirname "$(realpath "$0")")")
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(dirname "$comp")} HYPRBRO_COMPONENT=roam
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+unit=hyprbro-roam.service
+sysd() { if [[ ${HYPRBRO_NO_LIVE:-0} != 1 ]]; then systemctl --user "$@"; fi; }
+if [[ ${1:-} == --uninstall ]]; then
+    if [[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit ]]; then sysd disable --now "$unit"; fi
+    rm -f "$HYPRBRO_STATE"/roam.{lock,json,off,level}
+    bro_unput_all
+    sysd daemon-reload
+    exit
+fi
+root=$(bro_release_root)
+jq --arg reader "$root/roam/preferences.py" '.store.get[-1] = $reader' "$comp/customize/roam.json" |
+    bro_put_text "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/roam.json"
+bro_put_text "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit" <<UNIT
+[Unit]
+Description=Prefer the stronger radio on your current Wi-Fi network
+PartOf=graphical-session.target
+[Service]
+ExecStart="$root/roam/bin/bro-roam" daemon
+Restart=on-failure
+[Install]
+WantedBy=graphical-session.target
+UNIT
+sysd daemon-reload
+sysd enable "$unit"
+if ! bro_bailed && [[ ! -e $HYPRBRO_STATE/roam.off ]] && ! bro_held roam; then
+    sysd start "$unit"
+fi

@@ -1,0 +1,819 @@
+{
+  "contract": 1,
+  "id": "drip",
+  "title": "Effects",
+  "subtitle": "how windows drop in and go out",
+  "icon": "flame",
+  "order": 25,
+  "store": {
+    "local": "~/.local/state/hyprbro/drip/settings.json",
+    "deck_key": "drip",
+    "set": [
+      "bro",
+      "drip",
+      "set",
+      "{key}",
+      "{json}"
+    ],
+    "unset": [
+      "bro",
+      "drip",
+      "unset",
+      "{key}"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Windows",
+      "options": [
+        {
+          "key": "open_pool",
+          "label": "Opening",
+          "type": "pool",
+          "default": [
+            "stardust"
+          ],
+          "choices": [
+            {
+              "value": "stardust",
+              "label": "Stardust",
+              "help": "stars swirl in and land where the window will be",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-stardust.jpg",
+                "loop": "{root}/drip/customize/previews/fx-stardust.webp"
+              }
+            },
+            {
+              "value": "liquid",
+              "label": "Liquid",
+              "help": "beads of liquid glass flow together into the window",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-liquid.jpg",
+                "loop": "{root}/drip/customize/previews/fx-liquid.webp"
+              }
+            },
+            {
+              "value": "portal",
+              "label": "Portal",
+              "help": "a ring of deck-colored energy tears open",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-portal.jpg",
+                "loop": "{root}/drip/customize/previews/fx-portal.webp"
+              }
+            },
+            {
+              "value": "glitch",
+              "label": "Glitch",
+              "help": "opt-in: it looks like breakage on purpose",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-glitch.jpg",
+                "loop": "{root}/drip/customize/previews/fx-glitch.webp"
+              },
+              "opt_in": true
+            }
+          ],
+          "help": "Select one effect to use it every time, several to shuffle, or clear them all for Hyprland’s animation.",
+          "min": 0
+        },
+        {
+          "key": "close_pool",
+          "label": "Closing",
+          "type": "pool",
+          "default": [
+            "burn"
+          ],
+          "choices": [
+            {
+              "value": "burn",
+              "label": "Burn",
+              "help": "a roaring front sweeps the window into embers and ash",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-burn.jpg",
+                "loop": "{root}/drip/customize/previews/fx-burn.webp"
+              }
+            },
+            {
+              "value": "scatter",
+              "label": "Scatter",
+              "help": "glowing grains become stars and spiral away",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-scatter.jpg",
+                "loop": "{root}/drip/customize/previews/fx-scatter.webp"
+              }
+            },
+            {
+              "value": "glitch-out",
+              "label": "Glitch out",
+              "help": "opt-in: a CRT power-off",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-glitch-out.jpg",
+                "loop": "{root}/drip/customize/previews/fx-glitch-out.webp"
+              },
+              "opt_in": true
+            }
+          ],
+          "help": "Select one effect to use it every time, several to shuffle, or clear them all for Hyprland’s animation.",
+          "min": 0
+        },
+        {
+          "key": "fire",
+          "label": "Fire color",
+          "type": "choice",
+          "default": "inferno",
+          "choices": [
+            {
+              "value": "inferno",
+              "label": "Inferno",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fire-inferno.jpg",
+                "loop": "{root}/drip/customize/previews/fire-inferno.webp"
+              },
+              "help": "the classic blackbody fire: white-hot front, orange flames, ember rim"
+            },
+            {
+              "value": "spirit",
+              "label": "Spirit (blue)",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fire-spirit.jpg",
+                "loop": "{root}/drip/customize/previews/fire-spirit.webp"
+              },
+              "help": "cold blue spirit fire"
+            },
+            {
+              "value": "hellfire",
+              "label": "Hellfire (green)",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fire-hellfire.jpg",
+                "loop": "{root}/drip/customize/previews/fire-hellfire.webp"
+              },
+              "help": "toxic green hellfire"
+            },
+            {
+              "value": "palette",
+              "label": "The deck's rainbow",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-burn.jpg",
+                "loop": "{root}/drip/customize/previews/fx-burn.webp"
+              },
+              "help": "flames in the riding deck's rainbow"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Weighted selection",
+      "options": [
+        {
+          "key": "weighted_open",
+          "label": "Use weighted opening effects",
+          "type": "choice",
+          "default": false,
+          "help": "On uses the saved weights. Switching off selects the stock shuffle. Selecting pool chips switches to equal weights.",
+          "choices": [
+            {
+              "value": false,
+              "label": "Stock shuffle",
+              "preview": {
+                "image": "{root}/drip/customize/previews/weighted-open-0.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "Saved weights",
+              "preview": {
+                "image": "{root}/drip/customize/previews/weighted-open-1.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "random_open",
+          "label": "Opening weights",
+          "type": "text",
+          "default": "stardust:3 liquid:2 portal:2 glitch:1",
+          "placeholder": "stardust:3 liquid:2 portal:2 glitch:1",
+          "help": "Separate effect:weight pairs with spaces. Zero excludes an effect.",
+          "preview": {
+            "image": "{root}/drip/customize/previews/weighted-open-1.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-rule.py",
+              "{key}",
+              "{json}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "weighted_close",
+          "label": "Use weighted closing effects",
+          "type": "choice",
+          "default": false,
+          "help": "On uses the saved weights. Switching off selects the stock shuffle. Selecting pool chips switches to equal weights.",
+          "choices": [
+            {
+              "value": false,
+              "label": "Stock shuffle",
+              "preview": {
+                "image": "{root}/drip/customize/previews/weighted-close-0.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "Saved weights",
+              "preview": {
+                "image": "{root}/drip/customize/previews/weighted-close-1.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "random_close",
+          "label": "Closing weights",
+          "type": "text",
+          "default": "burn:3 scatter:2 glitch-out:1",
+          "placeholder": "burn:3 scatter:2 glitch-out:1",
+          "help": "Separate effect:weight pairs with spaces. Zero excludes an effect.",
+          "preview": {
+            "image": "{root}/drip/customize/previews/weighted-close-1.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-rule.py",
+              "{key}",
+              "{json}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "glitch_opt_in",
+          "label": "Allow Glitch in weighted selections",
+          "type": "choice",
+          "default": false,
+          "help": "Allows positively weighted Glitch effects in random openings and closings.",
+          "choices": [
+            {
+              "value": false,
+              "label": "Skip Glitch",
+              "preview": {
+                "image": "{root}/drip/customize/previews/weighted-glitch-0.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "Include Glitch",
+              "preview": {
+                "image": "{root}/drip/customize/previews/weighted-glitch-1.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Per app",
+      "options": [
+        {
+          "key": "per_app",
+          "label": "Apps with their own effects",
+          "help": "First match wins. Use class:REGEX or title:REGEX. A bare regex matches the class. Durations are seconds: 0 uses effect timing, or enter 0.15–10. A directional duration overrides the shared one.",
+          "type": "map",
+          "placeholder": "class:^kitty$ or title:^Build log$",
+          "default": {},
+          "fields": [
+            {
+              "name": "open",
+              "short": "in",
+              "label": "Opening",
+              "choices": [
+                "stardust",
+                "liquid",
+                "portal",
+                "glitch",
+                "none",
+                "shuffle",
+                "random"
+              ]
+            },
+            {
+              "name": "close",
+              "short": "out",
+              "label": "Closing",
+              "choices": [
+                "burn",
+                "scatter",
+                "glitch-out",
+                "none",
+                "shuffle",
+                "random"
+              ]
+            },
+            {
+              "name": "duration",
+              "label": "Both durations (s)",
+              "type": "number",
+              "min": 0,
+              "max": 10,
+              "step": 0.05,
+              "choices": [
+                0,
+                0.15,
+                0.25,
+                0.5,
+                0.75,
+                1,
+                1.5,
+                2,
+                3,
+                5,
+                10
+              ]
+            },
+            {
+              "name": "open_duration",
+              "label": "Opening duration (s)",
+              "type": "number",
+              "min": 0,
+              "max": 10,
+              "step": 0.05,
+              "choices": [
+                0,
+                0.15,
+                0.25,
+                0.5,
+                0.75,
+                1,
+                1.5,
+                2,
+                3,
+                5,
+                10
+              ]
+            },
+            {
+              "name": "close_duration",
+              "label": "Closing duration (s)",
+              "type": "number",
+              "min": 0,
+              "max": 10,
+              "step": 0.05,
+              "choices": [
+                0,
+                0.15,
+                0.25,
+                0.5,
+                0.75,
+                1,
+                1.5,
+                2,
+                3,
+                5,
+                10
+              ]
+            }
+          ],
+          "read_key": "app_rules",
+          "preview": {
+            "image": "{root}/drip/customize/previews/per-app.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-rule.py",
+              "{key}",
+              "{json}",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Tuning",
+      "options": [
+        {
+          "key": "enabled",
+          "label": "Window effects",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": false,
+              "label": "Hyprland animation",
+              "preview": {
+                "image": "{root}/drip/customize/previews/enabled-0.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "Drip effects",
+              "preview": {
+                "image": "{root}/drip/customize/previews/enabled-1.jpg",
+                "loop": "{root}/drip/customize/previews/fx-burn.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "scanlines",
+          "label": "CRT scanlines",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/drip/customize/previews/scanlines-0.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/drip/customize/previews/scanlines-1.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "quality",
+          "label": "Particle quality",
+          "type": "number",
+          "min": 0.25,
+          "max": 1,
+          "step": 0.05,
+          "default": 1,
+          "preview": {
+            "image": "{root}/drip/customize/previews/quality-100.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-number.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "max_fps",
+          "label": "Frame cap",
+          "type": "number",
+          "min": 0,
+          "max": 500,
+          "step": 1,
+          "default": 0,
+          "help": "0 follows the monitor refresh rate.",
+          "preview": {
+            "image": "{root}/drip/customize/previews/max_fps.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-number.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "blur_xray",
+          "label": "Close-effect frost",
+          "type": "choice",
+          "default": 1,
+          "choices": [
+            {
+              "value": 0,
+              "label": "Live",
+              "preview": {
+                "image": "{root}/drip/customize/previews/frost-0.jpg"
+              }
+            },
+            {
+              "value": 1,
+              "label": "Cached when alone",
+              "preview": {
+                "image": "{root}/drip/customize/previews/frost-1.jpg"
+              }
+            },
+            {
+              "value": 2,
+              "label": "Cached for tiled windows",
+              "preview": {
+                "image": "{root}/drip/customize/previews/frost-2.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "neighbor_delay",
+          "label": "Neighbor slide duration",
+          "type": "number",
+          "default": 1.2,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "unit": "s",
+          "help": "Seconds tiled neighbors take to slide into the space left by Burn. Shorter exits scale the slide down. Zero uses Hyprland’s normal movement.",
+          "preview": {
+            "image": "{root}/drip/customize/previews/neighbor_delay.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-number.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Burn sound",
+      "options": [
+        {
+          "key": "sound",
+          "label": "Burn sound",
+          "type": "choice",
+          "default": false,
+          "choices": [
+            {
+              "value": false,
+              "label": "Silent",
+              "preview": {
+                "image": "{root}/drip/customize/previews/sound-0.jpg"
+              },
+              "try": false
+            },
+            {
+              "value": true,
+              "label": "Play Burn cue",
+              "preview": {
+                "image": "{root}/drip/customize/previews/sound-1.jpg"
+              }
+            }
+          ],
+          "try": [
+            "python3",
+            "{root}/drip/customize/burn_audition.py"
+          ]
+        },
+        {
+          "key": "sound_file",
+          "label": "Burn sound file",
+          "type": "text",
+          "default": "",
+          "help": "Use a readable audio file (absolute path or ~/path). Clear to use your fwoosh.wav or the supplied Burn sound. Take it for a spin plays the saved file.",
+          "placeholder": "~/Sounds/burn.wav",
+          "preview": {
+            "image": "{root}/drip/customize/previews/sound-file.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/burn_sample.py",
+              "path",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "empty_is_value": true,
+          "try": [
+            "python3",
+            "{root}/drip/customize/burn_audition.py"
+          ]
+        },
+        {
+          "key": "sound_volume",
+          "label": "Burn sound level",
+          "type": "number",
+          "default": 0.7,
+          "help": "Playback gain from silence (0) to double amplitude (2). Burn sound must be enabled. The gain sample uses the bundled cue.",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/drip/customize/previews/sound-1.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/burn_sample.py",
+              "gain",
+              "{value}",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Timing",
+      "options": [
+        {
+          "key": "open_duration",
+          "label": "Default opening duration",
+          "type": "number",
+          "default": 0,
+          "help": "Zero uses each effect’s timing. Positive values start at 0.15 seconds in playback. Per-app timing takes precedence.",
+          "min": 0,
+          "max": 10,
+          "step": 0.05,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/drip/customize/previews/open_duration.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-number.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "close_duration",
+          "label": "Default closing duration",
+          "type": "number",
+          "default": 0,
+          "help": "Zero uses each effect’s timing. Positive values start at 0.15 seconds in playback. Per-app timing takes precedence.",
+          "min": 0,
+          "max": 10,
+          "step": 0.05,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/drip/customize/previews/close_duration.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-number.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Window eligibility",
+      "options": [
+        {
+          "key": "exclude_class",
+          "label": "Excluded window classes",
+          "type": "text",
+          "default": "^(steam_app_.*|steam_proton|gamescope|.*\\.exe|hypr-search)$",
+          "help": "Skip windows whose class matches this ECMAScript regex. Empty disables the class filter.",
+          "placeholder": "^steam_app_",
+          "preview": {
+            "image": "{root}/drip/customize/previews/exclude-class.jpg"
+          },
+          "empty_is_value": true
+        },
+        {
+          "key": "exclude_title",
+          "label": "Excluded window titles",
+          "type": "text",
+          "default": "",
+          "help": "Skip windows whose title matches this ECMAScript regex. Empty disables the title filter.",
+          "placeholder": "^Game capture$",
+          "preview": {
+            "image": "{root}/drip/customize/previews/exclude-title.jpg"
+          },
+          "empty_is_value": true
+        },
+        {
+          "key": "min_size",
+          "label": "Minimum window side",
+          "type": "number",
+          "default": 100,
+          "help": "Both the width and height must reach this many logical pixels to receive an effect.",
+          "min": 0,
+          "max": 100000,
+          "step": 1,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/drip/customize/previews/min_size.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-number.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "max_concurrent",
+          "label": "Simultaneous effects per direction",
+          "type": "number",
+          "default": 4,
+          "help": "Openings and closings each have their own limit. Additional windows use Hyprland’s animation.",
+          "min": 1,
+          "max": 32,
+          "step": 1,
+          "preview": {
+            "image": "{root}/drip/customize/previews/max_concurrent.jpg",
+            "argv": [
+              "python3",
+              "{root}/drip/customize/preview-number.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "open_fullscreen",
+          "label": "Include fullscreen openings",
+          "type": "choice",
+          "default": false,
+          "help": "Allow opening effects on fullscreen windows that pass the other eligibility checks.",
+          "choices": [
+            {
+              "value": false,
+              "label": "Use Hyprland animation",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fullscreen-0.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "Use Drip effects",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fullscreen-1.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Compositing",
+      "options": [
+        {
+          "key": "blur",
+          "label": "Frost behind closing windows",
+          "type": "choice",
+          "default": true,
+          "help": "Keep background blur beneath the remaining translucent part of a closing window. The existing frost policy controls how Drip samples it. The glass sample illustrates a translucent area of the window.",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/drip/customize/previews/close-blur-0.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/drip/customize/previews/close-blur-1.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "refraction",
+          "label": "Refract the background",
+          "type": "choice",
+          "default": true,
+          "help": "Liquid and Liquid can bend the background behind an opening window on supported monitor transforms.",
+          "choices": [
+            {
+              "value": false,
+              "label": "Off",
+              "preview": {
+                "image": "{root}/drip/customize/previews/refraction-0.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "On",
+              "preview": {
+                "image": "{root}/drip/customize/previews/refraction-1.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "keep_popin",
+          "label": "Keep Hyprland’s opening animation",
+          "type": "choice",
+          "default": false,
+          "help": "Keep Hyprland’s position and size animation during Drip’s reveal. Less Motion uses its short fade.",
+          "choices": [
+            {
+              "value": false,
+              "label": "Drip reveal",
+              "preview": {
+                "image": "{root}/drip/customize/previews/popin-0.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "Drip reveal with Hyprland motion",
+              "preview": {
+                "image": "{root}/drip/customize/previews/popin-1.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

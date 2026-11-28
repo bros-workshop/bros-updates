@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Example hooks/lift for a component (copy to <comp>/hooks/lift, chmod +x, adapt). Contract: lift/README.md.
+# Two scenarios: a continuous effect toggled by a plugin option, and an event effect with its own driver.
+# Talk ONLY to the target instance: lift sets HYPRLAND_INSTANCE_SIGNATURE / WAYLAND_DISPLAY for it.
+set -uo pipefail
+sd="${LIFT_STATE_DIR:-/tmp}"
+hc() { hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" "$@"; }
+case "${1:-}" in
+list)
+    cat <<'JSON'
+{"lift": 1, "scenarios": [
+  {"id": "mycomp.glimmer", "title": "glimmer on the focused window", "kind": "continuous", "nested": true, "live": true},
+  {"id": "mycomp.pop", "title": "pop on every open", "kind": "event", "period_s": 2, "nested": true, "live": true}
+]}
+JSON
+    ;;
+start)
+    id="$2" phase="$3"
+    hc getoption plugin:mycomp:enabled -j | grep -q '"set"' || { echo "mycomp plugin not loaded"; exit 3; }
+    on=false; [ "$phase" = effect ] && on=true
+    case "$id" in
+    mycomp.glimmer) hc eval "hl.config({ plugin = { mycomp = { glimmer = $on } } })" >/dev/null ;;
+    mycomp.pop)
+        hc eval "hl.config({ plugin = { mycomp = { pop = $on } } })" >/dev/null
+        # the same event loop in both phases; one line per event into $LIFT_STATE_DIR/<id>.events
+        ( while :; do
+              "$LIFT_HELPER" load --fps 0 --app-id lift-fx >/dev/null 2>&1 &
+              p=$!; sleep 1; kill "$p" 2>/dev/null; wait "$p" 2>/dev/null
+              echo >>"$sd/$id.events"; sleep 1
+          done ) &
+        echo $! >"$sd/$id.driver" ;;
+    *) echo "unknown scenario $id"; exit 3 ;;
+    esac ;;
+stop | restore)
+    for f in "$sd"/*.driver; do [ -f "$f" ] && { kill "$(cat "$f")" 2>/dev/null; rm -f "$f"; }; done
+    # put back what start changed (here: the deck's own values; read them from $HYPRBRO_DECK in real code)
+    hc eval 'hl.config({ plugin = { mycomp = { glimmer = true, pop = true } } })' >/dev/null 2>&1
+    exit 0 ;;
+*) echo "usage: hooks/lift list | start ID baseline|effect | stop ID | restore" >&2; exit 64 ;;
+esac

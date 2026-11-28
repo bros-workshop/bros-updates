@@ -1,0 +1,414 @@
+# lingo catalog: kickflip (cube workspace switch). Written by lingo until kickflip adopts it.
+format = 1
+component = "kickflip"
+title = "Kickflip"
+group = "look"
+summary = "workspace switches become a 3D cube"
+headline = "Switch workspaces, kickflip the cube."
+body = """
+**Kickflip** (`hypr-kickflip.so`) turns horizontal workspace switches into an outside 3D cube: each face is a
+workspace. A touchpad swipe moves the cube 1:1 with your fingers and lets go on a spring; keyboard switches
+spin it too. Behind the cube there's a deck backdrop (`kickflip.backdrop`: starfield, grid, embers, aurora,
+rain, plain). The bar stays put. Off in games, off while bailed.
+"""
+see = ["key:3 fingers sideways", "concept:deck"]
+names = ["cube", "3d cube", "workspace switch", "workspace animation", "hypr-kickflip"]
+tips = ["Swipe sideways with three fingers and hold: the cube follows your fingers 1:1."]
+
+[[command]]
+path = "kickflip"
+exe = "kickflip"
+default = "get"
+summary = "show or change your cube settings"
+safety = "read"
+body = """
+`bro kickflip get` shows the saved look and whether the backdrop has reached the generated config.
+Use `bro kickflip set backdrop aurora` to change the scene around the turning cube. With infinite
+wallpapers, each wallpaper stays on its own face. `bro kickflip unset backdrop` goes back to the deck's choice.
+"""
+validate = { kind = "source", files = ["kickflip/settings.py"], subs = "py:COMMANDS", ignore = ["--no-apply", "--only"] }
+
+[[command]]
+path = "kickflip get"
+summary = "show configured settings and backdrop availability"
+safety = "read"
+usage = "bro kickflip get [KEY]"
+args = [{ name = "KEY", optional = true, values = [["backdrop", "what shows around the cube"], ["bar", "fixed or ride"], ["flick", "how hard a flick throws it"], ["settle", "how it lands"], ["enabled", "the cube on or off"], ["wrap", "loop past the last desktop"], ["prism", "a prism for three desktops"], ["walls", "the native walls"], ["zoom", "how far it pulls back"], ["fov", "field of view"], ["spin_speed", "keyboard spin speed"], ["edge_glow", "rainbow edge glow"], ["shine", "glass shine"], ["holo", "holo foil"], ["rays", "light rays"], ["rays_ambient", "ambient rays"], ["rays_mix", "rays color mix"], ["reflection", "floor reflection"], ["hold_fingers", "fingers that hold the cube"], ["swipe_distance", "touchpad travel per face"], ["backdrop_status", "whether the chosen backdrop is in use, and why not"]] }]
+
+[[command]]
+path = "kickflip set"
+summary = "save one cube setting and refresh the cube"
+safety = "changes"
+usage = "bro kickflip set KEY VALUE"
+args = [{ name = "KEY", optional = false, values = [["backdrop", "what shows around the cube"], ["bar", "fixed or ride"], ["flick", "how hard a flick throws it"], ["settle", "how it lands"], ["enabled", "the cube on or off"], ["wrap", "loop past the last desktop"], ["prism", "a prism for three desktops"], ["walls", "the native walls"], ["zoom", "how far it pulls back"], ["fov", "field of view"], ["spin_speed", "keyboard spin speed"], ["edge_glow", "rainbow edge glow"], ["shine", "glass shine"], ["holo", "holo foil"], ["rays", "light rays"], ["rays_ambient", "ambient rays"], ["rays_mix", "rays color mix"], ["reflection", "floor reflection"], ["hold_fingers", "fingers that hold the cube"], ["swipe_distance", "touchpad travel per face"]] }, { name = "VALUE", summary = "the value (JSON or a word: starfield, true, 1.2)" }]
+
+[[command]]
+path = "kickflip unset"
+summary = "return one cube setting to the deck’s choice"
+safety = "changes"
+usage = "bro kickflip unset KEY"
+args = [{ name = "KEY", optional = false, values = [["backdrop", "what shows around the cube"], ["bar", "fixed or ride"], ["flick", "how hard a flick throws it"], ["settle", "how it lands"], ["enabled", "the cube on or off"], ["wrap", "loop past the last desktop"], ["prism", "a prism for three desktops"], ["walls", "the native walls"], ["zoom", "how far it pulls back"], ["fov", "field of view"], ["spin_speed", "keyboard spin speed"], ["edge_glow", "rainbow edge glow"], ["shine", "glass shine"], ["holo", "holo foil"], ["rays", "light rays"], ["rays_ambient", "ambient rays"], ["rays_mix", "rays color mix"], ["reflection", "floor reflection"], ["hold_fingers", "fingers that hold the cube"], ["swipe_distance", "touchpad travel per face"]] }]
+
+[[place]]
+id = "kickflip-fragment"
+thing = "the cube's Hyprland settings"
+names = ["50-kickflip.lua", "plugin:kickflip", "cube settings"]
+path = "$HYPRBRO_HYPR/hyprbro/50-kickflip.lua"
+owner = "kickflip"
+edit = "no — generated from the deck's kickflip.* keys"
+
+# ======================================================================================= round 3: every setting
+[[slot]]
+name = "backdrop"
+values = [["starfield", ""], ["aurora", ""], ["grid", ""], ["embers", ""], ["rain", ""], ["wallpaper", ""], ["solid", ""], ["plain", ""]]
+synonyms = { "stars" = "starfield", "space" = "starfield", "northern lights" = "aurora", "lines" = "grid", "sparks" = "embers", "fire" = "embers", "raining" = "rain", "my wallpaper" = "wallpaper", "the wallpaper" = "wallpaper", "nothing" = "solid", "black" = "solid", "dark" = "solid" }
+sample = "aurora"
+
+[[slot]]
+name = "flick"
+values = [["current", "carries the most faces"], ["calmer", "the default"], ["calmest", "carries the fewest"]]
+synonyms = { "wild" = "current", "eager" = "current", "loose" = "current", "normal" = "calmer", "default" = "calmer", "calm" = "calmest", "lazy" = "calmest", "gentle" = "calmest", "chill" = "calmest" }
+sample = "calmest"
+
+[[phrase]]
+say = ["put (the|a) {backdrop} behind the cube", "cube backdrop {backdrop}", "{backdrop} behind the cube", "make the cube backdrop {backdrop}", "spin the cube in front of {backdrop}"]
+run = "kickflip set backdrop {backdrop}"
+theme = "the look"
+summary = "what's behind the cube while it turns"
+
+[[phrase]]
+say = ["let the cube loop", "loop the cube", "wrap the cube (around)", "let the cube wrap (around)", "infinite cube", "cube goes round and round"]
+run = "deck set kickflip.wrap true"
+theme = "the look"
+summary = "past the last desktop, roll on to the first"
+
+[[phrase]]
+say = ["stop the cube looping", "don't loop the cube", "cube stops at the ends", "no wrap"]
+run = "deck set kickflip.wrap false"
+theme = "the look"
+
+[[phrase]]
+say = ["make the cube a prism", "prism mode", "turn the cube into a prism", "real prism"]
+run = "deck set kickflip.prism true"
+theme = "the look"
+summary = "an N-sided prism for N desktops (with the loop, 2–6 desktops)"
+
+[[phrase]]
+say = ["make the prism a cube again", "no prism", "back to a cube"]
+run = "deck set kickflip.prism false"
+theme = "the look"
+
+[[phrase]]
+say = ["calm the flick down", "calmer flick", "gentler flick", "don't fling so far", "flick less"]
+run = "deck set kickflip.flick calmest"
+theme = "the look"
+summary = "a hard swipe carries fewer extra faces"
+
+[[phrase]]
+say = ["make the flick wild", "wilder|bigger flick", "fling it further", "flick more", "the old flick"]
+run = "deck set kickflip.flick current"
+theme = "the look"
+
+[[phrase]]
+say = ["{flick} flick", "make the flick {flick}", "flick {flick}"]
+run = "deck set kickflip.flick {flick}"
+theme = "the look"
+
+[[phrase]]
+say = ["let the bar ride the cube", "bar turns with the cube", "spin the bar too"]
+run = "deck set kickflip.bar ride"
+theme = "the look"
+
+[[phrase]]
+say = ["keep the bar still", "bar stays put", "don't spin the bar"]
+run = "deck set kickflip.bar fixed"
+theme = "the look"
+
+[[phrase]]
+say = ["zoom out more when the cube turns", "pull the camera back", "more cube zoom", "see more of the cube"]
+run = "deck set kickflip.zoom 1.6"
+theme = "the look"
+
+[[phrase]]
+say = ["zoom out less when the cube turns", "less cube zoom", "keep the cube close", "no cube zoom"]
+run = "deck set kickflip.zoom 0.4"
+theme = "the look"
+
+[[phrase]]
+say = ["cube zoom {number}", "zoom the cube {number}"]
+run = "deck set kickflip.zoom {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["brighter cube edges", "more edge glow", "glow the cube edges more", "make the cube edges glow"]
+run = "deck set kickflip.edge_glow 2"
+theme = "the look"
+
+[[phrase]]
+say = ["softer cube edges", "less edge glow", "no edge glow", "dim the cube edges"]
+run = "deck set kickflip.edge_glow 0.3"
+theme = "the look"
+
+[[phrase]]
+say = ["spin the cube faster", "faster cube", "quicker cube"]
+run = "deck set kickflip.spin_speed 1.5"
+theme = "the look"
+
+[[phrase]]
+say = ["spin the cube slower", "slower cube", "lazy cube"]
+run = "deck set kickflip.spin_speed 0.6"
+theme = "the look"
+
+[[setting]]
+key = "kickflip.wrap"
+values = ["true", "false"]
+summary = "past the last desktop, roll to the first"
+[[setting]]
+key = "kickflip.prism"
+values = ["true", "false"]
+summary = "N-sided prism instead of a cube"
+[[setting]]
+key = "kickflip.flick"
+values = ["current", "calmer", "calmest"]
+summary = "how eagerly a hard swipe carries extra faces"
+[[setting]]
+key = "kickflip.bar"
+values = ["fixed", "ride"]
+summary = "the bar stays put or turns with the faces"
+[[setting]]
+key = "kickflip.zoom"
+summary = "camera pull-back while turning (0–3)"
+[[setting]]
+key = "kickflip.edge_glow"
+summary = "rainbow edge glow strength (0–4)"
+[[setting]]
+key = "kickflip.spin_speed"
+summary = "keyboard spin speed (0.2–3)"
+# ---- round 5: kickflip round 3 (settle, native walls, holo/rays/reflection as deck keys)
+[[slot]]
+name = "settle"
+values = [["tight", "lands with at most a hair of overshoot (default)"], ["soft", "eases in, never overshoots"], ["pop", "the windows' bouncy pop"]]
+synonyms = { "snappy" = "tight", "firm" = "tight", "calm" = "soft", "calmer" = "soft", "gentle" = "soft", "smooth" = "soft", "bouncy" = "pop", "springy" = "pop", "wobbly" = "pop" }
+sample = "soft"
+
+[[phrase]]
+say = ["make the cube land {settle}", "{settle} cube landing", "the cube lands {settle}", "make the cube {settle}"]
+run = "deck set kickflip.settle {settle}"
+theme = "the look"
+summary = "how the cube lands after a flick or a spin"
+
+[[phrase]]
+say = ["calm the cube down", "calmer cube", "gentle cube", "ease the cube in"]
+run = "deck set kickflip.settle soft"
+theme = "the look"
+
+[[phrase]]
+say = ["stop the cube bouncing", "less bounce on the cube", "the cube is too springy", "make the cube less springy"]
+run = "deck set kickflip.settle tight"
+theme = "the look"
+
+[[phrase]]
+say = ["make the cube bounce", "bouncy cube", "springy cube"]
+run = "deck set kickflip.settle pop"
+theme = "the look"
+
+[[phrase]]
+say = ["make (the) wallpapers native", "draw (the) wallpapers in the compositor", "instant wallpapers", "no wallpaper lag"]
+run = "deck set kickflip.walls true"
+theme = "the look"
+summary = "each desktop's own wallpaper, in the same frame as the switch"
+
+[[phrase]]
+say = ["let noctalia draw the wallpapers", "turn off native wallpapers", "no native wallpapers"]
+run = "deck set kickflip.walls false"
+theme = "the look"
+
+[[phrase]]
+say = ["more holo on the cube", "shinier cube", "stronger holographic foil"]
+run = "deck set kickflip.holo 1.2"
+theme = "the look"
+
+[[phrase]]
+say = ["no holo on the cube", "turn off the holographic foil", "plain cube faces"]
+run = "deck set kickflip.holo 0"
+theme = "the look"
+
+[[phrase]]
+say = ["more light from the cube", "brighter cube rays", "stronger light rays", "let the rays shine"]
+run = "deck set kickflip.rays 1.2"
+theme = "the look"
+
+[[phrase]]
+say = ["no light rays on the cube", "turn off the cube rays", "no cube light"]
+run = "deck set kickflip.rays 0"
+theme = "the look"
+
+[[phrase]]
+say = ["no reflection under the cube", "turn off the cube reflection", "no cube floor"]
+run = "deck set kickflip.reflection 0"
+theme = "the look"
+
+[[phrase]]
+say = ["bring the cube reflection back", "cube reflection on"]
+run = "deck set kickflip.reflection 1"
+theme = "the look"
+
+[[setting]]
+key = "kickflip.settle"
+values = ["tight", "soft", "pop"]
+summary = "how the cube lands (tight: at most a hair of overshoot)"
+[[setting]]
+key = "kickflip.walls"
+values = ["true", "false"]
+summary = "per-desktop wallpapers drawn natively by the compositor"
+[[setting]]
+key = "kickflip.holo"
+summary = "holographic foil on turned faces (0–2, default 0.7; chill halves it)"
+[[setting]]
+key = "kickflip.rays"
+summary = "light bursting from the cube's edges (0–2, default 0.7; off in chill)"
+[[setting]]
+key = "kickflip.reflection"
+summary = "floor reflection under the cube (0–2, default 1; off in chill)"
+
+[[phrase]]
+say = ["show the cube settings", "what are the cube settings"]
+run = "kickflip get"
+theme = "the look"
+
+[[phrase]]
+say = ["reset cube setting {word}"]
+run = "kickflip unset {word}"
+theme = "the look"
+
+[[phrase]]
+say = ["enable the workspace cube"]
+run = "kickflip set enabled true"
+theme = "the look"
+
+[[phrase]]
+say = ["disable the workspace cube", "use the stock workspace slide"]
+run = "kickflip set enabled false"
+theme = "the look"
+
+[[phrase]]
+say = ["let the rays breathe"]
+run = "kickflip set rays_ambient 1"
+theme = "the look"
+
+[[phrase]]
+say = ["keep the rays still"]
+run = "kickflip set rays_ambient 0"
+theme = "the look"
+
+[[phrase]]
+say = ["cube ray motion {number}"]
+run = "kickflip set rays_ambient {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["cube ray mix {number}"]
+run = "kickflip set rays_mix {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["cube field of view {number}"]
+run = "kickflip set fov {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["cube face shine {number}"]
+run = "kickflip set shine {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["hold the cube with {number} fingers"]
+run = "kickflip set hold_fingers {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["cube swipe distance {number}"]
+run = "kickflip set swipe_distance {number}"
+theme = "the look"
+
+[[setting]]
+key = "kickflip.enabled"
+command = "kickflip set enabled"
+summary = "turn workspace switches into a cube"
+values = ["true", "false"]
+
+[[setting]]
+key = "kickflip.backdrop"
+command = "kickflip set backdrop"
+summary = "what you see behind the cube"
+
+[[setting]]
+key = "kickflip.rays_ambient"
+command = "kickflip set rays_ambient"
+summary = "slow motion in the rays while you hold the cube"
+
+[[setting]]
+key = "kickflip.rays_mix"
+command = "kickflip set rays_mix"
+summary = "blend of bloom and light shafts"
+
+[[setting]]
+key = "kickflip.fov"
+command = "kickflip set fov"
+summary = "vertical field of view in degrees"
+
+[[setting]]
+key = "kickflip.shine"
+command = "kickflip set shine"
+summary = "the glass sweep across the faces"
+
+[[setting]]
+key = "kickflip.hold_fingers"
+command = "kickflip set hold_fingers"
+summary = "fingers that hold the cube out"
+
+[[setting]]
+key = "kickflip.swipe_distance"
+command = "kickflip set swipe_distance"
+summary = "touchpad units per face"
+
+[[phrase]]
+say = ["how do i flip|rotate|spin the cube"]
+run = "keys workspace"
+theme = "window effects"
+summary = "Show keys for spinning the workspace cube"
+
+[[command]]
+path = "cube"
+summary = "turn the workspace cube"
+body = "Each face is a workspace. Turn left to visit the previous face on this monitor or right to visit the next one."
+safety = "read"
+validate = { kind = "source", files = ["lingo/bin/bro-cube"], subs = "case" }
+
+[[command]]
+path = "cube left"
+summary = "turn to the previous workspace"
+safety = "changes"
+
+[[command]]
+path = "cube right"
+summary = "turn to the next workspace"
+safety = "changes"
+
+[[phrase]]
+say = ["flip|rotate|spin the cube left|backward|backwards", "turn the cube left"]
+run = "cube left"
+theme = "window effects"
+summary = "turn to the previous workspace"
+
+[[phrase]]
+say = ["flip|rotate|spin the cube (right|forward|forwards)", "turn the cube right"]
+run = "cube right"
+theme = "window effects"
+summary = "turn to the next workspace"
+
+[[phrase]]
+say = ["show me the cube controls"]
+run = "cube"
+theme = "help"
+summary = "show the cube controls"

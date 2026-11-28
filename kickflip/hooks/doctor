@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# kickflip hooks/doctor: one line. 0 ok, 1 degraded, 2 broken. Read-only (hyprctl plugin list / kickflip).
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed kickflip || { echo "kickflip: not installed"; exit 0; }
+lib="$HYPRBRO_LIB/kickflip"
+status="$HYPRBRO_STATE/loader.json"
+frag="$HYPRBRO_HYPR/hyprbro/50-kickflip.lua"
+[ -f "$frag" ] || { echo "kickflip: not installed (no fragment)"; exit 1; }
+[ -f "$lib/current" ] || { echo "kickflip: no build in $lib (run: bro pin rebuild kickflip)"; exit 2; }
+cur=$(head -n1 "$lib/current")
+[ -f "$lib/$cur" ] || { echo "kickflip: $lib/current names $cur, which is missing (run: bro pin rebuild kickflip)"; exit 2; }
+mode="$(sed -n 's/^ *faces = \[==\[\(.*\)\]==\],$/\1/p' "$frag" | head -n1) faces, backdrop $(sed -n 's/^ *backdrop = \[==\[\(.*\)\]==\],$/\1/p' "$frag" | head -n1)"
+grep -q '^ *enabled = false,' "$frag" && mode="cube off (deck or locked-in): stock slide"
+why=""
+if [ -f "$status" ] && command -v jq >/dev/null; then
+    why=$(jq -r '[.plugins[]? | select((.path // "" | test("hypr-kickflip")) or .comp == "kickflip") | select(.loaded == false) | .why] | first // empty' "$status")
+fi
+if [ -n "$why" ]; then echo "kickflip: not loaded — $why ($cur)"; exit 1; fi
+if [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && [ -n "$(bro_hypr_sig)" ]; then
+    plugins=$(bro_hyprctl plugin list 2>/dev/null || true)
+    if ! grep -q 'hypr-kickflip' <<<"$plugins"; then echo "kickflip: Hyprland runs but the plugin isn't loaded ($cur); log out/in or: hyprctl reload"; exit 1; fi
+    st=$(bro_hyprctl kickflip 2>/dev/null | head -n1 || true)
+    case "$st" in
+        *INERT*) echo "kickflip: degraded — plugin went inert, workspaces use the stock slide (details: hyprctl kickflip; log: grep kickflip \$XDG_RUNTIME_DIR/hypr/*/hyprland.log)"; exit 1 ;;
+        *disabled*) mode="disabled by config" ;;
+    esac
+fi
+echo "kickflip: ok — $mode ($cur)"
+exit 0

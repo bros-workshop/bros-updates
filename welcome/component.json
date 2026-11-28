@@ -1,0 +1,18 @@
+{
+  "name": "welcome",
+  "title": "Welcome",
+  "description": "The guided first run of BrOS: the look, the feel, the apps and the moves, live on the real desktop; opens once at the first login, any time with `bro welcome`.",
+  "order": 95,
+  "pacman": [
+    "python",
+    "quickshell",
+    "qt6-declarative",
+    "qt6-imageformats"
+  ],
+  "optional_pacman": [
+    "ttf-nerd-fonts-symbols-mono",
+    "inter-font"
+  ],
+  "aur": [],
+  "optional": true
+}

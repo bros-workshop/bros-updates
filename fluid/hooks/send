@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# fluid hooks/send LEVEL — Send's levers for the cursor plasma:
+#   full-send  your config as is (~/.config/cursor-fluid/config); config.level removed
+#   chill      config.level: fps 30, covered_fps 20, fade_fps 10, idle_seconds 5 (half the frames while
+#              you move, the fading tail ends sooner); the service restarts once to pick it up
+#   locked-in  service stopped (0 W while you game); restarted when you leave locked-in, but only if Send
+#              was the one who stopped it (your own SUPER+ALT+F wins)
+# HyprBro builds also pause by themselves while the level file says locked-in (follow_send) and read
+# config.level; a cursor-fluid built elsewhere ignores config.level (only stop/start applies then).
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed fluid || exit 0   # runtime hook: only for an installed fluid, whoever calls it
+mark="$HYPRBRO_STATE/fluid.stopped-by-send"
+level_conf="${XDG_CONFIG_HOME:-$HOME/.config}/cursor-fluid/config.level"
+active() { systemctl --user is-active --quiet cursor-fluid.service 2>/dev/null; }
+set_level_conf() { # chill | none -> 0 if the file changed
+    local want=""
+    [ "$1" = chill ] && want='# Written by HyprBro (fluid/hooks/send) for the chill level; removed at full-send. Don'"'"'t edit.
+fps = 30
+covered_fps = 20
+fade_fps = 10
+idle_seconds = 5'
+    if [ -z "$want" ]; then [ -e "$level_conf" ] || return 1; rm -f "$level_conf"; return 0; fi
+    [ "$(cat "$level_conf" 2>/dev/null)" = "$want" ] && return 1
+    mkdir -p "$(dirname "$level_conf")" && printf '%s\n' "$want" >"$level_conf"
+}
+case "${1:-}" in
+    locked-in)
+        if active; then bro_run systemctl --user stop cursor-fluid.service && mkdir -p "$HYPRBRO_STATE" && : >"$mark"; fi ;;
+    full-send | chill)
+        lv=none
+        [ "$1" = chill ] && lv=chill
+        if set_level_conf "$lv" && active; then bro_run systemctl --user restart cursor-fluid.service; fi
+        if [ -e "$mark" ]; then bro_run systemctl --user start cursor-fluid.service; rm -f "$mark"; fi ;;
+    *) echo "fluid: unknown level '${1:-}'" >&2; exit 2 ;;
+esac
+exit 0

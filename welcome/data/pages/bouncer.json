@@ -1,0 +1,581 @@
+{
+ "contract": 1,
+ "id": "bouncer",
+ "title": "Lock screen",
+ "subtitle": "Bouncer: what you see when the machine is locked",
+ "icon": "lock",
+ "order": 30,
+ "store": {
+  "deck_key": "bouncer",
+  "set": [
+   "bro",
+   "lock",
+   "set",
+   "--preview",
+   "{key}",
+   "{json}"
+  ],
+  "unset": [
+   "bro",
+   "lock",
+   "unset",
+   "--preview",
+   "{key}"
+  ]
+ },
+ "try": [
+  "bro",
+  "lock",
+  "preview",
+  "--{key}",
+  "{value}"
+ ],
+ "sections": [
+  {
+   "title": "Vibe",
+   "options": [
+    {
+     "key": "preset",
+     "label": "Vibe",
+     "help": "a bundle of everything below; anything you change after it wins",
+     "type": "choice",
+     "default": "neon",
+     "choices": [
+      {
+       "value": "neon",
+       "label": "Neon glass",
+       "help": "scanline bands, neon clock, a live scene, the CRT tube",
+       "preview": {
+        "image": "preset-neon.jpg"
+       }
+      },
+      {
+       "value": "golden-era",
+       "label": "Golden era",
+       "help": "the iOS 6 homage: glossy bars, thin clock, the classic knob",
+       "preview": {
+        "image": "preset-golden-era.jpg"
+       }
+      },
+      {
+       "value": "terminal",
+       "label": "Terminal",
+       "help": "phosphor monospace, full CRT, smoke behind",
+       "preview": {
+        "image": "preset-terminal.jpg"
+       }
+      },
+      {
+       "value": "minimal",
+       "label": "Minimal",
+       "help": "just the clock and the slider over your wallpaper",
+       "preview": {
+        "image": "preset-minimal.jpg"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Behind the glass",
+   "options": [
+    {
+     "key": "background",
+     "label": "Behind the glass",
+     "help": "what's behind the lock screen; a live scene only runs while you look at it",
+     "type": "choice",
+     "default": "auto",
+     "choices": [
+      {
+       "value": "auto",
+       "label": "Rig's call",
+       "help": "a live scene when the rig can take it, your wallpaper when it can't",
+       "preview": {
+        "glyph": "sparkles"
+       }
+      },
+      {
+       "value": "monolith",
+       "label": "Monolith",
+       "help": "the boot ring as a neon-glass ring over a wet mirror floor",
+       "preview": {
+        "image": "background-monolith.jpg"
+       }
+      },
+      {
+       "value": "plasma",
+       "label": "Plasma",
+       "help": "neon fluid that follows the pointer",
+       "preview": {
+        "image": "background-plasma.jpg"
+       }
+      },
+      {
+       "value": "rainglass",
+       "label": "Rain glass",
+       "help": "city lights through a rainy window at night",
+       "preview": {
+        "image": "background-rainglass.jpg"
+       }
+      },
+      {
+       "value": "oilslick",
+       "label": "Oil slick",
+       "help": "thin-film rainbows on dark liquid",
+       "preview": {
+        "image": "background-oilslick.jpg"
+       }
+      },
+      {
+       "value": "prism",
+       "label": "Prism",
+       "help": "light through a turning crystal, the deck's spectrum on the floor",
+       "preview": {
+        "image": "background-prism.jpg"
+       }
+      },
+      {
+       "value": "wallpaper",
+       "label": "Your wallpaper",
+       "help": "the deck's wallpaper, blurred and dimmed",
+       "preview": {
+        "image": "background-wallpaper.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "ambient",
+     "label": "Other monitors",
+     "help": "what the other screens show (cheap: low resolution, 15-20 fps)",
+     "type": "choice",
+     "default": "auto",
+     "choices": [
+      {
+       "value": "auto",
+       "label": "Match",
+       "help": "the main scene's companion",
+       "preview": {
+        "glyph": "link"
+       }
+      },
+      {
+       "value": "shadows",
+       "label": "Shadows",
+       "help": "swirling smoke pierced by neon god rays",
+       "preview": {
+        "image": "ambient-shadows.jpg"
+       }
+      },
+      {
+       "value": "bokeh",
+       "label": "Bokeh",
+       "help": "twinkling out-of-focus lights",
+       "preview": {
+        "image": "ambient-bokeh.jpg"
+       }
+      },
+      {
+       "value": "lavalamp",
+       "label": "Lava lamp",
+       "help": "dark fluid with neon blobs merging and splitting",
+       "preview": {
+        "image": "ambient-lavalamp.jpg"
+       }
+      },
+      {
+       "value": "mirror",
+       "label": "Mirror",
+       "help": "the main scene again",
+       "preview": {
+        "glyph": "copy"
+       }
+      },
+      {
+       "value": "static",
+       "label": "Still",
+       "help": "one frame, no motion",
+       "preview": {
+        "glyph": "photo"
+       }
+      },
+      {
+       "value": "off",
+       "label": "Dark",
+       "help": "a plain dark background",
+       "preview": {
+        "glyph": "moon"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "The tube",
+   "options": [
+    {
+     "key": "crt",
+     "label": "CRT",
+     "help": "scanlines, glow and color fringes at the edges; text stays sharp",
+     "type": "choice",
+     "default": "medium",
+     "choices": [
+      {
+       "value": "off",
+       "label": "Off",
+       "help": "a clean flat panel",
+       "preview": {
+        "image": "crt-off.jpg"
+       }
+      },
+      {
+       "value": "subtle",
+       "label": "A hint",
+       "help": "you notice it on the second look",
+       "preview": {
+        "image": "crt-subtle.jpg"
+       }
+      },
+      {
+       "value": "medium",
+       "label": "Tube",
+       "help": "edges fringe, scanlines show, a rare flicker (the default)",
+       "preview": {
+        "image": "crt-medium.jpg"
+       }
+      },
+      {
+       "value": "full",
+       "label": "Full tube",
+       "help": "curved glass, phosphor mask, a rolling hum bar",
+       "preview": {
+        "image": "crt-full.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "crt_kicks",
+     "label": "Kicks",
+     "help": "a jolt of color on key presses, a glitch on a wrong password",
+     "type": "toggle",
+     "default": true
+    }
+   ]
+  },
+  {
+   "title": "HUD",
+   "options": [
+    {
+     "key": "bands",
+     "label": "Bands",
+     "help": "what frames the clock and the slider",
+     "type": "choice",
+     "default": "scanlines",
+     "choices": [
+      {
+       "value": "scanlines",
+       "label": "Scanlines",
+       "help": "dark bands of neon-blue scanlines",
+       "preview": {
+        "image": "bands-scanlines.jpg"
+       }
+      },
+      {
+       "value": "glass",
+       "label": "Smoked glass",
+       "help": "dark glass with a rainbow edge",
+       "preview": {
+        "image": "bands-glass.jpg"
+       }
+      },
+      {
+       "value": "classic",
+       "label": "Golden era",
+       "help": "the iOS 6 glossy bars",
+       "preview": {
+        "image": "bands-classic.jpg"
+       }
+      },
+      {
+       "value": "none",
+       "label": "None",
+       "help": "nothing framing the clock and the slider",
+       "preview": {
+        "image": "bands-none.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "clock_style",
+     "label": "Clock",
+     "help": "how the time is drawn",
+     "type": "choice",
+     "default": "neon",
+     "choices": [
+      {
+       "value": "neon",
+       "label": "Neon",
+       "help": "glowing glyphs in the deck's colors",
+       "preview": {
+        "image": "clock_style-neon.jpg"
+       }
+      },
+      {
+       "value": "classic",
+       "label": "Classic",
+       "help": "thin and white, iOS 6 style",
+       "preview": {
+        "image": "clock_style-classic.jpg"
+       }
+      },
+      {
+       "value": "glitch",
+       "label": "Glitch",
+       "help": "live seconds that glitch on every tick (opt-in)",
+       "preview": {
+        "image": "clock_style-glitch.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "seconds",
+     "label": "Seconds",
+     "help": "live seconds on the neon and classic clocks (only at full send)",
+     "type": "toggle",
+     "default": false
+    },
+    {
+     "key": "emblem",
+     "label": "Emblem",
+     "help": "the badge above the clock",
+     "type": "choice",
+     "default": "lock",
+     "choices": [
+      {
+       "value": "lock",
+       "label": "Neon lock",
+       "help": "a neon-glass padlock",
+       "preview": {
+        "image": "emblem-lock.jpg"
+       }
+      },
+      {
+       "value": "key",
+       "label": "Bone key",
+       "help": "a holographic bone key that shifts with the pointer",
+       "preview": {
+        "image": "emblem-key.jpg"
+       }
+      },
+      {
+       "value": "none",
+       "label": "None",
+       "help": "no emblem",
+       "preview": {
+        "image": "emblem-none.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "gems",
+     "label": "Password glyphs",
+     "help": "what each typed character shows",
+     "type": "choice",
+     "default": "gems",
+     "choices": [
+      {
+       "value": "gems",
+       "label": "Gems",
+       "help": "a faceted gem springs in for every character",
+       "preview": {
+        "image": "gems-gems.jpg"
+       }
+      },
+      {
+       "value": "diamonds",
+       "label": "Diamonds",
+       "help": "diamond-cut glyphs",
+       "preview": {
+        "image": "gems-diamonds.jpg"
+       }
+      },
+      {
+       "value": "dots",
+       "label": "Dots",
+       "help": "plain dots",
+       "preview": {
+        "image": "gems-dots.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "slider",
+     "label": "Slider",
+     "help": "the thing you slide",
+     "type": "choice",
+     "default": "neon",
+     "choices": [
+      {
+       "value": "neon",
+       "label": "Neon",
+       "help": "the chamfered neon slider",
+       "preview": {
+        "image": "slider-neon.jpg"
+       }
+      },
+      {
+       "value": "classic",
+       "label": "Classic",
+       "help": "the iOS 6 knob",
+       "preview": {
+        "image": "slider-classic.jpg"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Type",
+   "options": [
+    {
+     "key": "fonts",
+     "label": "Fonts",
+     "help": "the clock's typeface (and the numbers that go with it)",
+     "type": "choice",
+     "default": "chakra-petch",
+     "choices": [
+      {
+       "value": "chakra-petch",
+       "label": "Chakra Petch",
+       "help": "chamfered, like the HUD (the default)",
+       "preview": {
+        "image": "fonts-chakra-petch.jpg"
+       }
+      },
+      {
+       "value": "orbitron",
+       "label": "Orbitron",
+       "help": "wide and geometric",
+       "preview": {
+        "image": "fonts-orbitron.jpg"
+       }
+      },
+      {
+       "value": "michroma",
+       "label": "Michroma",
+       "help": "wide, extended",
+       "preview": {
+        "image": "fonts-michroma.jpg"
+       }
+      },
+      {
+       "value": "share-tech-mono",
+       "label": "Share Tech Mono",
+       "help": "terminal monospace",
+       "preview": {
+        "image": "fonts-share-tech-mono.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "label_case",
+     "label": "Labels",
+     "help": "the date, the slide text and the password lines",
+     "type": "choice",
+     "default": "upper",
+     "choices": [
+      {
+       "value": "upper",
+       "label": "Spaced caps",
+       "help": "labels in the date line's capitals",
+       "preview": {
+        "image": "label_case-upper.jpg"
+       }
+      },
+      {
+       "value": "as-written",
+       "label": "As written",
+       "help": "lowercase stays lowercase",
+       "preview": {
+        "image": "label_case-as-written.jpg"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Words",
+   "options": [
+    {
+     "key": "copy",
+     "label": "Voice",
+     "help": "how the password step talks to you",
+     "type": "choice",
+     "default": "bro",
+     "choices": [
+      {
+       "value": "bro",
+       "label": "Bro",
+       "help": "\"let yourself in\" ... \"welcome home, bro\"",
+       "preview": {
+        "image": "copy-bro.jpg"
+       }
+      },
+      {
+       "value": "plain",
+       "label": "Plain",
+       "help": "\"Password\", \"Wrong password\": nothing in character",
+       "preview": {
+        "image": "copy-plain.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "slide_text",
+     "label": "Slide text",
+     "help": "what the slider says (any text works: bro lock set slide_text \"...\")",
+     "type": "choice",
+     "default": "slide",
+     "choices": [
+      {
+       "value": "slide",
+       "label": "Slide to unlock",
+       "help": "the classic",
+       "preview": {
+        "image": "slide_text-slide.jpg"
+       }
+      },
+      {
+       "value": "third-eye",
+       "label": "Third eye",
+       "help": "third eye to unlock",
+       "preview": {
+        "image": "slide_text-third-eye.jpg"
+       }
+      },
+      {
+       "value": "warrant",
+       "label": "Get a warrant",
+       "help": "get a warrant",
+       "preview": {
+        "image": "slide_text-warrant.jpg"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "_note": "Fallback copy of the page Bouncer generates at install (bouncer customize --page), for machines/tests without Bouncer installed. The installed page always wins. Refreshed by welcome/tools/sync-pages.sh."
+}

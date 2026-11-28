@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# topshelf hooks/deck FILE: re-theme the bar from the resolved deck (palette.* + topshelf.*).
+# Rewrites topshelf.toml only if it changes (Noctalia hot-reloads it), then lets the island announce the deck.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+TS_COMP="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$TS_COMP")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=topshelf
+. "$TS_COMP/lib/common.sh"
+ts_guard
+deck="${1:-$HYPRBRO_DECK}"
+if bro_bailed; then
+    mkdir -p -- "$TS_STATE"
+    ts_generate "$deck" >"$TS_STATE/topshelf.toml.bailed"
+    exit 0
+fi
+before=$(sha256sum "$TS_TOML" 2>/dev/null | cut -c1-64 || true)
+ts_write_toml "$deck"
+after=$(sha256sum "$TS_TOML" 2>/dev/null | cut -c1-64 || true)
+if [ "$before" != "$after" ]; then
+    title=$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("title") or d.get("name") or "")' "$deck" 2>/dev/null || true)
+    # give Noctalia a moment to reload the layer before the island speaks
+    ( sleep 1.2; ts_msg plugin "$TS_ID:pulse" all deck "$title" ) >/dev/null 2>&1 &
+fi
+exit 0

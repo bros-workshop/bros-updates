@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- HyprBro Peace Out: "Switch teams" = restart into Windows once. The helper only sets UEFI BootNext to the
+     Windows Boot Manager entry; the active local session may do that without a password, like logind's own
+     set-reboot-to-boot-loader-entry. -->
+<policyconfig>
+  <action id="dev.hyprbro.peaceout.bootnext">
+    <description>Restart into Windows once (set UEFI BootNext to the Windows Boot Manager)</description>
+    <message>Authentication is required to boot Windows next time</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/lib/hyprbro/peaceout-bootnext</annotate>
+  </action>
+</policyconfig>

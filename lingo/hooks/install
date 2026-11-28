@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# lingo hooks/install [--uninstall] — user-level, no sudo. Puts (all recorded in the manifest, removed on uninstall):
+#   ~/.local/share/fish/vendor_completions.d/bro.fish     fish TAB completions (fish loads them by itself)
+#   ~/.local/share/fish/vendor_conf.d/hyprbro-lingo.fish  inert in normal fish; the HyprBro terminal's extras
+#   ~/.local/share/bash-completion/completions/bro        bash TAB completions (bash-completion autoloads)
+#   ~/.local/share/zsh/site-functions/_bro                zsh completions (opt-in: source ~/.config/hyprbro/lingo/bro.zsh)
+#   ~/.cache/oh-my-zsh/completions/_bro                   zsh completions with no rc line, if oh-my-zsh made that dir
+#   ~/.config/hyprbro/lingo/{bro.zsh,bro.bash}            opt-in snippets for zsh/bash rc files
+#   ~/.config/hyprbro/lingo/kitty.conf (+ kitty-local.conf for you)   the HyprBro terminal's look
+#   ~/.local/share/applications/hyprbro-term.desktop      "HyprBro Terminal" in the app launcher
+#   ~/.local/share/hyprbro/customize/lingo.json           the Terminal page in HyprBro Customize
+#   ~/.config/hypr/hyprbro/70-lingo.lua                   SUPER+Return = HyprBro terminal, SUPER+ALT+Return = plain one
+# Never edits ~/.zshrc, ~/.bashrc, config.fish or kitty.conf.
+. "$(dirname "$0")/_common"
+lingo_guard
+
+if [ "${1:-}" = --uninstall ]; then
+    bro_remove_fragment lingo
+    bro_unput_all
+    rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/lingo"
+    bro_ok "lingo: removed (completions, shell snippets, terminal profile, fragment)"
+    exit 0
+fi
+
+command -v python3 >/dev/null || bro_die "lingo: python3 is missing"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/lingo-install.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+# completions, generated from the catalog
+for sh in fish zsh bash; do lingo_py lingo gen "$sh" >"$tmp/$sh" || bro_die "lingo: can't generate $sh completions (bro lingo check)"; done
+bro_put "$tmp/fish" "$XDATA/fish/vendor_completions.d/bro.fish"
+bro_put "$tmp/bash" "$XDATA/bash-completion/completions/bro"
+bro_put "$tmp/zsh" "$XDATA/zsh/site-functions/_bro"
+# zsh with no rc line where oh-my-zsh is installed system-wide (CachyOS's stock zsh): oh-my-zsh puts its own
+# completions cache dir on fpath at every start and compinit picks up a new file there on the next shell.
+# Only into a dir oh-my-zsh already made (never created here); recorded like everything else.
+for omz in "${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-zsh/completions" "$HOME/.oh-my-zsh/cache/completions"; do
+    if [ -d "$omz" ]; then bro_put "$tmp/zsh" "$omz/_bro"; fi
+done
+
+# shell snippets
+bro_put "$LINGO/shell/fish/hyprbro-lingo.fish" "$XDATA/fish/vendor_conf.d/hyprbro-lingo.fish"
+bro_put "$LINGO/shell/zsh/bro.zsh" "$HYPRBRO_CONFIG/lingo/bro.zsh"
+bro_put "$LINGO/shell/bash/bro.bash" "$HYPRBRO_CONFIG/lingo/bro.bash"
+
+# the Customize page (Top Shelf's settings window, contract 1): welcome art, text colors, pink, motion
+# {root} in preview paths = the install root (release/current), so the pictures resolve wherever the page is read
+jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$LINGO/customize/lingo.json" |
+    bro_put_text "$XDATA/hyprbro/customize/lingo.json"
+
+# the HyprBro terminal: kitty profile from the deck + level, a launcher entry
+lingo_pyc 'from lingo import brot; print(brot.kitty_conf())' >"$tmp/kitty.conf"
+bro_put "$tmp/kitty.conf" "$HYPRBRO_CONFIG/lingo/kitty.conf"
+if [ ! -e "$HYPRBRO_CONFIG/lingo/kitty-local.conf" ]; then
+    printf '# Your own kitty settings for the HyprBro terminal (bro term). Kept across updates.\n' >"$tmp/kitty-local.conf"
+    bro_put "$tmp/kitty-local.conf" "$HYPRBRO_CONFIG/lingo/kitty-local.conf"
+fi
+cat >"$tmp/desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=HyprBro Terminal
+GenericName=Terminal
+Comment=The glassy HyprBro terminal: bro moves, palette on CTRL+Space
+Exec=$LINGO/bin/bro-term
+Icon=utilities-terminal
+Categories=System;TerminalEmulator;
+Keywords=bro;hyprbro;shell;terminal;
+StartupWMClass=hyprbro-term
+DESK
+bro_put "$tmp/desktop" "$XDATA/applications/hyprbro-term.desktop"
+
+# Hyprland: SUPER+Return = the HyprBro terminal (kitty started directly), SUPER+ALT+Return = plain, window rules
+termcmd=$(lingo_pyc 'from lingo import brot; print(brot.launch_command())')
+case "$termcmd" in *"]==]"*) bro_die "lingo: odd characters in the terminal command" ;; esac
+TERMCMD="$termcmd" python3 -I -c 'import os, sys; sys.stdout.write(open(sys.argv[1]).read().replace("@TERMCMD@", os.environ["TERMCMD"]))' \
+    "$LINGO/hypr/70-lingo.lua" | bro_fragment 70 lingo
+
+# warm the catalog cache (first `bro what` / palette is then instant)
+lingo_pyc 'from lingo import catalog; catalog.load()' >/dev/null 2>&1 || true
+bro_ok "lingo: completions (fish, bash, zsh*), the HyprBro terminal on SUPER+Return (plain: SUPER+ALT+Return), the catalog"
+bro_say "  * zsh: add  source ${HYPRBRO_CONFIG/#$HOME/\~}/lingo/bro.zsh  to your ~/.zshrc for TAB completions there"

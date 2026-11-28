@@ -1,0 +1,34 @@
+# shellcheck shell=bash
+# lingo hook helpers (sourced). Refuse to write config when the XDG dirs aren't under $HOME (CHARTER incident
+# 2026-11-25) unless inside core's dry-run jail.
+set -euo pipefail
+LINGO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$LINGO")}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=lingo
+
+lingo_guard() {
+    [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 0
+    local h v bad=""
+    h="$(readlink -m "$HOME")"
+    for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME HYPRBRO_STATE HYPRBRO_CONFIG HYPRBRO_HYPR HYPRBRO_LIB; do
+        [ -n "${!v:-}" ] || continue
+        case "$(readlink -m "${!v}")/" in "$h"/*) ;; *) bad="$bad $v=${!v}" ;; esac
+    done
+    [ -z "$bad" ] && return 0
+    bro_err "lingo: refusing to write config for HOME=$HOME, outside it:$bad (sandbox HOME without sandboxed XDG dirs?)"
+    exit 3
+}
+
+lingo_py() { # lingo_py MOVE ARGS... : run a lingo move directly (no dispatcher)
+    python3 -I -S -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from lingo.main import run; sys.exit(run(sys.argv[1], sys.argv[2:]))' \
+        "$LINGO/lib" "$@"
+}
+
+lingo_pyc() { # lingo_pyc 'python statements' : with lingo importable
+    python3 -I -S -c "import sys; sys.path.insert(0, '$LINGO/lib'); $1"
+}
+
+# shellcheck disable=SC2034  # used by the hooks that source this
+XDATA="${XDG_DATA_HOME:-$HOME/.local/share}"

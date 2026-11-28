@@ -1,0 +1,496 @@
+{
+  "contract": 1,
+  "id": "kickflip",
+  "title": "Cube",
+  "subtitle": "the workspace cube: how it turns, lands and looks",
+  "icon": "cube",
+  "order": 20,
+  "store": {
+    "local": null,
+    "deck_key": "kickflip",
+    "set": [
+      "bro",
+      "kickflip",
+      "set",
+      "{key}",
+      "{json}"
+    ],
+    "unset": [
+      "bro",
+      "kickflip",
+      "unset",
+      "{key}"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Turning",
+      "options": [
+        {
+          "key": "enabled",
+          "label": "The cube",
+          "help": "off = Hyprland's plain slide",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": false,
+              "label": "Workspace slide",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/enabled-false.jpg",
+                "loop": "{root}/kickflip/customize/previews/enabled-false.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "Cube turn",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/enabled-true.jpg",
+                "loop": "{root}/kickflip/customize/previews/enabled-true.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "wrap",
+          "label": "Wrap around",
+          "help": "past the last desktop it rolls on to the first, around the back",
+          "type": "choice",
+          "default": false,
+          "choices": [
+            {
+              "value": false,
+              "label": "Rewind to the first",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/wrap-false.jpg",
+                "loop": "{root}/kickflip/customize/previews/wrap-false.webp"
+              }
+            },
+            {
+              "value": true,
+              "label": "Turn past the last",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/wrap-true.jpg",
+                "loop": "{root}/kickflip/customize/previews/wrap-true.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "prism",
+          "label": "True prism",
+          "help": "with wrap and 2-6 desktops: one face per desktop all the way round",
+          "type": "choice",
+          "default": false,
+          "choices": [
+            {
+              "value": false,
+              "label": "Cube faces",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/prism-false.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "One face per workspace",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/prism-true.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Feel",
+      "options": [
+        {
+          "key": "flick",
+          "label": "Flick",
+          "type": "choice",
+          "default": "calmer",
+          "choices": [
+            {
+              "value": "current",
+              "label": "Lively",
+              "help": "a fast flick carries over several faces",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/flick-current.jpg",
+                "loop": "{root}/kickflip/customize/previews/flick-current.webp"
+              }
+            },
+            {
+              "value": "calmer",
+              "label": "Calmer",
+              "help": "a flick carries one face",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/flick-calmer.jpg",
+                "loop": "{root}/kickflip/customize/previews/flick-calmer.webp"
+              }
+            },
+            {
+              "value": "calmest",
+              "label": "Calmest",
+              "help": "the cube goes where your finger lets go",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/flick-calmest.jpg",
+                "loop": "{root}/kickflip/customize/previews/flick-calmest.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "settle",
+          "label": "Landing",
+          "type": "choice",
+          "default": "tight",
+          "choices": [
+            {
+              "value": "tight",
+              "label": "Tight",
+              "help": "snaps and stops, at most a hair of overshoot",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/settle-tight.jpg",
+                "loop": "{root}/kickflip/customize/previews/settle-tight.webp"
+              }
+            },
+            {
+              "value": "soft",
+              "label": "Soft",
+              "help": "eases in",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/settle-soft.jpg",
+                "loop": "{root}/kickflip/customize/previews/settle-soft.webp"
+              }
+            },
+            {
+              "value": "pop",
+              "label": "Pop",
+              "help": "the windows' springy pop",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/settle-pop.jpg",
+                "loop": "{root}/kickflip/customize/previews/settle-pop.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "spin_speed",
+          "label": "Spin speed",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "×",
+          "help": "how fast a keyboard spin turns (1 = the windows' own spring; 0.6 = a slower, Compiz-style turn)",
+          "preview": {
+            "schematic": "speed",
+            "image": "{root}/kickflip/customize/previews/spin_speed.jpg",
+            "loop": "{root}/kickflip/customize/previews/spin_speed.webp"
+          }
+        },
+        {
+          "key": "hold_fingers",
+          "label": "Hold with fingers",
+          "type": "number",
+          "default": 4,
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "help": "a swipe with this many fingers keeps the cube pulled back while you spin it (0 = off)",
+          "preview": {
+            "schematic": "count",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/kickflip/tools/gesture-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ],
+            "image": "{root}/kickflip/customize/previews/hold_fingers.png"
+          }
+        },
+        {
+          "key": "swipe_distance",
+          "label": "Swipe distance",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 5000,
+          "step": 50,
+          "help": "touchpad travel per face (0 = Hyprland's workspace swipe distance)",
+          "preview": {
+            "schematic": "spacing",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/kickflip/tools/gesture-preview.py",
+              "{key}",
+              "{value}",
+              "{output}"
+            ],
+            "image": "{root}/kickflip/customize/previews/swipe_distance.png"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Look",
+      "options": [
+        {
+          "key": "backdrop",
+          "label": "Behind the cube",
+          "type": "choice",
+          "default": "starfield",
+          "choices": [
+            {
+              "value": "starfield",
+              "label": "Starfield",
+              "help": "deep space with a slow star drift",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/backdrop-starfield.jpg",
+                "loop": "{root}/kickflip/customize/previews/backdrop-starfield.webp"
+              }
+            },
+            {
+              "value": "grid",
+              "label": "Grid",
+              "help": "a synthwave grid under a striped sun",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/backdrop-grid.jpg",
+                "loop": "{root}/kickflip/customize/previews/backdrop-grid.webp"
+              }
+            },
+            {
+              "value": "embers",
+              "label": "Embers",
+              "help": "rising sparks over a fire glow",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/backdrop-embers.jpg",
+                "loop": "{root}/kickflip/customize/previews/backdrop-embers.webp"
+              }
+            },
+            {
+              "value": "aurora",
+              "label": "Aurora",
+              "help": "curtains of northern light",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/backdrop-aurora.jpg",
+                "loop": "{root}/kickflip/customize/previews/backdrop-aurora.webp"
+              }
+            },
+            {
+              "value": "rain",
+              "label": "Rain",
+              "help": "phosphor glyph rain",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/backdrop-rain.jpg",
+                "loop": "{root}/kickflip/customize/previews/backdrop-rain.webp"
+              }
+            },
+            {
+              "value": "wallpaper",
+              "label": "Wallpaper",
+              "help": "your wallpaper, far away, dimmed and blurred",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/backdrop-wallpaper.jpg",
+                "loop": "{root}/kickflip/customize/previews/backdrop-wallpaper.webp"
+              }
+            },
+            {
+              "value": "solid",
+              "label": "Solid",
+              "help": "the deck's background color, nothing else",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/backdrop-solid.jpg",
+                "loop": "{root}/kickflip/customize/previews/backdrop-solid.webp"
+              }
+            }
+          ],
+          "help": "Shows around the cube as it turns. Infinite wallpapers stay on the faces."
+        },
+        {
+          "key": "walls",
+          "label": "Native wallpaper drawing",
+          "help": "Controls per-workspace wallpapers on the desktop. Infinite wallpapers still ride the cube faces.",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": false,
+              "label": "Shell wallpaper",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/walls-false.jpg"
+              }
+            },
+            {
+              "value": true,
+              "label": "Native workspace wallpaper",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/walls-true.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "bar",
+          "label": "The bar",
+          "type": "choice",
+          "default": "fixed",
+          "choices": [
+            {
+              "value": "fixed",
+              "label": "Stays put",
+              "help": "the bar stays on screen while the cube turns",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/bar-fixed.jpg",
+                "loop": "{root}/kickflip/customize/previews/bar-fixed.webp"
+              }
+            },
+            {
+              "value": "ride",
+              "label": "Rides the cube",
+              "help": "the bar turns with its desktop's face",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/bar-ride.jpg",
+                "loop": "{root}/kickflip/customize/previews/bar-ride.webp"
+              }
+            }
+          ],
+          "help": "what the top bar does during a turn"
+        },
+        {
+          "key": "zoom",
+          "label": "Pull back",
+          "type": "number",
+          "default": 1.0,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "unit": "×",
+          "help": "how far the view pulls back while turning (0 = not at all)",
+          "preview": {
+            "schematic": "size",
+            "image": "{root}/kickflip/customize/previews/zoom.jpg"
+          }
+        },
+        {
+          "key": "fov",
+          "label": "Field of view",
+          "type": "number",
+          "default": 40,
+          "min": 10,
+          "max": 100,
+          "step": 5,
+          "unit": "°",
+          "help": "wider = more dramatic perspective",
+          "preview": {
+            "schematic": "angle",
+            "image": "{root}/kickflip/customize/previews/fov.jpg"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Shine",
+      "options": [
+        {
+          "key": "edge_glow",
+          "label": "Edge glow",
+          "type": "number",
+          "default": 1.0,
+          "min": 0,
+          "max": 4,
+          "step": 0.1,
+          "help": "the rainbow glow along the cube's edges (0 = off)",
+          "preview": {
+            "schematic": "brightness",
+            "image": "{root}/kickflip/customize/previews/edge_glow.jpg"
+          }
+        },
+        {
+          "key": "shine",
+          "label": "Glass shine",
+          "type": "number",
+          "default": 1.0,
+          "min": 0,
+          "max": 4,
+          "step": 0.1,
+          "help": "specular highlight and the glass sweep across the faces (0 = off)",
+          "preview": {
+            "schematic": "brightness",
+            "image": "{root}/kickflip/customize/previews/shine.jpg"
+          }
+        },
+        {
+          "key": "holo",
+          "label": "Holographic foil",
+          "type": "number",
+          "default": 0.7,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "preview": {
+            "schematic": "brightness",
+            "image": "{root}/kickflip/customize/previews/holo.jpg"
+          }
+        },
+        {
+          "key": "rays",
+          "label": "Light rays",
+          "type": "number",
+          "default": 0.7,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "preview": {
+            "schematic": "brightness",
+            "image": "{root}/kickflip/customize/previews/rays.jpg"
+          }
+        },
+        {
+          "key": "reflection",
+          "label": "Floor reflection",
+          "type": "number",
+          "default": 1.0,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "preview": {
+            "schematic": "brightness",
+            "image": "{root}/kickflip/customize/previews/reflection.jpg"
+          }
+        },
+        {
+          "key": "rays_ambient",
+          "label": "Ambient ray motion",
+          "type": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "preview": {
+            "schematic": "speed",
+            "image": "{root}/kickflip/customize/previews/rays_ambient.jpg",
+            "loop": "{root}/kickflip/customize/previews/rays_ambient.webp"
+          }
+        },
+        {
+          "key": "rays_mix",
+          "label": "Bloom to shafts",
+          "type": "number",
+          "default": 0.6,
+          "min": 0,
+          "max": 1,
+          "step": 0.1,
+          "preview": {
+            "schematic": "level",
+            "image": "{root}/kickflip/customize/previews/rays_mix.jpg"
+          }
+        }
+      ]
+    }
+  ]
+}

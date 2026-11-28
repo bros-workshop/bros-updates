@@ -1,0 +1,22 @@
+{
+  "name": "longboard",
+  "title": "LongBoard",
+  "description": "Theme presets (decks): one command re-skins borders, glass, animations, wallpaper, shell colors and tells every other component what to look like.",
+  "order": 20,
+  "pacman": [
+    "python",
+    "hyprland",
+    "noctalia",
+    "quickshell",
+    "grim",
+    "qt6-imageformats",
+    "python-gobject",
+    "gtk4"
+  ],
+  "optional_pacman": [
+    "luajit",
+    "python-pillow"
+  ],
+  "aur": [],
+  "optional": false
+}

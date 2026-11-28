@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+comp="$HYPRBRO_ROOT/rain"
+frames=$(mktemp -d "$TMPDIR/frames.XXXXXX")
+trap 'rm -rf -- "$frames"' EXIT
+make -C "$comp" -j3
+"$comp/build/rain" --selftest "$comp/build/atlas.bin" "$frames" 48
+ffmpeg -loglevel error -y -framerate 10 -i "$frames/%03d.png" -vf scale=640:360 -loop 0 "$comp/shots/motion.webp"
+magick montage "$HYPRBRO_ROOT/longboard/decks/root-access/wallpaper.jpg" "$frames/018.png" \
+    -geometry 480x270+0+0 -tile 2x1 "$comp/shots/still-live.webp"
+cp "$frames/018.png" "$comp/shots/live.png"
+magick montage "$frames"/{002,008,014,020,026,032}.png -crop 150x270+50+40 +repage -geometry +1+0 \
+    -background black -tile 6x1 "$comp/shots/strip.webp"

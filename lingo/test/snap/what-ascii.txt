@@ -1,0 +1,27 @@
+
++- idea Bail ------------------------------------------------------------------+
+| One key and it's all plain again. It stays plain until you say so.           |
+|                                                                              |
+| Bail is HyprBro's panic button. SUPER + CTRL + ALT + B (or bro bail from any |
+| terminal, a text console or SSH) turns off every HyprBro plugin and effect   |
+| at once: the fire, the cube, the plasma, the glow, blur, wobble, motion blur |
+| and the screen shader. Windows go opaque. Nothing you're working on closes.  |
+|                                                                              |
+| It survives logging out and back in -- that's the point: if the desktop      |
+| misbehaves, you can always get back to a calm one. SUPER + CTRL + ALT +      |
+| SHIFT + B or bro unbail brings everything back.                              |
+|                                                                              |
+| HyprBro also bails by itself when Hyprland crashes twice within ten minutes, |
+| and you get a note saying so.                                                |
+|                                                                              |
+| TRY                                                                          |
+| bro bail --status  are you bailed, since when, why                           |
+| bro unbail         everything back                                           |
+|                                                                              |
+| see also bro bail - bro unbail - bro what benched - bro how recover          |
+|          bro oops                                                            |
++------------------------------------------------------------------------------+
+
+  also matched bro bail - SUPER + CTRL + ALT + B - chip - where state
+  explain one: bro what <any of these>
+

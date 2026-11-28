@@ -1,0 +1,13 @@
+#!/bin/bash
+# bro-help: rain [status|still|auto] — let Root Access rain fall, or keep the picture still
+set -euo pipefail
+source "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane
+bro_installed rain || { echo 'rain: install with bro install --only rain'; exit 1; }
+case "${1:-status}" in
+still) touch "$HYPRBRO_STATE/rain.still";;
+auto) rm -f "$HYPRBRO_STATE/rain.still";;
+status)
+    if [[ -e "$HYPRBRO_STATE/rain.still" ]]; then echo 'rain: still'; else echo 'rain: following the deck and Send'; fi;;
+*) echo 'usage: bro rain [status|still|auto]' >&2; exit 2;;
+esac

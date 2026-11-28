@@ -1,0 +1,42 @@
+format = 1
+component = "dictionary"
+title = "Offline dictionary"
+group = "apps"
+summary = "look up English definitions and word histories"
+
+[[command]]
+path = "dictionary"
+summary = "look up English words offline"
+body = "Use define for a meaning or origin for the history of a word. Both work offline. Search also accepts def and etym after SUPER + G."
+validate = { kind = "source", files = ["hypr/scripts/word_lookup.py"], subs = "py:LOOKUPS" }
+usage = "bro dictionary define|origin WORD"
+safety = "read"
+
+[[command]]
+path = "dictionary define"
+summary = "read an English definition"
+usage = "bro dictionary define WORD"
+args = [{ name = "WORD", summary = "word or phrase to define" }]
+safety = "read"
+
+[[command]]
+path = "dictionary origin"
+summary = "read a word's etymology"
+usage = "bro dictionary origin WORD"
+args = [{ name = "WORD", summary = "word or phrase to look up" }]
+safety = "read"
+
+[[phrase]]
+say = ["define {text}", "look up the word {text}"]
+run = "dictionary define {text}"
+theme = "apps"
+
+[[phrase]]
+say = ["where does the word {text} come from", "word origin of {text}"]
+run = "dictionary origin {text}"
+theme = "apps"
+
+[[phrase]]
+say = ["show dictionary help"]
+run = "dictionary --help"
+theme = "apps"

@@ -1,0 +1,36 @@
+# cursor-fluid settings. Restart it to apply: systemctl --user restart cursor-fluid
+# Defaults below match your Wallpaper Engine "Colorful Fluid Animation" settings on Windows.
+
+# How it looks
+splat_radius = 1.0            # brush size around the cursor (wallpaper default 0.3)
+curl = 50                     # swirliness / vorticity (wallpaper default 30)
+density_dissipation = 0.986   # how long colors linger (closer to 1 = longer)
+velocity_dissipation = 0.981  # how far motion carries (closer to 1 = further)
+pressure_dissipation = 0.79
+splat_force = 5.0             # how hard mouse movement pushes the fluid
+color_intensity = 0.15        # brightness of each new color
+opacity = 1.0                 # overall strength over the wallpaper (0.0 - 1.0)
+shading = true                # the 3D-ish lighting on the fluid
+
+# Cost
+fps = 60                      # frame rate while moving (30 halves the cost; strokes stay continuous)
+fade_fps = 20                 # lowest frame rate while the colors fade after you stop (20, 30 or 60)
+covered_fps = 30              # frame rate while windows cover the monitor (the plasma is only seen through their blur; 60 = same as fps)
+sim_resolution = 256          # motion grid detail
+dye_resolution = 512          # color detail
+render_scale = adaptive       # adaptive = full detail on a bare desktop, lighter behind windows (looks the same); 1.0 = always full; auto = always light (softer shading)
+idle_seconds = 9              # removes itself (0% GPU) once the colors have faded, at most this long after you stop
+
+# Behavior
+pause_for_games = true        # off while a Steam game window is open
+pause_in_fullscreen = true    # off while the focused workspace has a fullscreen window
+layer = bottom                # bottom = above wallpaper, below windows
+
+# v5: quality follows how see-through the covering windows are (lowest opacity wins; uncovered = full)
+opacity_scaling = true
+app_opacity = Alacritty:0.8         # apps whose own transparency Hyprland cannot see: class:opacity
+
+# HyprBro
+follow_send = true            # off while Send says locked-in (a game is running), whatever launched it
+# Send levels: chill writes config.level next to this file (fps 30, covered_fps 20, fade_fps 10,
+# idle_seconds 5); full-send removes it. Your values here stay the full-send baseline.

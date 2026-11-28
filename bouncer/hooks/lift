@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# bouncer hooks/lift: what the lock screen's effects cost (contract: lift/README.md "hooks/lift").
+# NESTED ONLY: a benchmark never locks the live session. The nested target is locked with the TEST build
+# (bouncer/build/bouncer-test; it refuses every compositor but the target), sandboxed state in
+# $LIFT_STATE_DIR, and unlocked again by ending the lock processes and clearing the target's dead lock.
+# Each scenario's baseline is the same lock screen with only that effect off.
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+sd="${LIFT_STATE_DIR:-${TMPDIR:-/tmp}/bouncer-lift}"
+bin="$comp/build/bouncer-test"
+hc() { hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" "$@"; }
+# the scenes this build has (its own list), else the round-2 set
+SCENES=$("$bin" scenes 2>/dev/null | awk '{print $1}' | xargs)
+[ -n "$SCENES" ] || SCENES="monolith plasma rainglass oilslick prism nightmarket shadows bokeh lavalamp"
+
+list() {
+    printf '{"lift": 1, "scenarios": [\n'
+    printf '  {"id": "bouncer.shimmer", "title": "lock screen: the idle shimmer (30 fps)", "kind": "continuous", "nested": true, "live": false},\n'
+    for s in $SCENES; do
+        printf '  {"id": "bouncer.scene.%s", "title": "lock screen background: %s (live scene)", "kind": "continuous", "nested": true, "live": false},\n' "$s" "$s"
+    done
+    printf '  {"id": "bouncer.crt", "title": "lock screen: CRT post stack (medium, the default) over monolith", "kind": "continuous", "nested": true, "live": false},\n'
+    printf '  {"id": "bouncer.glitch", "title": "lock screen: glitch clock with live seconds", "kind": "continuous", "nested": true, "live": false}\n'
+    printf ']}\n'
+}
+
+# every Hyprland but the target: the test build refuses to lock those
+forbid_pids() {
+    local target
+    target=$(hyprctl instances -j 2>/dev/null | python3 -c 'import json,sys,os
+sig=os.environ.get("HYPRLAND_INSTANCE_SIGNATURE","")
+for i in json.load(sys.stdin):
+    if i["instance"]==sig: print(i["pid"])' 2>/dev/null)
+    pgrep -x Hyprland | grep -vx "${target:-0}" | paste -sd, -
+}
+
+# End this sandbox's lock: its supervisor (pid in the sandbox's flock file) and that supervisor's own children
+# only - never anything found by name (the live session's locker must never be touched).
+stop_lock() {
+    local p
+    if [ -f "$sd/run/bouncer.lock" ]; then
+        p=$(head -n1 "$sd/run/bouncer.lock" 2>/dev/null | tr -cd '0-9')
+        if [ -n "$p" ] && [ "$(readlink "/proc/$p/exe" 2>/dev/null)" = "$bin" ]; then
+            kill -STOP "$p" 2>/dev/null          # no restart in between
+            pkill -KILL -P "$p" 2>/dev/null
+            kill -KILL "$p" 2>/dev/null
+        fi
+    fi
+    sleep 0.3
+    hc eval 'hl.clear_crashed_lockscreen()' >/dev/null 2>&1 || true
+}
+
+start() {
+    local id="$1" phase="$2"
+    [ "${LIFT_TARGET:-}" = nested ] || { echo "bouncer: nested only (a benchmark never locks the live session)"; exit 3; }
+    [ -x "$bin" ] || { echo "bouncer: build the test binary first: make -C bouncer build/bouncer-test"; exit 3; }
+    mkdir -p "$sd/run" "$sd/state" "$sd/home"
+    stop_lock
+    local on=false
+    [ "$phase" = effect ] && on=true
+    local -a env=(BOUNCER_SHIMMER_SECONDS=0 BOUNCER_BACKGROUND=wallpaper BOUNCER_CRT=off BOUNCER_CLOCK=neon)
+    case "$id" in
+    bouncer.shimmer) $on && env=(BOUNCER_SHIMMER_SECONDS=3600 BOUNCER_BACKGROUND=wallpaper BOUNCER_CRT=off BOUNCER_CLOCK=neon) ;;
+    bouncer.scene.*)
+        local s="${id#bouncer.scene.}"
+        case " $SCENES " in *" $s "*) ;; *) echo "bouncer: no scene $s"; exit 3 ;; esac
+        $on && env=(BOUNCER_SHIMMER_SECONDS=0 "BOUNCER_BACKGROUND=$s" BOUNCER_CRT=off BOUNCER_CLOCK=neon BOUNCER_ON_AC=1) ;;
+    bouncer.crt)
+        env=(BOUNCER_SHIMMER_SECONDS=0 BOUNCER_BACKGROUND=monolith BOUNCER_CRT=off BOUNCER_CLOCK=neon BOUNCER_ON_AC=1)
+        $on && env=(BOUNCER_SHIMMER_SECONDS=0 BOUNCER_BACKGROUND=monolith BOUNCER_CRT=medium BOUNCER_CLOCK=neon BOUNCER_ON_AC=1) ;;
+    bouncer.glitch) $on && env=(BOUNCER_SHIMMER_SECONDS=0 BOUNCER_BACKGROUND=wallpaper BOUNCER_CRT=off BOUNCER_CLOCK=glitch) ;;
+    *) echo "bouncer: unknown scenario $id"; exit 3 ;;
+    esac
+    [ "${LIFT_LEVEL:-full-send}" = chill ] && env+=(BOUNCER_SEND=chill)
+    env -i HOME="$sd/home" PATH="$PATH" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+        HYPRLAND_INSTANCE_SIGNATURE="$HYPRLAND_INSTANCE_SIGNATURE" BOUNCER_TEST_ALLOW=1 BOUNCER_TEST_FORBID_PID="$(forbid_pids)" \
+        BOUNCER_RUNTIME_DIR="$sd/run" HYPRBRO_STATE="$sd/state" HYPRBRO_DECK="${HYPRBRO_DECK:-/nonexistent}" \
+        BOUNCER_MAIN_OUTPUT="${LIFT_MONITOR:-}" "${env[@]}" "$bin" lock -d --no-anim >>"$sd/lock.out" 2>&1
+    local rc=$?
+    [ "$rc" = 0 ] || { echo "bouncer: could not lock the target (exit $rc, see $sd/lock.out)"; exit 1; }
+    exit 0
+}
+
+case "${1:-}" in
+list) list ;;
+start) start "${2:?id}" "${3:?phase}" ;;
+stop | restore) stop_lock; exit 0 ;;
+*) echo "usage: hooks/lift list | start ID baseline|effect | stop ID | restore" >&2; exit 64 ;;
+esac

@@ -1,0 +1,42 @@
+{
+  "contract": 1,
+  "id": "drip",
+  "title": "Effects",
+  "subtitle": "how windows drop in and go out",
+  "icon": "flame",
+  "order": 25,
+  "_owner_note": "Top Shelf fallback for the Drip owner page.",
+  "store": {"local": "~/.local/state/hyprbro/drip/settings.json", "deck_key": "drip", "set": ["bro", "drip", "set", "{key}", "{json}"], "unset": ["bro", "drip", "unset", "{key}"]},
+  "sections": [
+    { "title": "Windows", "options": [
+      {"key": "open_pool", "label": "Opening", "type": "pool", "default": ["stardust"], "help": "Select one effect to use it every time, several to shuffle, or clear them all for Hyprland’s animation.", "min": 0, "choices": [
+        {"value": "stardust", "label": "Stardust", "help": "stars swirl in and land where the window will be", "preview": {"glyph": "sparkles"}},
+        {"value": "liquid", "label": "Liquid", "help": "beads of liquid glass flow together into the window", "preview": {"glyph": "droplet"}},
+        {"value": "portal", "label": "Portal", "help": "a ring of deck-colored energy tears open", "preview": {"glyph": "circle-dashed"}},
+        {"value": "glitch", "label": "Glitch", "help": "opt-in: it looks like breakage on purpose", "preview": {"glyph": "bolt"}, "opt_in": true},
+        {"value": "pebbles", "label": "Pebbles", "help": "smooth stones drop into place to reveal the window", "preview": {"glyph": "circle"}},
+        {"value": "ink", "label": "Ink", "help": "ink blooms across the window as it comes into view", "preview": {"glyph": "droplet"}}
+      ] },
+      {"key": "close_pool", "label": "Closing", "type": "pool", "default": ["burn"], "help": "Select one effect to use it every time, several to shuffle, or clear them all for Hyprland’s animation.", "min": 0, "choices": [
+        {"value": "burn", "label": "Burn", "help": "a roaring front sweeps the window into embers and ash", "preview": {"glyph": "flame"}},
+        {"value": "scatter", "label": "Scatter", "help": "glowing grains become stars and spiral away", "preview": {"glyph": "stars"}},
+        {"value": "glitch-out", "label": "Glitch out", "help": "opt-in: a CRT power-off", "preview": {"glyph": "device-tv-off"}, "opt_in": true},
+        {"value": "shatter", "label": "Shatter", "help": "the window breaks into glass shards that tumble away", "preview": {"glyph": "diamond"}},
+        {"value": "slime", "label": "Slime", "help": "the window melts into dripping slime", "preview": {"glyph": "droplet"}}
+      ] },
+      {"key": "fire", "label": "Fire color", "type": "choice", "default": "inferno", "choices": [
+        {"value": "inferno", "label": "Inferno", "preview": {"swatch": "heat"}},
+        {"value": "spirit", "label": "Spirit (blue)", "preview": {"glyph": "flame"}},
+        {"value": "hellfire", "label": "Hellfire (green)", "preview": {"glyph": "flame"}},
+        {"value": "palette", "label": "The deck's rainbow", "preview": {"swatch": "rainbow"}}
+      ] }
+    ] },
+    { "title": "Per app", "options": [
+      {"key": "per_app", "label": "Apps with their own effects", "help": "first match wins; tap a field to cycle it, x removes the app", "type": "map", "placeholder": "app class, e.g. kitty", "default": {}, "fields": [
+        {"name": "open", "short": "in", "label": "Opening", "choices": ["stardust", "liquid", "portal", "glitch", "pebbles", "ink", "none"]},
+        {"name": "close", "short": "out", "label": "Closing", "choices": ["burn", "scatter", "glitch-out", "shatter", "slime", "none"]}
+      ] },
+      {"key": "glitch_opt_in", "label": "Let 'surprise me' pick glitch", "type": "toggle", "default": false}
+    ] }
+  ]
+}

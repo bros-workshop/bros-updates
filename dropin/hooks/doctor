@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# dropin hooks/doctor: one line. 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+# shellcheck source-path=SCRIPTDIR source=_common
+. "$(dirname "$(readlink -f "$0")")/_common"
+parts=() rc=0
+if [ -x "$DROPIN_BIN" ]; then parts+=("entrance $(sed -n 's/^mode=//p' "$DROPIN_CONF" 2>/dev/null || echo ?)")
+else parts+=("entrance missing"); rc=2; fi
+if [ -f "$DROPIN_INSTALLED" ]; then
+    stages=$(jq -r '.stages // {} | keys | join(",")' "$DROPIN_INSTALLED" 2>/dev/null)
+    parts+=("boot: ${stages:-none}")
+    if [[ ",$stages," == *",plymouth,"* ]]; then
+        t=$(plymouth-set-default-theme 2>/dev/null)
+        [ "$t" = hyprbro ] || { parts+=("splash theme is '$t', expected hyprbro"); rc=1; }
+    fi
+    if [[ ",$stages," == *",greeter,"* ]] && [ ! -d /usr/share/sddm/themes/hyprbro ]; then parts+=("greeter theme dir missing"); rc=1; fi
+    [ "$(dropin_root_status)" = pending ] && { parts+=("boot screens behind the deck: bro dropin apply"); [ $rc = 0 ] && rc=1; }
+else
+    parts+=("boot screens not installed (bro dropin apply)"); [ $rc = 0 ] && rc=1
+fi
+line=$(printf '%s, ' "${parts[@]}"); echo "dropin: ${line%, }"
+exit $rc

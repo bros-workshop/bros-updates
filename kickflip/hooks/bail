@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# kickflip hooks/bail: nothing to do here. bro bail reloads Hyprland while bailed, the loader stops
+# registering hypr-kickflip and Hyprland unloads it (a spin in flight ends on its target workspace; the
+# stock slide was already warped to its end), and bro bail unloads any $HYPRBRO_LIB/*/*.so still mapped.
+# Nothing of kickflip runs outside the compositor.
+exit 0

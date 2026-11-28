@@ -1,0 +1,19 @@
+[[exemption]]
+key = "send.auto"
+surface = "customize"
+reason = "Power saving exposes the individual policies for plugged in, battery, and gaming."
+
+[[exemption]]
+key = "send.auto"
+surface = "preview"
+reason = "The three policy controls each explain how their selected level affects power."
+
+[[exemption]]
+key = "send.keep"
+surface = "customize"
+reason = "Power saving exposes separate Keep lists for Chill and Locked In."
+
+[[exemption]]
+key = "send.keep"
+surface = "preview"
+reason = "Each Keep list explains the power cost of keeping effects enabled."

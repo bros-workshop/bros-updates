@@ -1,0 +1,5 @@
+# Licenses
+
+Rain Check, its tests and the visual design are HyprBro originals under the repository MIT license. The glyph atlas generator rasterizes the locally installed Noto Sans CJK Medium, copyright the Noto/Source Han font contributors, licensed under SIL Open Font License 1.1. Arch ships the license at `/usr/share/licenses/noto-fonts-cjk/LICENSE`. The component distributes the generator. The font stays in its system package. The procedural preview contains rasterized glyphs.
+
+Wayland's scanner generates client bindings at build time from the [Fluid layer-shell XML](../fluid/proto/wlr-layer-shell-unstable-v1.xml) (Drew DeVault’s permissive notice, including its advertising clause), xdg-shell and viewporter XML (Wayland contributors, MIT-style grants), Zone's output-power-management XML (Purism SPC, MIT), and the installed Hyprland lock-notify protocol (Maximilian Seidler, BSD-3-Clause). Their notices are in the XML files. The renderer links libwayland-client (MIT) and uses Cairo's PNG writer for the offscreen self-test (system Cairo, LGPL-2.1-or-later or MPL-1.1). No library sources or font binaries are bundled.

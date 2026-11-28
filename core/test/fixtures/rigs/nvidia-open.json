@@ -1,0 +1,12 @@
+{
+  "about": "Synthetic open NVIDIA driver packaged for the distribution kernel, with a 120 Hz monitor.",
+  "cpu": {"vendor": "GenuineIntel", "model": "Desktop CPU", "threads": 8},
+  "mem_mib": 8192,
+  "dmi": {"chassis_type": "3"},
+  "gpus": [{"card": "card0", "pci": "0000:01:00.0", "vendor": "0x10de", "device": "0x2684", "driver": "nvidia", "boot_vga": 1}],
+  "modules": {"nvidia/version": "570.00"},
+  "connectors": [{"name": "card0-DP-1", "modes": ["1920x1080"], "edid": {"name": "Test panel", "w": 1920, "h": 1080, "hz": 120, "range": [60, 120]}}],
+  "hyprctl_monitors": [{"name": "DP-1", "refreshRate": 60, "availableModes": ["1920x1080@60Hz"]}],
+  "packages": {"linux-cachyos-nvidia-open": "570.00-1"},
+  "expect": {"gpus[0].nvidia.flavor": "open", "monitors[0].max_refresh_hz": 120}
+}

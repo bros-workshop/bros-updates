@@ -1,0 +1,19 @@
+[[exemption]]
+key = "bouncer.pam_service"
+surface = "customize"
+reason = "The PAM service selects system authentication policy and belongs in administrator configuration."
+
+[[exemption]]
+key = "bouncer.pam_service"
+surface = "preview"
+reason = "A preview never authenticates or uses the PAM service."
+
+[[exemption]]
+key = "bouncer.text"
+surface = "customize"
+reason = "The Text section exposes every line directly. The aggregate is for atomic CLI edits."
+
+[[exemption]]
+key = "bouncer.text"
+surface = "preview"
+reason = "Each password state and success has its own rendered still under the corresponding line."

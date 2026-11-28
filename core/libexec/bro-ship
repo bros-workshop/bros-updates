@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# bro-help: make and publish a signed BrOS release
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane
+export HYPRBRO_REPO
+HYPRBRO_REPO=$(bro_repo)
+exec python3 -IB -c 'import runpy, sys
+sys.path.insert(0, sys.argv.pop(1))
+runpy.run_module("ship", run_name="__main__")' "$HYPRBRO_ROOT/core/lib" "$@"

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# pacer/tools/sync-from-src [--check] [SRC] — re-import hypr-pacer from ~/.local/src/hypr-pacer (another thread
+# keeps landing optimizations; read-only there). Sources, loader and tested-minors are copied as they are;
+# the Makefile is HyprBro's own (PREFIX, build/test targets): upstream changes to it are shown as a diff.
+# Then: make -C pacer build test && commit. Moving a live adopted machine onto the result: core/REPORT.md.
+here=$(cd "$(dirname "$0")/.." && pwd)
+check=()
+[ "${1:-}" = --check ] && { check=(--check); shift; }
+exec "$here/../core/tools/sync-component" --name pacer --src "${1:-$HOME/.local/src/hypr-pacer}" --dest "$here" "${check[@]}" \
+    --verbatim 'src/*.cpp src/*.hpp install/pacer-loader.lua install/tested-minors README.md test/*.sh test/*.lua test/*.py test/nh' \
+    --ported 'Makefile'

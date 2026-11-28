@@ -1,0 +1,33 @@
+{
+  "name": "fit",
+  "title": "Fit",
+  "description": "The Fit: HyprBro-Rainbow sharp neon cursor set, the HyprBro icon theme (squircle app tiles, tron-glass folders with live Dolphin previews inside), and one look for GTK3/GTK4, Qt5/Qt6, KDE apps, kitty and fonts, all following the deck.",
+  "order": 30,
+  "pacman": [
+    "python",
+    "python-pillow",
+    "python-numpy",
+    "python-cairo",
+    "python-gobject",
+    "gtk3",
+    "librsvg",
+    "xorg-xcursorgen",
+    "hyprcursor",
+    "gtk-update-icon-cache",
+    "adw-gtk-theme",
+    "adwaita-icon-theme",
+    "breeze-icons",
+    "hicolor-icon-theme",
+    "qt6ct",
+    "inter-font",
+    "ttf-jetbrains-mono",
+    "ttf-nerd-fonts-symbols-mono",
+    "noto-fonts-emoji",
+    "qt6-base",
+    "kio",
+    "kio-extras",
+    "gcc"
+  ],
+  "aur": [],
+  "optional": false
+}

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# bro-help: alias for boombox
+exec "$(dirname "${BASH_SOURCE[0]}")/bro-boombox" "$@"

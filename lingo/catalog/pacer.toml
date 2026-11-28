@@ -1,0 +1,126 @@
+format = 1
+component = "pacer"
+title = "Pacer"
+group = "look"
+summary = "a rotating border with a configurable frame rate"
+headline = "How Pacer draws the rotating border"
+body = """
+**Pacer** (`hypr-pacer.so`) is why the rainbow border can rotate all day: instead of Hyprland redrawing the
+border every frame, pacer turns the gradient at a fixed low rate (15 fps by default, less on battery) and
+repaints only the border strip. It also limits the inner glow shader to the band where it shows, and can cap
+how often DisplayLink monitors are redrawn (they have no vblank, so Hyprland would draw them hundreds of
+times a second).
+"""
+see = ["concept:border", "concept:rig"]
+names = ["border", "rotation", "hypr-pacer", "displaylink", "frame cap"]
+
+[[command]]
+path = "border"
+exe = "border"
+aliases = ["pacer"]
+default = "status"
+summary = "the rotating rainbow border: status and settings"
+headline = "The rainbow, running at walking pace."
+safety = "read"
+body = """
+`bro border` shows which border driver runs (HyprBro's build of hypr-pacer, or an adopted older one), its
+settings and the live status. `bro border set covered_cull true` stops Hyprland drawing what's hidden under a
+full-screen overlay (screensaver, boot splash, power menu) — off by default. The border's colors, angle and
+turning speed belong to the deck: `bro deck set window.border_period 16`.
+"""
+examples = [["bro border", "status"], ["bro deck set window.border_period 0", "stop it turning"]]
+see = ["concept:border", "component:pacer"]
+validate = { kind = "source", files = ["pacer/bin/bro-pacer"], subs = "case", ignore = [] }
+
+[[command]]
+path = "border status"
+summary = "build in use, settings, live status"
+safety = "read"
+
+[[command]]
+path = "border use"
+summary = "adopted machines: old hand-built border driver or HyprBro's"
+safety = "changes"
+body = "Only for a machine that had hypr-pacer before HyprBro: `legacy` runs the old build again (HyprBro's is parked), `hyprbro` switches back. One config reload, a live swap."
+args = [{ name = "BUILD", values = [["legacy", "the old ~/.local/lib/hypr-pacer build"], ["hyprbro", "HyprBro's build"]], summary = "which build" }]
+
+[[command]]
+path = "border set"
+summary = "change a border setting (covered_cull true|false)"
+safety = "changes"
+args = [{ name = "KEY", values = [["covered_cull", "skip drawing what a full-screen overlay hides"]], summary = "setting" }, { name = "VALUE", values = ["true", "false"], summary = "value" }]
+
+[[concept]]
+id = "border"
+title = "The rainbow border"
+names = ["border", "rainbow border", "gradient border", "rotating border", "border rotation"]
+summary = "the deck's gradient around the focused window, slowly turning"
+headline = "The signature: a rainbow that slowly turns around your window."
+body = """
+The focused window wears the deck's gradient (`window.border_colors`, default the rainbow) at an angle that
+turns once every `window.border_period` seconds (8 s by default; 0 = still). Pacer drives the rotation at a
+low frame rate. Locked-in stops rotation.
+"""
+try = [["bro deck set window.border_period 16", "turn slower"], ["bro deck set window.border_period 0", "stand still"]]
+see = ["component:pacer", "concept:deck"]
+
+[[place]]
+id = "pacer-fragment"
+thing = "the border pacer's Hyprland settings"
+names = ["40-pacer.lua", "plugin:pacer"]
+path = "$HYPRBRO_HYPR/hyprbro/40-pacer.lua"
+owner = "pacer"
+edit = "no — generated from the deck (window.border_*) and the level"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["how is the border", "border status", "is the border driver running"]
+run = "border"
+theme = "the look"
+summary = "the border driver's build and settings"
+
+[[phrase]]
+say = ["cap the border frame rate", "frame cap on", "cap the border on displaylink"]
+run = "border set frame_cap true"
+theme = "the look"
+
+[[phrase]]
+say = ["don't cap the border frame rate", "frame cap off", "uncap the border"]
+run = "border set frame_cap false"
+theme = "the look"
+
+[[phrase]]
+say = ["frame cap auto", "let the rig decide the frame cap", "auto frame cap"]
+run = "border set frame_cap auto"
+theme = "the look"
+
+[[phrase]]
+say = ["skip the border under fullscreen overlays", "cull the covered border", "don't draw the border under overlays"]
+run = "border set covered_cull true"
+theme = "the look"
+
+[[phrase]]
+say = ["draw the border under overlays too", "don't cull the border", "covered cull off"]
+run = "border set covered_cull false"
+theme = "the look"
+
+[[phrase]]
+say = ["use the old border driver", "legacy border", "the hand built border driver"]
+run = "border use legacy"
+theme = "the look"
+
+[[phrase]]
+say = ["use hyprbro's border driver", "the new border driver", "hyprbro border"]
+run = "border use hyprbro"
+theme = "the look"
+
+[[setting]]
+key = "pacer.frame_cap"
+command = "border set frame_cap"
+values = ["auto", "true", "false"]
+summary = "cap DisplayLink/evdi border renders to the refresh rate"
+[[setting]]
+key = "pacer.covered_cull"
+command = "border set covered_cull"
+values = ["true", "false"]
+summary = "skip drawing under a full-screen opaque overlay"

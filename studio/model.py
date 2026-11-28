@@ -1,0 +1,952 @@
+#!/usr/bin/env python3
+"""Machine-readable contract 1 model and owner command dispatcher for Studio."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import shlex
+import shutil
+import sys
+import tempfile
+import wave
+from functools import cache
+from pathlib import Path
+
+ROOT = Path(os.environ.get("HYPRBRO_ROOT") or Path(__file__).resolve().parents[1])
+sys.path.insert(0, str(ROOT / "welcome" / "lib"))
+
+from welcome import env, picks  # noqa: E402
+from welcome.customize import expand_path, field, read_pages, resolve_image, substitute  # noqa: E402
+from welcome.runner import Result, run_process  # noqa: E402
+
+PICK_CHAPTERS = {
+    "boombox": "sound", "bouncer": "lock", "drip": "effects", "kickflip": "cube",
+    "longboard": "deck", "wallpapers": "wallpaper", "topshelf": "bar", "fluid": "plasma",
+    "fit": "icons", "send": "power", "zone": "saver",
+}
+PICK_KEYS = {
+    ("longboard", "name"): "deck.deck",
+    ("longboard", "wallpapers.mode"): "wallpaper.mode",
+    ("drip", "open_pool"): "effects.open",
+    ("drip", "close_pool"): "effects.close",
+    ("wallpapers", "wallpapers.mode"): "wallpaper.mode",
+    **{("boombox", key): f"sound.cue_{key.replace('-', '_')}"
+       for key in ("lock", "unlock", "deck", "window-close")},
+}
+TYPES = {"choice", "toggle", "multi", "order", "pool", "number", "slider", "text", "map", "action", "readonly"}
+SETTING_TYPES = TYPES - {"action", "readonly"}
+RENDER_FLAGS = {"shot", "size", "verbose", "tour", "single", "out", "only", "name", "scale", "capture",
+                "preview-state", "times"}
+
+
+def valid_argv(argv) -> bool:
+    return isinstance(argv, list) and bool(argv) and all(isinstance(a, str) for a in argv)
+
+
+def run(argv: list[str], timeout: int, *, cancel_with_parent: bool = False) -> Result:
+    if not valid_argv(argv):
+        raise ValueError("The owner command is missing or invalid")
+    if argv[0] == "bro":
+        argv = [os.environ.get("STUDIO_BRO") or env.bro(), *argv[1:]]
+    return run_process(argv, timeout, cancel_with_parent=cancel_with_parent)
+
+
+def query(argv, timeout: int = 5):
+    result = run(argv, timeout, cancel_with_parent=True)
+    if not result.ok:
+        raise ValueError(result.line())
+    try:
+        return json.loads(result.out)
+    except ValueError as exc:
+        raise ValueError("The owner command returned invalid JSON") from exc
+
+
+def options(page: dict):
+    for section in page["sections"]:
+        if not isinstance(section, dict) or not isinstance(section.get("options"), list):
+            continue
+        yield from (opt for opt in section["options"]
+                    if isinstance(opt, dict) and isinstance(opt.get("key"), str))
+
+
+def store_path(value: str) -> Path:
+    """Translate the contract's conventional HOME paths to this installation's XDG paths."""
+    for prefix, base in (("~/.config/hyprbro/", env.hb_config()),
+                         ("~/.local/state/hyprbro/", env.hb_state())):
+        if value.startswith(prefix):
+            return base / value.removeprefix(prefix)
+    return expand_path(value)
+
+
+def unset_template(page: dict, opt: dict):
+    # A specialized setter may represent a different setting from the page's generic storage.
+    return opt.get("unset", page["store"].get("unset") if not opt.get("set") else None)
+
+
+def try_template(page: dict, opt: dict):
+    return opt.get("try", page.get("try"))
+
+
+def is_deck_cmd(template, command: str) -> bool:
+    return valid_argv(template) and len(template) > 3 and template[:3] == ["bro", "deck", command]
+
+
+def all_decks(template) -> bool:
+    return valid_argv(template) and ("--all" in template or template[:2] == ["bro", "lock"])
+
+
+def can_render(page: dict, opt: dict) -> bool:
+    key = opt["key"]
+    return (page["id"] == "bouncer" and opt.get("type") in SETTING_TYPES and opt.get("try") is not False
+            and key not in RENDER_FLAGS and re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", key) is not None)
+
+
+def candidate_template(opt: dict):
+    preview = opt.get("preview")
+    argv = preview.get("argv") if isinstance(preview, dict) else None
+    if (opt.get("type") in SETTING_TYPES and valid_argv(argv)
+            and "{output}" in argv and any("{value}" in arg or "{json}" in arg for arg in argv)):
+        return argv
+    return None
+
+
+def confirmation(opt: dict, command: str) -> str:
+    if command not in {"set", "unset", "action"}:
+        return ""
+    explicit = opt.get("confirm")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit
+    if opt.get("destructive") is True or opt.get("root") is True:
+        return f"Confirm {opt.get('label') or opt['key']}?"
+    if command == "action" and opt.get("argv", [])[:3] == ["bro", "update", "undo"]:
+        return "Restore the previously installed BrOS release?"
+    return ""
+
+
+def text_format(opt: dict) -> str:
+    if opt.get("type") != "text":
+        return ""
+    if isinstance(opt.get("format"), str):
+        return opt["format"]
+    # Installed LongBoard contract-1 pages also carry these formats in their hints.
+    placeholder = opt.get("placeholder", "")
+    if placeholder == "#RRGGBBAA":
+        return "color-alpha"
+    if placeholder == "#RRGGBB":
+        return "color"
+    if placeholder == "#38d9de, #b669ff":
+        return "color-list"
+    if isinstance(opt.get("default"), dict):
+        return "json-object"
+    return ""
+
+
+def validate_text(opt: dict, value):
+    format_name = text_format(opt)
+    if format_name == "json-object":
+        if not isinstance(value, dict):
+            raise ValueError("Enter a JSON object.")
+        return
+    if format_name == "color-list":
+        limit = opt.get("max_items", 8 if opt["key"] == "palette.rainbow" else 10)
+        if (not isinstance(value, list) or not 1 <= len(value) <= limit
+                or not all(isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?", color)
+                           for color in value)):
+            raise ValueError(f"Enter one to {limit} colors in #RRGGBB or #RRGGBBAA format.")
+        return
+    if not isinstance(value, str):
+        raise ValueError(f"{opt['key']} expects text")
+    if isinstance(opt.get("max_bytes"), int) and len(value.encode()) > opt["max_bytes"]:
+        raise ValueError(f"Enter up to {opt['max_bytes']} bytes.")
+    if format_name in {"color", "color-alpha"} and not re.fullmatch(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?", value):
+        raise ValueError("Enter a color in #RRGGBB or #RRGGBBAA format.")
+    pattern = opt.get("pattern")
+    if pattern is None:
+        pattern = {"dropin.limine.timeout": r"system|-1|[0-9]{1,3}",
+                   "dropin.limine.resolution": r"auto|[1-9][0-9]{2,4}x[1-9][0-9]{2,4}",
+                   "update.source": r"https://[^\s/]+[^\s]*"}.get(opt["key"])
+    if isinstance(pattern, str) and not re.fullmatch(pattern, value):
+        raise ValueError(opt.get("validation_message") or "Enter a value in the format shown.")
+
+
+def changed_value(opt: dict, value) -> bool:
+    default = opt.get("default")
+    return value is not None and default is not None and (type(value) is not type(default) or value != default)
+
+
+@cache
+def canonical_commands():
+    index = env.read_json(ROOT / "lingo/catalog/setting-index.json", {}) or {}
+    return {
+        row["full_key"]: f"bro set {area} {name} <value>"
+        for area, group in index.get("areas", {}).items()
+        for name, row in group.get("keys", {}).items()
+        if row.get("full_key") and "set" in row.get("actions", {})
+    }
+
+
+class Catalog:
+    def __init__(self):
+        installed = env.data_home() / "hyprbro" / "customize"
+        fallback = ROOT / "topshelf" / "plugin" / "assets" / "customize"
+        built_ins = read_pages([fallback])
+        pages = built_ins | {key: item for key, item in read_pages([installed]).items()
+                             if isinstance(item[0].get("store"), dict)}
+        if "topshelf" in built_ins:
+            pages["topshelf"] = built_ins["topshelf"]
+        self.pages = {page_id: (dict(page, id=page_id), path)
+                      for page_id, (page, path) in pages.items() if isinstance(page.get("store"), dict)}
+        self.deck = env.read_json(env.deck_file(), {})
+        self.overrides = env.read_json(env.overrides_file(), {})
+        self.recommendations = picks.merged()["picks"]
+
+    def get(self, page_id: str, key: str | None = None):
+        if page_id not in self.pages:
+            raise ValueError(f"Unknown page {page_id!r}")
+        page, path = self.pages[page_id]
+        if key is None:
+            return page, path
+        option = next((opt for opt in options(page) if opt["key"] == key), None)
+        if option is None:
+            raise ValueError(f"Unknown option {key!r} on {page_id}")
+        return page, path, option
+
+    def local(self, page: dict):
+        path = page["store"].get("local")
+        return env.read_json(store_path(path), {}) if isinstance(path, str) else {}
+
+    def value(self, page: dict, opt: dict, local, facts=None) -> tuple[object, str]:
+        key = opt.get("read_key") or opt["key"]
+        flag = opt.get("state_flag")
+        if isinstance(flag, dict) and isinstance(flag.get("file"), str):
+            if (env.hb_state() / flag["file"]).is_file():
+                return flag.get("value"), "local"
+        value, present = field(facts, key)
+        if present:
+            return value, "now"
+        value, present = field(local, key)
+        if present:
+            return value, "local"
+        deck_key = page["store"].get("deck_key")
+        deck = field(self.deck, deck_key)[0] if isinstance(deck_key, str) and deck_key else self.deck
+        value, present = field(deck, key)
+        return (value, "deck") if present else (opt.get("default"), "default")
+
+    def deck_layers(self) -> tuple[dict, dict]:
+        name = field(self.deck, "name")[0]
+        all_layer = field(self.overrides, "all")[0]
+        decks = field(self.overrides, "decks")[0]
+        active_layer = decks.get(name) if isinstance(decks, dict) and isinstance(name, str) else None
+        return all_layer, active_layer
+
+    def deck_override_key(self, page: dict, opt: dict, template, command: str) -> str | None:
+        key = opt["key"]
+        if is_deck_cmd(template, command):
+            return substitute(template, key, None)[3]
+        if page["store"].get("local") or (opt.get("set") and page["id"] != "bouncer"):
+            return None
+        prefix = page["store"].get("deck_key")
+        if isinstance(prefix, str) and prefix:
+            return f"{prefix}.{key}"
+        return key if "deck_key" in page["store"] and not opt.get("choices_from") else None
+
+    def changed(self, page: dict, opt: dict, current, source: str) -> bool:
+        if opt.get("type") not in SETTING_TYPES:
+            return False
+        if source == "local":
+            # Boombox's local file is a derived snapshot containing defaults as well as edits.
+            return page["id"] != "boombox" or changed_value(opt, current)
+        setter = opt.get("set", page["store"].get("set"))
+        key = self.deck_override_key(page, opt, setter, "set")
+        if key is not None and any(field(layer, key)[1] for layer in self.deck_layers()):
+            return True
+        return source == "now" and changed_value(opt, current)
+
+    def choice(self, page: dict, path: Path, opt: dict, choice: dict) -> dict:
+        choice = choice.copy()
+        key = opt["key"]
+        chapter = PICK_CHAPTERS.get(page["id"], page["id"])
+        default_pick = PICK_KEYS.get((page["id"], key), key if key.startswith(chapter + ".") else f"{chapter}.{key}")
+        pick_key = opt.get("welcome_pick", default_pick)
+        pick = self.recommendations.get(pick_key) if isinstance(pick_key, str) else None
+        if pick is not None:
+            value = choice.get("value")
+            candidates = pick if isinstance(pick, list) else [pick]
+            if any(type(value) is type(candidate) and value == candidate for candidate in candidates):
+                choice["pick"] = True
+        preview = choice.get("preview")
+        if isinstance(preview, dict):
+            preview = preview.copy()
+            for field_name in ("idle", "image", "loop", "anim", "animation", "strip", "detail"):
+                asset = preview.get(field_name)
+                if isinstance(asset, str):
+                    preview[field_name] = resolve_image(asset, path.parent, page["id"])
+            image = preview.get("image")
+            if (image and page["id"] == "topshelf" and not preview.get("strip")
+                    and Path(image).parent.name == "previews"
+                    and key in {"values", "rack_split", "sparklines", "power_button"}):
+                # These older Top Shelf options publish their strip as the still.
+                preview["strip"] = image
+            if preview.get("strip") and "strip_focus" not in preview and page["id"] == "topshelf":
+                regions = {
+                    "profile": {"cockpit": [570, 390], "hud": [175, 330], "island": [704, 460]},
+                    "workspaces": [0, 260], "meter_style": [625, 395], "meter_colors": [625, 395],
+                    "spark_style": [650, 355], "net_spark": [870, 180],
+                    "battery_skin": [1010, 155], "battery_colors": [1010, 155], "weather": [75, 265],
+                }
+                region = regions.get(key)
+                if isinstance(region, dict):
+                    region = region.get(choice.get("value"))
+                if region:
+                    preview["strip_focus"] = region
+            if image and not (preview.get("loop") or preview.get("anim") or preview.get("animation")):
+                siblings = (Path(image).with_suffix(ext) for ext in (".webp", ".gif", ".webm", ".mp4"))
+                # Owner-captured Welcome loops share a basename with their still.
+                if Path(image).parent.name == "anim" or page["id"] in {"drip", "fluid", "zone"}:
+                    preview["loop"] = next((str(loop) for loop in siblings if loop != Path(image) and loop.is_file()), None)
+            choice["preview"] = preview
+            if page["id"] == "bouncer" and image and not preview.get("idle"):
+                # Older owner pages use illustrative tiles with playing media.
+                # Their poster is the only frame certified to depict this choice.
+                choice["can_render"] = False
+        return choice
+
+    def presented_value(self, page, opt, local, facts=None):
+        value, source = self.value(page, opt, local, facts)
+        result = {"current": value, "source": source,
+                  "changed_from_default": self.changed(page, opt, value, source)}
+        if opt.get("inherited_choices_key"):
+            inherited = field(facts, opt["inherited_choices_key"])[0]
+            result["inherits_choices"] = value is None and isinstance(inherited, list)
+            if result["inherits_choices"]:
+                result["current"] = inherited
+        return result
+
+    def render_option(self, page: dict, path: Path, opt: dict, local, facts=None) -> dict:
+        output = opt.copy()
+        output.update(self.presented_value(page, opt, local, facts))
+        output["confirmation"] = {command: message for command in ("set", "unset", "action")
+                                  if (message := confirmation(opt, command))}
+        if (format_name := text_format(opt)):
+            output["format"] = format_name
+        setter = opt.get("set", page["store"].get("set"))
+        if opt.get("type") not in TYPES:
+            key = opt["key"]
+            prefix = page["store"].get("deck_key") or page["id"]
+            native = [arg.replace("{key}", key).replace("{json}", "<value>").replace("{value}", "<value>")
+                      for arg in setter] if valid_argv(setter) else ["bro", "help", page["id"]]
+            output["manual_command"] = (canonical_commands().get(f"{prefix}.{key}")
+                                        or canonical_commands().get(key) or shlex.join(native))
+        output["can_set"] = opt.get("type") in SETTING_TYPES and valid_argv(setter)
+        output["can_unset"] = output["can_set"] and valid_argv(unset_template(page, opt))
+        output["can_try"] = opt.get("type") in SETTING_TYPES and valid_argv(try_template(page, opt))
+        output["can_render"] = can_render(page, opt)
+        output["can_render_candidate"] = candidate_template(opt) is not None
+        if kind := boombox_control(page, opt["key"]):
+            output["sound_control"] = kind
+            output["draft_audition"] = kind in ("custom", "volume") and valid_argv(opt.get("try"))
+        if boombox_audition(page, opt):
+            output["can_audition"] = True
+        output["scope"] = ("all-decks" if all_decks(setter)
+                           else "machine" if page["store"].get("local") or page["store"].get("get") or opt.get("state_flag")
+                           else "deck")
+        if isinstance(opt.get("preview"), dict):
+            output["preview"] = self.choice(page, path, opt, {"preview": opt["preview"]})["preview"]
+        if opt.get("choices"):
+            output["choices"] = [self.choice(page, path, opt, c) for c in opt["choices"] if isinstance(c, dict)]
+        return output
+
+    def facts(self, page):
+        if "get" not in page["store"]:
+            return {}, ""
+        try:
+            facts = query(page["store"]["get"])
+            if not isinstance(facts, dict):
+                raise ValueError("The owner command must return a JSON object.")
+            for opt in options(page):
+                if opt.get("map_target") == "output" and not isinstance(facts.get(opt.get("read_key", opt["key"])), dict):
+                    raise ValueError("The lock screen did not return its per-display settings.")
+            return facts, ""
+        except (ValueError, OSError) as exc:
+            return {}, str(exc)
+
+    def model(self, structure=False) -> dict:
+        pages = []
+        for page, path in self.pages.values():
+            local = self.local(page)
+            facts, fact_error = ({}, "") if structure else self.facts(page)
+            sections = []
+            for section in page["sections"]:
+                if not isinstance(section, dict) or not isinstance(section.get("options"), list):
+                    continue
+                opts = [self.render_option(page, path, opt, local, facts)
+                        for opt in section.get("options") or []
+                        if isinstance(opt, dict) and isinstance(opt.get("key"), str)]
+                if opts:
+                    sections.append(dict(section, options=opts))
+            if sections:
+                pages.append(dict(page, sections=sections, fact_error=fact_error))
+        pages.sort(key=lambda p: (p.get("order") if isinstance(p.get("order"), (int, float)) else 50, p["id"]))
+        font = field(self.deck, "fit.font_ui")[0]
+        font = font if isinstance(font, str) and font else "Inter 11"
+        family, separator, size = font.rpartition(" ")
+        if separator and size.isdigit():
+            font = family
+        motion = os.environ.get("HYPRBRO_MOTION")
+        if motion not in ("full", "less"):
+            motion = field(env.read_json(env.wstate() / "state.json"), "motion")[0]
+        if motion not in ("full", "less"):
+            motion = field(env.read_json(Path("/var/lib/bros-install/welcome-preferences.json")), "motion")[0]
+        directory = field(self.deck, "_resolved.dir")[0]
+        hero = Path(directory) / "preview.webp" if isinstance(directory, str) else None
+        riding = {key: self.deck.get(key) for key in ("name", "title", "blurb")}
+        riding["image"] = str(hero) if hero and hero.is_file() else None
+        wallpaper = hero.with_name("wallpaper.jpg") if hero else None
+        riding["wallpaper"] = str(wallpaper) if wallpaper and wallpaper.is_file() else None
+        return {"pages": pages, "palette": env.palette(), "font": font, "riding_deck": riding,
+                "less_motion": motion == "less" or field(self.deck, "_resolved.less_motion")[0] is True}
+
+    def choices(self, page: dict, path: Path, opt: dict) -> dict:
+        local = self.local(page)
+        current, source = self.value(page, opt, local)
+        provider = opt.get("choices_from")
+        if not isinstance(provider, dict):
+            return {"choices": [self.choice(page, path, opt, c) for c in opt.get("choices", [])],
+                    "current": current, "source": source,
+                    "changed_from_default": self.changed(page, opt, current, source)}
+        argv = provider.get("argv")
+        wallpaper_gallery = page["id"] == "wallpapers" and valid_argv(argv) and argv[:3] == ["bro", "wallpaper", "list"]
+        if wallpaper_gallery and "--thumbs" not in argv:
+            argv = [*argv, "--thumbs"]
+        items = query(argv, timeout=20)
+        if isinstance(items, dict):
+            items = items.get("items", items.get("decks"))
+        if not isinstance(items, list):
+            raise ValueError("The owner command did not return a list of choices")
+        choices = []
+        for item in items:
+            if not isinstance(item, dict) or item.get("error"):
+                continue
+            value = item.get(provider.get("value", "value"))
+            if value is None:
+                continue
+            label = item.get(provider.get("label", "label"))
+            choice = {"value": value, "label": str(value if label is None else label)}
+            help_text = item.get(provider.get("help", "help"))
+            if help_text is not None:
+                choice["help"] = str(help_text)
+            directory = expand_path(item["path"]).parent if isinstance(item.get("path"), str) else path.parent
+            image = item.get(provider.get("image_field"))
+            if wallpaper_gallery:
+                image = item.get("thumb") or item.get("path")
+            if isinstance(image, str) and image:
+                choice["preview"] = {"image": str(directory / expand_path(image))}
+            elif isinstance(provider.get("image"), str):
+                choice["preview"] = {"image": provider["image"].replace("{dir}", str(directory))}
+            if item.get(provider.get("badge")) is True:
+                choice["pick"] = True
+            if item.get(provider.get("opt_in")):
+                choice["opt_in"] = True
+            if source not in ("local", "now") and item.get(provider.get("current")) is True:
+                current, source = value, "now"
+            choices.append(self.choice(page, path, opt, choice))
+        return {"choices": choices, "current": current, "source": source,
+                "changed_from_default": self.changed(page, opt, current, source)}
+
+    def defaults(self, page: dict) -> dict:
+        if valid_argv(page.get("reset")):
+            return apply(page["reset"], "machine defaults")
+        local = self.local(page)
+        failures, changed = [], []
+        for opt in options(page):
+            template = unset_template(page, opt)
+            if (opt.get("type") not in SETTING_TYPES or not valid_argv(template)
+                    or confirmation(opt, "unset")):
+                continue
+            key = opt["key"]
+            exists = field(local, key)[1]
+            if is_deck_cmd(template, "unset") or (page["id"] == "bouncer" and template[:2] == ["bro", "lock"]):
+                all_layer, active_layer = self.deck_layers()
+                deck_key = self.deck_override_key(page, opt, template, "unset")
+                exists = exists or (deck_key is not None and field(all_layer if all_decks(template) else active_layer,
+                                                                 deck_key)[1])
+            if exists:
+                try:
+                    apply(substitute(template, key, None), key)
+                    changed.append(key)
+                except ValueError as exc:
+                    failures.append({"key": key, "error": str(exc)})
+        if failures:
+            return {"ok": False, "error": failures[0]["error"], "failures": failures, "changed": changed}
+        return {"changed": changed}
+
+
+def cache_path(kind: str, extension: str, *fingerprint) -> Path:
+    directory = env.cache_home() / "hyprbro" / "studio" / kind
+    ok, why = env.sane()
+    if not ok:
+        raise ValueError(f"Cannot write preview cache: {why}")
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    signature = hashlib.sha256(json.dumps(fingerprint).encode()).hexdigest()[:24]
+    return directory / f"{signature}.{extension}"
+
+
+def fingerprint(path: Path):
+    try:
+        stat = path.stat()
+        return [str(path), stat.st_mtime_ns, stat.st_size]
+    except OSError:
+        return None
+
+
+def save_preview(source: Path, destination: Path):
+    source.replace(destination)
+    # Keep only a small number of previously rendered settings combinations.
+    entries = [(signature[1], entry) for entry in destination.parent.glob(f"*{destination.suffix}")
+               if (signature := fingerprint(entry)) is not None]
+    limit = 1024 if destination.parent.name == "sound" else 32
+    for _, old in sorted(entries)[:-limit]:
+        if old != destination:
+            old.unlink(missing_ok=True)
+
+
+def check_frame(path: Path):
+    if not path.is_file() or path.is_symlink() or not 45 <= path.stat().st_size <= 4 * 1024 * 1024:
+        raise ValueError("The renderer did not produce a complete preview PNG")
+    with path.open("rb") as image:
+        header = image.read(24)
+        image.seek(-12, 2)
+        end = image.read()
+    if (header[:16] != bytes.fromhex("89504e470d0a1a0a0000000d49484452")
+            or end != bytes.fromhex("0000000049454e44ae426082")
+            or not all(0 < int.from_bytes(header[i:i + 4]) <= 1920 for i in (16, 20))):
+        raise ValueError("The renderer returned an invalid or truncated preview PNG")
+
+
+def render_candidate(page: dict, path: Path, opt: dict, value) -> dict:
+    template = candidate_template(opt)
+    if not template:
+        raise ValueError("This option has no candidate renderer")
+    kind = opt.get("type")
+    if kind in {"number", "slider"}:
+        if (type(value) not in (int, float) or not math.isfinite(value)
+                or not opt.get("min", 0) <= value <= opt.get("max", 100)):
+            raise ValueError("Candidate value is outside the numeric range")
+    elif kind in {"multi", "pool", "order"} and value is not None and not isinstance(value, list):
+        raise ValueError("Candidate must be a list")
+    elif kind == "map" and not isinstance(value, dict):
+        raise ValueError("Candidate must be an object")
+    elif kind == "toggle" and not isinstance(value, bool):
+        raise ValueError("Candidate must be a boolean")
+
+    argv = substitute([arg.replace("{root}", str(ROOT)) for arg in template], opt["key"], value)
+    executable = (os.environ.get("STUDIO_BRO") or env.bro()) if argv[0] == "bro" else shutil.which(argv[0])
+    # The installed owner page and argv can stay identical across a release/current switch.
+    snapshot = cache_path("candidate", "png", str(ROOT.resolve()), page["id"], opt["key"], argv, fingerprint(path),
+                          fingerprint(Path(executable)) if executable else None, fingerprint(env.deck_file()))
+    if not snapshot.is_file():
+        with tempfile.TemporaryDirectory(prefix="render-", dir=snapshot.parent) as temporary:
+            shot = Path(temporary) / "candidate.png"
+            apply([str(shot) if arg == "{output}" else arg for arg in argv], "candidate preview",
+                  timeout=1, cancel_with_parent=True)
+            check_frame(shot)
+            save_preview(shot, snapshot)
+    return {"image": str(snapshot)}
+
+
+LOCK_STATES = ("idle", "playing", "alerts", "password", "wrong")
+
+
+def render_lock(page: dict, opt: dict, value, state="idle") -> dict:
+    key = opt["key"]
+    if not can_render(page, opt):
+        raise ValueError(f"{key} is unavailable for offscreen rendering")
+    if value is None:
+        raise ValueError("Choose a lock setting to preview")
+
+    binary = env.hb_lib() / "bouncer" / "bouncer"
+    if not binary.is_file():
+        binary = ROOT / "bouncer" / "build" / "bouncer"
+    snapshot = cache_path("lock-state", "png", state, key, value, fingerprint(binary), fingerprint(env.deck_file()),
+                          fingerprint(env.hb_config() / "bouncer.toml"))
+    if not snapshot.is_file():
+        with tempfile.TemporaryDirectory(prefix="render-", dir=snapshot.parent) as temporary:
+            shot = Path(temporary) / "preview.png"
+            argv = ["bro", "lock", "preview", "--shot", str(shot), "--size", "960x540"]
+            argv.extend(["--preview-state", state])
+            # Match the subject of the owner thumbnail even if a different scene is active.
+            if key == "prism_shape":
+                argv.extend(["--background", "prism"])
+            elif key.startswith("nightmarket_"):
+                argv.extend(["--background", "nightmarket"])
+            elif key in {"background_blur", "background_dim"}:
+                argv.extend(["--background", "wallpaper"])
+            argv.extend(substitute(["--{key}", "{value}"], key, value))
+            apply(argv, "lock preview", timeout=20, cancel_with_parent=True)
+            check_frame(shot)
+            save_preview(shot, snapshot)
+    return {"image": str(snapshot)}
+
+
+@cache
+def boombox_settings():
+    directory = str(ROOT / "boombox")
+    if directory not in sys.path:
+        sys.path.insert(0, directory)
+    try:
+        import settings
+    except ImportError:
+        return None
+    return settings
+
+
+def boombox_control(page: dict, key: str):
+    if page["id"] != "boombox" or (owner := boombox_settings()) is None:
+        return None
+    if key in owner.EVENTS:
+        return "event"
+    if key in owner.CUSTOM_KEYS:
+        return "custom"
+    return key if key in ("volume", "enabled", "import-directory") else None
+
+
+def boombox_audition(page: dict, opt: dict, value=None):
+    if page["id"] != "boombox":
+        return None
+    settings = boombox_settings()
+    if settings is None:
+        return None
+    key = opt["key"]
+    if key == "pack":
+        return ["pack", value] if isinstance(value, str) and settings.NAME.fullmatch(value) else None
+    if key in ("enabled", "import-directory"):
+        return [key]
+    if key == "volume":
+        return ["volume-tick"]
+    if key in settings.CUSTOM_KEYS:
+        return ["sound-" + key[7:], "custom"]
+    if key in settings.EVENTS:
+        return [key]
+    if key in settings.CHIME_KEYS:
+        return [settings.CHIME_KEYS[key]] if value is None else [key, value]
+    if key in settings.SOUND_KEYS:
+        return [key.removeprefix("sound-")] if value is None else [key, value]
+    return None
+
+
+def waveform(page: dict, opt: dict, value=None) -> dict:
+    args = boombox_audition(page, opt, value)
+    if not args:
+        raise ValueError("This option has no sound cue")
+    settings = boombox_settings()
+    data = settings.load()
+    key = opt["key"]
+    playable = data["volume"] > 0
+    if key == "volume" and valid_argv(opt.get("try")):
+        playable = value != 0
+    if key == "volume" and value == 0:
+        return {"silent_reason": "Boombox volume is zero."}
+    if key in settings.EVENTS and value is not None:
+        if value is False or not settings.switched(data, key):
+            return {"silent_reason": "This event sound is off."}
+        if data["pack"] == "off" or not playable:
+            return {"silent_reason": "Desktop sounds are off." if data["pack"] == "off" else "Boombox volume is zero."}
+    if key == "enabled":
+        if value is False or data["pack"] == "off":
+            return {"silent_reason": "Desktop sounds are off."}
+        if not playable:
+            return {"silent_reason": "Boombox volume is zero."}
+        cue = settings.pack_medley(data["pack"])
+    elif key == "import-directory":
+        if not value:
+            return {"silent_reason": "Choose a sound pack folder to preview a cue."}
+        try:
+            cue = settings.preview_choice(data, key, value)
+            if cue is None:
+                return {"silent_reason": "This folder has no event WAV to preview."}
+        except (ValueError, OSError, wave.Error, EOFError):
+            return {"silent_reason": "Choose a folder with a valid pack.toml and event WAV."}
+        playable = False
+    elif key in settings.CUSTOM_KEYS:
+        event = key[7:]
+        path = value if value is not None else data["custom"].get(event)
+        if not path:
+            return {"silent_reason": "No custom WAV selected."}
+        cue = Path(path).expanduser()
+        if not cue.is_file():
+            return {"silent_reason": "This WAV file is missing."}
+        try:
+            settings.validate_wav(cue, event)
+        except (ValueError, OSError, EOFError, wave.Error):
+            return {"silent_reason": "This WAV does not meet the cue requirements."}
+        if not valid_argv(opt.get("try")):
+            saved = settings.custom_path(data, event)
+            playable = playable and saved is not None and saved.samefile(cue)
+    else:
+        cue = settings.preview_choice(data, *args)
+    if cue is None:
+        key = opt["key"]
+        if value == "pack" and (key in settings.CHIME_KEYS or key in settings.SOUND_KEYS):
+            event = settings.CHIME_KEYS.get(key, key.removeprefix("sound-"))
+            return {"silent_reason": f"The current pack has no {event} sound."}
+        if key in settings.EVENTS or key == "volume":
+            event = args[0]
+            if settings.source_name(data, event) == "custom":
+                return {"silent_reason": f"The custom WAV for {event} is missing."}
+            return {"silent_reason": f"No cue is available for {event}."}
+        raise ValueError("The current pack has no cue for this event")
+    destination = cache_path("sound-volume" if key == "volume" else "sound", "svg", fingerprint(cue))
+    width, height = 288, 76
+    try:
+        with wave.open(str(cue), "rb") as audio:
+            count = audio.getnframes()
+            duration = round(count * 1000 / audio.getframerate())
+            channels = audio.getnchannels()
+            size = audio.getsampwidth()
+            if duration > 30_000 or count * channels * size > 16_000_000:
+                raise ValueError("This cue is too large to plot")
+            sample = {"image": str(destination), "duration_ms": duration, "playable": playable}
+            if key == "import-directory":
+                sample["cue_name"] = cue.name
+            if destination.is_file():
+                return sample
+            scale = 1 << (size * 8 - 1)
+            bars = []
+            frames_per_bar = max(1, (count + width - 1) // width)
+            for start in range(0, count, frames_per_bar):
+                chunk = audio.readframes(min(count - start, frames_per_bar))
+                if size == 1:
+                    peak = max((abs(sample - 128) for sample in chunk), default=0)
+                elif size in (2, 4) and sys.byteorder == "little":
+                    samples = memoryview(chunk).cast("h" if size == 2 else "i")
+                    peak = max(-min(samples), max(samples))
+                else:
+                    peak = max((abs(int.from_bytes(chunk[i:i + size], "little", signed=True))
+                                for i in range(0, len(chunk), size)), default=0)
+                bars.append((height / 2 - 4) * peak / scale)
+            if key == "volume" and max(bars, default=0) > 0:
+                reference = max(bars)
+                bars = [34 * peak / reference for peak in bars]
+            bars = [max(.4, peak) for peak in bars]
+    except (wave.Error, EOFError) as exc:
+        raise ValueError("The cue is not a supported PCM WAV") from exc
+    center = height / 2
+    path = " ".join(f"M{(i + .5) * width / len(bars):.2f},{center - peak:.2f}v{peak * 2:.2f}"
+                    for i, peak in enumerate(bars))
+    with tempfile.TemporaryDirectory(prefix="waveform-", dir=destination.parent) as temporary:
+        image = Path(temporary) / "preview.svg"
+        image.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+                         f'viewBox="0 0 {width} {height}"><path stroke="#73d6db" d="{path}"/></svg>')
+        save_preview(image, destination)
+    return sample
+
+
+def preview_status(page: dict) -> bool:
+    status = (page.get("after_try") or {}).get("status")
+    return valid_argv(status) and query(status, timeout=3) is True
+
+
+def apply(argv, label: str, timeout: int = 120, *, cancel_with_parent: bool = False) -> dict:
+    ok, why = env.sane()
+    if not ok:
+        raise ValueError(f"Cannot apply {label}: {why}")
+    result = run(argv, timeout, cancel_with_parent=cancel_with_parent)
+    if not result.ok:
+        raise ValueError(result.line())
+    return {"output": result.line()} if result.out.strip() else {}
+
+
+def value_from_json(raw: str):
+    def bad_constant(value):
+        raise ValueError(f"{value} is not a JSON value")
+    return json.loads(raw, parse_constant=bad_constant)
+
+
+def dispatch(args) -> dict:
+    catalog = Catalog()
+    command = args.command
+    if command == "model":
+        return catalog.model(args.structure)
+    if command == "apps":
+        clients = query([os.environ.get("HYPRBRO_HYPRCTL", "hyprctl"), "-j", "clients"]) if env.live_allowed() else []
+        apps = sorted({c.get("class") or c.get("initialClass") for c in clients if isinstance(c, dict)} - {None, ""})
+        return {"apps": apps}
+    page, path = catalog.get(args.page)
+    if command == "facts":
+        facts, error = catalog.facts(page)
+        local = catalog.local(page)
+        values = {}
+        for opt in options(page):
+            if (field(facts, opt.get("read_key") or opt["key"])[1]
+                    or opt.get("inherited_choices_key") in facts):
+                values[opt["key"]] = catalog.presented_value(page, opt, local, facts)
+        return {"values": values, "fact_error": error}
+    if command in {"live", "live-close"}:
+        template = page.get("live_preview")
+        if not valid_argv(template) or not re.fullmatch(r"studio-[0-9-]{1,48}", args.session):
+            raise ValueError("Invalid live preview session")
+        argv = [arg.replace("{root}", str(ROOT)) for arg in template] + [args.session]
+        if command == "live-close":
+            argv.append("--close")
+        else:
+            if args.key:
+                catalog.get(args.page, args.key)
+            argv.extend([args.key, json.dumps(value_from_json(args.value), allow_nan=False)])
+            if args.replay:
+                argv.append("--replay")
+        reply = run(argv, 12, cancel_with_parent=True)
+        if not reply.ok:
+            raise ValueError(reply.line())
+        result = json.loads(reply.out)
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            raise ValueError(result.get("error", "Preview unavailable") if isinstance(result, dict) else "Invalid frame reply")
+        if command == "live-close":
+            return {}
+        frames = result.get("frames", [])
+        if not isinstance(frames, list) or len(frames) > 120:
+            raise ValueError("Invalid replay")
+        for file in [result.get("image"), *frames]:
+            if not isinstance(file, str) or not Path(file).is_absolute() or not Path(file).is_file():
+                raise ValueError("The preview provider returned a missing frame")
+        return {"image": result["image"], "frames": frames}
+    if command == "defaults":
+        return catalog.defaults(page)
+    if command == "preview-status":
+        return {"preview_active": preview_status(page)}
+    if command == "import":
+        template = page.get("drop")
+        if not valid_argv(template) or "{paths}" not in template:
+            raise ValueError(f"{args.page} does not accept files")
+        paths = [str(expand_path(path).absolute()) for path in args.paths]
+        return apply(substitute(template, "", None, paths=paths), args.page)
+
+    page, path, opt = catalog.get(args.page, args.key)
+    if opt.get("type") == "readonly":
+        raise ValueError(f"{args.page}.{args.key} is read-only")
+    if command == "choices":
+        result = catalog.choices(page, path, opt)
+        if args.waveforms and page["id"] == "boombox":
+            for choice in result["choices"]:
+                if choice["value"] != "off" and boombox_audition(page, opt, choice["value"]):
+                    try:
+                        sample = waveform(page, opt, choice["value"])
+                        if "silent_reason" in sample:
+                            choice.update(sample)
+                        else:
+                            choice["waveform"] = sample
+                    except (ValueError, OSError, EOFError):
+                        pass  # Keep the pack's owner artwork if its cue cannot be read.
+        return result
+    if command == "candidate":
+        return render_candidate(page, path, opt, value_from_json(args.value))
+    if command == "render":
+        return render_lock(page, opt, value_from_json(args.value), args.state)
+    if command in ("sound", "audition"):
+        value = value_from_json(args.value)
+        control = opt["key"]
+        if value is not None:
+            if control == "volume":
+                if type(value) is not int or not 0 <= value <= 100:
+                    raise ValueError("Volume must be a percentage from 0 to 100.")
+            elif opt.get("type") == "toggle":
+                if type(value) is not bool:
+                    raise ValueError("An event switch takes true or false.")
+            elif not isinstance(value, str):
+                raise ValueError("An audition choice must be text")
+        if command == "sound":
+            return waveform(page, opt, value)
+        kind = boombox_control(page, control)
+        if kind and (kind != "event" or value is not None):
+            owner = boombox_settings()
+            sample = waveform(page, opt, value)
+            draft = kind in ("volume", "custom") and valid_argv(opt.get("try")) and value is not None
+            if not sample.get("playable") or (kind == "volume" and not draft and value != owner.load()["volume"]):
+                raise ValueError(sample.get("silent_reason") or "Keep this value to audition it.")
+            if draft:
+                return apply(substitute(opt["try"], control, value), control, timeout=15)
+            if kind == "enabled":
+                return apply(["bro", "boombox", "preview", "pack", owner.load()["pack"]], control, timeout=15)
+            if kind == "custom":
+                return apply(["bro", "boombox", "preview", "sound-" + control[7:], "custom"], control, timeout=15)
+        cue_args = boombox_audition(page, opt, value)
+        if not cue_args:
+            raise ValueError("This option has no sound cue")
+        template = try_template(page, opt)
+        if value is not None and valid_argv(template) and opt.get("type") == "choice":
+            return apply(substitute(template, opt["key"], value), opt["key"], timeout=15)
+        return apply(["bro", "boombox", "try", *cue_args], opt["key"], timeout=15)
+    if confirmation(opt, command) and not getattr(args, "confirmed", False):
+        raise ValueError(confirmation(opt, command))
+    if command == "action":
+        template = opt.get("argv") if opt.get("type") == "action" else None
+        value = None
+    elif command == "unset":
+        template = unset_template(page, opt) if opt.get("type") in SETTING_TYPES else None
+        value = None
+    else:
+        value = value_from_json(args.value)
+        if command in ("keep", "revert"):
+            template = (page.get("after_try") or {}).get(command)
+        elif command == "try":
+            template = try_template(page, opt)
+            if any(c.get("value") == value and c.get("try") is False for c in opt.get("choices") or []):
+                template = None
+        elif opt.get("type") in SETTING_TYPES:
+            template = opt.get("set", page["store"].get("set"))
+            if opt["type"] == "text":
+                if value == "" and opt.get("empty_is_value") is not True:
+                    template = unset_template(page, opt)
+                else:
+                    validate_text(opt, value)
+        else:
+            template = None
+    if not valid_argv(template):
+        raise ValueError(f"{args.page}.{args.key} does not support {command}")
+    return apply(substitute(template, args.key, value), args.key, timeout=300 if command == "try" else 120,
+                 cancel_with_parent=command == "try")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command in ("model", "facts", "apps", "choices", "set", "unset", "try", "keep", "revert", "action",
+                    "defaults", "import", "preview-status", "render", "candidate", "sound", "audition", "live", "live-close"):
+        sub = commands.add_parser(command)
+        if command == "model":
+            sub.add_argument("--structure", action="store_true")
+        if command not in ("model", "apps"):
+            sub.add_argument("page")
+        if command in ("live", "live-close"):
+            sub.add_argument("session")
+        if command == "live":
+            sub.add_argument("key")
+            sub.add_argument("value")
+            sub.add_argument("--replay", action="store_true")
+        if command in ("choices", "set", "unset", "try", "keep", "revert", "action", "render", "candidate", "sound", "audition"):
+            sub.add_argument("key")
+        if command in ("set", "try", "render", "candidate"):
+            sub.add_argument("value")
+        if command in ("keep", "revert", "sound", "audition"):
+            sub.add_argument("value", nargs="?", default="null")
+        if command in ("set", "unset", "action"):
+            sub.add_argument("--confirmed", action="store_true")
+        if command == "render":
+            sub.add_argument("state", choices=LOCK_STATES, default="idle", nargs="?")
+        if command == "choices":
+            sub.add_argument("--waveforms", action="store_true")
+        if command == "import":
+            sub.add_argument("paths", nargs="+")
+    try:
+        result = {"ok": True, **dispatch(parser.parse_args())}
+    except (ValueError, OSError) as exc:
+        result = {"ok": False, "error": str(exc)}
+    print(json.dumps(result, separators=(",", ":"), allow_nan=False))
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

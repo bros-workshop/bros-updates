@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# hyprctl, but only ever against the nested test instance recorded by start-nested.sh.
+# Refuses to run if the recorded instance is the live session or is not our process.
+set -euo pipefail
+STATE="${PACER_TEST_STATE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr-pacer-test.env}"
+[[ -r "$STATE" ]] || { echo "nh: no nested instance state ($STATE)" >&2; exit 1; }
+# shellcheck disable=SC1090
+source "$STATE"   # NESTED_PID NESTED_SIG NESTED_WL LIVE_SIG
+[[ -n "${NESTED_SIG:-}" && "$NESTED_SIG" != "${LIVE_SIG:-}" ]] || { echo "nh: refusing, signature is not a nested instance" >&2; exit 1; }
+[[ "$(cat /proc/"$NESTED_PID"/comm 2>/dev/null)" == "Hyprland" ]] || { echo "nh: nested Hyprland $NESTED_PID is gone" >&2; exit 1; }
+grep -q -- "${PACER_TEST_CONFIG_MARK:-hypr-pacer/test/nested.lua}" <(tr '\0' ' ' < /proc/"$NESTED_PID"/cmdline) || { echo "nh: pid $NESTED_PID is not a pacer test instance" >&2; exit 1; }
+exec hyprctl --instance "$NESTED_SIG" "$@"

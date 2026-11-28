@@ -1,0 +1,80 @@
+# lingo catalog: rain (Rain Check). Written by lingo until rain adopts it as rain/lingo.toml.
+format = 1
+component = "rain"
+title = "Rain Check"
+group = "look"
+summary = "phosphor glyph rain falling down Root Access's wallpaper"
+headline = "You're in, bro. Let it rain."
+body = """
+**Rain Check** writes falling phosphor glyphs down the desktop on Root Access's rain wallpaper: near streams run
+fast and end in bright heads, softer ones drift behind them, and a few characters in each tail flip as the head
+moves on. The colors come from the deck.
+
+It only runs where it makes sense: on the shipped rain picture, at `full-send`, on an output you can actually see.
+Chill, locked-in, Bail, a covered screen, the lock screen and a slow rig all show the still picture instead. Each
+monitor follows its own desktop.
+
+A deck turns it on with `live.wallpaper = "rain"` (Root Access does). `bro rain still` keeps the picture still on
+every deck until `bro rain auto`.
+"""
+names = ["rain", "glyph rain", "digital rain", "falling glyphs", "live wallpaper", "rain check"]
+status = "live"
+see = ["component:longboard", "bro rain"]
+tips = ["`bro rain still` keeps Root Access's wallpaper still; `bro rain auto` lets it fall again."]
+
+[[command]]
+path = "rain"
+default = "status"
+summary = "let Root Access's glyph rain fall, or keep the picture still"
+headline = "Rain or shine."
+body = """
+`bro rain` says what you chose. `still` keeps the wallpaper still on every deck; `auto` hands it back to the
+deck and Send (it falls on Root Access at full-send, stays still otherwise). Your choice survives logins.
+"""
+safety = "read"
+examples = [["bro rain", "rain: following the deck and Send"], ["bro rain still", "keep the picture still"], ["bro rain auto", "let it fall again"]]
+see = ["setting:live.wallpaper"]
+validate = { kind = "source", files = ["rain/bin/bro-rain"], subs = "case", ignore = [] }
+
+[[command]]
+path = "rain status"
+summary = "is the rain following the deck, or held still?"
+safety = "read"
+
+[[command]]
+path = "rain still"
+summary = "keep the rain wallpaper still on every deck"
+safety = "changes"
+
+[[command]]
+path = "rain auto"
+summary = "let the rain follow the deck and Send again"
+safety = "changes"
+
+[[setting]]
+key = "live.wallpaper"
+summary = "a live layer over the deck's wallpaper (rain: Root Access's glyph rain)"
+values = ["rain"]
+
+[[phrase]]
+say = ["let the rain fall", "let it rain", "rain on", "turn the rain on", "make the wallpaper rain"]
+run = "rain auto"
+theme = "the look"
+summary = "glyph rain on Root Access (follows the deck and Send)"
+
+[[phrase]]
+say = ["keep the rain still", "stop the rain", "rain off", "turn the rain off", "no rain"]
+run = "rain still"
+theme = "the look"
+summary = "keep the rain picture still on every deck"
+
+[[phrase]]
+say = ["is it raining", "what is the rain doing", "is the rain following the deck"]
+run = "rain status"
+theme = "what's going on"
+
+[[phrase]]
+say = ["give this deck the rain wallpaper", "put the glyph rain on this deck", "make this deck rain"]
+run = "deck set live.wallpaper rain"
+theme = "the look"
+summary = "a deck of your own can rain too (on the rain picture)"

@@ -1,0 +1,799 @@
+#!/usr/bin/env bash
+# dropin/hooks/install-root — the system half of Drop In (run as root by `bro install`, or by hand:
+#   sudo env HYPRBRO_ROOT=<repo> HYPRBRO_USER=<you> HYPRBRO_USER_HOME=<your home> dropin/hooks/install-root [opts]
+#
+#   --dry-run          print the full plan (what is detected, every file and command), change nothing
+#   --uninstall        put everything back exactly as it was before the first install
+#   --only S1,S2       stages to run: limine, plymouth, greeter, handover (default: limine,plymouth,greeter,
+#                      plus handover when the deck says dropin.handover = "retain")
+#   --skip S1,S2       leave these stages alone
+#   --no-initramfs-copy  do not keep copies of the current initramfs images in the backup dir
+#
+# Supported fully: Limine + mkinitcpio + Plymouth + SDDM. Anything else is detected and skipped per stage
+# with a message (e.g. GRUB: no Limine theme, Plymouth + greeter still apply when mkinitcpio/SDDM are there).
+#
+# Safety (see dropin/REVIEW.md for the reviewer's checklist and recovery):
+#   * originals are saved ONCE to /var/lib/hyprbro/backup/dropin/original/ and never overwritten;
+#     every run also keeps a timestamped copy of what it replaces under /var/lib/hyprbro/backup/dropin/<stamp>/
+#   * limine.conf: only the global header changes (managed block + commented-out originals); the entries
+#     section must stay byte-identical, the entry list identical, the result must parse; written atomically;
+#     a copy of the pre-dropin file is also put on the ESP (hyprbro/limine.conf.before-dropin) for live-USB rescue
+#   * the kernel command line is never changed (missing `splash` is reported, not fixed)
+#   * the initramfs is rebuilt with the distro's own tool (limine-mkinitcpio) and then checked: the theme is
+#     inside every rebuilt image, plymouthd.conf inside names it, limine.conf kept all entries and our block;
+#     on failure the previous theme is restored and the images rebuilt again
+#   * stages are idempotent: an identical theme already in place is not reinstalled and causes no rebuild
+set -uo pipefail
+umask 022
+# The release belongs to the installing user. Keep privileged Python imports
+# from leaving root-owned cache directories that prevent release pruning.
+export PYTHONDONTWRITEBYTECODE=1
+
+# ------------------------------------------------------------------------------------------------ setup
+self=$(readlink -f "$0")
+DROPIN=$(dirname "$(dirname "$self")")
+HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(dirname "$DROPIN")}
+DRY=0 UNINSTALL=0 ONLY="" SKIP="" KEEP_IMG=1
+# The installer's namespace root can generate and compare artwork, but the
+# installed theme directories can be mountpoints and the ESP can be private.
+[[ ${HYPRBRO_DRY_RUN:-0} == 1 ]] && DRY=1
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run) DRY=1 ;;
+        --uninstall) UNINSTALL=1 ;;
+        --only) ONLY=$2; shift ;;
+        --skip) SKIP=$2; shift ;;
+        --no-initramfs-copy) KEEP_IMG=0 ;;
+        -h|--help) sed -n '2,30p' "$self"; exit 0 ;;
+        *) echo "install-root: unknown option $1" >&2; exit 64 ;;
+    esac
+    shift
+done
+ISROOT=0; [ "$(id -u)" = 0 ] && ISROOT=1
+if [ $ISROOT = 0 ] && [ $DRY = 0 ]; then echo "dropin install-root: must run as root (or use --dry-run)" >&2; exit 1; fi
+
+USER_NAME=${HYPRBRO_USER:-${SUDO_USER:-$(id -un)}}
+USER_HOME=${HYPRBRO_USER_HOME:-$(getent passwd "$USER_NAME" | cut -d: -f6)}
+USER_STATE=$USER_HOME/.local/state/hyprbro
+DECK=${DROPIN_USER_DECK:-$USER_STATE/deck.json}
+RIG=${DROPIN_USER_RIG:-$USER_HOME/.config/hyprbro/rig.json}
+# the user's dropin.json (`bro dropin shuffle`) is part of what the deck asks for: the generators and the
+# recorded boot_hash must read the user's copy, not /root/.config (else doctor says "behind" forever)
+export HYPRBRO_CONFIG=${DROPIN_USER_CONFIG:-$USER_HOME/.config/hyprbro}
+unset XDG_CONFIG_HOME
+# mkinitcpio needs a writable TMPDIR; an inherited one (sudo -E, a test runner) may not be one for root
+if [ -n "${TMPDIR:-}" ] && ! { [ -d "$TMPDIR" ] && [ -w "$TMPDIR" ]; }; then export TMPDIR=/var/tmp; fi
+VARLIB=${DROPIN_VARLIB:-/var/lib/hyprbro/dropin}
+BACKUP=${DROPIN_BACKUP:-/var/lib/hyprbro/backup/dropin}
+ORIG=$BACKUP/original
+STAMP=$(date +%Y%m%d-%H%M%S)
+RUNBAK=$BACKUP/$STAMP
+PLY_THEMES=/usr/share/plymouth/themes
+SDDM_THEMES=/usr/share/sddm/themes
+SDDM_CONF=/etc/sddm.conf.d/zz-hyprbro-dropin.conf
+SDDM_DROPIN_UNIT=/etc/systemd/system/sddm.service.d/zz-hyprbro-dropin.conf
+STATE_JSON=$VARLIB/installed.json
+PY=${PYTHON:-python3}
+WORK=$(mktemp -d "${DROPIN_TMPDIR:-/var/tmp}/dropin-root.XXXXXX") || exit 1
+trap 'rm -rf -- "$WORK"' EXIT
+FAILS=0
+STAGE_RESULT=""
+declare -A RESULT=()
+
+say()  { printf '%s\n' "$*"; }
+step() { printf '\n== %s\n' "$*"; }
+info() {
+    printf '   %s\n' "$*"
+    if [[ $DRY == 1 && -n ${HYPRBRO_DRY_ROOT_PLAN:-} ]]; then
+        printf 'Drop In: %s\n' "$*" >>"$HYPRBRO_DRY_ROOT_PLAN"
+    fi
+}
+warn() { printf '   WARNING: %s\n' "$*"; }
+fail() { printf '   FAILED: %s\n' "$*"; FAILS=$((FAILS + 1)); }
+# run CMD...: execute, or in dry-run print what would run
+run() { if [ $DRY = 1 ]; then info "would run: $*"; return 0; fi; "$@"; }
+want() { # stage wanted?
+    local s=$1
+    [ -n "$ONLY" ] && [[ ",$ONLY," != *",$s,"* ]] && return 1
+    [[ ",$SKIP," == *",$s,"* ]] && return 1
+    return 0
+}
+json_get() { "$PY" -c 'import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: sys.exit(0)
+for k in sys.argv[2].split("."):
+    d = d.get(k) if isinstance(d, dict) else None
+print("" if d is None else d)' "$1" "$2" 2>/dev/null; }
+state_set() { # KEY VALUE (JSON-encoded VALUE)
+    [ $DRY = 1 ] && return 0
+    mkdir -p "$VARLIB"
+    "$PY" - "$STATE_JSON" "$1" "$2" <<'EOF'
+import json, sys, os
+p, k, v = sys.argv[1:4]
+try:
+    d = json.load(open(p))
+except Exception:
+    d = {}
+cur = d
+ks = k.split(".")
+for x in ks[:-1]:
+    cur = cur.setdefault(x, {})
+val = json.loads(v)
+if val is None:
+    cur.pop(ks[-1], None)
+else:
+    cur[ks[-1]] = val
+tmp = p + ".new"
+json.dump(d, open(tmp, "w"), indent=1, sort_keys=True)
+os.chmod(tmp, 0o644)
+os.replace(tmp, p)
+EOF
+}
+# save_orig FILE NAME: first-ever copy of FILE (or a marker that it did not exist) into original/
+save_orig() {
+    local f=$1 name=$2
+    [ $DRY = 1 ] && { info "would save original $f -> $ORIG/$name (only if not saved before)"; return 0; }
+    mkdir -p "$ORIG"
+    [ -e "$ORIG/$name" ] || [ -e "$ORIG/$name.absent" ] && return 0
+    if [ -e "$f" ]; then cp -a -- "$f" "$ORIG/$name"; else : > "$ORIG/$name.absent"; fi
+}
+save_run() { # FILE NAME: timestamped copy of what this run replaces
+    local f=$1 name=$2
+    [ $DRY = 1 ] || [ ! -e "$f" ] && return 0
+    mkdir -p "$RUNBAK"
+    cp -a -- "$f" "$RUNBAK/$name"
+}
+# atomic directory install: SRC -> DST (replace)
+install_dir() {
+    local src=$1 dst=$2
+    if [ $DRY = 1 ]; then info "would install $dst/ ($(find "$src" -type f | wc -l) files, $(du -sh "$src" | cut -f1))"; return 0; fi
+    rm -rf -- "$dst.dropin-new" && cp -r --no-preserve=ownership -- "$src" "$dst.dropin-new" &&
+        chmod -R u=rwX,go=rX -- "$dst.dropin-new" && chown -R root:root -- "$dst.dropin-new" || return 1
+    if [ -e "$dst" ]; then rm -rf -- "$dst.dropin-old" && mv -- "$dst" "$dst.dropin-old" || return 1; fi
+    mv -- "$dst.dropin-new" "$dst" && rm -rf -- "$dst.dropin-old"
+}
+write_file() { # DST MODE < content (atomic)
+    local dst=$1 mode=$2 tmp
+    if [ $DRY = 1 ]; then info "would write $dst:"; sed 's/^/      | /'; return 0; fi
+    mkdir -p "$(dirname "$dst")"
+    tmp="$dst.dropin-new"
+    cat > "$tmp" && chmod "$mode" "$tmp" && mv -f -- "$tmp" "$dst"
+}
+
+as_user() { # run CMD as the desktop user when we are root (validation steps never need root)
+    if [ $ISROOT = 1 ] && [ -n "$USER_NAME" ] && [ "$USER_NAME" != root ] && runuser -u "$USER_NAME" -- true 2>/dev/null; then
+        runuser -u "$USER_NAME" -- "$@"
+    else
+        "$@"
+    fi
+}
+
+# ------------------------------------------------------------------------------------------------ detection
+detect() {
+    LOADER=$(json_get "$RIG" boot.loader); INITRAMFS=$(json_get "$RIG" boot.initramfs)
+    DM=$(json_get "$RIG" session.display_manager)
+    ESP=""
+    if [ "$LOADER" = limine ] || [ -f /etc/default/limine ] || command -v limine >/dev/null 2>&1; then
+        ESP=$(bash -c 'for f in /etc/limine-entry-tool.conf /etc/default/limine; do [ -f "$f" ] && . "$f" 2>/dev/null; done; echo "${ESP_PATH:-}"' 2>/dev/null)
+        if [ -z "$ESP" ]; then for d in /efi /boot /boot/efi /limine; do [ -f "$d/limine.conf" ] && ESP=$d && break; done; fi
+    fi
+    if [ -z "$LOADER" ] || [ "$LOADER" = unknown ]; then
+        if [ -n "$ESP" ] && { [ -f "$ESP/limine.conf" ] || pacman -Q limine >/dev/null 2>&1; }; then LOADER=limine
+        elif [ -d /boot/grub ]; then LOADER=grub
+        elif command -v bootctl >/dev/null 2>&1 && bootctl is-installed >/dev/null 2>&1; then LOADER=systemd-boot
+        else LOADER=unknown; fi
+    fi
+    if [ -z "$INITRAMFS" ] || [ "$INITRAMFS" = null ]; then
+        if command -v mkinitcpio >/dev/null 2>&1 && [ -f /etc/mkinitcpio.conf ]; then INITRAMFS=mkinitcpio
+        elif command -v dracut >/dev/null 2>&1; then INITRAMFS=dracut
+        elif [ -x /usr/lib/booster/regenerate_images ]; then INITRAMFS=booster
+        else INITRAMFS=unknown; fi
+    fi
+    if [ -z "$DM" ]; then
+        DM=$(basename "$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null)" .service 2>/dev/null)
+        [ -z "$DM" ] && DM=none
+    fi
+    HAVE_PLYMOUTH=0; command -v plymouth-set-default-theme >/dev/null 2>&1 && HAVE_PLYMOUTH=1
+    LIMINE_MK=0; command -v limine-mkinitcpio >/dev/null 2>&1 && LIMINE_MK=1
+    PANEL=$("$PY" -c "import sys; sys.path.insert(0, '$DROPIN/lib'); from dropin_common import panel_size; print('%dx%d' % panel_size('$RIG'))" 2>/dev/null || echo 1920x1080)
+    local -a boot_settings
+    mapfile -t boot_settings < <("$PY" -B -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from dropin_common import load_deck
+settings = load_deck(sys.argv[2])["dropin"]
+print(settings["handover"])
+print(settings["plymouth"])
+print("off" if settings["greeter"] is False else "on")
+' "$DROPIN/lib" "$DECK")
+    HANDOVER=${boot_settings[0]:-plain}
+    PLYMOUTH_ACT=${boot_settings[1]:-shuffle}
+    GREETER=${boot_settings[2]:-on}
+    if [ "$GREETER" = off ] || [ "$PLYMOUTH_ACT" = off ]; then HANDOVER=plain; fi
+}
+
+mk_hooks() { # print mkinitcpio HOOKS as seen by mkinitcpio (conf + conf.d drop-ins)
+    bash -c 'HOOKS=(); . /etc/mkinitcpio.conf 2>/dev/null; for f in /etc/mkinitcpio.conf.d/*.conf; do [ -f "$f" ] && . "$f" 2>/dev/null; done; printf "%s\n" "${HOOKS[@]}"' 2>/dev/null
+}
+splash_on_cmdline() { # 0 if `splash` is on the running AND the configured command line
+    local now cfgd=""
+    now=$(cat /proc/cmdline 2>/dev/null)
+    [[ " $now " == *" splash "* ]] || return 1
+    if [ -f /etc/default/limine ]; then cfgd=$(grep -E '^[[:space:]]*KERNEL_CMDLINE' /etc/default/limine)
+    elif [ -f /etc/kernel/cmdline ]; then cfgd=$(cat /etc/kernel/cmdline)
+    elif [ -f /etc/default/grub ]; then cfgd=$(grep -E '^GRUB_CMDLINE_LINUX' /etc/default/grub); fi
+    [ -z "$cfgd" ] || [[ "$cfgd" == *splash* ]]
+}
+current_ply_theme() { plymouth-set-default-theme 2>/dev/null; }
+
+# The installed kernels' images on the ESP, i.e. exactly what limine-mkinitcpio (re)writes:
+# $ESP/<machine-id>/<kernel package>/initramfs[-fallback]. NOT limine_history/: those are limine-snapper-sync's
+# deduplicated copies for snapshot entries and carry whatever splash was current when the snapshot was taken.
+kernel_images() {
+    local mid d name f
+    mid=$(cat /etc/machine-id 2>/dev/null)
+    [ -n "$ESP" ] && [ -n "$mid" ] && [ -d "$ESP/$mid" ] || return 0
+    for d in "$ESP/$mid"/*/; do
+        name=$(basename "$d")
+        [ "$name" = limine_history ] && continue
+        if command -v pacman >/dev/null 2>&1; then pacman -Q "$name" >/dev/null 2>&1 || continue; fi
+        for f in "$d"initramfs "$d"initramfs-fallback "$d"initramfs-"$name"; do [ -f "$f" ] && echo "${f%/}"; done
+    done | sed 's#//#/#g' | sort -u
+}
+history_images() {
+    local mid; mid=$(cat /etc/machine-id 2>/dev/null)
+    find "$ESP/$mid/limine_history" -maxdepth 1 -type f -name 'initramfs*' 2>/dev/null | wc -l
+}
+# images the last rebuild reports writing ("Copied: X -> Y"), snapshot history excluded
+written_images() {
+    [ -f "$WORK/mkinitcpio.log" ] || return 0
+    sed -n 's/.*Copied: .* -> \(.*initramfs[^ ]*\)[[:space:]]*$/\1/p' "$WORK/mkinitcpio.log" | grep -v '/limine_history/' | sort -u
+}
+
+gen() { # build the deck's assets into $WORK (as root; reads only the deck/rig JSON)
+    local what=$1
+    case "$what" in
+        plymouth) "$PY" "$DROPIN/plymouth/gen_plymouth.py" "$WORK/plymouth" --deck "$DECK" --size "$PANEL" \
+                        --install-dir "$PLY_THEMES/hyprbro" >/dev/null ;;
+        limine)   "$PY" "$DROPIN/limine/gen_limine.py" "$WORK/limine" --deck "$DECK" --size "$PANEL" >/dev/null ;;
+        greeter)  "$PY" "$DROPIN/greeter/gen_greeter.py" "$WORK/greeter" --deck "$DECK" --size "$PANEL" >/dev/null ;;
+    esac
+}
+
+# ================================================================================================ LIMINE
+check_limine_inputs() {
+    "$PY" -I - "$ESP" <<'PY'
+from pathlib import Path
+import stat
+import sys
+
+esp = Path(sys.argv[1])
+conf = esp / "limine.conf"
+try:
+    for path in ("EFI/limine/limine.conf", "EFI/BOOT/limine.conf", "boot/limine/limine.conf",
+                 "boot/limine.conf", "limine/limine.conf"):
+        try:
+            (esp / path).stat()
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        sys.exit(f"{esp / path} exists: Limine reads that file before {conf}")
+    if not stat.S_ISREG(conf.stat().st_mode):
+        sys.exit(f"{conf} is not a regular file")
+    with conf.open("rb"):
+        pass
+except PermissionError as exc:
+    print(f"permission denied reading {exc.filename}", file=sys.stderr)
+    sys.exit(2)
+except OSError as exc:
+    sys.exit(str(exc))
+PY
+}
+enroll_if_needed() {
+    local v
+    v=$(bash -c 'for f in /etc/limine-entry-tool.conf /etc/default/limine; do [ -f "$f" ] && . "$f" 2>/dev/null; done; echo "${ENABLE_ENROLL_LIMINE_CONFIG:-no}"')
+    if [ "$v" = yes ]; then
+        info "ENABLE_ENROLL_LIMINE_CONFIG=yes: re-enrolling the config checksum (without this Limine refuses to boot)"
+        run limine-enroll-config || { fail "limine-enroll-config failed"; return 1; }
+        if [ -x /usr/lib/bros-install/refresh-secure-boot ]; then
+            run /usr/lib/bros-install/refresh-secure-boot || { fail "Secure Boot signature refresh failed"; return 1; }
+        fi
+    fi
+}
+# Use the same atomic menu replacement for rollback as for installation.
+restore_limine_config() {
+    local conf=$1
+    cp -- "$RUNBAK/limine.conf" "$conf.dropin-new" && sync -f "$conf.dropin-new" &&
+        mv -f -- "$conf.dropin-new" "$conf" && sync -f "$conf"
+}
+stage_limine() {
+    step "Limine menu theme"
+    if [ "$LOADER" != limine ]; then info "boot loader is '$LOADER', not Limine: menu theme skipped (supported: Limine)"; STAGE_RESULT="skipped (boot loader: $LOADER)"; return 0; fi
+    if [ -z "$ESP" ]; then
+        if [ $DRY = 1 ]; then
+            STAGE_RESULT="conditional (ESP location unknown; root must locate and inspect limine.conf)"
+            info "$STAGE_RESULT"
+            return 0
+        fi
+        fail "could not locate the Limine ESP (check ESP_PATH)"
+        return 1
+    fi
+    local conf="$ESP/limine.conf" reason rc=0
+    reason=$(check_limine_inputs 2>&1) || rc=$?
+    if [ "$rc" != 0 ]; then
+        if [ $DRY = 1 ] && [ "$rc" = 2 ]; then
+            info "Conditional Limine plan: $reason. Root must check config precedence, boot entries and installed artwork on the ESP."
+            STAGE_RESULT="conditional (could not inspect $conf; root must verify the ESP)"
+            if [ $UNINSTALL = 1 ]; then
+                info "would remove the managed block and its artwork if installed"
+                return 0
+            fi
+        else
+            fail "$reason"
+            return 1
+        fi
+    fi
+    if [ $UNINSTALL = 1 ]; then
+        if ! grep -q '^# >>> hyprbro dropin' "$conf"; then info "no managed block in $conf: nothing to remove"
+        else
+            save_run "$conf" limine.conf || { fail "could not back up $conf"; return 1; }
+            if [ $DRY = 1 ]; then info "would remove the managed block from $conf and restore the lines it commented out"
+            else
+                "$PY" "$DROPIN/lib/limineconf.py" remove "$conf" "$WORK/limine.conf.new" >/dev/null || { fail "could not remove the block safely; $conf untouched"; return 1; }
+                cp -- "$WORK/limine.conf.new" "$conf.dropin-new" && sync -f "$conf.dropin-new" && mv -f -- "$conf.dropin-new" "$conf" && sync -f "$conf" || { fail "writing $conf"; return 1; }
+                info "removed the managed block; original header lines restored"
+            fi
+            if ! enroll_if_needed; then
+                restore_limine_config "$conf" && enroll_if_needed ||
+                    fail "could not restore the previous signed Limine menu"
+                return 1
+            fi
+        fi
+        run rm -f -- "$ESP/hyprbro/dropin-wallpaper.png" "$ESP/hyprbro/dropin-font.bin" "$ESP/hyprbro/dropin-font-OFL.txt" \
+            "$ESP/hyprbro/limine.conf.before-dropin"
+        [ $DRY = 1 ] || rmdir -- "$ESP/hyprbro" 2>/dev/null
+        state_set stages.limine null
+        if [ $DRY = 1 ]; then STAGE_RESULT="planned (remove managed Limine artwork)"
+        else STAGE_RESULT="removed (original header restored)"; fi
+        return 0
+    fi
+    gen limine || { fail "generating the Limine theme failed"; return 1; }
+    local wp="$WORK/limine/dropin-wallpaper.png" hash fhash="" f esp_files=() esp_bytes=0
+    hash=$(b2sum "$wp" | cut -d' ' -f1)
+    [ -f "$WORK/limine/dropin-font.bin" ] && fhash=$(b2sum "$WORK/limine/dropin-font.bin" | cut -d' ' -f1)
+    sed -e "s/@WALLPAPER_HASH@/$hash/" -e "s/@FONT_HASH@/$fhash/" "$WORK/limine/limine-block.conf" > "$WORK/limine-block.conf"
+    # the files this style puts on the ESP (the neon style adds the house font and its license)
+    for f in dropin-wallpaper.png dropin-font.bin dropin-font-OFL.txt; do
+        [ -f "$WORK/limine/$f" ] && { esp_files+=("$f"); esp_bytes=$((esp_bytes + $(stat -c %s "$WORK/limine/$f"))); }
+    done
+    info "panel ${PANEL}: ${esp_files[*]} ($esp_bytes bytes) -> $ESP/hyprbro/"
+    local lv; lv=$(limine --version 2>/dev/null | head -1 | grep -o '[0-9][0-9.]*' | head -1)
+    if grep -q '^term_font_spacing:' "$WORK/limine-block.conf"; then
+        case "$lv" in
+            12.11|12.11.*) info "Limine $lv: the menu scene is drawn for exactly this layout (pixel-exact in test/t_limine_menu.sh)" ;;
+            *) info "note: the menu scene is modeled on Limine 12.11; this is Limine ${lv:-?}. If its menu layout moved, the text"
+               info "      may not sit exactly in the scene (still readable). Check: dropin/test/t_limine_menu.sh (no root)" ;;
+        esac
+    fi
+    info "managed block (global options only; entries are never touched):"
+    sed 's/^/      | /' "$WORK/limine-block.conf"
+    [ "$rc" = 0 ] || return 0
+    # plan + verification on a copy first
+    "$PY" "$DROPIN/lib/limineconf.py" apply "$conf" "$WORK/limine-block.conf" "$WORK/limine.conf.new" > "$WORK/limine.apply.json" ||
+        { fail "the edited limine.conf did not verify; $conf untouched"; return 1; }
+    info "entries before/after: $("$PY" "$DROPIN/lib/limineconf.py" check "$conf" | "$PY" -c 'import json,sys; print(len(json.load(sys.stdin)["entries"]))') / $("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["entries"])' "$WORK/limine.apply.json")"
+    "$PY" -c 'import json,sys
+d = json.load(open(sys.argv[1]))
+if d["conflicts"]:
+    print("   %d existing global option(s) conflict with the block; ours take precedence, theirs are commented out" % len(d["conflicts"]))
+    print("   with \"#hyprbro-dropin-was# \" and restored exactly on uninstall:")
+    for l in d["conflicts"]: print("      - " + l)
+else:
+    print("   no conflicting global options")
+print("   left as they are: " + (", ".join(d["other_globals"]) or "(none)"))' "$WORK/limine.apply.json"
+    local same=1
+    cmp -s "$conf" "$WORK/limine.conf.new" || same=0
+    for f in "${esp_files[@]}"; do cmp -s "$WORK/limine/$f" "$ESP/hyprbro/$f" || same=0; done
+    if [ $same = 1 ]; then
+        info "already up to date"; state_set stages.limine '"installed"'; STAGE_RESULT="ok (unchanged)"; return 0
+    fi
+    save_orig "$conf" limine.conf
+    save_run "$conf" limine.conf || { fail "could not back up $conf"; return 1; }
+    if [ $DRY = 1 ]; then
+        info "would write $conf (atomic rename on the ESP) and keep $ESP/hyprbro/limine.conf.before-dropin"
+        enroll_if_needed || return 1
+        STAGE_RESULT="planned"
+        return 0
+    fi
+    mkdir -p "$ESP/hyprbro" || { fail "mkdir $ESP/hyprbro"; return 1; }
+    [ -e "$ESP/hyprbro/limine.conf.before-dropin" ] || cp -- "$ORIG/limine.conf" "$ESP/hyprbro/limine.conf.before-dropin" 2>/dev/null
+    # what is on the ESP now, so a failed write can put it back exactly
+    mkdir -p "$RUNBAK/esp-hyprbro" && for f in dropin-wallpaper.png dropin-font.bin dropin-font-OFL.txt; do
+        [ -f "$ESP/hyprbro/$f" ] && cp -- "$ESP/hyprbro/$f" "$RUNBAK/esp-hyprbro/$f"
+    done
+    esp_restore() {
+        local f
+        for f in dropin-wallpaper.png dropin-font.bin dropin-font-OFL.txt; do
+            if [ -f "$RUNBAK/esp-hyprbro/$f" ]; then cp -- "$RUNBAK/esp-hyprbro/$f" "$ESP/hyprbro/$f"; else rm -f -- "$ESP/hyprbro/$f"; fi
+        done
+        restore_limine_config "$conf"
+    }
+    for f in "${esp_files[@]}"; do
+        cp -- "$WORK/limine/$f" "$ESP/hyprbro/$f.new" && mv -f -- "$ESP/hyprbro/$f.new" "$ESP/hyprbro/$f" ||
+            { fail "copying $f to the ESP"; esp_restore; return 1; }
+    done
+    # a style without the font (minimal) leaves no stale font behind
+    for f in dropin-font.bin dropin-font-OFL.txt; do
+        [[ " ${esp_files[*]} " == *" $f "* ]] || rm -f -- "$ESP/hyprbro/$f"
+    done
+    cp -- "$WORK/limine.conf.new" "$conf.dropin-new" && sync -f "$conf.dropin-new" && mv -f -- "$conf.dropin-new" "$conf" && sync -f "$conf" ||
+        { fail "writing $conf"; esp_restore; return 1; }
+    "$PY" "$DROPIN/lib/limineconf.py" verify "$RUNBAK/limine.conf" "$conf" --expect-block >/dev/null ||
+        { fail "post-write verification failed: restoring the previous limine.conf and ESP files"; esp_restore; return 1; }
+    if ! enroll_if_needed; then
+        esp_restore && enroll_if_needed || fail "could not restore the previous signed Limine menu"
+        return 1
+    fi
+    info "limine.conf updated and verified (entries byte-identical)"
+    state_set stages.limine '"installed"'
+}
+
+# ================================================================================================ PLYMOUTH
+rebuild_initramfs() {
+    if [ "$LOADER" = limine ] && [ $LIMINE_MK = 1 ]; then
+        info "rebuilding the initramfs with limine-mkinitcpio (the same path a kernel update takes)"
+        if [ $DRY = 1 ]; then info "would run: limine-mkinitcpio"; return 0; fi
+        limine-mkinitcpio > "$WORK/mkinitcpio.log" 2>&1
+        local rc=$?
+        sed 's/^/      | /' "$WORK/mkinitcpio.log" | grep -E 'ERROR|WARNING: errors|Building|Creating|Updated|Copied|Error' | head -20
+        [ $rc = 0 ] || return $rc
+        grep -q -E '^==> ERROR|ERROR: mkinitcpio failed' "$WORK/mkinitcpio.log" && return 1
+        return 0
+    elif [ "$INITRAMFS" = mkinitcpio ]; then
+        info "rebuilding with mkinitcpio -P (your boot loader reads the images from /boot)"
+        run /usr/bin/mkinitcpio -P > "$WORK/mkinitcpio.log" 2>&1
+    elif [ "$INITRAMFS" = dracut ]; then
+        run dracut --regenerate-all --force > "$WORK/mkinitcpio.log" 2>&1
+    else
+        warn "don't know how to rebuild a '$INITRAMFS' initramfs"; return 1
+    fi
+}
+check_images() { # THEME: every installed kernel's image contains the theme and plymouthd.conf names it
+    local want=$1 img ok=0 bad=0 x written n
+    if [ "$LOADER" != limine ]; then return 0; fi
+    written=$(written_images)
+    if [ -z "$(kernel_images)" ]; then warn "found no kernel images under $ESP/$(cat /etc/machine-id 2>/dev/null)/"; return 1; fi
+    while IFS= read -r img; do
+        [ -n "$img" ] || continue
+        if [ -n "$written" ] && ! grep -qxF "$img" <<< "$written"; then
+            warn "$img was not rewritten by this rebuild (limine-mkinitcpio skipped that kernel?)"; bad=$((bad + 1)); continue
+        fi
+        [ -n "$img" ] || continue
+        x="$WORK/x.$$"; rm -rf "$x"; mkdir -p "$x"
+        if ! (cd "$x" && lsinitcpio --cpio -x "$img" >/dev/null 2>&1); then warn "cannot unpack $img"; bad=$((bad + 1)); continue; fi
+        local conf_theme
+        conf_theme=$(sed -n 's/^[[:space:]]*Theme[[:space:]]*=[[:space:]]*//p' "$x/etc/plymouth/plymouthd.conf" 2>/dev/null | tail -1)
+        if [ "$conf_theme" = "$want" ] && [ -f "$x/usr/share/plymouth/themes/$want/$want.plymouth" ]; then
+            ok=$((ok + 1)); info "ok: $img (theme $want inside, $(stat -c %s "$img") bytes)"
+        else
+            bad=$((bad + 1)); warn "$img: plymouthd.conf says '${conf_theme:-?}', theme dir $([ -d "$x/usr/share/plymouth/themes/$want" ] && echo present || echo missing)"
+        fi
+        rm -rf "$x"
+    done < <(kernel_images)
+    n=$(history_images)
+    [ "$n" -gt 0 ] 2>/dev/null && info "limine_history: $n older images kept by limine-snapper-sync for snapshot entries; they keep the splash of their day and are left alone (not checked)"
+    [ $bad = 0 ]
+}
+ply_restore_run() { # put plymouthd.conf(e) back as this run found them; drop a theme dir this run created
+    cp -a -- "$RUNBAK/plymouthd.conf" /etc/plymouth/plymouthd.conf
+    if [ -e "$RUNBAK/plymouthd.confe" ]; then cp -a -- "$RUNBAK/plymouthd.confe" /etc/plymouth/plymouthd.confe; fi
+    [ "${THEME_PREEXISTED:-1}" = 0 ] && rm -rf -- "$PLY_THEMES/hyprbro"
+    return 0
+}
+stage_plymouth() {
+    step "Plymouth boot splash"
+    if [ $HAVE_PLYMOUTH = 0 ]; then info "plymouth is not installed: splash skipped (pacman -S plymouth, add the plymouth hook, then rerun)"; STAGE_RESULT="skipped (no plymouth)"; return 0; fi
+    if [ "$INITRAMFS" != mkinitcpio ] && [ "$INITRAMFS" != dracut ]; then info "initramfs tool '$INITRAMFS' not supported: splash skipped"; STAGE_RESULT="skipped (initramfs: $INITRAMFS)"; return 0; fi
+    if [ "$INITRAMFS" = mkinitcpio ] && ! mk_hooks | grep -q -E '^(sd-)?plymouth$'; then
+        sleep 2   # re-check once: a package transaction can be rewriting /etc at this very moment
+        if ! mk_hooks | grep -q -E '^(sd-)?plymouth$'; then
+            info "the plymouth hook is not in mkinitcpio's HOOKS ($(mk_hooks | tr '\n' ' ')): splash skipped (not editing mkinitcpio.conf for you)"
+            STAGE_RESULT="skipped (no plymouth hook in HOOKS)"
+            return 0
+        fi
+    fi
+    splash_on_cmdline || warn "'splash' is not on the kernel command line: the theme installs but will not show. Not changing the command line; add 'splash' yourself."
+    local cur; cur=$(current_ply_theme)
+    info "current theme: ${cur:-?}"
+    if [ "$PLYMOUTH_ACT" = off ] && [ "$cur" != hyprbro ] && [ "$UNINSTALL" = 0 ]; then
+        STAGE_RESULT="disabled (using the system theme)"
+        return 0
+    fi
+    if [ "$UNINSTALL" = 1 ] || [ "$PLYMOUTH_ACT" = off ]; then
+        local orig_theme; orig_theme=$(json_get "$STATE_JSON" original.plymouth_theme)
+        if [ "$cur" != hyprbro ] && [ ! -d "$PLY_THEMES/hyprbro" ]; then info "HyprBro theme not installed: nothing to do"; STAGE_RESULT="ok (nothing to remove)"; return 0; fi
+        if [ -f "$ORIG/plymouthd.confe" ]; then run cp -a -- "$ORIG/plymouthd.confe" /etc/plymouth/plymouthd.confe
+        elif [ -e "$ORIG/plymouthd.confe.absent" ]; then run rm -f -- /etc/plymouth/plymouthd.confe; fi
+        if [ -f "$ORIG/plymouthd.conf" ]; then
+            info "restoring /etc/plymouth/plymouthd.conf from $ORIG/plymouthd.conf (exact bytes; theme '${orig_theme:-?}')"
+            run cp -a -- "$ORIG/plymouthd.conf" /etc/plymouth/plymouthd.conf
+        elif [ -e "$ORIG/plymouthd.conf.absent" ]; then
+            run rm -f -- /etc/plymouth/plymouthd.conf
+        elif [ -n "$orig_theme" ]; then
+            run plymouth-set-default-theme "$orig_theme"
+        else
+            run plymouth-set-default-theme --reset
+        fi
+        rebuild_initramfs || { fail "initramfs rebuild failed during uninstall (see log above)"; return 1; }
+        run rm -rf -- "$PLY_THEMES/hyprbro"
+        [ $DRY = 1 ] || check_images "$(current_ply_theme)" || warn "image check after uninstall reported problems"
+        state_set stages.plymouth null
+        STAGE_RESULT="removed (theme $(current_ply_theme), images rebuilt)"
+        return 0
+    fi
+    gen plymouth || { fail "generating the theme failed"; return 1; }
+    local rot; rot=$(json_get "$WORK/plymouth/dropin-theme.json" rotation)
+    info "theme: $(find "$WORK/plymouth" -type f | wc -l) files, $(du -sb "$WORK/plymouth" | cut -f1) bytes, rotation: $rot"
+    info "boot font (copied into every image): $(json_get "$WORK/plymouth/dropin-theme.json" boot_font)"
+    # validate the generated theme before it goes anywhere near the initramfs
+    local f missing=0
+    for f in hyprbro.plymouth hyprbro.script ring.png ring_dim.png ring_big.png bloom.png head.png spark.png capsule.png; do
+        [ -s "$WORK/plymouth/$f" ] || { warn "missing $f"; missing=1; }
+    done
+    grep -q '^ModuleName=script$' "$WORK/plymouth/hyprbro.plymouth" || missing=1
+    [ -f /usr/lib/plymouth/script.so ] || { warn "/usr/lib/plymouth/script.so missing"; missing=1; }
+    [ $missing = 0 ] || { fail "generated theme incomplete; nothing installed"; return 1; }
+    local plyshot="$DROPIN/tools/plyshot/plyshot"
+    if [ -x "$plyshot" ] && command -v bwrap >/dev/null 2>&1 && [ -n "$USER_NAME" ]; then
+        # smoke-test the script in the real script engine, as the user, sandboxed (no devices)
+        local sm="$WORK/smoke"; mkdir -p "$sm"; cp -a "$WORK/plymouth" "$sm/theme"
+        sed -i "s#^ImageDir=.*#ImageDir=$sm/theme#; s#^ScriptFile=.*#ScriptFile=$sm/theme/hyprbro.script#" "$sm/theme/hyprbro.plymouth"
+        chown -R "$USER_NAME" "$sm" 2>/dev/null; chmod -R a+rX "$WORK" 2>/dev/null
+        local smoke=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$sm" "$sm" --unshare-all --die-with-parent)
+        as_user "${smoke[@]}" true 2>/dev/null || smoke=()   # no nested sandbox possible (e.g. already in one)
+        if as_user "${smoke[@]}" "$plyshot" "$sm/theme/hyprbro.plymouth" "$sm" -s 640x360 -f 2 -t 3 \
+             "1.6:password:Unlock disk:3" "2.2:normal" > "$sm/log" 2>&1 && grep -q 'frames captured' "$sm/log"; then
+            info "script smoke test in the installed Plymouth engine: ok ($(grep -o '[0-9]* frames captured' "$sm/log"))$([ ${#smoke[@]} = 0 ] && echo ', unsandboxed (plyshot opens no devices)')"
+        else
+            fail "script smoke test failed (theme not installed):"; sed 's/^/      | /' "$sm/log" | tail -5; return 1
+        fi
+    else
+        warn "plyshot not built (run dropin/hooks/install as the user first): skipping the engine smoke test"
+    fi
+    if [ "$cur" = hyprbro ] && [ -d "$PLY_THEMES/hyprbro" ] && diff -rq "$WORK/plymouth" "$PLY_THEMES/hyprbro" >/dev/null 2>&1; then
+        info "already installed and identical: no initramfs rebuild needed"
+        state_set stages.plymouth '"installed"'
+        STAGE_RESULT="ok (unchanged, no rebuild)"
+        return 0
+    fi
+    [ "$cur" != hyprbro ] && state_set original.plymouth_theme "\"$cur\""
+    save_orig /etc/plymouth/plymouthd.conf plymouthd.conf
+    # plymouth-set-default-theme edits with `sed -ie`, which also writes plymouthd.confe: keep that exact too
+    save_orig /etc/plymouth/plymouthd.confe plymouthd.confe
+    save_run /etc/plymouth/plymouthd.conf plymouthd.conf
+    save_run /etc/plymouth/plymouthd.confe plymouthd.confe
+    # copies of the current images: no use for booting by themselves, but a reviewer can put one back on
+    # the ESP from a live USB if everything else failed
+    if [ $KEEP_IMG = 1 ] && [ "$LOADER" = limine ]; then
+        local img
+        while IFS= read -r img; do
+            [ -n "$img" ] || continue
+            local name; name=$(echo "${img#"$ESP"/}" | tr '/' '_')
+            if [ ! -e "$ORIG/initramfs/$name" ]; then
+                if [ $DRY = 1 ]; then info "would keep a copy of $img ($(stat -c %s "$img" 2>/dev/null) bytes) in $ORIG/initramfs/"
+                else mkdir -p "$ORIG/initramfs" && cp -a -- "$img" "$ORIG/initramfs/$name"; fi
+            fi
+        done < <(kernel_images)
+    fi
+    local before_entries="" before_block=0
+    if [ "$LOADER" = limine ] && [ -f "$ESP/limine.conf" ]; then
+        before_entries=$("$PY" "$DROPIN/lib/limineconf.py" check "$ESP/limine.conf" 2>/dev/null | "$PY" -c 'import json,sys; print("\n".join(json.load(sys.stdin)["entries"]))' 2>/dev/null)
+        grep -q '^# >>> hyprbro dropin' "$ESP/limine.conf" && before_block=1
+        save_run "$ESP/limine.conf" limine.conf.before-rebuild
+    fi
+    THEME_PREEXISTED=0; [ -d "$PLY_THEMES/hyprbro" ] && THEME_PREEXISTED=1
+    install_dir "$WORK/plymouth" "$PLY_THEMES/hyprbro" || { fail "installing the theme dir"; return 1; }
+    run plymouth-set-default-theme hyprbro || { fail "plymouth-set-default-theme hyprbro"; return 1; }
+    if [ $DRY = 0 ] && [ "$(current_ply_theme)" != hyprbro ]; then fail "plymouth-set-default-theme does not report hyprbro"; return 1; fi
+    local sizes_before; sizes_before=$(kernel_images | xargs -r stat -c '%n %s' 2>/dev/null)
+    if ! rebuild_initramfs; then
+        fail "initramfs rebuild failed: restoring the previous theme and rebuilding again"
+        ply_restore_run
+        rebuild_initramfs || { fail "the restoring rebuild failed too: see REVIEW.md 'recovery' before rebooting"; STAGE_RESULT="FAILED, restore rebuild failed too"; return 1; }
+        STAGE_RESULT="rolled back (previous theme restored, images rebuilt)"
+        return 1
+    fi
+    [ $DRY = 1 ] && { STAGE_RESULT="planned"; return 0; }
+    if ! check_images hyprbro; then
+        fail "an image does not carry the theme: restoring the previous theme and rebuilding"
+        ply_restore_run
+        rebuild_initramfs || { fail "restoring rebuild failed: see REVIEW.md"; STAGE_RESULT="FAILED, restore rebuild failed too"; return 1; }
+        STAGE_RESULT="rolled back (previous theme restored, images rebuilt)"
+        return 1
+    fi
+    if [ "$LOADER" = limine ] && [ -f "$ESP/limine.conf" ]; then
+        local after_entries; after_entries=$("$PY" "$DROPIN/lib/limineconf.py" check "$ESP/limine.conf" 2>/dev/null | "$PY" -c 'import json,sys; print("\n".join(json.load(sys.stdin)["entries"]))' 2>/dev/null)
+        if [ "$before_entries" = "$after_entries" ]; then info "limine.conf kept every entry through the rebuild ($(echo "$after_entries" | grep -c .) entries)"
+        else warn "limine.conf entry list changed during the rebuild (limine-mkinitcpio's doing; check by eye):"; diff <(echo "$before_entries") <(echo "$after_entries") | sed 's/^/      | /'; fi
+        if [ $before_block = 1 ]; then
+            grep -q '^# >>> hyprbro dropin' "$ESP/limine.conf" && info "the Limine theme block survived the rebuild (= survives kernel updates)" ||
+                fail "the Limine theme block disappeared during the rebuild"
+        fi
+    fi
+    local img s0
+    while read -r img s0; do
+        [ -n "$img" ] && info "image size: $img $s0 -> $(stat -c %s "$img" 2>/dev/null) bytes"
+    done <<< "$sizes_before"
+    state_set stages.plymouth '"installed"'
+}
+
+# ================================================================================================ GREETER
+sddm_effective() { # KEY SECTION [exclude-ours]: effective value over the files SDDM reads (later wins)
+    local key=$1 sec=$2 f v="" got
+    for f in /usr/lib/sddm/sddm.conf.d/*.conf /etc/sddm.conf.d/*.conf /etc/sddm.conf; do
+        [ -f "$f" ] || continue
+        [ "${3:-}" = exclude-ours ] && [ "$f" = "$SDDM_CONF" ] && continue
+        if got=$(awk -v s="[$sec]" -v k="$key" '/^\[/ { in_ = ($0 == s); next }
+                 in_ { i = index($0, "="); if (i > 0 && substr($0, 1, i - 1) == k) { val = substr($0, i + 1); found = 1 } }
+                 END { if (found) print val; exit !found }' "$f"); then v=$got; fi
+    done
+    echo "$v"
+}
+stage_greeter() {
+    step "SDDM greeter"
+    if [ "$DM" != sddm ]; then info "display manager is '$DM', not SDDM: greeter skipped (supported: SDDM)"; STAGE_RESULT="skipped (display manager: $DM)"; return 0; fi
+    command -v sddm-greeter-qt6 >/dev/null 2>&1 || { info "sddm-greeter-qt6 missing (Qt 6 SDDM needed): greeter skipped"; STAGE_RESULT="skipped (no Qt 6 greeter)"; return 0; }
+    local cur_theme; cur_theme=$(sddm_effective Current Theme exclude-ours)
+    local auto_user auto_sess relog
+    auto_user=$(sddm_effective User Autologin); auto_sess=$(sddm_effective Session Autologin); relog=$(sddm_effective Relogin Autologin)
+    if [ -n "$auto_user" ]; then
+        info "autologin is ON (User=$auto_user Session=${auto_sess:-?} Relogin=${relog:-false}): SDDM skips the greeter; the chain goes splash -> desktop entrance"
+    else
+        info "autologin is off (no [Autologin] User=; Session=${auto_sess:-} alone does nothing): the greeter shows on every boot"
+    fi
+    if grep -q -E '^\[Theme\]' /etc/sddm.conf 2>/dev/null && awk '/^\[/{t=($0=="[Theme]")} t && /^Current=/' /etc/sddm.conf | grep -q .; then
+        warn "/etc/sddm.conf sets [Theme] Current itself and wins over conf.d: not changing it. Set Current=hyprbro there by hand to use the theme."
+    fi
+    if [ "$UNINSTALL" = 1 ] || [ "$GREETER" = off ]; then
+        run rm -f -- "$SDDM_CONF"
+        run rm -rf -- "$SDDM_THEMES/hyprbro"
+        info "SDDM theme back to '$(sddm_effective Current Theme exclude-ours)'"
+        state_set stages.greeter null
+        STAGE_RESULT="removed (theme back to '$(sddm_effective Current Theme exclude-ours)')"
+        return 0
+    fi
+    gen greeter || { fail "generating the greeter theme failed"; return 1; }
+    # QML check: load it in the real greeter offscreen, as the user
+    if [ -n "$USER_NAME" ]; then
+        chmod -R a+rX "$WORK" 2>/dev/null
+        as_user env -u WAYLAND_DISPLAY -u DISPLAY QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR="$WORK" \
+            timeout 6 sddm-greeter-qt6 --test-mode --theme "$WORK/greeter" > "$WORK/greeter.log" 2>&1
+        # A missing SDDM face is valid; Main.qml displays the initial instead.
+        sed -E '\|QML Image: Cannot open: file:///usr/share/sddm/faces/[^/]*\.face\.icon$|d' \
+            "$WORK/greeter.log" > "$WORK/greeter-check.log"
+        if grep -q -E 'Main\.qml:[0-9]+|PowerButton\.qml:[0-9]+|cannot be loaded|is not a type|ReferenceError' "$WORK/greeter-check.log"; then
+            fail "the greeter theme reports QML errors (not installed):"; grep -E '\.qml:[0-9]+' "$WORK/greeter.log" | head -5 | sed 's/^/      | /'; return 1
+        fi
+        info "QML load check (offscreen sddm-greeter-qt6 --test-mode): no errors"
+    fi
+    [ "$cur_theme" != hyprbro ] && state_set original.sddm_theme "\"$cur_theme\""
+    info "SDDM theme now: '${cur_theme:-<default>}' -> 'hyprbro' via $SDDM_CONF"
+    install_dir "$WORK/greeter" "$SDDM_THEMES/hyprbro" || { fail "installing the greeter theme"; return 1; }
+    local extra=""
+    if [ "$HANDOVER" = retain ] && want handover; then
+        local ds args; ds=$(sddm_effective DisplayServer General); args=$(sddm_effective ServerArguments X11 exclude-ours)
+        if [ "${ds:-x11}" = x11 ]; then
+            [[ " ${args:-} " == *" -background none "* ]] || extra=$'\n[X11]\n'"ServerArguments=${args:--nolisten tcp} -background none"
+        fi
+    fi
+    [ $DRY = 1 ] && STAGE_RESULT="planned"
+    write_file "$SDDM_CONF" 0644 <<EOF
+# HyprBro Drop In: SDDM theme (dropin/hooks/install-root writes this file, --uninstall removes it)
+[Theme]
+Current=hyprbro$extra
+EOF
+    state_set stages.greeter '"installed"'
+}
+
+# ================================================================================================ HANDOVER
+stage_handover() {
+    step "Splash -> greeter handover (no black flash)"
+    if [ $UNINSTALL = 1 ]; then
+        if [ -e "$SDDM_DROPIN_UNIT" ] || [ $DRY = 1 ]; then run rm -f -- "$SDDM_DROPIN_UNIT"; run systemctl daemon-reload; fi
+        state_set stages.handover null
+        return 0
+    fi
+    if [ "$HANDOVER" != retain ]; then
+        info "dropin.handover = '$HANDOVER': plain handover (Plymouth quits, then the greeter starts on the same keyframe)."
+        info "Set dropin.handover to \"retain\" after the first reboot looks right to enable the flicker-free variant."
+        if [ -e "$SDDM_DROPIN_UNIT" ]; then run rm -f -- "$SDDM_DROPIN_UNIT"; run systemctl daemon-reload; fi
+        STAGE_RESULT="skipped (dropin.handover = $HANDOVER)"
+        return 0
+    fi
+    if [ "$DM" != sddm ] || [ $HAVE_PLYMOUTH = 0 ]; then info "needs SDDM + Plymouth: skipped"; STAGE_RESULT="skipped (needs SDDM + Plymouth)"; return 0; fi
+    write_file "$SDDM_DROPIN_UNIT" 0644 <<'EOF'
+# HyprBro Drop In: hand the Plymouth splash to the greeter without a black flash (the GDM approach).
+# Removed by dropin/hooks/install-root --uninstall. To disable by hand: delete this file, systemctl daemon-reload.
+[Unit]
+# sddm quits plymouth itself (below); if sddm fails, plymouth-quit still runs
+Conflicts=plymouth-quit.service
+After=plymouth-quit.service rc-local.service plymouth-start.service systemd-user-sessions.service
+OnFailure=plymouth-quit.service
+
+[Service]
+# let the splash glide into the shared keyframe, then release the display but keep the frame on screen
+ExecStartPre=-/usr/bin/plymouth display-message --text=hyprbro:handover
+ExecStartPre=-/usr/bin/sleep 0.4
+ExecStartPre=-/usr/bin/plymouth deactivate
+# quit plymouth (keeping its last frame) once the greeter is up; a transient unit, so an sddm restart can't lose it
+ExecStartPost=-/usr/bin/systemd-run --no-block --quiet --on-active=6 --unit=hyprbro-dropin-plymouth-quit /usr/bin/plymouth quit --retain-splash
+EOF
+    run systemctl daemon-reload
+    if [ $DRY = 0 ] && command -v systemd-analyze >/dev/null 2>&1; then
+        systemd-analyze verify sddm.service > "$WORK/verify.log" 2>&1 || true
+        grep -i -E 'hyprbro|zz-hyprbro|Unknown|Failed' "$WORK/verify.log" | head -5 | sed 's/^/      | /'
+    fi
+    state_set stages.handover '"installed"'
+}
+
+# ================================================================================================ main
+# Direct apply and the installer can both run the hook. Serialize system writes
+# and their completion record, using the state directory itself as the lock.
+initial_hash=""
+if [ $DRY = 0 ]; then
+    mkdir -p -- "$VARLIB" || exit 1
+    exec {lock_fd}<"$VARLIB" || exit 1
+    flock -x "$lock_fd" || exit 1
+    if [ $UNINSTALL = 0 ]; then
+        initial_hash=$("$PY" "$DROPIN/lib/dropin_common.py" boot-hash "$DECK" "$RIG") || exit 1
+    fi
+fi
+detect
+say "dropin install-root $( [ $UNINSTALL = 1 ] && echo '--uninstall') $( [ $DRY = 1 ] && echo '(DRY RUN: nothing will be changed)')"
+say "  user: $USER_NAME ($USER_HOME)  deck: $([ -f "$DECK" ] && echo "$DECK" || echo "default (no $DECK)")"
+say "  boot loader: $LOADER  ESP: ${ESP:-?}  initramfs: $INITRAMFS  plymouth: $([ $HAVE_PLYMOUTH = 1 ] && echo "yes (theme $(current_ply_theme))" || echo no)  display manager: $DM  panel: $PANEL"
+say "  kernel command line: $(cat /proc/cmdline 2>/dev/null)"
+say "  (no kernel command line changes are made by dropin)"
+say "  backups: originals in $ORIG (kept forever), this run in $RUNBAK"
+run_stage() { # NAME: run stage_NAME and record what happened
+    local name=$1 before=$FAILS
+    STAGE_RESULT=""
+    "stage_$name"
+    if [ -n "$STAGE_RESULT" ]; then RESULT[$name]=$STAGE_RESULT
+    elif [ $FAILS -gt $before ]; then RESULT[$name]="FAILED (nothing changed by this stage, see above)"
+    else RESULT[$name]=ok; fi
+}
+ORDER=(limine plymouth greeter handover)      # Limine first: the Plymouth rebuild then proves the block survives
+[ $UNINSTALL = 1 ] && ORDER=(handover greeter plymouth limine)
+# boot_hash describes the whole apply. Clear the old proof before the first
+# stage can change anything, including when an interrupted run never returns.
+previous_hash=""
+if [ $DRY = 0 ]; then
+    previous_hash=$(json_get "$STATE_JSON" boot_hash)
+    [ -z "$previous_hash" ] || state_set boot_hash null || exit 1
+fi
+complete=1
+for st in "${ORDER[@]}"; do
+    if want "$st"; then
+        run_stage "$st"
+    else
+        RESULT[$st]="not run (--only/--skip)"
+        complete=0
+    fi
+done
+if [ $DRY = 0 ]; then
+    state_set time "\"$STAMP\""
+    state_set version "\"$(git -C "$HYPRBRO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)\""
+    if [ $UNINSTALL = 0 ] && [ $FAILS = 0 ]; then
+        hash=$("$PY" "$DROPIN/lib/dropin_common.py" boot-hash "$DECK" "$RIG") || exit 1
+        if [ "$hash" != "$initial_hash" ]; then
+            warn "boot artwork inputs changed during apply; run bro dropin apply again"
+        elif [ "$complete" = 1 ] || [ "$hash" = "$previous_hash" ]; then
+            state_set boot_hash "\"$hash\"" || exit 1
+        fi
+    fi
+fi
+step "result$([ $DRY = 1 ] && echo ' (dry run: nothing was changed)')"
+for st in limine plymouth greeter handover; do printf '   %-9s %s\n' "$st:" "${RESULT[$st]:-?}"; done
+step "done: $FAILS failure(s)"
+[ $FAILS = 0 ] || say "   see dropin/REVIEW.md before rebooting"
+exit $FAILS

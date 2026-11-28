@@ -1,0 +1,80 @@
+# Quick search bar (SUPER + G). Type a prefix and a space to send a search somewhere else,
+# e.g. "wiki black holes". Edit freely; the bar reads this file every time it opens.
+#
+# answer = "overview"  : a short answer paragraph from the top web results
+#          "wiki"      : the first paragraph of a MediaWiki article (set api = ".../api.php")
+#          "videos"    : YouTube results as thumbnails to flip through with the arrow keys
+#          "none"      : no answer in the bar; Enter goes straight to the browser
+# open   = the page Enter opens in your browser ({q} is the query)
+# badge / color : the little round icon (a letter and a color); "google" draws the G
+
+default = "google"
+
+# Who writes the overview paragraph: "auto" (Claude if the claude CLI is signed in,
+# otherwise the best search result as-is), "claude", or "snippet" (never uses AI).
+overview = "auto"
+
+[engines.google]
+name = "Google"
+prefixes = ["g", "google"]
+answer = "overview"
+open = "https://www.google.com/search?q={q}"
+badge = "google"
+
+[engines.wiki]
+name = "Wikipedia"
+prefixes = ["wiki", "wp"]
+answer = "wiki"
+api = "https://en.wikipedia.org/w/api.php"
+open = "https://en.wikipedia.org/wiki/Special:Search?search={q}"
+badge = "W"
+color = "#f8f8f8"
+
+[engines.archwiki]
+name = "Arch Wiki"
+prefixes = ["aw", "arch"]
+answer = "wiki"
+api = "https://wiki.archlinux.org/api.php"
+open = "https://wiki.archlinux.org/index.php?search={q}"
+badge = "A"
+color = "#1793d1"
+
+[engines.youtube]
+name = "YouTube"
+prefixes = ["yt"]
+answer = "videos"
+open = "https://www.youtube.com/results?search_query={q}"
+badge = "▶"
+color = "#ff0033"
+
+[engines.github]
+name = "GitHub"
+prefixes = ["gh"]
+answer = "none"
+open = "https://github.com/search?q={q}"
+badge = "gh"
+color = "#6e5494"
+
+# The video player (Enter on a YouTube result) skips segments that SponsorBlock's viewers marked.
+# Categories: sponsor, selfpromo, interaction (subscribe reminders), intro, outro, preview (recaps),
+# filler (tangents), music_offtopic (non-music parts of music videos).
+[sponsorblock]
+enabled = true
+skip = ["sponsor", "selfpromo", "interaction"]               # skipped automatically (U undoes it)
+show = ["intro", "outro", "preview", "filler", "music_offtopic"]  # marked on the seek bar; S skips one
+
+[engines.define]
+name = "Dictionary"
+prefixes = ["def", "define"]
+answer = "define"
+open = "https://en.wiktionary.org/wiki/{q}"
+badge = "Aa"
+color = "#ff5fa2"
+
+[engines.etym]
+name = "Etymology"
+prefixes = ["etym", "etymology"]
+answer = "etym"
+open = "https://en.wiktionary.org/wiki/{q}#Etymology"
+badge = "Et"
+color = "#c4a46f"

@@ -1,0 +1,12 @@
+{
+  "name": "spirit-test", "title": "Spirit (Fit test deck)",
+  "palette": {
+    "rainbow": ["#2b6cff", "#38d9de", "#8fe9ff", "#b669ff"],
+    "accent": "#5aa9ff", "accent2": "#b669ff",
+    "bg": "#070a14", "surface": "#10162a", "fg": "#e6edff", "muted": "#8090b0",
+    "good": "#45da72", "warn": "#ffdf44", "bad": "#ff4565"
+  },
+  "window": { "rounding_power": 4 },
+  "cursor": { "theme": "HyprBro-Rainbow", "size": 32, "stance": "goofy", "lean": 30 },
+  "fit": { "icon_style": "candy", "folder_glass": "smoked", "font_ui": "Inter 10.5", "font_mono": "JetBrainsMono Nerd Font 11" }
+}

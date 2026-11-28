@@ -1,0 +1,21 @@
+#!/bin/bash
+set -eu
+base="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/rain"
+mkdir -p "$base"
+box=$(mktemp -d "$base/run.XXXXXX")
+mkdir -p "$box/home"/{config,data,state,cache} "$box/run"
+chmod 700 "$box/run"
+printf 'rain sandbox %s\n' "$box" >&2
+# Read-only canary for stable files outside this run.
+canary() {
+    for file in "$HOME/.config/hyprbro/deck-overrides.json" "$HOME/.config/noctalia/hyprbro.toml" \
+                "$HOME/.config/systemd/user/hyprbro-fx-rain.service"; do
+        if [[ -f $file ]]; then sha256sum "$file"; else printf 'absent %s\n' "$file"; fi
+    done
+}
+canary >"$box/canary"
+trap 'canary | diff - "$box/canary" || exit 1' EXIT
+env -i HOME="$box/home" USER="$(id -un)" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 MAGICK_THREAD_LIMIT=2 \
+ XDG_CONFIG_HOME="$box/home/config" XDG_DATA_HOME="$box/home/data" XDG_CACHE_HOME="$box/home/cache" \
+ XDG_STATE_HOME="$box/home/state" XDG_RUNTIME_DIR="$box/run" TMPDIR="$base" HYPRBRO_NO_LIVE=1 \
+ HYPRBRO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)" nice -n 10 "$@"

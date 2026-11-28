@@ -1,0 +1,10 @@
+{
+  "name": "drip",
+  "title": "Drip",
+  "description": "hypr-drip window FX plugin: closing windows burn away (or scatter into stars), opening windows drop in (stardust, liquid glass, portal; glitch opt-in). Per-app rules, deck colors, Send-aware.",
+  "order": 60,
+  "plugin": true,
+  "pacman": ["hyprland", "gcc", "make", "pkgconf", "binutils", "python", "python-pillow", "ttf-dejavu", "jq", "lua", "mesa", "libglvnd", "cairo", "pixman", "libdrm", "libinput", "libxkbcommon", "wayland", "imagemagick"],
+  "aur": [],
+  "optional": true
+}

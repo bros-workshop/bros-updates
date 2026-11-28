@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
+  <title>Checks on demand</title>
+  <defs><linearGradient id="glass" x2="1" y2="1"><stop stop-color="#111e38"/><stop offset="1" stop-color="#080d1c"/></linearGradient></defs>
+  <path d="M0 0H800V450H0Z" fill="url(#glass)"/>
+  <path d="M0 70H54L68 56H750L766 40H800M0 411H34L53 392H747L766 373H800" fill="none" stroke="#293c59"/>
+  <g font-family="DejaVu Sans,sans-serif">
+    <text x="400" y="114" fill="#eaf5ff" text-anchor="middle" font-size="32" font-weight="700">Checks on demand</text>
+    <path d="M74 242V202l21-22h76l21 22v40l-21 22h-76Z" fill="#ffbd72" fill-opacity=".065" stroke="#ffbd72" stroke-opacity=".48"/>
+    <g transform="translate(133 222) scale(1)" fill="none" stroke="#ffbd72" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-25-20h50v40h-50zM-16-10h6m5 0h20m-31 10h6m5 0h20m-31 10h6m5 0h20"/></g>
+    <text x="133" y="303" fill="#eaf5ff" text-anchor="middle" font-size="25" font-weight="500">Check now</text>
+    <path d="M198 222H335m-9-6l9 6-9 6" stroke="#7797ba" stroke-width="2" fill="none"/>
+    <path d="M341 242V202l21-22h76l21 22v40l-21 22h-76Z" fill="#48eaff" fill-opacity=".065" stroke="#48eaff" stroke-opacity=".48"/>
+    <g transform="translate(400 222) scale(1)" fill="none" stroke="#48eaff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="-25" y="-22" width="50" height="44"/><path d="M-25-7H25M-25 8H25M-17-14h4m-4 14h4m-4 15h4M3-14h14M3 0h14M3 15h14"/></g>
+    <text x="400" y="303" fill="#eaf5ff" text-anchor="middle" font-size="25" font-weight="500">Release source</text>
+    <path d="M465 222H602m-9-6l9 6-9 6" stroke="#7797ba" stroke-width="2" fill="none"/>
+    <path d="M608 242V202l21-22h76l21 22v40l-21 22h-76Z" fill="#76ffc0" fill-opacity=".065" stroke="#76ffc0" stroke-opacity=".48"/>
+    <g transform="translate(667 222) scale(1)" fill="none" stroke="#76ffc0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="-5" cy="-5" r="16"/><path d="M7 7l17 17"/></g>
+    <text x="667" y="303" fill="#eaf5ff" text-anchor="middle" font-size="25" font-weight="500">Check result</text>
+    <text x="400" y="364" fill="#b7cbe0" text-anchor="middle" font-size="23" font-weight="500">The daily timer is off</text>
+  </g>
+</svg>

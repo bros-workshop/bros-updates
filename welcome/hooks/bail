@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# welcome: Bail must clear the screen, Welcome included. During the panic-key lesson it records that the lesson
+# worked first, so the unbail hook can bring the tour back on the next move.
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed welcome || exit 0
+w="$HYPRBRO_STATE/welcome"
+[ -r "$w/ui.pid" ] || exit 0
+pid=$(cat "$w/ui.pid" 2>/dev/null)
+case "$pid" in ''|*[!0-9]*) exit 0 ;; esac
+kill -0 "$pid" 2>/dev/null || exit 0
+if [ "$(cat "$w/lesson" 2>/dev/null)" = panic ]; then
+    : >"$w/lesson-panic-done"
+    : >"$w/resume-after-unbail"
+fi
+kill -TERM "$pid" 2>/dev/null || true
+exit 0

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# welcome: install [--uninstall] — user level, no sudo.
+#   * the Hyprland fragment 95-welcome.lua (sample-window rules, the layer's blur, the first-login start)
+#   * a launcher entry (BrOS Welcome)
+# The login rule needs no install marker. The
+# fragment runs `bro welcome --first-login` at every session start and Welcome decides from the user's own state
+# ($HYPRBRO_STATE/welcome/state.json: opened by itself yet? box unchecked?). Reinstalling never makes it pop up again.
+# Progress and the undo journal ($HYPRBRO_STATE/welcome/{state,journal}.json) are the user's: uninstall keeps them.
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=welcome
+here="$HYPRBRO_ROOT/welcome"
+bro_env_sane || bro_die "welcome: HOME and the XDG/HYPRBRO dirs disagree; refusing"
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
+if [ "${1:-}" = --uninstall ]; then
+    if [ -z "${HYPRBRO_IN_JAIL:-}" ] && [ -r "$HYPRBRO_STATE/welcome/ui.pid" ]; then
+        pid=$(cat "$HYPRBRO_STATE/welcome/ui.pid" 2>/dev/null || true)
+        case "$pid" in ''|*[!0-9]*) ;; *) kill -TERM "$pid" 2>/dev/null || true ;; esac
+    fi
+    bro_remove_fragment welcome
+    bro_unput_all
+    bro_ok "welcome: removed (your progress stays in $HYPRBRO_STATE/welcome)"
+    exit 0
+fi
+
+sed "s|@BRO@|$HOME/.local/bin/bro|" "$here/hypr/welcome.lua" | bro_fragment 95 welcome
+bro_put "$here/share/bro-welcome.desktop" "$apps/bro-welcome.desktop" 0644
+jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$here/customize/welcome.json" |
+    bro_put_text "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/welcome.json"
+if HYPRBRO_ROOT="$HYPRBRO_ROOT" python3 -I "$here/lib/welcome/__main__.py" autostart 2>/dev/null | grep -q "opens at the next login"; then
+    bro_ok "welcome: installed — opens at the next login (\"don't show this again\" starts checked; bro welcome any time)"
+else
+    bro_ok "welcome: installed — bro welcome opens it (already shown here once)"
+fi

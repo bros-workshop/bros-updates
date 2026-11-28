@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# fluid/tools/sync-from-src [--check] [SRC] — re-import cursor-fluid from ~/.local/src/cursor-fluid (another
+# thread keeps optimizing it; read-only there), re-apply HyprBro's patches (tools/apply-hyprbro-patches.py:
+# follow_send + the Send level overlay), report. Then: make -C fluid build test && commit.
+# The Makefile and README.md are HyprBro's own (build/test/install targets; the looks section): upstream changes
+# to them are shown as a diff to port by hand.
+here=$(cd "$(dirname "$0")/.." && pwd)
+check=()
+[ "${1:-}" = --check ] && { check=(--check); shift; }
+exec "$here/../core/tools/sync-component" --name fluid --src "${1:-$HOME/.local/src/cursor-fluid}" --dest "$here" "${check[@]}" \
+    --verbatim 'cursor-fluid.c proto/*.xml reference/LICENSE tools/gpusample.py tools/bench.sh' \
+    --ported 'Makefile README.md' \
+    --post 'python3 -I tools/apply-hyprbro-patches.py cursor-fluid.c >/dev/null'

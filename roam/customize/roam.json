@@ -1,0 +1,110 @@
+{
+  "contract": 1,
+  "id": "roam",
+  "title": "Wi-Fi roaming",
+  "icon": "wifi",
+  "order": 84,
+  "store": {
+    "get": [
+      "python3",
+      "-IB",
+      "{root}/roam/preferences.py"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Handoff rules",
+      "options": [
+        {
+          "key": "roam.margin",
+          "label": "Signal margin",
+          "type": "slider",
+          "default": 17,
+          "help": "How many signal points a candidate must gain over the current radio. At 42% with a margin of 17, it needs at least 59%.",
+          "preview": {
+            "image": "{root}/roam/customize/decisions/margin-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/roam/customize/radio-preview.py",
+              "margin",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "min": 8,
+          "max": 60,
+          "step": 1,
+          "set": [
+            "bro",
+            "roam",
+            "set",
+            "margin",
+            "{value}"
+          ]
+        },
+        {
+          "key": "roam.cooldown",
+          "label": "Time between attempts",
+          "type": "number",
+          "default": 180,
+          "help": "Seconds to wait after a handoff attempt before trying again.",
+          "preview": {
+            "image": "{root}/roam/customize/decisions/cooldown-default.png",
+            "argv": [
+              "python3",
+              "-IB",
+              "{root}/roam/customize/radio-preview.py",
+              "cooldown",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "min": 30,
+          "max": 3600,
+          "step": 1,
+          "unit": "s",
+          "set": [
+            "bro",
+            "roam",
+            "set",
+            "cooldown",
+            "{value}"
+          ]
+        },
+        {
+          "key": "roam.bands",
+          "label": "Band preference",
+          "type": "choice",
+          "default": "higher",
+          "help": "Choose how Roam ranks radios that clear the signal margin.",
+          "choices": [
+            {
+              "value": "higher",
+              "label": "Prefer higher band",
+              "help": "Among radios within three points of the strongest, prefer the higher frequency band.",
+              "preview": {
+                "image": "{root}/roam/customize/decisions/bands-higher.svg"
+              }
+            },
+            {
+              "value": "signal",
+              "label": "Strongest signal",
+              "help": "Choose the radio with the strongest signal across all bands.",
+              "preview": {
+                "image": "{root}/roam/customize/decisions/bands-signal.svg"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "roam",
+            "set",
+            "bands",
+            "{value}"
+          ]
+        }
+      ]
+    }
+  ]
+}

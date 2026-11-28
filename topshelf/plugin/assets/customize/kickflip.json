@@ -1,0 +1,184 @@
+{
+  "contract": 1,
+  "id": "kickflip",
+  "title": "Cube",
+  "subtitle": "the workspace cube: how it turns, lands and looks",
+  "icon": "cube",
+  "order": 20,
+  "_owner_note": "Drawn by Top Shelf from kickflip's deck keys (kickflip/README); kickflip can ship its own page with this id.",
+  "store": {
+    "local": null,
+    "deck_key": "kickflip",
+    "set": [
+      "bro",
+      "deck",
+      "set",
+      "kickflip.{key}",
+      "{json}"
+    ],
+    "unset": [
+      "bro",
+      "deck",
+      "unset",
+      "kickflip.{key}"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Turning",
+      "options": [
+        {
+          "key": "enabled",
+          "label": "The cube",
+          "help": "off = Hyprland's plain slide",
+          "type": "toggle",
+          "default": true
+        },
+        {
+          "key": "wrap",
+          "label": "Wrap around",
+          "help": "past the last desktop it rolls on to the first, around the back",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "prism",
+          "label": "True prism",
+          "help": "with wrap and 2-6 desktops: one face per desktop all the way round",
+          "type": "toggle",
+          "default": false
+        }
+      ]
+    },
+    {
+      "title": "Feel",
+      "options": [
+        {
+          "key": "flick",
+          "label": "Flick",
+          "type": "choice",
+          "default": "current",
+          "choices": [
+            {
+              "value": "current",
+              "label": "Lively",
+              "help": "a fast flick carries over several faces"
+            },
+            {
+              "value": "calmer",
+              "label": "Calmer",
+              "help": "a flick carries one face"
+            },
+            {
+              "value": "calmest",
+              "label": "Calmest",
+              "help": "the cube goes where your finger lets go"
+            }
+          ]
+        },
+        {
+          "key": "settle",
+          "label": "Landing",
+          "type": "choice",
+          "default": "tight",
+          "choices": [
+            {
+              "value": "tight",
+              "label": "Tight",
+              "help": "snaps and stops, at most a hair of overshoot"
+            },
+            {
+              "value": "soft",
+              "label": "Soft",
+              "help": "eases in"
+            },
+            {
+              "value": "pop",
+              "label": "Pop",
+              "help": "the windows' springy pop"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Look",
+      "options": [
+        {
+          "key": "backdrop",
+          "label": "Behind the cube",
+          "type": "choice",
+          "default": "starfield",
+          "choices": [
+            {
+              "value": "starfield",
+              "label": "Starfield"
+            },
+            {
+              "value": "grid",
+              "label": "Grid"
+            },
+            {
+              "value": "embers",
+              "label": "Embers"
+            },
+            {
+              "value": "aurora",
+              "label": "Aurora"
+            },
+            {
+              "value": "rain",
+              "label": "Rain"
+            },
+            {
+              "value": "wallpaper",
+              "label": "Wallpaper"
+            },
+            {
+              "value": "solid",
+              "label": "Solid"
+            }
+          ]
+        },
+        {
+          "key": "walls",
+          "label": "A wallpaper per desktop",
+          "type": "toggle",
+          "default": true
+        }
+      ]
+    },
+    {
+      "title": "Shine",
+      "options": [
+        {
+          "key": "holo",
+          "label": "Holographic foil",
+          "type": "number",
+          "default": 0.7,
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        },
+        {
+          "key": "rays",
+          "label": "Light rays",
+          "type": "number",
+          "default": 0.7,
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        },
+        {
+          "key": "reflection",
+          "label": "Floor reflection",
+          "type": "number",
+          "default": 1.0,
+          "min": 0,
+          "max": 2,
+          "step": 0.1
+        }
+      ]
+    }
+  ]
+}

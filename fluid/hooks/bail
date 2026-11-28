@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# fluid hooks/bail: plasma off right now (core's bail stops cursor-fluid.service too and restarts it on unbail).
+[ -n "${HYPRBRO_ROOT:-}" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh" && { bro_installed fluid || exit 0; }  # installed only
+systemctl --user stop cursor-fluid.service 2>/dev/null || true
+exit 0

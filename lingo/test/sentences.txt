@@ -1,0 +1,59 @@
+what is going on|bro why
+why is my fan loud|bro heat
+why is it slow|bro load
+who is eating my battery|bro hogs
+how much battery is left|bro battery
+show me the decks|bro deck list
+ride the hellfire deck|bro deck ride hellfire
+make it chill|bro send chill
+send it|bro send full-send
+lock in|bro send locked-in
+turn off the fire for kitty|bro deck set drip.per_app.kitty.close none
+open windows with portal|bro set deck portal
+lock the screen|bro lock
+peace out|bro peace
+take a nap|bro peace sleep
+bail|bro bail
+i'm good now|bro unbail
+is everything ok|bro doctor
+what changed|bro changes
+undo that|bro undo
+where is the config for the bar|bro where config for the bar
+what does super g do|bro what super+g
+do you even lift|bro lift quick
+spot me|bro spot
+what's my rig|bro rig
+kill firefox|bro kill firefox
+how do i save battery|bro how save battery
+what can i say|bro say
+please make the fire blue|bro set deck spirit
+stay awake for an hour|bro zone inhibit 3600
+set a 25 minute timer for pizza|bro bar timer 25m pizza
+ride golden era|bro deck ride golden-era
+why am i on chill|bro send why
+firefox is not responding|bro kill firefox
+restart|bro peace reboot
+update the icons|bro icons
+i am left handed|bro cursor --goofy --save
+make wallpapers infinite|bro set wallpaper mode continuation
+make wallpapers one picture|bro set wallpaper single
+different wallpaper on each desktop|bro set wallpaper mode variants
+give me hearts for the battery|bro set bar hearts
+make the cursor goofy|bro cursor --goofy --save
+bigger cursor|bro cursor size bigger
+open kitty with a portal|bro deck set drip.per_app.kitty.open portal
+glitch the clock|bro set deck bouncer.clock-style glitch
+make the lock screen say get a warrant|bro deck set bouncer.slide_text 'get a warrant' --all
+let the cube loop|bro set deck kickflip.wrap true
+calm the flick down|bro set deck calmest
+chill|bro send chill
+cool it|bro send chill
+who's hogging|bro hogs
+make the border pink|bro set windows border-colors '["#ff6fb5"]'
+turn off the effects for steam|bro deck set drip.per_app.steam '{"open":"none","close":"none"}'
+customize the bar|bro customize
+only shuffle orbit and warp at boot|bro set boot rotation orbit,warp
+make the screen sleep after 2 minutes|bro set saver ac.screen-off 120
+put the computer to sleep after 15 minutes on battery|bro set saver battery.suspend 900
+show me my idle timings|bro zone get
+show me around|bro welcome

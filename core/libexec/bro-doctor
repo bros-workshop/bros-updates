@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# bro-help: health check — every component's doctor hook + core's own checks (--json for machines)
+# bro doctor [--json]
+# Exit status: 0 all good, 1 something degraded, 2 something broken.
+# Core checks: install state, the loader (did every fragment load? what was skipped and why), Bail,
+# crash guard, Pin (versions vs lock, plugin builds), the pacman hook, the rig. Read-only: it only asks a
+# running Hyprland questions (hyprctl version/plugin list), never changes anything.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+json=0
+case "${1:-}" in --json) json=1 ;; -h | --help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; "") ;; *) bro_die "doctor: unknown option '$1'" ;; esac
+results=() # "status<TAB>name<TAB>text"
+add() { results+=("$1"$'\t'"$2"$'\t'"$3"); }
+
+# ------------------------------------------------------------------------------------------- core checks
+if [ -n "$(bro_installed_components)" ] && [ -f "$HYPRBRO_STATE/installed.json" ]; then
+    add 0 install "installed $(jq -r '.time // "?"' "$HYPRBRO_STATE/installed.json" 2>/dev/null) from $(jq -r '.commit // "?"' "$HYPRBRO_STATE/installed.json" 2>/dev/null)$(jq -r 'if .adopt then " (adopted)" else "" end' "$HYPRBRO_STATE/installed.json" 2>/dev/null)"
+elif [ -f "$HYPRBRO_STATE/install/progress" ]; then
+    add 2 install "an install stopped halfway (done: $(tail -n +2 "$HYPRBRO_STATE/install/progress" | cut -d' ' -f2 | xargs)) — run: bro install"
+else
+    add 1 install "not installed yet — run: bro install"
+fi
+
+hl="$HYPRBRO_HYPR/hyprland.lua"
+if [ ! -f "$hl" ]; then add 2 config "no ${hl/#$HOME/\~}"
+elif grep -Eq 'require, "hyprbro"\)|require\("hyprbro"\)' "$hl"; then add 0 config "hyprland.lua loads HyprBro"
+else add 1 config "hyprland.lua doesn't load HyprBro (fragments, panic key and crash guard are inactive) — run: bro install"; fi
+
+st="$HYPRBRO_STATE/loader.json"
+if [ -f "$st" ] && command -v jq >/dev/null; then
+    bad=$(jq -r '[.fragments[]?, (.local // [])[]? | select(.ok == false) | "\(.file): \(.error)"] | join("; ")' "$st")
+    nfr=$(jq -r '[.fragments[]?] | length' "$st")
+    skipped=$(jq -r '[.plugins[]? | select(.loaded == false) | "\(.comp // "?"): \(.why)"] | unique | join("; ")' "$st")
+    when=$(jq -r '.time' "$st")
+    if [ -n "$bad" ]; then add 2 loader "fragments that failed at the last config load ($when): $bad"
+    else add 0 loader "$nfr fragment(s) loaded cleanly at the last config load ($when)"; fi
+    [ -n "$skipped" ] && add 1 plugins "plugins not loaded: $skipped"
+    g=$(jq -r '.guard.decision // "ok"' "$st")
+    case "$g" in
+        bench) add 1 guard "crash guard: plugins sat this session out — $(jq -r '.guard.reason // ""' "$st"). Log out/in to retry." ;;
+        bail) add 1 guard "crash guard bailed automatically — $(jq -r '.guard.reason // ""' "$st")" ;;
+        *) add 0 guard "crash guard: last session ended cleanly (or no evidence otherwise)" ;;
+    esac
+else
+    add 1 loader "no loader status yet (${st/#$HOME/\~}): Hyprland hasn't loaded the HyprBro config since install — log out and back in"
+fi
+
+if bro_bailed; then
+    add 1 bail "BAILED ($(sed -n 's/^by=//p' "$HYPRBRO_STATE/bailed"): $(sed -n 's/^reason=//p' "$HYPRBRO_STATE/bailed")) — plain Hyprland until: bro unbail"
+else
+    add 0 bail "not bailed (panic key SUPER+CTRL+ALT+B)"
+fi
+
+pinrc=0
+pin=$("$HYPRBRO_ROOT/bin/bro" pin verify 2>&1) || pinrc=$?
+if [ "$pinrc" = 0 ]; then add 0 pin "$(tail -n1 <<<"$pin")"
+else
+    ptext=$(tail -n +2 <<<"$pin" | sed 's/^ *- //' | paste -sd ';' | sed 's/;/; /g')
+    add 1 pin "${ptext:-bro pin verify failed (exit $pinrc) without saying why: $(head -c 200 <<<"$pin")}"
+fi
+if [ -f /etc/pacman.d/hooks/90-hyprbro-rebuild.hook ]; then
+    if grep -qs "^$(id -un) " /etc/hyprbro/users; then add 0 pacman-hook "pacman rebuilds the plugins after Hyprland upgrades"
+    else add 1 pacman-hook "the pacman hook exists but you're not in /etc/hyprbro/users — run: bro install"; fi
+else
+    add 1 pacman-hook "no pacman hook: a Hyprland upgrade won't rebuild the plugins (they stay off until: bro pin rebuild). Run: bro install"
+fi
+[ -f /etc/pacman.d/hooks/90-hypr-pacer.hook ] && grep -q "hypr-pacer" /etc/pacman.d/hooks/90-hypr-pacer.hook && [ -f /etc/pacman.d/hooks/90-hyprbro-rebuild.hook ] &&
+    add 1 pacman-hook "the old 90-hypr-pacer.hook is still there next to HyprBro's (pacer gets rebuilt twice) — run: bro install --adopt"
+
+# BrOS identity (core/brand; docs/BrOS.md)
+osv() { sed -n "s/^$1=//p" /etc/os-release 2>/dev/null | tail -n1 | sed -e 's/^"\(.*\)"$/\1/'; }
+read -r bv _ 2>/dev/null <"$HYPRBRO_ROOT/VERSION" || bv="?"
+if [ -f /etc/hyprbro/bros-identity.conf ]; then
+    case "$(osv PRETTY_NAME)" in
+        "BrOS ("*) add 0 os "BrOS $(osv BROS_VERSION) — $(osv PRETTY_NAME), ID $(osv ID) kept for pacman & co." ;;
+        *) add 1 os "os-release says \"$(osv PRETTY_NAME)\": BrOS's identity hook didn't run after the last update — run: sudo /usr/local/lib/hyprbro/bros-identity.sh apply" ;;
+    esac
+    [ -f /etc/pacman.d/hooks/zz-hyprbro-bros-identity.hook ] || add 1 os "the identity pacman hook is missing (an update would put the base's name back) — run: bro install --force-root"
+else
+    add 0 os "BrOS $bv on $(osv PRETTY_NAME) (system identity off — bro install --brand puts BrOS in os-release)"
+fi
+
+if [ -f "$HYPRBRO_RIG" ]; then add 0 rig "$(bro_rig '.tier' '?') rig ($(bro_rig '.tier_why' '')), spotted $(bro_rig '.generated' '?')"
+else add 1 rig "no rig.json — run: bro spot"; fi
+if [ -f "$HYPRBRO_RIG" ] && command -v jq >/dev/null; then
+    while IFS= read -r c; do [ -n "$c" ] && add 1 rig "$c"; done < <(jq -r '.gpu.caveats[]? | select(test("modeset is off|older than 555|nouveau"))' "$HYPRBRO_RIG")
+fi
+
+# ------------------------------------------------------------------------------------------- components
+# only installed components (the registry); a component that isn't installed is not a problem
+while IFS= read -r d; do
+    [ -x "$d/hooks/doctor" ] || continue
+    name="${d##*/}"
+    if bro_held "$name"; then add 1 "$name" "on hold (no runtime hooks): bro hooks release $name"; continue; fi
+    rc=0
+    line=$(HYPRBRO_COMPONENT="$name" HYPRBRO_COMPONENT_DIR="$d" bro_timeout 10 "$d/hooks/doctor" 2>&1) || rc=$?
+    line=${line%%$'\n'*}
+    line=${line#"$name": }
+    if [[ ! "$line" =~ [^[:space:]] ]]; then
+        line="the health check returned no details (exit $rc)"
+        [ "$rc" = 0 ] && rc=1
+    fi
+    [ "$rc" -eq 124 ] && line="doctor hook timed out after 10 s"
+    [ "$rc" -gt 2 ] && rc=2
+    add "$rc" "$name" "$line"
+done < <(bro_installed_components)
+notinst=$(HYPRBRO_ONLY="" bro_components | while IFS= read -r d; do bro_installed "${d##*/}" || printf '%s ' "${d##*/}"; done)
+[ -n "$notinst" ] && add 0 available "not installed (fine): ${notinst% } — add one with: bro install --only NAME"
+
+# ------------------------------------------------------------------------------------------- output
+worst=0
+for r in "${results[@]}"; do s=${r%%$'\t'*}; [ "$s" -gt "$worst" ] && worst=$s; done
+if [ "$json" = 1 ]; then
+    printf '%s\n' "${results[@]}" | jq -R -s --argjson worst "$worst" '
+      {status: (["ok","degraded","broken"][$worst]), checks: [split("\n")[] | select(length > 0) | split("\t") |
+        {name: .[1], status: (["ok","degraded","broken"][(.[0] | tonumber)]), text: .[2]}]}'
+    exit "$worst"
+fi
+case "$worst" in
+    0) bro_say "Doctor says: you're good, bro. Everything checks out." ;;
+    1) bro_say "Doctor says: mostly good — a few things to look at:" ;;
+    *) bro_say "Doctor says: something's broken. Details:" ;;
+esac
+for r in "${results[@]}"; do
+    IFS=$'\t' read -r s name text <<<"$r"
+    case "$s" in 0) mark="${_bro_grn}  ✓${_bro_r}" ;; 1) mark="${_bro_yel}  ~${_bro_r}" ;; *) mark="${_bro_red}  ✗${_bro_r}" ;; esac
+    printf '%s %-11s %s\n' "$mark" "$name" "$text"
+done
+[ "$worst" -gt 0 ] && bro_say "Panic key if the desktop misbehaves: SUPER+CTRL+ALT+B (or from a TTY: bro bail)."
+exit "$worst"

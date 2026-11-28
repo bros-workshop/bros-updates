@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# bro-help: Spotter — look at the rig (GPUs, monitors, power, input, boot) and write rig.json
+# bro spot [--json] [--print] [--quiet] [--root DIR]
+#   (no args)  detect, write $HYPRBRO_RIG (~/.config/hyprbro/rig.json), print a summary
+#   --json     print the rig JSON instead of the summary (still writes the file)
+#   --print    detect and print, write nothing
+#   --quiet    no summary (session start / monitor hotplug run this); rig.json is only rewritten when
+#              something other than the timestamp changed
+#   --root DIR read a fake system root (fixtures; see core/test/fixtures)
+# Remembered monitors/touchpads: $HYPRBRO_STATE/rig-history.json (caps.* = what the machine can have).
+# Overrides: ~/.config/hyprbro/rig-overrides.json is merged on top (e.g. {"tier": "beast"}).
+# Schema and tier thresholds: core/RIG.md
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+json=0 write=1 quiet=0 args=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --json) json=1 ;;
+        --print) write=0 json=1 ;;
+        --quiet) quiet=1 ;;
+        --root) args+=(--root "$2"); shift ;;
+        -h | --help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) bro_die "spot: unknown option '$1' (try: bro spot --help)" ;;
+    esac
+    shift
+done
+command -v python3 >/dev/null || bro_die "spot: python3 is missing (pacman -S python)"
+tmp=$(mktemp "${TMPDIR:-/tmp}/rig.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+hist=()
+[ "$write" = 1 ] && [ ${#args[@]} -eq 0 ] && hist=(--history "$HYPRBRO_STATE/rig-history.json")
+python3 -I "$HYPRBRO_ROOT/core/spotter/spot.py" "${args[@]}" "${hist[@]}" --out "$tmp" ||
+    bro_die "spot: detection failed (python traceback above). Nothing was written."
+if [ "$write" = 1 ]; then
+    if bro_dry_run && [ -z "${HYPRBRO_IN_JAIL:-}" ]; then
+        echo "would write $HYPRBRO_RIG" >&2
+    else
+        mkdir -p "$(dirname "$HYPRBRO_RIG")"
+        if [ -f "$HYPRBRO_RIG" ] && command -v jq >/dev/null &&
+            [ "$(jq -S 'del(.generated)' "$HYPRBRO_RIG" 2>/dev/null)" = "$(jq -S 'del(.generated)' "$tmp")" ]; then
+            : # nothing changed but the time: leave the file alone
+        else
+            cp -f "$tmp" "$HYPRBRO_RIG.new" && mv -f "$HYPRBRO_RIG.new" "$HYPRBRO_RIG"
+        fi
+    fi
+fi
+if [ "$json" = 1 ]; then cat "$tmp"; exit 0; fi
+[ "$quiet" = 1 ] && exit 0
+command -v jq >/dev/null || { echo "Spotted. Rig written to $HYPRBRO_RIG (install jq for a summary)."; exit 0; }
+jq -r --arg file "$HYPRBRO_RIG" '
+  def yn: if . then "yes" else "no" end;
+  "Spotted your rig, bro. Tier: \(.tier | ascii_upcase) (\(.tier_why)).",
+  "  machine   \(.machine.vendor // "?") \(.machine.product // "") · \(.machine.chassis)\(if .machine.vm then " · VM (" + .machine.virt + ")" else "" end)",
+  "  cpu/ram   \(.cpu.threads // "?") threads · \((.memory.total_mib // 0) / 1024 | floor) GiB",
+  (.gpus[] | "  gpu       \(.card): \(.vendor) \(.kind) (\(.driver // "no driver"))\(if .nvidia then " · nvidia \(.nvidia.driver_version // "?") modeset=\(.nvidia.modeset)" else "" end)"),
+  (.monitors[] | "  monitor   \(.connector)\(if .name then " " + .name else "" end): \(.preferred_mode // "?") up to \(.max_refresh_hz // "?") Hz\(if .displaylink then " · DisplayLink (no vblank)" else "" end)\(if .scale then " · scale \(.scale)" else "" end)"),
+  "  power     battery \(.power.battery | yn) · touchpad \(.input.touchpad | yn) · RAPL readable \(.rapl.readable | yn)",
+  "  system    \(.os.name // .os.id) · boot \(.boot.loader) + \(.boot.initramfs // "?") · login \(.session.display_manager // "?") · audio \(.session.audio // "?")",
+  "  caps      \(.caps | to_entries | map(select(.value == true) | .key) | join(" "))   (what this machine can have)",
+  "  now       \(.now.monitors) monitor(s)\(if .now.displaylink then ", DisplayLink connected" else "" end)\(if .displaylink.installed and (.now.displaylink | not) then " · DisplayLink driver installed (dock not plugged in)" else "" end)",
+  (.gpu.caveats[] | "  heads up  \(.)"),
+  "Written: \($file)"
+' "$tmp"
+[ "$write" = 1 ] || true

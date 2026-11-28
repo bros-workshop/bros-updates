@@ -1,0 +1,486 @@
+{
+ "contract": 1,
+ "id": "zz-tall",
+ "title": "Tall test",
+ "icon": "ruler",
+ "order": 99,
+ "store": {
+  "local": "~/.config/hyprbro/zz-tall.json",
+  "deck_key": null,
+  "set": [
+   "true"
+  ],
+  "unset": [
+   "true"
+  ]
+ },
+ "try": [
+  "true"
+ ],
+ "sections": [
+  {
+   "title": "Long list",
+   "options": [
+    {
+     "key": "long1",
+     "label": "Option 1 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "choice",
+     "default": "a",
+     "choices": [
+      {
+       "value": "a",
+       "label": "Alpha"
+      },
+      {
+       "value": "b",
+       "label": "Bravo",
+       "pick": true
+      },
+      {
+       "value": "c",
+       "label": "Charlie"
+      }
+     ]
+    },
+    {
+     "key": "long2",
+     "label": "Option 2 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "toggle",
+     "default": false
+    },
+    {
+     "key": "long3",
+     "label": "Option 3 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "choice",
+     "default": "a",
+     "choices": [
+      {
+       "value": "a",
+       "label": "Alpha"
+      },
+      {
+       "value": "b",
+       "label": "Bravo",
+       "pick": true
+      },
+      {
+       "value": "c",
+       "label": "Charlie"
+      }
+     ]
+    },
+    {
+     "key": "long4",
+     "label": "Option 4 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "toggle",
+     "default": false
+    },
+    {
+     "key": "long5",
+     "label": "Option 5 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "choice",
+     "default": "a",
+     "choices": [
+      {
+       "value": "a",
+       "label": "Alpha"
+      },
+      {
+       "value": "b",
+       "label": "Bravo",
+       "pick": true
+      },
+      {
+       "value": "c",
+       "label": "Charlie"
+      }
+     ]
+    },
+    {
+     "key": "long6",
+     "label": "Option 6 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "toggle",
+     "default": false
+    },
+    {
+     "key": "long7",
+     "label": "Option 7 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "choice",
+     "default": "a",
+     "choices": [
+      {
+       "value": "a",
+       "label": "Alpha"
+      },
+      {
+       "value": "b",
+       "label": "Bravo",
+       "pick": true
+      },
+      {
+       "value": "c",
+       "label": "Charlie"
+      }
+     ]
+    },
+    {
+     "key": "long8",
+     "label": "Option 8 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "toggle",
+     "default": false
+    },
+    {
+     "key": "long9",
+     "label": "Option 9 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "choice",
+     "default": "a",
+     "choices": [
+      {
+       "value": "a",
+       "label": "Alpha"
+      },
+      {
+       "value": "b",
+       "label": "Bravo",
+       "pick": true
+      },
+      {
+       "value": "c",
+       "label": "Charlie"
+      }
+     ]
+    },
+    {
+     "key": "long10",
+     "label": "Option 10 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "toggle",
+     "default": false
+    },
+    {
+     "key": "long11",
+     "label": "Option 11 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "choice",
+     "default": "a",
+     "choices": [
+      {
+       "value": "a",
+       "label": "Alpha"
+      },
+      {
+       "value": "b",
+       "label": "Bravo",
+       "pick": true
+      },
+      {
+       "value": "c",
+       "label": "Charlie"
+      }
+     ]
+    },
+    {
+     "key": "long12",
+     "label": "Option 12 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "toggle",
+     "default": false
+    },
+    {
+     "key": "long13",
+     "label": "Option 13 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "choice",
+     "default": "a",
+     "choices": [
+      {
+       "value": "a",
+       "label": "Alpha"
+      },
+      {
+       "value": "b",
+       "label": "Bravo",
+       "pick": true
+      },
+      {
+       "value": "c",
+       "label": "Charlie"
+      }
+     ]
+    },
+    {
+     "key": "long14",
+     "label": "Option 14 of a long section",
+     "help": "one line of help under it, like real pages have",
+     "type": "toggle",
+     "default": false
+    }
+   ]
+  },
+  {
+   "title": "Big tiles",
+   "options": [
+    {
+     "key": "vol",
+     "label": "A slider",
+     "type": "slider",
+     "min": 0,
+     "max": 100,
+     "step": 5,
+     "unit": "%",
+     "default": 40
+    },
+    {
+     "key": "hello",
+     "label": "An action",
+     "type": "action",
+     "icon": "player-play",
+     "button": "Play",
+     "argv": [
+      "true"
+     ]
+    },
+    {
+     "key": "mode",
+     "label": "Mode",
+     "type": "choice",
+     "default": "one",
+     "try": false,
+     "choices": [
+      {
+       "value": "one",
+       "label": "One"
+      },
+      {
+       "value": "all",
+       "label": "All",
+       "pick": true
+      }
+     ]
+    },
+    {
+     "key": "effects",
+     "label": "Window effects pool",
+     "help": "each one a toggle; several = shuffle among them",
+     "type": "pool",
+     "default": [
+      "burn",
+      "fade",
+      "pop"
+     ],
+     "choices": [
+      {
+       "value": "burn",
+       "label": "Burn"
+      },
+      {
+       "value": "fade",
+       "label": "Fade"
+      },
+      {
+       "value": "pop",
+       "label": "Pop"
+      },
+      {
+       "value": "shatter",
+       "label": "Shatter"
+      },
+      {
+       "value": "glitch",
+       "label": "Glitch",
+       "opt_in": true,
+       "help": "looks like breakage on purpose: opt-in"
+      }
+     ]
+    },
+    {
+     "key": "wall",
+     "label": "Large tiles, twenty pictures",
+     "help": "tiles: size large, twelve per view",
+     "type": "choice",
+     "tiles": {
+      "size": "large"
+     },
+     "default": "w1",
+     "choices": [
+      {
+       "value": "w1",
+       "label": "Wallpaper 1",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L1.png"
+       }
+      },
+      {
+       "value": "w2",
+       "label": "Wallpaper 2",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L2.png"
+       }
+      },
+      {
+       "value": "w3",
+       "label": "Wallpaper 3",
+       "pick": true,
+       "preview": {
+        "image": "assets/skins/potion/L3.png"
+       }
+      },
+      {
+       "value": "w4",
+       "label": "Wallpaper 4",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L4.png"
+       }
+      },
+      {
+       "value": "w5",
+       "label": "Wallpaper 5",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L5.png"
+       }
+      },
+      {
+       "value": "w6",
+       "label": "Wallpaper 6",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L6.png"
+       }
+      },
+      {
+       "value": "w7",
+       "label": "Wallpaper 7",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L7.png"
+       }
+      },
+      {
+       "value": "w8",
+       "label": "Wallpaper 8",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L8.png"
+       }
+      },
+      {
+       "value": "w9",
+       "label": "Wallpaper 9",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L9.png"
+       }
+      },
+      {
+       "value": "w10",
+       "label": "Wallpaper 10",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L10.png"
+       }
+      },
+      {
+       "value": "w11",
+       "label": "Wallpaper 11",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/hearts/full.png"
+       }
+      },
+      {
+       "value": "w12",
+       "label": "Wallpaper 12",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/hearts/half.png"
+       }
+      },
+      {
+       "value": "w13",
+       "label": "Wallpaper 13",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/hearts/q1.png"
+       }
+      },
+      {
+       "value": "w14",
+       "label": "Wallpaper 14",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/hearts/q3.png"
+       }
+      },
+      {
+       "value": "w15",
+       "label": "Wallpaper 15",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/hearts/empty.png"
+       }
+      },
+      {
+       "value": "w16",
+       "label": "Wallpaper 16",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/hearts/flash.png"
+       }
+      },
+      {
+       "value": "w17",
+       "label": "Wallpaper 17",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L0.png"
+       }
+      },
+      {
+       "value": "w18",
+       "label": "Wallpaper 18",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L1.png"
+       }
+      },
+      {
+       "value": "w19",
+       "label": "Wallpaper 19",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L2.png"
+       }
+      },
+      {
+       "value": "w20",
+       "label": "Wallpaper 20",
+       "pick": false,
+       "preview": {
+        "image": "assets/skins/potion/L3.png"
+       }
+      }
+     ]
+    },
+    {
+     "key": "after",
+     "label": "The option after the grid",
+     "type": "toggle",
+     "default": true
+    }
+   ]
+  }
+ ]
+}

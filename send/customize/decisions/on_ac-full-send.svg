@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
+  <title>AC power → Full Send</title>
+  <defs><linearGradient id="glass" x2="1" y2="1"><stop stop-color="#111e38"/><stop offset="1" stop-color="#080d1c"/></linearGradient></defs>
+  <path d="M0 0H800V450H0Z" fill="url(#glass)"/>
+  <path d="M0 70H54L68 56H750L766 40H800M0 411H34L53 392H747L766 373H800" fill="none" stroke="#293c59"/>
+  <g font-family="DejaVu Sans,sans-serif">
+    <text x="400" y="114" fill="#eaf5ff" text-anchor="middle" font-size="32" font-weight="700">AC power → Full Send</text>
+    <path d="M141 242V202l21-22h76l21 22v40l-21 22h-76Z" fill="#76ffc0" fill-opacity=".065" stroke="#76ffc0" stroke-opacity=".48"/>
+    <g transform="translate(200 222) scale(1)" fill="none" stroke="#76ffc0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-12-25v13m24-13v13M-20-12h40v9a20 20 0 0 1-40 0zM0 17v10"/></g>
+    <text x="200" y="303" fill="#eaf5ff" text-anchor="middle" font-size="25" font-weight="500">AC power</text>
+    <path d="M265 222H535m-9-6l9 6-9 6" stroke="#7797ba" stroke-width="2" fill="none"/>
+    <path d="M541 242V202l21-22h76l21 22v40l-21 22h-76Z" fill="#48eaff" fill-opacity=".065" stroke="#48eaff" stroke-opacity=".48"/>
+    <g transform="translate(600 222) scale(1)" fill="none" stroke="#48eaff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M-21-19h42v36h-42zM-29-9v30l9 8h48M-9-14 8-3 0 0l6 11-17-13 8-3zM27-26v10m-5-5h10"/></g>
+    <text x="600" y="303" fill="#eaf5ff" text-anchor="middle" font-size="25" font-weight="500">Deck effects</text>
+    <text x="400" y="364" fill="#b7cbe0" text-anchor="middle" font-size="23" font-weight="500">Automatic mode uses this level for this condition</text>
+  </g>
+</svg>

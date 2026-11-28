@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# drip hooks/bail: nothing to do here. bro bail reloads Hyprland while bailed, the loader stops registering
+# hypr-drip and Hyprland unloads it (effects in flight end at once; windows show normally), and bro bail
+# also unloads any $HYPRBRO_LIB/*/*.so still mapped. Nothing of drip runs outside the compositor.
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_installed drip || exit 0   # self-guard (docs/COMPONENTS.md)
+exit 0

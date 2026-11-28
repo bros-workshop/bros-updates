@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "picks": {
+    "deck.deck": {
+      "value": "golden-era",
+      "source": "project-default"
+    },
+    "lock.background": {
+      "value": "monolith",
+      "source": "project-default"
+    },
+    "lock.preset": {
+      "value": "neon",
+      "source": "project-default"
+    },
+    "lock.clock_style": {
+      "value": "neon",
+      "source": "project-default"
+    },
+    "lock.crt": {
+      "value": "medium",
+      "source": "project-default"
+    },
+    "lock.slide_text": {
+      "value": "slide",
+      "source": "project-default"
+    },
+    "lock.copy": {
+      "value": "bro",
+      "source": "project-default"
+    },
+    "lock.glitch_clock": {
+      "value": "no",
+      "source": "project-default"
+    },
+    "lock.ambient": {
+      "value": "auto",
+      "source": "project-default"
+    },
+    "lock.crt_kicks": {
+      "value": true,
+      "source": "project-default"
+    },
+    "lock.seconds": {
+      "value": false,
+      "source": "project-default"
+    },
+    "lock.fonts": {
+      "value": "chakra-petch",
+      "source": "project-default"
+    },
+    "lock.welcome_line": {
+      "value": "welcome home, bro",
+      "source": "project-default"
+    },
+    "hello.route": {
+      "value": "mike",
+      "source": "project-default"
+    },
+    "cube.wrap": {
+      "value": true,
+      "source": "project-default"
+    }
+  }
+}

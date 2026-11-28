@@ -1,0 +1,16 @@
+#!/bin/bash
+# Test-only mkinitcpio hook: the stock `plymouth` hook (binaries, plugins, units, fonts) plus the theme in
+# $HYPRBRO_TEST_THEME installed as /usr/share/plymouth/themes/hyprbro and selected in plymouthd.conf.
+# Used by boottest.sh to build a throwaway initramfs as a normal user; never installed.
+. /usr/lib/initcpio/install/plymouth
+eval "_stock_plymouth_build() $(declare -f build | sed 1d)"
+build() {
+    _stock_plymouth_build
+    local f
+    if [[ -n "${HYPRBRO_TEST_THEME:-}" ]]; then
+        for f in "$HYPRBRO_TEST_THEME"/*; do
+            add_file "$f" "/usr/share/plymouth/themes/hyprbro/${f##*/}"
+        done
+        printf '[Daemon]\nTheme=hyprbro\nUseSimpledrm=1\nShowDelay=0\n' > "$BUILDROOT/etc/plymouth/plymouthd.conf"
+    fi
+}

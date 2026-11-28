@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# arcade hooks/doctor - one line: 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bin="$HYPRBRO_LIB/arcade/hyprbro-arcade"
+share="${XDG_DATA_HOME:-$HOME/.local/share}"
+[ -x "$bin" ] || { echo "arcade: not installed ($bin missing)"; exit 2; }
+v=$(timeout 5 "$bin" --version 2>/dev/null) || { echo "arcade: the binary does not start (missing libraries? try: ldd $bin)"; exit 2; }
+[ -r "$share/applications/hyprbro-arcade.desktop" ] || { echo "arcade: $v, but the launcher entry is missing (bro install --only arcade)"; exit 1; }
+[ -r "$HYPRBRO_LIB/arcade/fonts/chakra-petch/ChakraPetch-Medium.ttf" ] || { echo "arcade: $v, display font missing (titles fall back to Inter)"; exit 1; }
+games=$(timeout 5 "$bin" --list 2>/dev/null | cut -f2 | paste -sd, - | sed 's/,/, /g')
+echo "arcade: ok - $v; games: $games"
+exit 0

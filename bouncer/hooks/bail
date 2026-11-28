@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# bouncer hooks/bail: a lock that is up right now drops every effect (the lock itself stays: bailing never
+# unlocks). Later locks see $HYPRBRO_STATE/bailed and use the plain, GPU-free path (wl_shm + cairo). The
+# fragment (SUPER+L, crash-restore) is skipped by core's loader while bailed; Noctalia's session menu and the
+# watcher still call `bro lock`, which is then plain.
+set -uo pipefail
+bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/bouncer/bouncer"
+[ -x "$bin" ] && "$bin" ctl calm >/dev/null 2>&1
+exit 0

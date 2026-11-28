@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# bro — HyprBro command line. Git-style dispatch: `bro <sub> [args]` runs the first executable
+# `bro-<sub>` found in core/libexec, then in any component's bin/ (component order). Owned by core.
+#   bro help            list every move (one line each, from the "# bro-help:" line of each script)
+#   bro --version       repo version (git describe, or VERSION file)
+#   bro                 (on a terminal) the move palette; piped/non-interactive: bro help
+#   bro <sentence>      bro ride the hellfire deck, bro why is it slow … (lingo's bro-say; see below)
+# Aliases: deck -> longboard. Friendly names (border, plasma, fx, …) are lingo/bin wrappers.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$self")")}"
+R="$HYPRBRO_ROOT"
+say="$R/lingo/bin/bro-say"
+
+# bare `bro` on a terminal: the filter-as-you-type move palette, before anything else is loaded (fast)
+if [ $# -eq 0 ] && [ -t 0 ] && [ -t 1 ] && [ -x "$R/lingo/bin/bro-palette" ]; then
+    exec "$R/lingo/bin/bro-palette"
+fi
+
+sub="${1:-help}"
+[ $# -gt 0 ] && shift
+case "$sub" in
+    deck) sub=longboard ;;
+    -h | --help) sub=help ;;
+    -V | --version | version)
+        if git -C "$HYPRBRO_ROOT" describe --always --dirty 2>/dev/null; then :; else cat "$HYPRBRO_ROOT/VERSION" 2>/dev/null || echo unknown; fi
+        exit 0 ;;
+esac
+case "$sub" in */* | .*) echo "bro: no such move: $sub (try: bro help)" >&2; exit 64 ;; esac
+
+# Bail must work when everything else is broken: it runs before the helper library is even looked at
+# (bro-bail is self-contained: bash + coreutils).
+if [ "$sub" = bail ] || [ "$sub" = unbail ]; then
+    exec "$HYPRBRO_ROOT/core/libexec/bro-$sub" "$@"
+fi
+[ -f "$HYPRBRO_ROOT/core/lib/hooks.sh" ] || { echo "bro: can't find the HyprBro repo at $HYPRBRO_ROOT (core/lib/hooks.sh missing; set HYPRBRO_ROOT)" >&2; exit 70; }
+
+# shellcheck source=../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+
+# find the move with one glob. The ordered component walk (one jq per component, ~40 ms) only runs when two
+# components ship the same move, where component order decides.
+find_sub() {
+    local f d hits=()
+    [ -x "$R/core/libexec/bro-$1" ] && { echo "$R/core/libexec/bro-$1"; return 0; }
+    for f in "$R"/*/bin/bro-"$1"; do [ -x "$f" ] && hits+=("$f"); done
+    [ ${#hits[@]} -eq 0 ] && return 1
+    [ ${#hits[@]} -eq 1 ] && { echo "${hits[0]}"; return 0; }
+    while IFS= read -r d; do
+        [ -x "$d/bin/bro-$1" ] && { echo "$d/bin/bro-$1"; return 0; }
+    done < <(HYPRBRO_ONLY="" bro_components)
+    echo "${hits[0]}"
+}
+
+# `bro lock it`, `bro send it`, `bro spot me`: a move's name that starts a sentence (pairs generated from the
+# phrasebook into lingo/catalog/routes, never shadowing a real subcommand) goes to bro-say.
+is_sentence() {
+    local a b c w="${2,,}"
+    [ -x "$say" ] && [ -r "$R/lingo/catalog/routes" ] || return 1
+    while read -r a b c; do [ "$a" = pair ] && [ "$b" = "$1" ] && [ "$c" = "$w" ] && return 0; done <"$R/lingo/catalog/routes"
+    return 1
+}
+
+if [ "$sub" != help ] && cmd=$(find_sub "$sub"); then
+    # moves run hooks / write files: refuse a half-sandboxed environment (bail/unbail check it themselves)
+    bro_env_sane || exit 78
+    if [ $# -gt 0 ] && is_sentence "$sub" "$1"; then exec "$say" "$sub" "$@"; fi
+    exec "$cmd" "$@"
+fi
+
+if [ "$sub" = help ]; then
+    if [ $# -gt 0 ] && cmd=$(find_sub "$1"); then exec "$cmd" --help; fi
+    echo "bro — HyprBro, a Hyprland desktop that goes hard. Moves:"
+    for f in "$HYPRBRO_ROOT/core/libexec"/bro-* "$HYPRBRO_ROOT"/*/bin/bro-*; do
+        [ -x "$f" ] || continue
+        name="${f##*/bro-}"
+        desc=$(sed -n "s/^# bro-help-$name: //p" "$f" 2>/dev/null | head -n1)
+        [ -n "$desc" ] || desc=$(sed -n 's/^# bro-help: //p' "$f" 2>/dev/null | head -n1)
+        printf '  %-11s %s\n' "$name" "${desc:-}"
+    done | sort -u -k1,1
+    echo "  deck        alias for longboard"
+    echo "More: bro help <move>  ·  explained: bro what  ·  in plain English: bro what can i say  ·  docs: $HYPRBRO_ROOT/README.md"
+    exit 0
+fi
+# not a move: maybe a sentence (`bro ride the hellfire deck`); bro-say explains when it isn't one either
+if [ -x "$say" ]; then
+    bro_env_sane || exit 78
+    exec "$say" "$sub" "$@"
+fi
+echo "bro: no such move: $sub (try: bro help)" >&2
+exit 64

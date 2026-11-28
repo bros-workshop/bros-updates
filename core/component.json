@@ -1,0 +1,13 @@
+{
+  "name": "core",
+  "title": "Core",
+  "description": "The foundation: bro CLI, installer, Spotter (rig detection), Pin (version safety), Bail (panic key), the Hyprland base config + fragment loader, doctor.",
+  "order": 0,
+  "pacman": ["hyprland", "uwsm", "noctalia", "kitty", "jq", "python", "lua", "git", "base-devel", "libnotify", "util-linux",
+             "coreutils", "diffutils", "pciutils", "hyprpicker",
+             "python-gobject", "gtk3", "gtk4", "libadwaita",
+             "mpv", "python-mpv", "yt-dlp", "nodejs", "xdg-utils"],
+  "optional_pacman": ["dolphin", "firefox", "gnome-calculator", "gnome-text-editor", "mission-center", "shellcheck"],
+  "aur": [],
+  "optional": false
+}

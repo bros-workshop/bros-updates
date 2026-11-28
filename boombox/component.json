@@ -1,0 +1,11 @@
+{
+  "name": "boombox",
+  "title": "Boombox",
+  "description": "Original desktop sound packs with individual event controls",
+  "order": 76,
+  "pacman": ["python", "python-gobject", "libgudev", "pipewire-audio"],
+  "optional_pacman": ["upower", "wireplumber", "libpulse"],
+  "aur": [],
+  "optional": true,
+  "services": ["hyprbro-fx-boombox.service"]
+}

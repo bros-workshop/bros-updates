@@ -1,0 +1,90 @@
+# The audit-NN cases preserve the baseline command-recovery examples.
+# Additional cases cover different values, aliases, and sentence input.
+# next checks a top-three numbered command, with | separating acceptable commands.
+# match checks the entire normalized top-three command with a regex.
+# valid-error and abstain check a diagnostic regex and require no numbered repair.
+id	baseline	input	kind	expected
+audit-01	yes	lock set zalgo	next	lock set slide_effect zalgo
+audit-02	yes	lock set background	match	lock set background (?:bokeh|lavalamp|monolith|nightmarket|oilslick|plasma|prism|rainglass|shadows)
+audit-03	yes	lock get	match	lock get (?:background|crt|clock|bands|slide_text|copy|fonts)
+audit-04	no	lock get no-such-key	match	(?:lock config --template|lock get (?:ambient|background|background_blur|background_dim|background_fps|bands|clock|copy|crt))
+audit-05	yes	lock crt lower	next	lock crt down
+audit-06	yes	lock set crt extreme	match	lock set crt (?:off|subtle|medium|full)
+audit-07	yes	lock set background prisim	next	lock set background prism
+audit-08	partial	fx glitch on	next	drip set glitch_opt_in true
+audit-09	yes	fx set open protal	next	drip set open portal
+audit-10	partial	fx set close glitch	valid-error	no current deck
+audit-11	yes	fx set max_fps very	match	drip set max_fps (?:[0-9]|[1-9][0-9]|[1-4][0-9]{2}|500)
+audit-12	yes	fx set neighbor_delay -1	match	drip set neighbor_delay (?:[0-2](?:\.[0-9]+)?|3(?:\.0+)?)
+audit-13	yes	fx set enabled maybe	match	drip set enabled (?:true|false)
+audit-14	yes	fx add fire inferno	match	drip (?:set fire inferno|add open (?:stardust|liquid|portal|glitch)|add close (?:burn|scatter|glitch-out)|effects)
+audit-15	yes	fx set open	match	drip set open (?:only )?(?:stardust|liquid|portal|glitch|shuffle|none)
+audit-16	partial	deck hellfire	next	deck ride hellfire
+audit-17	yes	deck set	match	(?:help deck set|deck set window\.rounding [0-9]+(?: --all)?)
+audit-18	yes	deck get	match	deck get (?:animations\.preset|animations\.speed|author|blurb|bouncer\.(?:background|clock|clock_style)|drip\.open|kickflip\.wrap|palette\.accent|wallpapers\.mode|window\.rounding)
+audit-19	partial	deck set no_such_setting	next	help deck set|deck set window.rounding 12
+audit-20	partial	sound pack	next	boombox get pack
+audit-21	no	sound set pack glsas	next	boombox set pack glass
+audit-22	yes	sound set volume loud	match	boombox set volume (?:[0-9]|[1-9][0-9]|100)
+audit-23	yes	sound set	match	boombox set (?:pack (?:glass|arcade|crt|skate|off)|volume (?:[0-9]|[1-9][0-9]|100)|(?:enabled|notification|window-open) (?:on|off))
+audit-24	yes	sound set notif on	next	boombox set notification on
+audit-25	yes	sound get blip	match	boombox (?:list|get(?: (?:charger-in|charger-out|deck|denied|enabled|kickflip|lock|notification|pack|screenshot|unlock|volume))?)
+audit-26	partial	cursor lefty	next	cursor stance goofy|cursor goofy|cursor --goofy --save
+audit-27	yes	cursor set glss	match	(?:help cursor set|cursor (?:list|set (?:brimstone|chrome|deck|deck-default|glass|ice|neon|phosphor|pink|rainbow)))
+audit-28	yes	cursor size giant	match	cursor size (?:bigger|smaller|default|1[6-9]|[2-9][0-9]|1[01][0-9]|12[0-8])
+audit-29	yes	cursor stance sideways	match	cursor stance (?:regular|goofy)
+audit-30	yes	kickflip set backdrop supernova	match	kickflip set backdrop (?:starfield|aurora|grid|embers|rain|plain|wallpaper|solid)
+audit-31	yes	kickflip set zoom big	match	kickflip set zoom (?:[0-2](?:\.[0-9]+)?|3(?:\.0+)?)
+audit-32	yes	kickflip unset	match	kickflip unset (?:backdrop|zoom|enabled|holo|rays|reflection)
+audit-33	yes	zone set battery.screenoff 90	next	zone set battery.screen_off 90
+audit-34	yes	zone set ac.idle later	match	zone set ac\.idle (?:[0-9]{1,4}|[1-7][0-9]{4}|8[0-5][0-9]{3}|86[0-3][0-9]{2}|86400)
+audit-35	yes	zone get ac.screeen_off	next	zone get ac.screen_off
+audit-36	partial	zone se ac.idle 300	next	zone set ac.idle 300
+audit-37	no	shelf set profile cockpitx	next	bar set profile cockpit|bar profile cockpit
+audit-38	partial	shelf frobnicate	next	help shelf|bar show|help bar
+audit-39	no	flpi the cube	next	cube right
+audit-40	no	plese rotate the cube backwardly	next	cube left
+audit-41	yes	make the wallpapers infinitess	next	deck set wallpapers.mode continuation
+audit-42	yes	lock it banana	next	lock
+audit-43	partial	deck hellfire ride	next	deck ride hellfire
+audit-44	no	fx set portal open	next	drip set open portal
+audit-45	partial	sound glass set pack	next	boombox set pack glass
+audit-46	partial	zone set 90 battery.screen_off	next	zone set battery.screen_off 90
+audit-47	no	kickflip set starfield backdrop	next	kickflip set backdrop starfield
+audit-48	partial	lock set rainglass background	next	lock set background rainglass
+top-level-typo	added	dekc ride hellfire	next	deck ride hellfire
+deck-name-typo	added	deck ride hlelfire	next	deck ride hellfire
+deck-alias-typo	added	longboard lsti	next	deck list
+deck-action-typo	added	deck cuurrent	next	deck current
+deck-order	added	deck golden-era ride	next	deck ride golden-era
+deck-missing-deck	added	deck ride	match	deck ride (?:brain-freeze|business|golden-era|hellfire|root-access|zalgo)
+drip-open-order	added	drip set stardust open	next	drip set open stardust
+drip-close-order	added	fx set burn close	next	drip set close burn
+drip-open-typo	added	fx set open starduts	next	drip set open stardust
+drip-close-typo	added	fx set close scater	next	drip set close scatter
+drip-unknown-bool	added	fx set enabled perhaps	match	drip set enabled (?:true|false)
+drip-range	added	fx set max_fps 501	match	drip set max_fps (?:[0-9]|[1-9][0-9]|[1-4][0-9]{2}|500)
+zone-key-typo	added	zone set battery.screeen_off 45	next	zone set battery.screen_off 45
+zone-action-typo	added	zone gte ac.idle	next	zone get ac.idle
+zone-value-order	added	zone set 600 ac.suspend	next	zone set ac.suspend 600
+zone-invalid-range	added	zone set ac.idle 86401	match	zone set ac\.idle (?:[0-9]{1,4}|[1-7][0-9]{4}|8[0-5][0-9]{3}|86[0-3][0-9]{2}|86400)
+lock-scene-typo	added	lock set background rainglss	next	lock set background rainglass
+lock-order	added	lock set subtle crt	next	lock set crt subtle
+lock-key-typo	added	lock get backgroudn	next	lock get background
+lock-action-typo	added	lock gte background	next	lock get background
+lock-action-arg-typo	added	lock crt dwn	next	lock crt down
+kickflip-value-typo	added	kickflip set backdrop starfeild	next	kickflip set backdrop starfield
+kickflip-action-typo	added	kickflip ste backdrop aurora	next	kickflip set backdrop aurora
+kickflip-range	added	kickflip set zoom 3.1	match	kickflip set zoom (?:[0-2](?:\.[0-9]+)?|3(?:\.0+)?)
+cursor-size-typo	added	cursor size biger	next	cursor size bigger
+cursor-stance-typo	added	cursor stance gofy	next	cursor stance goofy
+sound-pack-typo	added	sound set pack arcdae	next	boombox set pack arcade
+sound-event-typo	added	sound set notfication off	next	boombox set notification off
+sound-volume-range	added	sound set volume 101	match	boombox set volume (?:[0-9]|[1-9][0-9]|100)
+bar-profile-typo	added	shelf set profile cockpti	next	bar set profile cockpit|bar profile cockpit
+phrase-filler-typo	added	plese make the wallpapers endless	next	deck set wallpapers.mode continuation
+phrase-literal-typo	added	make the walpapers infinite	next	deck set wallpapers.mode continuation
+phrase-slot-typo	added	ride the hlelfire deck	next	deck ride hellfire
+phrase-lock-extra	added	lock the screen banana	next	lock
+unknown-gibberish	added	qwzxv jjqppw	abstain	Lost me at
+short-sound-pack	added	sound set pack arca	next	boombox set pack arcade

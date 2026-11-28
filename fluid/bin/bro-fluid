@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# bro-help: the cursor plasma — looks, knobs, status, rebuild from the repo
+# bro fluid looks               the plasma's looks, one line each (* = yours)
+# bro fluid set look NAME       classic | silk | storm | ink | neon (applies live, no restart)
+# bro fluid set KNOB VALUE      brush, swirl, linger (s), brightness (%) on top of the look; VALUE or more/less
+# bro fluid get [--json|look|KNOB]     everything, or one bare value (`get look` -> silk)
+# bro fluid status              which binary runs (HyprBro build or not), service state, look, level overlay
+# bro fluid rebuild [--restart] build + self-test + install the repo's cursor-fluid into $HYPRBRO_LIB/fluid
+#                               (replaces whatever is there, e.g. a copy put in by hand; that one is kept as
+#                               cursor-fluid.prev); --restart restarts the service so it runs now
+# bro fluid rollback [--restart] put cursor-fluid.prev back (the binary from before the last rebuild)
+# (bro plasma = bro fluid)
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=fluid
+here="$HYPRBRO_ROOT/fluid" lib="$HYPRBRO_LIB/fluid"
+case "${1:-status}" in
+    preview)
+        [ -x "$lib/lookbook" ] || bro_die "fluid: preview renderer missing; run bro install --only fluid"
+        exec "$lib/lookbook" "$@" ;;
+    looks | get)
+        exec python3 -I "$here/lib/plasma.py" "$@" ;;
+    set)
+        bro_installed fluid || bro_die "fluid isn't installed (bro install --only fluid)"
+        exec python3 -I "$here/lib/plasma.py" "$@" ;;
+    status)
+        bin="$lib/cursor-fluid"
+        [ -x "$bin" ] || bro_die "fluid: not installed ($bin missing) — bro install --only fluid"
+        kind="not a HyprBro build (no Send pause, ignores config.level)"
+        grep -aq 'follow_send' "$bin" && kind="HyprBro build (Send-aware)"
+        grep -aq 'config reloaded' "$bin" && kind="HyprBro build (Send-aware, looks, live reload)"
+        echo "binary   $bin ($(sha256sum "$bin" | cut -c1-12), $kind)"
+        echo "service  $(systemctl --user is-enabled cursor-fluid.service 2>/dev/null || echo ?)/$(systemctl --user is-active cursor-fluid.service 2>/dev/null || echo ?)"
+        echo "look     $(python3 -I "$here/lib/plasma.py" get look 2>/dev/null || echo ?)$(grep -aq 'config reloaded' "$bin" || echo " (this build ignores looks: bro plasma rebuild --restart)")"
+        lc="${XDG_CONFIG_HOME:-$HOME/.config}/cursor-fluid/config.level"
+        echo "level    $([ -e "$lc" ] && echo "chill overlay ($lc)" || echo "full config (no overlay)")" ;;
+    rebuild)
+        bro_installed fluid || bro_die "fluid isn't installed (bro install --only fluid)"
+        export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/fluid"
+        mkdir -p "$TMPDIR"
+        nice -n 10 make -s -C "$here" build
+        make -s -C "$here" test || bro_warn "offscreen self-test failed (no EGL here?); installing anyway"
+        # keep what runs now for `bro fluid rollback` (manifest-tracked: uninstall removes it too)
+        if [ -f "$lib/cursor-fluid" ] && ! cmp -s "$lib/cursor-fluid" "$here/cursor-fluid"; then
+            cp -a -- "$lib/cursor-fluid" "$lib/cursor-fluid.prev"
+            _bro_manifest_set "$(_bro_sha "$lib/cursor-fluid.prev")" file "$lib/cursor-fluid.prev"
+            bro_say "  kept the previous binary: $lib/cursor-fluid.prev ($(sha256sum "$lib/cursor-fluid.prev" | cut -c1-12); bro fluid rollback)"
+        fi
+        make -s -C "$here" install PREFIX="$lib"
+        _bro_manifest_set "$(_bro_sha "$lib/cursor-fluid")" file "$lib/cursor-fluid"
+        bro_ok "installed $(sha256sum "$lib/cursor-fluid" | cut -c1-12) to $lib"
+        if [ "${2:-}" = --restart ]; then bro_run systemctl --user restart cursor-fluid.service && bro_ok "restarted"; else
+            bro_say "  runs from the next restart: systemctl --user restart cursor-fluid (or bro fluid rebuild --restart)"; fi ;;
+    rollback)
+        bro_installed fluid || bro_die "fluid isn't installed (bro install --only fluid)"
+        [ -f "$lib/cursor-fluid.prev" ] || bro_die "fluid: nothing to roll back to ($lib/cursor-fluid.prev missing)"
+        install -m 0755 -- "$lib/cursor-fluid.prev" "$lib/cursor-fluid.new" && mv -f -- "$lib/cursor-fluid.new" "$lib/cursor-fluid"
+        _bro_manifest_set "$(_bro_sha "$lib/cursor-fluid")" file "$lib/cursor-fluid"
+        bro_ok "back to $(sha256sum "$lib/cursor-fluid" | cut -c1-12)"
+        if [ "${2:-}" = --restart ]; then bro_run systemctl --user restart cursor-fluid.service && bro_ok "restarted"; else
+            bro_say "  runs from the next restart: systemctl --user restart cursor-fluid"; fi ;;
+    -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) bro_die "fluid: unknown move '$1' (preview | looks | set | get | status | rebuild | rollback)" ;;
+esac

@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# bro — the command line of BrOS (HyprBro is its desktop layer). Git-style dispatch: `bro <sub> [args]` runs the first executable
+# `bro-<sub>` found in core/libexec, then in any component's bin/ (component order). Owned by core.
+#   bro help            list every move (one line each, from the "# bro-help:" line of each script)
+#   bro --version       one line: BrOS version (VERSION file) · HyprBro commit; `bro about` for the whole story
+#   bro                 (on a terminal) the move palette; piped/non-interactive: bro help
+#   bro <sentence>      bro ride the hellfire deck, bro why is it slow … (lingo's bro-say; see below)
+# Aliases: deck -> longboard. Friendly names (border, plasma, fx, …) are lingo/bin wrappers.
+set -euo pipefail
+if [ -z "${HYPRBRO_ROOT:-}" ]; then
+    self="$(readlink -f "${BASH_SOURCE[0]}")"
+    root="${self%/*}"
+    root="${root%/*}"
+    # A released dispatcher and the paths it hands to children use release/current.
+    case "$root" in */release/*) [ "$(readlink -f "${root%/*}/current" 2>/dev/null)" = "$root" ] && root="${root%/*}/current" ;; esac
+    export HYPRBRO_ROOT="$root"
+fi
+R="$HYPRBRO_ROOT"
+say="$R/lingo/bin/bro-say"
+
+# bare `bro` on a terminal: the filter-as-you-type move palette, before anything else is loaded (fast)
+if [ $# -eq 0 ] && [ -t 0 ] && [ -t 1 ] && [ -x "$R/lingo/bin/bro-palette" ]; then
+    exec "$R/lingo/bin/bro-palette"
+fi
+
+sub="${1:-help}"
+[ $# -gt 0 ] && shift
+case "$sub" in
+    deck) sub=longboard ;;
+    -h | --help) sub=help ;;
+    -V | --version | version)
+        v="" c=""
+        read -r v c 2>/dev/null <"$HYPRBRO_ROOT/VERSION" || true
+        echo "BrOS ${v:-?}${c:+ \"$c\"} · HyprBro $(git -C "$HYPRBRO_ROOT" describe --always --dirty 2>/dev/null || echo '(no git)')"
+        exit 0 ;;
+esac
+case "$sub" in */* | .*) echo "bro: no such move: $sub (try: bro help)" >&2; exit 64 ;; esac
+
+# Bail must work when everything else is broken: it runs before the helper library is even looked at
+# (bro-bail is self-contained: bash + coreutils).
+if [ "$sub" = bail ] || [ "$sub" = unbail ]; then
+    exec "$HYPRBRO_ROOT/core/libexec/bro-$sub" "$@"
+fi
+[ -f "$HYPRBRO_ROOT/core/lib/hooks.sh" ] || { echo "bro: can't find the HyprBro repo at $HYPRBRO_ROOT (core/lib/hooks.sh missing; set HYPRBRO_ROOT)" >&2; exit 70; }
+
+# shellcheck source=../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+
+# find the move with one glob. The ordered component walk (one jq per component, ~40 ms) only runs when two
+# components ship the same move, where component order decides.
+find_sub() {
+    local f d hits=()
+    [ -x "$R/core/libexec/bro-$1" ] && { cmd="$R/core/libexec/bro-$1"; return 0; }
+    for f in "$R"/*/bin/bro-"$1"; do [ -x "$f" ] && hits+=("$f"); done
+    [ ${#hits[@]} -eq 0 ] && return 1
+    [ ${#hits[@]} -eq 1 ] && { cmd="${hits[0]}"; return 0; }
+    while IFS= read -r d; do
+        [ -x "$d/bin/bro-$1" ] && { cmd="$d/bin/bro-$1"; return 0; }
+    done < <(HYPRBRO_ONLY="" bro_components)
+    cmd="${hits[0]}"
+}
+
+# `bro lock it`, `bro send it`, `bro spot me`: a move's name that starts a sentence (pairs generated from the
+# phrasebook into lingo/catalog/routes, never shadowing a real subcommand) goes to bro-say.
+is_sentence() {
+    local routes w="${2,,}"
+    [ -x "$say" ] && [ -r "$R/lingo/catalog/routes" ] || return 1
+    [[ "$w" != *$'\n'* ]] || return 1
+    routes=$'\n'"$(<"$R/lingo/catalog/routes")"$'\n'
+    [[ "$routes" == *$'\npair '"$1 $w"$'\n'* ]]
+}
+
+if [ "$sub" != help ] && find_sub "$sub"; then
+    # moves run hooks / write files: refuse a half-sandboxed environment (bail/unbail check it themselves)
+    bro_env_sane || exit 78
+    case "$sub" in set|get|list|try|reset) exec "$cmd" "$@" ;; esac
+    if [ $# -gt 0 ] && is_sentence "$sub" "$1"; then exec "$say" "$sub" "$@"; fi
+    if [ "$#" -gt 0 ] && [ -r "$R/lingo/catalog/rescue.bash" ]; then
+        # A shipped, complete argv takes the same exec path as before. Separate words
+        # before joining so a single quoted operand can never impersonate two arguments.
+        if [[ -r "$R/lingo/catalog/rescue-known" ]]; then
+            simple=1
+            for word; do
+                case "$word" in *[!a-zA-Z0-9_.+-]*|'') simple=0; break ;; esac
+            done
+            if (( simple )); then
+                known=$'\n'"$(<"$R/lingo/catalog/rescue-known")"$'\n'
+                [[ "$known" == *$'\n'"$sub $*"$'\n'* ]] && exec "$cmd" "$@"
+            fi
+        fi
+        # Generated from the catalog. A valid command stays in this shell until exec.
+        . "$R/lingo/catalog/rescue.bash"
+        if bro_usage_miss "$sub" "$@"; then
+            usage_status=0
+        elif bro_unlisted_args "$sub" "$@"; then
+            if "$cmd" "$@"; then exit 0; else usage_status=$?; fi
+        else
+            exec "$cmd" "$@"
+        fi
+        exec python3 -I -S -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from lingo.rescue import offer; status=int(sys.argv.pop(1)); sys.exit(offer(sys.argv[1:], native_status=status))' "$R/lingo/lib" "$usage_status" "$sub" "$@"
+    fi
+    exec "$cmd" "$@"
+fi
+
+# Catalog builtins may have more than one word. The generated table matches argv
+# directly so ordinary dispatch still needs no subprocess before exec.
+if [[ -r "$R/lingo/catalog/rescue-builtins.bash" ]]; then
+    # shellcheck source=lingo/catalog/rescue-builtins.bash
+    . "$R/lingo/catalog/rescue-builtins.bash"
+    if bro_catalog_builtin "$sub" "$@"; then
+        bro_env_sane || exit 78
+        shift "$((bro_catalog_words - 1))"
+        exec python3 -I -S -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from lingo.main import run_builtin; sys.exit(run_builtin(sys.argv[1], sys.argv[2:]))' "$R/lingo/lib" "$bro_catalog_handler" "$@"
+    fi
+fi
+
+# Some terminal launchers carry a whole command line in a single argument.
+# Only the new setting verbs use this form. Tokenize quotes without a shell.
+if [ "$#" = 0 ]; then
+    case "$sub" in 'set '*|'get '*|'list '*|'try '*|'reset '*)
+        bro_env_sane || exit 78
+        exec python3 -I -S -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from lingo.settings import packed; sys.exit(packed(sys.argv[1]))' "$R/lingo/lib" "$sub" ;;
+    esac
+fi
+if [ "$sub" = help ]; then
+    # `bro help MOVE [SUB…]`: the catalog card (lingo; never runs the move), else the move's own --help
+    if [ $# -gt 0 ] && [ -x "$R/lingo/bin/bro-lingo" ] && "$R/lingo/bin/bro-lingo" help "$@" 2>/dev/null; then exit 0; fi
+    if [ $# -gt 0 ] && find_sub "$1"; then exec "$cmd" --help; fi
+    echo "bro — BrOS, with the HyprBro desktop on top: a Hyprland machine that goes hard. Moves:"
+    for f in "$HYPRBRO_ROOT/core/libexec"/bro-* "$HYPRBRO_ROOT"/*/bin/bro-*; do
+        [ -x "$f" ] || continue
+        name="${f##*/bro-}"
+        desc=$(sed -n "s/^# bro-help-$name: //p" "$f" 2>/dev/null | head -n1)
+        [ -n "$desc" ] || desc=$(sed -n 's/^# bro-help: //p' "$f" 2>/dev/null | head -n1)
+        printf '  %-11s %s\n' "$name" "${desc:-}"
+    done | sort -u -k1,1
+    if declare -F bro_catalog_menu >/dev/null; then bro_catalog_menu; fi
+    echo "  deck        alias for longboard"
+    echo "More: bro help <move>  ·  explained: bro what  ·  in plain English: bro what can i say  ·  docs: $HYPRBRO_ROOT/README.md"
+    exit 0
+fi
+# not a move: maybe a sentence (`bro ride the hellfire deck`); bro-say explains when it isn't one either
+if [ -x "$say" ]; then
+    bro_env_sane || exit 78
+    exec "$say" "$sub" "$@"
+fi
+echo "bro: no such move: $sub (try: bro help)" >&2
+exit 64

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+if ! bro_installed boombox; then echo "boombox: not installed"; exit 0; fi
+if result=$("$HYPRBRO_ROOT/boombox/bin/bro-boombox" @doctor); then :
+else
+    rc=$?
+    printf '%s\n' "$result"
+    exit "$rc"
+fi
+if [ "$result" = off ]; then echo "boombox: off"; exit 0; fi
+if ! command -v pw-play >/dev/null || ! python3 -IB -c 'import gi; gi.require_version("GUdev", "1.0")'; then
+    echo "boombox: missing pw-play or Python GUdev"; exit 1
+fi
+echo "boombox: $result · $(if bro_live_ok && [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hyprbro-boombox/control" ]; then echo listening; else echo configured; fi)"

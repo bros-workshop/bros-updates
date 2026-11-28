@@ -1,0 +1,59 @@
+// peace.h - HyprBro Peace Out: the power menu + the send-off.
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "bro.h"
+
+#include <sys/types.h>
+
+#define PEACE_VERSION "0.1.0"
+#define PEACE_NS "hyprbro-peace"
+#define PEACE_NS_SENDOFF "hyprbro-peace-sendoff"
+
+enum act { A_SHUTDOWN, A_REBOOT, A_WINDOWS, A_BOOTMENU, A_FIRMWARE, A_LOGOUT, A_LOCK, A_SLEEP, A_N };
+
+struct item {
+    enum act act;
+    const char *id;          // shutdown reboot windows bootmenu firmware logout lock sleep
+    const char *bro;         // "Peace out"
+    const char *plain;       // "Shut down"
+    const char *msg;         // the send-off line under the ring (matches Plymouth's)
+    char key;                // keyboard shortcut (lowercase)
+    int glyph;               // cell in assets/glyphs.png
+    bool destructive;        // hold / countdown to confirm, send-off animation
+    bool available;
+    char can[24];            // logind CanX answer (yes/challenge/inhibited/no/na) or "yes"
+    char entry[128];         // windows: boot loader entry id or "bootnext:XXXX"
+    char warn[256];          // inhibitor note ("T3 Code blocks sleep: Agents are working")
+};
+
+struct items {
+    struct item it[A_N];
+    int order[A_N];          // available items, clockwise from 12 o'clock
+    int n;
+};
+
+// act.c
+void items_init(struct items *I);
+void items_detect(struct items *I);
+struct item *items_find(struct items *I, const char *id);
+bool peace_test_mode(void);
+int hypr_request(const char *req, char *out, size_t n);
+int hypr_windows(char *who, size_t n);                  // number of mapped client windows (+ first titles)
+int hypr_close_all(void);                               // graceful close request to every window
+void peace_lock_now(void);
+int peace_run_action(const struct item *it, bool force); // the real thing (or the test stub); 0 = requested
+pid_t watchdog_start(const struct item *it, double deadline_s, int *write_fd);
+void watchdog_done(int write_fd);                        // the action ran: watchdog stands down
+char *peace_state_line(char *buf, size_t n);             // "full-send · Golden Era"
+
+// ui.c
+extern int peace_lock_fd;      // single-instance lock (closed in the watchdog child)
+bool peace_hover_fancy(void);   // round-3 dial hover (false: `hover = "simple"` / PEACEOUT_HOVER=simple)
+struct peace_opts {
+    const char *only_action;  // `do ACTION`: skip the menu
+    bool no_anim, force, plain;
+    double hold_s, countdown_s, close_timeout;
+    bool close_apps;
+};
+int peace_menu_main(struct peace_opts *o);
+int peace_render_main(int argc, char **argv);

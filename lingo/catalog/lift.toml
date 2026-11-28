@@ -1,0 +1,243 @@
+# lingo catalog: lift (the benchmark). Written by lingo until lift adopts it as lift/lingo.toml.
+format = 1
+component = "lift"
+title = "Lift"
+group = "power"
+summary = "the benchmark: watts per effect (\"gains\")"
+headline = "Do you even lift? Watts per effect, measured honestly."
+body = """
+**Lift** measures what each effect actually costs on _this_ machine, in watts: the rotating border, glow,
+blur, the plasma, the window effects, the cube, the animated cursor. It switches one effect on and off in
+alternating rounds with nobody touching the machine and reports the difference with an honest error bar.
+The results are called **gains**.
+
+The installer offers the short set (`bro lift quick`, ~3 minutes, hands off). `bro lift recommend` turns
+gains into advice ("on battery, the plasma costs 1.8 W: keep it off in chill"). Touch anything while it
+runs and it stops and puts everything back.
+"""
+see = ["concept:gains", "bro lift quick", "bro lift report"]
+names = ["benchmark", "watts", "power usage", "measure"]
+tips = [
+    "`bro lift report` shows what each effect costs on this machine, in watts, with error bars.",
+    "`bro lift recommend` turns the measurements into concrete advice for your battery.",
+]
+
+[[command]]
+path = "lift"
+summary = "the benchmark: watts per effect on this machine"
+headline = "Do you even lift?"
+safety = "careful"
+body = """
+Bare `bro lift` runs the **full** set on your live session (about 25 minutes, hands off; it asks first).
+`bro lift quick` is the ~3 minute set. Name scenarios to run only those (`bro lift plasma border`).
+While it runs, any touch (mouse, keys, touchpad) stops it and restores your settings. Results go to the
+gains file; `bro lift report` shows them.
+"""
+usage = "bro lift [quick|SCENARIO…] [--yes] [--level chill] [--rounds N]"
+examples = [
+    ["bro lift quick", "the short set (~3 min, hands off)"],
+    ["bro lift report", "what each effect costs here"],
+    ["bro lift recommend", "advice from your numbers"],
+    ["bro lift estimate", "how long the full set would take"],
+]
+args = [{ name = "SCENARIO", values = "@lift-scenarios", optional = true, repeat = true, summary = "only these (bro lift list)" }]
+flags = [
+    { name = "--yes", summary = "don't ask" },
+    { name = "--force", summary = "run on a busy machine (results provisional)" },
+    { name = "--nested", summary = "in an invisible nested Hyprland (development)" },
+    { name = "--monitor", arg = "NAME", summary = "measure on this output" },
+    { name = "--level", arg = "LEVEL", values = ["full-send", "chill"], summary = "measure at this power level" },
+    { name = "--rounds", arg = "N", summary = "on/off rounds per scenario" },
+    { name = "--window", arg = "S", summary = "seconds per measurement window" },
+    { name = "--profile", arg = "P", values = ["quick", "full", "dev"], summary = "which set" },
+    { name = "--no-overlay", summary = "no 'hands off' overlay" },
+    { name = "--quick", summary = "same as `quick`" },
+    { name = "--deck", arg = "DECK", values = "@decks", summary = "(nested) deck for the scene" },
+    { name = "--plugins", arg = "LIST", summary = "(nested) plugins to load" },
+    { name = "--json", summary = "machine-readable (report, recommend, probes)" },
+    { name = "--md", summary = "markdown (report)" },
+    { name = "--write", summary = "(recommend) save the recommendation into your config" },
+    { name = "--wait-idle", arg = "MIN", summary = "unattended: start after MIN idle minutes, resume after interruptions" },
+    { name = "--deadline-h", arg = "H", summary = "(with --wait-idle) give up after H hours (default 12)" },
+    { name = "--max-aborts", arg = "N", summary = "(with --wait-idle) give up after N interruptions" },
+    { name = "--instance", arg = "SIG", summary = "(tests) the live code path against a nested Hyprland" },
+]
+see = ["concept:gains", "concept:budget"]
+validate = { kind = "source", files = ["lift/lib/lift/cli.py", "lift/bin/bro-lift"], subs = "py:SUBS", ignore = ["--idle-ms", "--no-abort", "--until"] }  # lift-helper's own flags
+
+[[command]]
+path = "lift quick"
+summary = "the short set (~3 min, hands off) — what the installer offers"
+safety = "careful"
+
+[[command]]
+path = "lift report"
+summary = "what each effect costs here (watts, error bars)"
+safety = "read"
+args = [{ name = "SPEC", values = "@lift-specs", optional = true, summary = "last | ref | RUN | FILE" }]
+flags = [{ name = "--json", summary = "machine-readable" }, { name = "--md", summary = "markdown" }]
+
+[[command]]
+path = "lift recommend"
+summary = "advice from your gains (or the reference for your rig)"
+safety = "read"
+flags = [{ name = "--write", summary = "save it into your config" }, { name = "--yes", summary = "don't ask" }, { name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "lift compare"
+summary = "compare two runs (last, ref, a run id or a file)"
+safety = "read"
+args = [{ name = "A", values = "@lift-specs", summary = "first" }, { name = "B", values = "@lift-specs", summary = "second" }]
+
+[[command]]
+path = "lift list"
+summary = "every scenario, where it can run, which set"
+safety = "read"
+
+[[command]]
+path = "lift probes"
+summary = "which power sensors this machine has"
+safety = "read"
+body = "RAPL (CPU package + Intel GPU), battery discharge, NVIDIA/AMD GPU sensors, per-process GPU time. RAPL is root-only on stock kernels: `bro lift setup-rapl` explains the opt-in."
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "lift estimate"
+summary = "how long a run would take"
+safety = "read"
+args = [{ name = "SCENARIO", values = "@lift-scenarios", optional = true, repeat = true, summary = "scenarios or quick" }]
+
+[[command]]
+path = "lift restore"
+summary = "put back settings an interrupted run left changed"
+safety = "changes"
+see = ["bro oops"]
+
+[[command]]
+path = "lift ship"
+no_sentence = "developers: saves your gains as the reference for this rig"
+summary = "save your gains as the reference for this rig (developers)"
+safety = "changes"
+flags = [{ name = "--force", summary = "ship provisional or nested results anyway" }]
+
+[[command]]
+path = "lift setup-rapl"
+summary = "explain (and how to enable) RAPL power counters"
+safety = "read"
+
+[[command]]
+path = "lift doctor"
+summary = "one status line (budget check)"
+safety = "read"
+
+[[command]]
+path = "lift help"
+summary = "usage"
+safety = "read"
+hidden = true
+
+[[command]]
+path = "lift version"
+summary = "lift's version"
+safety = "read"
+hidden = true
+
+# ------------------------------------------------------------------------------------------- concepts
+[[concept]]
+id = "gains"
+title = "Gains"
+names = ["watts", "power cost", "measurements", "results", "gains.json", "how much power"]
+summary = "what each effect costs on this machine, in watts"
+headline = "Your gains: watts per effect, with error bars."
+body = """
+**Gains** are Lift's results: for each effect, the extra watts it costs while it runs (or joules per event
+for things like a window burning away), measured in alternating on/off rounds with a 95% interval. An
+effect only counts as "over budget" when even the low end of its interval is over, so noise never fails a
+check. Without your own measurements HyprBro uses the shipped reference for a similar rig.
+"""
+try = [["bro lift report", "your gains"], ["bro lift recommend", "what to do about them"]]
+see = ["bro lift", "concept:budget", "concept:send-levels"]
+
+[[concept]]
+id = "budget"
+title = "Power budget"
+names = ["budget", "over budget", "too expensive"]
+summary = "how many watts an effect may cost per rig tier"
+headline = "Every effect gets an allowance."
+body = "`lift/budget.json` sets the watts each effect may cost per tier (potato/solid/beast) at full-send; chill halves it. `bro doctor` (through lift) tells you when a measured effect is over."
+see = ["concept:gains", "concept:rig"]
+
+[[recipe]]
+id = "measure-power"
+task = "find out what the effects cost"
+names = ["watts", "power", "battery drain", "benchmark", "measure"]
+steps = [
+    ["bro lift probes", "which power sensors you have"],
+    ["bro lift estimate quick", "how long it takes"],
+    ["bro lift quick", "measure (hands off ~3 min; any touch aborts and restores)"],
+    ["bro lift report", "the numbers"],
+    ["bro lift recommend", "what to change"],
+]
+see = ["concept:gains"]
+
+[[place]]
+id = "gains-file"
+thing = "your measured gains"
+names = ["gains.json", "benchmark results"]
+path = "$HYPRBRO_STATE/gains.json"
+owner = "lift"
+edit = "no — `bro lift report` reads it"
+
+# ------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["do you even lift", "run the benchmark", "benchmark", "measure the effects", "run a quick benchmark"]
+run = "lift quick"
+theme = "power"
+summary = "the short benchmark (~3 min, hands off)"
+
+[[phrase]]
+say = ["show me the gains", "what do the effects cost", "how much do the effects cost", "how much power do the effects use", "show the benchmark results"]
+run = "lift report"
+theme = "power"
+summary = "what each effect costs here"
+
+# ======================================================================================= round 3: every move
+[[phrase]]
+say = ["any advice", "what should i change", "how do i get more fps", "recommend settings", "what should i turn off"]
+run = "lift recommend"
+theme = "the machine"
+
+[[phrase]]
+say = ["compare my last run", "compare to the reference", "how did i do compared to the reference", "compare the runs"]
+run = "lift compare last ref"
+theme = "the machine"
+
+[[phrase]]
+say = ["what can you benchmark", "list the benchmarks", "which scenarios are there"]
+run = "lift list"
+theme = "the machine"
+
+[[phrase]]
+say = ["what power sensors do i have", "can you measure power", "which power probes are there"]
+run = "lift probes"
+theme = "the machine"
+
+[[phrase]]
+say = ["how long would a benchmark take", "how long does lift take", "estimate the benchmark"]
+run = "lift estimate"
+theme = "the machine"
+
+[[phrase]]
+say = ["put my settings back after the benchmark", "undo the benchmark", "restore after lift", "the benchmark left things changed"]
+run = "lift restore"
+theme = "the machine"
+
+[[phrase]]
+say = ["how do i get power readings", "enable the power counters", "set up rapl"]
+run = "lift setup-rapl"
+theme = "the machine"
+
+[[phrase]]
+say = ["is lift ok", "lift status", "can i run the benchmark"]
+run = "lift doctor"
+theme = "the machine"

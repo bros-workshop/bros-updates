@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# bro-help: hypr-pacer settings and status (covered_cull, frame_cap, legacy/HyprBro build)
+# bro pacer status             build in use, fragment mode (adopted legacy / HyprBro build), settings, live status
+# bro pacer set KEY VALUE      rewrites the fragment → one reload. KEYs below.
+# bro pacer use legacy|hyprbro adopted machines: run the old hand-built ~/.local/lib/hypr-pacer build again
+#                              (the HyprBro build is parked as current.off) or switch back. One reload, live
+#                              swap. The next `bro pin rebuild pacer` (or pacman hook) also switches to HyprBro.
+#   covered_cull true|false (default false): don't render windows or the pre-blur under an opaque full-monitor
+#     top/overlay layer (screensaver, splash, power menu). Off until the overlays' opaque regions are checked.
+#   frame_cap auto|true|false (default auto = the rig's DisplayLink capability; on an adopted machine auto keeps
+#     what your own pacer block had, i.e. off): cap renders of DisplayLink/evdi outputs to their refresh rate.
+# Settings live in $HYPRBRO_CONFIG/pacer.conf; a deck can override them (.pacer.covered_cull, .pacer.frame_cap).
+# While pacer still runs the adopted legacy build, the fragment is your old block and settings wait for
+# `bro pin rebuild pacer`.
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=pacer
+conf="$HYPRBRO_CONFIG/pacer.conf"
+frag="$HYPRBRO_HYPR/hyprbro/40-pacer.lua"
+case "${1:-status}" in
+    status)
+        bro_installed pacer || bro_die "pacer isn't installed (bro install --only pacer)"
+        if grep -qs 'hypr-pacer/loader.lua' "$frag"; then echo "mode      adopted legacy build ($(cat "$HOME/.local/lib/hypr-pacer/current" 2>/dev/null || echo '?'))"
+        else echo "mode      HyprBro build ($(cat "$HYPRBRO_LIB/pacer/current" 2>/dev/null || echo 'none'))"; fi
+        if [ -f "$HYPRBRO_LIB/pacer/current.off" ]; then echo "parked    HyprBro build $(cat "$HYPRBRO_LIB/pacer/current.off") (bro pacer use hyprbro)"; fi
+        echo "settings  $(grep -v '^#' "$conf" 2>/dev/null | xargs || true)${conf:+ ($conf)}"
+        grep -o 'level: .*' "$frag" 2>/dev/null | sed 's/^/fragment  /' || true
+        bro_hyprctl pacer 2>/dev/null | head -n 3 | sed 's/^/live      /' || true ;;
+    get)
+        . "$HYPRBRO_ROOT/pacer/lib/config.sh"
+        frame=$(pacer_conf frame_cap auto)
+        cull=$(pacer_conf covered_cull false)
+        case "$frame" in true | false | auto) ;; *) frame=auto ;; esac
+        jq -cn --arg frame "$frame" --arg cull "$cull" \
+            '{pacer: {frame_cap: $frame, covered_cull: ($cull == "true")}}' ;;
+    set)
+        [ $# -eq 3 ] || bro_die "pacer set KEY VALUE"
+        case "$2=$3" in covered_cull=true | covered_cull=false | frame_cap=true | frame_cap=false | frame_cap=auto) ;;
+            *) bro_die "pacer: unknown setting '$2=$3' (covered_cull true|false, frame_cap auto|true|false)" ;; esac
+        mkdir -p "$HYPRBRO_CONFIG" "$HYPRBRO_STATE"
+        exec {lock_fd}>"$HYPRBRO_STATE/.pacer.lock"
+        flock -x "$lock_fd"
+        staged=$(mktemp "$HYPRBRO_CONFIG/.pacer.XXXXXX")
+        trap 'rm -f -- "$staged"' EXIT
+        { grep -v "^$2 *=" "$conf" 2>/dev/null || true; echo "$2 = $3"; } >"$staged"
+        mv -f -- "$staged" "$conf"
+        bro_installed pacer && "$HYPRBRO_ROOT/pacer/hooks/install" --fragment
+        bro_ok "$2 = $3$(grep -qs 'hypr-pacer/loader.lua' "$frag" && echo ' (applies once pacer runs the HyprBro build: bro pin rebuild pacer)')" ;;
+    use)
+        bro_installed pacer || bro_die "pacer isn't installed (bro install --only pacer)"
+        lib="$HYPRBRO_LIB/pacer" orig="$HYPRBRO_STATE/adopt/hyprland.lua.orig"
+        case "${2:-}" in
+            legacy)
+                grep -qs 'hypr-pacer/loader.lua' "$orig" || bro_die "pacer: this machine has no adopted hand-built pacer"
+                [ -f "$HOME/.local/lib/hypr-pacer/current" ] || bro_die "pacer: the legacy build is gone (~/.local/lib/hypr-pacer/current)"
+                if [ -f "$lib/current" ]; then mv -f -- "$lib/current" "$lib/current.off"; fi
+                "$HYPRBRO_ROOT/pacer/hooks/install" --fragment
+                bro_ok "pacer: on the legacy build $(cat "$HOME/.local/lib/hypr-pacer/current") (bro pacer use hyprbro switches back)" ;;
+            hyprbro)
+                if [ ! -f "$lib/current" ] && [ -f "$lib/current.off" ]; then mv -f -- "$lib/current.off" "$lib/current"; fi
+                [ -f "$lib/current" ] || bro_die "pacer: no HyprBro build yet (bro pin rebuild pacer)"
+                "$HYPRBRO_ROOT/pacer/hooks/install" --fragment
+                bro_ok "pacer: on the HyprBro build $(cat "$lib/current")" ;;
+            *) bro_die "pacer use legacy|hyprbro" ;;
+        esac ;;
+    -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) bro_die "pacer: unknown move '$1' (status | set | use)" ;;
+esac

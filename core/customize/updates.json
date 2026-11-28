@@ -1,0 +1,161 @@
+{
+  "contract": 1,
+  "id": "updates",
+  "title": "Updates",
+  "icon": "refresh",
+  "order": 83,
+  "store": {
+    "get": [
+      "bro",
+      "update",
+      "status",
+      "--json"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Update settings",
+      "options": [
+        {
+          "key": "update.auto",
+          "label": "Automatic checks",
+          "type": "choice",
+          "default": "off",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "preview": {
+                "image": "{root}/core/customize/decisions/auto-on.svg"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/core/customize/decisions/auto-off.svg"
+              }
+            }
+          ],
+          "help": "Check daily for signed Stable releases when a source is configured and the connection is unmetered.",
+          "set": [
+            "bro",
+            "update",
+            "auto",
+            "{value}"
+          ]
+        },
+        {
+          "key": "update.source",
+          "label": "Source address",
+          "type": "text",
+          "default": "",
+          "help": "Use the public HTTPS address where BrOS releases are published.",
+          "placeholder": "https://…",
+          "set": [
+            "bro",
+            "update",
+            "set-source",
+            "{value}"
+          ],
+          "preview": {
+            "image": "{root}/core/customize/decisions/source.svg"
+          }
+        },
+        {
+          "key": "update.channel",
+          "label": "Channel",
+          "type": "choice",
+          "default": "stable",
+          "help": "Stable uses signed releases. Edge follows the latest development branch without release signatures.",
+          "confirm": "Change the BrOS update channel?",
+          "set": [
+            "bro",
+            "update",
+            "channel",
+            "{value}"
+          ],
+          "choices": [
+            {
+              "value": "stable",
+              "label": "Stable",
+              "preview": {
+                "image": "{root}/core/customize/decisions/stable.svg"
+              }
+            },
+            {
+              "value": "edge",
+              "label": "Edge",
+              "preview": {
+                "image": "{root}/core/customize/decisions/edge.svg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Release details",
+      "options": [
+        {
+          "key": "update.version",
+          "label": "Current version",
+          "type": "readonly",
+          "default": "Unknown",
+          "preview": "none: This is the version currently installed."
+        },
+        {
+          "key": "update.trust",
+          "label": "Trusted signer fingerprint",
+          "type": "readonly",
+          "default": "No trusted signer",
+          "preview": "none: This is a fingerprint of the local signing key."
+        },
+        {
+          "key": "update.result",
+          "label": "Last check",
+          "type": "readonly",
+          "default": "No check yet",
+          "preview": "none: The updater reports this after a check."
+        },
+        {
+          "key": "update.summary",
+          "label": "Release summary",
+          "type": "readonly",
+          "default": "No release summary available",
+          "preview": "none: Shows the summary from the last update check."
+        },
+        {
+          "key": "check",
+          "label": "Check now",
+          "type": "action",
+          "icon": "refresh",
+          "argv": [
+            "bro",
+            "update",
+            "check"
+          ],
+          "preview": {
+            "image": "{root}/core/customize/decisions/check.svg"
+          }
+        },
+        {
+          "key": "undo",
+          "label": "Undo last update",
+          "type": "action",
+          "icon": "arrow-back-up",
+          "help": "Restore the previously installed BrOS release.",
+          "argv": [
+            "bro",
+            "update",
+            "undo",
+            "--confirm"
+          ],
+          "preview": {
+            "image": "{root}/core/customize/decisions/undo.svg"
+          }
+        }
+      ]
+    }
+  ]
+}

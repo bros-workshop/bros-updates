@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# fit hooks/bail: stock look right now, no python needed. Cursor -> Adwaita (static), icons -> Adwaita,
+# Fit's GTK CSS layer neutralized, session env drop-in -> Adwaita (survives relogin until unbail).
+set -uo pipefail
+. "$(dirname "$(readlink -f "$0")")/_common"
+fit_guard_home
+quiet=0; [ "${1:-}" = --quiet ] && quiet=1
+size=24
+for ver in gtk-3.0 gtk-4.0; do
+    f="${XDG_CONFIG_HOME:-$HOME/.config}/$ver/hyprbro.css"
+    if [ -f "$f" ] && ! grep -q 'HyprBro Fit: bailed' "$f"; then
+        cp -f -- "$f" "$f.bailed"
+        printf '/* HyprBro Fit: bailed (stock look). `bro unbail` restores the deck layer. */\n' >"$f"
+    fi
+done
+d="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d"
+if [ -f "$d/50-hyprbro-fit" ]; then   # only rewrite our own drop-in (installed by hooks/install)
+    printf '# HyprBro Fit: bailed -> stock cursor. `bro unbail` rewrites this.\nexport XCURSOR_THEME=Adwaita\nexport XCURSOR_SIZE=%s\nexport HYPRCURSOR_THEME=Adwaita\nexport HYPRCURSOR_SIZE=%s\n' "$size" "$size" >"$d/50-hyprbro-fit"
+fi
+if fit_live_ok; then
+    fit_hyprctl setcursor Adwaita "$size" >/dev/null 2>&1 || true
+    if fit_gsettings_ok; then
+        # only on change: every set is a dconf change Noctalia reacts to (core patch, perf send.md #2)
+        for kv in cursor-theme:Adwaita icon-theme:Adwaita; do
+            [ "$(gsettings get org.gnome.desktop.interface "${kv%%:*}" 2>/dev/null)" = "'${kv#*:}'" ] ||
+                gsettings set org.gnome.desktop.interface "${kv%%:*}" "${kv#*:}" 2>/dev/null || true
+        done
+    fi
+fi
+[ "$quiet" = 1 ] || bro_ok "fit: bailed to the stock cursor + icons"
+exit 0

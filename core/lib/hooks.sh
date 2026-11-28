@@ -1,0 +1,606 @@
+# shellcheck shell=bash
+# HyprBro shared shell helpers. Source me from bash:  . "$HYPRBRO_ROOT/core/lib/hooks.sh"
+# Owned by the core component. Stable contract (other components rely on these names; only add, never
+# rename): the HYPRBRO_* variables below, bro_components, bro_run_hook, bro_bailed, bro_installed,
+# bro_installed_components, bro_fragment, bro_put*, bro_unput_all. Full contract: docs/COMPONENTS.md.
+# Everything else here is a convenience for hook authors and is documented in core/README.md.
+# Works without jq/python (Bail depends on that).
+
+: "${HYPRBRO_ROOT:?HYPRBRO_ROOT is not set (run through bro, or export it)}"
+case "${XDG_CONFIG_HOME:-}" in /*) ;; *) unset XDG_CONFIG_HOME ;; esac   # relative XDG paths are invalid
+case "${XDG_STATE_HOME:-}" in /*) ;; *) unset XDG_STATE_HOME ;; esac
+export HYPRBRO_CONFIG="${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}"
+export HYPRBRO_STATE="${HYPRBRO_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/hyprbro}"
+export HYPRBRO_LIB="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}"
+export HYPRBRO_RIG="${HYPRBRO_RIG:-$HYPRBRO_CONFIG/rig.json}"
+export HYPRBRO_DECK="${HYPRBRO_DECK:-$HYPRBRO_STATE/deck.json}"
+export HYPRBRO_SEND="${HYPRBRO_SEND:-$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo full-send)}"
+# Where the Hyprland side lives (fragments go to $HYPRBRO_HYPR/hyprbro/<order>-<comp>.lua).
+export HYPRBRO_HYPR="${HYPRBRO_HYPR:-${XDG_CONFIG_HOME:-$HOME/.config}/hypr}"
+
+# ---------------------------------------------------------------------------------------- components
+# bro_component_order DIR: the "order" of a component (default 50). Uses jq when present, else a sed
+# fallback that understands the one-line `"order": 40` form every component.json uses.
+bro_component_order() {
+    local f="$1/component.json" o=""
+    if command -v jq >/dev/null 2>&1; then
+        o=$(jq -r '.order // 50' "$f" 2>/dev/null)
+    else
+        o=$(sed -n 's/.*"order"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$f" 2>/dev/null | head -n1)
+    fi
+    case "$o" in '' | *[!0-9]*) o=50 ;; esac
+    echo "$o"
+}
+
+# bro_components: component dirs in run order (component.json "order", then name).
+# Honors HYPRBRO_ONLY="comp,comp" (used by `bro install --only`).
+bro_components() {
+    local d name
+    for d in "$HYPRBRO_ROOT"/*/; do
+        d="${d%/}"
+        [ -f "$d/component.json" ] || continue
+        name="${d##*/}"
+        if [ -n "${HYPRBRO_ONLY:-}" ]; then
+            case ",$HYPRBRO_ONLY," in *",$name,"*) ;; *) continue ;; esac
+        fi
+        printf '%s\t%s\n' "$(bro_component_order "$d")" "$d"
+    done | sort -n -k1,1 -k2,2 | cut -f2
+}
+
+# Detect a split HOME/XDG environment before a hook writes across sandbox boundaries.
+# The dry-run jail and explicit HYPRBRO_ALLOW_SPLIT_HOME setting permit split paths.
+bro_env_sane() {
+    [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 0
+    [ "${HYPRBRO_ALLOW_SPLIT_HOME:-0}" = 1 ] && return 0
+    local v val bad=""
+    for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME HYPRBRO_CONFIG HYPRBRO_STATE HYPRBRO_LIB HYPRBRO_HYPR; do
+        val="${!v:-}"
+        [ -n "$val" ] || continue
+        case "$val" in "$HOME" | "$HOME"/*) ;; *) bad="$bad $v=$val" ;; esac
+    done
+    [ -z "$bad" ] && return 0
+    echo "bro: refusing to run hooks: not under HOME=$HOME:$bad" >&2
+    echo "     A half-sandboxed environment writes into the wrong home. Set HOME and all four XDG_* dirs to the same" >&2
+    echo "     place (env -i ... or unset them), or HYPRBRO_ALLOW_SPLIT_HOME=1 if this really is what you want." >&2
+    return 1
+}
+
+# bro_component_json COMP JQ_FILTER: read a field from a component.json (needs jq).
+bro_component_json() {
+    jq -r "$2" "$HYPRBRO_ROOT/$1/component.json" 2>/dev/null
+}
+
+# ---------------------------------------------------------------------------------------- registry
+# The one authoritative list of installed components: $HYPRBRO_STATE/installed/<comp> (one small file per
+# component, "key=value" lines). `bro install` registers a component once its hooks/install succeeded;
+# `bro uninstall` removes it. Runtime hooks (everything but install / install-root) only ever run for
+# registered components. Plain files on purpose: Bail reads them without jq or python.
+# $HYPRBRO_STATE/hold/<comp> is an explicit override: registered, but skipped by runtime hooks (an
+# emergency brake; `bro hooks hold|release COMP`).
+_bro_registry_seed() { # one-time migration from installed.json (written before the registry existed)
+    local r="$HYPRBRO_STATE/installed" comps c
+    [ -d "$r" ] || [ ! -f "$HYPRBRO_STATE/installed.json" ] && return 0
+    comps=$(sed -n 's/.*"components":"\([^"]*\)".*/\1/p' "$HYPRBRO_STATE/installed.json" | head -n1)
+    [ -n "$comps" ] || return 0
+    mkdir -p "$r" || return 0
+    for c in $comps; do printf 'time=%s\nby=migrated from installed.json\n' "$(date -Is)" >"$r/$c"; done
+}
+bro_installed() { _bro_registry_seed; [ -e "$HYPRBRO_STATE/installed/$1" ]; }
+# a hold someone put on purpose (not one of the registry's own "not installed" markers below)
+bro_held() { [ -e "$HYPRBRO_STATE/hold/$1" ] && ! grep -qx 'by=registry' "$HYPRBRO_STATE/hold/$1" 2>/dev/null; }
+# Compatibility bridge for runners that don't ask the registry yet but do honor hold markers (send's own
+# loop, as of 2026-11-25): every component that is NOT installed gets hold/<comp> with "by=registry";
+# registering removes that marker again. Holds put by a person (bro hooks hold) are never touched.
+bro_registry_sync_holds() {
+    local d c h
+    [ -d "$HYPRBRO_STATE" ] || return 0
+    mkdir -p "$HYPRBRO_STATE/hold"
+    while IFS= read -r d; do
+        c="${d##*/}" h="$HYPRBRO_STATE/hold/${d##*/}"
+        if bro_installed "$c"; then
+            grep -qx 'by=registry' "$h" 2>/dev/null && rm -f "$h"
+        elif [ ! -e "$h" ]; then
+            printf 'by=registry\nreason=not installed (bro install --only %s)\n' "$c" >"$h"
+        fi
+    done < <(HYPRBRO_ONLY="" bro_components)
+    return 0
+}
+# bro_register COMP [key=value...] / bro_unregister COMP (the installer calls these; `bro hooks register`)
+bro_register() {
+    local c="$1" r="$HYPRBRO_STATE/installed"
+    shift
+    _bro_registry_seed   # never let a first register skip the one-time migration
+    mkdir -p "$r" || return 1
+    local tmp
+    tmp=$(mktemp "$r/.$c.XXXXXX") || return 1
+    {
+        printf 'time=%s\n' "$(date -Is)"
+        if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; fi
+    } >"$tmp" || { rm -f "$tmp"; return 1; }
+    if [ -f "$r/$c" ] && grep -q '^time=' "$r/$c" &&
+        cmp -s <(tail -n +2 "$tmp") <(tail -n +2 "$r/$c"); then
+        rm -f "$tmp"
+    else
+        mv -f "$tmp" "$r/$c"
+    fi
+}
+bro_unregister() { _bro_registry_seed; rm -f "$HYPRBRO_STATE/installed/$1"; }
+# bro_installed_components: registered component dirs, in run order (honors HYPRBRO_ONLY)
+bro_installed_components() {
+    local d
+    _bro_registry_seed
+    while IFS= read -r d; do [ -e "$HYPRBRO_STATE/installed/${d##*/}" ] && echo "$d"; done < <(bro_components)
+    return 0
+}
+# bro_hook_targets HOOK: the component dirs a runtime HOOK runs in: registered, not on hold, hook executable.
+# HYPRBRO_HOOKS_ALL=1 ignores the registry (tests only).
+bro_hook_targets() {
+    local hook="$1" d
+    while IFS= read -r d; do
+        [ -x "$d/hooks/$hook" ] || continue
+        if [ "${HYPRBRO_HOOKS_ALL:-0}" != 1 ]; then
+            bro_installed "${d##*/}" || continue
+            bro_held "${d##*/}" && continue
+        fi
+        echo "$d"
+    done < <(bro_components)
+    return 0
+}
+
+# bro_repo: the git checkout HyprBro is developed / updated in. HYPRBRO_ROOT may be a release (no .git): then the
+# checkout it was made from (its .hyprbro-release "from=").
+bro_repo() {
+    local from=""
+    [ -n "${HYPRBRO_REPO:-}" ] && { echo "$HYPRBRO_REPO"; return 0; }
+    [ -f "$HYPRBRO_ROOT/.hyprbro-release" ] && from=$(sed -n 's/^from=//p' "$HYPRBRO_ROOT/.hyprbro-release" | head -n1)
+    if [ -n "$from" ] && [ -d "$from" ]; then echo "$from"; else echo "$HYPRBRO_ROOT"; fi
+}
+# bro_release_root: the HYPRBRO_ROOT a long-running service gets — $HYPRBRO_LIB/release/current, the committed
+# snapshot `bro release` / `bro install` made (a stable path: the symlink moves, the path doesn't), or the repo
+# itself before the first release. Use it for ExecStart= and Environment=HYPRBRO_ROOT= (docs/COMPONENTS.md §10).
+bro_release_root() {
+    if [ -f "$HYPRBRO_LIB/release/current/.hyprbro-release" ]; then echo "$HYPRBRO_LIB/release/current"; else echo "$HYPRBRO_ROOT"; fi
+}
+
+# bro_run_hook HOOK [ARGS...]: run a runtime HOOK (deck, send, bail, unbail, lift, doctor, rebuilt, ...) in
+# every registered, not-held component that has it, in order. A failing hook is reported and does not stop
+# the others. Returns the number of failures (capped at 124); 125 = refused (half-sandboxed environment).
+# Each hook gets HYPRBRO_COMPONENT, HYPRBRO_COMPONENT_DIR and HYPRBRO_BATCH=1 and is killed after
+# HYPRBRO_HOOK_TIMEOUT seconds (default 120). Fragment writes inside the batch cause ONE Hyprland reload
+# at the end (bro_reload_commit), not one per file. install/install-root are the installer's, not this.
+bro_run_hook() {
+    local hook="$1" d fails=0 rc
+    shift
+    bro_env_sane || return 125
+    case "$hook" in install | install-root) echo "bro: bro_run_hook won't run $hook hooks (that's bro install's job)" >&2; return 125 ;; esac
+    while IFS= read -r d; do
+        rc=0
+        HYPRBRO_COMPONENT="${d##*/}" HYPRBRO_COMPONENT_DIR="$d" HYPRBRO_BATCH=1 \
+            bro_timeout "${HYPRBRO_HOOK_TIMEOUT:-120}" "$d/hooks/$hook" "$@" || rc=$?
+        if [ "$rc" -ne 0 ]; then
+            if [ "$rc" -eq 124 ]; then echo "bro: ${d##*/}: $hook hook timed out after ${HYPRBRO_HOOK_TIMEOUT:-120}s" >&2
+            else echo "bro: ${d##*/}: $hook hook failed (exit $rc)" >&2; fi
+            fails=$((fails + 1))
+        fi
+    done < <(bro_hook_targets "$hook")
+    [ -n "${HYPRBRO_BATCH:-}" ] || bro_reload_commit
+    [ "$fails" -gt 124 ] && fails=124
+    return "$fails"
+}
+
+# ---------------------------------------------------------------------------------------- reload batching
+# Hyprland 0.57.2 reloads its config once per inotify event in a watched directory (CREATE, DELETE, MOVED_*,
+# CLOSE_WRITE), with no debounce. So the loader watches $HYPRBRO_STATE/reload/, which holds exactly ONE file,
+# `stamp`: created before Hyprland arms the watch (core's install hook / the loader), afterwards only ever
+# rewritten IN PLACE (truncate + write = a single CLOSE_WRITE = exactly one reload). Nothing else may be created,
+# renamed or deleted in there — the batch marker lives outside: $HYPRBRO_STATE/reload.pending.
+# bro_fragment / bro_remove_fragment call bro_reload_request when a fragment really changed: inside a hook batch
+# (HYPRBRO_BATCH=1) that only marks pending and the batch ends with ONE reload (bro_reload_commit, which the
+# runner calls); standalone it reloads at once. Components that write fragments themselves: bro_reload_request
+# (bash), or `bro hooks reload` / `bro hooks commit`, or — inside a batch — append your component name as a
+# line to $HYPRBRO_STATE/reload.pending (any content works; the name shows up in reload.log).
+# Live evals (`hyprctl eval dofile(fragment)`, cheaper than a reload for a pure hl.config fragment): inside a
+# batch don't eval, QUEUE — append the fragment's absolute path to $HYPRBRO_STATE/reload.evals (bash:
+# bro_reload_eval FILE). At the batch end a pending reload wins (it re-runs every fragment, so the queue is
+# dropped); with no reload pending the queued fragments are evaluated once each, in fragment order.
+# Either way one batch = at most one reload OR one round of evals, never both.
+_bro_stamp() {
+    local s="$HYPRBRO_STATE/reload/stamp"
+    mkdir -p "${s%/*}" 2>/dev/null || return 0
+    date +%s.%N >"$s" 2>/dev/null || true   # in place: never tmp + mv (that would be two events)
+}
+# $HYPRBRO_STATE/fragments.list: the fragment file names, so the loader needn't run `ls` on every parse.
+# Rewritten whenever core's helpers change a fragment, at every batch end and at install/uninstall.
+_bro_fragment_index() {
+    local d="$HYPRBRO_HYPR/hyprbro" f="$HYPRBRO_STATE/fragments.list"
+    mkdir -p "$HYPRBRO_STATE" 2>/dev/null || return 0
+    local x n
+    {
+        for x in "$d"/[0-9]*-*.lua; do
+            n="${x##*/}"
+            if [[ -f "$x" && "$n" =~ ^[0-9]+-[A-Za-z0-9_.-]+\.lua$ ]]; then echo "$n"; fi
+        done
+    } >"$f.tmp" 2>/dev/null && mv -f "$f.tmp" "$f"
+    return 0
+}
+bro_reload_request() {
+    _bro_fragment_index
+    if [ -n "${HYPRBRO_BATCH:-}" ]; then
+        echo "${HYPRBRO_COMPONENT:-?}" >>"$HYPRBRO_STATE/reload.pending"
+    else
+        _bro_stamp
+        _bro_reload_log "reload <- ${HYPRBRO_COMPONENT:-?} (standalone)"
+    fi
+}
+bro_reload_commit() { # end of a batch: one reload if anything asked for it, else the queued live evals
+    local p="$HYPRBRO_STATE/reload.pending" ev="$HYPRBRO_STATE/reload.evals" f who queued="" n=0
+    if [ -e "$ev" ]; then queued=$(sort -u "$ev" 2>/dev/null || true); n=$(grep -c . <<<"$queued" || true); fi
+    if [ -e "$p" ]; then
+        who=$(awk 'NF && !seen[$0]++' "$p" 2>/dev/null | xargs)
+        rm -f "$p" "$ev"
+        _bro_fragment_index
+        _bro_stamp
+        if [ "$n" -gt 0 ]; then who="$who (+$n queued evals dropped: the reload covers them)"; fi
+        _bro_reload_log "reload <- ${who:-?}"
+        return 0
+    fi
+    [ -e "$ev" ] || return 0
+    rm -f "$ev"
+    _bro_fragment_index   # a queued fragment may be a new file: the next parse must see it
+    _bro_reload_log "eval $n: $(while IFS= read -r f; do printf '%s ' "${f##*/}"; done <<<"$queued")"
+    while IFS= read -r f; do
+        if [ -n "$f" ] && [ -f "$f" ]; then _bro_eval "$f"; fi
+    done <<<"$queued"
+    return 0
+}
+# $HYPRBRO_STATE/reload.log: one line per batch end / standalone reload (what it cost, who asked) — for the
+# perf thread and `bro hooks log`. Trimmed to the last 100 lines past 16 KiB.
+_bro_reload_log() {
+    local l="$HYPRBRO_STATE/reload.log"
+    echo "$(date '+%F %T.%3N') $*" >>"$l" 2>/dev/null || return 0
+    if [ "$(stat -c %s -- "$l" 2>/dev/null || echo 0)" -gt 16384 ]; then
+        tail -n 100 -- "$l" >"$l.tmp" 2>/dev/null && mv -f -- "$l.tmp" "$l"
+    fi
+    return 0
+}
+# bro_reload_eval FILE: apply a fragment live — queued while in a batch (see above), at once otherwise.
+bro_reload_eval() {
+    if [ -n "${HYPRBRO_BATCH:-}" ]; then echo "$1" >>"$HYPRBRO_STATE/reload.evals"; return 0; fi
+    _bro_eval "$1"
+}
+# bro_live_ok: may we talk to a running Hyprland? Same rule as send/longboard's env.live_allowed(): never with
+# HYPRBRO_NO_LIVE=1; in a sandbox HOME only when HYPRBRO_HYPR_SIG names the (nested) instance to target.
+bro_live_ok() {
+    [ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && return 1
+    [ -n "${HYPRBRO_HYPR_SIG:-}" ] && return 0
+    local real
+    real=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)
+    [ -n "$real" ] && [ "$(realpath -m "$HOME")" = "$(realpath -m "$real")" ]
+}
+_bro_eval() {
+    bro_live_ok || return 0
+    bro_bailed && return 0
+    local sig="${HYPRBRO_HYPR_SIG:-}" exe="${HYPRBRO_HYPRCTL:-hyprctl}"
+    [ -n "$sig" ] || sig=$(bro_hypr_sig 2>/dev/null) || true
+    [ -n "$sig" ] && command -v "$exe" >/dev/null 2>&1 || return 0
+    bro_timeout 5 "$exe" -i "$sig" eval "dofile([==[$1]==])" >/dev/null 2>&1 || true
+}
+
+# bro_timeout SECONDS CMD...: coreutils timeout when available, plain exec otherwise.
+bro_timeout() {
+    local t="$1"
+    shift
+    if command -v timeout >/dev/null 2>&1; then timeout --kill-after=5 "$t" "$@"; else "$@"; fi
+}
+
+bro_bailed() { [ -e "$HYPRBRO_STATE/bailed" ]; }
+
+# ---------------------------------------------------------------------------------------- sudo
+# bro_sudo CMD...: sudo that also works without a terminal, in this order:
+#   1. _BRO_SUDO_PW (shell variable, never exported; set by `bro install --sudo-stdin`) → sudo -S
+#   2. a terminal on stdin → plain sudo (asks)
+#   3. SUDO_ASKPASS set → sudo -A (a GUI/askpass program asks)
+#   4. otherwise sudo -n (works with NOPASSWD or a cached ticket, fails at once instead of hanging)
+bro_sudo() {
+    if [ -n "${HYPRBRO_UPDATE_SUDO:-}" ]; then sudo -n "$@"
+    elif [ -n "${_BRO_SUDO_PW:-}" ]; then sudo -S -p '' "$@" <<<"$_BRO_SUDO_PW"
+    elif [ -t 0 ]; then sudo "$@"
+    elif [ -n "${SUDO_ASKPASS:-}" ]; then sudo -A "$@"
+    else sudo -n "$@"
+    fi
+}
+# bro_sudo_possible: 0 if bro_sudo can get root here (without actually doing anything as root)
+bro_sudo_possible() {
+    [ -n "${HYPRBRO_UPDATE_SUDO:-}" ] && { sudo -n true; return; }
+    [ -n "${_BRO_SUDO_PW:-}" ] && { sudo -S -p '' -v <<<"$_BRO_SUDO_PW" 2>/dev/null; return; }
+    [ -t 0 ] && return 0
+    [ -n "${SUDO_ASKPASS:-}" ] && [ -x "${SUDO_ASKPASS%% *}" ] && return 0
+    sudo -n true 2>/dev/null
+}
+
+# ---------------------------------------------------------------------------------------- voice
+# Bro voice for humans, precise for logs. All go to stderr except bro_say.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    _bro_b=$'\033[1m' _bro_r=$'\033[0m' _bro_red=$'\033[31m' _bro_yel=$'\033[33m' _bro_grn=$'\033[32m' _bro_dim=$'\033[2m'
+else
+    _bro_b='' _bro_r='' _bro_red='' _bro_yel='' _bro_grn='' _bro_dim=''
+fi
+bro_say()  { printf '%s\n' "$*"; }
+bro_step() { printf '%s==> %s%s\n' "$_bro_b" "$*" "$_bro_r"; }
+bro_ok()   { printf '%s  ✓ %s%s\n' "$_bro_grn" "$*" "$_bro_r"; }
+bro_warn() { printf '%sbro: heads up: %s%s\n' "$_bro_yel" "$*" "$_bro_r" >&2; }
+bro_err()  { printf '%sbro: %s%s\n' "$_bro_red" "$*" "$_bro_r" >&2; }
+bro_die()  { bro_err "$*"; exit 1; }
+
+# Run the transaction with the home locked. Only the waiting parent owns the
+# descriptor, so a hook's background process cannot hold it after completion.
+bro_run_install_locked() {
+    local lock_fd
+    exec {lock_fd}<"$HOME"
+    flock -n "$lock_fd" || bro_die "another BrOS install, update, or release is running"
+    if (
+        exec {lock_fd}<&-
+        exec env HYPRBRO_INSTALL_LOCKED=1 "$@"
+    ); then exit 0; else exit $?; fi
+}
+
+# ---------------------------------------------------------------------------------------- dry-run aware fs
+# HYPRBRO_DRY_RUN=1 is set by `bro install --dry-run`. Hooks run inside an overlay of $HOME then, so
+# plain file writes are safe and get shown as a diff; bro_run is for commands with outside effects.
+bro_dry_run() { [ "${HYPRBRO_DRY_RUN:-0}" = 1 ]; }
+
+# bro_run CMD...: run a command, or just print it in dry-run mode. Inside the dry-run jail it runs:
+# commands with outside effects are shims there that record "would run" for the plan.
+bro_run() {
+    if bro_dry_run && [ -z "${HYPRBRO_IN_JAIL:-}" ]; then
+        printf 'would run: %s\n' "$*" >&2
+        return 0
+    fi
+    "$@"
+}
+
+# bro_backup FILE: copy FILE to FILE.bak-hyprbro-<time> once per install run (only if it exists).
+bro_backup() {
+    local f="$1" stamp="${HYPRBRO_RUN_STAMP:-$(date +%Y%m%d-%H%M%S)}"
+    [ -e "$f" ] || [ -L "$f" ] || return 0
+    [ -e "$f.bak-hyprbro-$stamp" ] && return 0
+    cp -a -- "$f" "$f.bak-hyprbro-$stamp"
+}
+
+# bro_install_file SRC DST [MODE]: install SRC at DST atomically (write next to it, rename over it).
+# A different existing DST is backed up first. Unchanged files are left alone (no mtime churn).
+bro_install_file() {
+    local src="$1" dst="$2" mode="${3:-0644}"
+    _bro_mkdirs "$(dirname -- "$dst")"
+    if [ -f "$dst" ] && cmp -s -- "$src" "$dst"; then
+        chmod "$mode" -- "$dst"
+        return 0
+    fi
+    [ -e "$dst" ] && bro_backup "$dst"
+    install -m "$mode" -- "$src" "$dst.hyprbro-new.$$" && mv -f -- "$dst.hyprbro-new.$$" "$dst"
+}
+
+# bro_write DST [MODE] < content: like bro_install_file, content from stdin.
+bro_write() {
+    local dst="$1" mode="${2:-0644}" tmp
+    _bro_mkdirs "$(dirname -- "$dst")"
+    tmp="$dst.hyprbro-new.$$"
+    cat >"$tmp" || { rm -f -- "$tmp"; return 1; }
+    if [ -f "$dst" ] && cmp -s -- "$tmp" "$dst"; then
+        rm -f -- "$tmp"
+        chmod "$mode" -- "$dst"
+        return 0
+    fi
+    [ -e "$dst" ] && bro_backup "$dst"
+    chmod "$mode" -- "$tmp" && mv -f -- "$tmp" "$dst"
+}
+
+# ---------------------------------------------------------------------------------------- manifest
+# Files a component puts into $HOME are recorded in $HYPRBRO_STATE/manifest/<comp>.tsv
+# ("<sha256>\t<kind>\t<absolute path>", kind = file | dir | fragment | link | restore). Update then never clobbers your
+# edits, and `bro uninstall` removes exactly what was put there (edited files are kept and reported).
+_bro_manifest() { echo "$HYPRBRO_STATE/manifest/${HYPRBRO_COMPONENT:-core}.tsv"; }
+_bro_sha() { sha256sum <"$1" 2>/dev/null | cut -c1-64; }
+_bro_manifest_get() { # PATH -> recorded sha (empty if none)
+    local m
+    m=$(_bro_manifest)
+    [ -f "$m" ] && awk -F'\t' -v p="$1" '$3 == p { s = $1 } END { if (s) print s }' "$m"
+}
+_bro_manifest_set() { # SHA KIND PATH
+    local m tmp
+    m=$(_bro_manifest)
+    # An identical record already occupies its correct place in uninstall order.
+    if [ -f "$m" ] && awk -F '\t' -v p="$3" -v sha="$1" -v kind="$2" '
+        $3 == p { count++; matches = ($1 == sha && $2 == kind) }
+        END {exit !(count == 1 && matches)}
+    ' "$m"; then return 0; fi
+    mkdir -p -- "$(dirname -- "$m")"
+    tmp="$m.tmp.$$"
+    { [ -f "$m" ] && awk -F'\t' -v p="$3" '$3 != p' "$m"; printf '%s\t%s\t%s\n' "$1" "$2" "$3"; } >"$tmp" && mv -f -- "$tmp" "$m"
+}
+_bro_mkdirs() { # DIR: mkdir -p, recording every directory we create
+    local d="$1" todo=()
+    while [ -n "$d" ] && [ "$d" != / ] && [ ! -d "$d" ]; do todo=("$d" "${todo[@]}"); d=$(dirname -- "$d"); done
+    for d in "${todo[@]}"; do mkdir -- "$d" && _bro_manifest_set - dir "$d"; done
+    return 0
+}
+# bro_mkdir DIR...: mkdir -p that remembers which directories it created; bro_unput_all (uninstall) removes
+# them again once they are empty. Use it for dirs your own code (python, a daemon) fills later.
+bro_mkdir() {
+    local d
+    for d in "$@"; do _bro_mkdirs "$d"; done
+    return 0
+}
+
+# a file that wasn't ours gets backed up, and uninstall puts it back ("restore" record: sha field = original path)
+_bro_backup_for_restore() {
+    local f="$1" bak="$1.bak-hyprbro-${HYPRBRO_RUN_STAMP:-$(date +%Y%m%d-%H%M%S)}"
+    [ -e "$bak" ] || cp -a -- "$f" "$bak" || return 1
+    _bro_manifest_set "$f" restore "$bak"
+}
+
+# bro_put SRC DST [MODE]: install a file the component owns.
+#   missing → installed · identical → nothing · unchanged since we put it → replaced ·
+#   edited by you → kept; the new version goes next to it as DST.hyprbro-new (and a warning)
+#   not ours (never recorded) → backed up (DST.bak-hyprbro-<time>) and replaced; uninstall restores it
+bro_put() {
+    local src="$1" dst="$2" mode="${3:-0644}" new cur old
+    new=$(_bro_sha "$src")
+    _bro_mkdirs "$(dirname -- "$dst")"
+    if [ -e "$dst" ] || [ -L "$dst" ]; then
+        cur=$(_bro_sha "$dst")
+        old=$(_bro_manifest_get "$dst")
+        if [ "$cur" = "$new" ] && [ ! -L "$dst" ]; then
+            chmod "$mode" -- "$dst"
+            _bro_manifest_set "$new" file "$dst"
+            return 0
+        fi
+        if [ -n "$old" ] && [ "$old" != - ] && [ "$cur" != "$old" ]; then
+            install -m "$mode" -- "$src" "$dst.hyprbro-new"
+            bro_warn "kept your edited ${dst/#$HOME/\~}; HyprBro's new version is next to it: ${dst/#$HOME/\~}.hyprbro-new"
+            return 0
+        fi
+        [ -z "$old" ] && _bro_backup_for_restore "$dst"
+    fi
+    install -m "$mode" -- "$src" "$dst.hyprbro-new.$$" || return 1
+    mv -f -- "$dst.hyprbro-new.$$" "$dst" || return 1
+    _bro_manifest_set "$new" file "$dst"
+}
+
+# bro_put_text DST [MODE] < content: bro_put with the content from stdin.
+bro_put_text() {
+    local tmp rc=0
+    tmp=$(mktemp "${TMPDIR:-/tmp}/bro-put.XXXXXX")
+    cat >"$tmp"
+    bro_put "$tmp" "$@" || rc=$?
+    rm -f -- "$tmp"
+    return "$rc"
+}
+
+# bro_put_link TARGET LINK: a symlink the component owns (recorded; an existing non-link is backed up).
+bro_put_link() {
+    local target="$1" lnk="$2"
+    _bro_mkdirs "$(dirname -- "$lnk")"
+    if [ -L "$lnk" ] && [ "$(readlink -- "$lnk")" = "$target" ]; then _bro_manifest_set "$target" link "$lnk"; return 0; fi
+    if [ -e "$lnk" ] || [ -L "$lnk" ]; then _bro_backup_for_restore "$lnk" && rm -f -- "$lnk"; fi
+    ln -s -- "$target" "$lnk" && _bro_manifest_set "$target" link "$lnk"
+}
+
+# bro_unput_all: remove everything the component recorded (newest first). Files you edited are kept
+# and listed; directories are removed only when empty. Prints one line per kept file.
+bro_unput_all() {
+    local m sha kind path
+    m=$(_bro_manifest)
+    [ -f "$m" ] || return 0
+    while IFS=$'\t' read -r sha kind path; do
+        case "$kind" in
+            file | fragment)
+                [ -e "$path" ] || continue
+                if [ "$(_bro_sha "$path")" = "$sha" ]; then
+                    rm -f -- "$path"
+                    if [ "$kind" = fragment ]; then bro_reload_request; fi   # (never `a && b` here: set -e callers)
+                else echo "kept (you edited it): $path"; fi ;;
+            link) if [ -L "$path" ]; then rm -f -- "$path"; fi ;;
+            restore) # put back what was there before HyprBro (sha field = original path)
+                if [ -e "$path" ] && [ ! -e "$sha" ] && [ ! -L "$sha" ]; then mv -- "$path" "$sha"; fi ;;
+        esac
+    done < <(tac -- "$m")
+    # (callers run under set -e: every command here must succeed or be explicitly allowed to fail)
+    local left="" ol="$HYPRBRO_STATE/manifest/.dirs-left" all
+    while IFS=$'\t' read -r sha kind path; do
+        if [ "$kind" = dir ] && [ -d "$path" ]; then rmdir -- "$path" 2>/dev/null || left+="$path"$'\n'; fi
+    done < <(awk -F'\t' '$2 == "dir"' "$m" | sort -t$'\t' -k3,3 -r)
+    # a dir we created that still holds another component's files: every later unput retries it, so the last
+    # one out removes it (any uninstall order leaves the home as it was; a dir with YOUR files in it stays)
+    if [ -n "$left" ] || [ -f "$ol" ]; then
+        all=$({ cat -- "$ol" 2>/dev/null || true; printf '%s' "$left"; } | sort -u -r)
+        : >"$ol.new"
+        while IFS= read -r path; do
+            if [ -n "$path" ] && [ -d "$path" ]; then rmdir -- "$path" 2>/dev/null || echo "$path" >>"$ol.new"; fi
+        done <<<"$all"
+        if [ -s "$ol.new" ]; then mv -f -- "$ol.new" "$ol"; else rm -f -- "$ol.new" "$ol"; fi
+    fi
+    rm -f -- "$m"
+    rmdir -- "$(dirname -- "$m")" 2>/dev/null || true   # only empty once the last component is gone
+    return 0
+}
+
+# ---------------------------------------------------------------------------------------- hyprland fragments
+# bro_fragment ORDER COMP < lua: write ~/.config/hypr/hyprbro/<ORDER>-<COMP>.lua (syntax-checked with
+# luac when available; a fragment that does not compile is refused, the old one is kept).
+bro_fragment() {
+    local order="$1" comp="$2" dst tmp luac=""
+    dst="$HYPRBRO_HYPR/hyprbro/$order-$comp.lua"
+    _bro_mkdirs "$HYPRBRO_HYPR/hyprbro"
+    tmp="$dst.hyprbro-new.$$"
+    cat >"$tmp" || { rm -f -- "$tmp"; return 1; }
+    for luac in luac5.5 luac; do command -v "$luac" >/dev/null 2>&1 && break; luac=""; done
+    if [ -n "$luac" ] && ! "$luac" -p -- "$tmp" 2>/dev/null; then
+        bro_err "$comp: fragment does not compile, kept the old one: $("$luac" -p -- "$tmp" 2>&1 | head -n1)"
+        rm -f -- "$tmp"
+        return 1
+    fi
+    if [ -f "$dst" ] && cmp -s -- "$tmp" "$dst"; then rm -f -- "$tmp"; else mv -f -- "$tmp" "$dst" || return 1; bro_reload_request; fi
+    _bro_manifest_set "$(_bro_sha "$dst")" fragment "$dst"
+}
+
+# bro_remove_fragment COMP: remove every fragment of COMP (any order prefix).
+bro_remove_fragment() {
+    local f
+    for f in "$HYPRBRO_HYPR/hyprbro/"[0-9]*"-$1.lua"; do [ -e "$f" ] && rm -f -- "$f" && bro_reload_request; done
+    return 0
+}
+
+# ---------------------------------------------------------------------------------------- rig / deck
+# bro_rig JQ_FILTER [DEFAULT]: read the rig (Spotter's rig.json). Prints DEFAULT when the rig, the key
+# or jq is missing. Example: bro_rig '.caps.pacer_needed' false
+bro_rig() {
+    local v=""
+    if [ -f "$HYPRBRO_RIG" ] && command -v jq >/dev/null 2>&1; then
+        v=$(jq -r "($1) | if . == null then empty else . end" "$HYPRBRO_RIG" 2>/dev/null)   # (not //: it drops false)
+    fi
+    [ -n "$v" ] && echo "$v" || echo "${2:-}"
+}
+
+# bro_deck JQ_FILTER [DEFAULT]: same for the resolved deck.
+bro_deck() {
+    local v=""
+    if [ -f "$HYPRBRO_DECK" ] && command -v jq >/dev/null 2>&1; then
+        v=$(jq -r "($1) | if . == null then empty else . end" "$HYPRBRO_DECK" 2>/dev/null)  # (not //: it drops false)
+    fi
+    [ -n "$v" ] && echo "$v" || echo "${2:-}"
+}
+
+# ---------------------------------------------------------------------------------------- hyprland
+# bro_hypr_sig: signature of the running Hyprland instance for this user ("" if none). Works from a TTY
+# or SSH too (picks the newest instance whose lock file names a live Hyprland process).
+bro_hypr_sig() {
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then echo "$HYPRLAND_INSTANCE_SIGNATURE"; return 0; fi
+    local rt="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" d pid best="" bestt=0 t
+    for d in "$rt"/hypr/*/; do
+        [ -f "$d/hyprland.lock" ] || continue
+        pid=$(head -n1 "$d/hyprland.lock" 2>/dev/null)
+        case "$pid" in '' | *[!0-9]*) continue ;; esac
+        [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = Hyprland ] || continue
+        t=$(stat -c %Y "$d/hyprland.lock" 2>/dev/null || echo 0)
+        [ "$t" -ge "$bestt" ] && { best="$(basename "$d")"; bestt="$t"; }
+    done
+    echo "$best"
+}
+
+# bro_hyprctl ARGS...: hyprctl against the running instance (no-op + status 1 when there is none).
+bro_hyprctl() {
+    local sig
+    sig=$(bro_hypr_sig)
+    [ -n "$sig" ] && command -v hyprctl >/dev/null 2>&1 || return 1
+    hyprctl --instance "$sig" "$@"
+}
+
+# bro_notify TEXT [MS]: on-screen note (Hyprland notification, else notify-send, else stderr).
+bro_notify() {
+    local text="$1" ms="${2:-6000}"
+    if bro_dry_run; then echo "would notify: $text" >&2; return 0; fi
+    bro_hyprctl notify 1 "$ms" "rgb(38d9de)" "$text" >/dev/null 2>&1 && return 0
+    command -v notify-send >/dev/null 2>&1 && notify-send -a HyprBro -t "$ms" "HyprBro" "$text" 2>/dev/null && return 0
+    echo "$text" >&2
+}

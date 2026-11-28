@@ -1,0 +1,570 @@
+{
+  "contract": 1,
+  "id": "longboard",
+  "title": "Decks",
+  "subtitle": "the whole look in one pick: colors, wallpapers, glass, fire, cursor",
+  "icon": "cards",
+  "order": 5,
+  "_owner": "longboard (took over Top Shelf's provisional page). Pictures live on the Wallpapers page.",
+  "store": {
+    "local": null,
+    "deck_key": null,
+    "set": [
+      "bro",
+      "deck",
+      "set",
+      "{key}",
+      "{json}"
+    ],
+    "unset": [
+      "bro",
+      "deck",
+      "unset",
+      "{key}"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Deck",
+      "options": [
+        {
+          "key": "name",
+          "label": "Ride a deck",
+          "help": "switches everything at once (the desktop is the preview)",
+          "type": "choice",
+          "layout": "tiles",
+          "set": [
+            "bro",
+            "deck",
+            "ride",
+            "{value}"
+          ],
+          "choices_from": {
+            "argv": [
+              "bro",
+              "deck",
+              "list",
+              "--json"
+            ],
+            "value": "name",
+            "label": "label",
+            "help": "help",
+            "image": "{dir}/preview.webp",
+            "current": "current",
+            "opt_in": "opt_in"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Wallpapers",
+      "options": [
+        {
+          "key": "wallpapers.mode",
+          "label": "Across your desktops",
+          "help": "pick the pictures themselves on the Wallpapers page",
+          "type": "choice",
+          "set": [
+            "bro",
+            "wallpaper",
+            "mode",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "wallpaper",
+            "mode",
+            "default"
+          ],
+          "choices": [
+            {
+              "value": "single",
+              "label": "One picture",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/single.webp"
+              }
+            },
+            {
+              "value": "continuation",
+              "label": "Infinite",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/continuation-order.webp"
+              }
+            },
+            {
+              "value": "variants",
+              "label": "Variations",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/variants-order.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "wallpapers.rule",
+          "label": "More desktops than pictures",
+          "type": "choice",
+          "default": "cycle",
+          "choices": [
+            {
+              "value": "cycle",
+              "label": "Go round again",
+              "help": "desktop k shows picture (k-1) mod N",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/cycle-order.webp"
+              }
+            },
+            {
+              "value": "first",
+              "label": "Repeat the first",
+              "help": "extra desktops show picture 1",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/first-order.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "noctalia.palette",
+          "label": "Bar colors",
+          "type": "choice",
+          "set": [
+            "bro",
+            "wallpaper",
+            "colors",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "wallpaper",
+            "colors",
+            "default"
+          ],
+          "choices": [
+            {
+              "value": "wallpaper",
+              "label": "From the picture",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/m3-tonal-spot.webp"
+              }
+            },
+            {
+              "value": "deck",
+              "label": "From the deck",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/deck-palette.webp"
+              }
+            },
+            {
+              "value": "builtin",
+              "label": "Noctalia built-in",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/palette-builtin.webp"
+              }
+            },
+            {
+              "value": "keep",
+              "label": "Keep current",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/palette-keep.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "wallpaper.follow_deck",
+          "label": "When you ride another deck",
+          "type": "choice",
+          "set": [
+            "bro",
+            "wallpaper",
+            "follow-deck",
+            "{value}"
+          ],
+          "choices_from": {
+            "argv": [
+              "bro",
+              "wallpaper",
+              "choices",
+              "follow-deck"
+            ],
+            "value": "value",
+            "label": "label",
+            "help": "help",
+            "current": "current",
+            "image_field": "image"
+          },
+          "preview": {
+            "image": "{root}/longboard/customize/previews/preferences/follow-deck-on.webp"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Colors",
+      "options": [
+        {
+          "key": "palette.accent",
+          "label": "Main accent",
+          "help": "Color highlights and selected items.",
+          "try": false,
+          "default": "#38d9de",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "palette.accent2",
+          "label": "Second accent",
+          "help": "Color secondary highlights.",
+          "try": false,
+          "default": "#b669ff",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "palette.bg",
+          "label": "Background",
+          "help": "Color the base behind the desktop controls.",
+          "try": false,
+          "default": "#0b0d12",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "palette.surface",
+          "label": "Cards and panels",
+          "help": "Color menus, cards, and panels.",
+          "try": false,
+          "default": "#161a22",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "palette.fg",
+          "label": "Text",
+          "help": "Set the main text color.",
+          "try": false,
+          "default": "#e8ecf4",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "palette.muted",
+          "label": "Quiet text",
+          "help": "Color secondary text and icons.",
+          "try": false,
+          "default": "#8b93a7",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "palette.good",
+          "label": "Success",
+          "help": "Color success and ready indicators.",
+          "try": false,
+          "default": "#45da72",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "palette.warn",
+          "label": "Warning",
+          "help": "Color warnings and attention indicators.",
+          "try": false,
+          "default": "#ffdf44",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "palette.bad",
+          "label": "Error",
+          "help": "Color errors and danger indicators.",
+          "try": false,
+          "default": "#ff4545",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#RRGGBB"
+        },
+        {
+          "key": "palette.rainbow",
+          "label": "Deck rainbow",
+          "help": "Enter up to eight comma-separated colors for borders and glow.",
+          "try": false,
+          "default": [
+            "#ff4545",
+            "#ff922b",
+            "#ffdf44",
+            "#45da72",
+            "#38d9de",
+            "#5185ff",
+            "#b669ff"
+          ],
+          "preview": {
+            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+          },
+          "type": "text",
+          "placeholder": "#38d9de, #b669ff"
+        }
+      ]
+    },
+    {
+      "title": "Terminal colors",
+      "options": [
+        {
+          "key": "palette.terminal.normal",
+          "label": "Standard terminal colors",
+          "type": "text",
+          "format": "json-object",
+          "default": {},
+          "help": "Set colors by ANSI name. Omitted names keep the deck’s derived colors.",
+          "placeholder": "{\"red\":\"#ff4545\",\"cyan\":\"#38d9de\"}",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/preferences/terminal-normal.webp"
+          }
+        },
+        {
+          "key": "palette.terminal.bright",
+          "label": "Bright terminal colors",
+          "type": "text",
+          "format": "json-object",
+          "default": {},
+          "help": "Set colors by ANSI name. Omitted names keep the deck’s derived colors.",
+          "placeholder": "{\"red\":\"#ff4545\",\"cyan\":\"#38d9de\"}",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/preferences/terminal-bright.webp"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Shared look",
+      "options": [
+        {
+          "key": "motif",
+          "label": "Deck motif",
+          "type": "choice",
+          "help": "Choose the shape for the lock screen’s Deck motif background.",
+          "choices": [
+            {
+              "value": "ring",
+              "label": "Ring",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/motif-ring.webp"
+              }
+            },
+            {
+              "value": "star",
+              "label": "Star",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/motif-star.webp"
+              }
+            },
+            {
+              "value": "flame",
+              "label": "Flame",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/motif-flame.webp"
+              }
+            },
+            {
+              "value": "grid",
+              "label": "Grid",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/motif-grid.webp"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Shell appearance",
+      "options": [
+        {
+          "key": "noctalia.mode",
+          "label": "Shell appearance",
+          "help": "Choose the light or dark shell treatment.",
+          "type": "choice",
+          "layout": "chips",
+          "choices": [
+            {
+              "value": "dark",
+              "label": "Dark",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/m3-tonal-spot.webp"
+              }
+            },
+            {
+              "value": "light",
+              "label": "Light",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/shell-light.webp"
+              }
+            },
+            {
+              "value": "auto",
+              "label": "Automatic",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/mode-auto.webp"
+              }
+            },
+            {
+              "value": "keep",
+              "label": "Keep current",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/mode-keep.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "noctalia.builtin",
+          "label": "Built-in palette name",
+          "help": "Used when bar colors are set to Noctalia built-in.",
+          "type": "text",
+          "preview": {
+            "image": "{root}/longboard/customize/previews/preferences/shell-builtin.webp"
+          },
+          "placeholder": "Noctalia",
+          "default": "Noctalia",
+          "max_bytes": 80
+        },
+        {
+          "key": "noctalia.wallpaper_scheme",
+          "label": "Picture color style",
+          "help": "Used when bar colors come from the wallpaper.",
+          "type": "choice",
+          "layout": "chips",
+          "choices": [
+            {
+              "value": "m3-tonal-spot",
+              "label": "Tonal",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/m3-tonal-spot.webp"
+              }
+            },
+            {
+              "value": "m3-content",
+              "label": "Content",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/m3-content.webp"
+              }
+            },
+            {
+              "value": "m3-fruit-salad",
+              "label": "Fruit salad",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/m3-fruit-salad.webp"
+              }
+            },
+            {
+              "value": "m3-rainbow",
+              "label": "Rainbow",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/m3-rainbow.webp"
+              }
+            },
+            {
+              "value": "m3-monochrome",
+              "label": "Monochrome",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/m3-monochrome.webp"
+              }
+            },
+            {
+              "value": "vibrant",
+              "label": "Vibrant",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/vibrant.webp"
+              }
+            },
+            {
+              "value": "faithful",
+              "label": "Faithful",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/faithful.webp"
+              }
+            },
+            {
+              "value": "soft",
+              "label": "Soft",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/soft.webp"
+              }
+            },
+            {
+              "value": "dysfunctional",
+              "label": "Dysfunctional",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/dysfunctional.webp"
+              }
+            },
+            {
+              "value": "muted",
+              "label": "Muted",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/muted.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "noctalia.nightlight",
+          "label": "Night light",
+          "help": "Keep the current setting or force it while riding this deck.",
+          "type": "choice",
+          "layout": "chips",
+          "choices": [
+            {
+              "value": "keep",
+              "label": "Keep current",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/nightlight-keep.webp"
+              }
+            },
+            {
+              "value": "on",
+              "label": "On",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/nightlight-on.webp"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/nightlight-off.webp"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

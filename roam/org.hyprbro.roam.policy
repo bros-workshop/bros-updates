@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="org.hyprbro.roam">
+    <description>Move the active Wi-Fi connection to another compatible radio</description>
+    <message>Allow this local session to roam on its current Wi-Fi network</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/hyprbro/roam</annotate>
+  </action>
+</policyconfig>

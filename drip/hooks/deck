@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# drip hooks/deck FILE: open/close effects, fire colors, per-app rules and palette follow the deck. Rewrites
+# the fragment (Hyprland auto-reloads it; effects already playing finish with their old settings).
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_installed drip || exit 0   # self-guard (docs/COMPONENTS.md)
+bro_held drip && exit 0
+[ -n "${1:-}" ] && export HYPRBRO_DECK="$1"
+exec "$(dirname "$0")/install" --fragment

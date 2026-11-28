@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# bro-help: HyprBro Customize: the settings GUI (layout, meters, colors, skins, island) with a live preview
+#   bro customize            open or close it
+#   bro customize PAGE[.N]   open it on a page (its id: topshelf, longboard, wallpapers, bouncer, kickflip, drip, lingo...)
+#                            and optionally its Nth section, e.g. `bro customize wallpapers`, `bro customize topshelf.3`
+#   bro customize check [--json | --markdown]   audit Customize coverage
+set -euo pipefail
+case "${1:-}" in
+    check)
+        shift
+        self="$(readlink -f "${BASH_SOURCE[0]}")"
+        root="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+        exec "$root/studio/bin/bro-studio" check "$@" ;;
+esac
+if [ $# -gt 0 ] && [ -n "$1" ]; then
+    case "$1" in
+        -h|--help) sed -n '3,6p' "$0" | sed 's/^#  *//'; exit 0 ;;
+        *[!A-Za-z0-9_.:-]*) echo "bro customize: not a page id: $1" >&2; exit 2 ;;
+    esac
+    exec noctalia msg panel-open hyprbro/topshelf:customize "$1"
+fi
+exec noctalia msg panel-toggle hyprbro/topshelf:customize

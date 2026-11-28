@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# bro-help: window effects: status, the effect list, offscreen previews (= bro drip)
+# bro fx: the friendly name of `bro drip` (lingo/NAMING.md). Passes everything through.
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+exec "$HYPRBRO_ROOT/drip/bin/bro-drip" "$@"

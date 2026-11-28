@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# drip hooks/doctor: one line. 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed drip || { echo "drip: not installed"; exit 0; }   # self-guard (docs/COMPONENTS.md)
+lib="$HYPRBRO_LIB/drip"
+status="$HYPRBRO_STATE/loader.json"
+frag="$HYPRBRO_HYPR/hyprbro/60-drip.lua"
+[ -f "$frag" ] || { echo "drip: not installed (no fragment)"; exit 1; }
+[ -f "$lib/current" ] || { echo "drip: no build in $lib (run: bro pin rebuild drip)"; exit 2; }
+cur=$(head -n1 "$lib/current")
+[ -f "$lib/$cur" ] || { echo "drip: $lib/current names $cur, which is missing (run: bro pin rebuild drip)"; exit 2; }
+fx="open $(sed -n 's/^ *open = \[==\[\(.*\)\]==\],$/\1/p' "$frag" | head -n1), close $(sed -n 's/^ *close = \[==\[\(.*\)\]==\],$/\1/p' "$frag" | head -n1)"
+grep -q '^ *enabled = false,' "$frag" && fx="effects off (locked-in)"
+why=""
+if [ -f "$status" ] && command -v jq >/dev/null; then
+    why=$(jq -r '[.plugins[]? | select((.path // "" | test("hypr-drip")) or .comp == "drip") | select(.loaded == false) | .why] | first // empty' "$status")
+fi
+if [ -n "$why" ]; then echo "drip: not loaded — $why ($cur)"; exit 1; fi
+if [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && [ -n "$(bro_hypr_sig)" ]; then
+    plugins=$(bro_hyprctl plugin list 2>/dev/null || true)
+    if ! grep -q 'hypr-drip' <<<"$plugins"; then echo "drip: Hyprland runs but the plugin isn't loaded ($cur); log out/in or: hyprctl reload"; exit 1; fi
+    if grep -q 'hypr-burn' <<<"$plugins"; then echo "drip: degraded — hypr-burn is loaded too, so drip's close effects are off (open effects work); remove the legacy burn loader"; exit 1; fi
+fi
+echo "drip: ok — $fx ($cur)"
+exit 0
