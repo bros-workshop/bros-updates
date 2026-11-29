@@ -130,9 +130,28 @@
         {
           "key":"background",
           "label":"Scene",
-          "help":"The backdrop on the main display.",
+          "help":"The main display's backdrop for the current deck.",
           "type":"choice",
           "default":"auto",
+          "scope":"deck",
+          "notice_from":"scene_notice",
+          "set":[
+            "bro",
+            "lock",
+            "set",
+            "--preview",
+            "--current",
+            "{key}",
+            "{json}"
+          ],
+          "unset":[
+            "bro",
+            "lock",
+            "unset",
+            "--preview",
+            "--current",
+            "{key}"
+          ],
           "choices":[
             {
               "value":"auto",

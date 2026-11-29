@@ -176,6 +176,9 @@ extern struct config_report config_problems;
 
 void config_defaults(struct config *c);
 void config_load(struct config *c);            // defaults < deck < ~/.config/hyprbro/bouncer.toml < env
+const char *config_background(const struct config *c);
+int config_check_scene(const char *value);
+const char *config_scene_notice(const struct config *c);
 void config_load_safe(struct config *c);       // compiled defaults + send level + bail, nothing user-written
 const char *config_user_path(void);            // $BOUNCER_CONFIG, else $HYPRBRO_CONFIG/bouncer.toml
 bool config_apply_cli(struct config *c, const char *key, const char *value);  // `--bands glass` etc. (preview)

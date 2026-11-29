@@ -96,7 +96,7 @@ def is_deck_cmd(template, command: str) -> bool:
 
 
 def all_decks(template) -> bool:
-    return valid_argv(template) and ("--all" in template or template[:2] == ["bro", "lock"])
+    return valid_argv(template) and ("--all" in template or (template[:2] == ["bro", "lock"] and "--current" not in template))
 
 
 def can_render(page: dict, opt: dict) -> bool:
@@ -319,6 +319,9 @@ class Catalog:
         value, source = self.value(page, opt, local, facts)
         result = {"current": value, "source": source,
                   "changed_from_default": self.changed(page, opt, value, source)}
+        if isinstance(opt.get("notice_from"), str):
+            notice = field(facts, opt["notice_from"])[0]
+            result["notice"] = notice if isinstance(notice, str) else ""
         if opt.get("inherited_choices_key"):
             inherited = field(facts, opt["inherited_choices_key"])[0]
             result["inherits_choices"] = value is None and isinstance(inherited, list)
@@ -351,9 +354,9 @@ class Catalog:
             output["draft_audition"] = kind in ("custom", "volume") and valid_argv(opt.get("try"))
         if boombox_audition(page, opt):
             output["can_audition"] = True
-        output["scope"] = ("all-decks" if all_decks(setter)
-                           else "machine" if page["store"].get("local") or page["store"].get("get") or opt.get("state_flag")
-                           else "deck")
+        output["scope"] = opt.get("scope") or ("all-decks" if all_decks(setter)
+                                              else "machine" if page["store"].get("local") or page["store"].get("get") or opt.get("state_flag")
+                                              else "deck")
         if isinstance(opt.get("preview"), dict):
             output["preview"] = self.choice(page, path, opt, {"preview": opt["preview"]})["preview"]
         if opt.get("choices"):

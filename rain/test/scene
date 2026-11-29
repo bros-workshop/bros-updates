@@ -4,6 +4,9 @@ set -euo pipefail
 source "$HYPRBRO_ROOT/core/lib/hooks.sh"
 comp="$HYPRBRO_ROOT/rain"
 bro="$HYPRBRO_ROOT/bin/bro"
+shots=${2:-$comp/shots}
+kickflip=${3:-$HYPRBRO_ROOT/kickflip/build/hypr-kickflip.so}
+mkdir -p "$shots"
 mkdir -p "$HYPRBRO_STATE/installed"
 touch "$HYPRBRO_STATE/installed/"{longboard,rain}
 "$comp/hooks/install" >"$HOME/install.log"
@@ -25,6 +28,18 @@ layers() { hyprctl -j layers | jq '[..|objects|select(.namespace?=="hyprbro-rain
 expect() {
     for _ in {1..40}; do [[ $(layers) == "$1" ]] && { echo "PASS $2 ($1 surfaces)"; return; }; sleep .08; done
     echo "FAIL $2" >&2; cat "$HOME/watcher.log" "$HOME/ride.log"; hyprctl -j layers; exit 1
+}
+motion() {
+    # Check a wallpaper crop away from Noctalia's bar and cursor.
+    for i in 0 1; do
+        grim -o LIFT-1 - | magick - -gravity center -crop 480x270+0+0 +repage RGB:"$HOME/motion-$i.rgb"
+        sleep .22
+    done
+    if cmp -s "$HOME/motion-0.rgb" "$HOME/motion-1.rgb"; then
+        echo "FAIL $1: wallpaper did not change" >&2
+        exit 1
+    fi
+    echo "PASS $1: visible rain is moving"
 }
 expect 1 rain
 export NOCTALIA_CONFIG_HOME="$XDG_CONFIG_HOME" NOCTALIA_STATE_HOME="$XDG_STATE_HOME" NOCTALIA_DATA_HOME="$XDG_DATA_HOME"
@@ -50,12 +65,12 @@ noctalia msg wallpaper-set LIFT-1 "$art"
 hyprctl dismissnotify -1 >/dev/null
 sleep 1
 grim -o LIFT-1 "$HOME/rain.png"
-magick "$HOME/rain.png" -resize 960x540 "$comp/shots/nested.webp"
+magick "$HOME/rain.png" -resize 960x540 "$shots/nested.webp"
 "$comp/bin/bro-rain" still
 expect 0 fallback
 sleep .5
 grim -o LIFT-1 "$HOME/still.png"
-magick montage "$HOME/still.png" "$HOME/rain.png" -geometry 480x270+0+0 -tile 2x1 "$comp/shots/nested-pair.webp"
+magick montage "$HOME/still.png" "$HOME/rain.png" -geometry 480x270+0+0 -tile 2x1 "$shots/nested-pair.webp"
 if [[ ${1:-} == --measure ]]; then
     python3 -IB "$comp/test/meter.py" "$watcher" baseline
 fi
@@ -149,19 +164,40 @@ expect 1 lift-effect
 "$comp/hooks/lift" stop rain
 expect 0 lift-stop
 "$comp/hooks/lift" restore
-if [[ -f "$HYPRBRO_ROOT/kickflip/build/hypr-kickflip.so" ]]; then
+if [[ -f $kickflip ]]; then
     "$bro" wallpaper undo >"$HOME/reset.log"
     "$bro" deck set wallpapers.mode variants >"$HOME/cube-set.log"
     frames=$(jq -r '.cycle|join(";")' "$HYPRBRO_STATE/wallpapers.json")
     "$comp/bin/bro-rain" auto
     expect 1 cube-desktop
-    hyprctl plugin load "$HYPRBRO_ROOT/kickflip/build/hypr-kickflip.so"
-    hyprctl eval "hl.config({plugin={kickflip={enabled=true,wallpapers=[[$frames]],exclude_layers='^(cursor-fluid|hyprbro-rain)$',backdrop='rain'}}})"
+    hyprctl plugin load "$kickflip"
+    hyprctl eval "hl.config({plugin={kickflip={enabled=true,wallpapers=[[$frames]],backdrop='rain'}}})"
     sleep .5
     hyprctl kickflip test pose 0.45 1
     sleep .5
     grim -o LIFT-1 "$HOME/cube.png"
-    magick "$HOME/cube.png" -resize 800x450 "$comp/shots/cube.webp"
+    magick "$HOME/cube.png" -resize 800x450 "$shots/cube.webp"
     hyprctl kickflip test pose off
     hyprctl kickflip test drop
+    hyprctl dispatch 'hl.dsp.focus({workspace=2})' >/dev/null
+    expect 0 cube-floor
+    hyprctl dispatch 'hl.dsp.focus({workspace=1})' >/dev/null
+    expect 1 cube-return
+    for _ in {1..40}; do
+        hyprctl -j kickflip | jq -e '(.spinning | not) and (.last | startswith("settled"))' >/dev/null && break
+        sleep .08
+    done
+    hyprctl -j kickflip | jq -e '(.spinning | not) and (.last | startswith("settled"))' >/dev/null
+    motion cube-return
 fi
+old=$(pgrep -P "$watcher" -x rain)
+kill "$old"
+new=""
+for _ in {1..40}; do
+    new=$(pgrep -P "$watcher" -x rain || true)
+    if [[ -n $new && $new != "$old" ]]; then break; fi
+    sleep .08
+done
+[[ -n $new && $new != "$old" ]]
+expect 1 renderer-recovered
+motion renderer-recovered

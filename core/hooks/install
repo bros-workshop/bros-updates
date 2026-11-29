@@ -48,6 +48,11 @@ fi
 # --- bro on PATH + where the repo is
 # the `bro` on your PATH runs the release (committed code, docs/COMPONENTS.md §10); `bro dev …` runs the checkout
 bro_put_link "$(bro_release_root)/bin/bro" "$HOME/.local/bin/bro"
+# UWSM sources this before starting Hyprland or applications. Keep existing user files intact.
+session_path="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d/90-hyprbro-path"
+if [ ! -e "$session_path" ] && [ ! -L "$session_path" ]; then
+    bro_put "$HYPRBRO_ROOT/core/session/90-hyprbro-path" "$session_path"
+fi
 printf 'root=%s\nrepo=%s\nbro=%s\nlib=%s\nadopted=%s\n' "$(bro_release_root)" "$(bro_repo)" "$HOME/.local/bin/bro" "$HYPRBRO_LIB" "${HYPRBRO_ADOPT:-0}" |
     bro_put_text "$HYPRBRO_CONFIG/env"
 

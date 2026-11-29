@@ -178,7 +178,7 @@ static const struct cz_option O_VIBE[] = {
     {"style", "Transition", "The animation when the screen locks or unlocks.", "choice", "crt", CZ_STILL, 0, C_TRANSITION, N(C_TRANSITION), NULL, 0, 0, 0},
 };
 static const struct cz_option O_SCENES[] = {
-    {"background", "Scene", "The backdrop on the main display.", "choice", "auto", CZ_STILL, 0, C_BG, N(C_BG), NULL, 0, 0, 0},
+    {"background", "Scene", "The main display's backdrop for the current deck.", "choice", "auto", CZ_STILL, 0, C_BG, N(C_BG), NULL, 0, 0, 0},
     {"prism_shape", "Prism shape", "The cut that catches the beam in Prism.", "choice", "crystal", CZ_STILL, 0, C_PRISM, N(C_PRISM), NULL, 0, 0, 0},
     {"nightmarket_walk", "Night Market dolly", "A slow camera move down the alley during the first 46 seconds.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
     {"nightmarket_props", "Night Market props", "Delivery crates, lanterns and street details.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
@@ -381,6 +381,12 @@ static bool write_page(const char *path, const char *images_at) {
                 json_object_object_add(jo, "step", json_object_new_double(o->step));
             }
             if (!strcmp(o->key, "text.success")) json_object_object_add(jo, "read_key", jstr("text_success"));
+            if (!strcmp(o->key, "background")) {
+                json_object_object_add(jo, "scope", jstr("deck"));
+                json_object_object_add(jo, "notice_from", jstr("scene_notice"));
+                json_object_object_add(jo, "set", argv_json((const char *const[]){"bro", "lock", "set", "--preview", "--current", "{key}", "{json}", NULL}));
+                json_object_object_add(jo, "unset", argv_json((const char *const[]){"bro", "lock", "unset", "--preview", "--current", "{key}", NULL}));
+            }
             if (!strcmp(o->key, "wallpaper")) json_object_object_add(jo, "picker", jstr("image"));
             if (!strcmp(o->key, "main_output")) json_object_object_add(jo, "placeholder", jstr("Focused display"));
             if (!strcmp(o->key, "colors")) {

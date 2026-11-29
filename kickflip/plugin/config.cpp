@@ -45,7 +45,7 @@ namespace kickflip::config {
         constexpr const char* DEFAULT_ACCENT  = "#38d9de";
         constexpr const char* DEFAULT_ACCENT2 = "#b669ff";
         constexpr const char* DEFAULT_BG      = "#0b0d12";
-        constexpr const char* DEFAULT_EXCLUDE = "^(cursor-fluid)$";
+        constexpr const char* DEFAULT_EXCLUDE = "^(cursor-fluid|hyprbro-rain)$";
         // wallpaper clients' background layers (noctalia, hyprpaper, swww, swaybg, wpaperd, mpvpaper, waypaper...)
         constexpr const char* DEFAULT_WP_LAYERS = "^(noctalia-wallpaper.*|hyprpaper|swww.*|wallpaper.*|swaybg|wpaperd.*|mpvpaper.*|waypaper.*)$";
 
@@ -190,7 +190,7 @@ namespace kickflip::config {
         g_v.accent2  = makeShared<CStringValue>("plugin:kickflip:accent2", "backdrop color 2", DEFAULT_ACCENT2);
         g_v.bg       = makeShared<CStringValue>("plugin:kickflip:bg", "backdrop base color", DEFAULT_BG);
         g_v.excludeLayers =
-            makeShared<CStringValue>("plugin:kickflip:exclude_layers", "regex: layer namespaces never drawn on faces (default: the cursor plasma)", DEFAULT_EXCLUDE);
+            makeShared<CStringValue>("plugin:kickflip:exclude_layers", "regex: layer namespaces never drawn on faces (default: cursor plasma and live rain)", DEFAULT_EXCLUDE);
         g_v.dumpDir    = makeShared<CStringValue>("plugin:kickflip:debug_dump", "debug: directory to write every cube frame to as PPM (empty = off)", "");
         g_v.zoom       = makeShared<CFloatValue>("plugin:kickflip:zoom", "how far the view pulls back while turning (0 = not at all)", 1.F, SFloatValueOptions{.min = 0.F, .max = 3.F});
         g_v.fov        = makeShared<CFloatValue>("plugin:kickflip:fov", "vertical field of view, degrees", 40.F, SFloatValueOptions{.min = 10.F, .max = 100.F});

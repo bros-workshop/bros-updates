@@ -3,10 +3,10 @@
 # bro doctor [--json]
 # Exit status: 0 all good, 1 something degraded, 2 something broken.
 # Core checks: install state, the loader (did every fragment load? what was skipped and why), Bail,
-# crash guard, Pin (versions vs lock, plugin builds), the pacman hook, the rig. Read-only: it only asks a
-# running Hyprland questions (hyprctl version/plugin list), never changes anything.
+# crash guard, Pin, the pacman hook, the rig, session startup, Qt, and boot protection. Read-only.
 set -uo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
+. "$HYPRBRO_ROOT/core/lib/doctor-health.sh"
 json=0
 case "${1:-}" in --json) json=1 ;; -h | --help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; "") ;; *) bro_die "doctor: unknown option '$1'" ;; esac
 results=() # "status<TAB>name<TAB>text"
@@ -85,6 +85,10 @@ else add 1 rig "no rig.json — run: bro spot"; fi
 if [ -f "$HYPRBRO_RIG" ] && command -v jq >/dev/null; then
     while IFS= read -r c; do [ -n "$c" ] && add 1 rig "$c"; done < <(jq -r '.gpu.caveats[]? | select(test("modeset is off|older than 555|nouveau"))' "$HYPRBRO_RIG")
 fi
+
+doctor_session
+doctor_secure_boot ""
+doctor_encryption ""
 
 # ------------------------------------------------------------------------------------------- components
 # only installed components (the registry); a component that isn't installed is not a problem

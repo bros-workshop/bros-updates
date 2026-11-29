@@ -69,6 +69,45 @@ python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["store"
     ok "the customize page sets through bro lock set --preview" || bad "page store: $(grep -A2 '"set"' "$page" | head -3 | xargs)"
 out=$(lk get crt); [ "$out" = "medium" ] && ok "bro lock get crt = medium (the default)" || bad "bro lock get: $out"
 out=$(lk crt up); grep -q "bro deck set bouncer.crt full --all" <<<"$out" && ok "bro lock crt up: medium -> full" || bad "bro lock crt up: $out"
+# Use the same public owner commands and persisted deck as Studio's Scene choice.
+bro() { run "$ROOT/bin/bro" "$@"; }
+overrides="$SB/.config/hyprbro/deck-overrides.json"
+if bro deck ride golden-era --no-hooks >"$SB/deck.out" 2>&1 &&
+   bro lock set background rainglass >>"$SB/deck.out" 2>&1 &&
+   bro deck set bouncer.background prism --deck golden-era >>"$SB/deck.out" 2>&1 &&
+   bro lock set --preview --current background '"nightmarket"' >>"$SB/deck.out" 2>&1 &&
+   [ "$(bro lock get background)" = nightmarket ] &&
+   jq -e '.all.bouncer.background == "rainglass" and .decks["golden-era"].bouncer.background == "nightmarket"' "$overrides" >/dev/null; then
+    ok "current-deck scene replaces a stronger selection without changing the machine choice"
+else
+    bad "current scene: $(tail -5 "$SB/deck.out")"
+fi
+cp "$overrides" "$SB/overrides.before"
+if ! bro lock set background prism >"$SB/blocked.out" 2>&1 && grep -q 'current deck has its own lock scene' "$SB/blocked.out" &&
+   cmp -s "$overrides" "$SB/overrides.before"; then
+    ok "an ineffective machine-wide scene write explains the conflict before changing anything"
+else
+    bad "machine scene conflict: $(tail -5 "$SB/blocked.out")"
+fi
+printf '[background]\nscene = "prism"\n' >"$SB/.config/hyprbro/bouncer.toml"
+if ! bro lock set --current background nightmarket >"$SB/blocked.out" 2>&1 && grep -q 'Bouncer settings file' "$SB/blocked.out" &&
+   cmp -s "$overrides" "$SB/overrides.before" && bro lock outputs | jq -e '.background == "prism" and .output_overrides == {}' >/dev/null; then
+    ok "a manual scene stays intact and Bouncer reports its effective value"
+else
+    bad "manual scene conflict: $(tail -5 "$SB/blocked.out")"
+fi
+rm "$SB/.config/hyprbro/bouncer.toml"
+if run HYPRBRO_SEND=locked-in "$ROOT/bin/bro" lock outputs | jq -e '.background == "nightmarket" and (.scene_notice | startswith("Locked-in"))' >/dev/null; then
+    ok "Locked-in reports why the saved scene does not render"
+else
+    bad "missing Locked-in scene notice"
+fi
+if bro lock unset --preview --current background >"$SB/unset.out" 2>&1 && [ "$(bro lock get background)" = rainglass ]; then
+    ok "clearing the active deck's override restores the machine choice"
+else
+    bad "current scene reset: $(tail -5 "$SB/unset.out")"
+fi
+
 run "$COMP/hooks/install" >/dev/null 2>&1 && ok "install is idempotent" || bad "second install failed"
 run "$COMP/hooks/install" --uninstall >/dev/null 2>&1 && ok "uninstall exits 0" || bad "uninstall failed"
 [ ! -e "$bin" ] && [ ! -e "$frag" ] && [ ! -e "$unit" ] && ok "uninstall removed binary, fragment, unit" || bad "uninstall left files"

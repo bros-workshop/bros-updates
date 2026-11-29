@@ -12,12 +12,15 @@ import socket
 import struct
 import subprocess
 import sys
+import time
 
 sys.dont_write_bytecode = True
 
 EVENTS = {b"workspace", b"workspacev2", b"focusedmon", b"movewindow", b"openwindow",
           b"closewindow", b"activewindowv2", b"fullscreen", b"changefloatingmode", b"pin",
           b"activespecialv2", b"monitoraddedv2", b"focusedmonv2", b"activespecial", b"moveworkspace", b"monitoradded", b"monitorremoved", b"configreloaded"}
+
+RETRY_WINDOW = 3  # A replacement that fails this quickly waits for the next input change.
 
 
 def read(path):
@@ -136,7 +139,25 @@ def main():
         if bus:
             bus.close()
 
-    def refresh():
+    def stop_renderer(name):
+        _, child, fd, _ = children.pop(name)
+        selector.unregister(fd)
+        os.close(fd)
+        child.terminate()
+        try:
+            child.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+    def start_renderer(name, args, retry):
+        child = subprocess.Popen([lib/"rain", lib/"atlas.bin", name, *args])
+        fd = os.pidfd_open(child.pid)
+        selector.register(fd, selectors.EVENT_READ, "renderer")
+        retry_until = time.monotonic() + RETRY_WINDOW if retry else 0
+        children[name] = args, child, fd, retry_until
+
+    def refresh(input_changed=False):
         deck = read(state/"rain.deck") if (state/"rain.deck").exists() else read(deckpath)
         walls = read(state/"wallpapers.json")
         send = read(state/"send.json")
@@ -166,23 +187,30 @@ def main():
                     remembered[name] = ws
                 if panel(walls, remembered.get(name, 1)) in rain and not covered(m, clients):
                     wanted[name] = (str(m["scale"]), accent, bg, head)
-        for name, (args, child) in list(children.items()):
-            if wanted.get(name) != args or child.poll() is not None:
-                child.terminate()
-                child.wait(timeout=1)
-                del children[name]
+        for name, (args, child, _, retry_until) in list(children.items()):
+            if wanted.get(name) != args:
+                stop_renderer(name)
+            elif child.poll() is not None:
+                stop_renderer(name)
+                if time.monotonic() >= retry_until:
+                    start_renderer(name, args, retry=True)
+                else:
+                    # Do not retry a broken renderer every time its PID is readable.
+                    wanted.pop(name)
+        if not input_changed:
+            return
         for name, args in wanted.items():
             if name not in children:
-                children[name] = args, subprocess.Popen([lib/"rain", lib/"atlas.bin", name, *args])
+                start_renderer(name, args, retry=False)
     def shutdown(*_):
         raise SystemExit(0)
 
     signal.signal(signal.SIGTERM, shutdown)
     partial = b""
     try:
-        refresh()
+        refresh(input_changed=True)
         while True:
-            dirty = False
+            dirty = renderer_exited = False
             for key, _ in selector.select():
                 if key.data == "ipc":
                     block = events.recv(65536)
@@ -202,16 +230,17 @@ def main():
                         bus.close()
                         lid_closed = False
                         dirty = True
-                else:
+                elif key.data == "files":
                     names = set(changes(fd))
                     dirty |= bool(names & {"rain.deck", "bailed", "rain.bailed", "rain.level", "rain.still", "send", "send.json",
                                             deckpath.name, rigpath.name, "wallpapers.json"})
-            if dirty:
-                refresh()
+                elif key.data == "renderer":
+                    renderer_exited = True
+            if dirty or renderer_exited:
+                refresh(input_changed=dirty)
     finally:
-        for _, proc in children.values():
-            proc.terminate()
-            proc.wait()
+        for name in list(children):
+            stop_renderer(name)
 
 
 if __name__ == "__main__":

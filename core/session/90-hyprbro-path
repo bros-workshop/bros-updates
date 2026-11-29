@@ -1,0 +1,6 @@
+# Sourced by UWSM before starting the compositor and graphical applications.
+case ":${PATH:-}:" in
+    *":$HOME/.local/bin:"* | *":$HOME/.local/bin/:"*) ;;
+    *) PATH="$HOME/.local/bin${PATH:+:$PATH}" ;;
+esac
+export PATH

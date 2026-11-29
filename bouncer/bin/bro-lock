@@ -15,6 +15,8 @@
 #   bro lock set KEY VALUE   change an option on this machine (every deck): bro lock set background rainglass
 #                            (--preview: also show it live in one floating preview window - HyprBro Customize)
 #   bro lock unset KEY       back to the deck's value / the default
+#   bro lock set --current background VALUE   change the main scene on the current deck only
+#   bro lock unset --current background       clear the current deck's main scene override
 #   bro lock get KEY         the value in effect (bro lock get crt)
 #   bro lock outputs         machine-wide per-display scene overrides as JSON
 #   bro lock crt up|down     the CRT one step stronger / weaker (off, subtle, medium, full)
@@ -51,7 +53,7 @@ Logs: ~/.local/state/hyprbro/bouncer/bouncer.log
 TXT
     exit 0 ;;
 -h | --help)
-    sed -n '2,20p' "$self" | sed 's/^# \{0,1\}//'
+    sed -n '2,22p' "$self" | sed 's/^# \{0,1\}//'
     exit 0 ;;
 esac
 
@@ -73,8 +75,27 @@ output_overrides() {
 # --preview: one live preview window (single instance; it re-reads the deck when `bro deck set` rewrites it)
 live_preview() {
     [ "${BRO_LOCK_DRY:-0}" = 1 ] && { echo "(would show the live preview)"; return 0; }
-    [ -n "${WAYLAND_DISPLAY:-}" ] || return 0
+    [ -n "${WAYLAND_DISPLAY:-}" ] && bro_live_ok || return 0
     setsid -f "$bouncer" preview --single --size 1152x648 >/dev/null 2>&1 </dev/null || true
+}
+
+set_scope() {
+    if [ "$current" = 1 ]; then
+        [ "$1" = background ] || bro_die 'Only the main lock scene supports --current.'
+        scope=()
+    fi
+}
+
+scene_preflight() {
+    scene=$("$bouncer" config --check-scene "$1") || return 2
+    if [ "$current" = 0 ] && [ -r "$HYPRBRO_DECK" ] && [ -r "$HYPRBRO_CONFIG/deck-overrides.json" ]; then
+        local name override
+        name=$(jq -r '.name // empty' "$HYPRBRO_DECK") || return 2
+        override=$(jq -r --arg name "$name" '.decks[$name].bouncer.background // empty' "$HYPRBRO_CONFIG/deck-overrides.json") || return 2
+        if [ -n "$override" ] && [ "$override" != "$scene" ]; then
+            bro_die 'The current deck has its own lock scene. Use Studio or bro lock set --current background VALUE to change it.'
+        fi
+    fi
 }
 
 case "${1:-}" in
@@ -93,35 +114,52 @@ tour)
 set)
     need_bouncer
     shift
-    pv=0
-    [ "${1:-}" = --preview ] && { pv=1; shift; }
-    [ $# -eq 2 ] || bro_die "usage: bro lock set [--preview] KEY VALUE   (e.g. bro lock set background rainglass)"
+    pv=0 current=0 scope=(--all) scene=""
+    while [ "${1:-}" = --preview ] || [ "${1:-}" = --current ]; do
+        case "$1" in --preview) pv=1 ;; --current) current=1 ;; esac
+        shift
+    done
+    [ $# -eq 2 ] || bro_die "usage: bro lock set [--preview] [--current] KEY VALUE   (e.g. bro lock set background rainglass)"
     if [[ $1 == outputs || $1 == outputs.* ]]; then
+        set_scope "$1"
         output_overrides set "$@" || exit $?
         [ $pv = 1 ] && live_preview
         exit 0
     fi
     dk=$("$bouncer" config --validate "$1" "$2") || exit 2
+    set_scope "$dk"
     value=$2
     if [[ $dk == colors || $dk == text ]]; then
         value=$(jq -ce 'if type == "string" then fromjson else . end | objects' <<< "$value") || exit 2
     fi
-    deck_cmd deck set "bouncer.$dk" "$value" --all || exit $?
+    if [ "$dk" = background ] && [ "${BRO_LOCK_DRY:-0}" != 1 ]; then
+        scene_preflight "$value" || exit $?
+    fi
+    deck_cmd deck set "bouncer.$dk" "$value" "${scope[@]}" || exit $?
+    if [ -n "$scene" ] && [ "$scene" != auto ] && [ -r "$HYPRBRO_DECK" ]; then
+        effective=$("$bouncer" config --get background) || exit $?
+        [ "$effective" = "$scene" ] || bro_die "The deck choice was saved, but Bouncer is using $effective. Check bro lock config and any deck override."
+    fi
     [ $pv = 1 ] && live_preview
     exit 0 ;;
 unset)
     need_bouncer
     shift
-    pv=0
-    [ "${1:-}" = --preview ] && { pv=1; shift; }
-    [ $# -eq 1 ] || bro_die "usage: bro lock unset [--preview] KEY"
+    pv=0 current=0 scope=(--all)
+    while [ "${1:-}" = --preview ] || [ "${1:-}" = --current ]; do
+        case "$1" in --preview) pv=1 ;; --current) current=1 ;; esac
+        shift
+    done
+    [ $# -eq 1 ] || bro_die "usage: bro lock unset [--preview] [--current] KEY"
     if [[ $1 == outputs || $1 == outputs.* ]]; then
+        set_scope "$1"
         output_overrides unset "$1" || exit $?
         [ $pv = 1 ] && live_preview
         exit 0
     fi
     dk=$("$bouncer" config --deck-name "$1") || exit 2
-    deck_cmd deck unset "bouncer.$dk" --all || exit $?
+    set_scope "$dk"
+    deck_cmd deck unset "bouncer.$dk" "${scope[@]}" || exit $?
     [ $pv = 1 ] && live_preview
     exit 0 ;;
 get)
@@ -134,7 +172,13 @@ get)
     exec "$bouncer" config --get "$2" ;;
 outputs)
     [ $# -eq 1 ] || bro_die "usage: bro lock outputs"
-    output_overrides read
+    displays=$(output_overrides read) || exit $?
+    if [ -n "$bouncer" ]; then
+        scene=$("$bouncer" config --scene-facts) || exit $?
+        jq -cs 'add' <<<"$displays"$'\n'"$scene"
+    else
+        printf '%s\n' "$displays"
+    fi
     exit $? ;;
 crt)
     need_bouncer

@@ -142,7 +142,7 @@ bro_usage_miss() {
     fi
     case "$move $action" in
         'lock set' | 'lock unset')
-            if [[ "$key" == --preview ]]; then shift; key=${1-}; fi ;;
+            while [[ "$key" == --preview || "$key" == --current ]]; do shift; key=${1-}; done ;;
     esac
     case "$move $action" in
         'deck set' | 'fx set' | 'kickflip set' | 'zone set' | 'boombox set' | 'bar set' | 'lock set' |\

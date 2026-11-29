@@ -572,7 +572,11 @@ body = "Opens the lock screen in a window and steps through every scene: arrows 
 path = "lock set"
 summary = "change a lock-screen option on this machine (every deck)"
 safety = "changes"
-usage = "bro lock set KEY VALUE"
+usage = "bro lock set [--preview] [--current] KEY VALUE"
+flags = [
+    { name = "--preview", summary = "also open a lock preview window" },
+    { name = "--current", summary = "change the main lock scene for the current deck" },
+]
 args = [{ name = "KEY", summary = "a lock option", values = ["background", "wallpaper", "clock_style", "clock_format", "clock_position", "font_clock", "font_ui", "date", "seconds", "media", "artwork", "media_controls", "fetch_art", "battery", "notifications", "colors", "text", "slide_text", "text.success", "text_prompt", "text_subtext", "text_checking", "text_empty", "text_wrong", "text_tries", "text_cooldown", "text_caps", "background_blur", "background_dim", "background_quality", "background_fps", "others", "main_output", "outputs", "crt", "crt_aberration", "crt_scanlines", "crt_mask", "crt_curvature", "crt_vignette", "crt_flicker", "crt_humbar", "crt_bloom"] }, { name = "VALUE", summary = "its value" }]
 examples = [["bro lock set background rainglass", "rain on glass behind the lock"], ["bro lock set outputs '{\"DP-1.2\":{\"ambient\":\"mirror\"}}'", "replace the per-display override map with one mirrored display"]]
 
@@ -580,7 +584,11 @@ examples = [["bro lock set background rainglass", "rain on glass behind the lock
 path = "lock unset"
 summary = "a lock-screen option back to the deck's value / the default"
 safety = "changes"
-usage = "bro lock unset KEY"
+usage = "bro lock unset [--preview] [--current] KEY"
+flags = [
+    { name = "--preview", summary = "also open a lock preview window" },
+    { name = "--current", summary = "clear the current deck's main lock scene override" },
+]
 args = [{ name = "KEY", summary = "the option" }]
 
 [[command]]

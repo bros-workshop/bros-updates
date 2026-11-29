@@ -1283,7 +1283,7 @@ ShellRoot {
                             visible: !!text
                             wrapMode: Text.Wrap
                             color: app.ink
-                            text: errors[token] || choiceRenderer.error || (pending[token] ? "Waiting for " + (page.title || "the component") + "…" : loadingChoices[token] ? "Loading choices…" : "") || page.fact_error || ((option.type && !["choice", "multi", "pool", "order", "map", "text", "slider", "number", "toggle", "action", "readonly"].includes(option.type)) ? "Set this with: " + option.manual_command : "")
+                            text: errors[token] || choiceRenderer.error || (pending[token] ? "Waiting for " + (page.title || "the component") + "…" : loadingChoices[token] ? "Loading choices…" : "") || page.fact_error || option.notice || ((option.type && !["choice", "multi", "pool", "order", "map", "text", "slider", "number", "toggle", "action", "readonly"].includes(option.type)) ? "Set this with: " + option.manual_command : "")
                             font.pixelSize: 13
                         }
                         Flow {

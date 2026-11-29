@@ -51,8 +51,9 @@ class NoStableReleases(UpdateError):
 
 
 def run(*args, capture=True, check=True, extra=None, timeout=None):
+    env = {key: value for key, value in (os.environ | (extra or {})).items() if value is not None}
     return subprocess.run(args, text=True, encoding="utf-8", errors="replace", check=check,
-                          capture_output=capture, timeout=timeout, env=os.environ | (extra or {}))
+                          capture_output=capture, timeout=timeout, env=env)
 
 
 def git(*args, capture=True, check=True):
@@ -60,12 +61,40 @@ def git(*args, capture=True, check=True):
                extra={"GIT_NO_REPLACE_OBJECTS": "1"})
 
 
-def remote_git(*args, sandbox, local=False):
+def remote_git(*args, sandbox, local=False, timeout=60):
     rules = ("-c", "protocol.file.allow=always") if local else ()
+    env = dict.fromkeys(("GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_DIR", "GIT_COMMON_DIR",
+                         "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                         "GIT_SHALLOW_FILE", "GIT_SSL_NO_VERIFY"))
+    # Git disables TLS certificate checks when GIT_SSL_NO_VERIFY is set to any value.
+    env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/bin/false", "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_NO_REPLACE_OBJECTS": "1"})
     return run("git", "-C", sandbox, *GIT_RULES, *rules, "-c", "http.sslVerify=true",
-               "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30", *args, timeout=300,
-               extra={"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/bin/false", "GIT_CONFIG_NOSYSTEM": "1",
-                      "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_SSL_NO_VERIFY": "false"})
+               "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30", *args, timeout=timeout,
+               extra=env)
+
+
+def transfer(*args, sandbox, local, downloading=False):
+    phase = "Downloading the release" if downloading else "Checking the release list"
+    try:
+        return remote_git(*args, sandbox=sandbox, local=local, timeout=1800 if downloading else 60)
+    except subprocess.TimeoutExpired as exc:
+        raise UpdateError(f"{phase} took too long. Check your connection and retry.") from exc
+    except subprocess.CalledProcessError as exc:
+        # Report the failing phase and a useful diagnosis without printing host-supplied text.
+        error = (exc.stderr or "").lower()
+        if "could not resolve" in error:
+            reason = "Your connection could not look up the update host or proxy (DNS)."
+        elif "operation too slow" in error or "timeout" in error or "timed out" in error:
+            reason = "The connection stopped making progress."
+        elif "certificate" in error or "ssl" in error or "tls" in error:
+            reason = "The secure connection failed. Check the system clock and sign in to Wi-Fi if required."
+        elif ("repository not found" in error or "authentication" in error or "could not read username" in error
+              or re.search(r"error: (401|403|404)\b", error)):
+            reason = "The host did not make this repository available publicly. Check the update source."
+        else:
+            reason = "Check your connection and the public update source, then retry."
+        raise UpdateError(f"{phase} failed. {reason}") from exc
 
 
 def read(path, default):
@@ -163,6 +192,35 @@ def safe_text(value):
                      for line in value.splitlines()[:100])[:8192].strip()
 
 
+def reuse_installed_base(advertised_tag_oid, sandbox):
+    # Negotiate only from a signed tag for the active install that this host
+    # already advertises. Other local branches and tags stay private.
+    if not advertised_tag_oid:
+        return None
+    current = active_commit()
+    if not current:
+        return None
+    base = git("rev-parse", "--verify", f"{advertised_tag_oid}^{{commit}}", check=False)
+    if base.returncode or base.stdout.strip() != current:
+        return None
+    path = git("rev-parse", "--path-format=absolute", "--git-path", "objects", check=False)
+    objects = path.stdout.removesuffix("\n")
+    if path.returncode or "\n" in objects or "\r" in objects or not Path(objects).is_absolute():
+        return None
+    alternate = sandbox / "objects/info/alternates"
+    alternate.write_bytes(os.fsencode(objects) + b"\n")
+    try:
+        remote_git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={TRUST}",
+                   "verify-tag", advertised_tag_oid, sandbox=sandbox)
+    except subprocess.CalledProcessError:
+        alternate.unlink()
+        return None
+    shallow_path = Path(git("rev-parse", "--path-format=absolute", "--git-path", "shallow").stdout.rstrip("\n"))
+    if shallow_path.is_file() and current in shallow_path.read_text().splitlines():
+        (sandbox / "shallow").write_text(current + "\n")
+    return current
+
+
 def available(config, target=None, import_commit=False):
     source, channel = config["source"], config["channel"]
     if not source:
@@ -177,18 +235,23 @@ def available(config, target=None, import_commit=False):
     STATE.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="fetch-", dir=STATE) as tmp:
         sandbox = Path(tmp)
-        try:
-            remote_git("init", "--bare", "-q", sandbox=sandbox)
-            ref, oid, tag = remote_ref(source, channel, target, sandbox, local)
-            cache = read(STATE / "verified.json", {})
-            trust_hash = hashlib.sha256(TRUST.read_bytes()).hexdigest() if tag else None
-            identity = [source, ref, oid, trust_hash]
-            if not import_commit and cache.get("identity") == identity:
-                return cache["candidate"]
-            remote_git("fetch", "--quiet", "--no-tags", "--depth=1", "--no-write-fetch-head",
-                       "--", source, f"{ref}:{REF}", sandbox=sandbox, local=local)
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-            raise UpdateError("Cannot reach or fetch from the BrOS update host. Check the connection and source URL, then retry.") from exc
+        remote_git("init", "--bare", "-q", sandbox=sandbox)
+        ref, oid, tag, installed_tag_oid = remote_ref(source, channel, target, sandbox, local)
+        cache = read(STATE / "verified.json", {})
+        trust_hash = hashlib.sha256(TRUST.read_bytes()).hexdigest() if tag else None
+        identity = [source, ref, oid, trust_hash]
+        if not import_commit and cache.get("identity") == identity:
+            return cache["candidate"]
+        base = reuse_installed_base(installed_tag_oid, sandbox)
+        if base and oid == installed_tag_oid:
+            # The advertised annotated tag is already in the installed object store.
+            remote_git("update-ref", REF, oid, sandbox=sandbox)
+        else:
+            # Git otherwise advertises all references from alternates even with --negotiation-tip.
+            negotiation = (f"--negotiation-tip={base}",) if base else ()
+            transfer("-c", "core.alternateRefsCommand=true", "fetch", "--quiet", "--no-tags", "--depth=1",
+                     "--no-write-fetch-head", *negotiation, "--", source, f"{ref}:{REF}",
+                     sandbox=sandbox, local=local, downloading=True)
 
         def fetched(*args, **kwargs):
             return remote_git(*args, sandbox=sandbox, **kwargs)
@@ -214,7 +277,7 @@ def available(config, target=None, import_commit=False):
                 raise UpdateError(f"{tag} does not match the signed tree's VERSION file.")
             note = safe_text(fetched("for-each-ref", "--format=%(contents:subject)%0a%0a%(contents:body)", REF).stdout)
         commit = fetched("rev-parse", "--verify", f"{REF}^{{commit}}").stdout.strip()
-        if import_commit:
+        if import_commit and commit != active_commit():
             # Import only the selected ref, after verification. Repository refs and tags cannot influence selection.
             git("-c", "protocol.file.allow=always", "fetch", "--quiet", "--update-shallow",
                 "--no-tags", "--no-write-fetch-head", "--", sandbox, f"+{REF}:{REF}")
@@ -228,15 +291,15 @@ def available(config, target=None, import_commit=False):
 
 def remote_ref(source, channel, target, sandbox, local):
     if channel == "edge" and not target:
-        lines = remote_git("ls-remote", "--symref", "--", source, "HEAD", sandbox=sandbox, local=local).stdout.splitlines()
+        lines = transfer("ls-remote", "--symref", "--", source, "HEAD", sandbox=sandbox, local=local).stdout.splitlines()
         branch = next((line.split()[1] for line in lines if line.startswith("ref: refs/heads/")), None)
         oid = next((line.split("\t")[0] for line in lines if line.endswith("\tHEAD") and not line.startswith("ref:")), "")
         if not branch or not OID.fullmatch(oid):
             raise UpdateError("The update host has no default branch.")
-        return branch, oid, None
+        return branch, oid, None, None
     tags = {}
-    output = remote_git("ls-remote", "--tags", "--refs", "--", source, "refs/tags/v*",
-                        sandbox=sandbox, local=local).stdout
+    output = transfer("ls-remote", "--tags", "--refs", "--", source, "refs/tags/v*",
+                      sandbox=sandbox, local=local).stdout
     for line in output.splitlines():
         oid, ref = line.split("\t", 1)
         tag = ref.removeprefix("refs/tags/")
@@ -247,7 +310,7 @@ def remote_ref(source, channel, target, sandbox, local):
     if target and target not in tags:
         raise UpdateError("The host has no matching BrOS release.")
     tag = target or max(tags, key=release_version)
-    return f"refs/tags/{tag}", tags[tag], tag
+    return f"refs/tags/{tag}", tags[tag], tag, tags.get(active_version())
 
 
 def metered():
@@ -290,7 +353,7 @@ def newer(candidate, config):
 
 def report(config, quiet):
     if not quiet:
-        print(f"Checking the {config['channel']} update channel…")
+        print(f"Checking the {config['channel']} update channel…", flush=True)
     try:
         candidate = available(config)
         has_update = newer(candidate, config)

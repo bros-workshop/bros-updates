@@ -597,7 +597,7 @@ bro_usage_miss() {
     fi
     case "$move $action" in
         'lock set' | 'lock unset')
-            if [[ "$key" == --preview ]]; then shift; key=${1-}; fi ;;
+            while [[ "$key" == --preview || "$key" == --current ]]; do shift; key=${1-}; done ;;
     esac
     case "$move $action" in
         'deck set' | 'fx set' | 'kickflip set' | 'zone set' | 'boombox set' | 'bar set' | 'lock set' |\
@@ -949,6 +949,7 @@ bro_unlisted_args() {
         'boombox list'|'sound list') case "$option" in --chimes|--json|--sounds|--welcome-chimes) return 1 ;; *) return 0 ;; esac ;;
         lock) case "$option" in --daemonize|--help|--no-anim|--plain|--recover-help|--sleep|--status|--style|--suspend|--verbose|-d|-v) return 1 ;; *) return 0 ;; esac ;;
         'lock preview') case "$option" in --preview-state|--shot|--size|--state) return 1 ;; *) return 0 ;; esac ;;
+        'lock set'|'lock unset') case "$option" in --current|--preview) return 1 ;; *) return 0 ;; esac ;;
         install) case "$option" in --adopt|--boot-entry|--brand|--dry-run|--force-root|--fresh|--help|--home|--no-brand|--no-packages|--no-root|--only|--purge|--report|--restart|--sudo-stdin|--update-source|--yes|-h|-y) return 1 ;; *) return 0 ;; esac ;;
         uninstall) case "$option" in --dry-run|--help|--only|--purge) return 1 ;; *) return 0 ;; esac ;;
         update) case "$option" in --help|--to) return 1 ;; *) return 0 ;; esac ;;

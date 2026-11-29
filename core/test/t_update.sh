@@ -44,6 +44,8 @@ p() { git -C "$publisher" -c user.name=Tester -c user.email=release@example.inva
 # The isolated publisher is the baseline's trusted signer for this fixture.
 read -r _type fixture_pub _comment <"$HOME/.ssh/release.pub"
 printf 'bros namespaces="git" ssh-ed25519 %s\n' "$fixture_pub" >"$R/core/update/allowed_signers"
+# The releases cut below must stay ahead of this fixture, independent of the source VERSION.
+printf '2026.11.0 Fixture\n' >"$R/VERSION"
 g init -q -b main
 g add bin core hypr pacer fluid alpha VERSION
 g commit -qm baseline
@@ -72,6 +74,28 @@ check 'Studio explains the empty channel with no error or update badge' jq -e \
     '.error == null and .available == false and .checked_at != null and (.update.result | contains("published yet"))' < <(u status --json)
 check_not 'an explicit missing release still fails' u --to v2026.11.1
 
+baseline_tag="v$(awk 'NR == 1 {print $1}' "$R/VERSION")"
+p -c gpg.format=ssh -c "user.signingkey=$HOME/.ssh/release" tag -s -m Baseline "$baseline_tag"
+p push -q origin "refs/tags/$baseline_tag"
+g fetch -q "$host" "refs/tags/$baseline_tag:refs/tags/$baseline_tag"
+mkdir "$W/check-git"
+cat >"$W/check-git/git" <<'STUB'
+#!/usr/bin/env bash
+if [[ " $* " == *" http.sslVerify=true "* ]]; then
+    [[ ! -v GIT_SSL_NO_VERIFY && ! -v GIT_CONFIG_COUNT ]] || exit 78
+    printf 'transport settings isolated\n' >>"$CALLS"
+fi
+exec /usr/bin/git "$@"
+STUB
+chmod +x "$W/check-git/git"
+PATH="$W/check-git:$PATH" GIT_SSL_NO_VERIFY=false GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.sslVerify \
+    GIT_CONFIG_VALUE_0=false GIT_TRACE_PACKET="$W/baseline-packets.log" u check >"$W/baseline-check.log"
+check 'Git transport does not inherit overrides that disable HTTPS verification' contains "$CALLS" 'transport settings isolated'
+check 'the advertised local tag verifies without requesting release objects' contains "$W/baseline-check.log" 'up to date'
+check_not 'the current tag check does not download a pack' contains "$W/baseline-packets.log" 'fetch> want '
+check 'applying the current tag does not import a candidate into the checkout' bash -c \
+    '"$1" update && ! git -C "$2" show-ref --verify --quiet refs/hyprbro/candidate' _ "$HOME/.local/bin/bro" "$R"
+
 cut_release() {
     local version="$1" key="$2" behavior="$3"
     printf '%s Full Send\n' "$version" >"$publisher/VERSION"
@@ -96,7 +120,11 @@ HOOK
 
 cut_release 2026.11.1 release fixed
 good=$(p rev-parse HEAD)
-u check >"$W/check.log"
+private=$(g commit-tree 'HEAD^{tree}' -m 'Private, unrelated work')
+g update-ref refs/heads/private "$private"
+GIT_TRACE_PACKET="$W/update-packets.log" u check >"$W/check.log"
+check 'the fetch advertises the signed, public installed base' contains "$W/update-packets.log" "fetch> have $base"
+check_not 'the fetch does not advertise private branches' contains "$W/update-packets.log" "fetch> have $private"
 check 'notes are displayed from the verified tag' contains "$W/check.log" 'A fix for Oz'
 check 'availability cache is ready for a badge' jq -e '.available and .tag == "v2026.11.1"' "$status"
 check 'Updates page shows the checked tag and its release summary' jq -e \
@@ -189,7 +217,7 @@ mv "$host" "$host.offline"
 u daily
 check 'second daily attempt is skipped' jq -e '.error == null' "$status"
 u check >"$W/offline.log" 2>&1 && no 'offline check should fail'
-check 'offline check has plain words' contains "$W/offline.log" 'Cannot reach or fetch'
+check 'offline check identifies release list discovery' contains "$W/offline.log" 'Checking the release list failed'
 check 'offline retains checkout' test "$(g rev-parse HEAD)" = "$good"
 u auto off
 t_done

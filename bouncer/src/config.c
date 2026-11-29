@@ -1198,6 +1198,40 @@ static const char *wpname(enum widgetpos p) {
 static const char *bgname(enum bgkind k, const char *scene) {
     return k == BG_AUTO ? "auto" : k == BG_WALLPAPER ? "wallpaper" : k == BG_IMAGE ? "(image)" : k == BG_MOTIF ? "motif" : scene;
 }
+
+const char *config_background(const struct config *c) {
+    return c->bg == BG_IMAGE && c->bg_image[0] ? c->bg_image : bgname(c->bg, c->bg_scene);
+}
+
+int config_check_scene(const char *value) {
+    struct config c;
+    config_defaults(&c);
+    load_deck(&c);
+    if (!config_apply_cli(&c, "background", value)) return 2;
+    char scene[PATH_MAX];
+    snprintf(scene, sizeof scene, "%s", config_background(&c));
+    load_user_file(&c);
+    if (strcmp(scene, config_background(&c))) {
+        fprintf(stderr, "The lock scene is set in your Bouncer settings file (%s). Edit that setting to change the scene.\n", config_user_path());
+        return 2;
+    }
+    load_env(&c);
+    if (strcmp(scene, config_background(&c))) {
+        fprintf(stderr, "A BOUNCER environment setting overrides the lock scene. Clear it before keeping a deck scene.\n");
+        return 2;
+    }
+    puts(scene);
+    return 0;
+}
+
+const char *config_scene_notice(const struct config *c) {
+    if (c->bailed) return "Bouncer is bailed and uses a plain lock screen. Run bro unbail to restore scenes.";
+    if (c->style == STYLE_PLAIN) return "The Plain lock style uses the wallpaper. Choose CRT or Glass to see scenes.";
+    if (c->send == SEND_LOCKED_IN) return "Locked-in pauses lock scenes. Your choice will show when this power level ends.";
+    for (int i = 0; i < c->n_outs; ++i)
+        if (c->outs[i].bg != BG_AUTO) return "A per-display scene takes precedence on the displays it names.";
+    return "";
+}
 static const char *ambname(enum ambkind k, const char *scene) {
     return k == AMB_AUTO ? "auto" : k == AMB_MIRROR ? "mirror" : k == AMB_STATIC ? "static" : k == AMB_OFF ? "off" : scene;
 }
@@ -1240,7 +1274,8 @@ void config_dump(const struct config *c, FILE *f) {
     tq(f, "label_case", c->label_case == CASE_UPPER ? "upper" : "as-written");
     fprintf(f, "\n[widgets]\nmedia = \"%s\"\nartwork = %s\nmedia_controls = %s\nfetch_art = %s\nbattery = \"%s\"\nnotifications = \"%s\"\n", wpname(c->media_pos),
             c->artwork ? "true" : "false", c->media_controls ? "true" : "false", c->fetch_art ? "true" : "false", wpname(c->battery_pos), wpname(c->notif_pos));
-    fprintf(f, "\n[background]\nscene = \"%s\"\n", (c->bg == BG_IMAGE && c->bg_image[0] ? c->bg_image : bgname(c->bg, c->bg_scene)));
+    fprintf(f, "\n[background]\n");
+    tq(f, "scene", config_background(c));
     if (c->wallpaper[0]) fprintf(f, "image = \"%s\"\n", c->wallpaper);
     fprintf(f, "blur = %.2f\ndim = %.2f\nquality = \"%s\"\nfps = %d\nambient = \"%s\"\n", c->bg_blur, c->bg_dim,
             c->bg_quality < 0 ? "auto" : (const char *[]){"low", "medium", "high", "static"}[c->bg_quality], c->bg_fps, ambname(c->amb, c->amb_scene));

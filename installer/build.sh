@@ -60,7 +60,10 @@ for file in grub.cfg loopback.cfg; do
     sed -e 's/Welcome to CachyOS/Welcome to BrOS/g' -e 's/menuentry "CachyOS/menuentry "BrOS/g' "$iso/boot/grub/$file" > "$work/$file"
     maps+=(-map "$work/$file" "/boot/grub/$file")
 done
+# Give the published payload normal root-owned file and directory modes,
+# even when its host staging directory and source files are owner-only.
 xorriso -abort_on FAILURE -indev "$base" -outdev "$partial" "${maps[@]}" \
+    -find /bros -exec mkisofs_r -- -chmod_r u+w /bros -- \
     -boot_image any replay -boot_image any gpt_disk_guid=ceedceb1accd544fabff01167dd71562 -volume_date all_file_dates 2026112300223400 \
     -volume_date uuid 2026112300223400 -commit -end
 mv -T "$partial" "$out/$name"

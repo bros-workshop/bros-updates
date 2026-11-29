@@ -31,6 +31,18 @@ static void usage(void) {
 // `bouncer config [--template | --init | --check [FILE]]`: the effective options and every problem found.
 static int config_main(int argc, char **argv) {
     const char *mode = argc > 2 ? argv[2] : "";
+    if (!strcmp(mode, "--check-scene") && argc == 4) return config_check_scene(argv[3]);
+    if (!strcmp(mode, "--scene-facts")) {
+        struct config c;
+        config_defaults(&c);
+        config_load(&c);
+        json_object *object = json_object_new_object();
+        json_object_object_add(object, "background", json_object_new_string(config_background(&c)));
+        json_object_object_add(object, "scene_notice", json_object_new_string(config_scene_notice(&c)));
+        puts(json_object_to_json_string_ext(object, JSON_C_TO_STRING_PLAIN));
+        json_object_put(object);
+        return 0;
+    }
     if (!strcmp(mode, "--template")) {
         fputs(config_template(), stdout);
         return 0;

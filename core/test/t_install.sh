@@ -20,6 +20,8 @@ echo "$!" >"$CALLS.worker"
 HOOK
 H="$W/sandbox"
 mkdir -p "$H/.config" && echo keep >"$H/.config/unrelated"
+mkdir -p "$H/.config/uwsm"
+printf '%s\n' 'export PLAYER=personal' >"$H/.config/uwsm/env"
 snapshot "$H" >"$W/before"
 out=$("$R/bin/bro" install --home "$H" --only alpha,bravo 2>&1)
 rc=$?
@@ -35,6 +37,13 @@ check "A: loader" test -f "$H/.config/hypr/hyprbro.lua"
 check "A: rig fragment" test -f "$H/.config/hypr/hyprbro/05-rig.lua"
 check "A: local monitors from rig" grep -q "hl.monitor" "$H/.config/hypr/local/monitors.lua"
 check "A: bro on PATH" test -L "$H/.local/bin/bro"
+uwsm_path="$H/.config/uwsm/env.d/90-hyprbro-path"
+check "A: installed the UWSM PATH fragment" cmp "$R/core/session/90-hyprbro-path" "$uwsm_path"
+check "A: preserves the user's UWSM environment" grep -Fxq 'export PLAYER=personal' "$H/.config/uwsm/env"
+check "A: PATH fragment works in a POSIX shell and does not duplicate the existing entry" \
+    env HOME="$H" PATH=/usr/bin:/bin sh -c '. "$1"; . "$1"; test "$PATH" = "$HOME/.local/bin:/usr/bin:/bin"' sh "$uwsm_path"
+check "A: PATH fragment preserves the order of an existing local bin entry" \
+    env HOME="$H" PATH="/usr/bin:$H/.local/bin/:/bin" sh -c '. "$1"; test "$PATH" = "/usr/bin:$HOME/.local/bin/:/bin"' sh "$uwsm_path"
 check "A: alpha hook ran" contains "$CALLS" "hook alpha install"
 check "A: root skipped in sandbox" grep -q "skipped (--no-root)" <<<"$out"
 check "A: pin allow written" grep -q 0.57 "$H/.local/state/hyprbro/pin/allow"
