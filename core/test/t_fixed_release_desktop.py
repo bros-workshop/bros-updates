@@ -207,6 +207,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
         # A missing helper must not restore the legacy privileged route.
         helper.unlink()
         protected.mkdir()
+        current = baseline["commit"]
         events.clear()
         try:
             apply(desktop["tag"])
