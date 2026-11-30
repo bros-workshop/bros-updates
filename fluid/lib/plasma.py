@@ -356,7 +356,7 @@ def apply_live() -> str:
 # ------------------------------------------------------------------------------------------------ moves
 def cmd_looks(looks: dict, st: State, as_json: bool = False) -> int:
     if as_json:   # for HyprBro Customize (Top Shelf's choices_from): one item per look, its Fluid-rendered still
-            root = Path(os.environ["HYPRBRO_ROOT"]) / "fluid" if os.environ.get("HYPRBRO_ROOT") else HERE
+        root = Path(os.environ["HYPRBRO_ROOT"]) / "fluid" if os.environ.get("HYPRBRO_ROOT") else HERE
         print(json.dumps([{"name": name, "title": spec.get("title") or name.title(), "blurb": spec.get("blurb", ""),
                            "image": str(root / "previews" / f"{name}.jpg"), "default": bool(spec.get("default")),
                            "current": name == st.look} for name, spec in looks.items()]))
