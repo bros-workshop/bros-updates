@@ -64,7 +64,7 @@ provides=("noctalia=${pkgver}-${pkgrel}")
 conflicts=('noctalia')
 replaces=('noctalia')
 source=("${pkgname}-${pkgver}.tar.gz")
-sha256sums=('c34dbae3d536ebe3b3d988af76f8ec49bf40db8aee2d3f6015c0122bd4a4b137')
+sha256sums=('82ed42ff1de896d4c06c756061d5a6c641331b961145b30350ff0ef88ea4cd50')
 
 build() {
   CFLAGS+=" -march=x86-64 -mtune=generic"
