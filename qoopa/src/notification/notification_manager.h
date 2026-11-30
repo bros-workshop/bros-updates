@@ -170,6 +170,7 @@ public:
   // viewed the notification history (control center notifications tab).
   bool hasUnreadNotificationHistory() const noexcept;
   void markNotificationHistorySeen();
+  bool setHistoryEntrySeen(uint32_t id, bool seen);
 
   // Secure existing files at startup; load history when its encryption key is ready.
   void loadPersistedHistory();

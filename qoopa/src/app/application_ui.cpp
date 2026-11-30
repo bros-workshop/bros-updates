@@ -28,6 +28,7 @@
 #include "render/text/font_weight_catalog.h"
 #include "render/text/system_font.h"
 #include "scripting/plugin_ipc.h"
+#include "scripting/plugin_notification_history.h"
 #include "scripting/plugin_runtime_context.h"
 #include "shell/clipboard/clipboard_panel.h"
 #include "shell/clipboard/clipboard_paste.h"
@@ -357,6 +358,7 @@ void Application::initLockScreenAndSession() {
   });
   m_lockScreen.setSessionHooks(
       [this] {
+        m_panelManager.closePanelById(scripting::kTopShelfHistoryPanel);
         m_idleGraceOverlay.hide();
         m_lockscreenWidgetsController.onLockStateChanged();
         syncLockScreenDoNotDisturb();

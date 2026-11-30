@@ -3,12 +3,15 @@
 #include "core/log.h"
 #include "lua.h"
 #include "lualib.h"
+#include "scripting/plugin_notification_history.h"
 #include "scripting/ui/ui_tree.h"
 #include "scripting/ui_handler_table.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -630,6 +633,103 @@ namespace {
     return 0;
   }
 
+  void pushHistoryString(lua_State* L, const char* field, const std::string& value) {
+    lua_pushlstring(L, value.data(), value.size());
+    lua_setfield(L, -2, field);
+  }
+
+  void pushHistoryNumber(lua_State* L, const char* field, double value) {
+    lua_pushnumber(L, value);
+    lua_setfield(L, -2, field);
+  }
+
+  void pushHistoryBool(lua_State* L, const char* field, bool value) {
+    lua_pushboolean(L, value);
+    lua_setfield(L, -2, field);
+  }
+
+  int luau_notificationHistory(lua_State* L) {
+    auto* context = getContext(L);
+    const auto* snapshot = context != nullptr ? context->snapshot.notificationHistory.get() : nullptr;
+    if (snapshot == nullptr || luaL_optnumber(L, 1, -1) == static_cast<double>(snapshot->revision)) {
+      return 0;
+    }
+
+    lua_createtable(L, 0, 7);
+    pushHistoryNumber(L, "revision", static_cast<double>(snapshot->revision));
+    pushHistoryNumber(L, "serial", static_cast<double>(snapshot->managerSerial));
+    pushHistoryNumber(L, "retentionHours", snapshot->retentionHours);
+    pushHistoryBool(L, "dnd", snapshot->dnd);
+    pushHistoryBool(L, "storageReady", snapshot->storageReady);
+    pushHistoryBool(L, "storageNeedsRecovery", snapshot->storageNeedsRecovery);
+    lua_createtable(L, static_cast<int>(snapshot->rows.size()), 0);
+    int i = 1;
+    for (const auto& row : snapshot->rows) {
+      lua_createtable(L, 0, 13);
+      pushHistoryNumber(L, "id", row.id);
+      pushHistoryNumber(L, "serial", static_cast<double>(row.serial));
+      pushHistoryNumber(L, "receivedMs", static_cast<double>(row.receivedMs));
+      pushHistoryNumber(L, "urgency", row.urgency);
+      pushHistoryBool(L, "active", row.active);
+      pushHistoryBool(L, "seen", row.seen);
+      pushHistoryString(L, "app", row.app);
+      pushHistoryString(L, "title", row.title);
+      pushHistoryString(L, "body", row.body);
+      pushHistoryString(L, "desktopEntry", row.desktopEntry);
+      pushHistoryString(L, "category", row.category);
+      pushHistoryString(L, "searchText", row.searchText);
+      lua_createtable(L, static_cast<int>(row.actions.size()), 0);
+      int j = 1;
+      for (const auto& action : row.actions) {
+        lua_pushlstring(L, action.data(), action.size());
+        lua_rawseti(L, -2, j++);
+      }
+      lua_setfield(L, -2, "actions");
+      lua_rawseti(L, -2, i++);
+    }
+    lua_setfield(L, -2, "rows");
+    return 1;
+  }
+
+  int luau_notificationHistoryCommand(lua_State* L) {
+    auto* context = getContext(L);
+    if (context == nullptr || context->snapshot.notificationHistory == nullptr) {
+      return 0;
+    }
+    const auto command = optionalStringArg(L, 1);
+    const auto id = luaL_optnumber(L, 2, 0);
+    const auto serial = luaL_optnumber(L, 3, 0);
+    std::size_t valueSize = 0;
+    const char* value = luaL_optlstring(L, 4, "", &valueSize);
+    if (command.size() > 16 || valueSize > 4096
+        || !(id >= 0 && id <= std::numeric_limits<std::uint32_t>::max() && std::floor(id) == id)
+        || !(serial >= 0 && serial < 9007199254740992.0 && std::floor(serial) == serial)) {
+      return 0;
+    }
+    context->notificationHistoryRequest = scripting::PluginNotificationHistoryRequest{
+        .command = std::string(command),
+        .surfaceGeneration = context->snapshot.notificationHistoryGeneration,
+        .id = static_cast<std::uint32_t>(id),
+        .serial = static_cast<std::uint64_t>(serial),
+        .value = std::string(value, valueSize),
+    };
+    return 0;
+  }
+
+  int luau_notificationHistorySearchKey(lua_State* L) {
+    const auto value = optionalStringArg(L, 1);
+    const auto folded = StringUtils::normalizeForSearch(StringUtils::truncateUtf8(value, 512));
+    lua_pushlstring(L, folded.data(), folded.size());
+    return 1;
+  }
+
+  const luaL_Reg kNotificationHistoryLib[] = {
+      {"notificationHistory", luau_notificationHistory},
+      {"notificationHistoryCommand", luau_notificationHistoryCommand},
+      {"notificationHistorySearchKey", luau_notificationHistorySearchKey},
+      {nullptr, nullptr},
+  };
+
   constexpr int kContextMenuMaxItems = 64;
   constexpr int kContextMenuMaxVisible = 30;
   constexpr std::size_t kContextMenuMaxIdBytes = 128;
@@ -897,6 +997,10 @@ namespace scripting {
     lua_pop(L, 1);
     luaL_register(L, "panel", kPanelLib);
     lua_pop(L, 1);
+    if (context->ownerId == kTopShelfHistoryPanel) {
+      luaL_register(L, "panel", kNotificationHistoryLib);
+      lua_pop(L, 1);
+    }
     luaL_register(L, "layer", kLayerLib);
     lua_pop(L, 1);
   }

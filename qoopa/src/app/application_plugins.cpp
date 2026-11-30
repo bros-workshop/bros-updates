@@ -4,6 +4,7 @@
 #include "launcher/launcher_provider.h"
 #include "launcher/plugin_launcher_provider.h"
 #include "scripting/plugin_manifest.h"
+#include "scripting/plugin_notification_history.h"
 #include "scripting/plugin_panel_shell.h"
 #include "scripting/plugin_registry.h"
 #include "scripting/plugin_runtime_context.h"
@@ -107,6 +108,15 @@ void Application::reloadPluginPanels() {
     const auto shellConfig = scripting::resolvePluginPanelShellConfig(*resolved.entry, seeded);
 
     std::string fullId = resolved.fullId();
+    PluginNotificationHistoryServices historyServices;
+    if (fullId == scripting::kTopShelfHistoryPanel) {
+      historyServices = {
+          .manager = &m_notificationManager,
+          .config = &m_configService,
+          .platform = &m_compositorPlatform,
+          .locked = [this] { return m_lockScreen.isActive(); },
+      };
+    }
     m_panelManager.registerPanel(
         fullId,
         std::make_unique<PluginPanel>(
@@ -132,7 +142,8 @@ void Application::reloadPluginPanels() {
                 .persistent = resolved.entry->panelPersistent,
                 .captureKeys = resolved.entry->panelCaptureKeys,
                 .shellConfig = shellConfig,
-            }
+            },
+            std::move(historyServices)
         )
     );
     m_pluginPanelIds.push_back(std::move(fullId));

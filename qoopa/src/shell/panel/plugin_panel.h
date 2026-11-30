@@ -11,6 +11,7 @@
 #include "shell/panel/panel.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -19,6 +20,16 @@
 #include <utility>
 
 class ClipboardService;
+class CompositorPlatform;
+class ConfigService;
+class NotificationManager;
+
+struct PluginNotificationHistoryServices {
+  NotificationManager* manager = nullptr;
+  ConfigService* config = nullptr;
+  CompositorPlatform* platform = nullptr;
+  std::function<bool()> locked;
+};
 class ContextMenuPopup;
 class Flex;
 class HttpClient;
@@ -56,7 +67,10 @@ struct PluginPanelOptions {
 // but never-opened plugin panels cost nothing.
 class PluginPanel : public Panel, public scripting::PluginIpcEndpoint {
 public:
-  PluginPanel(scripting::PluginRuntimeContext context, const PluginPanelOptions& options);
+  PluginPanel(
+      scripting::PluginRuntimeContext context, const PluginPanelOptions& options,
+      PluginNotificationHistoryServices historyServices = {}
+  );
   ~PluginPanel() override;
 
   void create() override;
@@ -104,6 +118,8 @@ private:
   void openContextMenu(scripting::ScriptContextMenuRequest request);
   void closeContextMenu();
   scripting::ScriptSnapshot makeScriptSnapshot() const;
+  std::shared_ptr<const scripting::PluginNotificationHistory> notificationHistorySnapshot() const;
+  bool handleNotificationHistoryRequest(const scripting::PluginNotificationHistoryRequest& request);
   std::string resolvePluginPath(const std::string& path) const;
   void releaseCapturedKeys();
   void startScript();
@@ -131,6 +147,9 @@ private:
   FileWatcher* m_fileWatcher = nullptr;
   HttpClient* m_httpClient = nullptr;
   ClipboardService* m_clipboard = nullptr;
+  PluginNotificationHistoryServices m_historyServices;
+  mutable std::shared_ptr<const scripting::PluginNotificationHistory> m_cachedHistory;
+  mutable std::uint64_t m_historyRevision = 0;
   scripting::PluginScriptWatcher m_scriptWatcher;
   Timer m_tickTimer;
 

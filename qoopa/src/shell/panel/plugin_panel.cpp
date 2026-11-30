@@ -1,10 +1,15 @@
 #include "shell/panel/plugin_panel.h"
 
+#include "compositors/compositor_platform.h"
+#include "config/config_service.h"
 #include "core/input/keybind_matcher.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
+#include "notification/notification_display_name.h"
+#include "notification/notification_manager.h"
 #include "notification/notifications.h"
 #include "render/scene/node.h"
+#include "scripting/plugin_notification_history.h"
 #include "scripting/plugin_runtime_context.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/wayland/layer_shell.h"
@@ -15,6 +20,7 @@
 #include "ui/controls/scroll_view.h"
 #include "ui/scroll_into_view.h"
 #include "ui/style.h"
+#include "util/string_utils.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -68,11 +74,14 @@ namespace {
 
 } // namespace
 
-PluginPanel::PluginPanel(scripting::PluginRuntimeContext context, const PluginPanelOptions& options)
+PluginPanel::PluginPanel(
+    scripting::PluginRuntimeContext context, const PluginPanelOptions& options,
+    PluginNotificationHistoryServices historyServices
+)
     : m_entryId(std::move(context.entryId)), m_sourcePath(std::move(context.sourcePath)),
       m_pluginDir(std::move(context.pluginDir)), m_scriptApi(context.scriptApi),
       m_settings(std::move(context.settings)), m_fileWatcher(context.fileWatcher), m_httpClient(context.httpClient),
-      m_clipboard(context.clipboard),
+      m_clipboard(context.clipboard), m_historyServices(std::move(historyServices)),
       m_preferredWidth(options.width > 0.0 ? static_cast<float>(options.width) : kDefaultPanelWidth),
       m_preferredHeight(options.height > 0.0 ? static_cast<float>(options.height) : kDefaultPanelHeight),
       m_widthFill(options.widthFill), m_heightFill(options.heightFill), m_heightContent(options.heightContent),
@@ -262,6 +271,10 @@ void PluginPanel::onClose() {
   ++m_openGeneration;
   m_open = false;
   m_openContext.clear();
+  if (m_historyServices.manager != nullptr) {
+    m_cachedHistory.reset();
+    m_tree.reset();
+  }
   closeContextMenu();
   m_tickTimer.stop();
   releaseCapturedKeys();
@@ -269,7 +282,17 @@ void PluginPanel::onClose() {
   // active drag and detach the overlay while the tree is still alive so the
   // controller never holds a dangling overlay root between close and reopen.
   m_reconciler.setDragDropOverlayRoot(nullptr);
-  if (m_runtime != nullptr) {
+  if (m_runtime != nullptr && m_historyServices.manager != nullptr) {
+    // A new history view starts with a clean VM and no previous UI tree or search.
+    m_runtime->unsubscribe(m_runtimeSubscription);
+    m_runtimeSubscription = 0;
+    m_runtime->stop();
+    m_runtime.reset();
+    teardownScriptWatch();
+    m_wantsSecondTicks = false;
+    m_needsFrameTick = false;
+    m_hasOnIpcKnown = false;
+  } else if (m_runtime != nullptr) {
     (void)m_runtime->enqueueCall("onClose", makeScriptSnapshot());
   }
 }
@@ -384,6 +407,17 @@ void PluginPanel::handleScriptResult(scripting::ScriptResult result) {
   if (patch.requestClose.value_or(false)) {
     closeContextMenu();
     PanelManager::instance().closePanelById(m_entryId);
+    return;
+  }
+  if (result.ok && result.notificationHistoryRequest && m_open
+      && result.notificationHistoryRequest->surfaceGeneration == m_openGeneration
+      && m_historyServices.manager != nullptr && !m_historyServices.locked()) {
+    const bool ok = handleNotificationHistoryRequest(*result.notificationHistoryRequest);
+    if (m_runtime != nullptr) {
+      (void)m_runtime->enqueueCallArgs("onHistoryCommand", scripting::ScriptArgs{ok}, makeScriptSnapshot());
+    }
+  }
+  if (m_historyServices.manager != nullptr && (!m_open || m_historyServices.locked())) {
     return;
   }
   if (patch.uiTree.has_value() && (!m_tree.has_value() || *patch.uiTree != *m_tree)) {
@@ -508,7 +542,122 @@ scripting::ScriptSnapshot PluginPanel::makeScriptSnapshot() const {
       .outputName = {},
       .barName = {},
       .focusedOutputName = {},
+      .notificationHistory = notificationHistorySnapshot(),
+      .notificationHistoryGeneration = m_openGeneration,
   };
+}
+
+std::shared_ptr<const scripting::PluginNotificationHistory> PluginPanel::notificationHistorySnapshot() const {
+  auto* manager = m_historyServices.manager;
+  if (manager == nullptr || !m_open || m_historyServices.locked()) {
+    return nullptr;
+  }
+  const auto& config = m_historyServices.config->config().notification;
+  const auto serial = manager->changeSerial();
+  if (m_cachedHistory != nullptr && m_cachedHistory->managerSerial == serial
+      && m_cachedHistory->dnd == manager->doNotDisturb()
+      && m_cachedHistory->storageReady == manager->historyPersistenceReady()
+      && m_cachedHistory->storageNeedsRecovery == manager->historyNeedsRecovery()
+      && m_cachedHistory->retentionHours == config.historyRetentionHours
+      && m_cachedHistory->showActions == config.showActions) {
+    return m_cachedHistory;
+  }
+
+  auto snapshot = std::make_shared<scripting::PluginNotificationHistory>();
+  snapshot->revision = ++m_historyRevision;
+  snapshot->managerSerial = serial;
+  snapshot->dnd = manager->doNotDisturb();
+  snapshot->storageReady = manager->historyPersistenceReady();
+  snapshot->storageNeedsRecovery = manager->historyNeedsRecovery();
+  snapshot->retentionHours = config.historyRetentionHours;
+  snapshot->showActions = config.showActions;
+  snapshot->rows.reserve(manager->history().size());
+
+  for (auto it = manager->history().rbegin(); it != manager->history().rend(); ++it) {
+    const auto& entry = *it;
+    const auto& n = entry.notification;
+    auto app = notificationDisplayAppName(n);
+    auto searchText = StringUtils::normalizeForSearch(
+        app + "\n" + n.appName + "\n" + n.desktopEntry.value_or("") + "\n" + n.summary + "\n" + n.body
+    );
+    snapshot->rows.push_back(scripting::PluginNotificationHistoryRow{
+        .id = n.id,
+        .serial = entry.eventSerial,
+        .receivedMs = n.receivedWallClock
+            ? std::chrono::duration_cast<std::chrono::milliseconds>(n.receivedWallClock->time_since_epoch()).count()
+            : 0,
+        .urgency = static_cast<std::uint8_t>(n.urgency),
+        .active = entry.active,
+        .seen = entry.seen,
+        .app = std::move(app),
+        .title = n.summary,
+        .body = n.body,
+        .desktopEntry = n.desktopEntry.value_or(""),
+        .category = n.category.value_or(""),
+        .searchText = std::move(searchText),
+        .actions = config.showActions && (entry.active || manager->hasPendingDBusClose(n.id))
+            ? n.actions : std::vector<std::string>{},
+    });
+  }
+  m_cachedHistory = std::move(snapshot);
+  return m_cachedHistory;
+}
+
+bool PluginPanel::handleNotificationHistoryRequest(const scripting::PluginNotificationHistoryRequest& request) {
+  auto& manager = *m_historyServices.manager;
+  if (request.command == "dnd") {
+    manager.setDoNotDisturb(request.id != 0);
+    return true;
+  }
+  if (request.command == "clear") {
+    if (request.serial != manager.changeSerial()) {
+      return false;
+    }
+    std::vector<std::uint32_t> activeIds;
+    for (const auto& entry : manager.history()) {
+      if (entry.active) {
+        activeIds.push_back(entry.notification.id);
+      }
+    }
+    for (const auto id : activeIds) {
+      manager.close(id, CloseReason::Dismissed);
+    }
+    manager.clearHistory();
+    return true;
+  }
+  if (request.command == "read-all") {
+    manager.markNotificationHistorySeen();
+    return true;
+  }
+
+  const auto* entry = manager.findHistoryEntry(request.id);
+  if (entry == nullptr || entry->eventSerial != request.serial) {
+    return false;
+  }
+  if (request.command == "read" || request.command == "unread") {
+    return manager.setHistoryEntrySeen(request.id, request.command == "read");
+  }
+  if (request.command == "remove") {
+    if (entry->active) {
+      manager.close(request.id, CloseReason::Dismissed);
+    }
+    manager.removeHistoryEntry(request.id, CloseReason::Dismissed);
+    return true;
+  }
+  if ((request.command != "action" && request.command != "reply")
+      || !m_historyServices.config->config().notification.showActions
+      || (!entry->active && !manager.hasPendingDBusClose(request.id))) {
+    return false;
+  }
+  auto* platform = m_historyServices.platform;
+  const auto token = platform->requestActivationToken(platform->lastPointerSurface());
+  const bool invoked = request.command == "reply"
+      ? manager.invokeInlineReply(request.id, request.value, token)
+      : manager.invokeAction(request.id, request.value, token);
+  if (invoked) {
+    manager.setHistoryEntrySeen(request.id, true);
+  }
+  return invoked;
 }
 
 std::string PluginPanel::resolvePluginPath(const std::string& path) const {

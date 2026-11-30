@@ -1118,6 +1118,7 @@ namespace scripting {
       result.patch = bindingContext.patch;
       result.sideEffects = bindingContext.sideEffects;
       result.contextMenuRequest = bindingContext.contextMenuRequest;
+      result.notificationHistoryRequest = std::move(bindingContext.notificationHistoryRequest);
       result.hasOnIpcKnown = false;
       if (!ok) {
         // The VM's own message names the failing chunk and line, which for a bad

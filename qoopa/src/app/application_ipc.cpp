@@ -70,7 +70,7 @@ void Application::initIpc() {
       noctalia::cli::msg::status,
       [this](const std::string&) -> std::string {
         const bool panelOpen = m_panelManager.isOpen();
-        std::string json = "{\n";
+        std::string json = "{\n  \"bros_notification_history\": 1,\n";
         json += "  \"barVisible\": ";
         json += m_bar.isVisible() ? "true" : "false";
         json += ",\n  \"panelOpen\": ";

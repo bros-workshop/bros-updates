@@ -904,8 +904,25 @@ void NotificationManager::markNotificationHistorySeen() {
   for (auto& entry : m_history) {
     entry.seen = true;
   }
+  ++m_changeSerial;
   schedulePersistHistory();
   notifyUnreadStateChangedIfNeeded(hadUnreadBefore);
+}
+
+bool NotificationManager::setHistoryEntrySeen(uint32_t id, bool seen) {
+  const auto it = m_historyIndex.find(id);
+  if (it == m_historyIndex.end()) {
+    return false;
+  }
+  auto& entry = m_history[it->second];
+  if (entry.seen != seen) {
+    const bool hadUnreadBefore = computeHasUnreadNotificationHistory();
+    entry.seen = seen;
+    ++m_changeSerial;
+    schedulePersistHistory();
+    notifyUnreadStateChangedIfNeeded(hadUnreadBefore);
+  }
+  return true;
 }
 
 void NotificationManager::schedulePersistHistory() {
@@ -992,6 +1009,10 @@ void NotificationManager::loadPersistedHistory() {
     std::erase_if(loaded, [](const NotificationHistoryEntry& entry) { return !shouldRetainHistoryEntry(entry); });
     if (m_historyCleared) {
       loaded.clear();
+    }
+    // Restored records outlive the daemon that owned their live toasts and action callbacks.
+    for (auto& entry : loaded) {
+      entry.active = false;
     }
     const bool hasSessionNotifications = !m_notifications.empty() || !m_history.empty();
     m_nextId = std::max(m_nextId, nextId);

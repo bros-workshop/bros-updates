@@ -19,6 +19,7 @@ namespace scripting {
     ScriptPatch patch;
     std::vector<ScriptSideEffect> sideEffects;
     std::optional<ScriptContextMenuRequest> contextMenuRequest;
+    std::optional<PluginNotificationHistoryRequest> notificationHistoryRequest;
 
     // Entry id ("author/plugin:entry") for diagnostics, e.g. an undeclared getConfig.
     std::string ownerId;
@@ -28,6 +29,7 @@ namespace scripting {
       patch = {};
       sideEffects.clear();
       contextMenuRequest.reset();
+      notificationHistoryRequest.reset();
     }
   };
 
