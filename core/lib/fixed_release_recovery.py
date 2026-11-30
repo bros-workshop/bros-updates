@@ -148,6 +148,7 @@ def protect(root, state, journal, old_paths, new_paths, *, snapshot=snapshot_tre
     require(set(plan) == {"recovery", "snapshot", "uid", "predecessor"}
             and plan["recovery"] == auth["recovery"]
             and OID.fullmatch(plan["predecessor"]) and plan["predecessor"] != auth["commit"]
+            and auth.get("predecessor", plan["predecessor"]) == plan["predecessor"]
             and isinstance(plan["snapshot"], str) and re.fullmatch(r"[1-9][0-9]*", plan["snapshot"])
             and type(plan["uid"]) is int and plan["uid"] >= 0,
             "Missing root authorization for the recovery checkpoint.")
@@ -303,7 +304,9 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
         if discovery and journal["phase"] != "active":
             return False
         saved = read(state / "recovery.json")
-        require(saved["recovery"] == auth["recovery"], "Recovery authorization differs from journal.")
+        require(saved["recovery"] == auth["recovery"]
+                and auth.get("predecessor", saved["predecessor"]) == saved["predecessor"],
+                "Recovery authorization differs from journal.")
         if predecessor is not None and saved["predecessor"] != predecessor:
             return False
         if not discovery and saved["snapshot"] != number:

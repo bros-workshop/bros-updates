@@ -15,7 +15,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from fixed_release import (
-    LEXAR, LEXAR_WELCOME_LOCK, OID, PROFILE_FORMAT, RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest,
+    LEXAR, LEXAR_WELCOME_LOCK, OID, PROFILE_FORMAT, PUBLIC_PREDECESSORS, RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest,
     directory, inspect_payload, lexar_welcome_profiles, make_generation, payload_metadata,
     profile_db_path, profile_lock, profile_name, profiles,
     read_manifest, require, select_manifest, verify_database, verify_lexar_evidence,
@@ -162,15 +162,19 @@ def assemble(args, output):
     groups = args.profile.split("+") if args.profile != "base" else []
     require(tuple(groups) in set(profiles()), "Choose a factory profile using sorted group names.")
     pending = {"tag": args.tag, "commit": args.commit, "sequence": args.sequence, "selected": groups}
-    if args.predecessor:
-        pending["predecessor"] = args.predecessor
+    factory = {"lexar": LEXAR, "oz5": REVISION}.get(args.factory)
+    if args.predecessor == LEXAR and factory is None:
+        factory = LEXAR
+    require((args.predecessor is None) == (factory is None), "Use --factory with the exact --predecessor.")
+    if factory is not None:
+        pending.update(predecessor=args.predecessor, factory=factory)
     for path, name in ((args.bundle, "release.bundle"), (args.lock, "lock.json"),
                        (args.qoopa, "bros-qoopa.pkg.tar.zst")):
         shutil.copyfile(path, output / name)
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary, directory(output) as stage:
         work = Path(temporary)
         manifest, _ = authenticate(work, stage, pending, args.anchor.read_text())
-        manifest = select_manifest(manifest, groups, args.predecessor)
+        manifest = select_manifest(manifest, groups, factory)
         lock, payload = read_manifest(manifest, pending, stage, work)
         rows = closure(lock, manifest)
         for origin in sorted({row["origin"] for row in rows.values()}):
@@ -205,8 +209,10 @@ def main():
     assembler.add_argument("--tag", required=True)
     assembler.add_argument("--commit", required=True)
     assembler.add_argument("--profile", required=True)
-    assembler.add_argument("--predecessor", choices=[LEXAR],
-                           help="select the frozen Welcome database for the signed Lexar predecessor")
+    assembler.add_argument("--predecessor", choices=PUBLIC_PREDECESSORS,
+                           help="exact public predecessor commit for the retained factory profile")
+    assembler.add_argument("--factory", choices=["oz5", "lexar"],
+                           help="retained factory media lineage for the supplied public predecessor")
     for command in (builder, publisher, assembler):
         command.add_argument("--lock", type=Path, required=True)
         command.add_argument("--qoopa", type=Path, required=True)

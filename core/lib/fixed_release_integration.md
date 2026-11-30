@@ -44,14 +44,20 @@ qualified public predecessor with
 included automatically. Review and commit the generated `core/update`
 overlay to the clean public candidate before signing. It contains the
 manifest, exact predecessor list, eight database profiles, the supplemental
-Lexar Welcome `extra` databases, lock and Qoopa archive. Exact signed Lexar
-commit `3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a` uses the supplement only
-when Welcome is installed. That profile preserves Arch Extra
+Lexar Welcome `extra` databases, lock and Qoopa archive. For the five
+qualified public predecessors, the bootstrap checks the exact root-owned
+installer bundle and its two revision markers under
+`/var/lib/bros-install/media`. The retained oz5 bundle selects the regular
+profile. The retained signed Lexar bundle at
+`3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a` selects the supplement when Welcome
+is installed. The private oz5 field predecessor selects the regular profiles
+directly. The Lexar supplement preserves Arch Extra
 `grim 1.5.0-2` and `hyprland-protocols 0.8.0-1`. The supplement pins the
 package rows and signatures, lock digest, Lexar tag object, source database
 and dated cache. It shares the other origin databases with the same factory
 selection. For standalone qualification of this stage, pass
-`assemble --predecessor 3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a`. The updater reads this data from the same signed Git checkout and
+`assemble --factory lexar --predecessor FULL_PUBLIC_COMMIT`. Use
+`--factory oz5` with an exact public commit to rehearse the oz5 factory lineage. The updater reads this data from the same signed Git checkout and
 does not need a second download of the bundle. Review public redistribution
 rights and the packed checkout size against the bootstrap's 256 MiB bundle bound
 before signing.
@@ -70,7 +76,8 @@ Create `/var/lib/bros-fixed-release` with mode 0700 and
 `policy.json` contains only `minimum_sequence`, a positive integer set
 independently of the offered stage and never lowered during recovery.
 
-`pending.json` contains the following fields. The Lexar authorization adds the optional predecessor field.
+`pending.json` contains the following fields. The public predecessor
+authorization records both the current desktop commit and factory identity.
 
 | Field | Value |
 | --- | --- |
@@ -80,7 +87,8 @@ independently of the offered stage and never lowered during recovery.
 | `sequence` | Root-authorized positive sequence at or above the configured minimum |
 | `selected` | Exact selected subset of `nvidia`, `steam`, `welcome`, in the same order as the manifest |
 | `pacman_conf_sha256` | SHA-256 of the audited original `/etc/pacman.conf` |
-| `predecessor` | Exact Lexar commit ID, recorded by the bootstrap for Lexar only |
+| `predecessor` | Exact current desktop commit for a qualified public predecessor |
+| `factory` | Exact oz5 or Lexar installer revision, present together with `predecessor` |
 | `recovery` | Opaque, nonempty identifier of the hook's protected recovery record, at most 256 characters |
 
 Create this authorization from root-verified transition identity, host profile

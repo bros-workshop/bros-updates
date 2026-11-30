@@ -18,6 +18,13 @@ FORMAT = "bros-fixed-release-transition-v1"
 PROFILE_FORMAT = "bros-fixed-release-transition-v2"
 REVISION = "9dcf7121cc856a8026316c720321422d7c28119a"
 LEXAR = "3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a"
+PUBLIC_PREDECESSORS = {
+    LEXAR: "v2026.11.0",
+    "52c9953757dc29e7739fbffc578fc6202b4256d5": "v2026.11.1",
+    "1655377480b8262a806521e4ccce2eb66b8e44da": "v2026.11.2",
+    "3a063ca69d36edc30536e8ee845bd5f2ff87a14e": "v2026.11.3",
+    "9be30ba0dc85bae1c336f71ba1c544ed26e3878d": "v2026.11.4",
+}
 LEXAR_WELCOME_LOCK = "f545f647e65042391a2ac1a1869d5eac3408b637172765521ac925c86a9ade12"
 LEXAR_WELCOME_PIN = "7eb878717da6b9b142415cc6a0749b42ad8ea7c36b5291c5b67aa97f2d0dfb22"
 TAG = re.compile(r"v[0-9]+(?:\.[0-9]+){2}")
@@ -109,6 +116,16 @@ def authenticate(private, stage_fd, pending, anchor=ANCHOR):
     tag_object = git(private, "cat-file", "tag", ref)
     expected_header = f"object {pending['commit']}\ntype commit\ntag {tag}\n".encode()
     require(tag_object.startswith(expected_header), "Signed tag name or commit differs from root policy.")
+    if "factory" in pending:
+        old = pending["predecessor"]
+        require(old in PUBLIC_PREDECESSORS and pending["factory"] in {REVISION, LEXAR},
+                "Invalid factory provenance in root authorization.")
+        policy = git(private, "show", f"{pending['commit']}:core/update/fixed-release-predecessors.json")
+        require(len(policy) <= 65536, "Signed predecessor policy exceeds 64 KiB.")
+        policy = load_json(policy)
+        require(policy["format"] == "bros-fixed-release-predecessors-v1"
+                and policy["predecessors"].get(old) == PUBLIC_PREDECESSORS[old],
+                "Factory provenance does not match a signed public predecessor.")
     manifest_path = "core/update/fixed-release.json"
     metadata = git(private, "ls-tree", pending["commit"], "--", manifest_path)
     require(metadata.startswith(b"100644 blob "), "Signed manifest must be a regular Git file.")
@@ -143,8 +160,8 @@ def verify_lexar_evidence(evidence, lock_sha256):
             "Lexar Welcome evidence does not qualify this predecessor and lock.")
 
 
-def select_manifest(manifest, selected, predecessor=None):
-    use_lexar = predecessor == LEXAR and "welcome" in selected
+def select_manifest(manifest, selected, factory=None):
+    use_lexar = factory == LEXAR and "welcome" in selected
     if not isinstance(manifest, dict) or manifest.get("format") != PROFILE_FORMAT:
         require(not use_lexar, "Lexar Welcome requires a signed profile matrix.")
         return manifest
@@ -201,11 +218,11 @@ def profile_lock(lock, manifest):
     }
 
 
-def match_profile(manifest, lock, predecessor, actual):
+def match_profile(manifest, lock, factory, actual):
     reports = []
     for groups in profiles():
         selected = list(groups)
-        variant = select_manifest(manifest, selected, predecessor)
+        variant = select_manifest(manifest, selected, factory)
         wanted = expected(profile_lock(lock, variant), selected)
         reports.append((mismatches(wanted, actual), variant))
     matches = [variant for differences, variant in reports if not differences]
@@ -217,7 +234,7 @@ def match_profile(manifest, lock, predecessor, actual):
 
 
 def read_manifest(manifest, pending, stage_fd, private):
-    use_lexar = pending.get("predecessor") == LEXAR and "welcome" in pending["selected"]
+    use_lexar = pending.get("factory") == LEXAR and "welcome" in pending["selected"]
     supplement = {"lexar_welcome"} if use_lexar else set()
     shape(manifest, {"format", "sequence", "revision", "selected", "lock", "qoopa", "databases"} | supplement,
           "fixed-release manifest")

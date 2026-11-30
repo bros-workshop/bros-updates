@@ -2,6 +2,7 @@
 """Authenticate the one-time migration from the legacy controller's checkout."""
 from contextlib import contextmanager
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,12 @@ ANCHOR = Path("/etc/skel/.config/hyprbro/updates/allowed_signers")
 FINGERPRINT = b"SHA256:p+Oq1wmk2O2q7QEQlfxt47inRU8NRDkmRlkiPbUaVnA"
 FIELD = "9dcf7121cc856a8026316c720321422d7c28119a"
 LEXAR = "3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a"
+FACTORY_MEDIA = Path("/var/lib/bros-install/media")
+FACTORY_BUNDLES = {
+    128441290: (FIELD, "3c71d0160ffed729c80d2a856bd50d697adb622b",
+                "480b21cfa533d89cedbbf6f938bd09b7c95ee9a457e20697ca5ca48814032142"),
+    150119372: (LEXAR, LEXAR, "4e1ce786a59933be5ac348f7ab53f49e57ebdd19f6bf00273027dbe1f4f2234a"),
+}
 OID = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"v2026\.11\.[0-9]+")
 TAG = re.compile(r"v[0-9]+(?:\.[0-9]+){2}")
@@ -194,6 +201,23 @@ def predecessor(policy, old, tag):
     return version
 
 
+def retained_factory(media):
+    bundle = media / "hyprbro.bundle"
+    check(os.path.lexists(bundle), "The signed public predecessor requires its retained factory installer bundle.")
+    bundle = root_path(bundle, file=True)
+    pin = FACTORY_BUNDLES.get(bundle.stat().st_size)
+    check(pin is not None, "The retained installer bundle is outside the qualified factory media.")
+    factory, source, checksum = pin
+    for name, expected in (("revision", factory), ("source-revision", source)):
+        marker = root_path(media / name, file=True)
+        check(marker.stat().st_size == 41 and marker.read_bytes() == expected.encode() + b"\n",
+              f"Retained installer {name} conflicts with the factory bundle.")
+    with bundle.open("rb") as stream:
+        check(hashlib.file_digest(stream, "sha256").hexdigest() == checksum,
+              "The retained installer bundle differs from the qualified factory media.")
+    return factory
+
+
 def snapshot_identity(number, version, commit):
     check(isinstance(number, str) and re.fullmatch(r"[1-9][0-9]*", number),
           "No in-progress Snapper checkpoint for this update.")
@@ -282,9 +306,9 @@ def legacy_action(action):
     if context.get("complete"):
         return
     auth = read(STATE / "pending.json")
-    if "predecessor" in auth:
-        check(auth["predecessor"] == context["predecessor"] == LEXAR,
-              "The protected authorization differs from the Lexar predecessor.")
+    if "factory" in auth:
+        check(auth["predecessor"] == context["predecessor"] and auth["factory"] == context["factory"],
+              "The protected authorization differs from the recorded factory predecessor.")
     if action == "--prepare-legacy":
         uid = int(os.environ["SUDO_UID"])
         check(uid == context["uid"], "This staged transition belongs to another administrator.")
@@ -412,7 +436,7 @@ def transition(args):
         path.chmod(mode)
     sys.path.insert(0, str(runtime))
     sys.dont_write_bytecode = True
-    from fixed_release import (PROFILE_FORMAT, directory, inspect_payload, make_generation,
+    from fixed_release import (PROFILE_FORMAT, PUBLIC_PREDECESSORS, directory, inspect_payload, make_generation,
                                match_profile, profile_db_path, read_manifest)
     from fixed_release_adopter import inventory, load_json
     from fixed_release_alpm import Transaction
@@ -434,7 +458,11 @@ def transition(args):
     lock = load_json(lock_path.read_bytes())
     db = root_path(Path("/var/lib/pacman"))
     actual = inventory(Transaction(Path("/"), db, work / "inventory.log").installed_from_disk())
-    variant = match_profile(manifest, lock, old["commit"], actual)
+    factory = None
+    if old["commit"] in PUBLIC_PREDECESSORS:
+        check(old_version == PUBLIC_PREDECESSORS[old["commit"]], "Signed public predecessor version differs.")
+        factory = retained_factory(FACTORY_MEDIA)
+    variant = match_profile(manifest, lock, factory, actual)
     selected = variant["selected"]
     for origin in variant["databases"]:
         check(origin in {"bros", "core", "extra", "multilib", "cachyos"}, "Invalid frozen database origin.")
@@ -445,8 +473,8 @@ def transition(args):
     authorization = {"channel": "stable", "tag": tag, "commit": commit, "selected": selected,
                      "sequence": manifest["sequence"], "recovery": secrets.token_hex(32),
                      "pacman_conf_sha256": digest(root_path(Path("/etc/pacman.conf"), file=True))}
-    if old["commit"] == LEXAR:
-        authorization["predecessor"] = LEXAR
+    if factory is not None:
+        authorization.update(predecessor=old["commit"], factory=factory)
     with directory(stage) as inputs:
         lock, archive = read_manifest(variant, authorization, inputs, work)
         preview = work / "verified"
@@ -479,7 +507,7 @@ def transition(args):
                 "predecessor": old["commit"]})
         record(checkpoint_state / "legacy-controller.json",
                {"controller": controller, "uid": uid, "snapshot": checkpoint,
-                "predecessor": old["commit"], "predecessor_version": old_version,
+                "predecessor": old["commit"], "predecessor_version": old_version, "factory": factory,
                 "tag_object": tag_object, "repo": str(repo), "record": str(record_path),
                 "config": str(config / "updates/config.json"), "active": str(release / "release/current"), "boot": boot_evidence(Path("/"))})
         protected_stage = checkpoint_state / "legacy-stage"

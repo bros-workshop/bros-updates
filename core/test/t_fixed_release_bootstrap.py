@@ -108,6 +108,23 @@ missing_lexar = policy | {"predecessors": {boot.FIELD: "v2026.11.0", commit: "v2
 rejected(lambda: boot.predecessor(missing_lexar, {"commit": boot.FIELD}, "v2026.12.1"),
          ValueError, "Invalid signed predecessor list")
 
+media = base / "retained-media"
+media.mkdir()
+retained = media / "hyprbro.bundle"
+retained.write_bytes(b"known installer")
+(media / "revision").write_text(boot.LEXAR + "\n")
+(media / "source-revision").write_text(boot.LEXAR + "\n")
+known_bundle = (boot.LEXAR, boot.LEXAR, boot.hashlib.sha256(retained.read_bytes()).hexdigest())
+with patch.dict(boot.FACTORY_BUNDLES, {retained.stat().st_size: known_bundle}, clear=True):
+    assert boot.retained_factory(media) == boot.LEXAR
+    (media / "revision").write_text(boot.FIELD + "\n")
+    rejected(lambda: boot.retained_factory(media), ValueError, "revision conflicts")
+    (media / "revision").write_text(boot.LEXAR + "\n")
+    retained.write_bytes(b"fake! installer")
+    rejected(lambda: boot.retained_factory(media), ValueError, "differs from the qualified factory media")
+    retained.unlink()
+    rejected(lambda: boot.retained_factory(media), ValueError, "requires its retained factory installer bundle")
+
 record = base / "desktop.json"
 current = base / "current"
 current.symlink_to(commit)
