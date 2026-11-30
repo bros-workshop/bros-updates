@@ -1204,7 +1204,7 @@ hidden = true
 [[command]]
 path = "fixed-release.py"
 summary = "apply the authorized fixed-release package generation"
-validate = { kind = "source", subs = "none" }
+validate = { kind = "source", subs = "none", ignore = ["--authorize-desktop"] }
 no_sentence = "The installed transition supervisor invokes this privileged helper."
 safety = "changes"
 hidden = true
