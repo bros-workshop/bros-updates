@@ -31,3 +31,6 @@ IDEAS.md unravelling
 
 # Vendored Noctalia source retains upstream spelling and interface names.
 qoopa/*
+
+# Signed package inventory preserves upstream package metadata.
+core/update/fixed-release-data/lock.json
