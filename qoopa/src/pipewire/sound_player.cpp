@@ -1,5 +1,7 @@
 #include "pipewire/sound_player.h"
 
+#include "pipewire/bros_cue.h"
+
 #include "core/log.h"
 #include "pipewire/pipewire_context.h"
 #include "system/freedesktop_key_file.h"
@@ -327,6 +329,9 @@ void SoundPlayer::unloadPluginSounds(std::uint64_t ownerId) { m_pluginBuffers.er
 
 void SoundPlayer::play(std::string_view name) {
   if (!m_shellSoundsEnabled || m_disabledEvents.contains(name)) {
+    return;
+  }
+  if (name == kEventNotification && bros::consumeCue("notification")) {
     return;
   }
   const auto it = m_buffers.find(std::string(name));

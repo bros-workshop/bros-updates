@@ -211,7 +211,7 @@ private:
   void notifyError(const std::string& message);
   void rememberRegion(const LogicalRect& region);
   std::optional<LogicalRect> loadRememberedRegion() const;
-  void playCaptureSound();
+  void playDeliverySound();
 
   WaylandConnection& m_wayland;
   CompositorPlatform& m_platform;
@@ -236,6 +236,7 @@ private:
   FreezeTarget m_freezeTarget = FreezeTarget::Region;
   bool m_freezeCaptureActive = false;
   SoundPlayer* m_soundPlayer = nullptr;
+  std::shared_ptr<const bool> m_deliveryLifetime = std::make_shared<const bool>(true);
 };
 
 struct ScreenshotIpcRequest {

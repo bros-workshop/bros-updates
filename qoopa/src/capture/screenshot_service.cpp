@@ -20,6 +20,7 @@
 #include "net/url_open.h"
 #include "notification/notification.h"
 #include "notification/notification_manager.h"
+#include "pipewire/bros_cue.h"
 #include "pipewire/sound_player.h"
 #include "render/codecs/image_encoder.h"
 #include "render/core/image_decoder.h"
@@ -48,6 +49,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <sys/wait.h>
@@ -312,15 +314,18 @@ namespace {
   }
 
   void pipePngToCommandAsync(
-      std::string command, std::vector<std::uint8_t> png, const std::optional<std::filesystem::path>& screenshotPath
+      std::string command, std::vector<std::uint8_t> png, const std::optional<std::filesystem::path>& screenshotPath,
+      std::function<void(bool)> done
   ) {
-    if (command.empty() || png.empty()) {
-      return;
-    }
     std::string screenshotPathString = screenshotPath.has_value() ? screenshotPath->string() : std::string{};
 
     std::thread([command = std::move(command), png = std::move(png),
-                 screenshotPathString = std::move(screenshotPathString)] {
+                 screenshotPathString = std::move(screenshotPathString), done = std::move(done)] {
+      const auto finish = [&done](bool success) {
+        if (done) {
+          DeferredCall::callLater([done, success] { done(success); });
+        }
+      };
       // Block SIGPIPE on this thread so a command that stops reading stdin makes
       // write() fail with EPIPE instead of terminating the whole process.
       sigset_t pipeMask;
@@ -331,6 +336,7 @@ namespace {
       int stdinPipe[2] = {-1, -1};
       if (::pipe2(stdinPipe, O_CLOEXEC) != 0) {
         kLog.warn("screenshot pipe: failed to create stdin pipe");
+        finish(false);
         return;
       }
 
@@ -339,6 +345,7 @@ namespace {
         kLog.warn("screenshot pipe: fork failed");
         ::close(stdinPipe[0]);
         ::close(stdinPipe[1]);
+        finish(false);
         return;
       }
 
@@ -370,11 +377,15 @@ namespace {
       }
 
       int status = 0;
-      while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
+      pid_t waited;
+      do {
+        waited = ::waitpid(child, &status, 0);
+      } while (waited < 0 && errno == EINTR);
+      const bool exited = waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+      if (!exited) {
+        kLog.warn("screenshot pipe: command did not exit successfully");
       }
-      if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        kLog.warn("screenshot pipe: command exited with status {}", status);
-      }
+      finish(wrote && exited);
     }).detach();
   }
 
@@ -1118,7 +1129,6 @@ void ScreenshotService::captureWindow(ext_foreign_toplevel_handle_v1* handle, co
   m_toplevelCapture.capture(
       handle, 0, 0, [this, options, destPath](std::optional<ScreencopyImage> image, std::string error) {
         if (error.empty() && image.has_value()) {
-          playCaptureSound();
           deliverCaptureResult(
               capture::ScreenshotImage{
                   .image = std::move(*image),
@@ -1164,7 +1174,6 @@ void ScreenshotService::captureFullscreen(const OutputOptions& options, wl_outpu
     return;
   }
   rememberAnnotationCaptureTarget();
-  playCaptureSound();
   captureOutput(output, std::nullopt, "screenshot", options);
 }
 
@@ -1308,7 +1317,6 @@ void ScreenshotService::ensureRegionOverlay() {
           if (m_regionOutputOptions.freezeScreen && m_regionOverlay != nullptr) {
             m_frozenScreenshots = m_regionOverlay->takeFrozenScreenshots();
           }
-          playCaptureSound();
           completeFullscreenSelection(output, m_regionOutputOptions);
           m_regionFullscreenPick = false;
           return;
@@ -1333,7 +1341,6 @@ void ScreenshotService::ensureRegionOverlay() {
         if (options.freezeScreen && m_regionOverlay != nullptr) {
           m_frozenScreenshots = m_regionOverlay->takeFrozenScreenshots();
         }
-        playCaptureSound();
         if (options.freezeScreen && !m_frozenScreenshots.empty()) {
           deliverFrozenGlobalRegion(*region, options);
           return;
@@ -2037,7 +2044,6 @@ void ScreenshotService::captureAllOutputs(const OutputOptions& options) {
     notifyError("No outputs available");
     return;
   }
-  playCaptureSound();
   if (targets.size() == 1) {
     captureOutput(targets.front().output, std::nullopt, targets.front().label, options);
     return;
@@ -2262,6 +2268,7 @@ bool ScreenshotService::finishDelivery(
     } else {
       std::ofstream out(*destPath, std::ios::binary | std::ios::trunc);
       out.write(reinterpret_cast<const char*>(fileBytes.data()), static_cast<std::streamsize>(fileBytes.size()));
+      out.close();
       if (!out) {
         kLog.warn("screenshot write failed: {}", destPath->string());
         failureMessage = "Failed to save screenshot";
@@ -2288,9 +2295,28 @@ bool ScreenshotService::finishDelivery(
     }
   }
 
+  if (delivered) {
+    playDeliverySound();
+  }
+
   if (pipe) {
-    pipePngToCommandAsync(options.pipeCommand, std::move(png), destPath);
-    delivered = true;
+    std::function<void(bool)> done;
+    if (!delivered) {
+      // Only the first successful destination owns the delivery cue. A pipe
+      // that is the only remaining destination reports back on the main loop.
+      done = [this, lifetime = std::weak_ptr(m_deliveryLifetime)](bool success) {
+        if (lifetime.expired()) {
+          return;
+        }
+        if (success) {
+          playDeliverySound();
+        } else {
+          notifyError("Failed to pipe screenshot to command");
+        }
+      };
+    }
+    pipePngToCommandAsync(options.pipeCommand, std::move(png), destPath, std::move(done));
+    return true; // The asynchronous destination accepted the request.
   }
 
   if (!delivered) {
@@ -2348,6 +2374,7 @@ void ScreenshotService::notifySaved(const std::filesystem::path& path) {
           .summary = "Screenshot saved",
           .body = path.string(),
           .origin = NotificationOrigin::Internal,
+          .suppressSound = true,
           .actions =
               {"open", i18n::tr("notifications.actions.open"), "reveal",
                i18n::tr("notifications.actions.show-in-folder")},
@@ -2363,13 +2390,20 @@ void ScreenshotService::notifySaved(const std::filesystem::path& path) {
 }
 
 void ScreenshotService::notifyError(const std::string& message) {
-  m_notifications.addInternal("Noctalia", "Screenshot failed", message, Urgency::Critical);
+  m_notifications.addOrReplace(NotificationRequest{
+      .appName = "Noctalia",
+      .summary = "Screenshot failed",
+      .body = message,
+      .urgency = Urgency::Critical,
+      .origin = NotificationOrigin::Internal,
+      .suppressSound = true,
+  });
 }
 
 void ScreenshotService::setSoundPlayer(SoundPlayer* soundPlayer) { m_soundPlayer = soundPlayer; }
 
-void ScreenshotService::playCaptureSound() {
-  if (m_soundPlayer != nullptr) {
+void ScreenshotService::playDeliverySound() {
+  if (!bros::consumeCue("screenshot") && m_soundPlayer != nullptr) {
     m_soundPlayer->play(SoundPlayer::kEventScreenCapture);
   }
 }

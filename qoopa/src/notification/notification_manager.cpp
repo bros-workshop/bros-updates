@@ -465,7 +465,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
     }
   }
   const bool dndAllowsSound = !m_doNotDisturb || dndPolicy == NotificationDndPolicy::Bypass;
-  if (dndAllowsSound && m_soundPlayer != nullptr && dispatch.playSound) {
+  const bool silent = origin == NotificationOrigin::Internal && request.suppressSound;
+  if (!silent && dndAllowsSound && m_soundPlayer != nullptr && dispatch.playSound) {
     m_soundPlayer->play(SoundPlayer::kEventNotification);
   }
 

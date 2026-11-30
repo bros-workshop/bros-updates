@@ -65,6 +65,7 @@ struct NotificationRequest {
   // Internal notifications are toast-only by default; set this for one-shot alerts (calendar
   // reminders) whose whole value is lost if the toast is missed.
   bool persistInHistory = false;
+  bool suppressSound = false; // Internal status toasts with a separate cue.
   std::vector<std::string> actions;
   // Internal origin only (ignored for external). Kept until the notification can no longer be invoked.
   InternalNotificationActionHandler actionHandler;

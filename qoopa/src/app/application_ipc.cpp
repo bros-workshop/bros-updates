@@ -79,7 +79,7 @@ void Application::initIpc() {
         json += panelOpen ? ("\"" + m_panelManager.activePanelId() + "\"") : "null";
         json += ",\n  \"locked\": ";
         json += m_lockScreen.isActive() ? "true" : "false";
-        json += "\n}\n";
+        json += ",\n  \"bros_cue_hooks\": 1\n}\n";
         return json;
       },
       IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
