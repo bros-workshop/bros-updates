@@ -7,12 +7,14 @@ scratch=${3:?New disposable output directory required}
 mkdir -- "$scratch"
 scratch=$(realpath -- "$scratch")
 
-for side in stock candidate; do
-  package=${!side}
+extract() {
+  local side=$1 package=$2
   bsdtar -tf "$package" | sed -n 's|^\(usr/.*\)$|\1|p' | LC_ALL=C sort -u > "$scratch/$side.paths"
   mkdir "$scratch/$side"
   bsdtar -xf "$package" -C "$scratch/$side"
-done
+}
+extract stock "$stock"
+extract candidate "$candidate"
 LC_ALL=C comm -23 "$scratch/stock.paths" "$scratch/candidate.paths" > "$scratch/missing.paths"
 test ! -s "$scratch/missing.paths"
 cd "$scratch/candidate"

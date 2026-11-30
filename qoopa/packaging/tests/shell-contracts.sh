@@ -161,6 +161,6 @@ jq -e '.testClock and any(.entries[]; .prism and .formed)' "$HOME/prism.json"
 [[ $(msg panel-toggle "$panel") == ok ]]
 fixture_log="$XDG_CACHE_HOME/noctalia/noctalia.log"
 wait_for grep -Fq qoopa-history-snapshot-ok "$fixture_log"
-msg plugin "$panel" all mark-read ''
+msg plugin "$panel" all mark-read
 wait_for grep -Fq qoopa-history-command-ok "$fixture_log"
 printf 'Verified installed IPC, native Prism state, and the panel history bridge\n'

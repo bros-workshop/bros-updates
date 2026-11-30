@@ -42,11 +42,11 @@ as a regular user after the migration.
 ```bash
 ./tests/package-interface.sh STOCK_PKG QOOPA_PKG /absolute/scratch/interfaces
 ./tests/migrate.sh QOOPA_PKG /absolute/scratch/migration
+./tests/baseline-cpu.sh /path/to/qemu-x86_64-static
 ./tests/shell-contracts.sh /tmp/qoopa-contracts
 python3 -B ../installer/factory/noctalia/check-cues.py ../qoopa --boombox-source ../boombox
 ```
 
 Run the last command from `qoopa/` in an isolated build environment
-with a disposable home and temporary directory. Inspect the linked binaries
-on a baseline CPU as a separate release check. The underlying contracts
+with a disposable home and temporary directory. The underlying contracts
 are documented in the [factory README](../../installer/factory/noctalia/README.md).
