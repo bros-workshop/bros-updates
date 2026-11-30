@@ -447,11 +447,13 @@ def shell(tree, program, *args, extra=None, capture=False, no_new_privs=False):
 
 def stage(commit, controller_id):
     return shell(RELEASE / controller_id, "release", "make", "--quiet", capture=True,
-                 extra={"HYPRBRO_STAGE_COMMIT": commit}).stdout.strip()
+                 extra={"HYPRBRO_STAGE_COMMIT": commit},
+                 no_new_privs=os.path.lexists(FIXED_VERIFIER)).stdout.strip()
 
 
 def flip(ident, controller_id):
-    shell(RELEASE / controller_id, "release", "make", "--quiet", extra={"HYPRBRO_ACTIVATE_RELEASE": ident})
+    shell(RELEASE / controller_id, "release", "make", "--quiet", extra={"HYPRBRO_ACTIVATE_RELEASE": ident},
+          no_new_privs=os.path.lexists(FIXED_VERIFIER))
 
 
 def refresh(*, fixed_desktop=False):
