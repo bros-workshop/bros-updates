@@ -6,7 +6,6 @@ import hashlib
 from contextlib import contextmanager, nullcontext
 import errno
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +18,10 @@ from threading import Event, Thread
 import time
 import unicodedata
 from urllib.parse import urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import update_packages as packages
+import update_snapshots as snapshots
 
 
 VERSION = re.compile(r"v(20[0-9]{2})\.(1[0-2]|[1-9])\.(0|[1-9][0-9]{0,5})")
@@ -221,6 +224,18 @@ def reuse_installed_base(advertised_tag_oid, sandbox):
     return current
 
 
+def package_manifest(reader, commit):
+    entry = reader("ls-tree", commit, "--", packages.MANIFEST).stdout
+    if not entry:
+        return None
+    if not entry.startswith("100644 blob "):
+        raise UpdateError("The release's system package manifest must be a regular Git file.")
+    blob = f"{commit}:{packages.MANIFEST}"
+    if int(reader("cat-file", "-s", blob).stdout) > packages.MAX_MANIFEST:
+        raise UpdateError("The system package manifest is too large.")
+    return packages.parse(reader("show", blob).stdout)
+
+
 def available(config, target=None, import_commit=False):
     source, channel = config["source"], config["channel"]
     if not source:
@@ -240,7 +255,8 @@ def available(config, target=None, import_commit=False):
         cache = read(STATE / "verified.json", {})
         trust_hash = hashlib.sha256(TRUST.read_bytes()).hexdigest() if tag else None
         identity = [source, ref, oid, trust_hash]
-        if not import_commit and cache.get("identity") == identity:
+        if (not import_commit and cache.get("identity") == identity
+                and "packages" in cache.get("candidate", {})):
             return cache["candidate"]
         base = reuse_installed_base(installed_tag_oid, sandbox)
         if base and oid == installed_tag_oid:
@@ -277,6 +293,9 @@ def available(config, target=None, import_commit=False):
                 raise UpdateError(f"{tag} does not match the signed tree's VERSION file.")
             note = safe_text(fetched("for-each-ref", "--format=%(contents:subject)%0a%0a%(contents:body)", REF).stdout)
         commit = fetched("rev-parse", "--verify", f"{REF}^{{commit}}").stdout.strip()
+        manifest = package_manifest(fetched, commit)
+        if manifest and not tag:
+            raise UpdateError("System packages require a signed Stable release. Select a signed tag or switch to Stable.")
         if import_commit and commit != active_commit():
             # Import only the selected ref, after verification. Repository refs and tags cannot influence selection.
             git("-c", "protocol.file.allow=always", "fetch", "--quiet", "--update-shallow",
@@ -284,7 +303,7 @@ def available(config, target=None, import_commit=False):
             if git("rev-parse", "--verify", f"{REF}^{{commit}}").stdout.strip() != commit:
                 raise UpdateError("Git did not import the verified update commit.")
         candidate = {"tag": tag, "commit": commit, "notes": note, "summary": note.split("\n", 1)[0][:180],
-                     "unsigned_edge": tag is None}
+                     "unsigned_edge": tag is None, "packages": manifest}
         save(STATE / "verified.json", {"identity": identity, "candidate": candidate})
         return candidate
 
@@ -351,28 +370,39 @@ def newer(candidate, config):
     return config["channel"] == "edge" or release_version(candidate["tag"]) >= release_version(active_version())
 
 
+def pending_packages(candidate):
+    manifest = candidate.get("packages")
+    return packages.needed(manifest) if manifest else []
+
+
 def report(config, quiet):
     if not quiet:
         print(f"Checking the {config['channel']} update channel…", flush=True)
     try:
         candidate = available(config)
-        has_update = newer(candidate, config)
+        latest = newer(candidate, config)
+        current = candidate["commit"] == active_commit()
+        wanted = pending_packages(candidate) if current or latest else []
+        has_update = latest or bool(wanted)
         save(STATUS, {"available": has_update, "checked_at": int(time.time()), "error": None,
                       "tag": candidate["tag"] if has_update else None,
-                      "summary": candidate["summary"] if has_update else None})
+                      "summary": candidate["summary"] if has_update else None,
+                      "packages": [f"{entry['name']} {entry['version']}" for entry in wanted]})
     except NoStableReleases as exc:
         save(STATUS, {"available": False, "checked_at": int(time.time()), "error": None,
                       "tag": None, "summary": None, "notice": str(exc)})
         if not quiet:
             print(exc)
         return
-    except UpdateError as exc:
+    except (UpdateError, packages.PackageError) as exc:
         save(STATUS, {"available": False, "checked_at": int(time.time()), "error": str(exc),
                       "tag": None, "summary": None})
         raise
     if not quiet:
         if has_update:
             print(f"Update available: {candidate['tag'] or candidate['commit'][:12]}\n{candidate['notes']}")
+            for entry in wanted:
+                print(f"System package: {entry['name']} {entry['version']}")
         else:
             print("You’re up to date on this channel.")
 
@@ -463,17 +493,18 @@ def sudo_ticket():
 
 def snapshot():
     try:
-        number = run("sudo", "-n", "snapper", "--no-dbus", "-c", "root", "create", "--print-number",
+        number = run(*snapshots.SNAPPER, "create", "--print-number", "--read-only",
+                     "--userdata", f"{snapshots.MARKER}={snapshots.PENDING}",
                      "--description", f"BrOS before update ({active_version() or active_id()})").stdout.strip()
     except subprocess.CalledProcessError as exc:
         raise UpdateError("Could not take a Snapper root snapshot. The desktop was left as it was. Check that the root Snapper configuration works.") from exc
-    if not number.isdecimal():
+    if not re.fullmatch(r"[1-9][0-9]*", number):
         raise UpdateError("Snapper did not return a snapshot number. The desktop was left as it was.")
     print(f"Saved Snapper root snapshot #{number}.", flush=True)
     return number
 
 
-def check_tree(tree, components, *, check_version=True):
+def check_tree(tree, components, *, check_version=True, check_dependencies=True):
     if not (tree / PROTOCOL).is_file() or (tree / PROTOCOL).read_text().strip() != "1":
         raise UpdateError("This release does not support this updater's install protocol.")
     # Pin's package entry is exact, unlike the plugin loader's broader runtime allowlist.
@@ -491,11 +522,10 @@ def check_tree(tree, components, *, check_version=True):
             raise UpdateError(f"This release cannot reinstall {comp}. Ask the release maintainer for a supported transition.")
         manifest = read(path / "component.json", {})
         pkgs = manifest.get("pacman", []) + manifest.get("aur", [])
-        if pkgs:
+        if pkgs and check_dependencies:
             deps = run("pacman", "-T", *pkgs, check=False)
             if deps.returncode:
-                raise UpdateError(f"System prerequisites for {comp} need attention: {safe_text(deps.stdout) or 'pacman check failed'}. "
-                                  "No system packages were changed.")
+                raise UpdateError(f"System prerequisites for {comp} need attention: {safe_text(deps.stdout) or 'Pacman check failed'}.")
 
 
 def ready():
@@ -510,6 +540,25 @@ def ready():
 def install(ident, components, *, user_only=False):
     shell(RELEASE / ident, "install", "--restart", "--no-root" if user_only else "--force-root", "--no-packages", "--yes",
           "--only", ",".join(components))
+
+
+def install_system_packages(staged, digest, snapshot_number):
+    command = ("sudo", "-n", "/usr/bin/python3", "-IB", ROOT / "core/lib/update_packages.py",
+               staged, digest, snapshot_number)
+    interrupted = False
+    with subprocess.Popen(command) as process:
+        while True:
+            try:
+                status = process.wait()
+                break
+            except KeyboardInterrupt:
+                if not interrupted:
+                    print("Finishing the system package transaction before recovering BrOS…", flush=True)
+                interrupted = True
+    if interrupted:
+        raise KeyboardInterrupt
+    if status:
+        raise subprocess.CalledProcessError(status, command)
 
 
 def manifest_path(component):
@@ -572,6 +621,12 @@ def remove_additions(components, keep):
 def recover(record):
     pending = record["pending"]
     old = pending["old"]
+    if pending.get("packages_started"):
+        db = run("pacman-conf", "DBPath").stdout.strip()
+        if (Path(db) / "db.lck").exists():
+            raise UpdateError(f"Pacman is still locked. Wait for the package transaction before retrying recovery. "
+                              f"Snapper root snapshot #{pending['snapshot']} is available for system recovery.")
+        check_tree(RELEASE / old["id"], pending["components"])
     print("Restoring the previous BrOS release and reinstalling its files…", flush=True)
     flip(old["id"], old["id"])
     checkout(old["commit"], pending["branch"])
@@ -582,9 +637,17 @@ def recover(record):
         write(RELEASE / "previous", pending["release_previous"] + "\n")
     else:
         (RELEASE / "previous").unlink(missing_ok=True)
+    kept = snapshots.history(record)
+    if pending.get("packages_started"):
+        kept["failed_package"] = pending["snapshot"]
     record.pop("pending")
+    if kept:
+        record["snapshots"] = kept
     save(RECORD, record)
+    snapshots.finish(run, pending.get("snapshot"), kept)
     print("Restored the previous BrOS release.")
+    if pending.get("packages_started"):
+        print(f"System packages may have changed. Snapper root snapshot #{pending['snapshot']} is available for system recovery.")
 
 
 def apply(config, target, *, verified_local=None, user_only=False):
@@ -600,6 +663,7 @@ def apply(config, target, *, verified_local=None, user_only=False):
     if record.get("current", {}).get("workbench") and not user_only:
         raise UpdateError("This desktop follows the private workbench. Use bro daily status for its updates.")
     old_id, old_commit = ready()
+    wanted = []
     if target == "undo":
         candidate = record.get("previous")
         if not candidate or record.get("current", {}).get("commit") != old_commit:
@@ -613,7 +677,10 @@ def apply(config, target, *, verified_local=None, user_only=False):
         candidate = {"commit": verified_local, "tag": None, "workbench": True}
     else:
         candidate = available(config, target, import_commit=True)
-        if candidate["commit"] == old_commit or not target and not newer(candidate, config):
+        same_release = candidate["commit"] == old_commit
+        if candidate.get("tag") and (same_release or target or newer(candidate, config)):
+            wanted = pending_packages(candidate)
+        if not wanted and (same_release or not target and not newer(candidate, config)):
             print("You’re up to date. To select a specific release, use bro update --to TAG.")
             return
         if config["channel"] == "edge" and not target:
@@ -623,9 +690,16 @@ def apply(config, target, *, verified_local=None, user_only=False):
                         if p.is_file() and re.fullmatch(r"[a-z0-9][a-z0-9-]*", p.name))
     if "core" not in components:
         raise UpdateError("Install the update-capable BrOS baseline before using this updater.")
-    check_tree(RELEASE / old_id, components, check_version=False)
-    new = candidate | {"id": stage(candidate["commit"], old_id)}
-    check_tree(RELEASE / new["id"], components)
+    check_tree(RELEASE / old_id, components, check_version=False, check_dependencies=not wanted)
+    package_only = bool(wanted and candidate["commit"] == old_commit)
+    new = candidate | {"id": old_id if package_only else stage(candidate["commit"], old_id)}
+    tree = RELEASE / new["id"]
+    check_tree(tree, components, check_dependencies=not wanted)
+    if wanted:
+        packages.check_pins(wanted, tree, RELEASE / old_id)
+        print("System packages in this release:", flush=True)
+        for entry in wanted:
+            print(f"  {entry['name']} {entry['version']}", flush=True)
     for comp in components:
         root_hook = f"{comp}/hooks/install-root"
         if os.access(RELEASE / old_id / root_hook, os.X_OK) != os.access(RELEASE / new["id"] / root_hook, os.X_OK):
@@ -636,7 +710,11 @@ def apply(config, target, *, verified_local=None, user_only=False):
         old["unsigned_edge"] = record["current"].get("unsigned_edge", False)
         old["workbench"] = record["current"].get("workbench", False)
     branch = git("symbolic-ref", "--short", "-q", "HEAD", check=False).stdout.strip() or None
-    with nullcontext() if user_only else sudo_ticket():
+    payload = packages.stage(candidate["packages"], tree, STATE) if wanted else nullcontext()
+    kept = snapshots.history(record)
+    with payload as batch, (nullcontext() if user_only else sudo_ticket()):
+        if not user_only:
+            snapshots.prune(run, kept, pressure_only=True)
         number = None if user_only else snapshot()
         # Keep the previous objects reachable independently of user branches and the next fetch.
         git("update-ref", "refs/hyprbro/previous", old_commit)
@@ -646,14 +724,31 @@ def apply(config, target, *, verified_local=None, user_only=False):
                              "release_previous": prior.read_text().strip() if prior.is_file() else ""}
         save(RECORD, record)
         try:
-            checkout(new["commit"])
-            install(new["id"], components, user_only=user_only)
-            if target == "undo":
-                remove_additions(components, new["managed"])
+            if batch:
+                staged, digest = batch
+                record["pending"]["packages_started"] = True
+                save(RECORD, record)
+                install_system_packages(staged, digest, number)
+                check_tree(tree, components)
+                new["package_snapshot"] = number
+            if not package_only:
+                checkout(new["commit"])
+                install(new["id"], components, user_only=user_only)
+                if target == "undo":
+                    remove_additions(components, new["managed"])
+                flip(new["id"], old_id)
+                refresh()
             new["managed"] = managed_paths(components)
-            flip(new["id"], old_id)
-            refresh()
-            save(RECORD, {"current": new, "previous": old})
+            previous = record.get("previous") if package_only else old
+            completed = {"current": new, "previous": previous} if previous else {"current": new}
+            if number and target != "undo":
+                kept["successful"] = number
+            if batch:
+                kept["package"] = number
+                kept.pop("failed_package", None)
+            if kept:
+                completed["snapshots"] = kept
+            save(RECORD, completed)
         except (OSError, ValueError, subprocess.SubprocessError, UpdateError, KeyboardInterrupt) as exc:
             try:
                 recover(record)
@@ -665,9 +760,12 @@ def apply(config, target, *, verified_local=None, user_only=False):
             if user_only:
                 raise UpdateError("Promotion failed. Restored the previous BrOS desktop and its managed files.") from exc
             raise UpdateError(f"Update failed. Restored the previous BrOS release. Snapper root snapshot #{number} was kept.") from exc
+        snapshots.finish(run, number, kept)
     STATUS.unlink(missing_ok=True)
     undo = "bro dev daily undo" if user_only else "bro update undo"
     print(f"BrOS is now on {new['tag'] or new['commit'][:12]}. To go back, run {undo}.")
+    if wanted:
+        print("Sign out and back in to load the updated system packages.")
 
 
 def auto(config, setting):
@@ -715,7 +813,7 @@ def main():
         return
     config = defaults()
     if args.command == "status":
-        status_data = {"available": False, "checked_at": None, "error": None, "tag": None, "summary": None}
+        status_data = {"available": False, "checked_at": None, "error": None, "tag": None, "summary": None, "packages": []}
         status_data |= read(STATUS, {})
         status_data |= {key: config[key] for key in ("source", "channel", "auto")}
         if args.json:

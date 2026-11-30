@@ -9,7 +9,7 @@ export TMPDIR_TESTS="$HOME/.cache/hyprbro/tmp/core"
 mkdir -p "$TMPDIR_TESTS"
 unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=(loader dispatch registry reload identity release update daily errtrap bail spot hypr install health pin usb shellcheck spelling)
+[ ${#names[@]} -gt 0 ] || names=(loader dispatch registry reload identity release update packages daily errtrap bail spot hypr install health pin usb shellcheck spelling)
 fails=0
 for n in "${names[@]}"; do
     case "$n" in

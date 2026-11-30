@@ -5,4 +5,4 @@ set -euo pipefail
 bro_env_sane
 export HYPRBRO_REPO
 HYPRBRO_REPO=$(bro_repo)
-exec python3 -I "$HYPRBRO_ROOT/core/lib/update.py" "$@"
+exec python3 -IB "$HYPRBRO_ROOT/core/lib/update.py" "$@"

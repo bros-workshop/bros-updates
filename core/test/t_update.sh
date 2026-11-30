@@ -2,6 +2,7 @@
 T_NAME=update
 . "$(dirname "$0")/lib.sh"
 set -euo pipefail
+python3 -IB "$(dirname "$0")/test_update_snapshots.py"
 t_world update
 lib="$HOME/.local/lib/hyprbro"
 status="$XDG_STATE_HOME/hyprbro/updates/status.json"
@@ -15,14 +16,37 @@ cat >"$W/stubs/sudo" <<'STUB'
 #!/usr/bin/env bash
 printf 'sudo %s\n' "$*" >>"$CALLS"
 if [[ "$*" == *"snapper --no-dbus"* ]]; then
-    [[ ! -e "$HOME/snapshot-fails" ]] || exit 1
-    echo 42
+    case "$6" in
+        create)
+            [[ ! -e "$HOME/snapshot-fails" ]] || exit 1
+            printf pending >"$HOME/snapshot-state"
+            echo 42 ;;
+        modify) printf managed >"$HOME/snapshot-state" ;;
+        --jsonout)
+            if [[ -r "$HOME/snapshot-state" ]]; then
+                printf '{"root":[{"number":42,"active":false,"default":false,"type":"single","user":"root","cleanup":"","description":"BrOS before update (v2026.11.1)","userdata":{"bros-update":"%s"},"read-only":true}]}\n'                     "$(cat "$HOME/snapshot-state")"
+            else
+                printf '{"root":[]}\n'
+            fi ;;
+    esac
+fi
+if [[ "$*" == *"core/lib/update_packages.py "* ]]; then
+    [[ -s "${@: -3:1}/manifest.json" && -s "${@: -3:1}/bros-test-package.pkg.tar.zst.sig" && "${@: -1}" = 42 ]] || exit 1
+    [[ ! -e "$HOME/package-fails" ]] || exit 1
+    if [[ -e "$HOME/package-pause" ]]; then
+        printf '%s\n' "$PPID" >"$HOME/package-updater-pid"
+        while [[ -e "$HOME/package-pause" ]]; do sleep .05; done
+    fi
+    printf '1.0-1\n' >"$HOME/package-version"
 fi
 STUB
 cat >"$W/stubs/pacman" <<'STUB'
 #!/usr/bin/env bash
 case "$1 $2" in
     '-Q hyprland') echo 'hyprland 0.57.2-2' ;;
+    '-Q --') if [[ "$3" == bros-test-package && -s "$HOME/package-version" ]]; then
+                 printf '%s %s\n' "$3" "$(cat "$HOME/package-version")"
+             else exit 1; fi ;;
 esac
 STUB
 cat >"$W/stubs/nmcli" <<'STUB'
@@ -139,6 +163,9 @@ check 'apply selects signed commit and flips stable link' test "$(g rev-parse HE
 check 'installed files came from the new release' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^fixed$'
 check 'record contains old commit and new release' jq -e --arg old "$base" '.current.tag == "v2026.11.1" and .previous.commit == $old' "${status%/*}/releases.json"
 check 'snapshot used Snapper root' contains "$CALLS" 'snapper --no-dbus -c root create'
+check 'snapshot is pending while work is in progress' contains "$CALLS" 'create --print-number --read-only --userdata bros-update=pending'
+check 'snapshot is released to retention on a completed update' contains "$CALLS" 'modify --userdata bros-update=managed 42'
+check 'successful rollback checkpoint is kept in the release record' jq -e '.snapshots.successful == "42"' "${status%/*}/releases.json"
 u >"$W/repeat.log"
 check 'repeat is idempotent' contains "$W/repeat.log" 'up to date'
 
@@ -205,6 +232,92 @@ cut_release 2026.11.8 release post-switch-failure
 check 'failure occurred after the first release switch' contains "$W/post-switch.log" 'Simulated post-switch restart failure'
 check 'post-switch failure restored link and checkout from a repo invocation' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
 check 'post-switch failure restored previous files' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^fixed$'
+
+p checkout "$good" -- core/libexec/bro-release
+mkdir -p "$publisher/core/update/packages"
+printf 'test certificate\n' >"$publisher/core/update/packages/certificate.asc"
+printf 'test archive\n' >"$publisher/core/update/packages/archive"
+printf 'test signature\n' >"$publisher/core/update/packages/archive.sig"
+(
+    cd "$publisher"
+    python3 -I - <<'PYFIX'
+from pathlib import Path
+import hashlib, json
+def artifact(name):
+    p = Path("core/update/packages") / name
+    data = p.read_bytes()
+    return {"path": str(p), "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+p = Path("core/update/system-packages.json")
+manifest = {"format": 1, "certificate": artifact("certificate.asc"), "fingerprint": "A" * 40,
+            "packages": [{"name": "bros-test-package", "version": "1.0-1", "arch": "any",
+                          "archive": artifact("archive"), "signature": artifact("archive.sig")}]}
+p.write_text(json.dumps(manifest))
+PYFIX
+)
+p add core/update
+cut_release 2026.11.9 release packaged
+packaged=$(p rev-parse HEAD)
+u check >"$W/packaged-check.log"
+check 'signed package appears in the planned release' contains "$W/packaged-check.log" 'System package: bros-test-package 1.0-1'
+check 'package info appears in status' jq -e '.packages == ["bros-test-package 1.0-1"]' "$status"
+u channel edge
+check_not 'Edge cannot install a package declaration' u
+u channel stable
+: >"$CALLS"
+touch "$HOME/package-fails"
+u >"$W/packaged-fail.log" 2>&1 && no 'package failure must stop the release'
+check 'package failure keeps desktop revision' test "$(g rev-parse HEAD)" = "$good"
+check 'package failure identifies the system snapshot' contains "$W/packaged-fail.log" 'System packages may have changed. Snapper root snapshot #42'
+check 'failed package clears the recovered desktop journal' jq -e 'has("pending") | not' "${status%/*}/releases.json"
+rm "$HOME/package-fails"
+touch "$HOME/package-pause"
+u >"$W/packaged-interrupt.log" 2>&1 &
+updating=$!
+for _ in {1..120}; do
+    [[ ! -s "$HOME/package-updater-pid" ]] || break
+    sleep .05
+done
+if [[ -s "$HOME/package-updater-pid" ]]; then
+    kill -TERM "$(cat "$HOME/package-updater-pid")"
+    for _ in {1..60}; do
+        if contains "$W/packaged-interrupt.log" 'Finishing the system package transaction'; then break; fi
+        sleep .05
+    done
+fi
+check 'interruption waits for the active package transaction' contains "$W/packaged-interrupt.log" 'Finishing the system package transaction'
+rm "$HOME/package-pause"
+if wait "$updating"; then no 'interruption must stop the desktop update'; fi
+check 'interrupted package update recovers the desktop' test "$(g rev-parse HEAD)" = "$good"
+check 'the finishing transaction is recorded for recovery' contains "$W/packaged-interrupt.log" 'Snapper root snapshot #42'
+rm -f "$HOME/package-version"
+: >"$CALLS"
+u >"$W/packaged-apply.log" 2>&1 || { cat "$W/packaged-apply.log"; exit 1; }
+check 'package release promoted after installation' test "$(g rev-parse HEAD)" = "$packaged"
+check 'package install follows the root snapshot' awk '
+    /snapper --no-dbus/ { snapshot=1 }
+    /core\/lib\/update_packages.py/ && snapshot { done=1 }
+    END { exit !done }
+' "$CALLS"
+check 'successful release records package snapshot' jq -e '.current.package_snapshot == "42" and .snapshots.package == "42"' "${status%/*}/releases.json"
+check 'the package version is installed' contains "$HOME/package-version" '1.0-1'
+u >"$W/packaged-repeat.log"
+check 'package update repeat is idempotent' contains "$W/packaged-repeat.log" 'up to date'
+rm "$HOME/package-version"
+u >"$W/packaged-same-release.log" 2>&1 || { cat "$W/packaged-same-release.log"; exit 1; }
+check 'an installed desktop tag can complete package delivery later' contains "$HOME/package-version" '1.0-1'
+check 'package-only retry preserves the previous desktop' jq -e --arg prior "$good" '.previous.commit == $prior' "${status%/*}/releases.json"
+u undo >"$W/packaged-undo.log" 2>&1 || { cat "$W/packaged-undo.log"; exit 1; }
+check 'undo restores the previous desktop' test "$(g rev-parse HEAD)" = "$good"
+check 'desktop undo leaves system packages installed' contains "$HOME/package-version" '1.0-1'
+rm "$HOME/package-version"
+printf 'test signaturE\n' >"$publisher/core/update/packages/archive.sig"
+p add core/update/packages/archive.sig
+cut_release 2026.11.10 release corrupt
+: >"$CALLS"
+u >"$W/packaged-corrupt.log" 2>&1 && no 'corrupt artifacts must not install'
+check 'corrupt asset is refused before administrator authorization' contains "$W/packaged-corrupt.log" 'SHA-256 or size mismatch'
+check_not 'corrupt asset performs no sudo call' contains "$CALLS" '^sudo '
+check 'corrupt asset leaves installed release alone' test "$(g rev-parse HEAD)" = "$good"
 
 u auto on
 echo yes >"$HOME/metered"

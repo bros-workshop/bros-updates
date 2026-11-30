@@ -7,8 +7,8 @@ import subprocess
 import sys
 import tempfile
 
-from update import (OID, REPO, STATE, TRUST, UpdateError, defaults, git, release_version, run, trust,
-                    validate_source, write)
+from update import (OID, REPO, STATE, TRUST, UpdateError, defaults, git, package_manifest, release_version,
+                    run, trust, validate_source, write)
 
 
 KEY = STATE / "signing" / "release_ed25519"
@@ -82,6 +82,7 @@ def cut(tag, head, notes_file):
     notes = Path(notes_file).read_text().strip() if notes_file else entries.strip()
     if not notes:
         raise UpdateError("No release notes. Pass --notes FILE with a summary and changes.")
+    package_manifest(git, head)
     print("Running BrOS release checks in isolated homes…", flush=True)
     test_release()
     if clean_head() != head:

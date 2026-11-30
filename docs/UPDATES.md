@@ -6,7 +6,7 @@ The update badge, when available in Top Shelf, means Mike has a new BrOS release
 
 If the terminal cannot find `bro`, run `~/.local/bin/bro update check`. If the check says it couldn't look up the update host, test the connection by opening the host in your browser. Complete any Wi-Fi sign-in or try a different network. If BrOS can read the release list but the download stalls, retry on another connection. Send Mike the exact error if it persists.
 
-If the desktop acts up, press **Super+Ctrl+Alt+B** to trigger Bail and turn off effects. Run `bro update undo` to reinstall the preceding BrOS release. It can work offline and asks for your administrator password if needed. It leaves your personal files and system packages alone. If the machine can't boot or undo reports a recovery problem, give Mike the Snapper snapshot number printed during the update.
+If the desktop acts up, press **Super+Ctrl+Alt+B** to trigger Bail and turn off effects. Run `bro update undo` to reinstall the preceding BrOS release. It can work offline and asks for your administrator password if needed. Desktop undo leaves your personal files and system packages alone. If an update included system packages, the snapshot is the system rollback point. If the machine can't boot or undo reports a recovery problem, give Mike the Snapper snapshot number printed during the update.
 
 ## For Mike
 
@@ -37,11 +37,42 @@ The updater fetches into a temporary Git repository and verifies the release bef
 
 On standard Limine installs the configured Snapper root snapshot and existing Limine snapshot sync handle the boot-menu side. The updater uses Snapper and does not write its own boot-menu entries. The Secure Boot pilot also uses Limine with signed artifacts and its own re-signing hooks. This updater has not qualified cold-boot recovery with those hooks. A future systemd-boot setup can use a Snapper root snapshot for system recovery if configured, but needs a separate tested boot-entry and signed-artifact recovery flow. Apply refuses to proceed if Snapper fails. Undo itself changes the checkout and reinstalls BrOS files. It never rolls back Pacman packages, home subvolumes, firmware, or the ESP. Recovery for those is a separate system operation.
 
-### System upgrades and Pin
+### Getting the package-capable updater
 
-`bro update` does not run Pacman transactions. The signed release's `core/pin/versions.lock` must declare the exact installed upstream Hyprland version, ignoring the distribution package release suffix. Other declared package prerequisites for installed components must already be present. Pin still gates plugins by runtime version and ABI. An administrator can explicitly enable `bro pin hold` to hold the Hyprland ABI package set through Pacman, and inspect it with `bro pin status`. Check the effect before enabling the hold on an adopted system. Holding packages can make a rolling system upgrade fail dependency resolution. Ask Mike for a coordinated full-system upgrade when that happens.
+An existing installation with signed Stable updates can install the newer updater over its current HTTPS source. If the first release includes the updater and system packages together, the older client installs the desktop on the first `bro update`. Run `bro update` again on the new client to apply the package step. Subsequent compatible package releases can apply in one pass.
 
-A future combined BrOS/system upgrade should validate the proposed Pacman transaction against the signed candidate, use a full distribution upgrade, coordinate the Pin hold and the boot signer, reboot for a changed running ABI as required, and preserve a tested system rollback point. The current updater does not perform that combined transaction or silently change Pin settings.
+### Snapshot retention
+
+BrOS keeps three routine root checkpoints from its own updates. It protects the current transaction, the latest successful recovery point and the latest package recovery points, along with any active, default or manually pinned snapshot. A protected point may stay beyond the routine count. Older checkpoints created by the original updater are included when they still have the original BrOS description and unmodified Snapper metadata.
+
+When root space falls below the reserve, BrOS tries to reclaim space from older eligible snapshots before and after an update. The reserve is 5% of root storage, between 2 and 10 GiB. Measured free space decides when it stops. Btrfs allocates snapshot space as filesystem data changes, so the snapshot count by itself cannot guarantee a byte limit. If the protected snapshots leave too little free space, BrOS reports it. Snapper and Limine keep handling their normal snapshot and boot-menu jobs.
+
+BrOS takes its root checkpoint before the package transaction. It suppresses the redundant Snap-pac pair for that transaction when Snap-pac only covers root. A separately configured home or data snapshot policy keeps running normally. Keep a BrOS checkpoint long-term by marking it important with Snapper.
+
+### System packages on Stable
+
+A signed release can declare a batch of Pacman packages in `core/update/system-packages.json`. Stable shows the package names and versions when you check for an update. On apply, it verifies the manifest through the existing release key, fetches the files without administrator access, and checks their sizes and SHA-256 hashes. After authorizing and taking the root snapshot, it copies the batch into a private directory and verifies the detached OpenPGP signatures again. Pacman uses the release's package certificate for that transaction. The machine's normal package trust and repositories keep their existing configuration.
+
+Publish only a dependency-compatible batch for the supported installation. Include any missing dependencies as signed archives in the same manifest. Pacman resolves dependencies against the installed database and the signed batch. A missing dependency, a version downgrade, or a package held by Pacman policy stops installation. A package-only retry can complete delivery when the desktop tag is already installed. Retain the package declarations in later applicable releases so systems that skip a tag still receive the package versions.
+
+Hyprland and the ABI packages in `core/pin/versions.lock`, boot artifacts, and kernel modules require a coordinated system upgrade and boot qualification. A Stable package batch is for compatible additions and upgrades such as the BrOS Noctalia build. The user's timer checks availability. Installation still requires running `bro update` and authorizing it.
+
+If the system package step starts and the release later fails, BrOS tries to restore the prior desktop when its prerequisites still hold. The recorded Snapper root snapshot is the system rollback point. `bro update undo` operates on the desktop release and requires compatible installed system packages.
+
+### Prepare a release with packages
+
+1. Build and qualify the exact archives for the installed edition. Sign each `.pkg.tar.zst` with an approved OpenPGP package key and keep its adjacent `.sig`. Export the matching public certificate and place it in `core/update/packages/`.
+2. Put small archives and signatures directly in that directory, or publish the bytes to anonymous HTTPS asset storage. A signed Git manifest can authenticate either source. Generate the manifest from the signed archives, for example:
+
+   ```bash
+   python3 -IB core/tools/package-manifest.py \
+     --certificate core/update/packages/release.asc \
+     --fingerprint "$package_signer_fingerprint" \
+     core/update/packages/*.pkg.tar.zst > core/update/system-packages.json
+   ```
+
+   For hosted files, pass `--asset-base HTTPS_URL` and the local paths of the matching archives. Upload both the archives and signatures and verify anonymous HTTPS retrieval before publishing the tag.
+3. Commit the manifest and its Git-hosted files, test upgrading from a supported field release, then cut and push the signed BrOS release. The SSH release signature authenticates the manifest and the package signer fingerprint. The separate OpenPGP signatures authenticate the archives for Pacman. Systems with the older updater can install the desktop first and run `bro update` again to complete its package step. A package-capable bootstrap release makes subsequent updates a single application.
 
 ### Checks and release keys
 
