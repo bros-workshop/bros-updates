@@ -154,6 +154,8 @@ check "invalid speed leaves the stored rate alone" '[ "$rc" -ne 0 ] && [ "$(shel
 shelf unset prism_speed >/dev/null 2>&1
 check "reset returns the default rate" '[ "$(shelf get prism_speed)" = 25 ]'
 
+check "every Studio text technique is accepted for its role" 'python3 -I "$HERE/prism-techniques-test.py" "$ROOT"'
+
 echo "Studio facts (bro shelf get --studio-json, with a fake noctalia for the plugin preferences)"
 cat >"$SB/bin/noctalia" <<'EOF'
 #!/usr/bin/env bash
