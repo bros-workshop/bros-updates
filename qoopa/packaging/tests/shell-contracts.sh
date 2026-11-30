@@ -56,7 +56,22 @@ entry = "history.luau"
 width = 360
 height = "content"
 placement = "floating"
+
+[[panel]]
+id = "ordinary"
+entry = "ordinary.luau"
+width = 360
+height = "content"
+placement = "floating"
 TOML
+cat > "$plugin/ordinary.luau" <<'LUAU'
+function onOpen()
+  assert(panel.notificationHistory == nil)
+  assert(panel.notificationHistoryCommand == nil)
+  panel.render(ui.column({}, {ui.label({text = "Ordinary panel"})}))
+  noctalia.log("qoopa-history-scope-ok")
+end
+LUAU
 cat > "$plugin/history.luau" <<'LUAU'
 local id, serial
 
@@ -163,4 +178,7 @@ fixture_log="$XDG_CACHE_HOME/noctalia/noctalia.log"
 wait_for grep -Fq qoopa-history-snapshot-ok "$fixture_log"
 msg plugin "$panel" all mark-read
 wait_for grep -Fq qoopa-history-command-ok "$fixture_log"
+[[ $(msg panel-toggle "$panel") == ok ]]
+[[ $(msg panel-toggle hyprbro/topshelf:ordinary) == ok ]]
+wait_for grep -Fq qoopa-history-scope-ok "$fixture_log"
 printf 'Verified installed IPC, native Prism state, and the panel history bridge\n'
