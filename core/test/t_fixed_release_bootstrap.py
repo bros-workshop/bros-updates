@@ -77,7 +77,9 @@ with (patch.object(boot, "command", return_value=f"{esp} vfat".encode()),
       patch.object(boot.os, "statvfs", return_value=statvfs)):
     boot.check_esp_space(esp, active_image)
     statvfs.f_bavail -= 1
-    rejected(lambda: boot.check_esp_space(esp, active_image), ValueError, "isn't enough space")
+    rejected(lambda: boot.check_esp_space(esp, active_image), ValueError,
+             "Not enough room on the boot partition for this update, bro. Your system packages haven't changed. "
+             "Free up space on /boot (or ask whoever set up your BrOS) and run bro update again.")
     statvfs.f_bavail += 1
 with patch.object(boot, "command", return_value=f"{esp} btrfs".encode()):
     rejected(lambda: boot.check_esp_space(esp, active_image), ValueError, "partition must be mounted")

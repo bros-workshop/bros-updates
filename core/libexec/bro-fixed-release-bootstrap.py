@@ -244,8 +244,8 @@ def check_esp_space(esp, active_initramfs):
     free = available.f_bavail * available.f_frsize
     history_copy = max(21 * 1024**2, root_path(active_initramfs, file=True).stat().st_size)
     check(free >= 100 * 1024**2 + history_copy,
-          "There isn't enough space on the boot partition for this update. "
-          "Keep using your current BrOS release and ask for help making more space on /boot.")
+          "Not enough room on the boot partition for this update, bro. Your system packages haven't changed. "
+          "Free up space on /boot (or ask whoever set up your BrOS) and run bro update again.")
 
 
 def stock_checkpoint_ready(number, *, esp=Path("/boot"), machine_identity=Path("/etc/machine-id"),
