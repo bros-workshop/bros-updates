@@ -302,6 +302,7 @@ def staged(action, tree, home, updates, release_lib, data, *, supervise=False):
 
 
 if __name__ == "__main__":
+    action = sys.argv[1] if len(sys.argv) > 1 else None
     try:
         action, tree, home, state, release_lib, data, *args = sys.argv[1:]
         if os.geteuid() == 0 or action not in {"capture", "seal", "monitor"}:
@@ -315,4 +316,8 @@ if __name__ == "__main__":
         else:
             staged(action, tree, home, state / "updates", release_lib, data, supervise=True)
     except (OSError, ValueError, KeyError, TypeError) as error:
+        if action in {"capture", "seal"}:
+            sys.exit("BrOS couldn't save the desktop files it needs for undo, so the update stopped. "
+                     "Your system packages haven't changed. Let it finish rolling back, then run bro doctor. "
+                     f"Details: {error}")
         sys.exit(f"Desktop checkpoint: {error}")

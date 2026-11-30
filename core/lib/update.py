@@ -731,6 +731,16 @@ def fixed_recovery(action, *arguments, optional=False):
     raise UpdateError(safe_text(result.stderr) or "Fixed-release recovery could not finish.")
 
 
+@contextmanager
+def desktop_undo_errors():
+    try:
+        yield
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise UpdateError("Your system packages are back on the previous release, but BrOS couldn't finish "
+                          "putting your desktop files back. Run bro update undo again to finish. "
+                          f"Details: {error}") from error
+
+
 def recover(record, *, undo=False):
     pending = record["pending"]
     old = pending["old"]
@@ -739,14 +749,17 @@ def recover(record, *, undo=False):
     fixed_desktop = pending.get("fixed_desktop", False)
     if not pending.get("user_only") and not fixed_desktop:
         if transition := pending.get("fixed_undo"):
-            desktop_checkpoint = Checkpoint(HOME, STATE, RELEASE.parent,
-                                            Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share"),
-                                            old["commit"], transition["commit"], pending["snapshot"],
-                                            pending["components"])
             if undo:
                 print("Rolling back to your previous BrOS release…", flush=True)
             fixed = fixed_recovery("restore", pending["snapshot"], old["commit"],
                                    transition["commit"], transition["tag"])
+            if fixed:
+                with desktop_undo_errors():
+                    desktop_checkpoint = Checkpoint(HOME, STATE, RELEASE.parent,
+                                                    Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share"),
+                                                    old["commit"], transition["commit"], pending["snapshot"],
+                                                    pending["components"])
+                    desktop_checkpoint.prepare_undo()
         else:
             fixed = fixed_recovery("restore-pending", pending.get("snapshot"), old["commit"], optional=True)
     if fixed:
@@ -757,8 +770,6 @@ def recover(record, *, undo=False):
             raise UpdateError(f"Pacman is still locked. Wait for the package transaction before retrying recovery. "
                               f"Snapper root snapshot #{pending['snapshot']} is available for system recovery.")
         check_tree(RELEASE / old["id"], pending["components"])
-    if desktop_checkpoint:
-        desktop_checkpoint.prepare_undo()
     if undo and fixed:
         if not pending.get("fixed_undo"):
             print("Rolling back to your previous BrOS release…", flush=True)
@@ -774,7 +785,8 @@ def recover(record, *, undo=False):
     else:
         refresh()
     if desktop_checkpoint:
-        desktop_checkpoint.restore()
+        with desktop_undo_errors():
+            desktop_checkpoint.restore()
     if pending["release_previous"]:
         write(RELEASE / "previous", pending["release_previous"] + "\n")
     else:
