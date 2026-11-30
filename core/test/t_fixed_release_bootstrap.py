@@ -4,6 +4,7 @@ from pathlib import Path
 import pwd
 import subprocess
 import sys
+from types import SimpleNamespace
 from unittest.mock import patch
 
 script = Path(__file__).parents[1] / "libexec/bro-fixed-release-bootstrap.py"
@@ -48,13 +49,63 @@ observed_snapshot = {
     "read-only": True,
 }
 with patch.object(boot, "command", return_value=boot.json.dumps({"root": [observed_snapshot]})) as snapper:
-    assert boot.snapshot_identity("4", "v2026.11.0", boot.FIELD) == ("/usr/bin/snapper", "--no-dbus", "-c", "root")
+    assert boot.snapshot_identity("4", "v2026.11.0", boot.FIELD) == (
+        ("/usr/bin/snapper", "--no-dbus", "-c", "root"), None)
     assert snapper.call_args.args[:7] == ("/usr/bin/snapper", "--no-dbus", "-c", "root", "--jsonout", "list", "--type")
     for changes in ({"userdata": {"bros-update": "foreign"}}, {"user": "oz"}, {"read-only": False}):
         snapper.return_value = boot.json.dumps({"root": [observed_snapshot | changes]})
         rejected(lambda: boot.snapshot_identity("4", "v2026.11.0", boot.FIELD), ValueError,
                  "The recorded Snapper checkpoint does not match this update.")
 
+
+esp = base / "fixture-esp"
+machine_identity = base / "machine-id"
+machine = "a" * 32
+machine_identity.write_text(machine)
+active_image = esp / machine / "linux-cachyos/initramfs"
+active_image.parent.mkdir(parents=True)
+active_image.write_bytes(b"fixture image")
+history = esp / machine / "limine_history/snapshots.json"
+history.parent.mkdir()
+history.write_text(boot.json.dumps({"lastSnapshotID": 4,
+                                    "snapshotEntries": [{"snapperID": {"snapshotID": 4}}]}))
+mutex = base / "stock-boot.lock"
+mutex.touch(mode=0o600)
+minimum_blocks = 121 * 1024**2 // 4096
+statvfs = SimpleNamespace(f_bavail=minimum_blocks, f_frsize=4096)
+with (patch.object(boot, "command", return_value=f"{esp} vfat".encode()),
+      patch.object(boot.os, "statvfs", return_value=statvfs)):
+    boot.check_esp_space(esp, active_image)
+    statvfs.f_bavail -= 1
+    rejected(lambda: boot.check_esp_space(esp, active_image), ValueError, "isn't enough space")
+    statvfs.f_bavail += 1
+with patch.object(boot, "command", return_value=f"{esp} btrfs".encode()):
+    rejected(lambda: boot.check_esp_space(esp, active_image), ValueError, "partition must be mounted")
+
+clock = 0
+samples = iter((b"limine-snapper-add-4.service loaded active running", b"", b""))
+
+def clock_sleep(seconds):
+    global clock
+    clock += seconds
+
+with (patch.object(boot, "command", side_effect=lambda *args: next(samples)),
+      patch.object(boot, "check_esp_space") as space,
+      patch.object(boot.time, "monotonic", side_effect=lambda: clock),
+      patch.object(boot.time, "sleep", side_effect=clock_sleep)):
+    boot.stock_checkpoint_ready("4", esp=esp, machine_identity=machine_identity, mutex=mutex)
+    assert space.call_count == 2 and clock == 2
+
+with (patch.object(boot, "stock_checkpoint_ready") as ready,
+      patch.object(boot, "command") as metadata):
+    assert boot.protect_stock_checkpoint(("/fixture/snapper",), None, "4", lambda _: {}) == {}
+    metadata.assert_not_called()
+    ready.assert_called_once_with("4")
+    before_and_after = iter(({"boot": "original"}, {"boot": "unexpected change"}))
+    rejected(lambda: boot.protect_stock_checkpoint(("/fixture/snapper",), {"bros-update": "pending"},
+                                                    "4", lambda _: next(before_and_after)),
+             ValueError, "Marking the checkpoint unexpectedly changed boot files.")
+    assert ready.call_count == 3
 
 for signer in (key, other_key):
     run("/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", signer)
@@ -219,14 +270,16 @@ def command(*args, **kwargs):
 
 with (patch.dict(boot.os.environ, {"SUDO_UID": "0"}),
       patch.object(boot, "legacy_controller", return_value=[124, "458"]),
-      patch.object(boot, "snapshot_identity", return_value=("/fixture/snapper",)),
+      patch.object(boot, "snapshot_identity", return_value=(("/fixture/snapper",), {"bros-update": "pending"})),
       patch.object(fixed_release_recovery, "boot_evidence", return_value={}),
       patch.object(fixed_release_recovery, "snapshot_tree"),
+      patch.object(boot, "stock_checkpoint_ready") as ready,
       patch.object(boot, "enable_boot_recovery") as enable,
       patch.object(boot, "command", side_effect=command)):
     rejected(lambda: boot.legacy_action("--prepare-legacy"), ValueError, "recorded recovery procedure")
     journal.unlink()
     boot.legacy_action("--prepare-legacy")
+    assert ready.call_count == 2
     enable.assert_called_once()
 assert boot.json.loads(plan.read_bytes())["snapshot"] == "18"
 assert boot.json.loads(controller.read_bytes())["controller"] == [124, "458"]

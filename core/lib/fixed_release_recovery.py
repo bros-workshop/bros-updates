@@ -37,19 +37,19 @@ def snapshot_tree(root, number):
 
 def retain_snapshot(number):
     command = ["/usr/bin/snapper", "--no-dbus", "-c", "root"]
-    columns = "number,default,active,user,type,cleanup,userdata,read-only"
+    columns = "number,default,active,user,type,cleanup,userdata,read-only,description"
     result = subprocess.check_output(
         [*command, "--jsonout", "list", "--type", "single", "--columns", columns], env=ENV)
     rows = [row for row in load_json(result)["root"] if row["number"] == int(number)]
     marker = {"bros-update": "fixed-release"}
     require(len(rows) == 1 and rows[0]["user"] == "root" and rows[0]["cleanup"] == ""
             and rows[0]["read-only"] is True and rows[0]["type"] == "single"
-            and not rows[0]["active"] and not rows[0]["default"]
-            and rows[0]["userdata"] in ({"bros-update": "pending"}, marker),
+            and rows[0]["active"] is False and rows[0]["default"] is False
+            and (rows[0]["userdata"] == marker or
+                 rows[0]["userdata"] in (None, {}) and
+                 re.fullmatch(r"BrOS before update \((?:v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{12,40})\)",
+                              rows[0]["description"])),
             "The checkpoint is not a protected pre-update Snapper snapshot.")
-    if rows[0]["userdata"] != marker:
-        subprocess.run([*command, "modify", "--userdata", "bros-update=fixed-release", number],
-                       env=ENV, check=True)
 
 
 def mount_points():
@@ -127,8 +127,9 @@ def boot_evidence_matches(observed, checkpoint):
         return False
 
     def without_seed(evidence):
+        boot = evidence["boot"]
         return {key: value for key, value in evidence.items() if key not in {"boot_id", "boot"}} | {
-            "boot": {key: value for key, value in (evidence["boot"] or {}).items() if key != EFI_SEED}
+            "boot": None if boot is None else {key: value for key, value in boot.items() if key != EFI_SEED}
         }
 
     current_seed = (observed["boot"] or {}).get(EFI_SEED)

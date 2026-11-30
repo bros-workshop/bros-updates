@@ -294,6 +294,21 @@ def stock_checkpoint_ready(number, *, esp=Path("/boot"), machine_identity=Path("
                      "Keep using your current BrOS release and ask for help before trying this update again.")
 
 
+def protect_stock_checkpoint(snapper, userdata, number, boot_evidence, previous_boot=None):
+    stock_checkpoint_ready(number)
+    boot = boot_evidence(Path("/"))
+    if previous_boot is not None:
+        check(boot == previous_boot, "Boot or EFI evidence changed between attempts.")
+    # Historical snapshots with no cleanup algorithm need no metadata write.
+    # Protect the explicit public pending marker before its old controller can
+    # convert it to an ordinary cleanup candidate.
+    if userdata == {"bros-update": "pending"}:
+        command(*snapper, "modify", "--userdata", "bros-update=fixed-release", number)
+        stock_checkpoint_ready(number)
+        check(boot_evidence(Path("/")) == boot, "Marking the checkpoint unexpectedly changed boot files.")
+    return boot
+
+
 def process(pid):
     try:
         raw = (Path("/proc") / str(pid) / "stat").read_text()
@@ -410,9 +425,7 @@ def legacy_action(action):
             number = pending["snapshot"]
             snapper, userdata = snapshot_identity(number, context["predecessor_version"], old["commit"])
             snapshot_tree(Path("/"), number)
-            check(boot_evidence(Path("/")) == context["boot"], "Boot or EFI evidence changed between attempts.")
-            if userdata == {"bros-update": "pending"}:
-                command(*snapper, "modify", "--userdata", "bros-update=fixed-release", number)
+            protect_stock_checkpoint(snapper, userdata, number, boot_evidence, context["boot"])
             plan = read(STATE / "recovery-plan.json")
             record(STATE / "recovery-plan.json", plan | {"snapshot": number})
             record(context_path, context | {"controller": controller, "snapshot": number})
@@ -572,9 +585,6 @@ def transition(args):
         finally:
             preview_config.parent.chmod(0o700)
     snapshot_tree(Path("/"), checkpoint)
-    stock_checkpoint_ready(checkpoint)
-    boot = boot_evidence(Path("/"))
-
     checkpoint_state = STATE
     repositories = Path("/var/lib/bros-fixed-repos")
     install = INSTALL
@@ -584,14 +594,7 @@ def transition(args):
         check(not install.exists() and not (checkpoint_state / "journal.json").exists()
               and not (checkpoint_state / "policy.json").exists(),
               "The first migration has already been authorized. Use the recorded recovery procedure.")
-        # Older updater releases prune only their normal markers. Give the
-        # authoritative checkpoint a marker they will leave alone.
-        # Historical unmarked snapshots have no cleanup algorithm. Leave them
-        # alone so the Snapper plugin does not launch a second boot-history sync.
-        if userdata == {"bros-update": "pending"}:
-            command(*snapper, "modify", "--userdata", "bros-update=fixed-release", checkpoint)
-            stock_checkpoint_ready(checkpoint)
-            check(boot_evidence(Path("/")) == boot, "Marking the checkpoint unexpectedly changed boot files.")
+        boot = protect_stock_checkpoint(snapper, userdata, checkpoint, boot_evidence)
         record(checkpoint_state / "policy.json", {"minimum_sequence": 1})
         record(checkpoint_state / "pending.json", authorization)
         record(checkpoint_state / "recovery-plan.json",
