@@ -109,13 +109,14 @@ def file_image(data, mode):
     return {"data": base64.b64encode(data).decode("ascii"), "mode": mode}
 
 
-def matches(image, row):
+def matches(image, row, mode):
     if image is None or row is None:
         return False
     owner, kind, _ = row
     if "link" in image:
         return kind == "link" and owner == image["link"]
-    return kind == "file" and owner == hashlib.sha256(contents(image)).hexdigest()
+    return (kind == "file" and image["mode"] == mode
+            and owner == hashlib.sha256(contents(image)).hexdigest())
 
 
 class Checkpoint:
@@ -137,6 +138,9 @@ class Checkpoint:
 
     def manifest(self, component):
         return self.updates.parent / "manifest" / f"{component}.tsv"
+
+    def installed_mode(self, name):
+        return 0o755 if self.targets[name] == "lift" else 0o644
 
     def rows(self, component):
         image = inspect(self.home, self.manifest(component))
@@ -197,7 +201,7 @@ class Checkpoint:
                 for row in self.rows(component) if len(row) == 3 and row[2] in self.targets}
         for name, image in observed.items():
             if (image != wanted[name] and image != record["observed"][name]
-                    and not matches(image, rows.get(name))):
+                    and not matches(image, rows.get(name), self.installed_mode(name))):
                 wanted[name] = image
         self.save(record | {"observed": observed, "wanted": wanted})
 
@@ -218,7 +222,7 @@ class Checkpoint:
                 path = Path(name)
                 current = inspect(self.home, path)
                 wanted = record["wanted"][name]
-                if (current != wanted and (matches(current, generated.get(name)) or
+                if (current != wanted and (matches(current, generated.get(name), self.installed_mode(name)) or
                                            current == record["observed"][name] or
                                            current == record.get("applied", record["before"])[name])):
                     put(self.home, path, wanted)
