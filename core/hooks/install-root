@@ -15,6 +15,25 @@
 set -euo pipefail
 : "${HYPRBRO_ROOT:?}" "${HYPRBRO_USER:?}"
 [ "$(id -u)" = 0 ] || { echo "core install-root: must run as root" >&2; exit 1; }
+# Only a signed first-transition tree carries this marker. Keep all boot
+# branding and existing pacman integration in place during its root transaction.
+if [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] && [ "${1:-}" != --uninstall ]; then
+    if [ "${HYPRBRO_DRY_RUN:-0}" = 1 ] || [ -x /usr/lib/bros/fixed-release/bro-fixed-release.py ]; then
+        exit 0
+    fi
+    umask 077
+    work=$(/usr/bin/mktemp -d /run/bros-fixed-release.XXXXXXXX)
+    trap '/usr/bin/rm -rf -- "$work"' EXIT
+    for source in core/hooks/install-root core/libexec/bro-fixed-release-bootstrap.py; do
+        /usr/bin/cp --no-dereference -- "$HYPRBRO_ROOT/$source" "$work/"
+        target="$work/${source##*/}"
+        [ -f "$target" ] && [ ! -L "$target" ] || exit 1
+    done
+    /usr/bin/env -i PATH=/usr/bin LC_ALL=C SUDO_UID="${SUDO_UID:-}" \
+        /usr/bin/python3 -I "$work/bro-fixed-release-bootstrap.py" "$work" "$HYPRBRO_ROOT" \
+        "$HYPRBRO_STATE" "$HYPRBRO_CONFIG" "$HYPRBRO_LIB"
+    exit
+fi
 B=/var/lib/hyprbro/backup/core
 HOOK=/etc/pacman.d/hooks/90-hyprbro-rebuild.hook
 LIBD=/usr/local/lib/hyprbro

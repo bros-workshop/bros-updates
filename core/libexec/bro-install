@@ -305,6 +305,10 @@ root_components() { # [--uninstall | --planned]: components whose install-root s
     while IFS= read -r d; do
         [ -x "$d/hooks/install-root" ] || continue
         c="${d##*/}"
+        if [ "${1:-}" != --uninstall ] && [ -n "${HYPRBRO_STAGED_UPDATE:-}" ] &&
+            [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] && [ "$c" != core ]; then
+            continue
+        fi
         [ "${1:-}" = --planned ] || bro_installed "$c" || continue
         if [ "${1:-}" != --uninstall ] && [ "$FORCE_ROOT" = 0 ] &&
             fingerprint=$(root_fingerprint "$c") && [ -n "$fingerprint" ] &&

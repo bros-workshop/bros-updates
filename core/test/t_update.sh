@@ -3,6 +3,7 @@ T_NAME=update
 . "$(dirname "$0")/lib.sh"
 set -euo pipefail
 python3 -IB "$(dirname "$0")/test_update_snapshots.py"
+python3 -IB "$(dirname "$0")/test_fixed_release_update.py"
 t_world update
 lib="$HOME/.local/lib/hyprbro"
 status="$XDG_STATE_HOME/hyprbro/updates/status.json"

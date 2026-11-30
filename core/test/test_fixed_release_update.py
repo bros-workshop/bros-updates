@@ -1,0 +1,148 @@
+"""Exercise manual undo and desktop retry with a simulated installed root helper."""
+from contextlib import ExitStack, nullcontext
+import json
+from pathlib import Path
+import sys
+import tempfile
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import update
+import fixed_release_recovery as recovery
+
+
+with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
+    scratch = Path(temporary)
+    home = scratch / "home"
+    release = scratch / "release"
+    state = home / "state" / "updates"
+    managed = home / "managed"
+    unrelated = home / "save"
+    introduced = home / "introduced"
+    helper = scratch / "independently-installed-helper"
+    record = state / "releases.json"
+    status = state / "status.json"
+    for path in (release, state, state.parent / "manifest", state.parent / "installed"):
+        path.mkdir(parents=True)
+    helper.touch()
+    (state.parent / "installed/core").touch()
+    managed.write_bytes(b"new desktop")
+    unrelated.write_bytes(b"new save")
+    introduced.write_bytes(b"new managed file")
+    checksum = update.hashlib.sha256(introduced.read_bytes()).hexdigest()
+    (state.parent / "manifest/core.tsv").write_text(f"{checksum}\tfile\t{introduced}\n")
+    predecessor = "9dcf7121cc856a8026316c720321422d7c28119a"
+    transition = "b" * 40
+    tag = "v2026.12.1"
+    (release / "previous").write_text(predecessor + "\n")
+    old = {"id": predecessor, "commit": predecessor, "managed": [str(managed)], "tag": None}
+    new = {"id": transition, "commit": transition, "managed": [str(managed)], "tag": tag,
+           "notes": "First freeze", "summary": "First freeze", "unsigned_edge": False}
+    completed = {"current": new, "previous": old}
+    events = []
+    root_state = scratch / "root-state"
+    root_state.mkdir()
+    journal_path = root_state / "journal.json"
+    journal = {"phase": "active", "authorization": {"channel": "stable", "recovery": "fixture",
+                                                      "commit": transition, "tag": tag}}
+    checkpoint = {"recovery": "fixture", "snapshot": "42", "uid": 1000, "predecessor": predecessor}
+    (root_state / "recovery.json").write_text(json.dumps(checkpoint))
+
+    def discover(previous=predecessor, commit=transition, version=tag, uid=1000):
+        # Exercise journal selection without elevated privileges. The installed
+        # script checks ownership before it ever reads these files.
+        with (patch.object(recovery, "owned_tree", side_effect=lambda path: path),
+              patch.object(recovery, "owned", side_effect=lambda path, **kwargs: path),
+              patch.object(recovery, "exclusive", nullcontext)):
+            return recovery.recover(None, uid, state=root_state, check_only=True,
+                                    predecessor=previous, transition=(commit, version))
+
+    assert not discover()
+    journal_path.write_text(json.dumps(journal))
+    assert not discover(previous="a" * 40)
+    assert not discover(commit="a" * 40)
+    assert not discover(version="v2026.12.2")
+    try:
+        discover(uid=1001)
+    except ValueError as error:
+        assert "another administrator" in str(error)
+    else:
+        raise AssertionError("Discovery accepted a different UID")
+    journal_path.write_text(json.dumps(journal | {"phase": "restoring"}))
+    assert not discover()
+    journal_path.write_text(json.dumps(journal))
+
+    def root_command(*args, **kwargs):
+        assert args[:3] == ("sudo", "-n", helper)
+        action, *identity = args[3:]
+        events.append(action)
+        if action == "discover":
+            number = discover(*identity)
+            return update.subprocess.CompletedProcess(args, 0 if number else 3, number or "", "")
+        if action == "restore-pending":
+            assert identity == ["42", predecessor]
+        else:
+            assert action == "restore" and identity == ["42", predecessor, transition, tag]
+        return update.subprocess.CompletedProcess(args, 0, "", "")
+
+    def install(ident, components, *, user_only):
+        assert ident == predecessor and components == ["core"] and user_only
+        events.append("desktop")
+        managed.write_bytes(b"old desktop")
+
+    with ExitStack() as stack:
+        for key, value in {
+            "HOME": home, "STATE": state, "RELEASE": release, "RECORD": record, "STATUS": status,
+            "FIXED_RECOVERY": helper, "sudo_ticket": nullcontext, "run": root_command,
+            "ready": lambda: (transition, transition), "install": install,
+            "check_tree": lambda *args, **kwargs: events.append("prerequisites"),
+            "flip": lambda *args: events.append("flip"), "checkout": lambda *args: None,
+        }.items():
+            stack.enter_context(patch.object(update, key, value))
+        stack.enter_context(patch.object(update.snapshots, "finish"))
+        refresh = stack.enter_context(patch.object(update, "refresh", side_effect=OSError("desktop retry")))
+        update.save(record, completed)
+        try:
+            update.apply({"channel": "stable"}, "undo")
+        except OSError as error:
+            assert str(error) == "desktop retry"
+        else:
+            raise AssertionError("Expected the desktop refresh to fail")
+        assert update.read(record, {})["pending"]["fixed_undo"]
+        assert events == ["discover", "restore", "prerequisites", "flip", "desktop"]
+        refresh.side_effect = None
+        update.apply({"channel": "stable"}, "undo")
+        saved = update.read(record, {})
+        assert saved["current"] == old and saved["snapshots"]["fixed_release"] == "42"
+        assert "pending" not in saved and "previous" not in saved
+        assert events[5:] == ["restore", "prerequisites", "flip", "desktop"]
+        assert managed.read_bytes() == b"old desktop"
+        assert unrelated.read_bytes() == b"new save"
+        assert not introduced.exists()
+        assert not (release / "previous").exists()
+
+        # Oz5 also lacks packages_started and user_only in its pending record.
+        pending = {"old": old, "branch": None, "components": ["core"], "snapshot": "42",
+                   "release_previous": ""}
+        update.save(record, {"pending": pending})
+        events.clear()
+        update.apply({"channel": "stable"}, "undo")
+        assert events == ["restore-pending", "prerequisites", "flip", "desktop"]
+
+        # Once discovery returns no match, undo enters the ordinary staging path.
+        with patch.object(update, "stage", side_effect=RuntimeError("ordinary undo")):
+            for current in (new | {"tag": "v2026.12.2"}, new):
+                if current == new:
+                    journal_path.unlink()
+                update.save(record, completed | {"current": current})
+                events.clear()
+                try:
+                    update.apply({"channel": "stable"}, "undo")
+                except RuntimeError as error:
+                    assert str(error) == "ordinary undo"
+                else:
+                    raise AssertionError("Expected ordinary undo")
+                assert events == ["discover", "prerequisites"]
+                assert update.read(record, {}) == completed | {"current": current}
+
+print("fixed release update: package recovery precedes managed desktop undo and retry")

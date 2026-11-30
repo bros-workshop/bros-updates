@@ -282,6 +282,8 @@ if __name__ == "__main__":
     try:
         if os.geteuid() != 0 or len(sys.argv) != 4 or not re.fullmatch(r"[1-9][0-9]*", sys.argv[3]):
             raise PackageError("The package installer requires administrator authorization, a staged package set and a root snapshot.")
+        if Path("/usr/lib/bros/fixed-release/bro-fixed-release.py").exists():
+            raise PackageError("This system requires the installed fixed-release verifier for package updates.")
         install_batch(Path(sys.argv[1]), sys.argv[2], snapshot_number=sys.argv[3])
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"BrOS system packages: {error}", file=sys.stderr)

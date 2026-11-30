@@ -7,15 +7,15 @@
     "python",
     "hyprland",
     "noctalia",
-    "quickshell",
-    "grim",
-    "qt6-imageformats",
     "python-gobject",
     "gtk4"
   ],
   "optional_pacman": [
     "luajit",
-    "python-pillow"
+    "python-pillow",
+    "quickshell",
+    "grim",
+    "qt6-imageformats"
   ],
   "aur": [],
   "optional": false

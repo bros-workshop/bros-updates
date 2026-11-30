@@ -105,7 +105,16 @@ case "$cmd" in
             id=$HYPRBRO_ACTIVATE_RELEASE
             [[ "$id" =~ ^[0-9a-f]{12,64}$ ]] && [ -f "$rel/$id/.hyprbro-release" ] || bro_die "invalid staged release"
             switch_to "$id"
-            [ "$restart" = 0 ] || restart_services
+            if [ "$restart" = 1 ]; then
+                restart_services
+                # The legacy updater saves its success record after this final
+                # refresh. Only then does the root monitor commit the handoff.
+                if [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
+                    [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] &&
+                    [ -x /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py ]; then
+                    bro_sudo /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py --activate-legacy
+                fi
+            fi
             exit
         fi
         make_release

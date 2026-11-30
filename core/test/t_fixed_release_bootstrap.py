@@ -1,0 +1,148 @@
+"""Fixture for the legacy controller's disposable shallow Git handoff."""
+import importlib.util
+from pathlib import Path
+import pwd
+import subprocess
+
+script = Path(__file__).parents[1] / "libexec/bro-fixed-release-bootstrap.py"
+spec = importlib.util.spec_from_file_location("bootstrap", script)
+boot = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(boot)
+
+base = Path("/run/fixed-test/bootstrap")
+base.mkdir(mode=0o700)
+source = base / "source"
+shallow = base / "shallow"
+key = base / "signer"
+other_key = base / "other-signer"
+account = pwd.getpwuid(0)
+# The user namespace already runs as the sole mapped fixture user.
+boot.child = lambda _account: {}
+
+
+def run(*args):
+    return subprocess.check_output(args, stderr=subprocess.PIPE).decode().strip()
+
+
+def git(repo, *args):
+    return run("/usr/bin/git", "-C", repo, "-c", "user.name=Fixture Owner",
+               "-c", "user.email=fixture@example.invalid", "-c", "gpg.format=ssh",
+               "-c", f"user.signingKey={key}", *args)
+
+
+def rejected(call, exception, message):
+    try:
+        call()
+    except exception as error:
+        assert message in str(error), str(error)
+    else:
+        raise AssertionError(f"Expected refusal: {message}")
+
+
+for signer in (key, other_key):
+    run("/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", signer)
+fingerprint = run("/usr/bin/ssh-keygen", "-l", "-E", "sha256", "-f", key.with_suffix(".pub")).split()[1].encode()
+trust = base / "factory-allowed-signers"
+pub = key.with_suffix(".pub").read_text().split()
+trust.write_text(f'bros namespaces="git" {pub[0]} {pub[1]}\n')
+trust.chmod(0o600)
+
+run("/usr/bin/git", "init", "-q", source)
+git(source, "commit", "-qm", "Real predecessor", "--allow-empty")
+previous = git(source, "rev-parse", "HEAD")
+(source / "VERSION").write_text("2026.12.1 Fixture\n")
+(source / "core/update").mkdir(parents=True)
+(source / "core/update/protocol").write_text("1\n")
+git(source, "add", ".")
+git(source, "commit", "-qm", "Candidate")
+git(source, "tag", "-sm", "Fixture release", "v2026.12.1")
+git(source, "tag", "-am", "Unsigned release", "v2026.12.2")
+commit = git(source, "rev-parse", "HEAD")
+tag_object = git(source, "rev-parse", "refs/tags/v2026.12.1")
+run("/usr/bin/git", "clone", "-q", "--depth=1", source.as_uri(), shallow)
+assert git(shallow, "rev-parse", "--is-shallow-repository") == "true"
+assert subprocess.run(["/usr/bin/git", "-C", shallow, "cat-file", "-e", previous],
+                      stderr=subprocess.DEVNULL).returncode
+
+work = base / "valid"
+work.mkdir(mode=0o700)
+boot.anchor(trust, work, fingerprint)
+private = boot.authenticate(work, shallow, account, commit, "v2026.12.1", tag_object)
+assert boot.signed_blob(private, commit, "VERSION", 4096) == b"2026.12.1 Fixture\n"
+rejected(lambda: boot.signed_blob(private, commit, "VERSION", 4096, executable=True),
+         ValueError, "Missing signed regular file")
+
+bad = base / "fingerprint"
+bad.mkdir(mode=0o700)
+rejected(lambda: boot.anchor(trust, bad, boot.FINGERPRINT), ValueError, "differs from the oz5 fingerprint")
+tampered = base / "alternative"
+tampered.mkdir(mode=0o700)
+other = other_key.with_suffix(".pub").read_text().split()
+wrong_anchor = base / "wrong-anchor"
+wrong_anchor.write_text(f'bros namespaces="git" {other[0]} {other[1]}\n')
+rejected(lambda: boot.anchor(wrong_anchor, tampered, fingerprint), ValueError, "differs from the oz5 fingerprint")
+loose = base / "loose-anchor"
+loose.symlink_to(trust)
+rejected(lambda: boot.anchor(loose, tampered, fingerprint), ValueError, "Unsafe root path")
+
+bad = base / "unsigned"
+bad.mkdir(mode=0o700)
+boot.anchor(trust, bad, fingerprint)
+unsigned = git(shallow, "rev-parse", "refs/tags/v2026.12.2")
+rejected(lambda: boot.authenticate(bad, shallow, account, commit, "v2026.12.2", unsigned),
+         subprocess.CalledProcessError, "verify-tag")
+
+policy = {"format": "bros-fixed-release-predecessors-v1",
+          "predecessors": {boot.FIELD: "v2026.11.0", previous: "v2026.11.3"}}
+assert boot.predecessor(policy, {"commit": boot.FIELD}, "v2026.12.1") == "v2026.11.0"
+assert boot.predecessor(policy, {"commit": previous, "tag": "v2026.11.3"}, "v2026.12.1") == "v2026.11.3"
+rejected(lambda: boot.predecessor(policy, {"commit": commit}, "v2026.12.1"),
+         ValueError, "outside the signed predecessor list")
+rejected(lambda: boot.predecessor(policy, {"commit": previous}, "v2026.11.2"),
+         ValueError, "must advance")
+
+record = base / "desktop.json"
+current = base / "current"
+current.symlink_to(commit)
+context = {"uid": 0, "record": str(record), "active": str(current), "predecessor": previous}
+release = {"commit": commit, "tag": "v2026.12.1"}
+record.write_text('{"pending": {"snapshot": "1"}}')
+assert not boot.legacy_complete(context, release)
+record.write_text(boot.json.dumps({"current": release, "previous": {"commit": previous}}))
+assert boot.legacy_complete(context, release)
+current.unlink()
+current.symlink_to(previous)
+assert not boot.legacy_complete(context, release)
+print("fixed release bootstrap: shallow signed handoff, signer pin, predecessor and legacy completion checks passed")
+
+# Exercise the boot service's root-locked decision without starting systemd.
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, str(script.parents[1] / "lib"))
+import fixed_release_recovery
+
+boot.INSTALL = base
+boot.STATE = base / "state"
+boot.STATE.mkdir(mode=0o700)
+controller = boot.STATE / "legacy-controller.json"
+journal = boot.STATE / "journal.json"
+pending = boot.STATE / "pending.json"
+for path, data in ((controller, context | {"snapshot": "17"}),
+                   (pending, release),
+                   (journal, {"phase": "active", "authorization": release})):
+    path.write_text(boot.json.dumps(data))
+    path.chmod(0o600)
+with patch.object(fixed_release_recovery, "recover") as recover:
+    boot.legacy_action("--recover-legacy")
+    recover.assert_called_once_with("17", 0)
+    assert "complete" not in boot.json.loads(controller.read_bytes())
+current.unlink()
+current.symlink_to(commit)
+(boot.STATE / "legacy-stage").mkdir(mode=0o700)
+with patch.object(fixed_release_recovery, "recover") as recover:
+    boot.legacy_action("--recover-legacy")
+    recover.assert_not_called()
+assert boot.json.loads(controller.read_bytes())["complete"]
+assert not (boot.STATE / "legacy-stage").exists()
+print("fixed release bootstrap: restart recovers unfinished legacy handoff and preserves committed packages")

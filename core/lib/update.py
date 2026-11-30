@@ -618,10 +618,40 @@ def remove_additions(components, keep):
             write(manifest_path(component), "".join("\t".join(row) + "\n" for row in reversed(remaining)))
 
 
+FIXED_RECOVERY = Path("/usr/lib/bros/fixed-release/bro-fixed-release-recover.py")
+
+
+def fixed_recovery(action, *arguments, optional=False):
+    if not all(arguments) or not FIXED_RECOVERY.is_file():
+        if optional:
+            return False
+        raise UpdateError("The installed fixed-release recovery helper is unavailable.")
+    result = run("sudo", "-n", FIXED_RECOVERY, action, *arguments, check=False)
+    if result.returncode == 0:
+        if action == "discover":
+            number = result.stdout.strip()
+            if not re.fullmatch(r"[1-9][0-9]*", number):
+                raise UpdateError("The installed recovery helper returned an invalid checkpoint.")
+            return number
+        return True
+    if optional and result.returncode == 3:
+        return False
+    raise UpdateError(safe_text(result.stderr) or "Fixed-release recovery could not finish.")
+
+
 def recover(record):
     pending = record["pending"]
     old = pending["old"]
-    if pending.get("packages_started"):
+    fixed = False
+    if not pending.get("user_only"):
+        if transition := pending.get("fixed_undo"):
+            fixed = fixed_recovery("restore", pending["snapshot"], old["commit"],
+                                   transition["commit"], transition["tag"])
+        else:
+            fixed = fixed_recovery("restore-pending", pending.get("snapshot"), old["commit"], optional=True)
+    if fixed:
+        check_tree(RELEASE / old["id"], pending["components"])
+    elif pending.get("packages_started"):
         db = run("pacman-conf", "DBPath").stdout.strip()
         if (Path(db) / "db.lck").exists():
             raise UpdateError(f"Pacman is still locked. Wait for the package transaction before retrying recovery. "
@@ -631,7 +661,7 @@ def recover(record):
     flip(old["id"], old["id"])
     checkout(old["commit"], pending["branch"])
     remove_additions(pending["components"], old["managed"])
-    install(old["id"], pending["components"], user_only=pending.get("user_only", False))
+    install(old["id"], pending["components"], user_only=fixed or pending.get("user_only", False))
     refresh()
     if pending["release_previous"]:
         write(RELEASE / "previous", pending["release_previous"] + "\n")
@@ -640,14 +670,21 @@ def recover(record):
     kept = snapshots.history(record)
     if pending.get("packages_started"):
         kept["failed_package"] = pending["snapshot"]
+    if fixed:
+        kept["fixed_release"] = pending["snapshot"]
     record.pop("pending")
     if kept:
         record["snapshots"] = kept
     save(RECORD, record)
     snapshots.finish(run, pending.get("snapshot"), kept)
     print("Restored the previous BrOS release.")
-    if pending.get("packages_started"):
+    if not fixed and pending.get("packages_started"):
         print(f"System packages may have changed. Snapper root snapshot #{pending['snapshot']} is available for system recovery.")
+
+
+def installed_components():
+    return sorted(p.name for p in (STATE.parent / "installed").iterdir()
+                  if p.is_file() and re.fullmatch(r"[a-z0-9][a-z0-9-]*", p.name))
 
 
 def apply(config, target, *, verified_local=None, user_only=False):
@@ -670,6 +707,20 @@ def apply(config, target, *, verified_local=None, user_only=False):
             raise UpdateError("There is no recorded update to undo for this release.")
         if config["channel"] == "stable" and candidate.get("unsigned_edge"):
             raise UpdateError("The previous install was an unsigned edge commit. Select a signed release with bro update --to TAG.")
+        current = record["current"]
+        tag = current.get("tag")
+        if not user_only and tag and FIXED_RECOVERY.is_file():
+            with sudo_ticket():
+                number = fixed_recovery("discover", candidate["commit"], old_commit, tag, optional=True)
+                if number:
+                    record = {"current": candidate, "snapshots": snapshots.history(record),
+                              "pending": {"old": candidate, "branch": None, "components": installed_components(),
+                                          "snapshot": number, "fixed_undo": {"commit": old_commit, "tag": tag},
+                                          "release_previous": ""}}
+                    save(RECORD, record)
+                    recover(record)
+                    STATUS.unlink(missing_ok=True)
+                    return
     elif verified_local is not None:
         if verified_local == old_commit:
             print("That workbench commit is already running.")
@@ -686,8 +737,7 @@ def apply(config, target, *, verified_local=None, user_only=False):
         if config["channel"] == "edge" and not target:
             print("Installing the unauthenticated edge branch you selected.", flush=True)
 
-    components = sorted(p.name for p in (STATE.parent / "installed").iterdir()
-                        if p.is_file() and re.fullmatch(r"[a-z0-9][a-z0-9-]*", p.name))
+    components = installed_components()
     if "core" not in components:
         raise UpdateError("Install the update-capable BrOS baseline before using this updater.")
     check_tree(RELEASE / old_id, components, check_version=False, check_dependencies=not wanted)
