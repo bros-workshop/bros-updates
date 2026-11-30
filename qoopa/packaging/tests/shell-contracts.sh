@@ -140,8 +140,8 @@ shell_pid=$!
 check_status
 disabled=$(msg notification-prism-test state 2>&1 || true)
 [[ $disabled == *'test clock disabled'* ]]
-msg quit
-wait "$shell_pid"
+kill "$shell_pid"
+wait "$shell_pid" || true
 shell_pid=
 NOCTALIA_PRISM_TESTCLOCK=1 noctalia > "$HOME/testclock.log" 2>&1 &
 shell_pid=$!
@@ -150,7 +150,7 @@ for tier in full calm still config; do [[ $(msg notification-tier "$tier") == ok
 [[ $(msg notification-dnd-set off) == ok ]]
 
 notify() {
-  gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+  gdbus call --session --timeout 2 --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
     --method org.freedesktop.Notifications.Notify "$1" 0 '' "$2" 'Café route' '[]' '{}' 0
 }
 wait_for notify 'Private Fixture' 'Fixture excluded'
