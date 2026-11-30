@@ -44,9 +44,5 @@ as a regular user after the migration.
 ./tests/migrate.sh QOOPA_PKG /absolute/scratch/migration
 ./tests/baseline-cpu.sh /path/to/qemu-x86_64-static
 ./tests/shell-contracts.sh /tmp/qoopa-contracts
-python3 -B ../installer/factory/noctalia/check-cues.py ../qoopa --boombox-source ../boombox
 ```
 
-Run the last command from `qoopa/` in an isolated build environment
-with a disposable home and temporary directory. The underlying contracts
-are documented in the [factory README](../../installer/factory/noctalia/README.md).
