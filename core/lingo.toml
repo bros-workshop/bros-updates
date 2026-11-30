@@ -1196,7 +1196,7 @@ theme = "system"
 [[command]]
 path = "fixed-release-bootstrap.py"
 summary = "provision the authenticated fixed-release transition"
-validate = { kind = "source", subs = "none", ignore = ["--activate-legacy", "--bare", "--columns", "--jsonout", "--monitor-legacy", "--no-block", "--no-dbus", "--no-object-names", "--no-tags", "--no-walk", "--objects", "--prepare-legacy", "--quiet", "--recover-legacy", "--stdout", "--type", "--userdata", "--verify"] }
+validate = { kind = "source", subs = "none", ignore = ["--activate-legacy", "--bare", "--columns", "--jsonout", "--monitor-legacy", "--mountpoint", "--no-block", "--no-dbus", "--no-legend", "--no-object-names", "--no-tags", "--no-walk", "--noheadings", "--objects", "--output", "--plain", "--prepare-legacy", "--quiet", "--raw", "--recover-legacy", "--stdout", "--type", "--userdata", "--verify"] }
 no_sentence = "The existing updater invokes this privileged helper."
 safety = "changes"
 hidden = true
