@@ -45,4 +45,3 @@ as a regular user after the migration.
 ./tests/baseline-cpu.sh /path/to/qemu-x86_64-static
 ./tests/shell-contracts.sh /tmp/qoopa-contracts
 ```
-
