@@ -29,6 +29,9 @@ for path in usr/bin/noctalia usr/lib/noctalia/noctalia-pam-helper; do
 done
 helper=usr/lib/noctalia/noctalia-pam-helper
 LC_ALL=C readelf -d "$helper" | grep -F 'Shared library: [libpam.so.0]'
+for root in . ../stock; do
+  strings "$root/$helper" | grep -Fx login
+done
 for path in usr/share/applications/dev.noctalia.Noctalia{,.Annotator}.desktop \
   usr/share/noctalia/assets/noctalia.service; do
   diff -u <(grep -E '^(Exec(Start|Stop)?|Icon)=' "../stock/$path") \

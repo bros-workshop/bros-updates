@@ -104,7 +104,24 @@ def build(args, output):
     (output / "fixed-release.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
 
 
+def predecessor_policy(arguments):
+    previous = {
+        REVISION: "v2026.11.0",
+        "3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a": "v2026.11.0",
+    }
+    for arg in arguments:
+        version, separator, commit = arg.partition("=")
+        require(separator and re.fullmatch(r"v2026\.11\.[0-9]+", version)
+                and OID.fullmatch(commit),
+                "Use --public-predecessor v2026.11.N=FULL_PUBLIC_COMMIT.")
+        require(previous.get(commit, version) == version,
+                f"Conflicting predecessor versions for {commit}.")
+        previous[commit] = version
+    return {"format": "bros-fixed-release-predecessors-v1", "predecessors": previous}
+
+
 def candidate(args, output):
+    policy = predecessor_policy(args.public_predecessor)
     # Generate an overlay for the reviewed public candidate checkout before
     # the maintainer signs it. The signed tag cannot contain its own bundle.
     update = output / "core/update"
@@ -114,14 +131,6 @@ def candidate(args, output):
     (matrix / "fixed-release.json").rename(update / "fixed-release.json")
     shutil.copyfile(args.lock, matrix / "lock.json")
     shutil.copyfile(args.qoopa, matrix / "bros-qoopa.pkg.tar.zst")
-    previous = {REVISION: "v2026.11.0"}
-    for arg in args.public_predecessor:
-        version, separator, commit = arg.partition("=")
-        require(separator and re.fullmatch(r"v2026\.11\.[0-9]+", version)
-                and OID.fullmatch(commit) and commit not in previous,
-                "Use --public-predecessor v2026.11.N=FULL_PUBLIC_COMMIT.")
-        previous[commit] = version
-    policy = {"format": "bros-fixed-release-predecessors-v1", "predecessors": previous}
     (update / "fixed-release-predecessors.json").write_text(json.dumps(policy, sort_keys=True, indent=2) + "\n")
 
 
@@ -182,6 +191,8 @@ def main():
         if args.command in {"build", "candidate"}:
             inputs = load_json(args.inputs.read_bytes())
             require(inputs["revision"] == REVISION, "Use the reviewed oz5 database pins.")
+            require(args.arch_date.isoformat() == "2026-11-26",
+                    "Arch archive date differs from the reviewed oz5 inputs.")
             args.pins = inputs["databases"]
             (build if args.command == "build" else candidate)(args, output)
         else:

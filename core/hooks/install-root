@@ -18,8 +18,12 @@ set -euo pipefail
 # Only a signed first-transition tree carries this marker. Keep all boot
 # branding and existing pacman integration in place during its root transaction.
 if [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] && [ "${1:-}" != --uninstall ]; then
-    if [ "${HYPRBRO_DRY_RUN:-0}" = 1 ] || [ -x /usr/lib/bros/fixed-release/bro-fixed-release.py ]; then
+    if [ "${HYPRBRO_DRY_RUN:-0}" = 1 ]; then
         exit 0
+    fi
+    if [ -x /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py ]; then
+        exec /usr/bin/env -i PATH=/usr/bin LC_ALL=C SUDO_UID="${SUDO_UID:-}" \
+            /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py --prepare-legacy
     fi
     umask 077
     work=$(/usr/bin/mktemp -d /run/bros-fixed-release.XXXXXXXX)

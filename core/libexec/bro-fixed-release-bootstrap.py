@@ -25,10 +25,12 @@ PREDECESSORS = "core/update/fixed-release-predecessors.json"
 ANCHOR = Path("/etc/skel/.config/hyprbro/updates/allowed_signers")
 FINGERPRINT = b"SHA256:p+Oq1wmk2O2q7QEQlfxt47inRU8NRDkmRlkiPbUaVnA"
 FIELD = "9dcf7121cc856a8026316c720321422d7c28119a"
+LEXAR = "3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a"
 OID = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"v2026\.11\.[0-9]+")
 TAG = re.compile(r"v[0-9]+(?:\.[0-9]+){2}")
-BUNDLE_LIMIT = 128 * 1024**2
+BUNDLE_LIMIT = 256 * 1024**2
+QOOPA_LIMIT = 128 * 1024**2
 INSTALL = Path("/usr/lib/bros/fixed-release")
 STATE = Path("/var/lib/bros-fixed-release")
 LEGACY_UNIT = "bros-fixed-release-legacy-recovery.service"
@@ -181,7 +183,7 @@ def predecessor(policy, old, tag):
           and policy["format"] == "bros-fixed-release-predecessors-v1",
           "Invalid signed predecessor policy.")
     previous = policy["predecessors"]
-    check(isinstance(previous, dict) and previous.get(FIELD) == "v2026.11.0"
+    check(isinstance(previous, dict) and previous.get(FIELD) == previous.get(LEXAR) == "v2026.11.0"
           and all(OID.fullmatch(commit) and isinstance(version, str) and VERSION.fullmatch(version)
                   for commit, version in previous.items()), "Invalid signed predecessor list.")
     version = previous.get(old["commit"])
@@ -259,13 +261,19 @@ def activation_lock():
         os.close(fd)
 
 
+def enable_boot_recovery(atomic):
+    units = root_path(Path("/etc/systemd/system"))
+    atomic(units / LEGACY_UNIT, LEGACY_BOOT, mode=0o644)
+    command("/usr/bin/systemctl", "enable", LEGACY_UNIT)
+
+
 def legacy_action(action):
     root_path(INSTALL)
     root_path(Path(__file__), file=True)
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(INSTALL))
-    from fixed_release_apply import exclusive, record
-    from fixed_release_recovery import boot_evidence, no_package_process, read, recover
+    from fixed_release_apply import atomic, exclusive, record
+    from fixed_release_recovery import boot_evidence, no_package_process, read, recover, snapshot_tree
 
     context_path = STATE / "legacy-controller.json"
     if not context_path.exists():
@@ -274,6 +282,37 @@ def legacy_action(action):
     if context.get("complete"):
         return
     auth = read(STATE / "pending.json")
+    if action == "--prepare-legacy":
+        uid = int(os.environ["SUDO_UID"])
+        check(uid == context["uid"], "This staged transition belongs to another administrator.")
+        account = pwd.getpwuid(uid)
+        state = json.loads(user_read(Path(context["record"]), account, 256 * 1024))
+        pending = state.get("pending")
+        if not pending:
+            return
+        controller = legacy_controller(uid)
+        if controller == context["controller"]:
+            return
+        old = pending["old"]
+        config = json.loads(user_read(Path(context["config"]), account, 65536))
+        chosen = local_git(context["repo"], "rev-parse", "--verify", REF, account=account).strip()
+        active = command("/usr/bin/readlink", "--", context["active"], **child(account)).strip()
+        check(chosen == context["tag_object"].encode() and not pending.get("user_only")
+              and config.get("channel", "stable") == "stable" and old["commit"] == context["predecessor"]
+              and active == old["id"].encode(), "Resume with the same signed stable transition.")
+        with activation_lock(), exclusive(STATE):
+            check(not (STATE / "journal.json").exists(),
+                  "Use the recorded recovery procedure before another package transition.")
+            number = pending["snapshot"]
+            snapper = snapshot_identity(number, context["predecessor_version"], old["commit"])
+            snapshot_tree(Path("/"), number)
+            check(boot_evidence(Path("/")) == context["boot"], "Boot or EFI evidence changed between attempts.")
+            command(*snapper, "modify", "--userdata", "bros-update=fixed-release", number)
+            plan = read(STATE / "recovery-plan.json")
+            record(STATE / "recovery-plan.json", plan | {"snapshot": number})
+            record(context_path, context | {"controller": controller, "snapshot": number})
+            enable_boot_recovery(atomic)
+        return
     if action == "--activate-legacy":
         uid = int(os.environ["SUDO_UID"])
         check(uid == context["uid"] and legacy_controller(uid) == context["controller"],
@@ -382,7 +421,7 @@ def transition(args):
     stage = work / "stage"
     stage.mkdir(mode=0o700)
     (work / "release.bundle").rename(stage / "release.bundle")
-    for name, limit in (("lock.json", 8 * 1024**2), ("bros-qoopa.pkg.tar.zst", BUNDLE_LIMIT)):
+    for name, limit in (("lock.json", 8 * 1024**2), ("bros-qoopa.pkg.tar.zst", QOOPA_LIMIT)):
         (stage / name).write_bytes(signed_blob(private, commit, f"{DATA}/{name}", limit))
     pin = manifest["lock"]
     lock_path = stage / "lock.json"
@@ -440,8 +479,9 @@ def transition(args):
                 "predecessor": old["commit"]})
         record(checkpoint_state / "legacy-controller.json",
                {"controller": controller, "uid": uid, "snapshot": checkpoint,
-                "predecessor": old["commit"], "record": str(record_path),
-                "active": str(release / "release/current"), "boot": boot_evidence(Path("/"))})
+                "predecessor": old["commit"], "predecessor_version": old_version,
+                "tag_object": tag_object, "repo": str(repo), "record": str(record_path),
+                "config": str(config / "updates/config.json"), "active": str(release / "release/current"), "boot": boot_evidence(Path("/"))})
         protected_stage = checkpoint_state / "legacy-stage"
         shutil.copytree(stage, protected_stage)
         subprocess.run(["/usr/bin/sync", "-f", protected_stage], env=ENV, check=True)
@@ -452,15 +492,14 @@ def transition(args):
             subprocess.run(["/usr/bin/sync", "-f", staged], env=ENV, check=True)
             staged.rename(install)
             sync_dir(install.parent)
-    units = root_path(Path("/etc/systemd/system"))
-    atomic(units / LEGACY_UNIT, LEGACY_BOOT, mode=0o644)
-    command("/usr/bin/systemctl", "enable", LEGACY_UNIT)
+    enable_boot_recovery(atomic)
 
 
 if __name__ == "__main__":
     try:
         check(sys.flags.isolated and os.geteuid() == 0, "Run the isolated bootstrap as root.")
-        if len(sys.argv) == 2 and sys.argv[1] in {"--activate-legacy", "--monitor-legacy", "--recover-legacy"}:
+        if len(sys.argv) == 2 and sys.argv[1] in {"--prepare-legacy", "--activate-legacy",
+                                                 "--monitor-legacy", "--recover-legacy"}:
             check(Path(__file__) == INSTALL / "bro-fixed-release-bootstrap.py",
                   "Use the independently installed transition executable.")
             legacy_action(sys.argv[1])

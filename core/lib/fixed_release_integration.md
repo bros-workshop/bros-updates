@@ -36,7 +36,8 @@ signature support, ssh-keygen, zstd, pacman-conf, systemd and coreutils sync.
 
 Use `core/tools/fixed-release-stage.py candidate` with the reviewed oz5
 source DB pins, the exact lock and the qualified Qoopa archive. Provide the
-verified literal Arch archive date via `--arch-date YYYY-MM-DD`. Add each
+reviewed oz5 Arch archive date via `--arch-date 2026-11-26`. The tool
+checks it against the factory input pins. Add each
 qualified public predecessor with
 `--public-predecessor v2026.11.N=FULL_PUBLIC_COMMIT`. The field commit is
 included automatically. Review and commit the generated `core/update`
@@ -44,7 +45,7 @@ overlay to the clean public candidate before signing. It contains the
 manifest, exact predecessor list, eight database profiles, lock and Qoopa
 archive. The updater reads this data from the same signed Git checkout and
 does not need a second download of the bundle. Review public redistribution
-rights and the packed checkout size against the bootstrap's 128 MiB bound
+rights and the packed checkout size against the bootstrap's 256 MiB bundle bound
 before signing.
 
 The Arch CacheServer URLs share the supplied literal date. CachyOS uses its
@@ -77,8 +78,8 @@ Create this authorization from root-verified transition identity, host profile
 and recovery evidence. A user-controlled version, worktree, tag name or
 profile list cannot establish policy. Serialize creation and removal of
 `pending.json` with `apply.lock` and leave it in place during invocation and
-any same-authorization retry. Once the supervising updater commits or aborts
-this transition, it owns clearing the pending authorization.
+any same-authorization retry. The legacy handoff retains this authorization
+with its journal for discovery and explicit undo.
 
 Qualify the root, boot/ESP, managed desktop and package DB rollback layout in
 the hook, including separate mounts. Quiesce scheduled package operations and
@@ -213,10 +214,14 @@ resume the same operation and verify the restored files and inventory. Active
 undo refuses if the recorded installed DB or active pacman.conf has changed.
 The generation directory remains available for diagnosis. The user updater
 restores the recorded release pointer and managed desktop files as the user
-after root recovery. The legacy protocol-1 controller can reinstall desktop
-files following a reported apply failure. It cannot itself invoke the new
-recovery entry point after process or host loss. The root checkpoint remains
-available for supervisor or administrator recovery in that case.
+after root recovery. The legacy protocol-1 controller reinstalls desktop files after a reported
+failure. If its process or its host stops, the authenticated root service
+checks for a committed legacy desktop record and restores interrupted
+package changes. The desktop controller can then complete managed-file
+recovery through its ordinary undo path.
 
-Reauthorization after a verified rollback requires an independently approved
-supervisor procedure. The existing journal continues to block application.
+If a desktop attempt ends before the package journal exists, a new legacy
+update may reuse the identical authenticated stage with a fresh Snapper
+checkpoint. Reauthorization after a package rollback requires an
+independently approved supervisor procedure. The package journal blocks
+another application.

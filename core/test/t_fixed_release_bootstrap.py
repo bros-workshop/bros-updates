@@ -3,6 +3,8 @@ import importlib.util
 from pathlib import Path
 import pwd
 import subprocess
+import sys
+from unittest.mock import patch
 
 script = Path(__file__).parents[1] / "libexec/bro-fixed-release-bootstrap.py"
 spec = importlib.util.spec_from_file_location("bootstrap", script)
@@ -93,13 +95,18 @@ rejected(lambda: boot.authenticate(bad, shallow, account, commit, "v2026.12.2", 
          subprocess.CalledProcessError, "verify-tag")
 
 policy = {"format": "bros-fixed-release-predecessors-v1",
-          "predecessors": {boot.FIELD: "v2026.11.0", previous: "v2026.11.3"}}
+          "predecessors": {boot.FIELD: "v2026.11.0", boot.LEXAR: "v2026.11.0", previous: "v2026.11.3"}}
 assert boot.predecessor(policy, {"commit": boot.FIELD}, "v2026.12.1") == "v2026.11.0"
 assert boot.predecessor(policy, {"commit": previous, "tag": "v2026.11.3"}, "v2026.12.1") == "v2026.11.3"
-rejected(lambda: boot.predecessor(policy, {"commit": commit}, "v2026.12.1"),
+assert boot.predecessor(policy, {"commit": boot.LEXAR, "tag": "v2026.11.0"}, "v2026.12.1") == "v2026.11.0"
+rejected(lambda: boot.predecessor(policy, {"commit": commit, "tag": "v2026.11.0"}, "v2026.12.1"),
          ValueError, "outside the signed predecessor list")
 rejected(lambda: boot.predecessor(policy, {"commit": previous}, "v2026.11.2"),
          ValueError, "must advance")
+
+missing_lexar = policy | {"predecessors": {boot.FIELD: "v2026.11.0", commit: "v2026.11.0"}}
+rejected(lambda: boot.predecessor(missing_lexar, {"commit": boot.FIELD}, "v2026.12.1"),
+         ValueError, "Invalid signed predecessor list")
 
 record = base / "desktop.json"
 current = base / "current"
@@ -116,9 +123,6 @@ assert not boot.legacy_complete(context, release)
 print("fixed release bootstrap: shallow signed handoff, signer pin, predecessor and legacy completion checks passed")
 
 # Exercise the boot service's root-locked decision without starting systemd.
-import sys
-from unittest.mock import patch
-
 sys.path.insert(0, str(script.parents[1] / "lib"))
 import fixed_release_recovery
 
@@ -146,3 +150,43 @@ with patch.object(fixed_release_recovery, "recover") as recover:
 assert boot.json.loads(controller.read_bytes())["complete"]
 assert not (boot.STATE / "legacy-stage").exists()
 print("fixed release bootstrap: restart recovers unfinished legacy handoff and preserves committed packages")
+
+# A desktop failure before the package journal can reuse only its original
+# signed stage. The new attempt must attach its fresh protected checkpoint.
+config = base / "config.json"
+config.write_text('{"channel": "stable"}')
+git(shallow, "update-ref", boot.REF, tag_object)
+context |= {"snapshot": "17", "controller": [123, "456"],
+            "config": str(config), "boot": {}, "repo": str(shallow),
+            "tag_object": tag_object, "predecessor_version": "v2026.11.3"}
+controller.write_text(boot.json.dumps(context))
+current.unlink()
+current.symlink_to(previous)
+record.write_text(boot.json.dumps({"pending": {"old": {"commit": previous, "id": previous},
+                                                "snapshot": "18"}}))
+plan = boot.STATE / "recovery-plan.json"
+plan.write_text('{"snapshot": "17"}')
+plan.chmod(0o600)
+old_command = boot.command
+
+def command(*args, **kwargs):
+    if args[0] == "/fixture/snapper":
+        assert args[1:] == ("modify", "--userdata", "bros-update=fixed-release", "18"), args
+        return b""
+    return old_command(*args, **kwargs)
+
+
+with (patch.dict(boot.os.environ, {"SUDO_UID": "0"}),
+      patch.object(boot, "legacy_controller", return_value=[124, "458"]),
+      patch.object(boot, "snapshot_identity", return_value=("/fixture/snapper",)),
+      patch.object(fixed_release_recovery, "boot_evidence", return_value={}),
+      patch.object(fixed_release_recovery, "snapshot_tree"),
+      patch.object(boot, "enable_boot_recovery") as enable,
+      patch.object(boot, "command", side_effect=command)):
+    rejected(lambda: boot.legacy_action("--prepare-legacy"), ValueError, "recorded recovery procedure")
+    journal.unlink()
+    boot.legacy_action("--prepare-legacy")
+    enable.assert_called_once()
+assert boot.json.loads(plan.read_bytes())["snapshot"] == "18"
+assert boot.json.loads(controller.read_bytes())["controller"] == [124, "458"]
+print("fixed release bootstrap: pre-transaction retry reuses authenticated inputs and a fresh checkpoint")

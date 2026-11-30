@@ -22,6 +22,8 @@ ANCHOR = (
     'bros namespaces="git" ssh-ed25519 '
     'AAAAC3NzaC1lZDI1NTE5AAAAIKiTNZiynu5HGwgZc5DM58gZyRaTeANaygXyXs6VJj/R\n'
 )
+BUNDLE_LIMIT = 256 * 1024**2
+QOOPA_LIMIT = 128 * 1024**2
 DIRECTORY = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_RDONLY
 
 
@@ -90,7 +92,7 @@ def git(directory, *args):
 def authenticate(private, stage_fd, pending, anchor=ANCHOR):
     tag = pending["tag"]
     require(match(TAG, tag) and match(OID, pending["commit"]), "Invalid root transition identity.")
-    copy_input(stage_fd, "release.bundle", private / "release.bundle", limit=128 * 1024**2)
+    copy_input(stage_fd, "release.bundle", private / "release.bundle", limit=BUNDLE_LIMIT)
     (private / "allowed_signers").write_text(anchor)
     git(private, "init", "--bare", "--template=", ".")
     # The legacy controller imports only a depth-one candidate. Its bundle
@@ -159,7 +161,7 @@ def read_manifest(manifest, pending, stage_fd, private):
     shape(qoopa, {"name", "version", "arch", "sha256", "size"}, "Qoopa pin")
     require(identity(qoopa)[0] == "bros-qoopa" and qoopa["arch"] == "x86_64",
             "The Qoopa artifact must target x86_64.")
-    artifact(qoopa, 128 * 1024**2)
+    artifact(qoopa, QOOPA_LIMIT)
     payload = private / "bros-qoopa.pkg.tar.zst"
     copy_input(stage_fd, payload.name, payload, limit=qoopa["size"],
                sha256=qoopa["sha256"], size=qoopa["size"])

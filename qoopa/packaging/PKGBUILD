@@ -98,6 +98,7 @@ package() {
   local source_root="${pkgname}-${pkgver}"
   local license_dir="${pkgdir}/usr/share/licenses/${pkgname}"
   install -Dm644 "$source_root/LICENSES.md" "$license_dir/LICENSES.md"
+  install -Dm644 "$source_root/CREDITS.md" "$license_dir/CREDITS.md"
   install -Dm644 "$source_root/LICENSE" "$license_dir/LICENSE"
   install -Dm644 "$source_root/lib/assets/fonts/tabler-icons-license.txt" "$license_dir/lib/assets/fonts/tabler-icons-license.txt"
   local notice

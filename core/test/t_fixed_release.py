@@ -470,24 +470,37 @@ for group, (_, row) in optional.items():
     lock["packages"][row["sha256"]] = row
 record(STAGE / "lock.json", lock)
 pins = BASE / "database-pins.json"
-record(pins, {"revision": REVISION, "databases": {db.stem: digest(db) for db in sync_sources.glob("*.db")}})
+record(pins, {"revision": REVISION,
+              "databases": {db.stem: digest(db) for db in sync_sources.glob("*.db")}})
 tool = (sys.executable, "-IB", "/source/tools/fixed-release-stage.py")
 common = ("--lock", STAGE / "lock.json", "--qoopa", STAGE / "bros-qoopa.pkg.tar.zst", "--sequence", "4")
 matrix = BASE / "matrix"
-cmd(*tool, "build", *common, "--sync", sync_sources, "--inputs", pins, "--arch-date", "2026-11-24", matrix)
+wrong_date = cmd(*tool, "build", *common, "--sync", sync_sources, "--inputs", pins,
+                 "--arch-date", "2026-11-25", matrix, ok=False)
+assert wrong_date.returncode and b"Arch archive date differs" in wrong_date.stderr and not matrix.exists()
+cmd(*tool, "build", *common, "--sync", sync_sources, "--inputs", pins, "--arch-date", "2026-11-26", matrix)
 manifest = json.loads((matrix / "fixed-release.json").read_bytes())
 candidate = BASE / "candidate-overlay"
 public_previous = "1" * 40
-cmd(*tool, "candidate", *common, "--sync", sync_sources, "--inputs", pins, "--arch-date", "2026-11-24",
+lexar = "3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a"
+generate = (*tool, "candidate", *common, "--sync", sync_sources, "--inputs", pins, "--arch-date", "2026-11-26")
+conflict = cmd(*generate, "--public-predecessor", f"v2026.11.1={lexar}", candidate, ok=False)
+assert conflict.returncode and b"Conflicting predecessor versions" in conflict.stderr and not candidate.exists()
+cmd(*generate, "--public-predecessor", f"v2026.11.0={lexar}",
+    "--public-predecessor", f"v2026.11.3={public_previous}",
     "--public-predecessor", f"v2026.11.3={public_previous}", candidate)
 update = candidate / "core/update"
 assert json.loads((update / "fixed-release.json").read_bytes()) == manifest
 assert json.loads((update / "fixed-release-predecessors.json").read_bytes())["predecessors"] == {
-    REVISION: "v2026.11.0", public_previous: "v2026.11.3"}
+    REVISION: "v2026.11.0", lexar: "v2026.11.0", public_previous: "v2026.11.3"}
+default_candidate = BASE / "default-candidate"
+cmd(*generate, default_candidate)
+assert json.loads((default_candidate / "core/update/fixed-release-predecessors.json").read_bytes())["predecessors"] == {
+    REVISION: "v2026.11.0", lexar: "v2026.11.0"}
 for profile, databases in manifest["profiles"].items():
     for origin, pin in databases.items():
         assert digest(update / "fixed-release-data" / profile / f"{origin}.db") == pin["sha256"]
-    assert databases["core"]["cache"] == ["https://archive.archlinux.org/repos/2026/11/24/core/os/x86_64"]
+    assert databases["core"]["cache"] == ["https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"]
     assert databases["cachyos"]["cache"] == ["https://archive.cachyos.org/archive/cachyos",
                                              "https://build.cachyos.org/repo/x86_64/cachyos"]
     assert databases["bros"]["cache"] == []
