@@ -308,7 +308,8 @@ def legacy_action(action):
             with exclusive(STATE):
                 journal = STATE / "journal.json"
                 check(journal.exists() and read(journal)["phase"] == "active",
-                      "The package freeze was undone. Keep using this BrOS release until a supported signed update is available.")
+                      "You undid the package lock-in, so this update won't apply it again. "
+                      "Your machine is fine on this release. Keep using it until the next signed BrOS update.")
         return
     auth = read(STATE / "pending.json")
     if "factory" in auth:

@@ -169,8 +169,10 @@ assert not (boot.STATE / "legacy-stage").exists()
 for action in ("--prepare-legacy", "--activate-legacy"):
     boot.legacy_action(action)
 journal.write_text(boot.json.dumps({"phase": "restored", "authorization": release}))
+undo_message = ("You undid the package lock-in, so this update won't apply it again. "
+                "Your machine is fine on this release. Keep using it until the next signed BrOS update.")
 for action in ("--prepare-legacy", "--activate-legacy"):
-    rejected(lambda: boot.legacy_action(action), ValueError, "The package freeze was undone.")
+    rejected(lambda: boot.legacy_action(action), ValueError, undo_message)
 print("fixed release bootstrap: a completed handoff refuses desktop-only reapplication after undo")
 journal.write_text(boot.json.dumps({"phase": "active", "authorization": release}))
 print("fixed release bootstrap: restart recovers unfinished legacy handoff and preserves committed packages")
