@@ -18,6 +18,8 @@ STATE = Path("/var/lib/bros-fixed-release")
 DB = "var/lib/pacman"
 CONFIG = "etc/pacman.conf"
 TOKEN = ".bros-recovery-lock"
+BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+EFI_SEED = "loader/random-seed"
 ENV = {"PATH": "/usr/bin", "LC_ALL": "C"}
 
 
@@ -100,6 +102,11 @@ def boot_evidence(root):
     for path in roots:
         require(path.resolve() == path, f"Unexpected symlink in boot path: {path}")
     evidence = {name: tree(path, boot=True) for name, path in zip(names, roots)}
+    identity = root / "proc/sys/kernel/random/boot_id"
+    evidence["boot_id"] = identity.read_text().strip() if identity.exists() else None
+    seed = (evidence["boot"] or {}).get(EFI_SEED)
+    if seed is not None and seed[0] == "file":
+        seed.append((root / "boot" / EFI_SEED).lstat().st_size)
     evidence["mounts"] = sorted(str(path.relative_to(root)) for path in mount_points()
                                 if any(path.is_relative_to(base) for base in roots))
     variables = root / "sys/firmware/efi/efivars"
@@ -111,8 +118,33 @@ def boot_evidence(root):
     return evidence
 
 
+def boot_evidence_matches(observed, checkpoint):
+    if observed == checkpoint:
+        return True
+    current_id, old_id = observed.get("boot_id"), checkpoint.get("boot_id")
+    if not (current_id and old_id and current_id != old_id
+            and BOOT_ID.fullmatch(current_id) and BOOT_ID.fullmatch(old_id)):
+        return False
+
+    def without_seed(evidence):
+        return {key: value for key, value in evidence.items() if key not in {"boot_id", "boot"}} | {
+            "boot": {key: value for key, value in (evidence["boot"] or {}).items() if key != EFI_SEED}
+        }
+
+    current_seed = (observed["boot"] or {}).get(EFI_SEED)
+    old_seed = (checkpoint["boot"] or {}).get(EFI_SEED)
+    # The EFI loader replaces its fixed-size entropy seed during a cold boot.
+    # Preserve the root-owned regular file and compare all other boot objects.
+    if current_seed != old_seed:
+        if not (current_seed and old_seed and len(current_seed) == len(old_seed) == 6
+                and current_seed[0] == "file" and current_seed[:4] == old_seed[:4]
+                and current_seed[2] == 0 and current_seed[5] == old_seed[5] == 32):
+            return False
+    return without_seed(observed) == without_seed(checkpoint)
+
+
 def verify_boot(root, state):
-    require(boot_evidence(root) == read(state / "recovery.json")["boot"],
+    require(boot_evidence_matches(boot_evidence(root), read(state / "recovery.json")["boot"]),
             "Boot or EFI evidence changed since the pre-update checkpoint.")
 
 

@@ -20,7 +20,7 @@ from fixed_release import FORMAT, REVISION, copy_input, digest, directory
 from fixed_release_alpm import Transaction
 from fixed_release_adopter import package_differences
 from fixed_release_apply import apply, atomic, exclusive, mismatch_report, record
-from fixed_release_recovery import TOKEN, protect, recover, restore_shell, tree
+from fixed_release_recovery import TOKEN, boot_evidence, boot_evidence_matches, protect, recover, restore_shell, tree
 
 BASE = Path("/run/fixed-test")
 STAGE = BASE / "stage"
@@ -414,6 +414,27 @@ def expect_failure(call, fragment):
         assert fragment in str(error), str(error)
     else:
         raise AssertionError(f"Expected failure: {fragment}")
+
+
+boot_root = BASE / "cold-boot-evidence"
+boot_identity = boot_root / "proc/sys/kernel/random/boot_id"
+boot_identity.parent.mkdir(parents=True)
+boot_identity.write_text("11111111-1111-1111-1111-111111111111")
+seed = boot_root / "boot/loader/random-seed"
+seed.parent.mkdir(parents=True)
+seed.write_bytes(b"a" * 32)
+kernel = boot_root / "boot/vmlinuz"
+kernel.write_bytes(b"original kernel")
+old_boot = boot_evidence(boot_root)
+seed.write_bytes(b"b" * 32)
+assert not boot_evidence_matches(boot_evidence(boot_root), old_boot)
+boot_identity.write_text("22222222-2222-2222-2222-222222222222")
+assert boot_evidence_matches(boot_evidence(boot_root), old_boot)
+seed.write_bytes(b"b" * 33)
+assert not boot_evidence_matches(boot_evidence(boot_root), old_boot)
+seed.write_bytes(b"b" * 32)
+kernel.write_bytes(b"changed kernel")
+assert not boot_evidence_matches(boot_evidence(boot_root), old_boot)
 
 
 mode_root = BASE / "directory-mode-recovery"
