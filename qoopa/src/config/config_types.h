@@ -922,6 +922,32 @@ struct NotificationConfig {
   bool keepDismissedInHistory = true;
   int historyRetentionHours = 0;
   int maxVisible = 0; // 0 = unlimited (space-based only)
+  // BrOS Prism toast (bros-prism-toast.patch). Absent keys keep the stock toast byte for byte.
+  std::string brosStyle = "stock";   // stock | prism
+  std::string brosTint = "angelic";  // angelic | deck
+  std::vector<std::string> brosSpectrum; // deck rainbow stops (#rrggbb), at most 8 used
+  std::string brosMotion = "full";   // full | calm | still
+
+  int brosPrismSpeed = 25;
+  std::string brosPrismTitle = "auto";
+  std::string brosPrismBody = "auto";
+  std::string brosPrismMeta = "auto";
+  std::string brosPrismReplacement = "auto";
+  int brosPrismTextEnergy = 100;
+  int brosPrismTextGhost = 100;
+  int brosPrismGlass = 66;
+  int brosPrismTextBed = 25;
+  int brosPrismKeyline = 42;
+  int brosPrismPrimaryCut = 16;
+  int brosPrismSecondaryCut = 6;
+  int brosPrismSeed = 100;
+  int brosPrismRipple = 100;
+  int brosPrismFan = 100;
+  int brosPrismScan = 100;
+  int brosPrismIconFlash = 100;
+  int brosPrismRestrike = 100;
+  int brosPrismExitGlint = 100;
+  bool brosPrismFuse = true;
 
   std::vector<NotificationFilterConfig> filters;
 

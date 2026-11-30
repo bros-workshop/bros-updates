@@ -17,6 +17,7 @@
 #include "render/render_target.h"
 #include "render/scene/input_area.h"
 #include "shell/app_icon_colorization_settings.h"
+#include "shell/render/prism_glass_node.h"
 #include "shell/surface/edge_inset.h"
 #include "shell/wayland/layer_surface.h"
 #include "ui/builders.h"
@@ -579,7 +580,7 @@ void NotificationToast::initialize(
 
 float NotificationToast::horizontalInnerPad(float scale) const {
   const int offX = m_config != nullptr ? std::max(0, m_config->config().notification.offsetX) : 0;
-  return shell::surface_edge_inset::resolve(offX, paddingX(scale)).innerPadding;
+  return shell::surface_edge_inset::resolve(offX, paddingX(scale)).innerPadding + prismBleed(scale);
 }
 
 void NotificationToast::onConfigReload() {
@@ -710,6 +711,9 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
       if (m_entries[i].notificationId == n.id && !m_entries[i].exiting) {
         const bool contentChanged =
             m_entries[i].appName != n.appName || m_entries[i].summary != n.summary || m_entries[i].body != n.body;
+        const bool prismTitleChanged = m_entries[i].summary != n.summary;
+        const bool prismBodyChanged = m_entries[i].body != n.body;
+        const bool prismMetaChanged = m_entries[i].appName != notificationDisplayAppName(n);
         const bool actionSetChanged = (m_entries[i].actions != n.actions) || (m_entries[i].icon != n.icon);
         const bool imageDataChanged = (m_entries[i].imageData != n.imageData);
         const float previousHeight = m_entries[i].height;
@@ -731,6 +735,7 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
         m_entries[i].rawTimeoutMs = n.timeout;
         m_entries[i].remainingProgress = 1.0F;
         refreshEntryGeometry(m_entries[i]);
+        prismOnUpdated(m_entries[i], prismTitleChanged, prismBodyChanged, prismMetaChanged);
         const bool showAccent = showToastProgressAccent(m_config, m_entries[i].urgency, m_entries[i].displayDurationMs);
         const bool layoutChanged = contentChanged
             || actionSetChanged
@@ -774,6 +779,9 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
             // permanently clipped by the viewport's clipChildren scissor.
             const bool entryRevealInFlight = cs.entryAnimId != 0;
 
+            if (cs.prismAnimId != 0) {
+              inst->animations.cancel(cs.prismAnimId);
+            }
             if (cs.countdownAnimId != 0) {
               inst->animations.cancel(cs.countdownAnimId);
             }
@@ -795,12 +803,12 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
             cs = {};
             InputArea* rebuilt = buildCard(
                 *inst, m_entries[i], &cs.cardContent, &cs.cardForeground, &cs.progressBar, &cs.actionsRowNode,
-                &cs.inlineReplyRowNode, &cs.inlineReplyInput
+                &cs.inlineReplyRowNode, &cs.inlineReplyInput, &cs
             );
             cs.cardNode = rebuilt;
             cs.clipHeight = rebuilt->height();
             const float revealY = hasPlacement(m_entries[i]) ? cardSurfaceY(*inst, i) : 0.0F;
-            applyCardReveal(cs, preservedReveal, revealY, cs.clipHeight);
+            applyCardReveal(cs, m_entries[i].prism ? 1.0F : preservedReveal, revealY, cs.clipHeight);
             if (cs.cardForeground != nullptr) {
               cs.cardForeground->setOpacity(preservedContentOpacity);
               cs.cardForeground->setPosition(
@@ -810,9 +818,19 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
             if (inst->sceneRoot != nullptr) {
               inst->sceneRoot->addChild(std::unique_ptr<Node>(rebuilt));
             }
+            if (m_entries[i].prism) {
+              // Prism never re-forms on replacement: resume at the stored clock (restrike if text changed).
+              if (cs.cardForeground != nullptr) {
+                cs.cardForeground->setOpacity(1.0F);
+                cs.cardForeground->setPosition(0.0F, 0.0F);
+              }
+              prismAttach(*inst, i);
+            }
             // Resume an interrupted reveal so the card finishes opening instead of
             // staying scissored at its partial size.
-            if (entryRevealInFlight && preservedReveal < 1.0F && hasPlacement(m_entries[i])) {
+            if (m_entries[i].prism) {
+              m_entries[i].entryRevealed = true;
+            } else if (entryRevealInFlight && preservedReveal < 1.0F && hasPlacement(m_entries[i])) {
               const float targetY = cardSurfaceY(*inst, i);
               Instance* instPtr = inst.get();
               cs.entryAnimId = inst->animations.animate(
@@ -866,14 +884,15 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
                   if (auto* popup = findEntry(notificationId); popup != nullptr) {
                     popup->remainingProgress = v;
                   }
+                  prismSetFuse(notificationId, v);
                 },
                 [this, id = n.id] { DeferredCall::callLater([this, id] { requestClose(id, CloseReason::Expired); }); },
                 countdownOwner
             );
           }
 
-          // Flash
-          if (cs.cardForeground != nullptr) {
+          // Flash (stock only; Prism restrikes light instead)
+          if (cs.cardForeground != nullptr && !m_entries[i].prism) {
             cs.cardForeground->setOpacity(0.7F);
             inst->animations.animate(
                 0.7F, 1.0F, Style::animFast, Easing::EaseOutCubic,
@@ -960,10 +979,11 @@ void NotificationToast::addPopup(const Notification& n) {
   entry.rawTimeoutMs = n.timeout;
   entry.remainingProgress = 1.0F;
   refreshEntryGeometry(entry);
+  prismOnAdmit(entry);
   bool placed = false;
   if (isNewestOnEdge()) {
     const float placementBottom = maxPlacementBottom(entry.targetOutput);
-    const float edgeY = isBottomStacking() ? placementBottom - entry.height : paddingTop(notificationUiScale(m_config));
+    const float edgeY = isBottomStacking() ? placementBottom - entry.height : (paddingTop(notificationUiScale(m_config)) + prismTopPad(notificationUiScale(m_config)));
     if (edgeY >= 0.0F && edgeY + entry.height <= placementBottom + 0.5F) {
       entry.y = edgeY;
       placed = true;
@@ -997,6 +1017,9 @@ void NotificationToast::addPopup(const Notification& n) {
 }
 
 void NotificationToast::requestClose(uint32_t notificationId, CloseReason reason) {
+  if (auto* entry = findEntry(notificationId); entry != nullptr && entry->prism && !entry->prismCloseReason) {
+    entry->prismCloseReason = reason;
+  }
   if (m_notifications != nullptr) {
     for (const auto& notification : m_notifications->all()) {
       if (notification.id == notificationId) {
@@ -1026,8 +1049,28 @@ void NotificationToast::dismissPopup(std::size_t index) {
     return;
   }
   entry.exiting = true;
+  auto exitDuration = std::chrono::milliseconds(Style::animNormal);
+  if (entry.prism) {
+    prism::DissolveKind kind = prism::DissolveKind::Closed;
+    if (!entry.prismFormed) {
+      kind = prism::DissolveKind::Interrupt;
+    } else if (entry.prismCloseReason == CloseReason::Expired) {
+      kind = prism::DissolveKind::Expire;
+    } else if (entry.prismCloseReason == CloseReason::Dismissed) {
+      kind = prism::DissolveKind::Dismiss;
+    }
+    entry.prismDissolving = true;
+    entry.prismDissolveKind = kind;
+    entry.prismDissolveT = 0.0F;
+    entry.prismDissolveDur = prism::dissolveDurationMs(
+        kind, entry.prismT - entry.prismDelayMs, prismTier() == prism::Tier::Still
+    );
+    exitDuration = std::chrono::milliseconds(static_cast<int>(std::ceil(
+        prismExitDurationMs(entry) / entry.prismClockRate
+    )));
+  }
   entry.exitFallbackTimer.start(
-      std::chrono::milliseconds(Style::animNormal) + kExitFallbackGrace, [this, notificationId = entry.notificationId] {
+      exitDuration + kExitFallbackGrace, [this, notificationId = entry.notificationId] {
         if (findEntry(notificationId) != nullptr) {
           finishRemoval(notificationId);
           for (auto& inst : m_instances) {
@@ -1107,17 +1150,23 @@ void NotificationToast::addCardToInstance(Instance& inst, std::size_t entryIndex
   cs = {};
   InputArea* card = buildCard(
       inst, entry, &cs.cardContent, &cs.cardForeground, &cs.progressBar, &cs.actionsRowNode, &cs.inlineReplyRowNode,
-      &cs.inlineReplyInput
+      &cs.inlineReplyInput, &cs
   );
   cs.cardNode = card;
   cs.clipHeight = card->height();
 
   const float targetY = cardSurfaceY(inst, entryIndex);
-  // Skip entry motion on scene rebuild once the toast has already revealed.
-  const bool playEntryAnimation = !fromSceneRebuild || !entry.entryRevealed;
+  // Skip entry motion on scene rebuild once the toast has already revealed. Prism forms in place instead.
+  const bool playEntryAnimation = !entry.prism && (!fromSceneRebuild || !entry.entryRevealed);
+  if (entry.prism) {
+    entry.entryRevealed = true;
+  }
   applyCardReveal(cs, playEntryAnimation ? 0.0F : 1.0F, targetY, cs.clipHeight);
 
   inst.sceneRoot->addChild(std::unique_ptr<Node>(card));
+  if (entry.prism) {
+    prismAttach(inst, entryIndex);
+  }
 
   if (playEntryAnimation) {
     const uint32_t notificationId = entry.notificationId;
@@ -1171,6 +1220,7 @@ void NotificationToast::addCardToInstance(Instance& inst, std::size_t entryIndex
             if (auto* popup = findEntry(notificationId); popup != nullptr) {
               popup->remainingProgress = v;
             }
+            prismSetFuse(notificationId, v);
           },
           [this, id = entry.notificationId] {
             DeferredCall::callLater([this, id] { requestClose(id, CloseReason::Expired); });
@@ -1191,6 +1241,7 @@ void NotificationToast::addCardToInstance(Instance& inst, std::size_t entryIndex
         hasDefaultAction ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT
     );
     beginPopupHover(notificationId, progressBarPtr);
+    prismPointerEnter(notificationId);
   });
 
   card->setOnLeave([this, notificationId, totalDuration, progressBarPtr, cardInput] {
@@ -1211,6 +1262,10 @@ void NotificationToast::removeCardFromInstance(Instance& inst, std::size_t entry
   }
 
   auto& cs = inst.cards[entryIndex];
+  if (cs.prismAnimId != 0) {
+    inst.animations.cancel(cs.prismAnimId);
+    cs.prismAnimId = 0;
+  }
   if (cs.countdownAnimId != 0) {
     inst.animations.cancel(cs.countdownAnimId);
     cs.countdownAnimId = 0;
@@ -1309,6 +1364,10 @@ void NotificationToast::dismissCardFromInstance(Instance& inst, std::size_t entr
   }
 
   auto& cs = inst.cards[entryIndex];
+  if (cs.prismAnimId != 0) {
+    inst.animations.cancel(cs.prismAnimId);
+    cs.prismAnimId = 0;
+  }
   if (cs.countdownAnimId != 0) {
     inst.animations.cancel(cs.countdownAnimId);
     cs.countdownAnimId = 0;
@@ -1326,6 +1385,11 @@ void NotificationToast::dismissCardFromInstance(Instance& inst, std::size_t entr
     cs.exitAnimId = 0;
   }
   if (cs.cardNode == nullptr) {
+    return;
+  }
+
+  if (entryIndex < m_entries.size() && m_entries[entryIndex].prism && cs.glass != nullptr) {
+    prismBeginDissolve(inst, entryIndex);
     return;
   }
 
@@ -1557,6 +1621,7 @@ void NotificationToast::resumeCountdowns(uint32_t notificationId) {
           if (auto* popup = findEntry(notificationId); popup != nullptr) {
             popup->remainingProgress = v;
           }
+          prismSetFuse(notificationId, v);
         },
         [this, notificationId, isDriver] {
           if (isDriver) {
@@ -1837,7 +1902,7 @@ void NotificationToast::refreshEntryGeometry(PopupEntry& entry) const {
 float NotificationToast::layoutBottomForSurfaceHeight(float surfaceHeight) const {
   const float scale = notificationUiScale(m_config);
   const float edgePadding = isBottomStacking() ? 0.0F : paddingBottom(scale);
-  return std::max(paddingTop(scale), surfaceHeight - edgePadding);
+  return std::max((paddingTop(scale) + prismTopPad(scale)), surfaceHeight - edgePadding);
 }
 
 float NotificationToast::entryOffsetFromPlacementBottom(const PopupEntry& entry) const {
@@ -1877,7 +1942,7 @@ float NotificationToast::cardSurfaceY(const Instance& inst, std::size_t entryInd
     items.push_back({i, primary, entry.height});
   }
   if (items.empty()) {
-    return bottom ? layoutBottom : paddingTop(scale);
+    return bottom ? layoutBottom : (paddingTop(scale) + prismTopPad(scale));
   }
   std::ranges::sort(items, {}, &Item::primary);
 
@@ -1954,7 +2019,7 @@ void NotificationToast::alignBottomStackToPlacementBottom(wl_output* targetOutpu
   }
 
   const float scale = notificationUiScale(m_config);
-  const float topPadding = paddingTop(scale);
+  const float topPadding = (paddingTop(scale) + prismTopPad(scale));
   const float delta = maxPlacementBottom(targetOutput) - stackBottom;
   if (std::abs(delta) <= 0.5F) {
     return;
@@ -1977,7 +2042,7 @@ void NotificationToast::alignBottomStackToPlacementBottom(wl_output* targetOutpu
 void NotificationToast::collapseStack() {
   const float scale = notificationUiScale(m_config);
   const float layoutGap = kGap * scale;
-  const float topPad = paddingTop(scale);
+  const float topPad = (paddingTop(scale) + prismTopPad(scale));
   const auto collapseOutput = [this, scale, layoutGap, topPad](wl_output* targetOutput) {
     const float placementBottom = maxPlacementBottom(targetOutput);
 
@@ -2197,7 +2262,7 @@ std::optional<float> NotificationToast::findPlacementY(
   const float bottom = maxPlacementBottom(targetOutput);
   const float scale = notificationUiScale(m_config);
   const float layoutGap = kGap * scale;
-  const float topPadding = paddingTop(scale);
+  const float topPadding = (paddingTop(scale) + prismTopPad(scale));
   if (isBottomStacking()) {
     std::ranges::sort(occupied, std::ranges::greater{}, &Interval::bottom);
     float cursorBottom = bottom;
@@ -2289,7 +2354,16 @@ void NotificationToast::ensureSurfaces() {
   const float width = notificationWidth(m_config);
   const auto surfaceWidth = ::surfaceWidth(scale, width, horizontalInnerPad(scale));
   const std::uint32_t anchor = toastSurfaceAnchor(position);
-  const ToastSurfaceMargins margins = toastSurfaceMargins(position, offX, offY, scale);
+  ToastSurfaceMargins margins = toastSurfaceMargins(position, offX, offY, scale);
+  if (prismActive()) {
+    // Prism's light bleeds past the card; the surface grows instead of the card moving.
+    const auto bleed = static_cast<std::int32_t>(std::lround(prismBleed(scale)));
+    const auto top = static_cast<std::int32_t>(std::lround(prismTopPad(scale)));
+    margins.left = std::max(0, margins.left - bleed);
+    margins.right = std::max(0, margins.right - bleed);
+    margins.top = std::max(0, margins.top - top);
+    margins.bottom = std::max(0, margins.bottom - top);
+  }
   if (!m_instances.empty()
       && (position != m_lastPosition || layer != m_lastLayer || selectedMonitors != m_lastMonitorSelectors)) {
     for (auto& inst : m_instances) {
@@ -2520,6 +2594,21 @@ void NotificationToast::updateInputRegion(Instance& inst) const {
     return;
   }
 
+  if (prismActive() || std::ranges::any_of(m_entries, [](const PopupEntry& e) { return e.prism; })) {
+    std::vector<InputRect> prismInput;
+    std::vector<InputRect> prismBlur;
+    if (!prismAppendRegions(inst, prismInput, prismBlur)) {
+      return; // unchanged: no re-send, no commit
+    }
+    inst.surface->setInputRegion(prismInput);
+    if (prismBlur.empty()) {
+      inst.surface->clearBlurRegion();
+    } else {
+      inst.surface->setBlurRegion(prismBlur);
+    }
+    return;
+  }
+
   std::vector<InputRect> rects;
   std::vector<InputRect> blurRects;
   rects.reserve(inst.cards.size());
@@ -2564,7 +2653,8 @@ void NotificationToast::applyCardReveal(Instance::CardState& cs, float reveal, f
 
 InputArea* NotificationToast::buildCard(
     Instance& outputInstance, const PopupEntry& entry, Node** outCardContent, Node** outCardForeground,
-    ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput
+    ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput,
+    Instance::CardState* prismParts
 ) {
   m_renderContext->makeCurrent(outputInstance.surface->renderTarget());
   Renderer& renderer = outputInstance.surface->renderTarget().renderer();
@@ -2581,6 +2671,28 @@ InputArea* NotificationToast::buildCard(
       ? std::max(0.0F, textMaxWidth - closeButtonSize(scale) - Style::spaceSm * scale)
       : textMaxWidth;
   const bool showAppName = shouldShowNotificationAppName(m_config, entry.appName);
+  const bool prismCard = prismParts != nullptr && entry.prism;
+  // Prism body/meta tokens: a contrast fix on smoked glass (stock OnSurfaceVariant falls under 4.5:1 on bright backdrops).
+  const Color prismFg = resolveColorSpec(colorSpecFromRole(ColorRole::OnSurface));
+  const Color prismMuted = resolveColorSpec(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+  const auto prismMix = [&](float fg) {
+    return fixedColorSpec(Color{
+        prismMuted.r + (prismFg.r - prismMuted.r) * fg, prismMuted.g + (prismFg.g - prismMuted.g) * fg,
+        prismMuted.b + (prismFg.b - prismMuted.b) * fg, 1.0F
+    });
+  };
+
+  // Prism icon glyphs carry the light: angelic white, the deck accent, or Error for critical.
+  ColorSpec iconGlyphColor = colorSpecFromRole(ColorRole::OnSurfaceVariant);
+  if (prismCard) {
+    if (entry.urgency == Urgency::Critical) {
+      iconGlyphColor = colorSpecFromRole(ColorRole::Error);
+    } else if (m_config != nullptr && m_config->config().notification.brosTint == "deck") {
+      iconGlyphColor = colorSpecFromRole(ColorRole::Primary);
+    } else {
+      iconGlyphColor = fixedColorSpec(Color{0.95F, 0.975F, 1.0F, 1.0F});
+    }
+  }
 
   auto viewport = ui::inputArea({});
   viewport->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
@@ -2615,7 +2727,7 @@ InputArea* NotificationToast::buildCard(
   if (outProgress != nullptr) {
     *outProgress = nullptr;
   }
-  if (showToastProgressAccent(m_config, entry.urgency, entry.displayDurationMs)) {
+  if (!prismCard && showToastProgressAccent(m_config, entry.urgency, entry.displayDurationMs)) {
     foreground->addChild(
         ui::progressBar({
             .out = outProgress,
@@ -2641,6 +2753,7 @@ InputArea* NotificationToast::buildCard(
       .width = iconSize,
       .height = iconSize,
   });
+  Node* const iconSlotPtr = iconSlot.get();
 
   bool iconAssigned = false;
   Image* fileIcon = nullptr;
@@ -2656,7 +2769,7 @@ InputArea* NotificationToast::buildCard(
             ui::glyph({
                 .glyph = std::string(glyphName),
                 .glyphSize = iconGlyphSize,
-                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                .color = iconGlyphColor,
                 .configure = [iconSize, &renderer](Glyph& glyph) {
                   glyph.measure(renderer);
                   glyph.setPosition(
@@ -2675,7 +2788,7 @@ InputArea* NotificationToast::buildCard(
       if (image.width > 0 && image.height > 0 && !image.data.empty()) {
         auto appIcon = ui::image({
             .fit = ImageFit::Cover,
-            .radius = notificationIconRadius(iconSize, scale),
+            .radius = prismCard ? 0.0F : notificationIconRadius(iconSize, scale),
             .width = iconSize,
             .height = iconSize,
             .configure = [](Image& control) { control.setPosition(0.0F, 0.0F); },
@@ -2713,7 +2826,7 @@ InputArea* NotificationToast::buildCard(
       if (!iconPath.empty()) {
         auto appIcon = ui::image({
             .fit = ImageFit::Cover,
-            .radius = notificationIconRadius(iconSize, scale),
+            .radius = prismCard ? 0.0F : notificationIconRadius(iconSize, scale),
             .width = iconSize,
             .height = iconSize,
             .configure = [](Image& image) { image.setPosition(0.0F, 0.0F); },
@@ -2739,7 +2852,7 @@ InputArea* NotificationToast::buildCard(
       ui::glyph({
           .glyph = "bell",
           .glyphSize = iconGlyphSize,
-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .color = iconGlyphColor,
           .visible = !iconAssigned,
           .configure = [iconSize, &renderer](Glyph& glyph) {
             glyph.measure(renderer);
@@ -2775,6 +2888,7 @@ InputArea* NotificationToast::buildCard(
           .width = textMaxWidth,
       },
       ui::label({
+          .out = prismCard ? &prismParts->labels[0] : nullptr,
           .text = displaySummary,
           .fontSize = summaryFontSize(scale),
           .fontWeight = FontWeight::Bold,
@@ -2813,6 +2927,11 @@ InputArea* NotificationToast::buildCard(
           endPopupHover(notificationId, totalDuration);
         });
         actionButton->setOnClick([this, id = entry.notificationId, actionKey, sourceSurface] {
+          // Prism: a button that has not stepped in with the glass yet swallows the click (you cannot
+          // invoke what you cannot see); stock entries are always live.
+          if (!prismActionLive(id)) {
+            return;
+          }
           if (actionKey == "inline-reply") {
             enterInlineReplyMode(id);
             return;
@@ -2925,9 +3044,10 @@ InputArea* NotificationToast::buildCard(
   }
 
   auto body = ui::label({
+      .out = prismCard ? &prismParts->labels[1] : nullptr,
       .text = displayBody,
       .fontSize = bodyFontSize(scale),
-      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+      .color = prismCard ? prismMix(0.70F) : colorSpecFromRole(ColorRole::OnSurfaceVariant),
       .maxWidth = textMaxWidth,
       .maxLines = std::max(1, entry.toastBodyLines),
       .visible = entry.toastBodyLines > 0 && !StringUtils::isBlank(displayBody),
@@ -2960,9 +3080,10 @@ InputArea* NotificationToast::buildCard(
             .width = textMaxWidth,
         },
         ui::label({
+            .out = prismCard ? &prismParts->labels[2] : nullptr,
             .text = entry.appName,
             .fontSize = metaFontSize(scale),
-            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            .color = prismCard ? prismMix(0.70F) : colorSpecFromRole(ColorRole::OnSurfaceVariant),
             .maxWidth = textMaxWidth,
             .maxLines = 1,
             .textAlign = TextAlign::End,
@@ -2978,8 +3099,11 @@ InputArea* NotificationToast::buildCard(
   const float cardHeight = std::min(maxCardHeight, foreground->height());
   cardRoot->setSize(cardW, cardHeight);
   viewport->setSize(cardW, cardHeight);
-  viewport->setClipChildren(true);
+  viewport->setClipChildren(!prismCard); // Prism light bleeds past the card
 
+  if (prismCard) {
+    prismParts->glass = static_cast<PrismGlassNode*>(cardRoot->addChild(std::make_unique<PrismGlassNode>()));
+  } else
   cardRoot->addChild(
       ui::box({
           .width = cardW,
@@ -3007,14 +3131,23 @@ InputArea* NotificationToast::buildCard(
             .onLeave = [this, notificationId = entry.notificationId,
                         totalDuration = entry.displayDurationMs] { endPopupHover(notificationId, totalDuration); },
             .configure =
-                [cardW, scale](Button& button) {
+                [cardW, scale, prismParts, prismCard](Button& button) {
                   button.setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
                   button.setPosition(cardW - cardInnerPad(scale) - closeButtonSize(scale), cardInnerPad(scale));
+                  if (prismCard) {
+                    prismParts->closeButton = &button;
+                  }
                 },
         })
     );
   }
   cardRoot->layout(renderer);
+  if (prismCard) {
+    if (outActionsRow != nullptr) {
+      prismParts->actionsRowNode = *outActionsRow;
+    }
+    prismFinishCard(outputInstance, *prismParts, entry, cardRoot.get(), *outCardForeground, iconSlotPtr, cardW, cardHeight);
+  }
   viewport->addChild(std::move(cardRoot));
 
   return viewport.release();

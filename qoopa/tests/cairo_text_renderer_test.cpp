@@ -90,6 +90,31 @@ namespace {
     }
   }
 
+  // BrOS Typeset: measureLines reports the same layout measure() does, line by line.
+  void measureLinesCase(CairoTextRenderer& renderer) {
+    constexpr std::string_view body =
+        "Room: Garage, bring the Lift numbers and the USB stick so we can flash the field image before lunch.";
+    for (const float scale : {1.0F, 1.5F, 2.0F}) {
+      const auto block = renderer.measure(scale, body, 14.0F, {}, 283.0F, 3);
+      const auto lines = renderer.measureLines(scale, body, 14.0F, {}, 283.0F, 3);
+      TEST_CHECK(static_cast<int>(lines.lines.size()) == block.lineCount);
+      TEST_CHECK(lines.lines.size() >= 2);
+      TEST_CHECK(!lines.rtl);
+      TEST_CHECK(lines.xHeight > 14.0F * 0.3F && lines.xHeight < 14.0F * 0.75F);
+      TEST_CHECK(lines.linePitch > 14.0F && lines.linePitch < 14.0F * 2.0F);
+      for (std::size_t i = 0; i < lines.lines.size(); ++i) {
+        const auto& line = lines.lines[i];
+        TEST_CHECK(line.inkRight > line.inkLeft);
+        TEST_CHECK(line.inkLeft > -2.0F && line.inkRight < 283.0F + 2.0F);
+        TEST_CHECK(line.inkTop < line.baseline && line.inkBottom > line.baseline - 1.0F);
+        TEST_CHECK(std::abs(line.baseline - lines.linePitch * static_cast<float>(i)) < 1.01F / scale);
+      }
+    }
+    const auto arabic = renderer.measureLines(1.0F, "\u0645\u0631\u062d\u0628\u0627 see you", 14.0F);
+    TEST_CHECK(arabic.rtl);
+    TEST_CHECK(arabic.lines.size() == 1 && arabic.lines[0].rtl);
+  }
+
 } // namespace
 
 int main() {
@@ -99,5 +124,6 @@ int main() {
   scaleKeyedCacheCase(renderer);
   wrappingBoundaryCase(renderer);
   middleEllipsisSpacingCase(renderer);
+  measureLinesCase(renderer);
   return 0;
 }

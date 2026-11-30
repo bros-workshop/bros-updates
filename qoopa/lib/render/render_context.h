@@ -62,6 +62,12 @@ public:
   AsyncTextureCache* asyncTextureCache() const noexcept { return m_asyncTextureCache; }
   std::uint64_t textMetricsGeneration() const noexcept { return m_textMetricsGeneration; }
 
+  // BrOS Typeset: text access for CustomDrawNodes that draw a TextNode's cached raster themselves.
+  // The frame values are valid only during renderScene (i.e. inside CustomDrawNode::draw()).
+  CairoTextRenderer& textRenderer() noexcept { return m_textRenderer; }
+  float frameTextScale() const noexcept { return m_frameTextScale; }
+  float frameContentScale() const noexcept { return m_frameContentScale; }
+
 private:
   friend class ScaledRenderer;
 
@@ -101,6 +107,8 @@ private:
   float m_textScale = 1.0F;
   // Text scale of the target being drawn; valid only during renderScene.
   float m_frameTextScale = 1.0F;
+  // Content (render) scale of the target being drawn; valid only during renderScene.
+  float m_frameContentScale = 1.0F;
   bool m_textBaseDirRtl = false;
   std::uint64_t m_textMetricsGeneration = 1;
   std::uint64_t m_gpuResourceGeneration = 0;

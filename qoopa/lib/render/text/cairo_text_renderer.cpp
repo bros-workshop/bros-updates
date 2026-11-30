@@ -1143,3 +1143,128 @@ void CairoTextRenderer::draw(
     }
   }
 }
+
+// ── BrOS Typeset hooks ──────────────────────────────────────────────────────
+
+bool CairoTextRenderer::visitTiles(
+    float contentScale, float surfaceWidth, float surfaceHeight, float x, float baselineY, std::string_view text,
+    float fontSize, const Color& color, const Mat3& transform, const TextFont& font, float maxWidth, int maxLines,
+    TextAlign align, TextEllipsize ellipsize, bool useMarkup, Vec2 bufferScale, TileVisitor visit, void* user
+) {
+  (void)surfaceWidth;
+  (void)surfaceHeight;
+  maybeSyncFontConfig();
+  if (m_pangoContext == nullptr || m_backend == nullptr || text.empty() || visit == nullptr) {
+    return false;
+  }
+
+  CacheEntry* entry =
+      lookupOrRasterize(contentScale, text, fontSize, font, maxWidth, maxLines, align, color, ellipsize, useMarkup);
+  if (entry == nullptr || entry->tiles.empty()) {
+    return false;
+  }
+
+  // Identical to draw(): see the comments there.
+  const float invScale = 1.0F / contentScale;
+  const float quadW = static_cast<float>(entry->pixelWidth) * invScale;
+  const float baselineLocal = entry->baselinePx * invScale;
+  const float inkOffX = entry->inkOffsetX * invScale;
+  const float pixelScaleX = bufferScale.x > 0.0F ? bufferScale.x : contentScale;
+  const float pixelScaleY = bufferScale.y > 0.0F ? bufferScale.y : contentScale;
+  Mat3 textTransform = transform * Mat3::translation(x, baselineY);
+  const bool axisAligned = isAxisAligned(textTransform);
+  if (axisAligned) {
+    textTransform.m[0] *= contentScale / pixelScaleX;
+    textTransform.m[4] *= contentScale / pixelScaleY;
+  }
+  Mat3 baseWorld = textTransform * Mat3::translation(-inkOffX, -baselineLocal);
+  if (axisAligned) {
+    baseWorld.m[6] = snapToBufferPixel(baseWorld.m[6], pixelScaleX);
+    baseWorld.m[7] = snapToBufferPixel(baseWorld.m[7], pixelScaleY);
+  }
+
+  for (const auto& tile : entry->tiles) {
+    const float tileYLocal = static_cast<float>(tile.pixelYOffset) * invScale;
+    const float tileH = static_cast<float>(tile.pixelHeight) * invScale;
+    TileDraw out;
+    out.texture = tile.texture.id;
+    out.width = quadW;
+    out.height = tileH;
+    out.transform = baseWorld * Mat3::translation(0.0F, tileYLocal);
+    out.tinted = entry->tinted;
+    out.color = color;
+    out.pixelWidth = entry->pixelWidth;
+    out.pixelHeight = tile.pixelHeight;
+    out.textOffset = Vec2{x - inkOffX, baselineY - baselineLocal + tileYLocal};
+    visit(user, out);
+  }
+  return true;
+}
+
+CairoTextRenderer::LinesMetrics CairoTextRenderer::measureLines(
+    float contentScale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines,
+    TextAlign align, TextEllipsize ellipsize, bool useMarkup
+) {
+  maybeSyncFontConfig();
+  LinesMetrics out;
+  if (m_pangoContext == nullptr || text.empty() || contentScale <= 0.0F) {
+    return out;
+  }
+
+  PangoLayout* layout =
+      buildLayout(contentScale, text, fontSize, font, maxWidth * contentScale, maxLines, align, ellipsize, useMarkup);
+  PangoRectangle inkLayout;
+  PangoRectangle logicalLayout;
+  pango_layout_get_extents(layout, &inkLayout, &logicalLayout);
+  // Same integer pixel rounding rasterizeLayout()/draw() use for the block origin and the first baseline.
+  const int blockLeftPx = logicalLayout.x / PANGO_SCALE;
+  const int firstBaselinePx = pango_layout_get_baseline(layout) / PANGO_SCALE;
+  const float invScale = 1.0F / contentScale;
+  const float pscale = 1.0F / static_cast<float>(PANGO_SCALE);
+
+  float singleLineHeight = 0.0F;
+  PangoLayoutIter* iter = pango_layout_get_iter(layout);
+  do {
+    PangoRectangle ink;
+    PangoRectangle logical;
+    pango_layout_iter_get_line_extents(iter, &ink, &logical);
+    const int baselinePx = pango_layout_iter_get_baseline(iter) / PANGO_SCALE;
+    const int baselinePango = pango_layout_iter_get_baseline(iter);
+    PangoLayoutLine* line = pango_layout_iter_get_line_readonly(iter);
+    LineMetrics lm;
+    if (ink.width > 0) {
+      lm.inkLeft = (static_cast<float>(ink.x) * pscale - static_cast<float>(blockLeftPx)) * invScale;
+      lm.inkRight = (static_cast<float>(ink.x + ink.width) * pscale - static_cast<float>(blockLeftPx)) * invScale;
+    } else {
+      lm.inkLeft = lm.inkRight = (static_cast<float>(logical.x) * pscale - static_cast<float>(blockLeftPx)) * invScale;
+    }
+    lm.baseline = static_cast<float>(baselinePx - firstBaselinePx) * invScale;
+    lm.inkTop = lm.baseline + static_cast<float>(ink.y - baselinePango) * pscale * invScale;
+    lm.inkBottom = lm.baseline + static_cast<float>(ink.y + ink.height - baselinePango) * pscale * invScale;
+    lm.rtl = line != nullptr && line->resolved_dir == PANGO_DIRECTION_RTL;
+    if (out.lines.empty()) {
+      singleLineHeight = static_cast<float>(logical.height) * pscale * invScale;
+    }
+    out.lines.push_back(lm);
+  } while (pango_layout_iter_next_line(iter));
+  pango_layout_iter_free(iter);
+  g_object_unref(layout);
+
+  out.linePitch = out.lines.size() >= 2 ? (out.lines[1].baseline - out.lines[0].baseline) : singleLineHeight;
+
+  // x-height: ink top of "x" in the same face and raster size.
+  PangoLayout* xLayout = pango_layout_new(m_pangoContext);
+  PangoFontDescription* desc = newFontDescription(font, std::max(1.0F, fontSize * contentScale));
+  pango_layout_set_font_description(xLayout, desc);
+  pango_font_description_free(desc);
+  pango_layout_set_text(xLayout, "x", 1);
+  PangoRectangle xInk;
+  pango_layout_get_extents(xLayout, &xInk, nullptr);
+  out.xHeight = static_cast<float>(pango_layout_get_baseline(xLayout) - xInk.y) * pscale * invScale;
+  g_object_unref(xLayout);
+
+  // Paragraph direction: Pango's auto-dir resolves line 0 from its first strong character (the
+  // pango_find_base_dir rule) and falls back to the context base direction (setBaseDirection).
+  out.rtl = !out.lines.empty() && out.lines.front().rtl;
+  return out;
+}

@@ -4,10 +4,15 @@
 #include "notification/notification.h"
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_dispatcher.h"
+#include "shell/notification/prism_timeline.h"
 #include "system/icon_resolver.h"
 #include "ui/signal.h"
 
+#include <array>
+#include <chrono>
 #include <memory>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -22,6 +27,10 @@ class LayerSurface;
 class NotificationManager;
 class Node;
 class ProgressBar;
+class PrismGlassNode;
+class TypesetTextNode;
+class Label;
+struct InputRect;
 class RenderContext;
 class WaylandConnection;
 enum class NotificationEvent;
@@ -56,6 +65,13 @@ public:
 
   float horizontalInnerPad(float scale) const;
 
+  // BrOS Prism toast (bros-prism-toast.patch).
+  // Session-only motion tier override ("full" | "calm" | "still"); nullopt = the configured bros_motion.
+  void setPrismTierOverride(std::optional<std::string> tier);
+  // Test clock commands (inert unless NOCTALIA_PRISM_TESTCLOCK=1 at startup): "form <ms>", "dissolve <ms>",
+  // "tap <x> <y>", "state", "live".
+  std::string prismTestCommand(const std::string& args);
+
 private:
   // Per-notification visual state (shared across all instances)
   struct PopupEntry {
@@ -85,6 +101,25 @@ private:
     bool hoverResetPending = false;
     bool replyInputFocused = false;
     Timer exitFallbackTimer;
+
+    // --- Prism (all unused when the entry is not presented by Prism) ---
+    bool prism = false;
+    prism::Plan prismPlan;
+    float prismDelayMs = 0.0F;     // stagger before formation starts (clock includes it)
+    float prismT = 0.0F;           // formation clock, ms since admission; survives scene rebuilds
+    float prismEndMs = 0.0F;       // clock value at which every track has landed
+    bool prismFormed = false;
+    float prismClockRate = 0.25F;  // sampled on admission; changing preferences cannot retime another card
+    float prismSpeed = 1.0F;       // 3x once the pointer arrives during formation
+    bool prismDissolving = false;
+    prism::DissolveKind prismDissolveKind = prism::DissolveKind::Dismiss;
+    float prismDissolveDur = 0.0F;
+    float prismDissolveT = 0.0F;
+    std::optional<CloseReason> prismCloseReason;
+    std::vector<std::chrono::steady_clock::time_point> prismUpdates;
+    float prismRestrikeT = -1.0F;  // replacement restrike clock (ms), < 0 = none
+    std::array<float, 3> prismResolveT{-1.0F, -1.0F, -1.0F}; // quick re-resolve clocks for title/body/meta
+    float prismFuse = -1.0F;
   };
 
   // Per-output instance (each has its own surface, scene, animations)
@@ -119,10 +154,25 @@ private:
       AnimationManager::Id slideAnimId = 0;
       AnimationManager::Id exitAnimId = 0;
       bool replyMode = false;
+      // Prism parts (null when not presented by Prism).
+      PrismGlassNode* glass = nullptr;
+      Node* closeButton = nullptr;
+      Node* icon = nullptr;
+      std::array<Label*, 3> labels{}; // title, body, meta
+      std::array<TypesetTextNode*, 3> typeset{};
+      std::array<float, 3> labelQ{};   // diagonal coordinate where each label's first line starts
+      std::array<float, 3> labelInk{}; // first-line ink width (px) per label
+      std::array<int, 3> labelLines{};
+      float actionsQ = 0.0F;
+      float closeQ = 0.0F;
+      float wellQ = 0.0F;
+      AnimationManager::Id prismAnimId = 0;
     };
     std::vector<CardState> cards;
     float lastPointerX = 0.0F;
     float lastPointerY = 0.0F;
+    // Last regions sent (Prism skips unchanged re-sends).
+    std::vector<int> lastPrismRegionKey;
   };
 
   void onNotificationEvent(const Notification& n, NotificationEvent event);
@@ -149,7 +199,8 @@ private:
   void buildScene(Instance& inst, uint32_t width, uint32_t height);
   InputArea* buildCard(
       Instance& outputInstance, const PopupEntry& entry, Node** outCardContent, Node** outCardForeground,
-      ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput
+      ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput,
+      Instance::CardState* prismParts = nullptr
   );
   void applyCardReveal(Instance::CardState& cs, float reveal, float y, float cardHeight) const;
   float cardReveal(const Instance::CardState& cs, float cardHeight) const;
@@ -202,6 +253,35 @@ private:
   // Configured render scale of a notification output, for pre-surface sizing.
   float notificationScale() const;
   std::string resolveNotificationIconPath(const PopupEntry& entry);
+
+  // --- Prism (notification_toast_prism.cpp) ---
+  bool prismActive() const;
+  prism::Tier prismTier() const;
+  float prismBleed(float scale) const;
+  float prismTopPad(float scale) const;
+  void prismOnAdmit(PopupEntry& entry);
+  void prismFinishCard(Instance& inst, Instance::CardState& cs, const PopupEntry& entry, Node* cardRoot, Node* foreground,
+                       Node* iconSlot, float cardW, float cardH);
+  void prismAttach(Instance& inst, std::size_t entryIndex);
+  void prismStartDriver(Instance& inst, std::size_t entryIndex);
+  void prismApply(Instance& inst, Instance::CardState& cs, PopupEntry& entry);
+  void prismApplyAll(uint32_t notificationId);
+  void prismBeginDissolve(Instance& inst, std::size_t entryIndex);
+  void prismOnUpdated(PopupEntry& entry, bool titleChanged, bool bodyChanged, bool metaChanged);
+  void prismPointerEnter(uint32_t notificationId);
+  void prismSetFuse(uint32_t notificationId, float remaining);
+  bool prismActionLive(uint32_t notificationId) const;
+  float prismExitDurationMs(const PopupEntry& entry) const;
+  bool prismAppendRegions(Instance& inst, std::vector<InputRect>& input, std::vector<InputRect>& blur) const;
+
+  std::optional<prism::Tier> m_prismTierOverride;
+  std::chrono::steady_clock::time_point m_prismLastAdmit{};
+  float m_prismLastStartMs = -1e9F; // on the shared admission timeline
+  std::chrono::steady_clock::time_point m_prismEpoch = std::chrono::steady_clock::now();
+  float m_prismLastFanMs = -1e9F;
+  bool m_prismTestClock = false;
+  float m_prismTestFormT = -1.0F;
+  float m_prismTestDissolveT = -1.0F;
 
   WaylandConnection* m_wayland = nullptr;
   CompositorPlatform* m_platform = nullptr;

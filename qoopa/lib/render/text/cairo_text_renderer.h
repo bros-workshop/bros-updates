@@ -2,6 +2,7 @@
 
 #include "render/core/mat3.h"
 #include "render/core/renderer.h"
+#include "render/core/color.h"
 #include "render/core/texture_handle.h"
 
 #include <cstddef>
@@ -94,6 +95,53 @@ public:
       float fontSize, const Color& color, const Mat3& transform, const TextFont& font = {}, float maxWidth = 0.0F,
       int maxLines = 0, TextAlign align = TextAlign::Start, TextEllipsize ellipsize = TextEllipsize::End,
       bool useMarkup = false, Vec2 bufferScale = {}
+  );
+
+  // ── BrOS Typeset hooks (additive; draw() is unchanged) ──────────────────
+
+  // One raster tile exactly as draw() would submit it to RenderBackend::drawGlyph.
+  struct TileDraw {
+    TextureId texture;
+    float width = 0.0F;         // quad size, logical px (same as draw())
+    float height = 0.0F;
+    Mat3 transform;             // tile world transform (same snapping as draw())
+    bool tinted = false;        // true: A8 coverage x color; false: premultiplied RGBA (color emoji)
+    Color color;                // draw()'s tint (tinted) or the opacity source (RGBA: color.a)
+    int pixelWidth = 0;         // raster texels of this tile
+    int pixelHeight = 0;
+    // Quad-local logical px + textOffset = text-local logical px (origin = logical text origin at the
+    // first line's baseline, the TextNode's own origin).
+    Vec2 textOffset;
+  };
+  using TileVisitor = void (*)(void* user, const TileDraw& tile);
+
+  // Performs draw()'s lookupOrRasterize and per-tile transform math (same cache entry, same quads) but hands
+  // every tile to `visit` instead of RenderBackend::drawGlyph. Returns false when there is nothing to draw.
+  bool visitTiles(
+      float contentScale, float surfaceWidth, float surfaceHeight, float x, float baselineY, std::string_view text,
+      float fontSize, const Color& color, const Mat3& transform, const TextFont& font, float maxWidth, int maxLines,
+      TextAlign align, TextEllipsize ellipsize, bool useMarkup, Vec2 bufferScale, TileVisitor visit, void* user
+  );
+
+  struct LineMetrics {
+    float inkLeft = 0.0F;   // text-local logical px (x relative to the logical text origin)
+    float inkRight = 0.0F;
+    float baseline = 0.0F;  // text-local y of this line's baseline (line 0 = 0)
+    float inkTop = 0.0F;    // text-local y
+    float inkBottom = 0.0F;
+    bool rtl = false;       // the line's resolved direction
+  };
+  struct LinesMetrics {
+    std::vector<LineMetrics> lines;
+    float linePitch = 0.0F; // logical px between baselines (font line height when single line)
+    float xHeight = 0.0F;   // logical px above the baseline
+    bool rtl = false;       // paragraph base direction (first strong character; else setBaseDirection)
+  };
+  // Per-line geometry of the same layout draw() rasterizes for these parameters. No render context needed.
+  LinesMetrics measureLines(
+      float contentScale, std::string_view text, float fontSize, const TextFont& font = {}, float maxWidth = 0.0F,
+      int maxLines = 0, TextAlign align = TextAlign::Start, TextEllipsize ellipsize = TextEllipsize::End,
+      bool useMarkup = false
   );
 
 private:

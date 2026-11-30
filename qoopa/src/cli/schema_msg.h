@@ -169,6 +169,14 @@ namespace noctalia::cli {
   inline constexpr std::array kMsgNotificationDndSetPositionals{
       Positional{"state", {}, kMsgNotificationDndSetStateChoices, true, false, false},
   };
+  inline constexpr std::array<std::string_view, 4> kMsgNotificationTierChoices{"full", "calm", "still", "config"};
+  inline constexpr std::array kMsgNotificationTierPositionals{
+      Positional{"tier", "BrOS Prism motion tier (config = back to the configured bros_motion)",
+                 kMsgNotificationTierChoices, true, false, false},
+  };
+  inline constexpr std::array kMsgNotificationPrismTestPositionals{
+      Positional{"args", {}, {}, true, false, true},
+  };
   inline constexpr std::array kMsgNotificationShowPositionals{
       Positional{"summary", {}, {}, true, false, false},
       Positional{"body", {}, {}, true, false, true},
@@ -662,6 +670,26 @@ namespace noctalia::cli {
                                               kMsgNotificationShowPositionals,
                                               {},
                                               false};
+    inline constexpr Command notificationTier{
+        "notification-tier",
+        "Set the BrOS Prism toast motion tier for this session (not persisted)",
+        {},
+        {},
+        {},
+        kMsgNotificationTierPositionals,
+        {},
+        false
+    };
+    inline constexpr Command notificationPrismTest{
+        "notification-prism-test",
+        "BrOS Prism test clock (inert unless NOCTALIA_PRISM_TESTCLOCK=1)",
+        {},
+        {},
+        {},
+        kMsgNotificationPrismTestPositionals,
+        {},
+        true
+    };
     inline constexpr Command osdDisable{"osd-disable", "Disable OSD popups", {}, {}, {}, {}, {}, false};
     inline constexpr Command osdEnable{"osd-enable", "Enable OSD popups", {}, {}, {}, {}, {}, false};
     inline constexpr Command osdShow{"osd-show", "Show a custom OSD popup", {}, {},
@@ -1003,6 +1031,8 @@ namespace noctalia::cli {
       msg::notificationDndToggle,
       msg::notificationInvokeLatest,
       msg::notificationShow,
+      msg::notificationTier,
+      msg::notificationPrismTest,
       msg::osdDisable,
       msg::osdEnable,
       msg::osdShow,

@@ -200,6 +200,7 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
   }
   const float renderScale = target.contentScale();
   m_frameTextScale = target.textScale().value_or(m_textScale);
+  m_frameContentScale = renderScale;
 
   for (Node* root : {sceneRoot, overlay}) {
     if (root != nullptr && m_gpuResourceGeneration != 0 && root->gpuResourceGeneration() != m_gpuResourceGeneration) {

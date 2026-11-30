@@ -79,7 +79,8 @@ void Application::initIpc() {
         json += panelOpen ? ("\"" + m_panelManager.activePanelId() + "\"") : "null";
         json += ",\n  \"locked\": ";
         json += m_lockScreen.isActive() ? "true" : "false";
-        json += ",\n  \"bros_cue_hooks\": 1\n}\n";
+        json += ",\n  \"bros_cue_hooks\": 1";
+        json += ",\n  \"bros_prism_toast\": 1,\n  \"bros_prism_controls\": 1\n}\n";
         return json;
       },
       IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
@@ -174,6 +175,22 @@ void Application::initIpc() {
     }
     return "ok\n";
   });
+
+  m_ipcService.bind(noctalia::cli::msg::notificationTier, [this](const std::string& args) -> std::string {
+    const auto parts = noctalia::ipc::splitWords(args);
+    if (parts.size() != 1
+        || (parts[0] != "full" && parts[0] != "calm" && parts[0] != "still" && parts[0] != "config")) {
+      return "error: notification-tier requires <full|calm|still|config>\n";
+    }
+    m_notificationToast.setPrismTierOverride(parts[0] == "config" ? std::nullopt : std::optional<std::string>(parts[0]));
+    return "ok\n";
+  });
+
+  m_ipcService.bind(
+      noctalia::cli::msg::notificationPrismTest,
+      [this](const std::string& args) -> std::string { return m_notificationToast.prismTestCommand(args); },
+      IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
+  );
 
   m_ipcService.bind(noctalia::cli::msg::notificationInvokeLatest, [this](const std::string&) -> std::string {
     // Mirror the toast left-click behavior for the most recent active notification:

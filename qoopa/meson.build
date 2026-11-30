@@ -645,6 +645,8 @@ _noctalia_sources = files(
   'src/shell/lockscreen/lock_surface.cpp',
   'src/shell/lockscreen/lockscreen_transition_cover.cpp',
   'src/shell/notification/notification_toast.cpp',
+  'src/shell/notification/prism_timeline.cpp',
+  'src/shell/notification/notification_toast_prism.cpp',
   'src/shell/osd/audio_osd.cpp',
   'src/shell/osd/media_osd.cpp',
   'src/shell/osd/brightness_osd.cpp',
@@ -669,11 +671,15 @@ _noctalia_sources = files(
   'src/shell/render/cached_layer.cpp',
   'src/shell/render/audio_spectrum_node.cpp',
   'src/shell/render/countdown_ring_node.cpp',
+  'src/shell/render/prism_glass_node.cpp',
   'src/shell/render/fancy_audio_visualizer_node.cpp',
   'src/shell/render/graph_node.cpp',
   'src/shell/render/lockscreen_transition_node.cpp',
+  'src/shell/render/typeset_text_node.cpp',
   'src/shell/render/programs/audio_spectrum_program.cpp',
   'src/shell/render/programs/countdown_ring_program.cpp',
+  'src/shell/render/programs/typeset_program.cpp',
+  'src/shell/render/programs/prism_glass_program.cpp',
   'src/shell/render/programs/fancy_audio_visualizer_program.cpp',
   'src/shell/render/programs/graph_program.cpp',
   'src/shell/render/programs/lockscreen_transition_program.cpp',
@@ -1378,6 +1384,7 @@ if build_tests
     'window_switcher_shortcut_state',
     'workspace_alert_service',
     'workspaces_widget',
+    'prism_timeline',
   ]
 
   foreach _test_group : [

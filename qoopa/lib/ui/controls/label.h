@@ -82,6 +82,9 @@ public:
   float baselineOffset() const noexcept { return m_baselineOffset; }
   float textOriginX() const noexcept { return m_textNode->x(); }
   float textWrapWidth() const noexcept { return m_textNode->maxWidth(); }
+  // BrOS Typeset: the label's text node (layout and measurement never read its visibility).
+  TextNode* textNode() noexcept { return m_textNode; }
+  const TextNode* textNode() const noexcept { return m_textNode; }
 
   void measure(Renderer& renderer);
 
