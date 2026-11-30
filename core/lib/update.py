@@ -759,8 +759,8 @@ def recover(record, *, undo=False):
     flip(old["id"], old["id"])
     checkout(old["commit"], pending["branch"])
     remove_additions(pending["components"], old["managed"])
-    skip_root = fixed or fixed_desktop or fixed_runtime_present()
-    install(old["id"], pending["components"], user_only=skip_root or pending.get("user_only", False))
+    skip_root = fixed or fixed_desktop or fixed_runtime_present() or pending.get("user_only", False)
+    install(old["id"], pending["components"], user_only=skip_root)
     if skip_root:
         refresh(fixed_desktop=True)
     else:
@@ -910,7 +910,7 @@ def apply(config, target, *, verified_local=None, user_only=False):
                 if target == "undo":
                     remove_additions(components, new["managed"])
                 flip(new["id"], old_id)
-                if frozen:
+                if desktop_only:
                     refresh(fixed_desktop=True)
                 else:
                     refresh()
