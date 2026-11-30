@@ -244,3 +244,40 @@ update may reuse the identical authenticated stage with a fresh Snapper
 checkpoint. Reauthorization after a package rollback requires an
 independently approved supervisor procedure. The package journal blocks
 another application.
+
+## Stable desktop updates after the freeze
+
+The first freeze journals the privileged tree projection from its authenticated
+Git commit. Every later Stable apply and desktop undo asks the permanently
+installed helper to verify a private copy of the selected signed tag and tree.
+A same-release check exits early. Unauthenticated Edge and changes that need a
+new privileged generation are refused on the frozen machine.
+
+The comparison follows the install hook convention. A top-level component
+with `hooks/install-root` is protected, including its templates and helpers.
+Core's root hook, branding and Pin inputs are protected separately along with
+the verifier and the programs that dispatch privileged operations. Ordinary
+desktop components and Core's user configuration can change. Later desktop
+releases may drop the first migration's package inputs. Introducing a legacy
+package manifest or changing the authenticated transition inputs requires a
+supported system transition.
+
+The installed verifier receives
+`--authorize-desktop STAGE TAG COMMIT PREVIOUS_CHECKPOINT`. The stage contains
+a self-contained bundle of the signed tag and its tree. The previous checkpoint
+argument is a number or `-`. Only after authorizing the candidate does the
+helper create a read-only Snapper root checkpoint and print its number. It
+keeps the three newest protected desktop checkpoints subject to retaining the
+last successful number, with a separate marker from the original migration
+checkpoint. The controller records the returned number before changing the
+desktop. A failed verification or checkpoint leaves the desktop unchanged.
+
+There is no reusable sudo authorization for the desktop install. The
+controller clears its sudo timestamp, invokes only the installed verifier
+with a non-caching sudo request, and runs the desktop install and refresh with
+`setpriv --no-new-privs` and root/package steps disabled. Undo of a desktop
+update uses the same verification path. Undo of the first freeze still goes
+through the installed package recovery helper. The first production transition
+must ship the guard and the journal support together. An older installed
+verifier or an active journal missing its tree projection refuses a later
+desktop update pending a separately authenticated upgrade of the root runtime.

@@ -435,10 +435,14 @@ def checkout(commit, branch=None):
         git("switch", "--detach", commit, capture=False)
 
 
-def shell(tree, program, *args, extra=None, capture=False):
+def shell(tree, program, *args, extra=None, capture=False, no_new_privs=False):
     env = INSTALL_ENV | {"HYPRBRO_ROOT": str(tree), "HYPRBRO_REPO": str(REPO), "HYPRBRO_ONLY": "",
                          "GIT_NO_REPLACE_OBJECTS": "1"}
-    return run(tree / "bin/bro", program, *args, capture=capture, extra=env | (extra or {}))
+    command = (tree / "bin/bro", program, *args)
+    if no_new_privs:
+        command = ("/usr/bin/setpriv", "--no-new-privs", "--", *command)
+        env["HYPRBRO_UPDATE_SUDO"] = None
+    return run(*command, capture=capture, extra=env | (extra or {}))
 
 
 def stage(commit, controller_id):
@@ -453,14 +457,14 @@ def flip(ident, controller_id):
 def refresh(*, fixed_desktop=False):
     tree = RELEASE / "current"
     if (STATE.parent / "reload.pending").exists():
-        shell(tree, "hooks", "commit")
+        shell(tree, "hooks", "commit", no_new_privs=fixed_desktop)
     else:
-        shell(tree, "hooks", "reload")
+        shell(tree, "hooks", "reload", no_new_privs=fixed_desktop)
     # The path was already switched. Restart running services without rebuilding or pruning snapshots.
     extra = {"HYPRBRO_ACTIVATE_RELEASE": active_id()}
     if fixed_desktop:
         extra["HYPRBRO_STAGED_UPDATE"] = None
-    shell(tree, "release", "make", "--quiet", "--restart", extra=extra)
+    shell(tree, "release", "make", "--quiet", "--restart", extra=extra, no_new_privs=fixed_desktop)
 
 
 @contextmanager
@@ -543,7 +547,7 @@ def ready():
 
 def install(ident, components, *, user_only=False):
     shell(RELEASE / ident, "install", "--restart", "--no-root" if user_only else "--force-root", "--no-packages", "--yes",
-          "--only", ",".join(components))
+          "--only", ",".join(components), no_new_privs=user_only and os.path.lexists(FIXED_VERIFIER))
 
 
 def install_system_packages(staged, digest, snapshot_number):
