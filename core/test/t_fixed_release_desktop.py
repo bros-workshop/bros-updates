@@ -85,6 +85,11 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
     bound_package = tag("2026.12.6")
     git("reset", "--hard", desktop["commit"])
     unsigned = tag("2026.12.7", rogue)
+    changed_recovery = []
+    for version, module in (("2026.12.8", "fixed_desktop_outputs.py"), ("2026.12.9", "update_snapshots.py")):
+        git("reset", "--hard", desktop["commit"])
+        put(f"core/lib/{module}", "# changed recovery input\n")
+        changed_recovery.append(tag(version))
     git("update-ref", update.REF, baseline["tag_object"])
 
     events = []
@@ -168,6 +173,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
             (changed_hook, "new system generation"), (changed_helper, "new system generation"),
             (new_hook, "new system generation"), (bound_package, "system package update"),
             (unsigned, "verify-tag"),
+            *((candidate, "new system generation") for candidate in changed_recovery),
         ):
             try:
                 apply(selected["tag"])

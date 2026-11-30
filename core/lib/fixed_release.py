@@ -146,7 +146,7 @@ CORE_ROOT_PREFIXES = (b"core/brand/", b"core/pin/", b"core/lib/fixed_release",
 ROOT_DISPATCH = {
     b"bin/bro", b"core/hooks/install-root", b"core/lib/hooks.sh",
     b"core/lib/root-hooks.sh", b"core/lib/release-path.sh", b"core/lib/update.py",
-    b"core/lib/update_packages.py",
+    b"core/lib/update_packages.py", b"core/lib/update_snapshots.py", b"core/lib/fixed_desktop_outputs.py",
     b"core/libexec/bro-install", b"core/libexec/bro-release", b"core/libexec/bro-uninstall",
     b"core/libexec/bro-update", b"core/update/protocol",
 }
