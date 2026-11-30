@@ -128,6 +128,8 @@ check_not "repeat install needs no sudo" grep -q '^sudo ' "$CALLS"
 cp -a "$archive" "$W/export"
 archive="$W/export"
 sed -i 's@^from=.*@from=/missing-source@' "$archive/.hyprbro-release"
+# Exercise an ordinary standalone archive even when the ship checkout has a first-freeze overlay.
+rm -f -- "$archive/core/update/fixed-release.json"
 export HYPRBRO_STAGED_UPDATE=1
 check "standalone archive install succeeds" theme_install
 echo standalone >"$archive/theme/template"
@@ -138,4 +140,11 @@ echo generated >"$archive/theme/build/output"
 touch "$archive/theme/template"
 check "repeat standalone install succeeds" theme_install
 check_not "build output and mtimes need no sudo" grep -q '^sudo ' "$CALLS"
+
+# The sudo stub tests hook selection without attempting the signed transition.
+mkdir -p "$archive/core/update"
+printf '{}\n' >"$archive/core/update/fixed-release.json"
+echo freeze >"$archive/theme/template"
+check "first-freeze standalone archive selects its root phase" theme_install
+check "first-freeze standalone archive selects only the core root hook" grep -Eq '^sudo .*root-hooks.sh core$' "$CALLS"
 t_done
