@@ -233,7 +233,65 @@ def snapshot_identity(number, version, commit):
           and row["description"] in {f"BrOS before update ({version})",
                                      f"BrOS before update ({commit})"},
           "The recorded Snapper checkpoint does not match this update.")
-    return snapper
+    return snapper, row["userdata"]
+
+
+def check_esp_space(esp, active_initramfs):
+    mount = command("/usr/bin/findmnt", "--noheadings", "--raw", "--mountpoint", esp,
+                    "--output", "TARGET,FSTYPE").decode().strip()
+    check(mount == f"{esp} vfat", "The EFI partition must be mounted at /boot for this update.")
+    available = os.statvfs(esp)
+    free = available.f_bavail * available.f_frsize
+    history_copy = max(21 * 1024**2, root_path(active_initramfs, file=True).stat().st_size)
+    check(free >= 100 * 1024**2 + history_copy,
+          "There isn't enough space on the boot partition for this update. "
+          "Keep using your current BrOS release and ask for help making more space on /boot.")
+
+
+def stock_checkpoint_ready(number, *, esp=Path("/boot"), machine_identity=Path("/etc/machine-id"),
+                           mutex=Path("/run/lock/boot-partition.lock")):
+    root_path(esp)
+    machine = root_path(machine_identity, file=True).read_text().strip()
+    check(re.fullmatch(r"[0-9a-f]{32}", machine), "Can't identify the installed boot files.")
+    active = esp / machine / "linux-cachyos/initramfs"
+    check_esp_space(esp, active)
+    history = esp / machine / "limine_history/snapshots.json"
+    until = time.monotonic() + 30
+    quiet_since = None
+    while time.monotonic() < until:
+        jobs = command("/usr/bin/systemctl", "list-units", "--no-legend", "--plain",
+                       "--state=active,activating,reloading,deactivating",
+                       "limine-snapper-add-*.service", "limine-snapper-modify-*.service",
+                       "limine-snapper-delete-*.service", "snapper-cleanup.service")
+        ready = False
+        if not jobs.strip() and history.exists() and mutex.exists():
+            fd = os.open(mutex, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            try:
+                info = os.fstat(fd)
+                check(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+                      "The boot partition lock is unsafe.")
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    pass
+                else:
+                    data = json.loads(root_path(history, file=True).read_bytes())
+                    ready = (data["lastSnapshotID"] == int(number) and
+                             any(entry["snapperID"]["snapshotID"] == int(number)
+                                 for entry in data["snapshotEntries"]))
+                    if ready and quiet_since is not None and time.monotonic() - quiet_since >= 1:
+                        check_esp_space(esp, active)
+                        return
+            finally:
+                os.close(fd)
+        # Stock modify/deletion synchronizations debounce for 800 ms.
+        if ready:
+            quiet_since = time.monotonic() if quiet_since is None else quiet_since
+        else:
+            quiet_since = None
+        time.sleep(1)
+    raise ValueError("The boot history hasn't finished recording the update checkpoint. "
+                     "Keep using your current BrOS release and ask for help before trying this update again.")
 
 
 def process(pid):
@@ -350,10 +408,11 @@ def legacy_action(action):
             check(not (STATE / "journal.json").exists(),
                   "Use the recorded recovery procedure before another package transition.")
             number = pending["snapshot"]
-            snapper = snapshot_identity(number, context["predecessor_version"], old["commit"])
+            snapper, userdata = snapshot_identity(number, context["predecessor_version"], old["commit"])
             snapshot_tree(Path("/"), number)
             check(boot_evidence(Path("/")) == context["boot"], "Boot or EFI evidence changed between attempts.")
-            command(*snapper, "modify", "--userdata", "bros-update=fixed-release", number)
+            if userdata == {"bros-update": "pending"}:
+                command(*snapper, "modify", "--userdata", "bros-update=fixed-release", number)
             plan = read(STATE / "recovery-plan.json")
             record(STATE / "recovery-plan.json", plan | {"snapshot": number})
             record(context_path, context | {"controller": controller, "snapshot": number})
@@ -363,6 +422,7 @@ def legacy_action(action):
         uid = int(os.environ["SUDO_UID"])
         check(uid == context["uid"] and legacy_controller(uid) == context["controller"],
               "Only the in-progress legacy update may finish this package transition.")
+        stock_checkpoint_ready(context["snapshot"])
         check(boot_evidence(Path("/")) == context["boot"],
               "Boot or EFI evidence changed during the desktop refresh.")
         no_package_process()
@@ -378,8 +438,9 @@ def legacy_action(action):
             if result.returncode:
                 sys.exit(1)
             with exclusive(STATE):
-                journal = read(STATE / "journal.json")
-                check(journal["phase"] == "active" and journal["authorization"] == auth,
+                journal_path = STATE / "journal.json"
+                journal = read(journal_path) if journal_path.exists() else {}
+                check(journal.get("phase") == "active" and journal.get("authorization") == auth,
                       "The package transition did not leave a matching active journal.")
         return
     if action == "--monitor-legacy":
@@ -450,7 +511,7 @@ def transition(args):
               f"The launched bootstrap differs from the signed release: {name}")
     policy = json.loads(signed_blob(private, commit, PREDECESSORS, 65536))
     old_version = predecessor(policy, old, tag)
-    snapper = snapshot_identity(pending["snapshot"], old_version, old["commit"])
+    snapper, userdata = snapshot_identity(pending["snapshot"], old_version, old["commit"])
 
     runtime = work / "runtime"
     runtime.mkdir(mode=0o700)
@@ -511,6 +572,8 @@ def transition(args):
         finally:
             preview_config.parent.chmod(0o700)
     snapshot_tree(Path("/"), checkpoint)
+    stock_checkpoint_ready(checkpoint)
+    boot = boot_evidence(Path("/"))
 
     checkpoint_state = STATE
     repositories = Path("/var/lib/bros-fixed-repos")
@@ -523,7 +586,12 @@ def transition(args):
               "The first migration has already been authorized. Use the recorded recovery procedure.")
         # Older updater releases prune only their normal markers. Give the
         # authoritative checkpoint a marker they will leave alone.
-        command(*snapper, "modify", "--userdata", "bros-update=fixed-release", checkpoint)
+        # Historical unmarked snapshots have no cleanup algorithm. Leave them
+        # alone so the Snapper plugin does not launch a second boot-history sync.
+        if userdata == {"bros-update": "pending"}:
+            command(*snapper, "modify", "--userdata", "bros-update=fixed-release", checkpoint)
+            stock_checkpoint_ready(checkpoint)
+            check(boot_evidence(Path("/")) == boot, "Marking the checkpoint unexpectedly changed boot files.")
         record(checkpoint_state / "policy.json", {"minimum_sequence": 1})
         record(checkpoint_state / "pending.json", authorization)
         record(checkpoint_state / "recovery-plan.json",
@@ -533,7 +601,7 @@ def transition(args):
                {"controller": controller, "uid": uid, "snapshot": checkpoint,
                 "predecessor": old["commit"], "predecessor_version": old_version, "factory": factory,
                 "tag_object": tag_object, "repo": str(repo), "record": str(record_path),
-                "config": str(config / "updates/config.json"), "active": str(release / "release/current"), "boot": boot_evidence(Path("/"))})
+                "config": str(config / "updates/config.json"), "active": str(release / "release/current"), "boot": boot})
         protected_stage = checkpoint_state / "legacy-stage"
         shutil.copytree(stage, protected_stage)
         subprocess.run(["/usr/bin/sync", "-f", protected_stage], env=ENV, check=True)
