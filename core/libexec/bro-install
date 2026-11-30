@@ -90,6 +90,21 @@ if [ -n "$SANDBOX" ]; then
     unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 fi
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
+# A frozen installation keeps privileged setup with the installed verifier.
+# A staged first-freeze resume can hand off to its installed bootstrap.
+FIXED_RUNTIME=/usr/lib/bros/fixed-release
+FIXED_INSTALLED=0 LEGACY_RESUME=0
+if [ -e "$FIXED_RUNTIME/bro-fixed-release.py" ] || [ -L "$FIXED_RUNTIME/bro-fixed-release.py" ]; then
+    FIXED_INSTALLED=1
+    if [ "$NO_ROOT" = 0 ] && [ "$mode" = install ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
+       [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] &&
+       [ -x "$FIXED_RUNTIME/bro-fixed-release-bootstrap.py" ]; then
+        LEGACY_RESUME=1
+    fi
+    if [ "$NO_PKG" = 0 ] || { [ "$NO_ROOT" = 0 ] && [ "$LEGACY_RESUME" = 0 ]; }; then
+        bro_die "This system uses the installed fixed-release verifier. For a desktop reinstall use --no-root --no-packages."
+    fi
+fi
 # BrOS identity choice: a flag wins, else what the last install used, else on (boot entry: keep its name)
 # (no saved choice yet is the normal case: never let a missing file stop the installer under set -e)
 if [ -f "$HYPRBRO_STATE/brand" ]; then
@@ -322,6 +337,12 @@ root_components() { # [--uninstall | --planned]: components whose install-root s
 ROOT_LIST=()  # uninstall: decided before the components unregister themselves
 root_step() { # [--uninstall]
     local comps=() cmd c fingerprint
+    if [ "$FIXED_INSTALLED" = 1 ]; then
+        if [ "$LEGACY_RESUME" = 1 ]; then
+            bro_sudo "$FIXED_RUNTIME/bro-fixed-release-bootstrap.py" --prepare-legacy || return
+        fi
+        return
+    fi
     if [ ${#ROOT_LIST[@]} -gt 0 ]; then comps=("${ROOT_LIST[@]}"); else mapfile -t comps < <(root_components "$@"); fi
     if [ ${#comps[@]} -eq 0 ]; then
         if [ "${1:-}" = --uninstall ]; then bro_ok "no root parts to take out"; else bro_ok "root parts unchanged since the last install (no sudo needed; --force-root to redo)"; fi

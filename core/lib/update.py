@@ -683,6 +683,8 @@ def authorize_fixed_desktop(candidate):
         pack_desktop_tag(candidate, Path(stage) / "release.bundle")
         # Ask only for this installed command. Do not refresh a reusable
         # credential for subsequent desktop scripts.
+        if run("sudo", "-k", check=False).returncode:
+            raise UpdateError("Could not clear the administrator authorization before a desktop update.")
         result = run("sudo", "-k", *flags, FIXED_VERIFIER, "--authorize-desktop", stage,
                      candidate["tag"], candidate["commit"], extra=extra, check=False)
         if result.returncode:
@@ -736,8 +738,9 @@ def recover(record, *, undo=False):
     flip(old["id"], old["id"])
     checkout(old["commit"], pending["branch"])
     remove_additions(pending["components"], old["managed"])
-    install(old["id"], pending["components"], user_only=fixed or fixed_desktop or pending.get("user_only", False))
-    if fixed or fixed_desktop:
+    skip_root = fixed or fixed_desktop or os.path.lexists(FIXED_VERIFIER)
+    install(old["id"], pending["components"], user_only=skip_root or pending.get("user_only", False))
+    if skip_root:
         refresh(fixed_desktop=True)
     else:
         refresh()

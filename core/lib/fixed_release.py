@@ -139,23 +139,35 @@ def authenticate(private, stage_fd, pending, anchor=ANCHOR):
     return load_json(manifest), hashlib.sha256(manifest).hexdigest()
 
 
-# Root's current policy admits only regular, non-executable wallpaper assets
-# and release version metadata. Everything else stays pinned to the freeze.
-DESKTOP_ASSET = re.compile(rb"longboard/wallpapers/[a-zA-Z0-9_.-]+\.(?:jpg|jpeg|png|webp)")
+# The core root hook has an explicit footprint outside its own script.
+# Pin those sources and the programs that dispatch privileged operations.
+CORE_ROOT_PREFIXES = (b"core/brand/", b"core/pin/", b"core/lib/fixed_release",
+                      b"core/libexec/bro-fixed-release")
+ROOT_DISPATCH = {
+    b"bin/bro", b"core/hooks/install-root", b"core/lib/hooks.sh",
+    b"core/lib/root-hooks.sh", b"core/lib/update.py", b"core/lib/update_packages.py",
+    b"core/libexec/bro-install", b"core/libexec/bro-release", b"core/libexec/bro-uninstall",
+    b"core/libexec/bro-update", b"core/update/protocol",
+}
 TRANSITION_INPUTS = {b"core/update/fixed-release.json", b"core/update/fixed-release-predecessors.json"}
 
 
 def desktop_projection(private, commit):
+    entries = [(entry, entry.split(b"\t", 1)[1])
+               for entry in git(private, "ls-tree", "-rz", commit).split(b"\0") if entry]
+    # Match root_components(): a top-level component can ship install-root.
+    # Pin the whole non-core component, covering its helpers and templates
+    # without trying to infer shell source dependencies.
+    root_components = {path.split(b"/", 1)[0] for _, path in entries
+                       if path.count(b"/") == 2 and path.endswith(b"/hooks/install-root")}
+    root_components.discard(b"core")
     protected = hashlib.sha256()
     transition = hashlib.sha256()
-    for entry in git(private, "ls-tree", "-rz", commit).split(b"\0"):
-        if not entry:
-            continue
-        metadata, path = entry.split(b"\t", 1)
+    for entry, path in entries:
         if path in TRANSITION_INPUTS or path.startswith(b"core/update/fixed-release-data/"):
             transition.update(entry + b"\0")
-        elif not (metadata.startswith(b"100644 blob ") and
-                  (path == b"VERSION" or DESKTOP_ASSET.fullmatch(path))):
+        elif (path.split(b"/", 1)[0] in root_components or path in ROOT_DISPATCH
+              or path.startswith(CORE_ROOT_PREFIXES)):
             protected.update(entry + b"\0")
     return {"protected": protected.hexdigest(), "transition": transition.hexdigest()}
 
