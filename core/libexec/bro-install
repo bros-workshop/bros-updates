@@ -94,7 +94,8 @@ fi
 # A staged first-freeze resume can hand off to its installed bootstrap.
 FIXED_RUNTIME=/usr/lib/bros/fixed-release
 FIXED_INSTALLED=0 LEGACY_RESUME=0
-if [ -e "$FIXED_RUNTIME/bro-fixed-release.py" ] || [ -L "$FIXED_RUNTIME/bro-fixed-release.py" ]; then
+if [ -e "$FIXED_RUNTIME/bro-fixed-release.py" ] || [ -L "$FIXED_RUNTIME/bro-fixed-release.py" ] ||
+   [ -e /var/lib/bros-fixed-release ] || [ -L /var/lib/bros-fixed-release ]; then
     FIXED_INSTALLED=1
     if [ "$NO_ROOT" = 0 ] && [ "$mode" = install ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
        [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] &&

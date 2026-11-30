@@ -448,12 +448,12 @@ def shell(tree, program, *args, extra=None, capture=False, no_new_privs=False):
 def stage(commit, controller_id):
     return shell(RELEASE / controller_id, "release", "make", "--quiet", capture=True,
                  extra={"HYPRBRO_STAGE_COMMIT": commit},
-                 no_new_privs=os.path.lexists(FIXED_VERIFIER)).stdout.strip()
+                 no_new_privs=fixed_runtime_present()).stdout.strip()
 
 
 def flip(ident, controller_id):
     shell(RELEASE / controller_id, "release", "make", "--quiet", extra={"HYPRBRO_ACTIVATE_RELEASE": ident},
-          no_new_privs=os.path.lexists(FIXED_VERIFIER))
+          no_new_privs=fixed_runtime_present())
 
 
 def refresh(*, fixed_desktop=False):
@@ -549,7 +549,7 @@ def ready():
 
 def install(ident, components, *, user_only=False):
     shell(RELEASE / ident, "install", "--restart", "--no-root" if user_only else "--force-root", "--no-packages", "--yes",
-          "--only", ",".join(components), no_new_privs=user_only and os.path.lexists(FIXED_VERIFIER))
+          "--only", ",".join(components), no_new_privs=user_only and fixed_runtime_present())
 
 
 def install_system_packages(staged, digest, snapshot_number):
@@ -629,7 +629,12 @@ def remove_additions(components, keep):
 
 
 FIXED_VERIFIER = Path("/usr/lib/bros/fixed-release/bro-fixed-release.py")
+FIXED_STATE = Path("/var/lib/bros-fixed-release")
 FIXED_RECOVERY = Path("/usr/lib/bros/fixed-release/bro-fixed-release-recover.py")
+
+
+def fixed_runtime_present():
+    return os.path.lexists(FIXED_VERIFIER) or os.path.lexists(FIXED_STATE)
 
 
 def current_tag_object(commit):
@@ -754,7 +759,7 @@ def recover(record, *, undo=False):
     flip(old["id"], old["id"])
     checkout(old["commit"], pending["branch"])
     remove_additions(pending["components"], old["managed"])
-    skip_root = fixed or fixed_desktop or os.path.lexists(FIXED_VERIFIER)
+    skip_root = fixed or fixed_desktop or fixed_runtime_present()
     install(old["id"], pending["components"], user_only=skip_root or pending.get("user_only", False))
     if skip_root:
         refresh(fixed_desktop=True)
@@ -802,7 +807,7 @@ def apply(config, target, *, verified_local=None, user_only=False):
     if record.get("current", {}).get("workbench") and not user_only:
         raise UpdateError("This desktop follows the private workbench. Use bro daily status for its updates.")
     old_id, old_commit = ready()
-    frozen = not user_only and os.path.lexists(FIXED_VERIFIER)
+    frozen = not user_only and fixed_runtime_present()
     current = record.get("current", {})
     old_tag_object = current.get("tag_object")
     if frozen and target != "undo" and current.get("tag") and not old_tag_object:

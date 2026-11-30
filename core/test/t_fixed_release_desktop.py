@@ -24,6 +24,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
     state = scratch / "state"
     state.mkdir()
     helper = scratch / "installed-verifier"
+    protected = scratch / "protected-frozen-state"
     helper.touch()
     record = state / "releases.json"
     signer = scratch / "fixture-key"
@@ -140,7 +141,8 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
     with ExitStack() as stack:
         for key, value in {
             "REPO": repo, "STATE": state, "RELEASE": scratch / "release", "RECORD": record,
-            "STATUS": state / "status", "FIXED_VERIFIER": helper, "FIXED_RECOVERY": scratch / "recover",
+            "STATUS": state / "status", "FIXED_VERIFIER": helper, "FIXED_STATE": protected,
+            "FIXED_RECOVERY": scratch / "recover",
             "ready": lambda: (current, current), "available": available, "run": runner,
             "installed_components": lambda: ["core"], "pending_packages": lambda _: [],
             "managed_paths": lambda _: [], "check_tree": lambda *a, **k: None,
@@ -202,8 +204,20 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
         assert events == ["clear-ticket", "installed-verifier", "protected-snapshot", "stage", "user-install", "refresh"]
         assert update.read(record, {})["current"]["commit"] == baseline["commit"]
 
-        # An unfrozen controller still uses its previous root/snapshot path.
+        # A missing helper must not restore the legacy privileged route.
         helper.unlink()
+        protected.mkdir()
+        events.clear()
+        try:
+            apply(desktop["tag"])
+        except update.UpdateError as error:
+            assert "installed fixed-release verifier is unavailable" in str(error)
+        else:
+            raise AssertionError("Frozen state with a missing verifier was treated as unfrozen")
+        assert not events
+        protected.rmdir()
+
+        # An unfrozen controller still uses its previous root/snapshot path.
         events.clear()
         fixture_user_only = False
         blocked["snapper"] = False
@@ -221,7 +235,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
 
     # The installer subprocess receives both --no-root and no_new_privs.
     with (patch.object(update, "RELEASE", scratch), patch.object(update, "FIXED_VERIFIER", helper),
-          patch.object(update, "run") as desktop_run):
+          patch.object(update, "FIXED_STATE", protected), patch.object(update, "run") as desktop_run):
         update.install("current", ["core"], user_only=True)
         argv, settings = desktop_run.call_args
         assert argv[:3] == ("/usr/bin/setpriv", "--no-new-privs", "--")
