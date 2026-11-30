@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Noctalia
+Name=BrOS Qoopa
 Comment=A sleek, customizable desktop shell crafted for Wayland.
 Exec=noctalia --daemon
 Icon=noctalia

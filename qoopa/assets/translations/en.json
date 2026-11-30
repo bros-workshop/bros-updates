@@ -2980,7 +2980,7 @@
           "label": "Show Session Button"
         },
         "launcher-show-settings-button": {
-          "description": "Show a shortcut to Noctalia Settings",
+          "description": "Show a shortcut to BrOS Qoopa Settings",
           "label": "Show Settings Button"
         },
         "launcher-sort-by-usage": {
@@ -5327,7 +5327,7 @@
       "export-config-saved": "Config export saved.",
       "filter-overridden": "Overridden",
       "legacy-config-warning": "Legacy setting: {issue}. Edit this source entry; Noctalia is applying the replacement only temporarily. Run noctalia config validate to list every required change.",
-      "native-title": "Noctalia Settings",
+      "native-title": "BrOS Qoopa Settings",
       "no-results": "No settings found",
       "no-results-hint": "Try a different setting name or config key.",
       "offline-mode-notice": {
