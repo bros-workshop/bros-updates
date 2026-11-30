@@ -1,13 +1,16 @@
 """User-owned generated files that cannot be reproduced exactly during first-freeze undo."""
 import base64
 from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import select
 import stat
+import subprocess
 import sys
 
 
@@ -17,7 +20,9 @@ PREVIEWS = (
     "fonts-chakra-petch", "fonts-michroma", "fonts-orbitron", "fonts-share-tech-mono",
     "preset-golden-era", "preset-minimal", "preset-neon", "preset-terminal",
 )
-LIMIT = 2 * 1024**2
+LIMIT = 512 * 1024
+# Four images of every target, with base64 expansion and room for manifest rows.
+CHECKPOINT_LIMIT = 64 * 1024**2
 
 
 @contextmanager
@@ -71,13 +76,14 @@ def contents(image):
 
 
 def put(home, path, image):
-    if inspect(home, path, limit=80 * LIMIT) == image:
-        return
     with parent_fd(home, path, create=image is not None) as fd:
         if fd is None:
             return
         if image is None:
-            os.unlink(path.name, dir_fd=fd)
+            try:
+                os.unlink(path.name, dir_fd=fd)
+            except FileNotFoundError:
+                return
         else:
             staged = ".bros-desktop-" + secrets.token_hex(16)
             try:
@@ -144,7 +150,7 @@ class Checkpoint:
         return {name: inspect(self.home, Path(name)) for name in self.targets}
 
     def read(self):
-        image = inspect(self.home, self.path, limit=80 * LIMIT)
+        image = inspect(self.home, self.path, limit=CHECKPOINT_LIMIT)
         if image is None:
             return None
         if image.get("mode") != 0o600:
@@ -156,7 +162,10 @@ class Checkpoint:
         return record
 
     def save(self, record):
-        put(self.home, self.path, file_image(json.dumps(record).encode(), 0o600))
+        data = json.dumps(record).encode()
+        if len(data) > CHECKPOINT_LIMIT:
+            raise ValueError("Desktop checkpoint is too large.")
+        put(self.home, self.path, file_image(data, 0o600))
 
     def capture(self):
         if self.read() is None:
@@ -175,17 +184,31 @@ class Checkpoint:
 
     def prepare_undo(self):
         record = self.read()
-        if record is not None and "wanted" not in record:
-            observed = self.collect()
-            applied = record["applied"]
-            wanted = {name: record["before"][name] if image == applied[name] else image
+        if record is None:
+            return
+        observed = self.collect()
+        if "wanted" not in record:
+            wanted = {name: record["before"][name] if image == record["applied"][name] else image
                       for name, image in observed.items()}
             self.save(record | {"observed": observed, "wanted": wanted})
+            return
+        wanted = record["wanted"]
+        rows = {row[2]: row for component in set(self.targets.values())
+                for row in self.rows(component) if len(row) == 3 and row[2] in self.targets}
+        for name, image in observed.items():
+            if (image != wanted[name] and image != record["observed"][name]
+                    and not matches(image, rows.get(name))):
+                wanted[name] = image
+        self.save(record | {"observed": observed, "wanted": wanted})
 
-    def restore(self):
+    def restore(self, *, failed_apply=False):
         record = self.read()
         if record is None:
             return
+        if failed_apply:
+            if record.get("failed_restored"):
+                return
+            record = record | {"wanted": record["before"], "observed": record.get("applied", record["before"])}
         for component in sorted(set(self.targets.values())):
             rows = self.rows(component)
             names = {name for name, owner in self.targets.items() if owner == component}
@@ -197,7 +220,7 @@ class Checkpoint:
                 wanted = record["wanted"][name]
                 if (current != wanted and (matches(current, generated.get(name)) or
                                            current == record["observed"][name] or
-                                           current == record["applied"][name])):
+                                           current == record.get("applied", record["before"])[name])):
                     put(self.home, path, wanted)
             retained = [row for row in rows
                         if len(row) != 3 or row[2] not in names or row[1] not in {"link", "file"}]
@@ -206,30 +229,86 @@ class Checkpoint:
             if retained or rows:
                 data = "".join("\t".join(row) + "\n" for row in retained).encode()
                 put(self.home, path, file_image(data, 0o644))
+        if failed_apply:
+            self.save({key: value for key, value in record.items() if key not in {"wanted", "observed"}}
+                      | {"failed_restored": True})
 
 
-def staged(action, tree, home, updates, release_lib, data):
-    pending_image = inspect(home, updates / "releases.json")
-    pending = json.loads(contents(pending_image))["pending"]
+def legacy_pidfd():
+    pid = os.getppid()
+    while pid > 1:
+        proc = Path("/proc") / str(pid)
+        fields = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+        if proc.stat().st_uid == os.getuid():
+            args = (proc / "cmdline").read_bytes().split(b"\0")
+            if any(arg.endswith(b"/core/lib/update.py") for arg in args[1:]):
+                return os.pidfd_open(pid)
+        pid = int(fields[1])
+    raise ValueError("The update controller is no longer running.")
+
+
+def failed_apply(checkpoint, release, old_id, transition, snapshot, pidfd):
+    # The historical controller can reinstall the predecessor itself. Wait for
+    # it before replaying exact bytes so its generators cannot overwrite them.
+    poll = select.poll()
+    poll.register(pidfd, select.POLLIN)
+    poll.poll()
+    home_fd = os.open(checkpoint.home, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(home_fd, fcntl.LOCK_EX)
+        image = inspect(checkpoint.home, checkpoint.updates / "releases.json")
+        record = json.loads(contents(image)) if image else {}
+        pending = record.get("pending", {})
+        if (record.get("current", {}).get("commit") == transition or pending.get("fixed_undo")
+                or record.get("snapshots", {}).get("fixed_release") == snapshot):
+            return
+        if (release / "current").readlink() == Path(old_id):
+            checkpoint.restore(failed_apply=True)
+    finally:
+        os.close(home_fd)
+
+
+def staged(action, tree, home, updates, release_lib, data, *, supervise=False):
+    release = release_lib / "release"
+    pending = json.loads(contents(inspect(home, updates / "releases.json")))["pending"]
     old = pending["old"]
-    current = (release_lib / "release/current").readlink().name
+    current = (release / "current").readlink()
     if tree.parent != release_lib / "release":
         raise ValueError("Desktop checkpoint requires a staged release.")
-    if current != (old["id"] if action == "capture" else tree.name):
+    if current != Path(old["id"] if action == "capture" else tree.name):
         raise ValueError("Active desktop differs from the checkpoint.")
     checkpoint = Checkpoint(home, updates, release_lib, data, old["commit"], tree.name,
                             pending["snapshot"], pending["components"])
     if action == "capture":
         checkpoint.capture()
+        if supervise and checkpoint.targets:
+            fd = legacy_pidfd()
+            try:
+                subprocess.Popen(
+                    [sys.executable, "-IB", __file__, "monitor", str(tree), str(home), str(updates),
+                     str(release_lib), str(data), old["id"], old["commit"], pending["snapshot"],
+                     ",".join(pending["components"]), str(fd)],
+                    pass_fds=(fd,), start_new_session=True, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            finally:
+                os.close(fd)
     else:
         checkpoint.seal()
 
 
 if __name__ == "__main__":
     try:
-        action, tree, home, state, release_lib, data = sys.argv[1:]
-        if os.geteuid() == 0 or action not in {"capture", "seal"}:
+        action, tree, home, state, release_lib, data, *args = sys.argv[1:]
+        if os.geteuid() == 0 or action not in {"capture", "seal", "monitor"}:
             raise ValueError("Run the desktop checkpoint as the update user.")
-        staged(action, Path(tree), Path(home), Path(state) / "updates", Path(release_lib), Path(data))
+        tree, home, state, release_lib, data = map(Path, (tree, home, state, release_lib, data))
+        if action == "monitor":
+            old_id, old_commit, snapshot, components, fd = args
+            checkpoint = Checkpoint(home, state, release_lib, data, old_commit, tree.name,
+                                    snapshot, components.split(","))
+            failed_apply(checkpoint, release_lib / "release", old_id, tree.name, snapshot, int(fd))
+        else:
+            staged(action, tree, home, state / "updates", release_lib, data, supervise=True)
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"Desktop checkpoint: {error}")

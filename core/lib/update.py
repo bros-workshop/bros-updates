@@ -743,7 +743,6 @@ def recover(record, *, undo=False):
                                             Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share"),
                                             old["commit"], transition["commit"], pending["snapshot"],
                                             pending["components"])
-            desktop_checkpoint.prepare_undo()
             if undo:
                 print("Rolling back to your previous BrOS release…", flush=True)
             fixed = fixed_recovery("restore", pending["snapshot"], old["commit"],
@@ -758,6 +757,8 @@ def recover(record, *, undo=False):
             raise UpdateError(f"Pacman is still locked. Wait for the package transaction before retrying recovery. "
                               f"Snapper root snapshot #{pending['snapshot']} is available for system recovery.")
         check_tree(RELEASE / old["id"], pending["components"])
+    if desktop_checkpoint:
+        desktop_checkpoint.prepare_undo()
     if undo and fixed:
         if not pending.get("fixed_undo"):
             print("Rolling back to your previous BrOS release…", flush=True)

@@ -94,7 +94,8 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
         return update.subprocess.CompletedProcess(args, 0, "", "")
 
     def install(ident, components, *, user_only):
-        assert ident == predecessor and components == ["core"] and user_only
+        assert ident == ("current" if "discover" in events or "restore" in events else predecessor)
+        assert components == ["core"] and user_only
         events.append("desktop")
         managed.write_bytes(b"old desktop")
 
