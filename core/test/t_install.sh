@@ -159,6 +159,8 @@ check "F: bravo failure named" grep -q -- "--- bravo: FAILED" "$W/rh.out"
 # --- G. dry run (adopt) on a world home: nothing changes, the plan shows the edits
 if unshare --user --map-root-user true 2>/dev/null; then
     t_world inst-g
+    # This fixture previews an ordinary install's root registration.
+    rm -f -- "$R/core/update/fixed-release.json"
     t_adopt_home "$HOME"
     snapshot "$HOME" >"$W/before"
     etc_before=$(ls -l --time-style=+%s /etc/pacman.d/hooks /etc/hyprbro 2>/dev/null | sha256sum)
