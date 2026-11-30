@@ -47,3 +47,22 @@ pacman_test -Qo /usr/bin/noctalia /usr/lib/noctalia/noctalia-pam-helper
 pacman_test -R --noconfirm qoopa-dependency-fixture
 pacman_test -U --noconfirm "$consumer"
 pacman_test -Q qoopa-dependency-fixture
+
+# Query a repo with only the versioned provider available on a fresh dependency install.
+pacman_test -R --noconfirm qoopa-dependency-fixture bros-qoopa
+mkdir "$scratch/repo"
+candidate_name=${candidate##*/}
+consumer_name=${consumer##*/}
+ln "$candidate" "$scratch/repo/$candidate_name"
+ln "$consumer" "$scratch/repo/$consumer_name"
+repo-add "$scratch/repo/qoopa-fixture.db.tar.gz" \
+  "$scratch/repo/$candidate_name" "$scratch/repo/$consumer_name"
+cat >> "$scratch/pacman.conf" <<CONF
+
+[qoopa-fixture]
+SigLevel = Never
+Server = file://$scratch/repo
+CONF
+pacman_test -Sy --noconfirm qoopa-dependency-fixture
+pacman_test -Q bros-qoopa qoopa-dependency-fixture
+if pacman_test -Q noctalia; then exit 1; fi
