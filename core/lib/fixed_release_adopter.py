@@ -130,6 +130,12 @@ def mismatches(wanted, actual):
     return errors
 
 
+def profile_mismatch(errors):
+    """Show a few package differences without dumping the installed set."""
+    examples = "\n".join(errors[:3])
+    return f"Installed packages differ from the approved BrOS profile ({len(errors)} mismatched).\n{examples}"
+
+
 def compare(lock, selected, installed, qoopa, *, planned=None, ahead=None, lock_sha256=None):
     """Return diagnostics and the exact final set. Never use a plan with diagnostics."""
     before = expected(lock, selected, ahead=ahead, lock_sha256=lock_sha256)

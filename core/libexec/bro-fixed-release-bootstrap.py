@@ -327,8 +327,9 @@ def legacy_action(action):
             command("/usr/bin/systemctl", "is-enabled", LEGACY_UNIT)
             command("/usr/bin/systemd-run", "--no-block", "--unit=bros-fixed-release-legacy-monitor",
                     "/usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py", "--monitor-legacy")
-            subprocess.run([INSTALL / "bro-fixed-release.py", STATE / "legacy-stage"], check=True,
-                           env=ENV | {"SUDO_UID": str(uid)})
+            result = subprocess.run([INSTALL / "bro-fixed-release.py", STATE / "legacy-stage"],
+                                    env=ENV | {"SUDO_UID": str(uid)})
+            check(result.returncode == 0, "The fixed BrOS package switch stopped.")
         return
     if action == "--monitor-legacy":
         pid, started = context["controller"]
@@ -410,7 +411,7 @@ def transition(args):
     sys.dont_write_bytecode = True
     from fixed_release import (PROFILE_FORMAT, directory, inspect_payload, make_generation,
                                profile_name, profiles, read_manifest, select_manifest)
-    from fixed_release_adopter import expected, inventory, load_json, mismatches
+    from fixed_release_adopter import expected, inventory, load_json, mismatches, profile_mismatch
     from fixed_release_alpm import Transaction
     from fixed_release_apply import atomic, digest, exclusive, owned, record, sync_dir
     from fixed_release_recovery import boot_evidence, snapshot_tree
@@ -434,7 +435,7 @@ def transition(args):
     matches = [groups for differences, groups in errors if not differences]
     if not matches:
         closest = min(errors, key=lambda report: len(report[0]))[0]
-        raise ValueError("Installed packages differ from the closest approved profile:\n" + "\n".join(closest))
+        raise ValueError(profile_mismatch(closest))
     check(len(matches) == 1, "Installed packages match more than one signed profile.")
     selected = matches[0]
     variant = select_manifest(manifest, selected)

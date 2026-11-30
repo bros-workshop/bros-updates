@@ -274,7 +274,11 @@ with patch.object(Transaction, "prepare", mutate_stage):
     message, output = go(paths)
 source.write_bytes(source_bytes)
 assert message == "Fixed release active."
-plan = json.loads(output)
+assert output == "Switching to the fixed BrOS package set…\n"
+journal_path = state / "journal.json"
+assert journal_path.stat().st_mode & 0o777 == 0o600
+plan = json.loads(journal_path.read_bytes())
+assert plan["phase"] == "active"
 assert plan["removals"] == ["noctalia"]
 assert {row["name"] for row in plan["after"]} == {"bros-qoopa", "consumer", "library"}
 assert len(plan["before"]) == len(plan["after"]) == 3
@@ -524,8 +528,10 @@ for profile in manifest["profiles"]:
             *(optional[group][0] for group in selected))
     message, output = go(paths, stage)
     assert message == "Fixed release active."
-    before = {row["name"] for row in json.loads(output)["before"]}
-    after = {row["name"] for row in json.loads(output)["after"]}
+    assert output == "Switching to the fixed BrOS package set…\n"
+    journal = json.loads((state / "journal.json").read_bytes())
+    before = {row["name"] for row in journal["before"]}
+    after = {row["name"] for row in journal["after"]}
     assert before - after == {"noctalia"} and after - before == {"bros-qoopa"}
     assert {optional[group][1]["name"] for group in selected} <= after
 

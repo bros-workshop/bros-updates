@@ -13,7 +13,7 @@ import tempfile
 from fixed_release import (ANCHOR, authenticate, closure, digest, directory, inspect_payload,
                            make_generation, profile_name, read_manifest, require, select_manifest)
 from fixed_release_adopter import (check_transaction, expected, inventory, load_json, match,
-                                   mismatches, SHA, shape)
+                                   mismatches, profile_mismatch, SHA, shape)
 from fixed_release_alpm import Transaction
 
 
@@ -192,7 +192,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 before = inventory(transaction.installed())
                 wanted = expected(lock, pending["selected"])
                 if before != wanted:
-                    raise ValueError("\n".join(mismatches(wanted, before)))
+                    raise ValueError(profile_mismatch(mismatches(wanted, before)))
                 qoopa = {key: value for key, value in manifest["qoopa"].items() if key != "size"}
                 additions, removals = transaction.prepare(payload, qoopa)
                 after = before.copy()
@@ -217,7 +217,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     protect(root, state, data, transaction.outgoing_paths, transaction.incoming_paths)
                 atomic(state / "pacman.conf.before", old)
                 record(journal, data)
-                print(json.dumps(data, sort_keys=True), flush=True)
+                print("Switching to the fixed BrOS package set…", flush=True)
 
                 require(digest(payload) == qoopa["sha256"] and
                         payload.stat().st_size == manifest["qoopa"]["size"],

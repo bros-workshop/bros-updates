@@ -39,13 +39,16 @@ def main():
     try:
         print(apply(Path(sys.argv[1]), protect=protect_for_caller))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, KeyboardInterrupt):
+        number = None
         try:
             if (STATE / "journal.json").exists():
                 number = read(STATE / "recovery.json")["snapshot"]
-                recover(number, uid, failure=True)
+                if recover(number, uid, failure=True):
+                    print(f"Restored packages and configuration from checkpoint #{number}.",
+                          file=sys.stderr)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-            print(f"Fixed release recovery stopped. Retry recovery for the recorded snapshot. {error}",
-                  file=sys.stderr)
+            checkpoint = f" Checkpoint #{number} is available for recovery." if number else ""
+            print(f"Package recovery stopped. {error}{checkpoint}", file=sys.stderr)
         raise
 
 
