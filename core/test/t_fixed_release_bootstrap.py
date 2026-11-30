@@ -166,6 +166,13 @@ with patch.object(fixed_release_recovery, "recover") as recover:
     recover.assert_not_called()
 assert boot.json.loads(controller.read_bytes())["complete"]
 assert not (boot.STATE / "legacy-stage").exists()
+for action in ("--prepare-legacy", "--activate-legacy"):
+    boot.legacy_action(action)
+journal.write_text(boot.json.dumps({"phase": "restored", "authorization": release}))
+for action in ("--prepare-legacy", "--activate-legacy"):
+    rejected(lambda: boot.legacy_action(action), ValueError, "The package freeze was undone.")
+print("fixed release bootstrap: a completed handoff refuses desktop-only reapplication after undo")
+journal.write_text(boot.json.dumps({"phase": "active", "authorization": release}))
 print("fixed release bootstrap: restart recovers unfinished legacy handoff and preserves committed packages")
 
 # A desktop failure before the package journal can reuse only its original

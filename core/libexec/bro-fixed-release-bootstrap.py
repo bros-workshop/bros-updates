@@ -304,6 +304,11 @@ def legacy_action(action):
         return
     context = read(context_path)
     if context.get("complete"):
+        if action in {"--prepare-legacy", "--activate-legacy"}:
+            with exclusive(STATE):
+                journal = STATE / "journal.json"
+                check(journal.exists() and read(journal)["phase"] == "active",
+                      "The package freeze was undone. Keep using this BrOS release until a supported signed update is available.")
         return
     auth = read(STATE / "pending.json")
     if "factory" in auth:
