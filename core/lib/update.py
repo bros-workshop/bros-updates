@@ -627,10 +627,15 @@ FIXED_RECOVERY = Path("/usr/lib/bros/fixed-release/bro-fixed-release-recover.py"
 
 
 def current_tag_object(commit):
-    ref = git("rev-parse", "--verify", REF, check=False)
-    target = git("rev-parse", "--verify", f"{REF}^{{commit}}", check=False)
-    if not ref.returncode and not target.returncode and target.stdout.strip() == commit:
-        return ref.stdout.strip()
+    saved = f"refs/hyprbro/fixed-baseline/{commit}"
+    for ref in (saved, REF):
+        oid = git("rev-parse", "--verify", ref, check=False)
+        target = git("rev-parse", "--verify", f"{ref}^{{commit}}", check=False)
+        if not oid.returncode and not target.returncode and target.stdout.strip() == commit:
+            if ref != saved:
+                # Keep the first migration tag before a later fetch changes REF.
+                git("update-ref", saved, oid.stdout.strip())
+            return oid.stdout.strip()
     return None
 
 
@@ -666,7 +671,7 @@ def pack_desktop_tag(candidate, target):
                     pack.kill()
 
 
-def authorize_fixed_desktop(candidate):
+def authorize_fixed_desktop(candidate, previous):
     if not FIXED_VERIFIER.is_file():
         raise UpdateError("The installed fixed-release verifier is unavailable.")
     extra = None
@@ -683,12 +688,17 @@ def authorize_fixed_desktop(candidate):
         pack_desktop_tag(candidate, Path(stage) / "release.bundle")
         # Ask only for this installed command. Do not refresh a reusable
         # credential for subsequent desktop scripts.
-        if run("sudo", "-k", check=False).returncode:
+        if run("/usr/bin/sudo", "-k", check=False).returncode:
             raise UpdateError("Could not clear the administrator authorization before a desktop update.")
-        result = run("sudo", "-k", *flags, FIXED_VERIFIER, "--authorize-desktop", stage,
-                     candidate["tag"], candidate["commit"], extra=extra, check=False)
+        result = run("/usr/bin/sudo", "-k", *flags, FIXED_VERIFIER, "--authorize-desktop", stage,
+                     candidate["tag"], candidate["commit"], previous or "-", extra=extra, check=False)
         if result.returncode:
             raise UpdateError(safe_text(result.stderr) or "The installed verifier refused this release.")
+        number = result.stdout.strip()
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", number):
+            raise UpdateError("The installed verifier did not return a Snapper root checkpoint.")
+        print(f"Saved Snapper root snapshot #{number}.", flush=True)
+        return number
 
 
 def fixed_recovery(action, *arguments, optional=False):
@@ -757,7 +767,8 @@ def recover(record, *, undo=False):
     if kept:
         record["snapshots"] = kept
     save(RECORD, record)
-    snapshots.finish(run, pending.get("snapshot"), kept)
+    if not fixed_desktop:
+        snapshots.finish(run, pending.get("snapshot"), kept)
     if undo and fixed:
         version = old.get("tag") or active_version()
         print(f"Rolled back. You're on {version} again." if version else "Rolled back to your previous BrOS release.")
@@ -827,10 +838,12 @@ def apply(config, target, *, verified_local=None, user_only=False):
         if config["channel"] == "edge" and not target:
             print("Installing the unauthenticated edge branch you selected.", flush=True)
 
+    kept = snapshots.history(record)
+    number = None
     if frozen:
-        authorize_fixed_desktop(candidate)
         if wanted or candidate.get("packages"):
             raise UpdateError("This frozen system requires a supported new generation for package changes.")
+        number = authorize_fixed_desktop(candidate, kept.get("successful"))
 
     components = installed_components()
     if "core" not in components:
@@ -860,12 +873,11 @@ def apply(config, target, *, verified_local=None, user_only=False):
             old["tag_object"] = old_tag_object
     branch = git("symbolic-ref", "--short", "-q", "HEAD", check=False).stdout.strip() or None
     payload = packages.stage(candidate["packages"], tree, STATE) if wanted else nullcontext()
-    kept = snapshots.history(record)
     desktop_only = user_only or frozen
     with payload as batch, (nullcontext() if desktop_only else sudo_ticket()):
         if not desktop_only:
             snapshots.prune(run, kept, pressure_only=True)
-        number = None if desktop_only else snapshot()
+            number = snapshot()
         # Keep the previous objects reachable independently of user branches and the next fetch.
         git("update-ref", "refs/hyprbro/previous", old_commit)
         prior = RELEASE / "previous"
@@ -915,7 +927,8 @@ def apply(config, target, *, verified_local=None, user_only=False):
             if user_only:
                 raise UpdateError("Promotion failed. Restored the previous BrOS desktop and its managed files.") from exc
             raise UpdateError(f"Update failed. Restored the previous BrOS release. Snapper root snapshot #{number} was kept.") from exc
-        snapshots.finish(run, number, kept)
+        if not frozen:
+            snapshots.finish(run, number, kept)
     STATUS.unlink(missing_ok=True)
     undo = "bro dev daily undo" if user_only else "bro update undo"
     print(f"BrOS is now on {new['tag'] or new['commit'][:12]}. To go back, run {undo}.")

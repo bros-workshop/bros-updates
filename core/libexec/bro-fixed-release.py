@@ -26,12 +26,12 @@ def main():
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(INSTALL))
     from fixed_release_apply import apply, authorize_desktop
-    if len(sys.argv) == 5 and sys.argv[1] == "--authorize-desktop":
-        _, _, stage, tag, commit = sys.argv
-        authorize_desktop(Path(stage), tag, commit)
+    if len(sys.argv) == 6 and sys.argv[1] == "--authorize-desktop":
+        _, _, stage, tag, commit, previous = sys.argv
+        print(authorize_desktop(Path(stage), tag, commit, previous))
         return
     if len(sys.argv) != 2:
-        raise ValueError("Expected a transition stage or --authorize-desktop STAGE TAG COMMIT.")
+        raise ValueError("Expected a transition stage or --authorize-desktop STAGE TAG COMMIT PREVIOUS_CHECKPOINT.")
     from fixed_release_recovery import STATE, protect, read, recover
     uid = int(os.environ.get("SUDO_UID", "0"))
 

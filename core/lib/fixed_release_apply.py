@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import stat
 import subprocess
@@ -191,12 +192,55 @@ def flush_packages(root, database):
                        env={"PATH": "/usr/bin", "LC_ALL": "C"})
 
 
-def authorize_desktop(stage, tag, commit, *, state=Path("/var/lib/bros-fixed-release"), anchor=ANCHOR):
+DESKTOP_SNAPSHOT = re.compile(r"[1-9][0-9]{0,9}")
+DESKTOP_MARKER = {"bros-update": "fixed-desktop"}
+
+
+def desktop_snapshot(tag, previous, *, runner=subprocess.run):
+    command = ("/usr/bin/snapper", "--no-dbus", "-c", "root")
+
+    def snapper(*args):
+        return runner([*command, *args], env={"PATH": "/usr/bin", "LC_ALL": "C"},
+                      check=True, capture_output=True, text=True).stdout.strip()
+
+    require(previous == "-" or DESKTOP_SNAPSHOT.fullmatch(previous), "Invalid previous desktop checkpoint.")
+    number = snapper("create", "--print-number", "--read-only", "--userdata", "bros-update=fixed-desktop",
+                     "--description", f"BrOS before desktop update to {tag}")
+    require(DESKTOP_SNAPSHOT.fullmatch(number), "Snapper did not return a desktop checkpoint number.")
+
+    # The old freeze checkpoint has its own marker and stays protected.
+    # Keep three desktop checkpoints including the last successful one,
+    # even if newer attempts failed before committing their desktop files.
+    try:
+        rows = load_json(snapper("--jsonout", "list", "--type", "single", "--columns",
+                                 "number,default,active,user,type,cleanup,userdata,read-only"))["root"]
+        eligible = {row["number"] for row in rows if type(row["number"]) is int and row["number"] > 0
+                    and row["default"] is False and row["active"] is False and row["user"] == "root"
+                    and row["read-only"] is True and row["type"] == "single" and row["cleanup"] == ""
+                    and row["userdata"] == DESKTOP_MARKER}
+        # Incomplete snapshot output must never authorize deletions.
+        if int(number) in eligible:
+            keep = {int(number)}
+            if previous != "-" and int(previous) in eligible:
+                keep.add(int(previous))
+            keep.update(sorted(eligible - keep, reverse=True)[:3 - len(keep)])
+            remove = sorted(eligible - keep)
+            if remove:
+                snapper("delete", *(str(item) for item in remove))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        # A retention failure cannot make the new checkpoint unsafe.
+        pass
+    return number
+
+
+def authorize_desktop(stage, tag, commit, previous, *, state=Path("/var/lib/bros-fixed-release"),
+                      anchor=ANCHOR):
     state = owned(owned_tree(state), private=True)
     with (exclusive(state), directory(stage) as inputs,
           tempfile.TemporaryDirectory(dir=state) as temporary):
         journal = load_json(owned(state / "journal.json", private=True, file=True).read_bytes())
         check_desktop_candidate(Path(temporary), inputs, {"tag": tag, "commit": commit}, journal, anchor)
+        return desktop_snapshot(tag, previous)
 
 
 def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
