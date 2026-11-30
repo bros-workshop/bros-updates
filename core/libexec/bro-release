@@ -111,6 +111,8 @@ case "$cmd" in
                 # refresh. Only then does the root monitor commit the handoff.
                 if [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
                     [ -f "$rel/$id/core/update/fixed-release.json" ]; then
+                    python3 -IB "$rel/$id/core/lib/fixed_desktop_outputs.py" seal "$rel/$id" "$HOME" \
+                        "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
                     # The installed helper must be reached through sudo. A user
                     # search-permission failure must never skip package activation.
                     bro_sudo /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py --activate-legacy

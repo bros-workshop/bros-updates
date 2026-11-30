@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import update_packages as packages
 import update_snapshots as snapshots
+from fixed_desktop_outputs import Checkpoint
 
 
 VERSION = re.compile(r"v(20[0-9]{2})\.(1[0-2]|[1-9])\.(0|[1-9][0-9]{0,5})")
@@ -734,9 +735,15 @@ def recover(record, *, undo=False):
     pending = record["pending"]
     old = pending["old"]
     fixed = False
+    desktop_checkpoint = None
     fixed_desktop = pending.get("fixed_desktop", False)
     if not pending.get("user_only") and not fixed_desktop:
         if transition := pending.get("fixed_undo"):
+            desktop_checkpoint = Checkpoint(HOME, STATE, RELEASE.parent,
+                                            Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share"),
+                                            old["commit"], transition["commit"], pending["snapshot"],
+                                            pending["components"])
+            desktop_checkpoint.prepare_undo()
             if undo:
                 print("Rolling back to your previous BrOS release…", flush=True)
             fixed = fixed_recovery("restore", pending["snapshot"], old["commit"],
@@ -760,11 +767,13 @@ def recover(record, *, undo=False):
     checkout(old["commit"], pending["branch"])
     remove_additions(pending["components"], old["managed"])
     skip_root = fixed or fixed_desktop or fixed_runtime_present() or pending.get("user_only", False)
-    install(old["id"], pending["components"], user_only=skip_root)
+    install("current" if desktop_checkpoint else old["id"], pending["components"], user_only=skip_root)
     if skip_root:
         refresh(fixed_desktop=True)
     else:
         refresh()
+    if desktop_checkpoint:
+        desktop_checkpoint.restore()
     if pending["release_previous"]:
         write(RELEASE / "previous", pending["release_previous"] + "\n")
     else:

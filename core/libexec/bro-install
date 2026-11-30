@@ -561,6 +561,12 @@ if [ "$mode" = uninstall ]; then
 fi
 
 # install
+if [ "$NO_ROOT" = 0 ] && [ "$NO_PKG" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
+   [ "${HYPRBRO_INSTALL_LOCKED:-}" = 1 ] && [ "${HYPRBRO_UPDATE_SUDO:-}" = 1 ] &&
+   [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ]; then
+    python3 -IB "$HYPRBRO_ROOT/core/lib/fixed_desktop_outputs.py" capture "$HYPRBRO_ROOT" "$HOME" \
+        "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
+fi
 bro_say "Sending it. Installing BrOS $(read -r v _ 2>/dev/null <"$HYPRBRO_ROOT/VERSION" && echo "$v" || echo '?') (the HyprBro desktop)$([ "$ADOPT" = 1 ] && echo ' (adopt)')$([ -n "$SANDBOX" ] && echo " into sandbox $HOME")$(bro_dry_run && echo ' — DRY RUN')"
 step preflight "Checking the setup" preflight
 step spot "Spotting the rig" spot || bro_warn "Spotter failed; components use their defaults"
