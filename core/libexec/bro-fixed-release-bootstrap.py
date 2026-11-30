@@ -40,6 +40,9 @@ BUNDLE_LIMIT = 256 * 1024**2
 QOOPA_LIMIT = 128 * 1024**2
 INSTALL = Path("/usr/lib/bros/fixed-release")
 STATE = Path("/var/lib/bros-fixed-release")
+SNAPPER_PLUGINS = Path("/usr/lib/snapper/plugins")
+LIMINE_PLUGIN = "10-limine-snapper-sync"
+LIMINE_PLUGIN_SHA256 = "e7b138de7ae83c42e1f75ec59fa75eb0b536751bdc8bfbacb1ce0f0121e1540c"
 LEGACY_UNIT = "bros-fixed-release-legacy-recovery.service"
 LEGACY_BOOT = b"""[Unit]
 Description=Recover an interrupted BrOS fixed-release migration
@@ -233,7 +236,7 @@ def snapshot_identity(number, version, commit):
           and row["description"] in {f"BrOS before update ({version})",
                                      f"BrOS before update ({commit})"},
           "The recorded Snapper checkpoint does not match this update.")
-    return snapper, row["userdata"]
+    return row["userdata"]
 
 
 def check_esp_space(esp, active_initramfs):
@@ -294,7 +297,40 @@ def stock_checkpoint_ready(number, *, esp=Path("/boot"), machine_identity=Path("
                      "Keep using your current BrOS release and ask for help before trying this update again.")
 
 
-def protect_stock_checkpoint(snapper, userdata, number, boot_evidence, previous_boot=None):
+def verify_snapper_plugin():
+    directory = root_path(SNAPPER_PLUGINS)
+    check({item.name for item in directory.iterdir()} == {LIMINE_PLUGIN},
+          "The Snapper hooks differ from the BrOS factory installation.")
+    plugin = root_path(directory / LIMINE_PLUGIN, file=True)
+    info = plugin.stat()
+    check(info.st_gid == 0 and stat.S_IMODE(info.st_mode) == 0o755,
+          "The Limine Snapper hook has unexpected permissions.")
+    with plugin.open("rb") as stream:
+        check(hashlib.file_digest(stream, "sha256").hexdigest() == LIMINE_PLUGIN_SHA256,
+              "The Limine Snapper hook differs from the BrOS factory installation.")
+
+
+def mark_stock_checkpoint(number):
+    check(re.fullmatch(r"[1-9][0-9]*", number), "Invalid Snapper checkpoint number.")
+    verify_snapper_plugin()
+    namespace = os.readlink("/proc/self/ns/mnt")
+    # Exactly one factory plugin is present. Hide it within a private mount
+    # namespace for this metadata-only, local Snapper operation.
+    command("/usr/bin/unshare", "--mount", "--propagation", "private", "/usr/bin/bash", "-ec", """
+        test "$(/usr/bin/readlink /proc/self/ns/mnt)" != "$1"
+        test "$(/usr/bin/findmnt -nro PROPAGATION -M /)" = private
+        /usr/bin/mount -t tmpfs -o ro,nosuid,nodev,noexec tmpfs /usr/lib/snapper/plugins
+        exec /usr/bin/snapper --no-dbus -c root modify --userdata bros-update=fixed-release "$2"
+    """, "bros-protect-checkpoint", namespace, number)
+    verify_snapper_plugin()
+    output = command("/usr/bin/snapper", "--no-dbus", "-c", "root", "--jsonout", "list",
+                     "--type", "single", "--columns", "number,userdata")
+    rows = [row for row in json.loads(output)["root"] if row["number"] == int(number)]
+    check(len(rows) == 1 and rows[0]["userdata"] == {"bros-update": "fixed-release"},
+          "Snapper did not protect the update checkpoint.")
+
+
+def protect_stock_checkpoint(userdata, number, boot_evidence, previous_boot=None):
     stock_checkpoint_ready(number)
     boot = boot_evidence(Path("/"))
     if previous_boot is not None:
@@ -303,7 +339,7 @@ def protect_stock_checkpoint(snapper, userdata, number, boot_evidence, previous_
     # Protect the explicit public pending marker before its old controller can
     # convert it to an ordinary cleanup candidate.
     if userdata == {"bros-update": "pending"}:
-        command(*snapper, "modify", "--userdata", "bros-update=fixed-release", number)
+        mark_stock_checkpoint(number)
         stock_checkpoint_ready(number)
         check(boot_evidence(Path("/")) == boot, "Marking the checkpoint unexpectedly changed boot files.")
     return boot
@@ -423,9 +459,9 @@ def legacy_action(action):
             check(not (STATE / "journal.json").exists(),
                   "Use the recorded recovery procedure before another package transition.")
             number = pending["snapshot"]
-            snapper, userdata = snapshot_identity(number, context["predecessor_version"], old["commit"])
+            userdata = snapshot_identity(number, context["predecessor_version"], old["commit"])
             snapshot_tree(Path("/"), number)
-            protect_stock_checkpoint(snapper, userdata, number, boot_evidence, context["boot"])
+            protect_stock_checkpoint(userdata, number, boot_evidence, context["boot"])
             plan = read(STATE / "recovery-plan.json")
             record(STATE / "recovery-plan.json", plan | {"snapshot": number})
             record(context_path, context | {"controller": controller, "snapshot": number})
@@ -524,7 +560,7 @@ def transition(args):
               f"The launched bootstrap differs from the signed release: {name}")
     policy = json.loads(signed_blob(private, commit, PREDECESSORS, 65536))
     old_version = predecessor(policy, old, tag)
-    snapper, userdata = snapshot_identity(pending["snapshot"], old_version, old["commit"])
+    userdata = snapshot_identity(pending["snapshot"], old_version, old["commit"])
 
     runtime = work / "runtime"
     runtime.mkdir(mode=0o700)
@@ -594,7 +630,7 @@ def transition(args):
         check(not install.exists() and not (checkpoint_state / "journal.json").exists()
               and not (checkpoint_state / "policy.json").exists(),
               "The first migration has already been authorized. Use the recorded recovery procedure.")
-        boot = protect_stock_checkpoint(snapper, userdata, checkpoint, boot_evidence)
+        boot = protect_stock_checkpoint(userdata, checkpoint, boot_evidence)
         record(checkpoint_state / "policy.json", {"minimum_sequence": 1})
         record(checkpoint_state / "pending.json", authorization)
         record(checkpoint_state / "recovery-plan.json",

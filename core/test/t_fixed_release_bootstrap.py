@@ -49,8 +49,7 @@ observed_snapshot = {
     "read-only": True,
 }
 with patch.object(boot, "command", return_value=boot.json.dumps({"root": [observed_snapshot]})) as snapper:
-    assert boot.snapshot_identity("4", "v2026.11.0", boot.FIELD) == (
-        ("/usr/bin/snapper", "--no-dbus", "-c", "root"), None)
+    assert boot.snapshot_identity("4", "v2026.11.0", boot.FIELD) is None
     assert snapper.call_args.args[:7] == ("/usr/bin/snapper", "--no-dbus", "-c", "root", "--jsonout", "list", "--type")
     for changes in ({"userdata": {"bros-update": "foreign"}}, {"user": "oz"}, {"read-only": False}):
         snapper.return_value = boot.json.dumps({"root": [observed_snapshot | changes]})
@@ -99,15 +98,44 @@ with (patch.object(boot, "command", side_effect=lambda *args: next(samples)),
     assert space.call_count == 2 and clock == 2
 
 with (patch.object(boot, "stock_checkpoint_ready") as ready,
-      patch.object(boot, "command") as metadata):
-    assert boot.protect_stock_checkpoint(("/fixture/snapper",), None, "4", lambda _: {}) == {}
+      patch.object(boot, "mark_stock_checkpoint") as metadata):
+    assert boot.protect_stock_checkpoint(None, "4", lambda _: {}) == {}
     metadata.assert_not_called()
     ready.assert_called_once_with("4")
     before_and_after = iter(({"boot": "original"}, {"boot": "unexpected change"}))
-    rejected(lambda: boot.protect_stock_checkpoint(("/fixture/snapper",), {"bros-update": "pending"},
+    rejected(lambda: boot.protect_stock_checkpoint({"bros-update": "pending"},
                                                     "4", lambda _: next(before_and_after)),
              ValueError, "Marking the checkpoint unexpectedly changed boot files.")
     assert ready.call_count == 3
+
+plugin_dir = base / "snapper-plugins"
+plugin_dir.mkdir()
+plugin = plugin_dir / boot.LIMINE_PLUGIN
+plugin.write_text("fixture stock hook")
+plugin.chmod(0o755)
+with (patch.object(boot, "SNAPPER_PLUGINS", plugin_dir),
+      patch.object(boot, "LIMINE_PLUGIN_SHA256", boot.hashlib.sha256(plugin.read_bytes()).hexdigest()),
+      patch.object(boot, "command", side_effect=[
+          b"", b'{"root":[{"number":4,"userdata":{"bros-update":"fixed-release"}}]}',
+      ]) as metadata):
+    boot.mark_stock_checkpoint("4")
+    command = metadata.call_args_list[0].args
+    assert command[:6] == ("/usr/bin/unshare", "--mount", "--propagation", "private", "/usr/bin/bash", "-ec")
+    assert "exec /usr/bin/snapper --no-dbus -c root modify" in command[6]
+    assert command[-1] == "4" and plugin.read_text() == "fixture stock hook"
+    linked = plugin_dir / "20-unknown"
+    linked.symlink_to(plugin)
+    rejected(lambda: boot.mark_stock_checkpoint("4"), ValueError, "Snapper hooks differ")
+    linked.unlink()
+    plugin.chmod(0o700)
+    rejected(lambda: boot.mark_stock_checkpoint("4"), ValueError, "unexpected permissions")
+    plugin.chmod(0o755)
+    plugin.write_text("unrecognized hook")
+    rejected(lambda: boot.mark_stock_checkpoint("4"), ValueError, "hook differs")
+    other_plugin = base / "linked-plugin"
+    plugin.rename(other_plugin)
+    plugin.symlink_to(other_plugin)
+    rejected(lambda: boot.mark_stock_checkpoint("4"), ValueError, "Unsafe root path")
 
 for signer in (key, other_key):
     run("/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", signer)
@@ -272,7 +300,8 @@ def command(*args, **kwargs):
 
 with (patch.dict(boot.os.environ, {"SUDO_UID": "0"}),
       patch.object(boot, "legacy_controller", return_value=[124, "458"]),
-      patch.object(boot, "snapshot_identity", return_value=(("/fixture/snapper",), {"bros-update": "pending"})),
+      patch.object(boot, "snapshot_identity", return_value={"bros-update": "pending"}),
+      patch.object(boot, "mark_stock_checkpoint") as metadata,
       patch.object(fixed_release_recovery, "boot_evidence", return_value={}),
       patch.object(fixed_release_recovery, "snapshot_tree"),
       patch.object(boot, "stock_checkpoint_ready") as ready,
@@ -282,6 +311,7 @@ with (patch.dict(boot.os.environ, {"SUDO_UID": "0"}),
     journal.unlink()
     boot.legacy_action("--prepare-legacy")
     assert ready.call_count == 2
+    metadata.assert_called_once_with("18")
     enable.assert_called_once()
 assert boot.json.loads(plan.read_bytes())["snapshot"] == "18"
 assert boot.json.loads(controller.read_bytes())["controller"] == [124, "458"]
