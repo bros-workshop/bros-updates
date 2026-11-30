@@ -282,6 +282,9 @@ def legacy_action(action):
     if context.get("complete"):
         return
     auth = read(STATE / "pending.json")
+    if "predecessor" in auth:
+        check(auth["predecessor"] == context["predecessor"] == LEXAR,
+              "The protected authorization differs from the Lexar predecessor.")
     if action == "--prepare-legacy":
         uid = int(os.environ["SUDO_UID"])
         check(uid == context["uid"], "This staged transition belongs to another administrator.")
@@ -410,8 +413,8 @@ def transition(args):
     sys.path.insert(0, str(runtime))
     sys.dont_write_bytecode = True
     from fixed_release import (PROFILE_FORMAT, directory, inspect_payload, make_generation,
-                               profile_name, profiles, read_manifest, select_manifest)
-    from fixed_release_adopter import expected, inventory, load_json, mismatches, profile_mismatch
+                               match_profile, profile_db_path, read_manifest)
+    from fixed_release_adopter import inventory, load_json
     from fixed_release_alpm import Transaction
     from fixed_release_apply import atomic, digest, exclusive, owned, record, sync_dir
     from fixed_release_recovery import boot_evidence, snapshot_tree
@@ -431,25 +434,21 @@ def transition(args):
     lock = load_json(lock_path.read_bytes())
     db = root_path(Path("/var/lib/pacman"))
     actual = inventory(Transaction(Path("/"), db, work / "inventory.log").installed_from_disk())
-    errors = [(mismatches(expected(lock, list(groups)), actual), list(groups)) for groups in profiles()]
-    matches = [groups for differences, groups in errors if not differences]
-    if not matches:
-        closest = min(errors, key=lambda report: len(report[0]))[0]
-        raise ValueError(profile_mismatch(closest))
-    check(len(matches) == 1, "Installed packages match more than one signed profile.")
-    selected = matches[0]
-    variant = select_manifest(manifest, selected)
+    variant = match_profile(manifest, lock, old["commit"], actual)
+    selected = variant["selected"]
     for origin in variant["databases"]:
         check(origin in {"bros", "core", "extra", "multilib", "cachyos"}, "Invalid frozen database origin.")
         name = f"{origin}.db"
-        (stage / name).write_bytes(signed_blob(private, commit, f"{DATA}/{profile_name(selected)}/{name}",
+        (stage / name).write_bytes(signed_blob(private, commit, f"{DATA}/{profile_db_path(variant, origin)}",
                                                16 * 1024**2))
     checkpoint = pending["snapshot"]
     authorization = {"channel": "stable", "tag": tag, "commit": commit, "selected": selected,
                      "sequence": manifest["sequence"], "recovery": secrets.token_hex(32),
                      "pacman_conf_sha256": digest(root_path(Path("/etc/pacman.conf"), file=True))}
+    if old["commit"] == LEXAR:
+        authorization["predecessor"] = LEXAR
     with directory(stage) as inputs:
-        _, archive = read_manifest(variant, authorization, inputs, work)
+        lock, archive = read_manifest(variant, authorization, inputs, work)
         preview = work / "verified"
         preview_config = make_generation(inputs, variant, lock, preview, preview)
         try:

@@ -15,9 +15,10 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from fixed_release import (
-    OID, PROFILE_FORMAT, RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest,
-    directory, inspect_payload, make_generation, payload_metadata, profile_name, profiles,
-    read_manifest, require, select_manifest, verify_database,
+    LEXAR, LEXAR_WELCOME_LOCK, OID, PROFILE_FORMAT, RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest,
+    directory, inspect_payload, lexar_welcome_profiles, make_generation, payload_metadata,
+    profile_db_path, profile_lock, profile_name, profiles,
+    read_manifest, require, select_manifest, verify_database, verify_lexar_evidence,
 )
 from fixed_release_adopter import expected, load_json
 
@@ -77,6 +78,12 @@ def build(args, output):
     all_groups = list(max(profiles(), key=len))
     expected(lock, all_groups)
     all_rows = closure(lock, select_manifest(manifest, all_groups))
+    evidence = None
+    if args.lexar_supplement:
+        evidence = load_json(args.lexar_supplement.read_bytes())
+        verify_lexar_evidence(evidence, manifest["lock"]["sha256"])
+        require(args.pins["extra"] == evidence["extra_db_sha256"], "Use the qualified Lexar extra database source.")
+        all_rows.update(evidence["packages"])
     by_origin = {}
     for origin in sorted({row["origin"] for row in all_rows.values()} - {"bros"}):
         source = args.sync / f"{origin}.db"
@@ -100,6 +107,21 @@ def build(args, output):
                             for row in rows.values() if row["origin"] == origin})
             verify_database(path, origin, rows)
             manifest["profiles"][name][origin] = pin(path) | {"cache": archive_caches(origin, args.arch_date)}
+    if evidence is not None:
+        extra_databases = {name: {"cache": [evidence["cache"]]} for name in lexar_welcome_profiles()}
+        manifest["lexar_welcome"] = {"evidence": evidence, "extra_databases": extra_databases}
+        for groups in profiles():
+            name = profile_name(groups)
+            if name not in extra_databases:
+                continue
+            variant = select_manifest(manifest, list(groups), LEXAR)
+            rows = closure(profile_lock(lock, variant), variant)
+            path = output / profile_db_path(variant, "extra")
+            path.parent.mkdir()
+            write_db(path, {f"{row['name']}-{row['version']}": by_origin["extra"][(row["sha256"],)]
+                            for row in rows.values() if row["origin"] == "extra"})
+            verify_database(path, "extra", rows)
+            extra_databases[name].update(pin(path))
     inspect_payload(args.qoopa, qoopa, output / "base/bros.db")
     (output / "fixed-release.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
 
@@ -107,7 +129,7 @@ def build(args, output):
 def predecessor_policy(arguments):
     previous = {
         REVISION: "v2026.11.0",
-        "3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a": "v2026.11.0",
+        LEXAR: "v2026.11.0",
     }
     for arg in arguments:
         version, separator, commit = arg.partition("=")
@@ -122,6 +144,8 @@ def predecessor_policy(arguments):
 
 def candidate(args, output):
     policy = predecessor_policy(args.public_predecessor)
+    require(args.lexar_supplement or digest(args.lock) != LEXAR_WELCOME_LOCK,
+            "Supply --lexar-supplement for the qualified factory candidate.")
     # Generate an overlay for the reviewed public candidate checkout before
     # the maintainer signs it. The signed tag cannot contain its own bundle.
     update = output / "core/update"
@@ -138,18 +162,20 @@ def assemble(args, output):
     groups = args.profile.split("+") if args.profile != "base" else []
     require(tuple(groups) in set(profiles()), "Choose a factory profile using sorted group names.")
     pending = {"tag": args.tag, "commit": args.commit, "sequence": args.sequence, "selected": groups}
+    if args.predecessor:
+        pending["predecessor"] = args.predecessor
     for path, name in ((args.bundle, "release.bundle"), (args.lock, "lock.json"),
                        (args.qoopa, "bros-qoopa.pkg.tar.zst")):
         shutil.copyfile(path, output / name)
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary, directory(output) as stage:
         work = Path(temporary)
         manifest, _ = authenticate(work, stage, pending, args.anchor.read_text())
-        manifest = select_manifest(manifest, groups)
+        manifest = select_manifest(manifest, groups, args.predecessor)
         lock, payload = read_manifest(manifest, pending, stage, work)
         rows = closure(lock, manifest)
         for origin in sorted({row["origin"] for row in rows.values()}):
             name = f"{origin}.db"
-            shutil.copyfile(args.matrix / args.profile / name, output / name)
+            shutil.copyfile(args.matrix / profile_db_path(manifest, origin), output / name)
         with directory(output) as completed_stage:
             config = make_generation(completed_stage, manifest, lock, work / "repo", work / "repo")
         try:
@@ -166,6 +192,8 @@ def main():
     publisher.add_argument("--public-predecessor", action="append", default=[], metavar="TAG=COMMIT",
                            help="qualified v2026.11.x public predecessor, repeat as needed")
     for command in (builder, publisher):
+        command.add_argument("--lexar-supplement", type=Path,
+                             help="verified installer/factory/fixed-release/lexar-welcome.json")
         command.add_argument("--sync", type=Path, required=True)
         command.add_argument("--inputs", type=Path, required=True, help="reviewed factory oz5-inputs.json")
         command.add_argument("--arch-date", type=date.fromisoformat, required=True,
@@ -177,6 +205,8 @@ def main():
     assembler.add_argument("--tag", required=True)
     assembler.add_argument("--commit", required=True)
     assembler.add_argument("--profile", required=True)
+    assembler.add_argument("--predecessor", choices=[LEXAR],
+                           help="select the frozen Welcome database for the signed Lexar predecessor")
     for command in (builder, publisher, assembler):
         command.add_argument("--lock", type=Path, required=True)
         command.add_argument("--qoopa", type=Path, required=True)

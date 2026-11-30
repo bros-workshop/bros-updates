@@ -10,7 +10,7 @@ import stat
 import subprocess
 import tempfile
 
-from fixed_release import (ANCHOR, authenticate, closure, digest, directory, inspect_payload,
+from fixed_release import (ANCHOR, LEXAR, authenticate, closure, digest, directory, inspect_payload,
                            make_generation, profile_name, read_manifest, require, select_manifest)
 from fixed_release_adopter import (check_transaction, expected, inventory, load_json, match,
                                    mismatches, profile_mismatch, SHA, shape)
@@ -100,8 +100,9 @@ def state_policy(state):
     policy = load_json(policy_path.read_bytes())
     pending = load_json(pending_path.read_bytes())
     shape(policy, {"minimum_sequence"}, "fixed-release root policy")
+    optional = {"predecessor"} if pending.get("predecessor") == LEXAR else set()
     shape(pending, {"channel", "tag", "commit", "sequence", "selected", "pacman_conf_sha256",
-                    "recovery"}, "root transition authorization")
+                    "recovery"} | optional, "root transition authorization")
     require(type(policy["minimum_sequence"]) is int and policy["minimum_sequence"] > 0
             and type(pending["sequence"]) is int and pending["sequence"] >= policy["minimum_sequence"]
             and pending["channel"] == "stable" and match(SHA, pending["pacman_conf_sha256"])
@@ -179,9 +180,11 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
               tempfile.TemporaryDirectory(dir=repos) as staging):
             work = Path(temporary)
             manifest, manifest_hash = authenticate(work, inputs, pending, anchor)
-            manifest = select_manifest(manifest, pending["selected"])
+            manifest = select_manifest(manifest, pending["selected"], pending.get("predecessor"))
             lock, payload = read_manifest(manifest, pending, inputs, work)
             profile = profile_name(pending["selected"]).replace("+", "-")
+            if "lexar_welcome" in manifest:
+                profile = f"lexar-{profile}"
             generation = f"bros-fixed-{pending['sequence']}-{manifest_hash[:16]}-{profile}"
             destination = repos / generation
             frozen = make_generation(inputs, manifest, lock, Path(staging) / generation, destination)

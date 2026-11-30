@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import base64
 import hashlib
+import json
 from itertools import combinations
 import os
 from pathlib import Path
@@ -10,11 +11,15 @@ import stat
 import subprocess
 import tarfile
 
-from fixed_release_adopter import expected, GROUPS, identity, load_json, match, SHA, shape
+from fixed_release_adopter import (expected, GROUPS, identity, load_json, match, mismatches,
+                                   profile_mismatch, SHA, shape)
 
 FORMAT = "bros-fixed-release-transition-v1"
 PROFILE_FORMAT = "bros-fixed-release-transition-v2"
 REVISION = "9dcf7121cc856a8026316c720321422d7c28119a"
+LEXAR = "3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a"
+LEXAR_WELCOME_LOCK = "f545f647e65042391a2ac1a1869d5eac3408b637172765521ac925c86a9ade12"
+LEXAR_WELCOME_PIN = "7eb878717da6b9b142415cc6a0749b42ad8ea7c36b5291c5b67aa97f2d0dfb22"
 TAG = re.compile(r"v[0-9]+(?:\.[0-9]+){2}")
 OID = re.compile(r"[0-9a-f]{40}")
 ORIGINS = {"core", "extra", "multilib", "cachyos", "bros"}
@@ -126,22 +131,95 @@ def profile_name(selected):
     return "+".join(selected) or "base"
 
 
-def select_manifest(manifest, selected):
+def lexar_welcome_profiles():
+    return {profile_name(groups) for groups in profiles() if "welcome" in groups}
+
+
+def verify_lexar_evidence(evidence, lock_sha256):
+    canonical = json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
+    require(hashlib.sha256(canonical).hexdigest() == LEXAR_WELCOME_PIN,
+            "Lexar Welcome evidence differs from the qualified package supplement.")
+    require(evidence["predecessor"] == LEXAR and evidence["lock_sha256"] == lock_sha256 == LEXAR_WELCOME_LOCK,
+            "Lexar Welcome evidence does not qualify this predecessor and lock.")
+
+
+def select_manifest(manifest, selected, predecessor=None):
+    use_lexar = predecessor == LEXAR and "welcome" in selected
     if not isinstance(manifest, dict) or manifest.get("format") != PROFILE_FORMAT:
+        require(not use_lexar, "Lexar Welcome requires a signed profile matrix.")
         return manifest
-    shape(manifest, {"format", "sequence", "revision", "lock", "qoopa", "profiles"},
+    optional = {"lexar_welcome"} & manifest.keys()
+    shape(manifest, {"format", "sequence", "revision", "lock", "qoopa", "profiles"} | optional,
           "fixed-release profile manifest")
     require(isinstance(selected, list) and all(isinstance(group, str) for group in selected)
             and tuple(selected) in set(profiles()), "Invalid root-authorized factory profile.")
     variants = manifest["profiles"]
     shape(variants, {profile_name(groups) for groups in profiles()}, "factory profile matrix")
-    return {key: manifest[key] for key in ("sequence", "revision", "lock", "qoopa")} | {
-        "format": FORMAT, "selected": selected, "databases": variants[profile_name(selected)],
+    name = profile_name(selected)
+    result = {key: manifest[key] for key in ("sequence", "revision", "lock", "qoopa")} | {
+        "format": FORMAT, "selected": selected, "databases": variants[name],
+    }
+    if optional:
+        supplement = manifest["lexar_welcome"]
+        shape(supplement, {"evidence", "extra_databases"}, "Lexar Welcome supplement")
+        evidence = supplement["evidence"]
+        verify_lexar_evidence(evidence, manifest["lock"]["sha256"])
+        shape(supplement["extra_databases"], lexar_welcome_profiles(), "Lexar Welcome database matrix")
+        if use_lexar:
+            pin = supplement["extra_databases"][name]
+            require(pin["cache"] == [evidence["cache"]], "Lexar Welcome cache differs from reviewed evidence.")
+            result["databases"] = variants[name] | {"extra": pin}
+            result["lexar_welcome"] = evidence
+    require(not use_lexar or optional, "Signed release is missing the Lexar Welcome supplement.")
+    return result
+
+
+def profile_db_path(manifest, origin):
+    name = profile_name(manifest["selected"])
+    if origin == "extra" and "lexar_welcome" in manifest:
+        name = f"lexar-{name}"
+    return f"{name}/{origin}.db"
+
+
+def profile_lock(lock, manifest):
+    if "lexar_welcome" not in manifest:
+        return lock
+    evidence = manifest["lexar_welcome"]
+    verify_lexar_evidence(evidence, manifest["lock"]["sha256"])
+    group = evidence["group"]
+    require(group in manifest["selected"], "Lexar evidence requires the Welcome selection.")
+    packages = lock["packages"]
+    groups = lock["groups"]
+    extra = evidence["packages"]
+    require(not extra.keys() & {row["name"] for row in packages.values()}
+            and not {row["sha256"] for row in extra.values()} & packages.keys()
+            and not extra.keys() & lock["preserve"].keys(),
+            "Lexar Welcome packages conflict with the factory lock.")
+    return lock | {
+        "packages": packages | {row["sha256"]: row for row in extra.values()},
+        "groups": groups | {group: groups[group] | {name: row["sha256"] for name, row in extra.items()}},
     }
 
 
+def match_profile(manifest, lock, predecessor, actual):
+    reports = []
+    for groups in profiles():
+        selected = list(groups)
+        variant = select_manifest(manifest, selected, predecessor)
+        wanted = expected(profile_lock(lock, variant), selected)
+        reports.append((mismatches(wanted, actual), variant))
+    matches = [variant for differences, variant in reports if not differences]
+    if not matches:
+        closest = min(reports, key=lambda report: len(report[0]))[0]
+        raise ValueError(profile_mismatch(closest))
+    require(len(matches) == 1, "Installed packages match more than one signed profile.")
+    return matches[0]
+
+
 def read_manifest(manifest, pending, stage_fd, private):
-    shape(manifest, {"format", "sequence", "revision", "selected", "lock", "qoopa", "databases"},
+    use_lexar = pending.get("predecessor") == LEXAR and "welcome" in pending["selected"]
+    supplement = {"lexar_welcome"} if use_lexar else set()
+    shape(manifest, {"format", "sequence", "revision", "selected", "lock", "qoopa", "databases"} | supplement,
           "fixed-release manifest")
     require(manifest["format"] == FORMAT and type(manifest["sequence"]) is int
             and manifest["sequence"] == pending["sequence"]
@@ -154,6 +232,7 @@ def read_manifest(manifest, pending, stage_fd, private):
     copy_input(stage_fd, "lock.json", lock_path, limit=lock_pin["size"], **lock_pin)
     lock = load_json(lock_path.read_bytes())
     require(lock.get("revision") == REVISION, "Lock is for a different predecessor.")
+    lock = profile_lock(lock, manifest)
     require(expected(lock, pending["selected"])["noctalia"] == ("5.6.0-1", "x86_64"),
             "Only the oz5 Noctalia 5.6.0-1 predecessor is authorized.")
 

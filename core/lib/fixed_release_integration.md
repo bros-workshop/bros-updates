@@ -11,7 +11,7 @@ both launched files with the authenticated Git objects. This initial sudo
 launch is the one-time trust boundary on the legacy desktop.
 
 The authenticated bootstrap checks the signed predecessor list, the actual
-Noctalia inventory against the eight signed profiles and the pre-update
+Noctalia inventory against the signed profiles for that exact predecessor and the pre-update
 Snapper checkpoint. It copies the chosen lock, package and repository
 databases out of the signed Git tree. It verifies the immutable stage before
 installing the authenticated verifier and recovery tools in
@@ -36,14 +36,22 @@ signature support, ssh-keygen, zstd, pacman-conf, systemd and coreutils sync.
 
 Use `core/tools/fixed-release-stage.py candidate` with the reviewed oz5
 source DB pins, the exact lock and the qualified Qoopa archive. Provide the
-reviewed oz5 Arch archive date via `--arch-date 2026-11-26`. The tool
-checks it against the factory input pins. Add each
+reviewed oz5 Arch archive date via `--arch-date 2026-11-26` and the qualified
+factory evidence via `--lexar-supplement PATH/lexar-welcome.json`. The tool
+checks both against the factory pins. Add each
 qualified public predecessor with
 `--public-predecessor v2026.11.N=FULL_PUBLIC_COMMIT`. The field commit is
 included automatically. Review and commit the generated `core/update`
 overlay to the clean public candidate before signing. It contains the
-manifest, exact predecessor list, eight database profiles, lock and Qoopa
-archive. The updater reads this data from the same signed Git checkout and
+manifest, exact predecessor list, eight database profiles, the supplemental
+Lexar Welcome `extra` databases, lock and Qoopa archive. Exact signed Lexar
+commit `3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a` uses the supplement only
+when Welcome is installed. That profile preserves Arch Extra
+`grim 1.5.0-2` and `hyprland-protocols 0.8.0-1`. The supplement pins the
+package rows and signatures, lock digest, Lexar tag object, source database
+and dated cache. It shares the other origin databases with the same factory
+selection. For standalone qualification of this stage, pass
+`assemble --predecessor 3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a`. The updater reads this data from the same signed Git checkout and
 does not need a second download of the bundle. Review public redistribution
 rights and the packed checkout size against the bootstrap's 256 MiB bundle bound
 before signing.
@@ -62,7 +70,7 @@ Create `/var/lib/bros-fixed-release` with mode 0700 and
 `policy.json` contains only `minimum_sequence`, a positive integer set
 independently of the offered stage and never lowered during recovery.
 
-`pending.json` contains exactly these fields.
+`pending.json` contains the following fields. The Lexar authorization adds the optional predecessor field.
 
 | Field | Value |
 | --- | --- |
@@ -72,6 +80,7 @@ independently of the offered stage and never lowered during recovery.
 | `sequence` | Root-authorized positive sequence at or above the configured minimum |
 | `selected` | Exact selected subset of `nvidia`, `steam`, `welcome`, in the same order as the manifest |
 | `pacman_conf_sha256` | SHA-256 of the audited original `/etc/pacman.conf` |
+| `predecessor` | Exact Lexar commit ID, recorded by the bootstrap for Lexar only |
 | `recovery` | Opaque, nonempty identifier of the hook's protected recovery record, at most 256 characters |
 
 Create this authorization from root-verified transition identity, host profile
@@ -112,7 +121,9 @@ verifies the copied bytes before any package operation.
 
 The signed profile-matrix manifest uses
 `bros-fixed-release-transition-v2` and replaces `selected` and `databases`
-with `profiles`. This maps eight profile names to database objects. After
+with `profiles`. This maps eight profile names to database objects. The
+`lexar_welcome` object contains separately pinned evidence and maps the four
+Welcome selections to their replacement `extra` database pins. After
 selecting a profile, the verifier validates the following internal manifest.
 
 | Key | Value |
@@ -126,7 +137,7 @@ selecting a profile, the verifier validates the following internal manifest.
 | `databases` | Origin to object with lowercase hex `sha256`, integer byte `size` and string array `cache` |
 
 Frozen databases contain the exact selected, post-transition lock closure,
-excluding stock Noctalia and preserved private packages. Keep original
+including the qualified Lexar supplement when selected and excluding stock Noctalia and preserved private packages. Keep original
 upstream `desc` metadata, including the embedded `PGPSIG`. The helper
 verifies the DB digests, exact identity, sizes, hashes and upstream signature
 bytes. The BrOS DB metadata must match the authorized Qoopa archive for
