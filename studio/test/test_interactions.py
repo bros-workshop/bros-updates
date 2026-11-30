@@ -82,6 +82,14 @@ def audit(root):
     for suffix in ("a", "b"):
         page_id = f"fixture-{suffix}"
         (pages / f"{page_id}.json").write_text(json.dumps(dict(page, id=page_id, title=f"Fixture {suffix.upper()}")))
+    scroll_options = [{"key": f"control-{i}", "type": "toggle", "label": f"Control {i}", "default": False}
+                      for i in range(25)]
+    scroll_options[0] = {"key": "scroll-choice", "type": "choice", "label": "Scroll choice",
+                         "default": "tile-0", "layout": "tiles",
+                         "choices": [{"value": f"tile-{i}", "label": f"Tile {i}"} for i in range(25)]}
+    scroll_page = dict(page, id="fixture-scroll", title="Fixture Scroll",
+                       sections=[{"title": "Choices", "options": scroll_options}])
+    (pages / "fixture-scroll.json").write_text(json.dumps(scroll_page))
     def option(file, key):
         page = json.loads((REPO / file).read_text())
         return next(o for section in page["sections"] for o in section["options"] if o["key"] == key)
@@ -117,6 +125,7 @@ def audit(root):
         studio: app
         studioWindow: win
         rail: rail
+        rows: rowList
         grid: choicesGrid
         stage: stage
         previewFrame: frame

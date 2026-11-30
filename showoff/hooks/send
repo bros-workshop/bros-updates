@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# showoff hooks/send LEVEL - locked-in (a game started) ends a running show; full-send/chill leave it alone (the
+# level is read when a show starts: chill = lighter effects, fewer particles).
+[ "${1:-}" = locked-in ] || exit 0
+[ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && exit 0
+comp="$(dirname "$(dirname "$(readlink -f "$0")")")"
+timeout 6 "$comp/bin/bro-show" stop >/dev/null 2>&1 || true
+exit 0

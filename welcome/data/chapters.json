@@ -1162,6 +1162,15 @@
    "lilbro": "you're a natural.",
    "options": [
     {
+     "id": "count",
+     "label": "Workspace count",
+     "source": {"page": "workspaces", "key": "count"},
+     "get": ["bro", "workspaces", "get", "count"],
+     "set": ["bro", "workspaces", "set", "count", "{value}"],
+     "preview": false,
+     "journal": "value"
+    },
+    {
      "id": "enabled",
      "source": {
       "page": "kickflip",
@@ -1601,8 +1610,9 @@
       [
        "bro",
        "shelf",
-       "demo",
-       "notify"
+       "try",
+       "notification",
+       "--or-demo"
       ]
      ],
      "gap": 2.2

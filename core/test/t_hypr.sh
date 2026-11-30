@@ -24,6 +24,9 @@ verify() { # verify NAME [ONLY-ALLOWED-ERROR]: "config ok", or (with a 2nd arg) 
     no "verify-config ($1): rc=$rc $(tail -n4 <<<"$out" | tr '\n' ' ')"
 }
 verify "base only"
+"$R/bin/bro" workspaces set count 10
+verify "ten persistent workspaces"
+"$R/bin/bro" workspaces unset count
 echo 'hl.config({ general = { gaps_in = 4 } })' >"$H/hyprbro/50-good.lua"
 echo 'error("this fragment is broken on purpose")' >"$H/hyprbro/60-runtime-error.lua"
 echo 'this is ( not lua' >"$H/hyprbro/61-syntax-error.lua"

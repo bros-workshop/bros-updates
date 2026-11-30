@@ -8,7 +8,7 @@ headline = "From power button to desktop, one designed sequence."
 body = """
 **Drop In** themes everything between pressing the power button and seeing your desktop, in the deck's
 colors, around one motif — **the ring**: the boot menu (Limine) frames a big unlit ring; the splash
-(Plymouth) draws it with a comet and plays one shuffled **act**; the login screen (SDDM) opens on the same
+(Plymouth) draws it with a comet and plays a deck-selected **act** (Torus on a fresh installation). The login screen (SDDM) opens on the same
 ring; and the desktop **entrance** expands it as an iris and the desktop blooms through. Boot screens are
 system files, so applying them asks for sudo (`bro boot apply`); originals are backed up and restored.
 """

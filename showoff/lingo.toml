@@ -1,0 +1,96 @@
+format = 1
+component = "showoff"
+title = "Show Off"
+group = "screens"
+summary = "an automated demo reel of the BrOS desktop"
+headline = "Flex the desktop. Touch nothing."
+body = """
+`bro show off` plays a one-minute demo of BrOS on the monitor you're looking at: decks re-skin the desktop, windows
+drop in and burn out, the cube spins, the screensaver drifts off and the lock screen warms up. It runs on a stage of
+its own, so **nothing you set changes**, and any key, click or scroll ends it right away.
+
+- Less motion (Welcome's Motion setting) gets a calm cut: no cube, no window effects, stills instead of the saver.
+- On battery the effects are lighter; while a game runs (locked in) or after `bro bail`, the show waits.
+- `bro show off --short` is the 30-second cut, `bro show off --plan` lists what this machine would show.
+"""
+names = ["demo", "demo mode", "showcase", "show off", "showroom", "attract mode"]
+status = "live"
+see = ["bro welcome", "component:longboard", "component:drip"]
+tips = ["`bro show off` runs the whole desktop demo; any key ends it and nothing you set changes.",
+        "Showing BrOS to a friend? `bro show off --short` is the 30-second cut."]
+
+[[command]]
+path = "show"
+summary = "the desktop demo reel: play it, stop it, check it"
+body = "Run `bro show off` to play the demo of the BrOS desktop. `bro show off --plan` lists the acts, `bro show stop` ends a show that's on."
+safety = "read"
+validate = { kind = "argparse", lib = "showoff/lib", module = "showoff.cli" }
+no_sentence = "The bare move only prints the three show commands."
+
+[[command]]
+path = "show off"
+summary = "play the BrOS demo reel (any key ends it)"
+headline = "Flex the desktop. Touch nothing."
+body = """
+Plays about a minute of BrOS on the focused monitor: decks, window effects, the cube, the screensaver and the lock
+screen, each with the sentence that does it. It runs on a stage of its own, so nothing you set changes. Any key,
+click or scroll ends it, so does switching away from it, `bro show stop` or the panic key.
+
+Less motion gets a calm cut (no cube, no window effects, stills instead of the saver); `--motion full|less` overrides
+it for one show.
+"""
+safety = "read"
+usage = "bro show off [--short] [--motion full|less] [--only ACTS] [--plan [--json]]"
+examples = [["bro show off", "the whole reel, about a minute"], ["bro show off --short", "the 30-second cut"],
+            ["bro show off --only decks,cube", "just those acts"], ["bro show off --plan", "what this machine would show"]]
+flags = [
+    { name = "--short", summary = "the 30-second cut (decks, effects, cube)" },
+    { name = "--motion", arg = "MOTION", values = ["full", "less"], summary = "full or less motion for this show" },
+    { name = "--only", arg = "ACTS", values = ["decks", "drip", "cube", "zone", "lock"], summary = "just these acts, comma-separated" },
+    { name = "--plan", summary = "list the acts this machine would get, play nothing" },
+    { name = "--json", summary = "with --plan: the whole plan as JSON" },
+    { name = "--headless", arg = "WxH", summary = "tests: a private output of this size, no window", hidden = true },
+    { name = "--frames", arg = "DIR", summary = "tests: save frames in a directory", hidden = true },
+    { name = "--frame-every", arg = "SECONDS", summary = "tests: seconds between frames", hidden = true },
+    { name = "--record", arg = "FILE", summary = "tests: record a clip", hidden = true },
+    { name = "--log-dir", arg = "DIR", summary = "tests: keep the logs in a new, empty directory", hidden = true },
+]
+
+[[command]]
+path = "show stop"
+summary = "end a show that's on (the desktop comes back as it was)"
+safety = "read"
+
+[[command]]
+path = "show status"
+summary = "is a show on right now?"
+safety = "read"
+
+[[phrase]]
+say = ["show off", "show it off", "flex (the|my) desktop", "show me what (you|it|bros) (got|can do)", "play the (bros|desktop) demo",
+       "put on the (desktop) show", "demo mode", "run the demo"]
+run = "show off"
+theme = "screens"
+summary = "the whole desktop demo, about a minute"
+
+[[phrase]]
+say = ["show off quick|quickly", "(the) short demo", "quick demo"]
+run = "show off --short"
+theme = "screens"
+summary = "the 30-second cut"
+
+[[phrase]]
+say = ["show off calmly", "calm demo", "(the) demo with less motion"]
+run = "show off --motion less"
+theme = "screens"
+summary = "the demo without the cube or window effects"
+
+[[phrase]]
+say = ["stop the (desktop) show|demo", "end the (bros|desktop) demo", "stop showing off", "enough showing off"]
+run = "show stop"
+theme = "screens"
+
+[[phrase]]
+say = ["is the (desktop) show|demo running|on"]
+run = "show status"
+theme = "screens"

@@ -34,5 +34,5 @@
   "noctalia": { "palette": "wallpaper", "wallpaper_scheme": "m3-tonal-spot", "mode": "dark" },
   "bouncer": { "style": "crt" },
   "zone": { "saver": "starfield" },
-  "dropin": { "plymouth": "shuffle", "entrance": "crt-warmup" }
+  "dropin": { "plymouth": "torus", "entrance": "crt-warmup" }
 }

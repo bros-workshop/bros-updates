@@ -8,13 +8,22 @@
 set -euo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 repo=$(bro_repo)
+if [ -f "$HYPRBRO_ROOT/.hyprbro-release" ] && [ -r "$HYPRBRO_CONFIG/workbench.json" ]; then
+    workbench=$(jq -r '.source // empty' "$HYPRBRO_CONFIG/workbench.json")
+    [ -z "$workbench" ] || repo=$workbench
+fi
 [ -x "$repo/bin/bro" ] || bro_die "dev: no checkout found ($repo/bin/bro)"
 if [ $# -eq 0 ]; then
     echo "checkout  $repo ($(git -C "$repo" describe --always --dirty 2>/dev/null || echo 'no git'))"
     echo "release   $(readlink "$HYPRBRO_LIB/release/current" 2>/dev/null || echo 'none yet') (plain bro and the services run this)"
-    HYPRBRO_ROOT="$repo" "$repo/core/libexec/bro-release" status 2>/dev/null | sed -n 's/^HEAD/HEAD     /p' || true
-    echo "run from the checkout: bro dev <move> …   release the checkout: bro dev release --restart"
+    if [ -n "${workbench:-}" ]; then
+        echo "HEAD      $(git -C "$repo" rev-parse --short=12 HEAD 2>/dev/null || echo 'no git')"
+        echo "run from the checkout: bro dev <move> …   tested promotion: bro daily status"
+    else
+        HYPRBRO_ROOT="$repo" HYPRBRO_REPO="$repo" "$repo/core/libexec/bro-release" status 2>/dev/null | sed -n 's/^HEAD/HEAD     /p' || true
+        echo "run from the checkout: bro dev <move> …   release the checkout: bro dev release --restart"
+    fi
     exit 0
 fi
-export HYPRBRO_ROOT="$repo" HYPRBRO_DEV=1
+export HYPRBRO_ROOT="$repo" HYPRBRO_REPO="$repo" HYPRBRO_DEV=1
 exec "$repo/bin/bro" "$@"

@@ -47,6 +47,7 @@ bool parse_color(const char *s, rgba *out) {
 }
 
 const char *style_name(enum style s) { return s == STYLE_GLASS ? "glass" : s == STYLE_PLAIN ? "plain" : "crt"; }
+const char *config_glint_name(enum notify_glint g) { return g == NG_URGENT ? "urgent" : g == NG_GLINT ? "glint" : "off"; }
 const char *send_name(enum send_level s) { return s == SEND_CHILL ? "chill" : s == SEND_LOCKED_IN ? "locked-in" : "full-send"; }
 
 static void problem(const char *origin, const char *fmt, ...) {
@@ -481,6 +482,12 @@ static bool set_key(struct config *c, const char *key, const struct tval *v, con
                 *on = r != WP_OFF;
             }
         }
+    } else if (!strcmp(key, "widgets.notify_glint")) {
+        if (v->t == TV_BOOL) c->notify_glint = v->b ? NG_GLINT : NG_OFF;
+        else {
+            int r = vpick(v, origin, key, (const char *const[]){"off", "glint", "urgent"}, (const int[]){NG_OFF, NG_GLINT, NG_URGENT}, 3);
+            if (r >= 0) c->notify_glint = (enum notify_glint)r;
+        }
     } else if (!strcmp(key, "widgets.artwork")) {
         if (vbool(v, origin, key, &b)) c->artwork = b;
     } else if (!strcmp(key, "widgets.media_controls")) {
@@ -747,7 +754,7 @@ static const struct { const char *deck, *canon; } DECK_MAP[] = {
     {"font_clock", "fonts.clock"}, {"font_ui", "fonts.ui"}, {"font", "fonts.ui"}, {"media", "widgets.media"},
     {"artwork", "widgets.artwork"}, {"colors", "colors"}, {"text", "text"},
     {"media_controls", "widgets.media_controls"}, {"fetch_art", "widgets.fetch_art"}, {"battery", "widgets.battery"},
-    {"notifications", "widgets.notifications"}, {"background", "background.scene"}, {"wallpaper", "background.image"},
+    {"notifications", "widgets.notifications"}, {"notify_glint", "widgets.notify_glint"}, {"background", "background.scene"}, {"wallpaper", "background.image"},
     {"background_blur", "background.blur"}, {"background_dim", "background.dim"}, {"background_quality", "background.quality"},
     {"prism_shape", "background.prism_shape"}, {"nightmarket_walk", "background.nightmarket_walk"},
     {"nightmarket_props", "background.nightmarket_props"},
@@ -1272,8 +1279,9 @@ void config_dump(const struct config *c, FILE *f) {
     tq(f, "clock", c->font_clock);
     tq(f, "ui", c->font);
     tq(f, "label_case", c->label_case == CASE_UPPER ? "upper" : "as-written");
-    fprintf(f, "\n[widgets]\nmedia = \"%s\"\nartwork = %s\nmedia_controls = %s\nfetch_art = %s\nbattery = \"%s\"\nnotifications = \"%s\"\n", wpname(c->media_pos),
-            c->artwork ? "true" : "false", c->media_controls ? "true" : "false", c->fetch_art ? "true" : "false", wpname(c->battery_pos), wpname(c->notif_pos));
+    fprintf(f, "\n[widgets]\nmedia = \"%s\"\nartwork = %s\nmedia_controls = %s\nfetch_art = %s\nbattery = \"%s\"\nnotifications = \"%s\"\nnotify_glint = \"%s\"\n", wpname(c->media_pos),
+            c->artwork ? "true" : "false", c->media_controls ? "true" : "false", c->fetch_art ? "true" : "false", wpname(c->battery_pos), wpname(c->notif_pos),
+            config_glint_name(c->notify_glint));
     fprintf(f, "\n[background]\n");
     tq(f, "scene", config_background(c));
     if (c->wallpaper[0]) fprintf(f, "image = \"%s\"\n", c->wallpaper);
@@ -1360,6 +1368,8 @@ const char *config_template(void) {
         "# fetch_art = true\n"
         "# battery = \"top-right\"    # top-right | top-left | off\n"
         "# notifications = \"top\"    # top | top-left | off   (a count, never the contents)\n"
+        "# notify_glint = \"off\"     # off | glint | urgent   (a light beside the count as one arrives; urgent adds a\n"
+        "#                          #  red facet for critical ones until you unlock; never the contents)\n"
         "\n"
         "[background]\n"
         "# scene = \"auto\"           # auto | wallpaper | motif | an image path | a scene: monolith, plasma, rainglass, ...\n"

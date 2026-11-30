@@ -15,7 +15,7 @@
 #include <string.h>
 #include <wayland-egl.h>
 
-enum { P_SPRITE = 0, P_SHIMMER, P_CRT_OFF, P_CRT_ON, P_FROST, P_CAPTURE, P_SOLID, P_KDOWN, P_KUP, P_GEM, P_SLIDER, P_SCENEBG, P_POST, P_BAND, P_CLOCK, P_EMBLEM, P_SLIDE_WORD, P_COUNT };
+enum { P_SPRITE = 0, P_SHIMMER, P_CRT_OFF, P_CRT_ON, P_FROST, P_CAPTURE, P_SOLID, P_KDOWN, P_KUP, P_GEM, P_SLIDER, P_SCENEBG, P_POST, P_BAND, P_CLOCK, P_EMBLEM, P_SLIDE_WORD, P_GLINT, P_COUNT };
 
 struct prog {
     GLuint id;
@@ -90,7 +90,7 @@ static bool link(struct prog *p, GLuint vs, const char *fs_src) {
 static bool init_gl_objects(struct gl_ctx *g) {
     GLuint vs = compile(GL_VERTEX_SHADER, VS_QUAD);
     if (!vs) return false;
-    const char *fs[P_COUNT] = {FS_SPRITE, FS_SHIMMER, FS_CRT_OFF, FS_CRT_ON, FS_FROST, FS_CAPTURE, FS_SOLID, FS_KDOWN, FS_KUP, FS_GEM, FS_SLIDER, FS_SCENEBG, FS_POST, FS_BAND, FS_CLOCK, FS_EMBLEM, FS_SLIDE_WORD};
+    const char *fs[P_COUNT] = {FS_SPRITE, FS_SHIMMER, FS_CRT_OFF, FS_CRT_ON, FS_FROST, FS_CAPTURE, FS_SOLID, FS_KDOWN, FS_KUP, FS_GEM, FS_SLIDER, FS_SCENEBG, FS_POST, FS_BAND, FS_CLOCK, FS_EMBLEM, FS_SLIDE_WORD, FS_GLINT};
     for (int i = 0; i < P_COUNT; i++) {
         if (!link(&g->p[i], vs, fs[i])) {
             glDeleteShader(vs);
@@ -560,11 +560,34 @@ static void draw_emblem(struct locker *L, struct output *o, const struct frame *
     quad(p, s->x, s->y, (float)s->w, (float)s->h);
 }
 
+// The arrival glint's light over its facet (ui.c build_glint drew the facet itself): only while it runs.
+static void draw_glint(struct locker *L, struct output *o, const struct frame *f, struct dctx *d, float a) {
+    const struct layout *ly = &o->spr->lay;
+    if (f->glint_k < 0 || ly->glint[2] <= 0 || a <= 0.002f) return;
+    const struct config *c = &L->cfg;
+    float u = ly->u * ly->s;
+    bool urgent = c->notify_glint == NG_URGENT && L->ui.glint.urgent;
+    float second = urgent ? ly->glint[3] + 4 * u : 0.f;
+    struct prog *p = &d->g->p[P_GLINT];
+    use(d, p);
+    glUniform4f(p->geo, ly->glint[0], ly->glint[1], ly->glint[2], ly->glint[3]);
+    glUniform1f(p->t, f->glint_k);
+    glUniform1i(p->mode, f->glint_discrete ? 1 : 0);
+    glUniform1f(p->px, ly->s);
+    glUniform1f(p->alpha, a);
+    glUniform3f(p->acc, c->pal.accent.r, c->pal.accent.g, c->pal.accent.b);
+    glUniform1f(p->k, second);
+    glUniform3f(p->col, c->pal.bad.r, c->pal.bad.g, c->pal.bad.b);
+    float m = 9 * 4.5f * ly->s;   // room for the glow: 9 decay lengths (FS_GLINT), exp(-9) is far below 1/255
+    quad(p, ly->glint[0] - m, ly->glint[1] - m, ly->glint[2] + ly->glint[3] + second + 2 * m, ly->glint[2] + 2 * m);
+}
+
 // The neon / glitch clock: the glyphs the locker picked for this frame, from the atlas, laid out by
 // advance and centered in the clock box (AM/PM after them).
 static void draw_slide_word(struct dctx *d, struct output_sprites *sp, const struct config *cfg, bool post,
                             float time, float alpha) {
-    const struct sprite *w = &sp->s[SPR_WORD_MARKED];
+    const struct sprite *clean = &sp->s[SPR_WORD_CLEAN];
+    const struct sprite *w = sp->s[SPR_WORD_MARKED].tex ? &sp->s[SPR_WORD_MARKED] : clean;
     const struct palette *pal = &cfg->pal;
     struct prog *p = &d->g->p[P_SLIDE_WORD];
     use(d, p);
@@ -578,7 +601,7 @@ static void draw_slide_word(struct dctx *d, struct output_sprites *sp, const str
     glUniform3f(p->glow, pal->accent2.r, pal->accent2.g, pal->accent2.b);
     glUniform1i(p->tex2, 1);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, sp->s[SPR_WORD_CLEAN].tex);
+    glBindTexture(GL_TEXTURE_2D, clean->tex);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, w->tex);
     quad(p, w->x, w->y, w->w, w->h);
@@ -661,6 +684,8 @@ static void draw_scene(struct locker *L, struct output *o, const struct frame *f
         draw_sprite(d, &s[SPR_STATUS_C], 0, 0, a);
         draw_sprite(d, &s[SPR_STATUS_R], 0, 0, a);
         draw_sprite(d, &s[SPR_NOTIF], 0, 0, a);
+        draw_sprite(d, &s[SPR_GLINT], 0, 0, a);
+        draw_glint(L, o, f, d, a);
         float ma = a * f->media_alpha;
         draw_sprite(d, &s[SPR_ART], 0, 0, ma);
         draw_sprite(d, &s[SPR_TITLE], 0, 0, ma);

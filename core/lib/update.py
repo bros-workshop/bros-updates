@@ -507,8 +507,8 @@ def ready():
     return ident, commit
 
 
-def install(ident, components):
-    shell(RELEASE / ident, "install", "--restart", "--force-root", "--no-packages", "--yes",
+def install(ident, components, *, user_only=False):
+    shell(RELEASE / ident, "install", "--restart", "--no-root" if user_only else "--force-root", "--no-packages", "--yes",
           "--only", ",".join(components))
 
 
@@ -576,7 +576,7 @@ def recover(record):
     flip(old["id"], old["id"])
     checkout(old["commit"], pending["branch"])
     remove_additions(pending["components"], old["managed"])
-    install(old["id"], pending["components"])
+    install(old["id"], pending["components"], user_only=pending.get("user_only", False))
     refresh()
     if pending["release_previous"]:
         write(RELEASE / "previous", pending["release_previous"] + "\n")
@@ -587,14 +587,18 @@ def recover(record):
     print("Restored the previous BrOS release.")
 
 
-def apply(config, target):
+def apply(config, target, *, verified_local=None, user_only=False):
     record = read(RECORD, {})
     if "pending" in record:
-        if target != "undo":
-            raise UpdateError("An update was interrupted. Run bro update undo to recover, then retry.")
-        with sudo_ticket():
+        pending_local = record["pending"].get("user_only", False)
+        if pending_local != user_only or target != "undo":
+            recovery = "bro dev daily undo" if pending_local else "bro update undo"
+            raise UpdateError(f"An update was interrupted. Run {recovery} to recover, then retry.")
+        with nullcontext() if pending_local else sudo_ticket():
             recover(record)
         return
+    if record.get("current", {}).get("workbench") and not user_only:
+        raise UpdateError("This desktop follows the private workbench. Use bro daily status for its updates.")
     old_id, old_commit = ready()
     if target == "undo":
         candidate = record.get("previous")
@@ -602,6 +606,11 @@ def apply(config, target):
             raise UpdateError("There is no recorded update to undo for this release.")
         if config["channel"] == "stable" and candidate.get("unsigned_edge"):
             raise UpdateError("The previous install was an unsigned edge commit. Select a signed release with bro update --to TAG.")
+    elif verified_local is not None:
+        if verified_local == old_commit:
+            print("That workbench commit is already running.")
+            return
+        candidate = {"commit": verified_local, "tag": None, "workbench": True}
     else:
         candidate = available(config, target, import_commit=True)
         if candidate["commit"] == old_commit or not target and not newer(candidate, config):
@@ -625,18 +634,20 @@ def apply(config, target):
     if record.get("current", {}).get("commit") == old_commit:
         old["tag"] = record["current"]["tag"]
         old["unsigned_edge"] = record["current"].get("unsigned_edge", False)
+        old["workbench"] = record["current"].get("workbench", False)
     branch = git("symbolic-ref", "--short", "-q", "HEAD", check=False).stdout.strip() or None
-    with sudo_ticket():
-        number = snapshot()
+    with nullcontext() if user_only else sudo_ticket():
+        number = None if user_only else snapshot()
         # Keep the previous objects reachable independently of user branches and the next fetch.
         git("update-ref", "refs/hyprbro/previous", old_commit)
         prior = RELEASE / "previous"
         record["pending"] = {"old": old, "branch": branch, "components": components, "snapshot": number,
+                             "user_only": user_only,
                              "release_previous": prior.read_text().strip() if prior.is_file() else ""}
         save(RECORD, record)
         try:
             checkout(new["commit"])
-            install(new["id"], components)
+            install(new["id"], components, user_only=user_only)
             if target == "undo":
                 remove_additions(components, new["managed"])
             new["managed"] = managed_paths(components)
@@ -647,11 +658,16 @@ def apply(config, target):
             try:
                 recover(record)
             except (OSError, ValueError, subprocess.SubprocessError, UpdateError, KeyboardInterrupt) as recovery:
+                if user_only:
+                    raise UpdateError(f"Recovery stopped ({type(recovery).__name__}). Run bro dev daily undo to retry.") from exc
                 raise UpdateError(f"Recovery stopped ({type(recovery).__name__}). Use Bail if needed, then retry bro update undo. "
                                   f"Snapper root snapshot #{number} is available for manual recovery.") from exc
+            if user_only:
+                raise UpdateError("Promotion failed. Restored the previous BrOS desktop and its managed files.") from exc
             raise UpdateError(f"Update failed. Restored the previous BrOS release. Snapper root snapshot #{number} was kept.") from exc
     STATUS.unlink(missing_ok=True)
-    print(f"BrOS is now on {new['tag'] or new['commit'][:12]}. To go back, run bro update undo.")
+    undo = "bro dev daily undo" if user_only else "bro update undo"
+    print(f"BrOS is now on {new['tag'] or new['commit'][:12]}. To go back, run {undo}.")
 
 
 def auto(config, setting):

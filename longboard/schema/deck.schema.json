@@ -307,7 +307,7 @@
                                          "x-opt-in": { "class": "glitch", "values": ["glitch"] },
                                          "description": "Screensaver (zone). glitch needs opt_in glitch in a deck." } } },
     "dropin": { "type": "object", "additionalProperties": true,
-                "properties": { "plymouth": { "type": "string", "default": "shuffle" },
+                "properties": { "plymouth": { "type": "string", "default": "torus" },
                                 "entrance": { "type": "string", "default": "crt-warmup" } } },
     "topshelf": { "type": "object", "additionalProperties": true, "properties": {} }
   }

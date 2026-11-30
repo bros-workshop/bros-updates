@@ -27,6 +27,7 @@
   "animations": { "preset": "snappy", "speed": 1.0 },
   "drip": { "close": "burn", "fire": "palette", "open": "portal" },
   "kickflip": { "enabled": true, "backdrop": "rain" },
+  "dropin": { "plymouth": "verbose" },
   "cursor": { "theme": "HyprBro-Rainbow", "look": "phosphor", "size": 48 },
   "lingo": { "welcome": "bros" },
   "plasma": { "enabled": true },

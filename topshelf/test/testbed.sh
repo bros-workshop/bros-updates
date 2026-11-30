@@ -3,6 +3,7 @@
 #
 #   testbed.sh start [--profile P] [--two] [--force]   P = current | hud | island | cockpit (default cockpit)
 #                                 env TS_PLUGIN=DIR: run that plugin tree instead of ../plugin (e.g. a HEAD export)
+#                                 env TS_NOCTALIA_BIN=PATH: run a candidate shell instead of the installed binary
 #   testbed.sh profile P          swap the test bar layout (hot reload, no restart)
 #   testbed.sh shot NAME [OUT]    grim the headless output OUT (default TS-1) -> $SHOTS/NAME.png (+ NAME-bar.png crop)
 #   testbed.sh msg ARGS...        `noctalia msg` against the TEST instance only
@@ -11,9 +12,9 @@
 #   testbed.sh log [N]            tail the test Noctalia log
 #   testbed.sh status | stop
 #
-# Isolation (see RESEARCH.md section 7): everything runs under a private D-Bus session (dbus-run-session) and a
-# throwaway HOME ($TS_SANDBOX), from `env -i` with an explicit environment. Noctalia's IPC socket and lock are keyed
-# on the nested WAYLAND_DISPLAY, so `noctalia msg` here can never reach the live shell (checked below). Nothing is sent
+# Isolation (see RESEARCH.md section 7): the bed uses a private D-Bus session, throwaway HOME ($TS_SANDBOX),
+# and private XDG_RUNTIME_DIR, with an explicit environment. This isolates Noctalia IPC, PipeWire and Boombox
+# even when the nested compositor reuses the live display's socket basename. Nothing is sent
 # to the live Hyprland, not even a hyprctl read: the nested compositor connects to the parent display as a plain
 # Wayland client (the parent socket is passed explicitly; HYPRLAND_INSTANCE_SIGNATURE never is) and its own output
 # on the parent (WAYLAND-1) is disabled before it draws, so it maps no window there (Lift's method, lift/NOTES.md);
@@ -42,16 +43,19 @@ test_env() { # [extra VAR=VAL ...]
         HOME="$TS_SANDBOX" USER="${USER:-tester}" \
         XDG_CONFIG_HOME="$TS_SANDBOX/.config" XDG_DATA_HOME="$TS_SANDBOX/.local/share" \
         XDG_STATE_HOME="$TS_SANDBOX/.local/state" XDG_CACHE_HOME="$TS_SANDBOX/.cache" \
-        XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" XDG_DATA_DIRS="/usr/local/share:/usr/share" \
+        XDG_RUNTIME_DIR="$TB_RUNTIME" XDG_DATA_DIRS="/usr/local/share:/usr/share" \
         XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Hyprland \
         DBUS_SESSION_BUS_ADDRESS="$TB_BUS" WAYLAND_DISPLAY="$TB_WL" HYPRLAND_INSTANCE_SIGNATURE="$TB_SIG" \
         TOPSHELF_TESTBED=1 TOPSHELF_ISLAND_OUTPUT=TS-1 TOPSHELF_FAKE_BATTERY="$TS_OUT/fake-bat/uevent" \
         NOCTALIA_IDLE_PROFILE="${TB_IDLE_PROFILE:-0}" "$@"
 }
 
+nested_ctl() { XDG_RUNTIME_DIR="$TB_RUNTIME" hyprctl -i "$TB_SIG" "$@"; }
+
 guard_test_display() {
     [ -n "${TB_WL:-}" ] || die "no nested display recorded"
-    [ "$TB_WL" != "$LIVE_WL" ] || die "refusing: nested display == live display ($LIVE_WL)"
+    [[ ${TB_RUNTIME:-} == "$XDG_RUNTIME_DIR"/ts.?????? && -d "$TB_RUNTIME" && ! -L "$TB_RUNTIME" ]] ||
+        die "refusing: missing private test runtime"
     [ "$TB_SIG" != "$LIVE_SIG" ] || die "refusing: nested signature == live signature"
 }
 
@@ -79,10 +83,10 @@ hidden_config() {
     grep -q 'output = "WAYLAND-1", disabled = true' "$TS_OUT/nested-hidden.lua" || die "could not disable WAYLAND-1 in the nested config"
 }
 
-# instances by lock file ($XDG_RUNTIME_DIR/hypr/SIG/hyprland.lock = pid, socket): no hyprctl involved
+# Instances in the private test runtime only.
 instances() {
     local d
-    for d in "$XDG_RUNTIME_DIR"/hypr/*/; do
+    for d in "$TB_RUNTIME"/hypr/*/; do
         [ -r "$d/hyprland.lock" ] || continue
         { read -r pid; read -r wl; } < "$d/hyprland.lock" 2>/dev/null || continue
         [ -n "${pid:-}" ] && [ -n "${wl:-}" ] && printf '%s %s %s\n' "$(basename "$d")" "$pid" "$wl"
@@ -184,7 +188,9 @@ start() {
 
     # 2. nested Hyprland: a Wayland client of the parent display with its window output disabled (no window, no
     # live hyprctl); started from env -i with the sandbox HOME, its PID recorded before exec
-    local before; before=$(instances | awk '{print $1}' | tr '\n' ' ')
+    TB_RUNTIME=$(mktemp -d "$XDG_RUNTIME_DIR/ts.XXXXXX") || { kill "$buspid" 2>/dev/null; die "cannot create test runtime"; }
+    local parent_display="$LIVE_WL"
+    [[ $parent_display == /* ]] || parent_display="$XDG_RUNTIME_DIR/$parent_display"
     TB_WL="" TB_SIG=""
     local launcher="$TS_OUT/nested-launch.sh" pidfile="$TS_OUT/nested.pid"
     rm -f "$pidfile"
@@ -194,7 +200,7 @@ echo \$\$ > "$pidfile"
 exec env -i PATH="/usr/bin:/bin" LANG="${LANG:-C.UTF-8}" HOME="$TS_SANDBOX" USER="${USER:-tester}" \\
     XDG_CONFIG_HOME="$TS_SANDBOX/.config" XDG_DATA_HOME="$TS_SANDBOX/.local/share" \\
     XDG_STATE_HOME="$TS_SANDBOX/.local/state" XDG_CACHE_HOME="$TS_SANDBOX/.cache" \\
-    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$LIVE_WL" DBUS_SESSION_BUS_ADDRESS="$TB_BUS" \\
+    XDG_RUNTIME_DIR="$TB_RUNTIME" WAYLAND_DISPLAY="$parent_display" DBUS_SESSION_BUS_ADDRESS="$TB_BUS" \\
     HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_TARGET=1 \\
     nice -n 10 Hyprland -c "$TS_OUT/nested-hidden.lua" > "$TS_OUT/hyprland.stdout" 2>&1 < /dev/null
 LAUNCH
@@ -202,42 +208,43 @@ LAUNCH
     setsid "$launcher" >/dev/null 2>&1 < /dev/null &
     for _ in $(seq 50); do [ -s "$pidfile" ] && break; sleep 0.1; done
     local hpid; hpid=$(cat "$pidfile" 2>/dev/null)
-    [ -n "$hpid" ] || { kill "$buspid" 2>/dev/null; die "nested launcher did not start"; }
+    [ -n "$hpid" ] || { kill "$buspid" 2>/dev/null; rm -rf -- "$TB_RUNTIME"; die "nested launcher did not start"; }
     local line=""
     for _ in $(seq 100); do
-        line=$(instances | awk -v pid="$hpid" -v before=" $before" 'index(before, " " $1 " ") == 0 && $2 == pid { print $1, $3 }')
+        line=$(instances | awk -v pid="$hpid" '$2 == pid { print $1, $3 }')
         [ -n "$line" ] && break
-        kill -0 "$hpid" 2>/dev/null || { kill "$buspid" 2>/dev/null; die "nested Hyprland died: $(tail -5 "$TS_OUT/hyprland.stdout")"; }
+        kill -0 "$hpid" 2>/dev/null || { kill "$buspid" 2>/dev/null; rm -rf -- "$TB_RUNTIME"; die "nested Hyprland died: $(tail -5 "$TS_OUT/hyprland.stdout")"; }
         sleep 0.1
     done
     read -r TB_SIG TB_WL <<<"$line"
-    [ -n "$TB_SIG" ] || { kill "$hpid" "$buspid" 2>/dev/null; die "nested instance never appeared"; }
-    printf 'TB_BUS=%q\nTB_BUSPID=%s\nTB_HPID=%s\nTB_SIG=%s\nTB_WL=%s\nTB_PROFILE=%s\n' \
-        "$TB_BUS" "$buspid" "$hpid" "$TB_SIG" "$TB_WL" "$profile" > "$STATE"
+    [ -n "$TB_SIG" ] || { kill "$hpid" "$buspid" 2>/dev/null; rm -rf -- "$TB_RUNTIME"; die "nested instance never appeared"; }
+    printf 'TB_BUS=%q\nTB_BUSPID=%s\nTB_HPID=%s\nTB_SIG=%s\nTB_WL=%s\nTB_PROFILE=%s\nTB_RUNTIME=%q\n' \
+        "$TB_BUS" "$buspid" "$hpid" "$TB_SIG" "$TB_WL" "$profile" "$TB_RUNTIME" > "$STATE"
     guard_test_display
-    for _ in $(seq 50); do hyprctl -i "$TB_SIG" monitors 2>/dev/null | grep -q '^Monitor' && break; sleep 0.1; done
-    hyprctl -i "$TB_SIG" output create headless TS-1 >/dev/null
-    [ "$two" = 1 ] && hyprctl -i "$TB_SIG" output create headless TS-2 >/dev/null
+    for _ in $(seq 50); do nested_ctl monitors 2>/dev/null | grep -q '^Monitor' && break; sleep 0.1; done
+    nested_ctl output create headless TS-1 >/dev/null
+    [ "$two" = 1 ] && nested_ctl output create headless TS-2 >/dev/null
     sleep 0.4
-    hyprctl -i "$TB_SIG" dispatch 'hl.dsp.focus({ monitor = "TS-1" })' >/dev/null
+    nested_ctl dispatch 'hl.dsp.focus({ monitor = "TS-1" })' >/dev/null
 
     # 3. the test Noctalia
-    test_env setsid nice -n 10 noctalia > "$TS_OUT/noctalia.stdout" 2>&1 < /dev/null &
+    test_env setsid nice -n 10 "${TS_NOCTALIA_BIN:-noctalia}" > "$TS_OUT/noctalia.stdout" 2>&1 < /dev/null &
     echo "TB_NPID=$!" >> "$STATE"
-    for _ in $(seq 80); do [ -S "$XDG_RUNTIME_DIR/noctalia-$TB_WL.sock" ] && break; sleep 0.1; done
-    [ -S "$XDG_RUNTIME_DIR/noctalia-$TB_WL.sock" ] || log "warning: test noctalia socket not up yet"
+    for _ in $(seq 80); do [ -S "$TB_RUNTIME/noctalia-$TB_WL.sock" ] && break; sleep 0.1; done
+    [ -S "$TB_RUNTIME/noctalia-$TB_WL.sock" ] || log "warning: test noctalia socket not up yet"
     log "up: nested $TB_SIG on $TB_WL (pid $hpid), private bus pid $buspid, profile $profile"
 }
 
 stop() {
     [ -r "$STATE" ] || { log "not running"; return 0; }
     load_state
+    if [ -n "${TB_RUNTIME:-}" ]; then guard_test_display; fi
     # graceful first: Noctalia's shutdown stops plugin streams; give it up to 5 s before the compositor goes away
     if [ -n "${TB_NPID:-}" ] && kill "$TB_NPID" 2>/dev/null; then
         for _ in $(seq 50); do kill -0 "$TB_NPID" 2>/dev/null || break; sleep 0.1; done
     fi
     if kill -0 "$TB_HPID" 2>/dev/null; then
-        hyprctl -i "$TB_SIG" dispatch 'hl.dsp.exit()' >/dev/null 2>&1
+        if [ -n "${TB_RUNTIME:-}" ]; then nested_ctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1; fi
         for _ in $(seq 30); do kill -0 "$TB_HPID" 2>/dev/null || break; sleep 0.1; done
         kill -0 "$TB_HPID" 2>/dev/null && kill "$TB_HPID" 2>/dev/null
         sleep 0.5; kill -0 "$TB_HPID" 2>/dev/null && kill -9 "$TB_HPID" 2>/dev/null
@@ -247,8 +254,10 @@ stop() {
     [ -n "${TB_EXTRA_PIDS:-}" ] && kill $TB_EXTRA_PIDS 2>/dev/null
     pkill -P "$TB_BUSPID" 2>/dev/null; kill "$TB_BUSPID" 2>/dev/null
     sweep_orphans
-    rm -f "$XDG_RUNTIME_DIR/noctalia-$TB_WL.lock" "$XDG_RUNTIME_DIR/noctalia-$TB_WL.sock" "$XDG_RUNTIME_DIR/noctalia-dmenu-$TB_WL.sock"
-    local d="$XDG_RUNTIME_DIR/hypr/$TB_SIG"; [ -f "$d/hyprland.log" ] && cp -f "$d/hyprland.log" "$TS_OUT/hyprland.log"
+    local d="${TB_RUNTIME:-$XDG_RUNTIME_DIR}/hypr/$TB_SIG"; [ -f "$d/hyprland.log" ] && cp -f "$d/hyprland.log" "$TS_OUT/hyprland.log"
+    if [[ ${TB_RUNTIME:-} == "$XDG_RUNTIME_DIR"/ts.?????? ]]; then
+        rm -rf -- "$TB_RUNTIME"
+    fi
     rm -f "$STATE"
     log "stopped"
 }
@@ -287,8 +296,8 @@ case "$cmd" in
     profile) load_state; guard_test_display; write_profile "$1"; sed -i "s/^TB_PROFILE=.*/TB_PROFILE=$1/" "$STATE"; log "profile $1" ;;
     shot) shot "$@" ;;
     msg) load_state; guard_test_display; test_env noctalia msg "$@" ;;
-    focus) load_state; guard_test_display; hyprctl -i "$TB_SIG" dispatch "hl.dsp.focus({ monitor = \"${1:-TS-1}\" })" >/dev/null ;;
-    hc) load_state; guard_test_display; hyprctl -i "$TB_SIG" "$@" ;;
+    focus) load_state; guard_test_display; nested_ctl dispatch "hl.dsp.focus({ monitor = \"${1:-TS-1}\" })" >/dev/null ;;
+    hc) load_state; guard_test_display; nested_ctl "$@" ;;
     run) load_state; guard_test_display; test_env "$@" ;;
     bg) load_state; guard_test_display; test_env setsid "$@" >/dev/null 2>&1 < /dev/null &
         echo "TB_EXTRA_PIDS=\"${TB_EXTRA_PIDS:-} $!\"" >> "$STATE" ;;

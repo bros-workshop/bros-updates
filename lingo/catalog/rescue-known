@@ -75,6 +75,28 @@ bar get chill_factor
 bar get island_hold_ms
 bar get island_width
 bar get pause_fullscreen
+bar get prism_body
+bar get prism_exit_glint
+bar get prism_fan
+bar get prism_fuse
+bar get prism_glass
+bar get prism_icon_flash
+bar get prism_keyline
+bar get prism_meta
+bar get prism_motion
+bar get prism_primary_cut
+bar get prism_replacement
+bar get prism_restrike
+bar get prism_ripple
+bar get prism_scan
+bar get prism_secondary_cut
+bar get prism_seed
+bar get prism_spectrum
+bar get prism_speed
+bar get prism_text_bed
+bar get prism_text_energy
+bar get prism_text_ghost
+bar get prism_title
 bar profile cockpit
 bar profile hud
 bar profile island
@@ -101,6 +123,11 @@ bar set meter_style ring
 bar set net_spark accent
 bar set net_spark mirror
 bar set net_spark split
+bar set notify_style classic
+bar set notify_style island
+bar set notify_style null
+bar set notify_style prism
+bar set notify_style prism_deck
 bar set panels house
 bar set panels keep
 bar set pause_fullscreen false
@@ -110,6 +137,43 @@ bar set peace false
 bar set peace true
 bar set power_button false
 bar set power_button true
+bar set prism_body auto
+bar set prism_body dust
+bar set prism_body fade
+bar set prism_body filament
+bar set prism_body focus
+bar set prism_body loom
+bar set prism_body off
+bar set prism_body weave
+bar set prism_fuse false
+bar set prism_fuse true
+bar set prism_meta auto
+bar set prism_meta dust
+bar set prism_meta fade
+bar set prism_meta filament
+bar set prism_meta focus
+bar set prism_meta loom
+bar set prism_meta off
+bar set prism_meta weave
+bar set prism_motion calm
+bar set prism_motion full
+bar set prism_motion still
+bar set prism_replacement auto
+bar set prism_replacement dust
+bar set prism_replacement fade
+bar set prism_replacement filament
+bar set prism_replacement focus
+bar set prism_replacement loom
+bar set prism_replacement off
+bar set prism_replacement weave
+bar set prism_title auto
+bar set prism_title dust
+bar set prism_title fade
+bar set prism_title filament
+bar set prism_title focus
+bar set prism_title loom
+bar set prism_title off
+bar set prism_title weave
 bar set profile cockpit
 bar set profile hud
 bar set profile island
@@ -139,6 +203,7 @@ bar skin hearts
 bar skin potion
 bar skin segments
 bar timer 25m pizza
+bar try notification
 bar viz off
 bar viz on
 battery
@@ -483,6 +548,14 @@ customize topshelf
 customize topshelf.3
 customize wallpapers
 customize zone
+daily
+daily auto off
+daily auto on
+daily check
+daily promote
+daily setup
+daily status
+daily undo
 deck
 deck current
 deck doctor
@@ -680,7 +753,7 @@ deck set drip.close scatter
 deck set drip.fire inferno
 deck set drip.open stardust
 deck set dropin.entrance crt-warmup
-deck set dropin.plymouth shuffle
+deck set dropin.plymouth torus
 deck set fit.color_scheme dark
 deck set fit.color_scheme light
 deck set fit.colors deck
@@ -1457,6 +1530,7 @@ lock get media_controls
 lock get nightmarket_props
 lock get nightmarket_walk
 lock get notifications
+lock get notify_glint
 lock get others
 lock get outputs
 lock get pam_service
@@ -1484,6 +1558,7 @@ lock get transition
 lock get wallpaper
 lock outputs
 lock preview
+lock private
 lock set ambient auto
 lock set ambient mirror
 lock set ambient off
@@ -1574,6 +1649,9 @@ lock set nightmarket_walk true
 lock set notifications off
 lock set notifications top
 lock set notifications top-left
+lock set notify_glint glint
+lock set notify_glint off
+lock set notify_glint urgent
 lock set others blank
 lock set others clock
 lock set others full
@@ -1802,7 +1880,7 @@ longboard set drip.close scatter
 longboard set drip.fire inferno
 longboard set drip.open stardust
 longboard set dropin.entrance crt-warmup
-longboard set dropin.plymouth shuffle
+longboard set dropin.plymouth torus
 longboard set fit.color_scheme dark
 longboard set fit.color_scheme light
 longboard set fit.colors deck
@@ -2197,6 +2275,28 @@ shelf get chill_factor
 shelf get island_hold_ms
 shelf get island_width
 shelf get pause_fullscreen
+shelf get prism_body
+shelf get prism_exit_glint
+shelf get prism_fan
+shelf get prism_fuse
+shelf get prism_glass
+shelf get prism_icon_flash
+shelf get prism_keyline
+shelf get prism_meta
+shelf get prism_motion
+shelf get prism_primary_cut
+shelf get prism_replacement
+shelf get prism_restrike
+shelf get prism_ripple
+shelf get prism_scan
+shelf get prism_secondary_cut
+shelf get prism_seed
+shelf get prism_spectrum
+shelf get prism_speed
+shelf get prism_text_bed
+shelf get prism_text_energy
+shelf get prism_text_ghost
+shelf get prism_title
 shelf profile cockpit
 shelf profile hud
 shelf profile island
@@ -2223,6 +2323,11 @@ shelf set meter_style ring
 shelf set net_spark accent
 shelf set net_spark mirror
 shelf set net_spark split
+shelf set notify_style classic
+shelf set notify_style island
+shelf set notify_style null
+shelf set notify_style prism
+shelf set notify_style prism_deck
 shelf set panels house
 shelf set panels keep
 shelf set pause_fullscreen false
@@ -2232,6 +2337,43 @@ shelf set peace false
 shelf set peace true
 shelf set power_button false
 shelf set power_button true
+shelf set prism_body auto
+shelf set prism_body dust
+shelf set prism_body fade
+shelf set prism_body filament
+shelf set prism_body focus
+shelf set prism_body loom
+shelf set prism_body off
+shelf set prism_body weave
+shelf set prism_fuse false
+shelf set prism_fuse true
+shelf set prism_meta auto
+shelf set prism_meta dust
+shelf set prism_meta fade
+shelf set prism_meta filament
+shelf set prism_meta focus
+shelf set prism_meta loom
+shelf set prism_meta off
+shelf set prism_meta weave
+shelf set prism_motion calm
+shelf set prism_motion full
+shelf set prism_motion still
+shelf set prism_replacement auto
+shelf set prism_replacement dust
+shelf set prism_replacement fade
+shelf set prism_replacement filament
+shelf set prism_replacement focus
+shelf set prism_replacement loom
+shelf set prism_replacement off
+shelf set prism_replacement weave
+shelf set prism_title auto
+shelf set prism_title dust
+shelf set prism_title fade
+shelf set prism_title filament
+shelf set prism_title focus
+shelf set prism_title loom
+shelf set prism_title off
+shelf set prism_title weave
 shelf set profile cockpit
 shelf set profile hud
 shelf set profile island
@@ -2261,9 +2403,23 @@ shelf skin hearts
 shelf skin potion
 shelf skin segments
 shelf timer 25m pizza
+shelf try notification
 shelf viz off
 shelf viz on
 ship
+show
+show off
+show off --motion full
+show off --motion less
+show off --only cube
+show off --only decks
+show off --only drip
+show off --only lock
+show off --only zone
+show off --plan
+show off --short
+show status
+show stop
 sound
 sound get
 sound get charger-in
@@ -2621,6 +2777,10 @@ window
 window look shape soft
 window preview sample window.opacity_active 0.6
 window spin motion silk
+workspaces
+workspaces get count
+workspaces set count 5
+workspaces unset count
 zalgo
 zone
 zone behavior chill

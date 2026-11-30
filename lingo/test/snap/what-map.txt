@@ -46,6 +46,7 @@
    [1m[38;2;232;236;244mZone[0m[0m                [38;2;56;217;222mbro zone[0m     idle: screensaver ("zoned out") → lock → screen off
    [1m[38;2;232;236;244mPeace Out[0m[0m           [38;2;56;217;222mbro peace[0m    the power menu and the shutdown animation
    [1m[38;2;232;236;244mDrop In[0m[0m             [38;2;56;217;222mbro boot[0m     the boot chain: boot menu → splash → login → entrance
+   [1m[38;2;232;236;244mShow Off[0m[0m            [38;2;56;217;222mbro show[0m     an automated demo reel of the BrOS desktop
 
  [38;2;255;63;158m[1m⊛ [38;2;255;68;92m[1mS[38;2;255;133;47m[1mY[38;2;228;221;74m[1mS[38;2;64;218;159m[1mT[38;2;74;157;246m[1mE[38;2;182;105;255m[1mM[0m [38;2;139;147;167m─────────────────────────────────────────────────────────────────────────────────────[0m
    [1m[38;2;232;236;244mCore[0m[0m                [38;2;56;217;222mbro doctor[0m   installer, Spotter, Pin, Bail, doctor and the loader

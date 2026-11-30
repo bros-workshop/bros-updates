@@ -4,7 +4,7 @@
 # bro shelf                         show the local Top Shelf options (~/.config/hyprbro/topshelf.json)
 # bro shelf set KEY VALUE           set one option for this machine, then rebuild the bar layer
 #                                   (VALUE is JSON when it parses as JSON: true, 3, ["a"], {"temp":"heat"}; else a string)
-# bro shelf get KEY               read an island or polling preference
+# bro shelf get KEY               read an island, polling, or Prism preference
 # bro shelf get --json            read the four Noctalia plugin preferences as JSON
 # bro shelf get --studio-json     also resolve the active profile’s inherited island event list
 # bro shelf unset KEY               back to the deck's value
@@ -13,6 +13,8 @@
 # bro shelf viz on|off              LED spectrum next to the media widget (full-send only; still when silent)
 # bro shelf profile cockpit|hud|island
 # bro shelf timer 25m [label]       island timer      bro shelf demo volume|media|notify|...   show a card
+# bro shelf try notification        send one real, transient test notification through Noctalia (no history)
+#                                   --or-demo: the island's demo card instead unless the Prism toast owns them
 # bro shelf close                   put the shelf panel away if it is open (no-op otherwise; always exit 0)
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -49,11 +51,60 @@ if op in ("set", "merge"):
         d[key] = val
 else:
     d.pop(key, None)
+# one source of truth for who shows notifications: the island's "notifications" chip is notify_style = island
+events = d.get("island_events")
+if key == "island_events" and op == "set" and isinstance(events, list):
+    if "notifications" in events:
+        d["notify_style"] = "island"
+    elif d.get("notify_style") == "island" or "notify_style" not in d:
+        d["notify_style"] = "prism"   # an explicit pick: an island-era layer must not migrate it back
+elif key == "notify_style" and isinstance(events, list):
+    if d.get("notify_style") == "island" and "notifications" not in events:
+        events.append("notifications")
+    elif d.get("notify_style") != "island" and "notifications" in events:
+        events.remove("notifications")
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
 print(json.dumps(d, indent=2))
 PY
     "$TS_COMP/hooks/deck" "$HYPRBRO_DECK"
+}
+
+# ts_try_owner_is_prism: the Prism toast (prism or prism_deck, on the BrOS Noctalia build) shows notifications here.
+ts_try_owner_is_prism() {
+    local deck cap=()
+    deck=$(ts_deck_with_local "$HYPRBRO_DECK")
+    ts_prism_marker || { ts_prism_capable && cap=(--prism-status 1); }
+    python3 -I "$TS_COMP/tools/gen-noctalia.py" --deck "$deck" --base "$TS_NOCT_CONFIG" --notify-plan "${cap[@]}" |
+        grep -Eq '"effective": "prism(_deck)?"'
+}
+
+# ts_try_notification: one transient fixture notification through the real daemon (real admission: DND, filters,
+# the one cue). Transient = no history row. A sandbox HOME may only reach a private session bus.
+ts_try_notification() {
+    bro_dry_run && { echo "would send: the Prism check notification"; return 0; }
+    [ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && bro_die "bro shelf try: live actions are off (HYPRBRO_NO_LIVE=1)"
+    local pw bus uid
+    uid=$(id -u)
+    pw=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6)
+    bus="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR:-/run/user/$uid}/bus}"
+    if [ -n "$pw" ] && [ "$HOME" != "$pw" ]; then
+        case "$bus" in "unix:path=/run/user/$uid/bus" | "unix:path=/run/user/$uid/bus,"* | "")
+            bro_die "bro shelf try: refusing to notify the desktop's own session bus from a test HOME" ;; esac
+    fi
+    command -v gdbus >/dev/null 2>&1 || bro_die "bro shelf try: gdbus (glib2) is missing"
+    if ts_live && [ "$(timeout 2 noctalia msg notification-dnd-status 2>/dev/null)" = on ]; then
+        bro_die "Do Not Disturb is on, so the test notification would be held. Turn it off: noctalia msg notification-dnd-set off"
+    fi
+    local reply
+    reply=$(timeout 5 gdbus call --session --dest org.freedesktop.Notifications \
+        --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
+        -- "HyprBro" 0 "" "Prism check" "Glass forms, then the words. This one leaves no history." \
+        '["ok", "Nice"]' '{"transient": <true>}' -1 2>&1) ||
+        bro_die "bro shelf try: no notification server answered (${reply%%$'\n'*})"
+    local id
+    id=$(sed -n 's/.*uint32 \([0-9][0-9]*\).*/\1/p' <<<"$reply")
+    echo "sent: Prism check${id:+ (id $id)}"
 }
 
 cmd="${1:-show}"; [ $# -gt 0 ] && shift
@@ -79,23 +130,45 @@ else:
     print(1600)
 PYGET
         else
-            python3 -I - "$TS_COMP/tools/gen-noctalia.py" "$1" "$HYPRBRO_DECK" "$TS_LOCAL" <<'PYPREFS'
+            prism_cap=0; ts_prism_capable && prism_cap=1
+            controls_cap=0; ts_prism_capable prism_controls && controls_cap=1
+            python3 -I - "$TS_COMP/tools/gen-noctalia.py" "$1" "$HYPRBRO_DECK" "$TS_LOCAL" "$prism_cap" "$TS_NOCT_CONFIG" "$controls_cap" <<'PYPREFS'
 import json, runpy, subprocess, sys
 
 generator = runpy.run_path(sys.argv[1])
 key = sys.argv[2]
-if key not in ("--json", "--studio-json") and key not in generator["PLUGIN_PREF_DEFAULTS"]:
+prism_keys = generator["PRISM_DEFAULTS"]
+if key not in ("--json", "--studio-json") and key not in generator["PLUGIN_PREF_DEFAULTS"] and key not in prism_keys:
     sys.exit(f"bro shelf: unknown readable preference {key!r}")
+deck = generator["load_json"](sys.argv[3])
+local = generator["load_json"](sys.argv[4])
+ts = dict(deck.get("topshelf") or {})
+ts.update({k: v for k, v in local.items() if not k.startswith("_")})
+if key in prism_keys:
+    print(json.dumps(generator["prism_preferences"](ts)[key]))
+    sys.exit()
 try:
     values = generator["plugin_preferences"]()
 except (OSError, subprocess.SubprocessError, ValueError):
-    sys.exit("bro shelf: could not read Noctalia's effective plugin preferences")
+    if key != "--studio-json":
+        sys.exit("bro shelf: could not read Noctalia's effective plugin preferences")
+    values = {}
 if key == "--studio-json":
-    deck = generator["load_json"](sys.argv[3])
-    local = generator["load_json"](sys.argv[4])
-    profile = local.get("profile", (deck.get("topshelf") or {}).get("profile", "cockpit"))
+    values.update(generator["prism_preferences"](ts))
+    if sys.argv[7] != "1":
+        values["prism_controls_notice"] = "Saved for Prism. Applying these controls requires the BrOS Noctalia build with Prism controls."
+    profile = ts.get("profile", "cockpit")
     events = generator["ISLAND_EVENTS"]
-    values["inherited_island_events"] = events.get(profile, events["cockpit"])
+    plan = generator["notify_plan"](ts, sys.argv[5] == "1", generator["island_owns_now"](sys.argv[6]))
+    values["inherited_island_events"] = generator["island_events_for"](
+        events.get(profile, events["cockpit"]), plan["effective"], profile)
+    if sys.argv[7] == "1" and plan["effective"] not in ("prism", "prism_deck"):
+        values["prism_controls_notice"] = "Select a Prism notification style to see these settings in use."
+    values["notify_style_notice"] = plan["notice"]
+    values["notify_needs_native"] = plan["needs_native"]
+    values["notify_effective"] = plan["effective"]
+    if plan["source"] == "migrated":
+        values["notify_style"] = plan["notify_style"]   # the island this machine already uses, until a pick
 print(json.dumps(values if key in ("--json", "--studio-json") else values[key]))
 PYPREFS
         fi
@@ -113,5 +186,11 @@ PYPREFS
     close) ts_live && noctalia msg panel-close "$TS_ID:shelf" >/dev/null 2>&1; exit 0 ;;
     demo) [ $# -ge 1 ] || bro_die "usage: bro shelf demo KIND"; ts_live || bro_die "Noctalia is not running"
         noctalia msg plugin "$TS_ID:pulse" all demo "$*" ;;
+    try)
+        case "${1:-}" in notification | notifications) shift ;; *) bro_die "usage: bro shelf try notification [--or-demo]" ;; esac
+        case "${1:-}" in "") ;; --or-demo) ts_try_owner_is_prism || { ts_live || bro_die "Noctalia is not running"
+                exec noctalia msg plugin "$TS_ID:pulse" all demo notify; } ;;
+            *) bro_die "usage: bro shelf try notification [--or-demo]" ;; esac
+        ts_try_notification ;;
     *) bro_die "bro shelf: unknown '$cmd' (try: bro shelf help via the header of $self)" ;;
 esac

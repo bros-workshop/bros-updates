@@ -4,6 +4,7 @@
 #include "bouncer.h"
 #include "scene.h"
 #include "gems.h"
+#include "glint.h"
 #include "image.h"
 
 #include <cairo.h>
@@ -160,6 +161,7 @@ struct ui {
     bool bat_present, bat_charging, bat_full;
     float bat_pct;
     int notif_count;
+    struct glint glint;              // the opt-in arrival glint (never contents)
     uint32_t status_version, media_version, msg_version, dots_version, clock_version;
     int hover_btn;                   // media button being pressed, -1 none
     int hot_btn;                     // media button under the pointer, -1 none
@@ -347,6 +349,8 @@ struct layout {
     float top_hs, top_ht, top_x0, top_x1;   // top band: depth at the sides, depth of the tab, tab span
     float bot_hs, bot_ht, bot_x0, bot_x1;   // bottom band, the same
     float emblem[4];
+    // the arrival glint's facet (px): left, top, height (the 45-degree lean), stroke width; [2] = 0 none
+    float glint[4];
 };
 #define CLOCK_GLYPHS 24
 struct clock_atlas {                 // the clock's glyphs for the neon/glitch clocks (sprite SPR_ATLAS)
@@ -364,7 +368,7 @@ enum spr_id {
     SPR_TRACK, SPR_KNOB, SPR_SLIDER_TEXT, SPR_FIELD, SPR_DOTS, SPR_HINT, SPR_MESSAGE, SPR_LAYOUT, SPR_CAPS,
     SPR_NOTIF, SPR_ART, SPR_TITLE, SPR_ARTIST, SPR_BTN_PREV, SPR_BTN_PLAY, SPR_BTN_NEXT, SPR_BANNER,
     SPR_ATLAS, SPR_EMBLEM, SPR_AMPM, SPR_BTN_HALO, SPR_SUCCESS,
-    SPR_WORD_CLEAN, SPR_WORD_MARKED, SPR_SLIDE_SUFFIX,
+    SPR_WORD_CLEAN, SPR_WORD_MARKED, SPR_SLIDE_SUFFIX, SPR_GLINT,
     SPR_COUNT
 };
 struct output_sprites {
@@ -446,6 +450,8 @@ struct frame {
     float clk_seed;
     float band_drift;        // scanline bands: slow drift phase (0 = still)
     float emblem_phase[2];   // holographic emblem: foil shift (pointer / time)
+    float glint_k;           // arrival glint: 0..1 through the light, -1 none
+    bool glint_discrete;     // reduced motion: the facet is lit whole, no travel
 };
 void lk_frame_params(struct locker *L, struct output *o, double now, bool overlay, struct frame *f);
 
@@ -456,7 +462,7 @@ struct thumb_job {
     bool idle;
 };
 double gl_crt_preview_time(const struct locker *L, double now, bool hum);
-enum preview_pose { POSE_IDLE, POSE_PLAYING, POSE_NOTIFICATIONS, POSE_PASSWORD, POSE_WRONG };
+enum preview_pose { POSE_IDLE, POSE_PLAYING, POSE_NOTIFICATIONS, POSE_PASSWORD, POSE_WRONG, POSE_GLINT, POSE_GLINT_SETTLED };
 int render_preview_shot(struct locker *L, const char *path, int w, int h, enum preview_pose pose);
 void lk_wallpaper_path(const struct config *cfg, char path[PATH_MAX]);
 int rendertest_thumbs(const char *dir, const struct thumb_job *jobs, int n);

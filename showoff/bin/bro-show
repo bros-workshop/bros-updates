@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# bro-help: show off: the automated BrOS demo reel (bro show off), any key ends it, nothing is saved
+# bro show — Show Off (showoff/lib/showoff). Docs: `bro what show` / showoff/README.md.
+# `bro show off` is the reel. Any other sentence that starts with "show" (bro show me around, bro show off the
+# plasma) is not this move: it goes to lingo's bro-say, so the phrasebook keeps working with this move installed.
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+case "${1:-}" in
+    "" | -h | --help | stop | status) ;;
+    off)
+        # `bro show off` + flags (or stop/status) is the reel; `bro show off the plasma` is a sentence
+        for w in "${@:2}"; do
+            case "$w" in
+                -* | stop | status) ;;
+                *) [ "${prev:-}" = --motion ] || [ "${prev:-}" = --only ] || [ "${prev:-}" = --headless ] || \
+                   [ "${prev:-}" = --frames ] || [ "${prev:-}" = --record ] || [ "${prev:-}" = --log-dir ] || \
+                   [ "${prev:-}" = --frame-every ] || { say=1; break; } ;;
+            esac
+            prev=$w
+        done
+        if [ "${say:-0}" = 1 ] && [ -x "$HYPRBRO_ROOT/lingo/bin/bro-say" ]; then
+            exec "$HYPRBRO_ROOT/lingo/bin/bro-say" show "$@"
+        fi
+        if [ "${2:-}" = stop ] || [ "${2:-}" = status ]; then set -- "$2" "${@:3}"; fi ;;
+    *)
+        if [ -x "$HYPRBRO_ROOT/lingo/bin/bro-say" ]; then exec "$HYPRBRO_ROOT/lingo/bin/bro-say" show "$@"; fi ;;
+esac
+exec python3 -I -S -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from showoff.cli import main; sys.exit(main(sys.argv[1:]))' \
+    "$comp/lib" "$@"

@@ -18,6 +18,10 @@ aliases = ["kickflip"]
 backend = "kickflip"
 profile = "get-set-unset"
 
+[areas.workspaces]
+prefixes = ["workspaces"]
+aliases = ["workspace"]
+
 [areas.fx]
 prefixes = ["drip"]
 aliases = ["effects", "drip"]

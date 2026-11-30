@@ -1157,31 +1157,42 @@ static void glyph_caps(cairo_t *cr, double cx, double cy, double sz, rgba c) {
     cairo_fill(cr);
 }
 
-// Pango shapes complete runs so Inter can position stacked combining marks. Split the
-// clean layout at its first space; this keeps kerning, ellipsizing and the suffix fixed.
-static void build_slide_word(struct output_sprites *sp, struct textstyle ts, const char *label, float unit) {
+// Keep the conventional ending steady. Other instructions keep their first-word split.
+static const char *slide_prefix_end(const char *label) {
+    g_autoptr(GRegex) suffix = g_regex_new("(?:^|\\s+)to\\s+unlock\\s*\\z", G_REGEX_CASELESS, 0, NULL);
+    g_autoptr(GMatchInfo) match = NULL;
+    if (g_regex_match(suffix, label, 0, &match)) {
+        int start;
+        g_match_info_fetch_pos(match, 0, &start, NULL);
+        return label + start;
+    }
     const char *end = label;
+    while (*end && g_unichar_isspace(g_utf8_get_char(end))) end = g_utf8_next_char(end);
+    if (!*end) return label;
     while (*end && !g_unichar_isspace(g_utf8_get_char(end))) end = g_utf8_next_char(end);
-    g_autofree char *marked = g_strndup(label, end - label);
-    g_autofree char *decomposed = g_utf8_normalize(marked, -1, G_NORMALIZE_NFD);
-    char clean[6] = {0};
+    return end;
+}
+
+// The original Zalgo deck supplies a hand-marked "slide" and a clean beat between tears.
+static bool plain_slide(const char *prefix, char clean[6]) {
+    g_autofree char *decomposed = g_utf8_normalize(prefix, -1, G_NORMALIZE_NFD);
     int n = 0;
     for (const char *p = decomposed; p && *p; p = g_utf8_next_char(p)) {
         gunichar c = g_utf8_get_char(p);
         if (g_unichar_ismark(c)) continue;
-        if (n == 5 || c > 127) return;
+        if (n == 5 || c > 127) return false;
         clean[n++] = (char)c;
     }
-    if (g_ascii_strcasecmp(clean, "slide")) return;
-    if (!strcmp(clean, marked)) {
-        const char *deck_word = "ṣ͕̆ḹ̷̛͉͕̈͂͆͊ị̸͇͉͂͊͗ͭͯḑ̷͉͖̂̃ͣͭẻ";
-        g_free(marked);
-        marked = g_utf8_strup(deck_word, -1);
-        if (g_ascii_islower(clean[0])) {
-            g_free(marked);
-            marked = g_strdup(deck_word);
-        }
-    }
+    return !g_ascii_strcasecmp(clean, "slide");
+}
+
+static void build_slide_word(struct output_sprites *sp, struct textstyle ts, const char *label, float unit) {
+    const char *end = slide_prefix_end(label);
+    if (end == label) return;
+    g_autofree char *prefix = g_strndup(label, end - label);
+    char slide[6] = {0};
+    bool deck_slide = plain_slide(prefix, slide);
+    const char *clean = deck_slide ? slide : prefix;
     g_autofree char *line = g_strconcat(clean, end, NULL);
     struct sprite *suffix = &sp->s[SPR_SLIDE_SUFFIX];
     struct layout *ly = &sp->lay;
@@ -1194,27 +1205,39 @@ static void build_slide_word(struct output_sprites *sp, struct textstyle ts, con
     pango_cairo_context_set_font_options(pango_layout_get_context(pl), font_opts());
     pango_layout_context_changed(pl);
     PangoRectangle pos;
-    pango_layout_index_to_pos(pl, n, &pos);
-    int cut = MIN(suffix->w, 3 + PANGO_PIXELS(pos.x + pos.width / 2));
+    pango_layout_index_to_pos(pl, strlen(clean), &pos);
+    // Pango indexes UTF-8 bytes. Split in the separator, on the visual side of
+    // the prefix (negative character widths indicate a right-to-left run).
+    int cut = CLAMP(3 + PANGO_PIXELS(pos.x + pos.width / 2), 0, suffix->w);
+    bool right = *end && pos.width < 0;
+    int x0 = right ? cut : 0;
+    int x1 = right || !*end ? suffix->w : cut;
     g_object_unref(pl);
     int pad = (int)ceilf(unit * 38);
-    int left = (int)fmaxf(ly->slider_text[0], suffix->x - pad);
-    int w = (int)suffix->x + cut - left;
+    int left = (int)fmaxf(ly->slider_text[0], suffix->x + x0 - (right ? 0 : pad));
+    int limit = (int)(ly->slider_text[0] + ly->slider_text[2]);
+    int w = MIN(limit, (int)suffix->x + x1 + (right || !*end ? pad : 0)) - left;
     int h = (int)ceilf(47 * unit);
     int top = (int)roundf(cy - h / 2.f + 3 * unit);
-    if (w <= 0 || cut <= 0) { cairo_destroy(cr); return; }
+    if (w <= 0 || x1 <= x0) { cairo_destroy(cr); return; }
     cairo_t *mask = sprite_canvas(&sp->s[SPR_WORD_CLEAN], w, h, left, top);
     cairo_set_source_surface(mask, suffix->surf, suffix->x - left, suffix->y - top);
     cairo_paint(mask);
     cairo_destroy(mask);
     cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
-    cairo_rectangle(cr, 0, 0, cut, suffix->h);
+    cairo_rectangle(cr, x0, 0, x1 - x0, suffix->h);
     cairo_fill(cr);
     cairo_destroy(cr);
 
+    if (!deck_slide) return;  // tear the original shaped glyphs, preserving custom scripts and accents
+    if (!strcmp(clean, prefix)) {
+        const char *deck_word = "ṣ͕̆ḹ̷̛͉͕̈͂͆͊ị̸͇͉͂͊͗ͭͯḑ̷͉͖̂̃ͣͭẻ";
+        g_free(prefix);
+        prefix = g_ascii_islower(clean[0]) ? g_strdup(deck_word) : g_utf8_strup(deck_word, -1);
+    }
     mask = sprite_canvas(&sp->s[SPR_WORD_MARKED], w, h, left, top);
     ts.family = "Inter";
-    pl = make_layout(mask, &ts, marked);
+    pl = make_layout(mask, &ts, prefix);
     PangoRectangle ink;
     pango_layout_get_pixel_extents(pl, &ink, NULL);
     if (!pango_layout_get_unknown_glyphs_count(pl)) {
@@ -1694,6 +1717,90 @@ static void build_emblem(struct locker *L, struct output_sprites *sp) {
     }
 }
 
+// ------------------------------------------------------------------------------------------ the arrival glint
+// One 45-degree facet beside the count (bouncer.notify_glint): a sliver of smoked glass whose edge keeps a faint
+// residue once a notification has arrived; the light itself is drawn by gl.c (FS_GLINT) for 600 ms. Urgent mode
+// adds a second, Error-colored facet for a critical arrival that stays until unlock. Nothing here knows anything
+// about the notification but that it came (and, for urgent, that it was critical).
+static void facet_path(cairo_t *cr, double x, double y, double h, double t) {
+    cairo_new_path(cr);
+    cairo_move_to(cr, x + h, y);
+    cairo_line_to(cr, x + h + t, y);
+    cairo_line_to(cr, x + t, y + h);
+    cairo_line_to(cr, x, y + h);
+    cairo_close_path(cr);
+}
+
+static void paint_facet(cairo_t *cr, double x, double y, double h, double t, rgba edge, float edge_a, float glow_a,
+                        float fill_a, float core_a, double u) {
+    if (glow_a > 0) {
+        cairo_surface_t *tgt = cairo_get_target(cr);
+        cairo_surface_t *gs = new_surface(cairo_image_surface_get_width(tgt), cairo_image_surface_get_height(tgt));
+        cairo_t *c2 = cairo_create(gs);
+        facet_path(c2, x, y, h, t);
+        cairo_set_source_rgba(c2, edge.r, edge.g, edge.b, 1);
+        cairo_set_line_width(c2, 3 * u);
+        cairo_stroke(c2);
+        cairo_destroy(c2);
+        box_blur(gs, (int)fmax(2, 3.5 * u));
+        cairo_set_source_surface(cr, gs, 0, 0);
+        cairo_paint_with_alpha(cr, glow_a);
+        cairo_surface_destroy(gs);
+    }
+    facet_path(cr, x, y, h, t);
+    cairo_pattern_t *f = cairo_pattern_create_linear(0, y, 0, y + h);
+    cairo_pattern_add_color_stop_rgba(f, 0, 0.075 + edge.r * 0.10, 0.085 + edge.g * 0.10, 0.115 + edge.b * 0.10, fill_a);
+    cairo_pattern_add_color_stop_rgba(f, 1, 0.018, 0.020, 0.032, fminf(1, fill_a + 0.08f));
+    cairo_set_source(cr, f);
+    cairo_fill_preserve(cr);
+    cairo_pattern_destroy(f);
+    cairo_set_source_rgba(cr, edge.r, edge.g, edge.b, edge_a);
+    cairo_set_line_width(cr, fmax(1, 1.1 * u));
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_MITER);
+    cairo_stroke(cr);
+    if (core_a > 0) {   // the white core down the facet's long axis
+        cairo_move_to(cr, x + h + t / 2 - 1.6 * u, y + 1.6 * u);
+        cairo_line_to(cr, x + t / 2 + 1.6 * u, y + h - 1.6 * u);
+        cairo_set_source_rgba(cr, 1, 1, 1, core_a);
+        cairo_set_line_width(cr, fmax(1, 0.9 * u));
+        cairo_stroke(cr);
+    }
+}
+
+static void build_glint(struct locker *L, struct output_sprites *sp) {
+    const struct config *cfg = &L->cfg;
+    const struct glint *g = &L->ui.glint;
+    struct layout *ly = &sp->lay;
+    if (cfg->notify_glint == NG_OFF || !g->seen) return;
+    float u = ly->u * ly->s;
+    const struct sprite *n = &sp->s[SPR_NOTIF];
+    bool hud = ly->hud;
+    double h = (cfg->notif_pos == WP_TOP_LEFT ? 15 : hud ? 22 : 18) * u, t = 5 * u, gap = 5 * u;
+    double x, y;
+    if (n->surf && cfg->notif_pos != WP_OFF) {
+        bool tag = hud && cfg->notif_pos != WP_TOP_LEFT;   // the HUD tag's sprite carries 6u of glow pad
+        x = n->x + n->w - (tag ? 6 * u : 0) + gap;
+        y = n->y + n->h / 2.0 - h / 2;
+    } else {   // no count shown: the facet takes the count's place under the clock
+        x = ly->pw / 2.0 - (h + t) / 2;
+        y = ly->notif[1] + ly->notif[3] / 2 - h / 2;
+    }
+    bool urgent = cfg->notify_glint == NG_URGENT && g->urgent;
+    double second = t + 4 * u;                       // the Error facet sits just after the first, parallel
+    double pad = 9 * u;
+    int W = (int)ceilf((float)(h + t + (urgent ? second : 0) + 2 * pad)), H = (int)ceilf((float)(h + 2 * pad));
+    float sx = roundf((float)(x - pad)), sy = roundf((float)(y - pad));
+    cairo_t *cr = sprite_canvas(&sp->s[SPR_GLINT], W, H, sx, sy);
+    double fx = x - sx, fy = y - sy;
+    paint_facet(cr, fx, fy, h, t, cfg->pal.accent, 0.55f, 0.16f, 0.55f, 0.f, u);
+    if (urgent) paint_facet(cr, fx + second, fy, h, t, cfg->pal.bad, 0.95f, 0.24f + 0.24f, 0.62f, 0.72f, u);
+    cairo_destroy(cr);
+    ly->glint[0] = (float)x;
+    ly->glint[1] = (float)y;
+    ly->glint[2] = (float)h;
+    ly->glint[3] = (float)t;
+}
+
 static void build_status(struct locker *L, struct output_sprites *sp) {
     const struct config *cfg = &L->cfg;
     const struct ui *ui = &L->ui;
@@ -1704,6 +1811,8 @@ static void build_status(struct locker *L, struct output_sprites *sp) {
     sprite_clear(&sp->s[SPR_STATUS_C]);
     sprite_clear(&sp->s[SPR_STATUS_R]);
     sprite_clear(&sp->s[SPR_NOTIF]);
+    sprite_clear(&sp->s[SPR_GLINT]);
+    ly->glint[0] = ly->glint[1] = ly->glint[2] = ly->glint[3] = 0;
     float sh = ly->status[3], cy = sh / 2;
     rgba white = RGBA(1, 1, 1, 0.92);
     build_emblem(L, sp);
@@ -1804,6 +1913,7 @@ static void build_status(struct locker *L, struct output_sprites *sp) {
         cairo_destroy(cr);
         cairo_surface_destroy(t);
     }
+    build_glint(L, sp);
 }
 
 // the album art, cover-fit into a square, with a cut corner on the HUD (or the golden-era rounded square)

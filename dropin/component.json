@@ -1,7 +1,7 @@
 {
   "name": "dropin",
   "title": "Drop In",
-  "description": "The BrOS boot chain from power button to desktop: Limine menu theme, Plymouth splash (shuffled acts), SDDM greeter, desktop entrance; plus the BrOS logo kit.",
+  "description": "The BrOS boot chain from power button to desktop: Limine menu theme, Plymouth splash acts, SDDM greeter, desktop entrance; plus the BrOS logo kit.",
   "order": 80,
   "pacman": [
     "plymouth",

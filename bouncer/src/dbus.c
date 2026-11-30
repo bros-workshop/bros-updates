@@ -4,6 +4,7 @@
 //   battery:     UPower DisplayDevice on the system bus
 //   notifications: a session-bus *monitor* connection counts Notify calls made while locked. Only the
 //                  replaces_id argument is read (to not count updates); summaries/bodies are never parsed.
+//                  The opt-in glint (notify_glint) also reads the urgency hint byte (glint.c), nothing more.
 //   LockedHint:  org.freedesktop.login1.Session.SetLockedHint on our session
 // SPDX-License-Identifier: MIT
 #include "locker.h"
@@ -320,15 +321,16 @@ static void monitor_dispatch(struct services *s) {
             return;
         }
         if (m) {
-            if (sd_bus_message_is_method_call(m, "org.freedesktop.Notifications", "Notify")) {
-                const char *app = NULL;
-                uint32_t replaces = 0;
-                if (sd_bus_message_read(m, "su", &app, &replaces) >= 0 && replaces == 0) {
-                    s->L->ui.notif_count++;
-                    LOGD("notification counted (%d)", s->L->ui.notif_count);
-                    s->L->ui.status_version++;
-                    lk_dirty_all(s->L);
-                }
+            uint32_t replaces = 0;
+            int urgency = URG_NORMAL;
+            // arrival_parse reads replaces_id and the urgency byte only (glint.h): nothing else leaves the message
+            if (arrival_parse(m, &replaces, &urgency) && replaces == 0) {
+                struct ui *ui = &s->L->ui;
+                ui->notif_count++;
+                glint_arrive(&ui->glint, s->L->cfg.notify_glint, urgency, now_s());
+                LOGD("notification counted (%d)", ui->notif_count);
+                ui->status_version++;
+                lk_dirty_all(s->L);
             }
             sd_bus_message_unref(m);
         }
@@ -391,7 +393,7 @@ struct services *services_start(struct locker *L) {
             query_battery(s);
         }
     } else LOGD("no system bus");
-    if (L->cfg.notifications && !s->fake_notifs) s->mon = open_monitor();
+    if ((L->cfg.notifications || L->cfg.notify_glint != NG_OFF) && !s->fake_notifs) s->mon = open_monitor();
     return s;
 }
 

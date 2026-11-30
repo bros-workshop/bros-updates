@@ -176,6 +176,56 @@ safety = "careful"
 hidden = true
 
 [[command]]
+path = "daily"
+summary = "maintain a desktop from a tested private workbench"
+body = "Daily checks test an exact commit. Use the desktop notification or `bro daily promote` to apply it. `bro daily undo` restores the previous desktop."
+validate = { kind = "argparse", lib = "core/lib", module = "daily" }
+no_sentence = "Use an explicit workbench action."
+flags = [{ name = "--help", summary = "show help" }]
+
+[[command]]
+path = "daily status"
+summary = "show the active and tested workbench commits"
+safety = "read"
+no_sentence = "Workbenches use the explicit status command."
+
+[[command]]
+path = "daily setup"
+summary = "connect a private workbench and seed its managed checkout"
+safety = "changes"
+no_sentence = "Setup requires the workbench and scratch directory."
+flags = [{ name = "--scratch", arg = "DIR", summary = "directory for disposable test runs" }]
+
+[[command]]
+path = "daily check"
+summary = "test a committed workbench revision in isolation"
+safety = "read"
+no_sentence = "An explicit check can pin a commit or repeat the suites."
+args = [{ name = "COMMIT", optional = true }]
+flags = [{ name = "--force", summary = "repeat checks for an already verified commit" },
+         { name = "--notify", summary = "offer promotion in the desktop notification when ready" }]
+
+[[command]]
+path = "daily promote"
+summary = "install the verified workbench desktop"
+safety = "careful"
+no_sentence = "Promotion replaces the running desktop and requires an explicit command."
+args = [{ name = "COMMIT", optional = true }]
+
+[[command]]
+path = "daily undo"
+summary = "restore the previous workbench desktop and installed files"
+safety = "careful"
+no_sentence = "Recovery requires an explicit command."
+
+[[command]]
+path = "daily auto"
+summary = "turn automatic workbench checks on or off"
+safety = "changes"
+no_sentence = "Scheduling uses the explicit on or off command."
+args = [{ name = "SETTING", values = ["on", "off"] }]
+
+[[command]]
 path = "ship"
 no_sentence = "Publishing is a maintainer command that needs an explicit destination."
 summary = "cut and publish a signed BrOS release"
@@ -190,6 +240,64 @@ flags = [
     { name = "--notes", arg = "FILE", summary = "use these release notes" },
     { name = "--help", summary = "show help" },
 ]
+
+[[command]]
+path = "workspaces"
+summary = "choose how many numbered workspaces BrOS keeps ready"
+safety = "read"
+usage = "bro workspaces [get count | set count NUMBER | unset count]"
+body = "BrOS keeps three numbered workspaces ready by default. Choose any whole number from 1 to 10 in Studio → Workspaces, in Welcome’s Cube chapter, or here. When you lower the count, extra workspaces stay open while they contain windows."
+examples = [["bro workspaces", "read the count"], ["bro workspaces set count 5", "keep five workspaces ready"], ["bro workspaces unset count", "restore three workspaces"]]
+validate = { kind = "source", subs = "case" }
+flags = [{ name = "--help", summary = "show the workspace commands" }, { name = "-h", summary = "show the workspace commands" }]
+
+[[command]]
+path = "workspaces get"
+summary = "read the saved workspace count"
+safety = "read"
+args = [{ name = "KEY", values = ["count"], summary = "workspace count" }]
+
+[[command]]
+path = "workspaces set"
+summary = "keep 1–10 numbered workspaces ready"
+safety = "changes"
+args = [{ name = "KEY", values = ["count"], summary = "workspace count" }, { name = "NUMBER", summary = "whole number from 1 to 10" }]
+
+[[command]]
+path = "workspaces unset"
+summary = "restore the default count of three workspaces"
+safety = "changes"
+args = [{ name = "KEY", values = ["count"], summary = "workspace count" }]
+
+[[command]]
+path = "workspaces status"
+summary = "print the workspace count as JSON for Studio"
+safety = "read"
+hidden = true
+flags = [{ name = "--json", summary = "print the current count as JSON" }]
+
+[[setting]]
+key = "workspaces.count"
+summary = "how many numbered workspaces BrOS keeps ready"
+command = "workspaces set count"
+first_run = true
+schema = { type = "integer", minimum = 1, maximum = 10, default = 3 }
+
+[[phrase]]
+say = ["keep {number} workspaces ready", "set (the) workspace count to {number}", "give me {number} workspaces"]
+run = "workspaces set count {number}"
+theme = "system"
+summary = "choose the number of persistent workspaces"
+
+[[phrase]]
+say = ["how many workspaces (do i have)", "show (the) workspace count"]
+run = "workspaces get count"
+theme = "system"
+
+[[phrase]]
+say = ["reset (the) workspace count", "restore (the) default workspace count"]
+run = "workspaces unset count"
+theme = "system"
 
 [[command]]
 path = "spot"

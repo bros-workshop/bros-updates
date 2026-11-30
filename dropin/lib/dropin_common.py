@@ -17,7 +17,7 @@ DEFAULT_PALETTE = {
 ALL_ACTS = ["orbit", "ripple", "spectrum", "torus", "warp", "verbose"]
 
 DEFAULT_DROPIN = {
-    "plymouth": "shuffle",        # shuffle | <act name> | off (leave the system's splash alone)
+    "plymouth": "torus",          # shuffle | <act name> | off (leave the system's splash alone)
     "rotation": list(ALL_ACTS),   # acts the shuffle picks from
     "entrance": "iris",           # iris | crt-warmup | none
     "entrance_wordmark": True,    # "BrOS" inside the ring for the entrance's keyframe (the greeter ends on it)
@@ -68,7 +68,7 @@ def load_deck(path=None):
     rot = [a for a in dropin.get("rotation") or [] if a in ALL_ACTS]
     dropin["rotation"] = rot or list(ALL_ACTS)
     if dropin.get("plymouth") not in (["shuffle", "off"] + ALL_ACTS):
-        dropin["plymouth"] = "shuffle"
+        dropin["plymouth"] = DEFAULT_DROPIN["plymouth"]
     if dropin.get("entrance") not in ("iris", "crt-warmup", "none"):
         dropin["entrance"] = "iris"
     font = ((deck.get("fit") or {}).get("font_ui") if isinstance(deck.get("fit"), dict) else None) or "Noto Sans 11"

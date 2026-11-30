@@ -1174,6 +1174,59 @@
           }
         },
         {
+          "key": "notify_style",
+          "label": "Notifications",
+          "help": "Who shows app notifications. One owner at a time.",
+          "type": "choice",
+          "default": "prism",
+          "notice_from": "notify_style_notice",
+          "choices": [
+            {
+              "value": "prism",
+              "label": "Prism",
+              "help": "glass forms, then the words, in white light",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp",
+                "loop": "assets/customize/media/notify_style-prism-motion.webp"
+              }
+            },
+            {
+              "value": "prism_deck",
+              "label": "Prism · deck rainbow",
+              "help": "the same, lit in the deck's rainbow",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism_deck.webp",
+                "loop": "assets/customize/media/notify_style-prism_deck-motion.webp"
+              }
+            },
+            {
+              "value": "island",
+              "label": "In the island",
+              "help": "the island mirrors them; no actions, no sound, ignores Do Not Disturb",
+              "preview": {
+                "image": "assets/customize/examples/island_events-notifications.webp",
+                "loop": "assets/customize/examples/event-notifications-motion.webp"
+              }
+            },
+            {
+              "value": "classic",
+              "label": "Classic toast",
+              "help": "Noctalia's plain toast",
+              "preview": {
+                "image": "assets/customize/media/notify_style-classic.webp"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp"
+          },
+          "media": {
+            "source": "native-runtime",
+            "status": "captured 2026-11-29 in the nested Hyprland testbed with the candidate BrOS Noctalia (bros-prism-toast) build: Golden Era wallpaper, fixture F2; prism/prism_deck stills are the still tier, motion loops are real-speed formation at 20 fps; classic is bros_style = stock; the island tile reuses Top Shelf's own island notification card",
+            "stills": "every <value>.webp still is the settled frame of the still tier, which is what Less Motion shows"
+          }
+        },
+        {
           "key": "toasts",
           "label": "Noctalia's own toasts",
           "type": "choice",
@@ -1497,6 +1550,821 @@
               "--output",
               "{output}"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Prism",
+      "options": [
+        {
+          "key": "test_prism_notification",
+          "label": "Test a notification",
+          "help": "Send a transient notification with your saved settings.",
+          "type": "action",
+          "argv": [
+            "bro",
+            "shelf",
+            "try",
+            "notification"
+          ],
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "loop": "assets/customize/media/notify_style-prism-motion.webp"
+          }
+        },
+        {
+          "key": "prism_speed",
+          "label": "Animation speed",
+          "help": "Percent of the original Prism and Typeset speed. Urgent and short-lived notifications can form faster.",
+          "default": 25,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 5,
+          "max": 200,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "prism_motion",
+          "label": "Motion tier",
+          "help": "Limits formation motion. Send and reduced motion can lower it further.",
+          "default": "full",
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "choice",
+          "choices": [
+            {
+              "value": "full",
+              "label": "Full",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "calm",
+              "label": "Calm",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "still",
+              "label": "Still",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "prism_glass",
+          "label": "Glass opacity",
+          "help": "Body opacity. The minimum keeps compositor blur active.",
+          "default": 66,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 55,
+          "max": 100,
+          "step": 1,
+          "unit": "%"
+        },
+        {
+          "key": "prism_text_bed",
+          "label": "Text backdrop",
+          "help": "Extra opacity behind the letters and message.",
+          "default": 25,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 45,
+          "step": 1,
+          "unit": "%"
+        },
+        {
+          "key": "prism_keyline",
+          "label": "Dark outline",
+          "help": "Opacity of the outline around the glass.",
+          "default": 42,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 49,
+          "step": 1,
+          "unit": "%"
+        },
+        {
+          "key": "prism_primary_cut",
+          "label": "Entry and exit chamfers",
+          "help": "Nominal size of the top-left and bottom-right cuts.",
+          "default": 16,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 4,
+          "max": 26,
+          "step": 1,
+          "unit": " px"
+        },
+        {
+          "key": "prism_secondary_cut",
+          "label": "Secondary chamfers",
+          "help": "Nominal size of the other two corner cuts.",
+          "default": 6,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 14,
+          "step": 1,
+          "unit": " px"
+        },
+        {
+          "key": "prism_seed",
+          "label": "Entry bloom",
+          "help": "Relative brightness of the light that starts formation.",
+          "default": 100,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 150,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "prism_ripple",
+          "label": "Glass ripples",
+          "help": "Relative strength of the wake in the forming glass.",
+          "default": 100,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 150,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "prism_fan",
+          "label": "Spectral fan",
+          "help": "Relative strength of the light cast from the exit corner during formation.",
+          "default": 100,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 150,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "prism_scan",
+          "label": "Scanlines",
+          "help": "Relative strength of scanlines in the forming light.",
+          "default": 100,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "prism_icon_flash",
+          "label": "Icon flash",
+          "help": "Relative strength of the light crossing the icon well.",
+          "default": 100,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 150,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "prism_restrike",
+          "label": "Replacement highlight",
+          "help": "Relative strength of the edge light when content changes.",
+          "default": 100,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 150,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "prism_exit_glint",
+          "label": "Dissolution glint",
+          "help": "Relative brightness of the final glint as glass dissolves.",
+          "default": 100,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 150,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "prism_fuse",
+          "label": "Expiry indicator",
+          "help": "Show the native expiry countdown along the top edge.",
+          "default": true,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "choice",
+          "choices": [
+            {
+              "value": true,
+              "label": "Show",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": false,
+              "label": "Hide",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "prism_spectrum",
+          "label": "Custom spectrum",
+          "help": "Up to eight comma-separated #RRGGBB colors for Prism · deck rainbow. Blank uses the current deck.",
+          "default": "",
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "text",
+          "empty_is_value": true,
+          "placeholder": "#ffe0a8, #becdff"
+        }
+      ]
+    },
+    {
+      "title": "Typeset",
+      "options": [
+        {
+          "key": "prism_title",
+          "label": "Title technique",
+          "help": "How the main title forms.",
+          "default": "auto",
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "choice",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Default",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "loom",
+              "label": "Loom",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "focus",
+              "label": "Focus",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "fade",
+              "label": "Fade",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "dust",
+              "label": "Dust",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "filament",
+              "label": "Filament",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "weave",
+              "label": "Weave",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Instant",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "prism_body",
+          "label": "Body technique",
+          "help": "How the message text forms.",
+          "default": "auto",
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "choice",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Default",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "loom",
+              "label": "Loom",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "focus",
+              "label": "Focus",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "fade",
+              "label": "Fade",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "dust",
+              "label": "Dust",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "filament",
+              "label": "Filament",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "weave",
+              "label": "Weave",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Instant",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "prism_meta",
+          "label": "App label technique",
+          "help": "How the app name and time form.",
+          "default": "auto",
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "choice",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Default",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "loom",
+              "label": "Loom",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "focus",
+              "label": "Focus",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "fade",
+              "label": "Fade",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "dust",
+              "label": "Dust",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "filament",
+              "label": "Filament",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "weave",
+              "label": "Weave",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Instant",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "prism_replacement",
+          "label": "Replacement technique",
+          "help": "How changed text resolves when an app updates a toast.",
+          "default": "auto",
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "choice",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Default",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "loom",
+              "label": "Loom",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "focus",
+              "label": "Focus",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "fade",
+              "label": "Fade",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "dust",
+              "label": "Dust",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "filament",
+              "label": "Filament",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "weave",
+              "label": "Weave",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Instant",
+              "preview": {
+                "image": "assets/customize/media/notify_style-prism.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "prism_text_energy",
+          "label": "Typeset light",
+          "help": "Relative strength of illuminated text strokes.",
+          "default": 100,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 150,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "prism_text_ghost",
+          "label": "Typeset early visibility",
+          "help": "Relative visibility of the text beneath the forming strokes.",
+          "default": 100,
+          "notice_from": "prism_controls_notice",
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/prism-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "type": "slider",
+          "min": 0,
+          "max": 150,
+          "step": 5,
+          "unit": "%"
+        },
+        {
+          "key": "test_typeset_notification",
+          "label": "Test a notification",
+          "help": "Send a transient notification with your saved settings.",
+          "type": "action",
+          "argv": [
+            "bro",
+            "shelf",
+            "try",
+            "notification"
+          ],
+          "preview": {
+            "image": "assets/customize/media/notify_style-prism.webp",
+            "loop": "assets/customize/media/notify_style-prism-motion.webp"
           }
         }
       ]

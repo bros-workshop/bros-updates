@@ -3,11 +3,13 @@
 core/tools/amspell.py
 core/spelling-allow.txt   # lists upstream names by design
 core/tools/spellcheck.py colour_scheme fitcolour   # the docstring's examples
+tools/public-files/core/tools/spellcheck.py colour_scheme fitcolour bros   # the exported spelling tool's examples
 HOUSE-STYLE.md interface_branding_colour   # names the Limine exception
 # Limine's real option names (limine.conf), British upstream
 dropin/* interface_branding_colour interface_help_colour interface_help_colour_bright randomise_memory
 installer/test/evidence/field/*/target.log interface_branding_colour interface_help_colour interface_help_colour_bright
 docs/COMPONENTS.md colour_scheme fitcolour interface_branding_colour randomise_memory   # §9 quotes them as examples
+tools/public-files/docs/COMPONENTS.md colour_scheme fitcolour interface_branding_colour randomise_memory
 # vendored Wayland protocol definitions (wlr, ext, …): upstream's XML, British in places (zone/REQUESTS.md)
 */proto/*.xml
 # the identity script still recognizes the pre-2026-11-25 spelling when it restores a file

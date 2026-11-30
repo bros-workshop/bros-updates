@@ -1,0 +1,53 @@
+{
+  "contract": 1,
+  "id": "windows-files",
+  "title": "Windows files",
+  "icon": "folder",
+  "order": 84,
+  "reset_label": "Restore setup choice…",
+  "reset_prompt": "Restore the Windows file access chosen during setup?",
+  "sections": [
+    {
+      "title": "Access",
+      "options": [
+        {
+          "key": "preferred",
+          "label": "Preferred access",
+          "type": "choice",
+          "scope": "user",
+          "help": "Choose how BrOS should let you use your Windows files. You can change this at any time.",
+          "notice_from": "status",
+          "unset_label": "Setup choice",
+          "choices": [
+            {
+              "value": "none",
+              "label": "None",
+              "preview": {"image": "{root}/studio/share/windows-files/none.png"}
+            },
+            {
+              "value": "ro",
+              "label": "Read only",
+              "help": "Open and copy files without changing the Windows originals.",
+              "preview": {"image": "{root}/studio/share/windows-files/ro.png"}
+            },
+            {
+              "value": "rw",
+              "label": "Read and write",
+              "help": "Edit files in the shared Windows folder.",
+              "preview": {"image": "{root}/studio/share/windows-files/rw.png"}
+            }
+          ]
+        },
+        {
+          "key": "effective",
+          "label": "Active access",
+          "type": "readonly",
+          "scope": "user",
+          "default": "None",
+          "notice_from": "status",
+          "preview": "none: Shows the access BrOS has enabled."
+        }
+      ]
+    }
+  ]
+}

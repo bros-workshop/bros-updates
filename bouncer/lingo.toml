@@ -319,8 +319,30 @@ run = "deck set bouncer.notifications top-left --all"
 theme = "screens"
 
 [[phrase]]
-say = ["hide notifications on the lock screen", "no notifications on the lock screen", "private lock screen"]
+say = ["hide notifications on the lock screen", "no notifications on the lock screen"]
 run = "deck set bouncer.notifications off --all"
+theme = "screens"
+
+[[phrase]]
+say = ["private lock screen", "make the lock screen private"]
+run = "lock private"
+theme = "screens"
+summary = "no notification count and no arrival glint while locked"
+
+[[phrase]]
+say = ["glint when notifications arrive on the lock screen", "lock screen notification glint", "lock screen arrival glint"]
+run = "deck set bouncer.notify_glint glint --all"
+theme = "screens"
+summary = "a brief light beside the count as one arrives (never the contents)"
+
+[[phrase]]
+say = ["urgent glint on the lock screen", "show urgent notifications on the lock screen"]
+run = "deck set bouncer.notify_glint urgent --all"
+theme = "screens"
+
+[[phrase]]
+say = ["no glint on the lock screen", "turn off the lock screen glint"]
+run = "deck set bouncer.notify_glint off --all"
 theme = "screens"
 
 [[phrase]]
@@ -446,8 +468,8 @@ usage = "bro lock preview [--size WxH] [--shot FILE.png] [--OPTION VALUE…]"
 flags = [
     { name = "--size", arg = "WxH", summary = "output dimensions" },
     { name = "--shot", arg = "FILE", summary = "write a composed PNG without opening a window" },
-    { name = "--preview-state", arg = "STATE", values = ["idle", "playing", "alerts", "password", "wrong"], summary = "choose a sample lock screen state for the shot" },
-    { name = "--state", arg = "STATE", values = ["idle", "playing", "notifications", "password", "wrong"], summary = "alias for --preview-state" },
+    { name = "--preview-state", arg = "STATE", values = ["idle", "playing", "alerts", "password", "wrong", "glint", "glint-settled"], summary = "choose a sample lock screen state for the shot" },
+    { name = "--state", arg = "STATE", values = ["idle", "playing", "notifications", "password", "wrong", "glint", "glint-settled"], summary = "alias for --preview-state" },
 ]
 
 [[command]]
@@ -514,6 +536,9 @@ values = ["top-right", "top-left", "off"]
 key = "bouncer.notifications"
 values = ["top", "top-left", "off"]
 [[setting]]
+key = "bouncer.notify_glint"
+values = ["off", "glint", "urgent"]
+[[setting]]
 key = "bouncer.background"
 values = ["auto", "wallpaper", "motif", "monolith", "plasma", "rainglass", "oilslick", "prism", "shadows", "bokeh", "lavalamp", "nightmarket"]
 [[setting]]
@@ -577,7 +602,7 @@ flags = [
     { name = "--preview", summary = "also open a lock preview window" },
     { name = "--current", summary = "change the main lock scene for the current deck" },
 ]
-args = [{ name = "KEY", summary = "a lock option", values = ["background", "wallpaper", "clock_style", "clock_format", "clock_position", "font_clock", "font_ui", "date", "seconds", "media", "artwork", "media_controls", "fetch_art", "battery", "notifications", "colors", "text", "slide_text", "text.success", "text_prompt", "text_subtext", "text_checking", "text_empty", "text_wrong", "text_tries", "text_cooldown", "text_caps", "background_blur", "background_dim", "background_quality", "background_fps", "others", "main_output", "outputs", "crt", "crt_aberration", "crt_scanlines", "crt_mask", "crt_curvature", "crt_vignette", "crt_flicker", "crt_humbar", "crt_bloom"] }, { name = "VALUE", summary = "its value" }]
+args = [{ name = "KEY", summary = "a lock option", values = ["background", "wallpaper", "clock_style", "clock_format", "clock_position", "font_clock", "font_ui", "date", "seconds", "media", "artwork", "media_controls", "fetch_art", "battery", "notifications", "notify_glint", "colors", "text", "slide_text", "text.success", "text_prompt", "text_subtext", "text_checking", "text_empty", "text_wrong", "text_tries", "text_cooldown", "text_caps", "background_blur", "background_dim", "background_quality", "background_fps", "others", "main_output", "outputs", "crt", "crt_aberration", "crt_scanlines", "crt_mask", "crt_curvature", "crt_vignette", "crt_flicker", "crt_humbar", "crt_bloom"] }, { name = "VALUE", summary = "its value" }]
 examples = [["bro lock set background rainglass", "rain on glass behind the lock"], ["bro lock set outputs '{\"DP-1.2\":{\"ambient\":\"mirror\"}}'", "replace the per-display override map with one mirrored display"]]
 
 [[command]]
@@ -613,6 +638,12 @@ theme = "screens"
 say = ["replace the per-display lock scenes with {text}"]
 run = "lock set outputs {text}"
 theme = "screens"
+
+[[command]]
+path = "lock private"
+summary = "hide notification count and arrival glint while locked (every deck)"
+safety = "changes"
+usage = "bro lock private"
 
 [[command]]
 path = "lock crt"
@@ -753,7 +784,7 @@ theme = "screens"
 key = "bouncer.slide_effect"
 command = "lock set slide_effect"
 values = ["none", "zalgo"]
-summary = "the unlock slider's first word glitches on purpose"
+summary = "the slider words before ‘to unlock’ glitch on purpose"
 
 # --- sweep 2026-11-26: Prism's cuts and Night Market's dolly and props (bouncer/src/config.c background.*)
 [[setting]]

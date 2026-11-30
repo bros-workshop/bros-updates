@@ -18,7 +18,7 @@ PROTOS   := ext-session-lock-v1 wlr-screencopy-unstable-v1 wlr-layer-shell-unsta
 PROTO_H  := $(PROTOS:%=build/proto/%-client-protocol.h)
 PROTO_C  := $(PROTOS:%=build/proto/%-protocol.c)
 
-COMMON   := main util config toml supervisor watch locker wl gl ui plain auth dbus image ctl rendertest gems scene stage customize prism_mesh
+COMMON   := main util config toml supervisor watch locker wl gl ui plain auth dbus image ctl rendertest gems scene stage customize prism_mesh glint
 PROD_OBJ := $(COMMON:%=build/prod/%.o) build/prod/auth_helper_pam.o $(PROTOS:%=build/prod/proto-%.o)
 B        ?= build
 TEST_OBJ := $(COMMON:%=$(B)/test/%.o) $(B)/test/auth_helper_test.o $(PROTOS:%=$(B)/test/proto-%.o)
@@ -107,6 +107,14 @@ build/test/fakelogind: test/fakelogind.c
 build/test/toml_fuzz: test/toml_fuzz.c src/toml.c src/toml.h
 	@mkdir -p build/test
 	$(CC) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -std=gnu11 -Wall -Isrc -o $@ test/toml_fuzz.c src/toml.c
+# the glint privacy test: every test-build object but main (renamed away), plus the test's own main
+$(B)/test/main-lib.o: $(B)/test/main.o
+	objcopy --redefine-sym main=bouncer_cli_main $< $@
+$(B)/test/glint_privacy: test/glint_privacy.c $(filter-out $(B)/test/main.o,$(TEST_OBJ)) $(B)/test/main-lib.o $(HEADERS)
+	$(CC) $(CFLAGS) $(BASE_CFLAGS) -DBOUNCER_TEST_BUILD=1 $(LDFLAGS) -o $@ test/glint_privacy.c \
+		$(filter-out $(B)/test/main.o,$(TEST_OBJ)) $(B)/test/main-lib.o $(LDLIBS)
+glint-test: $(B)/test/glint_privacy
+	B=$(B) test/glint.sh
 fuzz: build/test/toml_fuzz
 	./build/test/toml_fuzz 60000
 test-tools: build/test/vinput build/test/fakelogind
@@ -129,6 +137,7 @@ test: all check
 	test/render.sh
 	test/hooks.sh
 	test/pam.sh
+	test/glint.sh
 
 PREFIX ?= $(HOME)/.local/lib/hyprbro/bouncer
 install: build/bouncer check
@@ -137,5 +146,5 @@ install: build/bouncer check
 clean:
 	rm -rf build build-asan
 
-.PHONY: all test check install clean asan test-tools fuzz
+.PHONY: all test check install clean asan test-tools fuzz glint-test
 .SECONDARY: $(PROTO_C) $(PROTO_H)

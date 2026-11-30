@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# showoff hooks/bail - a running show ends now (its stage compositor and everything in it exit; the show never
+# changed a setting, so there is nothing to put back). No show running = nothing to do.
+[ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && exit 0   # tests: never touch a live show
+comp="$(dirname "$(dirname "$(readlink -f "$0")")")"
+timeout 6 "$comp/bin/bro-show" stop >/dev/null 2>&1 || true
+exit 0

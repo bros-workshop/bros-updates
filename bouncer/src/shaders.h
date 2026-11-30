@@ -278,6 +278,56 @@ static const char *FS_SCENEBG = GLSL_HEADER
 
 // "slide to unlock": resting gray text (engraved: dark edge above) with the moving highlight. The highlight
 // is white at its core and picks up the deck's rainbow at its edges.
+// The arrival glint (bouncer.notify_glint): white light runs up a 45-degree facet beside the notification count
+// and leaves it (600 ms, u_t 0..1), or lights it whole (u_mode 1: reduced motion). The core and rim stay clean;
+// the glow carries the house scanlines at 60 %. u_k > 0: a second (Error-colored, u_col) facet that offset to
+// the right, which the light reaches a beat later. Premultiplied, alpha < 1 everywhere.
+static const char *FS_GLINT = GLSL_HEADER
+#include "scanlines_glsl.h"
+    "in vec2 v_px;\n"
+    "uniform vec4 u_geo;       // facet box left, top, height (= the 45-degree lean), stroke width (px)\n"
+    "uniform float u_t;\n"
+    "uniform int u_mode;\n"
+    "uniform float u_px;       // output scale\n"
+    "uniform float u_alpha;\n"
+    "uniform vec3 u_acc;\n"
+    "uniform float u_k;\n"
+    "uniform vec3 u_col;\n"
+    "out vec4 o;\n"
+    "float facet(vec2 p, out float along) {\n"
+    "    float h = u_geo.z, t = u_geo.w;\n"
+    "    float s = p.x - (h - p.y);                          // across the facet (0..t inside)\n"
+    "    along = clamp(1.0 - p.y / h, 0.0, 1.0);             // 0 at the foot, 1 at the tip\n"
+    "    return max(max(-s, s - t) * 0.7071, max(-p.y, p.y - h));\n"
+    "}\n"
+    "float light(float along, float k) {\n"
+    "    if (u_mode == 1) return 1.0;\n"
+    "    float head = mix(-0.3, 1.3, 0.5 - 0.5 * cos(3.14159 * k));   // in-out sine, foot to tip and out\n"
+    "    return exp(-pow((along - head) / 0.24, 2.0));\n"
+    "}\n"
+    "void main() {\n"
+    "    float k = clamp(u_t, 0.0, 1.0);\n"
+    "    float env = u_mode == 1 ? 0.72 : smoothstep(0.0, 0.08, k) * (1.0 - smoothstep(0.66, 1.0, k));\n"
+    "    float sl = hb_scanline(v_px.y, u_px);\n"
+    "    vec3 white = vec3(0.95, 0.975, 1.0);\n"
+    "    vec3 col = vec3(0.0);\n"
+    "    float a = 0.0;\n"
+    "    for (int i = 0; i < 2; i++) {\n"
+    "        if (i == 1 && u_k <= 0.0) break;\n"
+    "        vec2 p = v_px - u_geo.xy - vec2(float(i) * u_k, 0.0);\n"
+    "        float along;\n"
+    "        float d = facet(p, along);\n"
+    "        float l = light(along, clamp(k * 1.12 - float(i) * 0.12, 0.0, 1.0)) * env;\n"
+    "        vec3 tint = i == 0 ? u_acc : u_col;\n"
+    "        float fill = (1.0 - smoothstep(-0.6 * u_px, 0.8 * u_px, d)) * l;\n"
+    "        float rim = exp(-abs(d) / (0.8 * u_px)) * l;\n"
+    "        float glow = exp(-max(d, 0.0) / (4.5 * u_px)) * l * 0.55 * (0.4 + 0.6 * sl);\n"
+    "        col += white * (fill * 0.80 + rim * 0.55) + mix(white, tint, 0.6) * glow;\n"
+    "        a += fill * 0.78 + rim * 0.30 + glow * 0.45;\n"
+    "    }\n"
+    "    o = vec4(min(col, vec3(1.0)), min(a, 0.92)) * u_alpha;\n"
+    "}\n";
+
 static const char *FS_SLIDE_WORD = GLSL_HEADER
 #include "scanlines_glsl.h"
     "in vec2 v_px; uniform vec2 u_view; uniform vec4 u_rect, u_fx; uniform float u_px;\n"

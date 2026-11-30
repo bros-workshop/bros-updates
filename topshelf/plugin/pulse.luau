@@ -535,24 +535,10 @@ end
 --   array hints (dict entries, deeper indent: string "urgency" -> variant byte N, "desktop-entry" -> variant string)
 -- / int32 expire_timeout. A message is complete when the next header arrives or 60 ms later.
 local notif = nil
--- notification history for the house notification center (panel_notifications.luau): memory only, never written
--- to disk (Noctalia keeps its own history encrypted; a plaintext copy on disk would undo that). Newest first.
-local NOTIF_KEEP = 60
-local notifSeq = 0
-local function remember(n)
-  notifSeq += 1
-  local h = noctalia.state.get("notif.history") or {}
-  table.insert(h, 1, { id = notifSeq, app = n.strings[1], icon = n.strings[2], title = n.strings[3], body = n.strings[4],
-    urgency = n.urgency or 1, entry = n.entry, at = noctalia.nowMs() })
-  while #h > NOTIF_KEEP do table.remove(h) end
-  noctalia.state.set("notif.history", h)
-end
-
 local function flushNotif()
   local n = notif
   notif = nil
   if n == nil or #n.strings < 4 then return end
-  remember(n)
   -- our own notifications (noctalia.notify, Top Shelf timers) come from the shell: not mirrored
   card({ kind = "notify", app = n.strings[1], icon = n.strings[2], title = n.strings[3], body = n.strings[4],
     urgency = n.urgency or 1, entry = n.entry })

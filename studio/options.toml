@@ -1,6 +1,7 @@
 # Page exceptions name actual catalog keys when the storage prefix cannot identify them.
 [page_key]
 "longboard.name" = "deck.name"
+"workspaces.count" = "workspaces.count"
 "zone.zone.chill" = "zone.chill"
 "zone.zone.lock" = "zone.lock"
 "zone.zone.power_key" = "zone.power_key"

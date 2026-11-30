@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # topshelf hooks/send LEVEL: full-send | chill | locked-in. Fast path: one IPC message to the plugin
-# (meter rates, island animations, freeze). The config is rewritten only when the bar's widget set differs
-# per level (the opt-in spectrum is placed in full-send only).
+# (meter rates, island animations, freeze) and, on the BrOS Noctalia build, the toast's motion tier
+# (`noctalia msg notification-tier full|calm|still`). The config is rewritten only when the bar's widget set
+# differs per level (the opt-in spectrum is placed in full-send only).
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 TS_COMP="$(dirname "$(dirname "$self")")"
@@ -17,6 +18,7 @@ if ts_live; then
     reply=$(timeout 3 noctalia msg plugin "$TS_ID:pulse" all send "$level" 2>&1) || rc=1
     if [[ "$reply" != ok* ]]; then rc=1; fi
     if ((rc)); then bro_warn "topshelf: Pulse did not accept $level (${reply:-timeout}); run bro doctor"; fi
+    ts_prism_tier "$level"   # the Prism toast's motion tier (full / calm / still); never fails the hook
 fi
 if ! bro_bailed && [ -f "$TS_TOML" ] && grep -q '^\[widget\.ts_viz\]\|"viz": *true' "$TS_TOML" "$TS_LOCAL" "$HYPRBRO_DECK" 2>/dev/null; then
     ts_write_toml "$HYPRBRO_DECK" "$level"

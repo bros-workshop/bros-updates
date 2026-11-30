@@ -53,6 +53,10 @@ static bool anim_enabled(const struct locker *L) {
     return !L->cfg.no_anim && !L->recover && !L->sleep_mode && L->cfg.style != STYLE_PLAIN && L->use_gl && L->cfg.send != SEND_LOCKED_IN;
 }
 static bool chill(const struct locker *L) { return L->cfg.send == SEND_CHILL; }
+// Reduced motion (and the GPU-free path): the glint is the facet lit whole for its 600 ms, then off: two frames.
+static bool glint_discrete(const struct locker *L) {
+    return L->cfg.no_anim || L->cfg.less_motion || L->cfg.send == SEND_LOCKED_IN || !L->use_gl;
+}
 
 double lk_lock_anim_len(const struct locker *L) {
     if (!anim_enabled(L)) return 0;
@@ -296,6 +300,8 @@ void lk_frame_params(struct locker *L, struct output *o, double now, bool overla
     f->emblem_phase[0] = L->ptr_target[0];
     f->emblem_phase[1] = L->ptr_target[1];
     // scanline bands breathe only while a live scene redraws everything anyway (no frames of their own)
+    f->glint_k = L->cfg.notify_glint != NG_OFF && !overlay ? glint_progress(&ui->glint, now) : -1.f;
+    f->glint_discrete = glint_discrete(L);
     f->band_drift = o->scn.def && !o->scn.frozen && !o->scn.failed && L->cfg.send == SEND_FULL ? (float)fmod(now * 0.9, 1000.0) : 0.f;
 }
 
@@ -378,6 +384,7 @@ bool lk_animating(struct locker *L, double now) {
     if (ui->snap_t0 > 0 && now - ui->snap_t0 < 0.5) return true;
     if (ui->spark > 0.01f && now - ui->spark_t < 0.6) return true;
     if (gems_animating(&ui->gems, now, ui->authenticating) && L->cfg.send != SEND_LOCKED_IN && L->use_gl) return true;
+    if (L->cfg.notify_glint != NG_OFF && glint_running(&ui->glint, now) && !glint_discrete(L)) return true;
     return false;
 }
 
@@ -1282,6 +1289,11 @@ static double render_due(struct locker *L, double now) {
     float dt = last_mode > 0 ? (float)fmin(now - last_mode, 0.05) : 0;
     last_mode = now;
     bool hold = ui->snap_t0 > 0 && now - ui->snap_t0 < 0.14;  // neon: let the snap flash land first
+    {   // the arrival glint: one more frame when its light goes out (discrete: the only other frame)
+        double gw = L->cfg.notify_glint != NG_OFF ? glint_wake(&ui->glint, now) : -1;
+        if (gw == 0) lk_dirty_all(L);
+        else if (gw > 0) next = gw;
+    }
     if (ui->mode_t < target && !hold) ui->mode_t = fminf(target, ui->mode_t + dt / 0.30f);
     else if (ui->mode_t > target) ui->mode_t = fmaxf(target, ui->mode_t - dt / 0.30f);
 
@@ -1760,14 +1772,14 @@ int preview_main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if ((!strcmp(argv[i], "--preview-state") || !strcmp(argv[i], "--state")) && i + 1 < argc) {
             const char *name = argv[++i];
-            static const char *const poses[] = {"idle", "playing", "alerts", "password", "wrong"};
+            static const char *const poses[] = {"idle", "playing", "alerts", "password", "wrong", "glint", "glint-settled"};
             pose_set = false;
             for (int p = 0; p < (int)(sizeof poses / sizeof poses[0]); p++) {
                 if (!strcmp(name, poses[p])) pose = (enum preview_pose)p, pose_set = true;
             }
             if (!strcmp(name, "notifications")) pose = POSE_NOTIFICATIONS, pose_set = true;
             if (!pose_set) {
-                fprintf(stderr, "preview: --preview-state expects idle, playing, alerts, password or wrong\n");
+                fprintf(stderr, "preview: --preview-state expects idle, playing, alerts, password, wrong, glint or glint-settled\n");
                 return EXIT_USAGE;
             }
         }

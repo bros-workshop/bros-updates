@@ -83,17 +83,53 @@ PY
     echo "$out"
 }
 
+# The BrOS Noctalia toast (Prism) advertises itself in a static marker (readable while the shell is down) and in
+# `noctalia msg status` ("bros_prism_toast": 1). TS_NOCTALIA_CAPS overrides the marker path (tests).
+export TS_NOCTALIA_CAPS="${TS_NOCTALIA_CAPS:-/usr/share/noctalia/bros-capabilities}"
+
+# ts_prism_marker: the installed package says it has the Prism toast.
+ts_prism_marker() {
+    local feature=${1:-prism_toast}
+    [ -r "$TS_NOCTALIA_CAPS" ] && grep -Eq "^[[:space:]]*${feature}[[:space:]]+1([[:space:]]|#|$)" "$TS_NOCTALIA_CAPS"
+}
+
+# ts_prism_capable: marker first, then the running shell's status flag, else absent (exit 1).
+ts_prism_capable() {
+    local feature=${1:-prism_toast}
+    ts_prism_marker "$feature" && return 0
+    ts_live || return 1
+    timeout 2 noctalia msg status 2>/dev/null | grep -Eq "\"bros_${feature}\":[[:space:]]*1"
+}
+
+# ts_prism_tier LEVEL: Send level -> the toast's runtime motion tier (not persisted). Never fails, never blocks
+# longer than the timeout; skipped when the shell is not live or has no Prism toast.
+ts_prism_tier() {
+    local tier
+    case "${1:-}" in full-send) tier=full ;; chill) tier=calm ;; locked-in) tier=still ;; config) tier=config ;; *) return 0 ;; esac
+    ts_live || return 0
+    ts_prism_capable || return 0
+    timeout 2 noctalia msg notification-tier "$tier" >/dev/null 2>&1 || true
+    return 0
+}
+
 # ts_generate [DECK] [LEVEL]: print the Noctalia layer for the current deck/rig/send level.
 ts_generate() {
     local deck level
-    local -a sound=()
+    local -a flags=()
     if [ -f "$HYPRBRO_LIB/boombox/default-pack" ] && [ ! -e "$HYPRBRO_STATE/hold/boombox" ]; then
-        sound+=(--boombox-installed)
+        flags+=(--boombox-installed)
+    fi
+    # no marker: ask the running shell (the generator reads the marker itself, so a down shell is fine)
+    if ! ts_prism_marker && ts_prism_capable; then
+        flags+=(--prism-status 1)
+    fi
+    if ! ts_prism_marker prism_controls && ts_prism_capable prism_controls; then
+        flags+=(--prism-controls)
     fi
     deck=$(ts_deck_with_local "${1:-$HYPRBRO_DECK}")
     level="${2:-$HYPRBRO_SEND}"
     python3 -I "$TS_COMP/tools/gen-noctalia.py" --deck "$deck" --send "$level" --rig "$HYPRBRO_RIG" \
-        --base "$TS_NOCT_CONFIG" --state-dir "$HYPRBRO_STATE" "${sound[@]}"
+        --base "$TS_NOCT_CONFIG" --state-dir "$HYPRBRO_STATE" "${flags[@]}"
 }
 
 # ts_write_toml [DECK] [LEVEL]: (re)write topshelf.toml only when its content changes (Noctalia hot-reloads it).

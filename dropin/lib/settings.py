@@ -81,6 +81,7 @@ def edit(changes, *, apply_boot):
         config = json.loads(path.read_text()) if path.exists() else {}
         if not isinstance(config, dict):
             raise ValueError("dropin.json must contain an object")
+        old_act = load_deck()["dropin"]["plymouth"] if "plymouth" in changes else None
         for key, value in changes.items():
             if key.startswith("limine."):
                 config.setdefault("limine", {})[key.split(".")[1]] = value
@@ -94,6 +95,12 @@ def edit(changes, *, apply_boot):
                 if apply_boot:
                     env = os.environ | {"DROPIN_APPLY_SETTINGS": stage.name}
                     command = [str(COMPONENT / "bin/bro-dropin"), "apply"]
+                    # Changing only the act or rotation doesn't affect Limine or
+                    # SDDM. Switching the splash off or back on affects handover.
+                    if changes.keys() == {"rotation"} or (
+                        changes.keys() == {"plymouth"} and "off" not in (old_act, changes["plymouth"])
+                    ):
+                        command.extend(("--only", "plymouth"))
                     if offline:
                         env["DROPIN_TMPDIR"] = env.get("TMPDIR", str(path.parent))
                         command.append("--dry-run")

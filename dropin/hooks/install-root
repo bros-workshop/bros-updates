@@ -207,7 +207,7 @@ print(settings["plymouth"])
 print("off" if settings["greeter"] is False else "on")
 ' "$DROPIN/lib" "$DECK")
     HANDOVER=${boot_settings[0]:-plain}
-    PLYMOUTH_ACT=${boot_settings[1]:-shuffle}
+    PLYMOUTH_ACT=${boot_settings[1]:-torus}
     GREETER=${boot_settings[2]:-on}
     if [ "$GREETER" = off ] || [ "$PLYMOUTH_ACT" = off ]; then HANDOVER=plain; fi
 }

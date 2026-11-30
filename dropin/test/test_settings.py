@@ -38,6 +38,25 @@ class SettingsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 settings.validate(key, value)
 
+    def test_splash_edit_applies_only_plymouth_and_off_applies_handover(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+            "HYPRBRO_CONFIG": temp, "HYPRBRO_DECK": str(Path(temp) / "absent"),
+            "HYPRBRO_NO_LIVE": "1", "DROPIN_SETTINGS_FILE": str(Path(temp) / "dropin.json"),
+        }), patch("settings.subprocess.run") as run:
+            run.return_value.returncode = 0
+            for change, stages in (
+                ({"plymouth": "verbose"}, ["--only", "plymouth"]),
+                ({"rotation": ["torus", "verbose"]}, ["--only", "plymouth"]),
+                ({"plymouth": "off"}, []),
+                ({"plymouth": "torus"}, []),
+            ):
+                run.reset_mock()
+                settings.edit(change, apply_boot=True)
+                self.assertEqual(run.call_args_list[0].args[0][1:], ["apply", *stages, "--dry-run"])
+                saved = json.loads((Path(temp) / "dropin.json").read_text())
+                for key, value in change.items():
+                    self.assertEqual(saved[key], value)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -65,6 +65,20 @@ check "bro about: BrOS is the OS, HyprBro its desktop layer, kernel line" bash -
 check "bro about --json parses" jq -e '.bros.version and .kernel and (.components | type == "array")' "$W/about.json"
 check "help header says BrOS" bash -c "'$R/bin/bro' help | head -n1 | grep -q '^bro — BrOS'"
 
+workspaces="$XDG_CONFIG_HOME/hyprbro/workspaces.count"
+reload_log="$XDG_STATE_HOME/hyprbro/reload.log"
+check "workspace count defaults to three without a preference file" test "$("$R/bin/bro" workspaces get count)" = 3
+check "workspace count accepts ten" "$R/bin/bro" workspaces set count 10
+check "workspace count is persisted and readable as JSON" test "$("$R/bin/bro" workspaces status --json)" = '{"count":10}'
+check "same workspace count succeeds" "$R/bin/bro" workspaces set count 10
+check_not "workspace count rejects numbers over ten" "$R/bin/bro" workspaces set count 11
+check_not "workspace count rejects fractional numbers" "$R/bin/bro" workspaces set count 2.5
+check "only a changed workspace count requests reload" test "$(wc -l <"$reload_log")" = 1
+check "invalid workspace counts leave the last value intact" test "$(cat "$workspaces")" = 10
+check "reset workspace count succeeds" "$R/bin/bro" workspaces unset count
+check "reset removes the override" test ! -e "$workspaces"
+check "reset returns workspace count to three" test "$("$R/bin/bro" workspaces)" = 3
+
 # --- lingo's dispatcher additions (integrator-applied patch 1efd37d): sentences, say fallback, palette, duplicates
 mkdir -p "$R/lingo/bin" "$R/lingo/catalog" "$R/zeta/bin"
 printf '#!/usr/bin/env bash\necho "say $*"\n' >"$R/lingo/bin/bro-say"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Test the private BrOS workbench each day
+
+[Timer]
+OnCalendar=*-*-* 10:30:00
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

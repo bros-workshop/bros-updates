@@ -729,6 +729,42 @@
               }
             }
           ]
+        },
+        {
+          "key":"notify_glint",
+          "label":"Arrival glint",
+          "help":"Light up when a notification arrives while locked. Approximate: it also sees ones Do Not Disturb holds.",
+          "type":"choice",
+          "default":"off",
+          "choices":[
+            {
+              "value":"off",
+              "label":"Off",
+              "help":"Nothing new while locked.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/notify_glint-off.jpg",
+                "idle":"{root}/bouncer/customize/previews/notify_glint-off-idle.jpg"
+              }
+            },
+            {
+              "value":"glint",
+              "label":"Glint",
+              "help":"A brief light beside the count as one arrives. Never the contents.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/notify_glint-glint.jpg",
+                "idle":"{root}/bouncer/customize/previews/notify_glint-glint-idle.jpg"
+              }
+            },
+            {
+              "value":"urgent",
+              "label":"Glint + urgent",
+              "help":"Also a red facet for critical ones until you unlock.",
+              "preview":{
+                "image":"{root}/bouncer/customize/previews/notify_glint-urgent.jpg",
+                "idle":"{root}/bouncer/customize/previews/notify_glint-urgent-idle.jpg"
+              }
+            }
+          ]
         }
       ]
     },

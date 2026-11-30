@@ -252,10 +252,29 @@ ShellRoot {
     function localUrl(s) {
         return s ? "file://" + s.split("/").map(encodeURIComponent).join("/") : "";
     }
+    function scrollOffset(view) {
+        return [view.contentX - view.originX, view.contentY - view.originY];
+    }
+    function restoreScroll(view, offset) {
+        view.contentX = view.originX + Math.min(Math.max(0, offset[0]), Math.max(0, view.contentWidth - view.width));
+        view.contentY = view.originY + Math.min(Math.max(0, offset[1]), Math.max(0, view.contentHeight - view.height));
+    }
+    // Assigning a new JS array resets Qt's item view, even when it only
+    // carries updated values for the same rows.
+    function syncView(view) {
+        if (view.shownKey)
+            view.positions[view.shownKey] = scrollOffset(view);
+        view.shownKey = view.scrollKey;
+        view.model = view.nextModel;
+        view.forceLayout();
+        restoreScroll(view, view.positions[view.shownKey] || [0, 0]);
+    }
     function choose(p, o, v, draft = false) {
         choiceDraft = draft;
         if (spin && (p !== page || o !== option || v !== choice.value))
             finishSpin(false);
+        if ((page.id !== p.id || option.key !== o.key) && stageScroll.scrollKey)
+            stageScroll.positions[stageScroll.scrollKey] = scrollOffset(stageScroll);
         if (page.id !== p.id) {
             history = {};
             collapsed = (p.sections || []).reduce((state, section) => {
@@ -266,8 +285,6 @@ ShellRoot {
         }
         if (option.key !== o.key || page.id !== p.id)
             playingSound = false;
-        if (option.key !== o.key || page.id !== p.id)
-            stageScroll.contentY = 0;
         hoverChoice = null;
         page = p;
         option = o;
@@ -295,7 +312,6 @@ ShellRoot {
         choose(p, firstOption(p));
         if (p.after_try?.status)
             recover(p);
-        rowList.positionViewAtBeginning();
     }
     function recover(p) {
         run(["preview-status", p.id], r => {
@@ -770,10 +786,15 @@ ShellRoot {
                     Layout.fillHeight: true
                     clip: true
                     spacing: 2
-                    model: Nav.sorted(pages).map(p => ({
+                    readonly property string scrollKey: "pages"
+                    property string shownKey: ""
+                    property var positions: ({})
+                    readonly property var nextModel: Nav.sorted(pages).map(p => ({
                                 p: p,
                                 group: Nav.info(p)[0]
                             }))
+                    function refreshModel() { syncView(rail); }
+                    onNextModelChanged: Qt.callLater(refreshModel)
                     header: ButtonFace {
                         text: "Showroom"
                         contentItem: RowLayout {
@@ -884,10 +905,15 @@ ShellRoot {
                         Layout.fillWidth: true
                         clip: true
                         spacing: 4
-                        model: {
+                        readonly property string scrollKey: search.text.trim() ? "search:" + search.text.trim().toLowerCase() : page.id || ""
+                        property string shownKey: ""
+                        property var positions: ({})
+                        readonly property var nextModel: {
                             revision;
                             return rows(search.text);
                         }
+                        function refreshModel() { syncView(rowList); }
+                        onNextModelChanged: Qt.callLater(refreshModel)
                         snapMode: ListView.SnapToItem
                         section.property: "section"
                         section.delegate: ButtonFace {
@@ -983,7 +1009,7 @@ ShellRoot {
                         }
                     }
                     ButtonFace {
-                        text: "Machine defaults…"
+                        text: page.reset_label || "Machine defaults…"
                         visible: !!page.id
                         onClicked: resetDialog.open()
                         Layout.fillWidth: true
@@ -1009,6 +1035,12 @@ ShellRoot {
                             contentWidth: width
                             contentHeight: stageLayout.implicitHeight
                             boundsBehavior: Flickable.StopAtBounds
+                            readonly property string scrollKey: page.id && option.key ? rowId(page, option) : ""
+                            property var positions: ({})
+                            function switchPosition() {
+                                restoreScroll(stageScroll, positions[scrollKey] || [0, 0]);
+                            }
+                            onScrollKeyChanged: Qt.callLater(switchPosition)
                             ScrollBar.vertical: ScrollBar {}
                             ColumnLayout {
                                 id: stageLayout
@@ -1027,6 +1059,7 @@ ShellRoot {
                                         text: ({
                                                 "deck": "This deck",
                                                 "all-decks": "Every deck",
+                                                "user": "This account",
                                                 "machine": "This machine"
                                             })[option.scope] || ""
                                     }
@@ -1170,10 +1203,15 @@ ShellRoot {
                                     cellWidth: width / Math.max(1, Math.floor(width / (stripTiles ? 160 : tiles ? 106 : 140)))
                                     cellHeight: stripTiles ? 76 : tiles ? 55 : 36
                                     clip: true
-                                    model: {
+                                    readonly property string scrollKey: stageScroll.scrollKey
+                                    property string shownKey: ""
+                                    property var positions: ({})
+                                    readonly property var nextModel: {
                                         revision;
                                         return option.choices || [];
                                     }
+                                    function refreshModel() { syncView(choicesGrid); }
+                                    onNextModelChanged: Qt.callLater(refreshModel)
                                     delegate: ButtonFace {
                                         id: tile
                                         required property int index
@@ -1283,7 +1321,9 @@ ShellRoot {
                             visible: !!text
                             wrapMode: Text.Wrap
                             color: app.ink
-                            text: errors[token] || choiceRenderer.error || (pending[token] ? "Waiting for " + (page.title || "the component") + "…" : loadingChoices[token] ? "Loading choices…" : "") || page.fact_error || option.notice || ((option.type && !["choice", "multi", "pool", "order", "map", "text", "slider", "number", "toggle", "action", "readonly"].includes(option.type)) ? "Set this with: " + option.manual_command : "")
+                            text: errors[token] || choiceRenderer.error || (pending[token] ? (page.id === "boot"
+                                ? "Applying boot settings. Rebuilding the startup image can take a minute or two."
+                                : "Waiting for " + (page.title || "the component") + "…") : loadingChoices[token] ? "Loading choices…" : "") || page.fact_error || option.notice || ((option.type && !["choice", "multi", "pool", "order", "map", "text", "slider", "number", "toggle", "action", "readonly"].includes(option.type)) ? "Set this with: " + option.manual_command : "")
                             font.pixelSize: 13
                         }
                         Flow {
@@ -1346,7 +1386,7 @@ ShellRoot {
                             ButtonFace {
                                 visible: !!option.can_unset && !spin
                                 enabled: option.map_target !== "output" || (!!rangeLoader.item?.ready && Object.keys(option.current || {}).length > 0)
-                                text: option.map_target === "output" ? "Reset all displays" : "Deck default"
+                                text: option.unset_label || (option.map_target === "output" ? "Reset all displays" : "Deck default")
                                 onClicked: write("unset")
                             }
                         }
@@ -1380,7 +1420,7 @@ ShellRoot {
             id: resetDialog
             anchors.centerIn: parent
             modal: true
-            title: "Reset " + (page.title || "") + " to machine defaults?"
+            title: page.reset_prompt || "Reset " + (page.title || "") + " to machine defaults?"
             standardButtons: Dialog.Cancel | Dialog.Ok
             onAccepted: write("defaults")
         }

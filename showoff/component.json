@@ -1,0 +1,9 @@
+{
+  "name": "showoff",
+  "title": "Show Off",
+  "description": "bro show off: an automated demo reel of the desktop on a stage compositor of its own (decks, Drip, Kickflip, Zone, Bouncer, with their real renderers). Any key ends it; honors less motion and Send; never writes a setting.",
+  "order": 92,
+  "pacman": ["hyprland", "quickshell"],
+  "aur": [],
+  "optional": true
+}

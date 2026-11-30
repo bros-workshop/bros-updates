@@ -18,7 +18,9 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("HYPRBRO_ROOT") or Path(__file__).resolve().parents[1])
 sys.path.insert(0, str(ROOT / "welcome" / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from windows_files import studio_page as windows_files_page  # noqa: E402
 from welcome import env, picks  # noqa: E402
 from welcome.customize import expand_path, field, read_pages, resolve_image, substitute  # noqa: E402
 from welcome.runner import Result, run_process  # noqa: E402
@@ -198,6 +200,9 @@ class Catalog:
                              if isinstance(item[0].get("store"), dict)}
         if "topshelf" in built_ins:
             pages["topshelf"] = built_ins["topshelf"]
+        pages.pop("windows-files", None)
+        if item := windows_files_page():
+            pages["windows-files"] = item
         self.pages = {page_id: (dict(page, id=page_id), path)
                       for page_id, (page, path) in pages.items() if isinstance(page.get("store"), dict)}
         self.deck = env.read_json(env.deck_file(), {})

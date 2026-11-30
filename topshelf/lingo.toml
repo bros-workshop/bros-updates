@@ -51,7 +51,7 @@ safety = "read"
 path = "bar set"
 summary = "set one bar option for this machine"
 safety = "changes"
-args = [{ name = "KEY", values = ["profile", "meter_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "battery_skin", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
+args = [{ name = "KEY", values = ["profile", "meter_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "battery_skin", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "notify_style", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
 
 [[command]]
 path = "bar unset"
@@ -94,6 +94,21 @@ path = "bar demo"
 summary = "show one island card (volume, media, notify, …)"
 safety = "read"
 args = [{ name = "KIND", values = ["volume", "mute", "brightness", "media", "plugged", "unplugged", "rec", "send", "deck", "timer", "notify"], summary = "card" }]
+
+[[command]]
+path = "bar try"
+summary = "send one real test notification (transient: no history row)"
+headline = "See what your notifications look like."
+body = """
+`bro bar try notification` sends one notification through the real notification daemon, so it goes through
+Do Not Disturb, filters and the one sound cue like any app's. It is transient, so it leaves no history. If Do
+Not Disturb is on, it says so instead. `--or-demo` shows the island's demo card instead unless the Prism toast
+owns notifications (Welcome uses it).
+"""
+safety = "changes"
+args = [{ name = "WHAT", values = [["notification", "one Prism check notification"]], summary = "what to try" }]
+flags = [{ name = "--or-demo", summary = "the island demo card unless the Prism toast shows notifications" }]
+examples = [["bro bar try notification", "one real notification, no history"]]
 
 [[place]]
 id = "topshelf-local"
@@ -332,6 +347,32 @@ run = "bar set toasts top_center"
 theme = "the look"
 
 [[phrase]]
+say = ["prism notifications", "glass notifications", "make notifications prism", "make notifications glass", "use prism notifications", "use glass notifications"]
+run = "bar set notify_style prism"
+theme = "the look"
+summary = "notifications on the Prism toast: glass forms, then the words, in white light"
+
+[[phrase]]
+say = ["rainbow prism notifications", "prism notifications in the deck rainbow", "deck rainbow notifications", "make notifications rainbow glass"]
+run = "bar set notify_style prism_deck"
+theme = "the look"
+
+[[phrase]]
+say = ["notifications in the island", "put notifications in the island", "show notifications in the island", "island notifications"]
+run = "bar set notify_style island"
+theme = "the look"
+
+[[phrase]]
+say = ["classic notifications", "plain notifications", "stock notifications", "use classic notifications", "use plain notifications"]
+run = "bar set notify_style classic"
+theme = "the look"
+
+[[phrase]]
+say = ["show me a notification", "try a notification", "send a test notification", "test notifications", "what do my notifications look like"]
+run = "bar try notification"
+theme = "the look"
+
+[[phrase]]
 say = ["leave the toasts where they were", "keep noctalia's toasts", "toasts where noctalia puts them"]
 run = "bar set toasts keep"
 theme = "the look"
@@ -471,6 +512,11 @@ command = "bar set island_events"
 key = "topshelf.toasts"
 command = "bar set toasts"
 values = ["top_center", "keep"]
+[[setting]]
+key = "topshelf.notify_style"
+command = "bar set notify_style"
+values = ["prism", "prism_deck", "island", "classic"]
+summary = "who shows notifications: the Prism toast (white or deck rainbow), the island, or the classic toast"
 [[setting]]
 key = "topshelf.weather"
 command = "bar set weather"
@@ -627,9 +673,9 @@ theme = "the look"
 
 [[command]]
 path = "bar get"
-summary = "read an island or polling preference"
+summary = "read an island, polling, or Prism preference"
 safety = "read"
-args = [{ name = "KEY", optional = true, values = ["island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen"], summary = "setting to read" }]
+args = [{ name = "KEY", optional = true, values = ["island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "setting to read" }]
 flags = [{ name = "--json", summary = "print the four Noctalia plugin preferences as JSON" }]
 
 [[phrase]]
@@ -749,3 +795,246 @@ theme = "the look"
 say = ["use only {barwidget} for extra widgets at the end of the bar"]
 run = 'bar set extra_end ["{barwidget}"]'
 theme = "the look"
+
+# Prism notification preferences
+
+[[setting]]
+key = "topshelf.prism_speed"
+command = "bar set prism_speed"
+summary = "Percent of the original Prism and Typeset speed. Urgent and short-lived notifications can form faster."
+
+[[phrase]]
+say = ["set Prism notification animation speed to {number}"]
+run = "bar set prism_speed {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_motion"
+command = "bar set prism_motion"
+summary = "Limits formation motion. Send and reduced motion can lower it further."
+values = ["full", "calm", "still"]
+
+[[phrase]]
+say = ["set Prism notification motion tier to {prismmotion}"]
+run = "bar set prism_motion {prismmotion}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_title"
+command = "bar set prism_title"
+summary = "How the main title forms."
+values = ["auto", "loom", "focus", "fade", "dust", "filament", "weave", "off"]
+
+[[phrase]]
+say = ["set Prism notification title technique to {prismtechnique}"]
+run = "bar set prism_title {prismtechnique}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_body"
+command = "bar set prism_body"
+summary = "How the message text forms."
+values = ["auto", "loom", "focus", "fade", "dust", "filament", "weave", "off"]
+
+[[phrase]]
+say = ["set Prism notification body technique to {prismtechnique}"]
+run = "bar set prism_body {prismtechnique}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_meta"
+command = "bar set prism_meta"
+summary = "How the app name and time form."
+values = ["auto", "loom", "focus", "fade", "dust", "filament", "weave", "off"]
+
+[[phrase]]
+say = ["set Prism notification app label technique to {prismtechnique}"]
+run = "bar set prism_meta {prismtechnique}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_replacement"
+command = "bar set prism_replacement"
+summary = "How changed text resolves when an app updates a toast."
+values = ["auto", "loom", "focus", "fade", "dust", "filament", "weave", "off"]
+
+[[phrase]]
+say = ["set Prism notification replacement technique to {prismtechnique}"]
+run = "bar set prism_replacement {prismtechnique}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_text_energy"
+command = "bar set prism_text_energy"
+summary = "Relative strength of illuminated text strokes."
+
+[[phrase]]
+say = ["set Prism notification typeset light to {number}"]
+run = "bar set prism_text_energy {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_text_ghost"
+command = "bar set prism_text_ghost"
+summary = "Relative visibility of the text beneath the forming strokes."
+
+[[phrase]]
+say = ["set Prism notification typeset early visibility to {number}"]
+run = "bar set prism_text_ghost {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_glass"
+command = "bar set prism_glass"
+summary = "Body opacity. The minimum keeps compositor blur active."
+
+[[phrase]]
+say = ["set Prism notification glass opacity to {number}"]
+run = "bar set prism_glass {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_text_bed"
+command = "bar set prism_text_bed"
+summary = "Extra opacity behind the letters and message."
+
+[[phrase]]
+say = ["set Prism notification text backdrop to {number}"]
+run = "bar set prism_text_bed {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_keyline"
+command = "bar set prism_keyline"
+summary = "Opacity of the outline around the glass."
+
+[[phrase]]
+say = ["set Prism notification dark outline to {number}"]
+run = "bar set prism_keyline {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_primary_cut"
+command = "bar set prism_primary_cut"
+summary = "Nominal size of the top-left and bottom-right cuts."
+
+[[phrase]]
+say = ["set Prism notification entry and exit chamfers to {number}"]
+run = "bar set prism_primary_cut {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_secondary_cut"
+command = "bar set prism_secondary_cut"
+summary = "Nominal size of the other two corner cuts."
+
+[[phrase]]
+say = ["set Prism notification secondary chamfers to {number}"]
+run = "bar set prism_secondary_cut {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_seed"
+command = "bar set prism_seed"
+summary = "Relative brightness of the light that starts formation."
+
+[[phrase]]
+say = ["set Prism notification entry bloom to {number}"]
+run = "bar set prism_seed {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_ripple"
+command = "bar set prism_ripple"
+summary = "Relative strength of the wake in the forming glass."
+
+[[phrase]]
+say = ["set Prism notification glass ripples to {number}"]
+run = "bar set prism_ripple {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_fan"
+command = "bar set prism_fan"
+summary = "Relative strength of the light cast from the exit corner during formation."
+
+[[phrase]]
+say = ["set Prism notification spectral fan to {number}"]
+run = "bar set prism_fan {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_scan"
+command = "bar set prism_scan"
+summary = "Relative strength of scanlines in the forming light."
+
+[[phrase]]
+say = ["set Prism notification scanlines to {number}"]
+run = "bar set prism_scan {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_icon_flash"
+command = "bar set prism_icon_flash"
+summary = "Relative strength of the light crossing the icon well."
+
+[[phrase]]
+say = ["set Prism notification icon flash to {number}"]
+run = "bar set prism_icon_flash {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_restrike"
+command = "bar set prism_restrike"
+summary = "Relative strength of the edge light when content changes."
+
+[[phrase]]
+say = ["set Prism notification replacement highlight to {number}"]
+run = "bar set prism_restrike {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_exit_glint"
+command = "bar set prism_exit_glint"
+summary = "Relative brightness of the final glint as glass dissolves."
+
+[[phrase]]
+say = ["set Prism notification dissolution glint to {number}"]
+run = "bar set prism_exit_glint {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_fuse"
+command = "bar set prism_fuse"
+summary = "Show the native expiry countdown along the top edge."
+values = ["true", "false"]
+
+[[phrase]]
+say = ["set Prism notification expiry indicator to {prismfuse}"]
+run = "bar set prism_fuse {prismfuse}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.prism_spectrum"
+command = "bar set prism_spectrum"
+summary = "Up to eight comma-separated #RRGGBB colors for Prism \u00b7 deck rainbow. Blank uses the current deck."
+
+[[phrase]]
+say = ["set Prism notification custom spectrum to {word}"]
+run = "bar set prism_spectrum {word}"
+theme = "the look"
+
+[[slot]]
+name = "prismtechnique"
+values = [["auto", ""], ["loom", ""], ["focus", ""], ["fade", ""], ["dust", ""], ["filament", ""], ["weave", ""], ["off", ""]]
+sample = "loom"
+
+[[slot]]
+name = "prismmotion"
+values = [["full", ""], ["calm", ""], ["still", ""]]
+sample = "calm"
+
+[[slot]]
+name = "prismfuse"
+values = [["true", ""], ["false", ""]]
+sample = "true"

@@ -1,0 +1,113 @@
+# Based on Arch Linux noctalia 5.6.0-1 (7521eea4751ef76991840b1027b43439aba883af).
+# BrOS adds cue hooks, Top Shelf notification history and the Prism toast, and targets baseline x86-64.
+# Maintainer: Peter Jung <ptr1337@archlinux.org>
+# Maintainer: Noctalia Team <team@noctalia.dev>
+
+_pkgname=noctalia
+pkgname=noctalia
+pkgver=5.6.0
+pkgrel=1.4
+pkgdesc='A sleek, customizable desktop shell crafted for Wayland'
+arch=('x86_64')
+url='https://github.com/noctalia-dev/noctalia'
+license=('MIT')
+depends=(
+  'bash'
+  'cairo'
+  'curl'
+  'fontconfig'
+  'freetype2'
+  'git'
+  'glib2'
+  'glibc'
+  'harfbuzz'
+  'hicolor-icon-theme'
+  'jemalloc'
+  'libgcc'
+  'libglvnd'
+  'libical'
+  'libjxl'
+  'libpipewire'
+  'libqalculate'
+  'librsvg'
+  'libsecret'
+  'libsndfile'
+  'libsodium'
+  'libstdc++'
+  'libwebp'
+  'libwireplumber'
+  'libxkbcommon'
+  'libxml2'
+  'md4c'
+  'pam'
+  'polkit'
+  'pango'
+  'sdbus-cpp'
+  'tomlplusplus'
+  'wayland'
+)
+optdepends=(
+  'ddcutil: monitor brightness control'
+  'power-profiles-daemon: power profile management'
+  'upower: battery and power device integration'
+)
+
+makedepends=(
+  'meson'
+  'ninja'
+  'nlohmann-json'
+  'pkgconf'
+  'stb'
+  'wayland-protocols'
+)
+source=("${_pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver//_/-}.tar.gz"
+        "bros-cues.patch"
+        "bros-notification-history.patch"
+        "bros-prism-toast.patch")
+sha256sums=('c2f0fcc30bae289ecc39ab495ae68120c5882902371cde14f4f08b8bf14210a1'
+            '7a4ae8379a0b510bc01409eb03cf1a47eca941ca794352b884229ee72ab9c7cf'
+            '7642bd4532bbab7de1bdd86b1e0e6f4b0b9dd1efdb9167c314a04587727d1671'
+            'ef188d3f836275bb55b21ed41b4176066508c8771c9d5201c7f46014cfecf3bc')
+
+prepare() {
+  local patch_name
+  for patch_name in bros-cues.patch bros-notification-history.patch bros-prism-toast.patch; do
+    patch --batch --forward --fuzz=0 -d "${_pkgname}-${pkgver//_/-}" -p1 -i "${srcdir}/$patch_name" || return 1
+  done
+}
+
+build() {
+  CFLAGS+=" -march=x86-64 -mtune=generic"
+  CXXFLAGS+=" -march=x86-64 -mtune=generic -Wno-unused-result"
+  arch-meson "${_pkgname}-${pkgver//_/-}" build-release \
+    -Db_ndebug=true \
+    -Dtests=disabled
+  meson compile -C build-release
+  local elf_notes
+  elf_notes=$(LC_ALL=C readelf -n build-release/noctalia build-release/noctalia-pam-helper) || return 1
+  if grep -Eq 'x86 ISA needed:.*x86-64-v[234]' <<< "$elf_notes"; then
+    printf '%s\n' 'Noctalia has a higher ISA requirement than baseline x86-64. Use a generic Arch build environment.' >&2
+    return 1
+  fi
+  for shell in bash fish zsh; do
+    build-release/noctalia completions "$shell" > "${shell}-completion"
+  done
+}
+
+package() {
+  meson install -C build-release --destdir "${pkgdir}"
+
+  install -Dm644 "${_pkgname}-${pkgver//_/-}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "${_pkgname}-${pkgver//_/-}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  # shell completions
+  install -vDm644 bash-completion \
+    "$pkgdir/usr/share/bash-completion/completions/noctalia"
+  install -vDm644 fish-completion \
+    "$pkgdir/usr/share/fish/vendor_completions.d/noctalia.fish"
+  install -vDm644 zsh-completion \
+    "$pkgdir/usr/share/zsh/site-functions/_noctalia"
+  # BrOS capability marker: Top Shelf writes bros_* notification keys only when this lists them
+  # (stock Noctalia warns on unknown keys).
+  printf 'prism_toast 1\nprism_controls 1\n' | install -Dm644 /dev/stdin "${pkgdir}/usr/share/noctalia/bros-capabilities"
+
+}

@@ -468,6 +468,34 @@ local function run_file(path)
     return ok, (not ok) and tostring(err) or nil, clock_ms() - t0
 end
 
+local function apply_workspace_count(p, hl_api)
+    -- Shared by the shipped base and its older adopted layout. A different
+    -- Hyprland config with its own workspace scheme controls its own rules.
+    local base = math.tointeger(NUM_WPM)
+    if not base or base < 1 or base > 10 or type(MONITOR1) ~= "string" then return end
+    local saved = (readfile(p.config .. "/workspaces.count") or ""):gsub("\n+$", "")
+    if saved ~= "10" and not saved:match("^[1-9]$") then return end
+    local count = tonumber(saved)
+
+    -- Merge the persistent/default flags into the existing numbered rules.
+    -- Hyprland retires non-persistent workspaces once they are empty.
+    for number = 1, math.max(3, count) do
+        local keep = number <= count
+        hl_api.workspace_rule({ workspace = tostring(number), default = keep, persistent = keep,
+                                monitor = number > 3 and MONITOR1 or nil })
+    end
+    -- Keep the existing bindings and extend the same four shortcuts to new
+    -- numbers. Workspace 10 uses the physical 0 key, including on AZERTY.
+    for number = base + 1, count do
+        local key = "code:" .. (number == 10 and 19 or 9 + number)
+        local relative = "m~" .. number
+        hl_api.bind("SUPER + ALT + " .. key, hl_api.dsp.focus({ workspace = number }))
+        hl_api.bind("SUPER + CONTROL + " .. key, hl_api.dsp.focus({ workspace = relative }))
+        hl_api.bind("SUPER + SHIFT + CONTROL + " .. key, hl_api.dsp.window.move({ workspace = relative }))
+        hl_api.bind("SUPER + SHIFT + ALT + " .. key, hl_api.dsp.window.move({ workspace = relative, follow = false }))
+    end
+end
+
 -- ----------------------------------------------------------------------------------------------- bail look
 -- Plain, usable Hyprland: options that exist on this build only (unknown keys would be config errors).
 M.PLAIN = {
@@ -586,6 +614,7 @@ function M.run(opts, hl_api)
 
     -- 2. panic key
     bind_keys(p, hl_api)
+    apply_workspace_count(p, hl_api)
 
     -- plugin gate for everything that runs after this point
     local raw_load = hl_api.plugin and hl_api.plugin.load

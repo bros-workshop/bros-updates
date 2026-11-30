@@ -1,0 +1,8 @@
+[Unit]
+Description=Test the next private BrOS workbench commit
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash -c 'bro="%h/.local/bin/bro"; if "$$bro" daily check --help 2>/dev/null | grep -q -- --notify; then exec "$$bro" daily check --notify; fi; exec "$$bro" dev daily check'
+Nice=10
+TimeoutStartSec=90min

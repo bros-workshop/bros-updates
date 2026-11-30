@@ -8,6 +8,7 @@ Item {
     required property var studio
     required property var studioWindow
     required property var rail
+    required property var rows
     required property var grid
     required property var stage
     required property var previewFrame
@@ -17,6 +18,7 @@ Item {
     property int ticks: 0
     property var operations: []
     property bool reading: false
+    property var scrollBefore: []
 
     TestEvent { id: events }
     Process {
@@ -288,6 +290,25 @@ Item {
                 if (studio.option.source !== "now" || studio.page.facts_pending) return
                 if (studio.option.current?.["eDP-1"] !== undefined) return
                 if (studio.option.current?.["DP-1.2"]?.ambient !== "mirror") return fail("output removal lost a sibling")
+                if (openPage("fixture-scroll")) advance()
+                break
+            case 35:
+                if (studio.option.key !== "scroll-choice" || rows.count !== 25 || grid.count !== 25) return
+                rows.positionViewAtIndex(8, ListView.Beginning)
+                grid.positionViewAtIndex(12, GridView.Beginning)
+                scrollBefore = [rows.contentY - rows.originY, grid.contentX - grid.originX]
+                if (scrollBefore.some(x => x <= 0)) return fail("scroll fixture must overflow both views")
+                if (click(grid.itemAtIndex(12))) advance()
+                break
+            case 36:
+                if (studio.choice.value !== "tile-12") return
+                if (click(button(stage, "Keep it"))) advance()
+                break
+            case 37:
+                if (studio.option.current !== "tile-12" || ticks < 4) return
+                const after = [rows.contentY - rows.originY, grid.contentX - grid.originX]
+                if (after.some((x, i) => Math.abs(x - scrollBefore[i]) > 2))
+                    return fail("Apply reset a scroll position: " + scrollBefore + " → " + after)
                 console.log("STUDIO_INTERACTIONS_PASS")
                 Qt.quit()
                 break

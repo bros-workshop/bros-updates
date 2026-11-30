@@ -57,6 +57,7 @@ bool plain_render_output(struct locker *L, struct output *o, const struct frame 
         if (!sp->clock_only) {
             for (int i = SPR_TOP_BAND; i <= SPR_STATUS_R; i++) paint_sprite(cr, &s[i], 0, 0, a);
             paint_sprite(cr, &s[SPR_NOTIF], 0, 0, a);
+            paint_sprite(cr, &s[SPR_GLINT], 0, 0, a);
             for (int i = SPR_ART; i <= SPR_BTN_NEXT; i++) paint_sprite(cr, &s[i], 0, 0, a * f->media_alpha);
         }
         paint_sprite(cr, &s[SPR_CLOCK], 0, 0, a);

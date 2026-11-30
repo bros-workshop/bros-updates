@@ -156,6 +156,11 @@ static const struct cz_choice C_NOTIF[] = {
     {"top-left", "Top left", "Place the count in the left corner."},
     {"off", "Off", "Hide the count."},
 };
+static const struct cz_choice C_GLINT[] = {
+    {"off", "Off", "Nothing new while locked."},
+    {"glint", "Glint", "A brief light beside the count as one arrives. Never the contents."},
+    {"urgent", "Glint + urgent", "Also a red facet for critical ones until you unlock."},
+};
 static const struct cz_choice C_QUALITY[] = {
     {"auto", "Automatic", "Let BrOS choose for your rig and power level."},
     {"low", "Low", "Render the scene at a lower resolution."},
@@ -207,6 +212,7 @@ static const struct cz_option O_MEDIA[] = {
 static const struct cz_option O_STATUS[] = {
     {"battery", "Battery", "Choose a corner for the battery indicator.", "choice", "top-right", CZ_STILL, 0, C_BATTERY, N(C_BATTERY), NULL, 0, 0, 0},
     {"notifications", "Notification count", "Show the number of notifications.", "choice", "top", CZ_STILL, 0, C_NOTIF, N(C_NOTIF), NULL, 0, 0, 0},
+    {"notify_glint", "Arrival glint", "Light up when a notification arrives while locked. Approximate: it also sees ones Do Not Disturb holds.", "choice", "off", CZ_STILL, 0, C_GLINT, N(C_GLINT), NULL, 0, 0, 0},
 };
 static const struct cz_option O_HUD[] = {
     {"bands", "Bands", "The frame around the clock and slider.", "choice", "scanlines", CZ_STILL, 0, C_BANDS, N(C_BANDS), NULL, 0, 0, 0},

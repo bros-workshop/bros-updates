@@ -21,8 +21,17 @@ def main():
     entries = [o for section in catalog["sections"] for o in section["options"]]
     assert len(entries) == len({o["key"] for o in entries})
     choices = loops = 0
+    native = []
     for option in entries:
         key, kind, saved = option["key"], option["type"], option.get("default")
+        if (option.get("media") or {}).get("source") == "native-runtime":
+            # captured from the real shell (no owner renderer can draw them): files only, checked when shipped
+            assert "argv" not in option["preview"], key
+            paths = [option["preview"]["image"]] + [f for tile in option.get("choices", [])
+                                                     for f in (tile["preview"].get("image"), tile["preview"].get("loop")) if f]
+            missing = [f for f in paths if not (plugin / f).is_file()]
+            native.append(f"{key} ({len(paths) - len(missing)}/{len(paths)} files shipped)")
+            continue
         command = option["preview"]["argv"]
         assert "{json}" in command and "{key}" in command and "{output}" in command, key
         current = preview.render(key, saved)
@@ -69,7 +78,8 @@ def main():
         preview.render("island_events", ["timer", "media"]).tobytes()
         != preview.render("island_events", ["deck", "media"]).tobytes()
     )
-    print(f"{len(entries)} selected/draft pairs, {choices} choice tiles, {loops} distinct motion clips")
+    print(f"{len(entries) - len(native)} selected/draft pairs, {choices} choice tiles, {loops} distinct motion clips"
+          + (f"; native-runtime media: {', '.join(native)}" if native else ""))
 
 
 if __name__ == "__main__":

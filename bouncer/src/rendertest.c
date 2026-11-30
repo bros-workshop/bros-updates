@@ -210,6 +210,7 @@ static const char *preview_backdrop(const char *key) {
 static enum preview_pose thumb_pose(const char *key) {
     if (!strncmp(key, "widgets.", 8) && (key[8] == 'm' || key[8] == 'a' || key[8] == 'f')) return POSE_PLAYING;
     if (!strcmp(key, "widgets.notifications")) return POSE_NOTIFICATIONS;
+    if (!strcmp(key, "widgets.notify_glint")) return POSE_GLINT;
     if (!strcmp(key, "look.gems") || (!strncmp(key, "text.", 5) && strncmp(key, "text.slide", 10))) return POSE_PASSWORD;
     return POSE_IDLE;
 }
@@ -253,7 +254,12 @@ static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const 
     ui->clock_version = ui->status_version = ui->media_version = ui->dots_version = ui->msg_version = 1;
     ui->bat_present = true;
     ui->bat_pct = pose == POSE_NOTIFICATIONS ? 17 : 73;
-    ui->notif_count = pose == POSE_NOTIFICATIONS ? 3 : 0;
+    bool glint_pose = pose == POSE_GLINT || pose == POSE_GLINT_SETTLED;
+    ui->notif_count = pose == POSE_NOTIFICATIONS || glint_pose ? 3 : 0;
+    if (glint_pose && cfg->notify_glint != NG_OFF) {
+        // a critical arrival (it shows only with urgent), caught mid-flight (glint) or settled
+        glint_arrive(&ui->glint, cfg->notify_glint, URG_CRITICAL, pose == POSE_GLINT ? now - GLINT_LEN * 0.42 : now - 2.0);
+    }
     ui->lock_t0 = t0;
     ui->last_input = now - 60;
     ui->word_canceled = true;

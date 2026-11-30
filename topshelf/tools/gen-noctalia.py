@@ -30,6 +30,10 @@ except ImportError:  # pragma: no cover - python < 3.11
 PLUGIN = "hyprbro/topshelf"
 PLUGIN_PREF_DEFAULTS = {"chill_factor": 2, "island_width": 440, "bar_height": 0, "pause_fullscreen": True}
 
+PRISM_CONTROLS = json.loads(Path(__file__).with_name("prism-controls.json").read_text())
+PRISM_DEFAULTS = {f"prism_{key}": default for key, _, _, default, *_ in PRISM_CONTROLS}
+
+
 DEFAULT_PALETTE = {
     "rainbow": ["#ff4545", "#ff922b", "#ffdf44", "#45da72", "#38d9de", "#5185ff", "#b669ff"],
     "accent": "#38d9de", "accent2": "#b669ff",
@@ -70,6 +74,11 @@ DEFAULT_TS = {
     "rack_split": False,           # True: meters on both flanks (two rack widgets = two bar commits per tick)
     "meters": None,                # cockpit rack: which meters, in order (None = cpu gpu ram temp net watts)
     "workspaces": "gems",          # gems | cube (a mini prism turning with Kickflip) | classic (Noctalia's pills)
+    # who shows notifications (one owner): prism | prism_deck (the BrOS Noctalia toast, angelic or deck rainbow),
+    # island (the Top Shelf island mirror), classic (Noctalia's stock toast). None = derived: a saved island_events
+    # that lists "notifications" keeps the island (migration), otherwise prism.
+    "notify_style": None,
+    **PRISM_DEFAULTS,
 }
 
 KNOWN_METERS = ["cpu", "gpu", "ram", "swap", "temp", "gputemp", "disk", "net", "watts"]
@@ -93,12 +102,73 @@ TS_ENUMS = {
     "charger_sound": ("auto", "boombox", "noctalia"),
     "panels": ("house", "keep"),
     "workspaces": ("gems", "cube", "classic"),
+    "notify_style": (None, "prism", "prism_deck", "island", "classic"),   # null = derived (migration or prism)
+    **{f"prism_{key}": tuple(limits[0]) for key, _, _, default, *limits in PRISM_CONTROLS if isinstance(default, str) and limits},
 }
+
+NOTIFY_STYLES = TS_ENUMS["notify_style"][1:]
+NOTIFY_DEFAULT = "prism"
+NEEDS_NATIVE_NOTICE = "Needs the BrOS Noctalia build. Until then notifications use the classic toast."
+
+# The BrOS Noctalia package lists what it adds in a static marker (readable while the shell is down); stock
+# Noctalia warns about unknown [notification] keys, so the bros_* keys are written only when the marker (or the
+# running shell's `noctalia msg status` flag, passed in by the hook as --prism-status) says Prism is there.
+CAPS_PATH = "/usr/share/noctalia/bros-capabilities"
+
+
+def prism_capable(status=None, caps_path=None, feature="prism_toast") -> bool:
+    """Marker first, then the running shell's status flag (True/False/None), else absent."""
+    path = Path(caps_path or os.environ.get("TS_NOCTALIA_CAPS") or CAPS_PATH)
+    try:
+        for line in path.read_text().splitlines():
+            words = line.split("#", 1)[0].split()
+            if len(words) >= 2 and words[0] == feature and words[1] == "1":
+                return True
+    except (OSError, UnicodeDecodeError):
+        pass
+    return bool(status)
+
+
+def island_owns_now(base: str | None) -> bool:
+    """Does the layer this machine runs today send notifications to the island? (an install from before
+    notify_style existed: its island keeps them until the user picks)"""
+    if not base:
+        return False
+    try:
+        text = (Path(base).expanduser() / "topshelf.toml").read_text()
+    except (OSError, UnicodeDecodeError):
+        return False
+    return "[notification.filter.topshelf_island]" in text
+
+
+def notify_plan(ts: dict, capable: bool, island_now: bool = False) -> dict:
+    """Which notify_style is chosen, where that came from, and what actually runs on this machine."""
+    chosen, source = ts.get("notify_style"), "saved"
+    if chosen not in NOTIFY_STYLES:
+        saved_events = ts.get("island_events")
+        if isinstance(saved_events, list) and "notifications" in saved_events or island_now:
+            chosen, source = "island", "migrated"      # keep the user's island until they pick
+        else:
+            chosen, source = NOTIFY_DEFAULT, "default"
+    needs_native = chosen in ("prism", "prism_deck") and not capable
+    return {"notify_style": chosen, "source": source, "effective": "classic" if needs_native else chosen,
+            "needs_native": needs_native, "prism_capable": bool(capable),
+            "notice": NEEDS_NATIVE_NOTICE if needs_native else ""}
+
+
+def island_events_for(events: list, effective: str, profile: str) -> list:
+    """The island's notification chip follows notify_style (one source of truth): only the island style mirrors
+    notifications; every other style leaves them to the one toast owner."""
+    events = [e for e in events if e != "notifications"] if effective != "island" else list(events)
+    if effective == "island" and profile != "hud" and "notifications" not in events:
+        events.append("notifications")
+    return events
 
 
 LOCAL_RANGES = {
     "segments": (4, 16), "period_ms": (1000, 10000), "island_hold_ms": (500, 10000),
     "chill_factor": (1, 5), "island_width": (240, 900), "bar_height": (0, 120),
+    **{f"prism_{key}": (limits[0], limits[1]) for key, _, _, default, *limits in PRISM_CONTROLS if type(default) is int},
 }
 
 
@@ -117,6 +187,11 @@ def validate_local(key, value):
         low, high = LOCAL_RANGES[key]
         if type(value) is not int or not low <= value <= high:
             raise ValueError(f"{key} expects an integer from {low} to {high}")
+    elif key == "prism_spectrum":
+        if not isinstance(value, str) or (value and not re.fullmatch(
+            r"\s*#[0-9a-fA-F]{6}(\s*,\s*#[0-9a-fA-F]{6}){0,7}\s*", value
+        )):
+            raise ValueError("prism_spectrum expects up to eight comma-separated #RRGGBB colors, or an empty string")
     elif key in ("extra_start", "extra_center", "extra_end"):
         if not isinstance(value, list) or any(not isinstance(v, str) or not re.fullmatch(r"[\w:./-]+", v) for v in value):
             raise ValueError(f"{key} expects a list of widget IDs")
@@ -129,6 +204,17 @@ def validate_local(key, value):
         if not isinstance(value, dict) or any(k not in KNOWN_METERS or v not in colors for k, v in value.items()):
             raise ValueError(f"{key} expects meters ({', '.join(KNOWN_METERS)}) "
                              f"mapped to colors ({', '.join(colors)})")
+
+
+def prism_preferences(ts: dict) -> dict:
+    prefs = dict(PRISM_DEFAULTS)
+    for key in prefs.keys() & ts.keys():
+        try:
+            validate_local(key, ts[key])
+        except ValueError:
+            continue
+        prefs[key] = ts[key]
+    return prefs
 
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
@@ -234,6 +320,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--base", default=None, help="the user's noctalia config dir (to keep bar name/style)")
     ap.add_argument("--state-dir", default=os.environ.get("HYPRBRO_STATE"))
     ap.add_argument("--boombox-installed", action="store_true", help="Boombox is installed and can own charger cues")
+    ap.add_argument("--prism-status", default=None, choices=("0", "1"),
+                    help="the running shell's bros_prism_toast status flag (the marker file wins when present)")
+    ap.add_argument("--prism-controls", action="store_true", help="the running shell supports Prism controls")
+    ap.add_argument("--notify-plan", action="store_true", help="print the notification owner plan as JSON and exit")
     args = ap.parse_args(argv)
 
     deck = load_json(args.deck)
@@ -246,6 +336,10 @@ def main(argv: list[str]) -> int:
     if profile not in ISLAND_EVENTS:
         profile = "cockpit"
     send = args.send if args.send in ("full-send", "chill", "locked-in") else "full-send"
+    plan = notify_plan(ts, prism_capable(args.prism_status == "1"), island_owns_now(args.base))
+    if args.notify_plan:
+        sys.stdout.write(json.dumps(plan, sort_keys=True) + "\n")
+        return 0
 
     rainbow = [c for c in (pal_in.get("rainbow") or []) if isinstance(c, str) and HEX.match(c)][:8]
     if not rainbow:
@@ -284,6 +378,7 @@ def main(argv: list[str]) -> int:
 
     viz = bool(ts["viz"]) and send == "full-send"
     events = ts["island_events"] if isinstance(ts["island_events"], list) else ISLAND_EVENTS[profile]
+    events = island_events_for(events, plan["effective"], profile)
     island_on = bool(ts["island"]) and profile != "hud" and bool(events)
     spark = bool(ts["sparklines"])
     bat_m = []   # the battery is its own widget now (ts_cell: glyph + skin + time)
@@ -541,6 +636,21 @@ def main(argv: list[str]) -> int:
         notif_kv.update({"position": "top_center", "offset_y": 6})
     if island_on and "notifications" in events:
         notif_kv["filter_order"] = ["topshelf_shell", "topshelf_island"]
+    if plan["prism_capable"]:
+        # the BrOS Noctalia toast: one owner. island/classic keep the stock toast byte for byte (bros_style=stock)
+        prism = plan["effective"] in ("prism", "prism_deck")
+        notif_kv["bros_style"] = "prism" if prism else "stock"
+        if prism:
+            notif_kv["bros_tint"] = "deck" if plan["effective"] == "prism_deck" else "angelic"
+            notif_kv["bros_spectrum"] = rainbow
+            notif_kv["bros_motion"] = "full"
+            if prism_capable(args.prism_controls, feature="prism_controls"):
+                prefs = prism_preferences(ts)
+                notif_kv["bros_motion"] = prefs.pop("prism_motion")
+                spectrum = prefs.pop("prism_spectrum")
+                if spectrum:
+                    notif_kv["bros_spectrum"] = [color.strip() for color in spectrum.split(",")]
+                notif_kv.update({f"bros_{key}": value for key, value in prefs.items()})
     if notif_kv:
         out.append(table("notification", notif_kv))
     if island_on and "notifications" in events:

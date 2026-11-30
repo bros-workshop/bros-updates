@@ -79,7 +79,7 @@
           "key": "dropin.plymouth",
           "label": "Splash act",
           "type": "choice",
-          "default": "shuffle",
+          "default": "torus",
           "help": "Pick the animation that plays as BrOS starts.",
           "layout": "tiles",
           "tiles": {

@@ -70,6 +70,8 @@ enum emblem { EMBLEM_LOCK = 0, EMBLEM_KEY, EMBLEM_NONE };
 enum crtlevel { CRT_OFF = 0, CRT_SUBTLE, CRT_MEDIUM, CRT_FULL };
 enum labelcase { CASE_UPPER = 0, CASE_AS_WRITTEN };  // the HUD's labels (date, slide text, prompt, subtext)
 enum widgetpos { WP_OFF = 0, WP_CENTER, WP_BOTTOM, WP_TOP, WP_TOP_LEFT, WP_TOP_RIGHT };
+// the opt-in arrival glint beside the count (never contents): off | glint | urgent (also a facet for critical)
+enum notify_glint { NG_OFF = 0, NG_GLINT, NG_URGENT };
 enum bgkind { BG_AUTO = 0, BG_WALLPAPER, BG_IMAGE, BG_MOTIF, BG_SCENE };
 enum ambkind { AMB_AUTO = 0, AMB_SCENE, AMB_MIRROR, AMB_STATIC, AMB_OFF };
 enum crt_fx { CRT_ABERRATION = 0, CRT_SCANLINES, CRT_MASK, CRT_CURVATURE, CRT_VIGNETTE, CRT_FLICKER, CRT_HUMBAR, CRT_BLOOM, CRT_NFX };
@@ -131,6 +133,7 @@ struct config {
     bool media_controls;     // play/pause/skip work while locked
     bool battery;
     bool notifications;      // count only, never contents
+    enum notify_glint notify_glint;  // arrival glint (default off): reads the arrival and the urgency byte only
     bool fetch_art;          // download http(s) album art (curl, size/time capped)
     bool bailed;             // HyprBro bail active: plain safe path
     bool slide_zalgo, less_motion;
@@ -187,6 +190,7 @@ void config_dump(const struct config *c, FILE *f);  // effective values, TOML (b
 const char *config_template(void);             // commented template for bouncer.toml
 const char *style_name(enum style s);
 const char *send_name(enum send_level s);
+const char *config_glint_name(enum notify_glint g);
 bool parse_color(const char *s, rgba *out);
 const char *pam_service_resolve(const char *wanted, char *buf, size_t n);  // NULL if none usable
 int config_copy_count(void);

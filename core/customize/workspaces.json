@@ -1,0 +1,31 @@
+{
+  "contract": 1,
+  "id": "workspaces",
+  "title": "Workspaces",
+  "icon": "layers-subtract",
+  "order": 19,
+  "store": {
+    "get": ["bro", "workspaces", "status", "--json"],
+    "set": ["bro", "workspaces", "set", "{key}", "{value}"],
+    "unset": ["bro", "workspaces", "unset", "{key}"]
+  },
+  "sections": [
+    {
+      "title": "Layout",
+      "options": [
+        {
+          "key": "count",
+          "label": "Workspace count",
+          "help": "Extra workspaces stay open while they contain windows.",
+          "unset_label": "Reset to 3",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 1,
+          "default": 3,
+          "preview": {"schematic": "count"}
+        }
+      ]
+    }
+  ]
+}

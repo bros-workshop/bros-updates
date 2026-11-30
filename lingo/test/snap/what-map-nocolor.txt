@@ -45,6 +45,7 @@
    Zone                bro zone     idle: screensaver ("zoned out") → lock → screen off
    Peace Out           bro peace    the power menu and the shutdown animation
    Drop In             bro boot     the boot chain: boot menu → splash → login → entrance
+   Show Off            bro show     an automated demo reel of the BrOS desktop
 
  ⊛ SYSTEM ─────────────────────────────────────────────────────────────────────────────────────
    Core                bro doctor   installer, Spotter, Pin, Bail, doctor and the loader

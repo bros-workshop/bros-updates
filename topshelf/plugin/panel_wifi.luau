@@ -25,6 +25,7 @@ if RUNTIME and string.sub(RUNTIME, 1, 1) == "/" then
   end
 end
 local open = false
+local openGeneration = 0
 local render
 
 local function unescape(s) return (string.gsub(s or "", "\\:", ":")) end
@@ -299,6 +300,7 @@ render = function()
       sys.act({ "nmcli", "device", "wifi", "rescan" }, function() st.note = nil; refresh() end)
     end, 168),
   })
+  local grow
   if st.enabled then
     local rows = { H.caption(#st.nets .. " networks") }
     for _, n in ipairs(st.nets) do
@@ -321,7 +323,7 @@ render = function()
       end, 30)
       if st.asking == n.ssid then
         -- the typed password lives in st.pw, not in a render-local: the panel re-renders every 2 s while open
-        rows[#rows + 1] = ui.row({ gap = 6, align = "center", paddingH = 6 }, {
+        rows[#rows + 1] = ui.row({ key = "password-" .. n.ssid, gap = 6, align = "center", paddingH = 6 }, {
           ui.input({ key = "pw-" .. n.ssid, placeholder = "password for " .. n.ssid, password = true, focus = true,
             controlSize = "sm", flexGrow = 1, onChange = function(v) st.pw = v end, onSubmit = function(v) connect(n, v) end }),
           H.action("arrow-right", "join", function() connect(n, st.pw) end),
@@ -329,23 +331,32 @@ render = function()
         })
       end
     end
-    kids[#kids + 1] = H.card(rows, { gap = 3 })
+    kids[#kids + 1] = H.scroll({ key = "networks-" .. openGeneration,
+      reveal = st.asking and ("password-" .. st.asking), onScroll = if sys.TEST then "onNetworkScroll" else nil }, {
+      H.card(rows, { gap = 3 }),
+    })
+    grow = #kids
   end
   if st.note then kids[#kids + 1] = H.label(st.note, 10, H.pal.warn, "bold") end
   kids[#kids + 1] = ui.row({ gap = 8, justify = "end" }, {
     H.action("settings", "network settings", function() st.mode = "settings"; H.opened(); loadSettings() end),
   })
-  panel.render(H.stage(kids, { gap = 10, width = W }))
+  panel.render(H.stage(kids, { gap = 10, width = W, grow = grow }))
 end
 H.bind(panel, function() render() end)
 
 function onOpen()
   open = true
+  openGeneration += 1
   H.opened()
   st.asking, st.note, st.mode = nil, nil, "pick"
   noctalia.setUpdateInterval(5000)
   refresh()
   render()
+end
+
+function onNetworkScroll(offset, maxOffset)
+  if sys.TEST then noctalia.log(string.format("topshelf wifi scroll %.0f / %.0f", offset, maxOffset)) end
 end
 
 function onFrameTick() if open then H.tick() end end

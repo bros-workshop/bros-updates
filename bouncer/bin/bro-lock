@@ -20,6 +20,7 @@
 #   bro lock get KEY         the value in effect (bro lock get crt)
 #   bro lock outputs         machine-wide per-display scene overrides as JSON
 #   bro lock crt up|down     the CRT one step stronger / weaker (off, subtle, medium, full)
+#   bro lock private         nothing about notifications while locked: no count and no arrival glint (every deck)
 #   bro lock thumbs          redraw HyprBro Customize's lock screen thumbnails (after a deck switch)
 # Exit codes: 0 unlocked (or locked, with -d), 1 could not lock, 3 already locked, 4 locker kept crashing.
 set -uo pipefail
@@ -180,6 +181,12 @@ outputs)
         printf '%s\n' "$displays"
     fi
     exit $? ;;
+private)
+    [ $# -eq 1 ] || bro_die "usage: bro lock private"
+    deck_cmd deck set bouncer.notifications off --all || exit $?
+    deck_cmd deck set bouncer.notify_glint off --all || exit $?
+    echo "lock screen: no notification count, no arrival glint"
+    exit 0 ;;
 crt)
     need_bouncer
     case "${2:-}" in up | down) ;; *) bro_die "usage: bro lock crt up|down" ;; esac

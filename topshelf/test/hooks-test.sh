@@ -155,6 +155,10 @@ for h in install deck send unbail bail; do
 done
 rm -rf "$OUTSIDE"
 
+echo "notify_style + Prism wiring (test/notify-style-test.sh)"
+if out="$(TS_NOTIFYTEST="$SB-notify" bash "$ROOT/topshelf/test/notify-style-test.sh" 2>&1)"; then ok "notify-style: $(echo "$out" | tail -1 | sed 's/^== //')"
+else bad "notify-style: $(echo "$out" | grep FAIL | head -3 | tr '\n' ' ')"; fi
+
 if [ "$(canary)" = "$CANARY" ]; then ok "real ~/.config/noctalia, ~/.local/state/hyprbro, plugins, hypr/hyprbro untouched"
 else bad "CANARY CHANGED: something wrote outside the sandbox"; fi
 

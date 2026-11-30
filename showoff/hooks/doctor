@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# showoff hooks/doctor - one line: 0 ok (every act can play), 1 degraded (some acts fall back to stills), 2 broken.
+set -uo pipefail
+lib="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}"
+for t in Hyprland hyprctl qs; do
+    command -v "$t" >/dev/null 2>&1 || { echo "showoff: $t is missing, so there is no stage (bro show off can't run)"; exit 2; }
+done
+missing=()
+[ -s "$lib/drip/current" ] || missing+=("drip (windows just appear)")
+[ -s "$lib/kickflip/current" ] || missing+=("kickflip (no cube act)")
+[ -x "$lib/zone/hyprbro-zone" ] || missing+=("zone (saver stills)")
+[ -x "$lib/bouncer/bouncer" ] || missing+=("bouncer (lock stills)")
+on=""
+[ -e "${XDG_RUNTIME_DIR:-/nonexistent}/hyprbro-showoff.json" ] && on=" (a show is on right now)"
+if [ ${#missing[@]} -gt 0 ]; then
+    echo "showoff: ready, without ${missing[*]}$on"
+    exit 1
+fi
+echo "showoff: ready: decks, drip, cube, saver and lock acts$on"
+exit 0

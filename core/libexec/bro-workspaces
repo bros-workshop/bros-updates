@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# bro-help: choose how many numbered workspaces BrOS keeps ready
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+
+settings="$HYPRBRO_CONFIG/workspaces.count"
+default=3
+range='^([1-9]|10)$'
+
+usage() {
+    cat <<'EOF'
+Usage: bro workspaces get count
+       bro workspaces set count NUMBER
+       bro workspaces unset count
+       bro workspaces status --json
+
+Choose 1–10 persistent numbered workspaces. The default is 3. Workspaces
+above the chosen count stay open while they contain windows.
+EOF
+}
+
+read_count() {
+    local saved
+    if [ -f "$settings" ] && saved=$(<"$settings") && [[ "$saved" =~ $range ]]; then
+        printf '%s\n' "$saved"
+    else
+        printf '%s\n' "$default"
+    fi
+}
+
+invalid_usage() {
+    usage >&2
+    exit 64
+}
+
+case "${1:-}" in
+    '') [ "$#" = 0 ] || invalid_usage; read_count; exit ;;
+    -h | --help) [ "$#" = 1 ] || invalid_usage; usage; exit ;;
+    get)
+        [ "$#" = 2 ] && [ "$2" = count ] || invalid_usage
+        read_count
+        exit ;;
+    status)
+        [ "$#" = 2 ] && [ "$2" = --json ] || invalid_usage
+        printf '{"count":%s}\n' "$(read_count)"
+        exit ;;
+    set)
+        [ "$#" = 3 ] && [ "$2" = count ] || invalid_usage
+        if ! [[ "$3" =~ $range ]]; then
+            echo 'bro workspaces: count must be a whole number from 1 to 10' >&2
+            exit 64
+        fi
+        count="$3" ;;
+    unset)
+        [ "$#" = 2 ] && [ "$2" = count ] || invalid_usage
+        count="$default" ;;
+    *) invalid_usage ;;
+esac
+
+mkdir -p -- "$HYPRBRO_STATE"
+exec 9>"$HYPRBRO_STATE/workspaces.lock"
+flock 9
+
+if [ "$count" = "$default" ]; then
+    if [ -e "$settings" ] || [ -L "$settings" ]; then
+        rm -- "$settings"
+    else
+        exit 0
+    fi
+else
+    [ "$count" = "$(read_count)" ] && exit 0
+    mkdir -p -- "$HYPRBRO_CONFIG"
+    temporary=$(mktemp -- "$settings.XXXXXX")
+    trap 'rm -f -- "$temporary"' EXIT
+    printf '%s\n' "$count" >"$temporary"
+    mv -fT -- "$temporary" "$settings"
+fi
+
+HYPRBRO_COMPONENT=workspaces bro_reload_request

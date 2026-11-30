@@ -1,0 +1,4112 @@
+diff --git a/lib/render/render_context.cpp b/lib/render/render_context.cpp
+index 5cbfbc41c62067c9998574350ee0618a07dcf09b..b10db42d19438c47fc4e6d12f671e71c358fbba5 100644
+--- a/lib/render/render_context.cpp
++++ b/lib/render/render_context.cpp
+@@ -200,6 +200,7 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
+   }
+   const float renderScale = target.contentScale();
+   m_frameTextScale = target.textScale().value_or(m_textScale);
++  m_frameContentScale = renderScale;
+ 
+   for (Node* root : {sceneRoot, overlay}) {
+     if (root != nullptr && m_gpuResourceGeneration != 0 && root->gpuResourceGeneration() != m_gpuResourceGeneration) {
+diff --git a/lib/render/render_context.h b/lib/render/render_context.h
+index ef44ee2d7d443f9543582342c3a930623cecf160..8b3a915c118f5805265fc6f983bc64719b89f273 100644
+--- a/lib/render/render_context.h
++++ b/lib/render/render_context.h
+@@ -62,6 +62,12 @@ public:
+   AsyncTextureCache* asyncTextureCache() const noexcept { return m_asyncTextureCache; }
+   std::uint64_t textMetricsGeneration() const noexcept { return m_textMetricsGeneration; }
+ 
++  // BrOS Typeset: text access for CustomDrawNodes that draw a TextNode's cached raster themselves.
++  // The frame values are valid only during renderScene (i.e. inside CustomDrawNode::draw()).
++  CairoTextRenderer& textRenderer() noexcept { return m_textRenderer; }
++  float frameTextScale() const noexcept { return m_frameTextScale; }
++  float frameContentScale() const noexcept { return m_frameContentScale; }
++
+ private:
+   friend class ScaledRenderer;
+ 
+@@ -101,6 +107,8 @@ private:
+   float m_textScale = 1.0F;
+   // Text scale of the target being drawn; valid only during renderScene.
+   float m_frameTextScale = 1.0F;
++  // Content (render) scale of the target being drawn; valid only during renderScene.
++  float m_frameContentScale = 1.0F;
+   bool m_textBaseDirRtl = false;
+   std::uint64_t m_textMetricsGeneration = 1;
+   std::uint64_t m_gpuResourceGeneration = 0;
+diff --git a/lib/render/text/cairo_text_renderer.cpp b/lib/render/text/cairo_text_renderer.cpp
+index de5d0c386bcac0b39c47567970032831932f5b07..2b8aaf9fb9f36b776a478df78b8afc8ecaaccd8c 100644
+--- a/lib/render/text/cairo_text_renderer.cpp
++++ b/lib/render/text/cairo_text_renderer.cpp
+@@ -1143,3 +1143,128 @@ void CairoTextRenderer::draw(
+     }
+   }
+ }
++
++// ── BrOS Typeset hooks ──────────────────────────────────────────────────────
++
++bool CairoTextRenderer::visitTiles(
++    float contentScale, float surfaceWidth, float surfaceHeight, float x, float baselineY, std::string_view text,
++    float fontSize, const Color& color, const Mat3& transform, const TextFont& font, float maxWidth, int maxLines,
++    TextAlign align, TextEllipsize ellipsize, bool useMarkup, Vec2 bufferScale, TileVisitor visit, void* user
++) {
++  (void)surfaceWidth;
++  (void)surfaceHeight;
++  maybeSyncFontConfig();
++  if (m_pangoContext == nullptr || m_backend == nullptr || text.empty() || visit == nullptr) {
++    return false;
++  }
++
++  CacheEntry* entry =
++      lookupOrRasterize(contentScale, text, fontSize, font, maxWidth, maxLines, align, color, ellipsize, useMarkup);
++  if (entry == nullptr || entry->tiles.empty()) {
++    return false;
++  }
++
++  // Identical to draw(): see the comments there.
++  const float invScale = 1.0F / contentScale;
++  const float quadW = static_cast<float>(entry->pixelWidth) * invScale;
++  const float baselineLocal = entry->baselinePx * invScale;
++  const float inkOffX = entry->inkOffsetX * invScale;
++  const float pixelScaleX = bufferScale.x > 0.0F ? bufferScale.x : contentScale;
++  const float pixelScaleY = bufferScale.y > 0.0F ? bufferScale.y : contentScale;
++  Mat3 textTransform = transform * Mat3::translation(x, baselineY);
++  const bool axisAligned = isAxisAligned(textTransform);
++  if (axisAligned) {
++    textTransform.m[0] *= contentScale / pixelScaleX;
++    textTransform.m[4] *= contentScale / pixelScaleY;
++  }
++  Mat3 baseWorld = textTransform * Mat3::translation(-inkOffX, -baselineLocal);
++  if (axisAligned) {
++    baseWorld.m[6] = snapToBufferPixel(baseWorld.m[6], pixelScaleX);
++    baseWorld.m[7] = snapToBufferPixel(baseWorld.m[7], pixelScaleY);
++  }
++
++  for (const auto& tile : entry->tiles) {
++    const float tileYLocal = static_cast<float>(tile.pixelYOffset) * invScale;
++    const float tileH = static_cast<float>(tile.pixelHeight) * invScale;
++    TileDraw out;
++    out.texture = tile.texture.id;
++    out.width = quadW;
++    out.height = tileH;
++    out.transform = baseWorld * Mat3::translation(0.0F, tileYLocal);
++    out.tinted = entry->tinted;
++    out.color = color;
++    out.pixelWidth = entry->pixelWidth;
++    out.pixelHeight = tile.pixelHeight;
++    out.textOffset = Vec2{x - inkOffX, baselineY - baselineLocal + tileYLocal};
++    visit(user, out);
++  }
++  return true;
++}
++
++CairoTextRenderer::LinesMetrics CairoTextRenderer::measureLines(
++    float contentScale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines,
++    TextAlign align, TextEllipsize ellipsize, bool useMarkup
++) {
++  maybeSyncFontConfig();
++  LinesMetrics out;
++  if (m_pangoContext == nullptr || text.empty() || contentScale <= 0.0F) {
++    return out;
++  }
++
++  PangoLayout* layout =
++      buildLayout(contentScale, text, fontSize, font, maxWidth * contentScale, maxLines, align, ellipsize, useMarkup);
++  PangoRectangle inkLayout;
++  PangoRectangle logicalLayout;
++  pango_layout_get_extents(layout, &inkLayout, &logicalLayout);
++  // Same integer pixel rounding rasterizeLayout()/draw() use for the block origin and the first baseline.
++  const int blockLeftPx = logicalLayout.x / PANGO_SCALE;
++  const int firstBaselinePx = pango_layout_get_baseline(layout) / PANGO_SCALE;
++  const float invScale = 1.0F / contentScale;
++  const float pscale = 1.0F / static_cast<float>(PANGO_SCALE);
++
++  float singleLineHeight = 0.0F;
++  PangoLayoutIter* iter = pango_layout_get_iter(layout);
++  do {
++    PangoRectangle ink;
++    PangoRectangle logical;
++    pango_layout_iter_get_line_extents(iter, &ink, &logical);
++    const int baselinePx = pango_layout_iter_get_baseline(iter) / PANGO_SCALE;
++    const int baselinePango = pango_layout_iter_get_baseline(iter);
++    PangoLayoutLine* line = pango_layout_iter_get_line_readonly(iter);
++    LineMetrics lm;
++    if (ink.width > 0) {
++      lm.inkLeft = (static_cast<float>(ink.x) * pscale - static_cast<float>(blockLeftPx)) * invScale;
++      lm.inkRight = (static_cast<float>(ink.x + ink.width) * pscale - static_cast<float>(blockLeftPx)) * invScale;
++    } else {
++      lm.inkLeft = lm.inkRight = (static_cast<float>(logical.x) * pscale - static_cast<float>(blockLeftPx)) * invScale;
++    }
++    lm.baseline = static_cast<float>(baselinePx - firstBaselinePx) * invScale;
++    lm.inkTop = lm.baseline + static_cast<float>(ink.y - baselinePango) * pscale * invScale;
++    lm.inkBottom = lm.baseline + static_cast<float>(ink.y + ink.height - baselinePango) * pscale * invScale;
++    lm.rtl = line != nullptr && line->resolved_dir == PANGO_DIRECTION_RTL;
++    if (out.lines.empty()) {
++      singleLineHeight = static_cast<float>(logical.height) * pscale * invScale;
++    }
++    out.lines.push_back(lm);
++  } while (pango_layout_iter_next_line(iter));
++  pango_layout_iter_free(iter);
++  g_object_unref(layout);
++
++  out.linePitch = out.lines.size() >= 2 ? (out.lines[1].baseline - out.lines[0].baseline) : singleLineHeight;
++
++  // x-height: ink top of "x" in the same face and raster size.
++  PangoLayout* xLayout = pango_layout_new(m_pangoContext);
++  PangoFontDescription* desc = newFontDescription(font, std::max(1.0F, fontSize * contentScale));
++  pango_layout_set_font_description(xLayout, desc);
++  pango_font_description_free(desc);
++  pango_layout_set_text(xLayout, "x", 1);
++  PangoRectangle xInk;
++  pango_layout_get_extents(xLayout, &xInk, nullptr);
++  out.xHeight = static_cast<float>(pango_layout_get_baseline(xLayout) - xInk.y) * pscale * invScale;
++  g_object_unref(xLayout);
++
++  // Paragraph direction: Pango's auto-dir resolves line 0 from its first strong character (the
++  // pango_find_base_dir rule) and falls back to the context base direction (setBaseDirection).
++  out.rtl = !out.lines.empty() && out.lines.front().rtl;
++  return out;
++}
+diff --git a/lib/render/text/cairo_text_renderer.h b/lib/render/text/cairo_text_renderer.h
+index 9109e036013300e7f7e2592b3b76ef02f7204fc7..24d1496536d71c3ad91615409a1f2dd631a6a696 100644
+--- a/lib/render/text/cairo_text_renderer.h
++++ b/lib/render/text/cairo_text_renderer.h
+@@ -2,6 +2,7 @@
+ 
+ #include "render/core/mat3.h"
+ #include "render/core/renderer.h"
++#include "render/core/color.h"
+ #include "render/core/texture_handle.h"
+ 
+ #include <cstddef>
+@@ -96,6 +97,53 @@ public:
+       bool useMarkup = false, Vec2 bufferScale = {}
+   );
+ 
++  // ── BrOS Typeset hooks (additive; draw() is unchanged) ──────────────────
++
++  // One raster tile exactly as draw() would submit it to RenderBackend::drawGlyph.
++  struct TileDraw {
++    TextureId texture;
++    float width = 0.0F;         // quad size, logical px (same as draw())
++    float height = 0.0F;
++    Mat3 transform;             // tile world transform (same snapping as draw())
++    bool tinted = false;        // true: A8 coverage x color; false: premultiplied RGBA (color emoji)
++    Color color;                // draw()'s tint (tinted) or the opacity source (RGBA: color.a)
++    int pixelWidth = 0;         // raster texels of this tile
++    int pixelHeight = 0;
++    // Quad-local logical px + textOffset = text-local logical px (origin = logical text origin at the
++    // first line's baseline, the TextNode's own origin).
++    Vec2 textOffset;
++  };
++  using TileVisitor = void (*)(void* user, const TileDraw& tile);
++
++  // Performs draw()'s lookupOrRasterize and per-tile transform math (same cache entry, same quads) but hands
++  // every tile to `visit` instead of RenderBackend::drawGlyph. Returns false when there is nothing to draw.
++  bool visitTiles(
++      float contentScale, float surfaceWidth, float surfaceHeight, float x, float baselineY, std::string_view text,
++      float fontSize, const Color& color, const Mat3& transform, const TextFont& font, float maxWidth, int maxLines,
++      TextAlign align, TextEllipsize ellipsize, bool useMarkup, Vec2 bufferScale, TileVisitor visit, void* user
++  );
++
++  struct LineMetrics {
++    float inkLeft = 0.0F;   // text-local logical px (x relative to the logical text origin)
++    float inkRight = 0.0F;
++    float baseline = 0.0F;  // text-local y of this line's baseline (line 0 = 0)
++    float inkTop = 0.0F;    // text-local y
++    float inkBottom = 0.0F;
++    bool rtl = false;       // the line's resolved direction
++  };
++  struct LinesMetrics {
++    std::vector<LineMetrics> lines;
++    float linePitch = 0.0F; // logical px between baselines (font line height when single line)
++    float xHeight = 0.0F;   // logical px above the baseline
++    bool rtl = false;       // paragraph base direction (first strong character; else setBaseDirection)
++  };
++  // Per-line geometry of the same layout draw() rasterizes for these parameters. No render context needed.
++  LinesMetrics measureLines(
++      float contentScale, std::string_view text, float fontSize, const TextFont& font = {}, float maxWidth = 0.0F,
++      int maxLines = 0, TextAlign align = TextAlign::Start, TextEllipsize ellipsize = TextEllipsize::End,
++      bool useMarkup = false
++  );
++
+ private:
+   struct CacheKey {
+     std::string text;
+diff --git a/lib/ui/controls/label.h b/lib/ui/controls/label.h
+index 0c63fb237c18bae6ba3695400c125aa94fe566fb..59be97ac994b9b0348826b9b5c9f84884677edaa 100644
+--- a/lib/ui/controls/label.h
++++ b/lib/ui/controls/label.h
+@@ -82,6 +82,9 @@ public:
+   float baselineOffset() const noexcept { return m_baselineOffset; }
+   float textOriginX() const noexcept { return m_textNode->x(); }
+   float textWrapWidth() const noexcept { return m_textNode->maxWidth(); }
++  // BrOS Typeset: the label's text node (layout and measurement never read its visibility).
++  TextNode* textNode() noexcept { return m_textNode; }
++  const TextNode* textNode() const noexcept { return m_textNode; }
+ 
+   void measure(Renderer& renderer);
+ 
+diff --git a/meson.build b/meson.build
+index 5a76c8d83cf55812f92bf6aa430aee36c94994cc..75a6395edd81a73066e7b1b09692a1e41a6d753b 100644
+--- a/meson.build
++++ b/meson.build
+@@ -645,6 +645,8 @@ _noctalia_sources = files(
+   'src/shell/lockscreen/lock_surface.cpp',
+   'src/shell/lockscreen/lockscreen_transition_cover.cpp',
+   'src/shell/notification/notification_toast.cpp',
++  'src/shell/notification/prism_timeline.cpp',
++  'src/shell/notification/notification_toast_prism.cpp',
+   'src/shell/osd/audio_osd.cpp',
+   'src/shell/osd/media_osd.cpp',
+   'src/shell/osd/brightness_osd.cpp',
+@@ -669,11 +671,15 @@ _noctalia_sources = files(
+   'src/shell/render/cached_layer.cpp',
+   'src/shell/render/audio_spectrum_node.cpp',
+   'src/shell/render/countdown_ring_node.cpp',
++  'src/shell/render/prism_glass_node.cpp',
+   'src/shell/render/fancy_audio_visualizer_node.cpp',
+   'src/shell/render/graph_node.cpp',
+   'src/shell/render/lockscreen_transition_node.cpp',
++  'src/shell/render/typeset_text_node.cpp',
+   'src/shell/render/programs/audio_spectrum_program.cpp',
+   'src/shell/render/programs/countdown_ring_program.cpp',
++  'src/shell/render/programs/typeset_program.cpp',
++  'src/shell/render/programs/prism_glass_program.cpp',
+   'src/shell/render/programs/fancy_audio_visualizer_program.cpp',
+   'src/shell/render/programs/graph_program.cpp',
+   'src/shell/render/programs/lockscreen_transition_program.cpp',
+@@ -1378,6 +1384,7 @@ if build_tests
+     'window_switcher_shortcut_state',
+     'workspace_alert_service',
+     'workspaces_widget',
++    'prism_timeline',
+   ]
+ 
+   foreach _test_group : [
+diff --git a/src/app/application_ipc.cpp b/src/app/application_ipc.cpp
+index 23b6fa25917036ba07c9b8e798114fab0d90a468..9ccf9e0b354fb89607c621f7954f60c858c6f0f4 100644
+--- a/src/app/application_ipc.cpp
++++ b/src/app/application_ipc.cpp
+@@ -79,7 +79,8 @@ void Application::initIpc() {
+         json += panelOpen ? ("\"" + m_panelManager.activePanelId() + "\"") : "null";
+         json += ",\n  \"locked\": ";
+         json += m_lockScreen.isActive() ? "true" : "false";
+-        json += ",\n  \"bros_cue_hooks\": 1\n}\n";
++        json += ",\n  \"bros_cue_hooks\": 1";
++        json += ",\n  \"bros_prism_toast\": 1,\n  \"bros_prism_controls\": 1\n}\n";
+         return json;
+       },
+       IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
+@@ -175,6 +176,22 @@ void Application::initIpc() {
+     return "ok\n";
+   });
+ 
++  m_ipcService.bind(noctalia::cli::msg::notificationTier, [this](const std::string& args) -> std::string {
++    const auto parts = noctalia::ipc::splitWords(args);
++    if (parts.size() != 1
++        || (parts[0] != "full" && parts[0] != "calm" && parts[0] != "still" && parts[0] != "config")) {
++      return "error: notification-tier requires <full|calm|still|config>\n";
++    }
++    m_notificationToast.setPrismTierOverride(parts[0] == "config" ? std::nullopt : std::optional<std::string>(parts[0]));
++    return "ok\n";
++  });
++
++  m_ipcService.bind(
++      noctalia::cli::msg::notificationPrismTest,
++      [this](const std::string& args) -> std::string { return m_notificationToast.prismTestCommand(args); },
++      IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
++  );
++
+   m_ipcService.bind(noctalia::cli::msg::notificationInvokeLatest, [this](const std::string&) -> std::string {
+     // Mirror the toast left-click behavior for the most recent active notification:
+     // invoke its "default" action so the source application raises/focuses its window.
+diff --git a/src/cli/schema_msg.h b/src/cli/schema_msg.h
+index 0d019b18466a5494d3113903ab35e5b3a1bcbbc0..33af1724a491dc3e0b0211a43f11dc6170a1e60f 100644
+--- a/src/cli/schema_msg.h
++++ b/src/cli/schema_msg.h
+@@ -169,6 +169,14 @@ namespace noctalia::cli {
+   inline constexpr std::array kMsgNotificationDndSetPositionals{
+       Positional{"state", {}, kMsgNotificationDndSetStateChoices, true, false, false},
+   };
++  inline constexpr std::array<std::string_view, 4> kMsgNotificationTierChoices{"full", "calm", "still", "config"};
++  inline constexpr std::array kMsgNotificationTierPositionals{
++      Positional{"tier", "BrOS Prism motion tier (config = back to the configured bros_motion)",
++                 kMsgNotificationTierChoices, true, false, false},
++  };
++  inline constexpr std::array kMsgNotificationPrismTestPositionals{
++      Positional{"args", {}, {}, true, false, true},
++  };
+   inline constexpr std::array kMsgNotificationShowPositionals{
+       Positional{"summary", {}, {}, true, false, false},
+       Positional{"body", {}, {}, true, false, true},
+@@ -662,6 +670,26 @@ namespace noctalia::cli {
+                                               kMsgNotificationShowPositionals,
+                                               {},
+                                               false};
++    inline constexpr Command notificationTier{
++        "notification-tier",
++        "Set the BrOS Prism toast motion tier for this session (not persisted)",
++        {},
++        {},
++        {},
++        kMsgNotificationTierPositionals,
++        {},
++        false
++    };
++    inline constexpr Command notificationPrismTest{
++        "notification-prism-test",
++        "BrOS Prism test clock (inert unless NOCTALIA_PRISM_TESTCLOCK=1)",
++        {},
++        {},
++        {},
++        kMsgNotificationPrismTestPositionals,
++        {},
++        true
++    };
+     inline constexpr Command osdDisable{"osd-disable", "Disable OSD popups", {}, {}, {}, {}, {}, false};
+     inline constexpr Command osdEnable{"osd-enable", "Enable OSD popups", {}, {}, {}, {}, {}, false};
+     inline constexpr Command osdShow{"osd-show", "Show a custom OSD popup", {}, {},
+@@ -1003,6 +1031,8 @@ namespace noctalia::cli {
+       msg::notificationDndToggle,
+       msg::notificationInvokeLatest,
+       msg::notificationShow,
++      msg::notificationTier,
++      msg::notificationPrismTest,
+       msg::osdDisable,
+       msg::osdEnable,
+       msg::osdShow,
+diff --git a/src/config/config_types.h b/src/config/config_types.h
+index 0c97f04cddbbafa59ddcb550498d7786fd85b5c8..4e1a81b01d453f6a6a56e8b0f79b20c4b1bb7322 100644
+--- a/src/config/config_types.h
++++ b/src/config/config_types.h
+@@ -922,6 +922,32 @@ struct NotificationConfig {
+   bool keepDismissedInHistory = true;
+   int historyRetentionHours = 0;
+   int maxVisible = 0; // 0 = unlimited (space-based only)
++  // BrOS Prism toast (bros-prism-toast.patch). Absent keys keep the stock toast byte for byte.
++  std::string brosStyle = "stock";   // stock | prism
++  std::string brosTint = "angelic";  // angelic | deck
++  std::vector<std::string> brosSpectrum; // deck rainbow stops (#rrggbb), at most 8 used
++  std::string brosMotion = "full";   // full | calm | still
++
++  int brosPrismSpeed = 25;
++  std::string brosPrismTitle = "auto";
++  std::string brosPrismBody = "auto";
++  std::string brosPrismMeta = "auto";
++  std::string brosPrismReplacement = "auto";
++  int brosPrismTextEnergy = 100;
++  int brosPrismTextGhost = 100;
++  int brosPrismGlass = 66;
++  int brosPrismTextBed = 25;
++  int brosPrismKeyline = 42;
++  int brosPrismPrimaryCut = 16;
++  int brosPrismSecondaryCut = 6;
++  int brosPrismSeed = 100;
++  int brosPrismRipple = 100;
++  int brosPrismFan = 100;
++  int brosPrismScan = 100;
++  int brosPrismIconFlash = 100;
++  int brosPrismRestrike = 100;
++  int brosPrismExitGlint = 100;
++  bool brosPrismFuse = true;
+ 
+   std::vector<NotificationFilterConfig> filters;
+ 
+diff --git a/src/config/schema/config_schema_notifications.cpp b/src/config/schema/config_schema_notifications.cpp
+index 1293df4487ec9cfdf5282bdd44ea58bd010468e0..73efeaa2bf3cf1085c650e582b3d278c56d75508 100644
+--- a/src/config/schema/config_schema_notifications.cpp
++++ b/src/config/schema/config_schema_notifications.cpp
+@@ -134,6 +134,30 @@ namespace noctalia::config::schema {
+         field(&NotificationConfig::keepDismissedInHistory, "keep_dismissed_in_history"),
+         field(&NotificationConfig::historyRetentionHours, "history_retention_hours", Range<std::int64_t>{0, 8760}),
+         field(&NotificationConfig::maxVisible, "max_visible", Range<std::int64_t>{0, 20}),
++        field(&NotificationConfig::brosStyle, "bros_style"),
++        field(&NotificationConfig::brosTint, "bros_tint"),
++        field(&NotificationConfig::brosSpectrum, "bros_spectrum"),
++        field(&NotificationConfig::brosMotion, "bros_motion"),
++        field(&NotificationConfig::brosPrismSpeed, "bros_prism_speed", Range<std::int64_t>{5, 200}),
++        field(&NotificationConfig::brosPrismTitle, "bros_prism_title"),
++        field(&NotificationConfig::brosPrismBody, "bros_prism_body"),
++        field(&NotificationConfig::brosPrismMeta, "bros_prism_meta"),
++        field(&NotificationConfig::brosPrismReplacement, "bros_prism_replacement"),
++        field(&NotificationConfig::brosPrismTextEnergy, "bros_prism_text_energy", Range<std::int64_t>{0, 150}),
++        field(&NotificationConfig::brosPrismTextGhost, "bros_prism_text_ghost", Range<std::int64_t>{0, 150}),
++        field(&NotificationConfig::brosPrismGlass, "bros_prism_glass", Range<std::int64_t>{55, 100}),
++        field(&NotificationConfig::brosPrismTextBed, "bros_prism_text_bed", Range<std::int64_t>{0, 45}),
++        field(&NotificationConfig::brosPrismKeyline, "bros_prism_keyline", Range<std::int64_t>{0, 49}),
++        field(&NotificationConfig::brosPrismPrimaryCut, "bros_prism_primary_cut", Range<std::int64_t>{4, 26}),
++        field(&NotificationConfig::brosPrismSecondaryCut, "bros_prism_secondary_cut", Range<std::int64_t>{0, 14}),
++        field(&NotificationConfig::brosPrismSeed, "bros_prism_seed", Range<std::int64_t>{0, 150}),
++        field(&NotificationConfig::brosPrismRipple, "bros_prism_ripple", Range<std::int64_t>{0, 150}),
++        field(&NotificationConfig::brosPrismFan, "bros_prism_fan", Range<std::int64_t>{0, 150}),
++        field(&NotificationConfig::brosPrismScan, "bros_prism_scan", Range<std::int64_t>{0, 100}),
++        field(&NotificationConfig::brosPrismIconFlash, "bros_prism_icon_flash", Range<std::int64_t>{0, 150}),
++        field(&NotificationConfig::brosPrismRestrike, "bros_prism_restrike", Range<std::int64_t>{0, 150}),
++        field(&NotificationConfig::brosPrismExitGlint, "bros_prism_exit_glint", Range<std::int64_t>{0, 150}),
++        field(&NotificationConfig::brosPrismFuse, "bros_prism_fuse"),
+         custom<NotificationConfig>(
+             "blacklist",
+             [](const toml::table& tbl, NotificationConfig& out, std::string_view parentPath, Diagnostics& diag) {
+diff --git a/src/shell/notification/notification_toast.cpp b/src/shell/notification/notification_toast.cpp
+index 13d0bb3e11a01c251292c822b96b2fa9b96ec6e7..8b143e4727a21a3437e6644005da2312f737e925 100644
+--- a/src/shell/notification/notification_toast.cpp
++++ b/src/shell/notification/notification_toast.cpp
+@@ -17,6 +17,7 @@
+ #include "render/render_target.h"
+ #include "render/scene/input_area.h"
+ #include "shell/app_icon_colorization_settings.h"
++#include "shell/render/prism_glass_node.h"
+ #include "shell/surface/edge_inset.h"
+ #include "shell/wayland/layer_surface.h"
+ #include "ui/builders.h"
+@@ -579,7 +580,7 @@ void NotificationToast::initialize(
+ 
+ float NotificationToast::horizontalInnerPad(float scale) const {
+   const int offX = m_config != nullptr ? std::max(0, m_config->config().notification.offsetX) : 0;
+-  return shell::surface_edge_inset::resolve(offX, paddingX(scale)).innerPadding;
++  return shell::surface_edge_inset::resolve(offX, paddingX(scale)).innerPadding + prismBleed(scale);
+ }
+ 
+ void NotificationToast::onConfigReload() {
+@@ -710,6 +711,9 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
+       if (m_entries[i].notificationId == n.id && !m_entries[i].exiting) {
+         const bool contentChanged =
+             m_entries[i].appName != n.appName || m_entries[i].summary != n.summary || m_entries[i].body != n.body;
++        const bool prismTitleChanged = m_entries[i].summary != n.summary;
++        const bool prismBodyChanged = m_entries[i].body != n.body;
++        const bool prismMetaChanged = m_entries[i].appName != notificationDisplayAppName(n);
+         const bool actionSetChanged = (m_entries[i].actions != n.actions) || (m_entries[i].icon != n.icon);
+         const bool imageDataChanged = (m_entries[i].imageData != n.imageData);
+         const float previousHeight = m_entries[i].height;
+@@ -731,6 +735,7 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
+         m_entries[i].rawTimeoutMs = n.timeout;
+         m_entries[i].remainingProgress = 1.0F;
+         refreshEntryGeometry(m_entries[i]);
++        prismOnUpdated(m_entries[i], prismTitleChanged, prismBodyChanged, prismMetaChanged);
+         const bool showAccent = showToastProgressAccent(m_config, m_entries[i].urgency, m_entries[i].displayDurationMs);
+         const bool layoutChanged = contentChanged
+             || actionSetChanged
+@@ -774,6 +779,9 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
+             // permanently clipped by the viewport's clipChildren scissor.
+             const bool entryRevealInFlight = cs.entryAnimId != 0;
+ 
++            if (cs.prismAnimId != 0) {
++              inst->animations.cancel(cs.prismAnimId);
++            }
+             if (cs.countdownAnimId != 0) {
+               inst->animations.cancel(cs.countdownAnimId);
+             }
+@@ -795,12 +803,12 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
+             cs = {};
+             InputArea* rebuilt = buildCard(
+                 *inst, m_entries[i], &cs.cardContent, &cs.cardForeground, &cs.progressBar, &cs.actionsRowNode,
+-                &cs.inlineReplyRowNode, &cs.inlineReplyInput
++                &cs.inlineReplyRowNode, &cs.inlineReplyInput, &cs
+             );
+             cs.cardNode = rebuilt;
+             cs.clipHeight = rebuilt->height();
+             const float revealY = hasPlacement(m_entries[i]) ? cardSurfaceY(*inst, i) : 0.0F;
+-            applyCardReveal(cs, preservedReveal, revealY, cs.clipHeight);
++            applyCardReveal(cs, m_entries[i].prism ? 1.0F : preservedReveal, revealY, cs.clipHeight);
+             if (cs.cardForeground != nullptr) {
+               cs.cardForeground->setOpacity(preservedContentOpacity);
+               cs.cardForeground->setPosition(
+@@ -810,9 +818,19 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
+             if (inst->sceneRoot != nullptr) {
+               inst->sceneRoot->addChild(std::unique_ptr<Node>(rebuilt));
+             }
++            if (m_entries[i].prism) {
++              // Prism never re-forms on replacement: resume at the stored clock (restrike if text changed).
++              if (cs.cardForeground != nullptr) {
++                cs.cardForeground->setOpacity(1.0F);
++                cs.cardForeground->setPosition(0.0F, 0.0F);
++              }
++              prismAttach(*inst, i);
++            }
+             // Resume an interrupted reveal so the card finishes opening instead of
+             // staying scissored at its partial size.
+-            if (entryRevealInFlight && preservedReveal < 1.0F && hasPlacement(m_entries[i])) {
++            if (m_entries[i].prism) {
++              m_entries[i].entryRevealed = true;
++            } else if (entryRevealInFlight && preservedReveal < 1.0F && hasPlacement(m_entries[i])) {
+               const float targetY = cardSurfaceY(*inst, i);
+               Instance* instPtr = inst.get();
+               cs.entryAnimId = inst->animations.animate(
+@@ -866,14 +884,15 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
+                   if (auto* popup = findEntry(notificationId); popup != nullptr) {
+                     popup->remainingProgress = v;
+                   }
++                  prismSetFuse(notificationId, v);
+                 },
+                 [this, id = n.id] { DeferredCall::callLater([this, id] { requestClose(id, CloseReason::Expired); }); },
+                 countdownOwner
+             );
+           }
+ 
+-          // Flash
+-          if (cs.cardForeground != nullptr) {
++          // Flash (stock only; Prism restrikes light instead)
++          if (cs.cardForeground != nullptr && !m_entries[i].prism) {
+             cs.cardForeground->setOpacity(0.7F);
+             inst->animations.animate(
+                 0.7F, 1.0F, Style::animFast, Easing::EaseOutCubic,
+@@ -960,10 +979,11 @@ void NotificationToast::addPopup(const Notification& n) {
+   entry.rawTimeoutMs = n.timeout;
+   entry.remainingProgress = 1.0F;
+   refreshEntryGeometry(entry);
++  prismOnAdmit(entry);
+   bool placed = false;
+   if (isNewestOnEdge()) {
+     const float placementBottom = maxPlacementBottom(entry.targetOutput);
+-    const float edgeY = isBottomStacking() ? placementBottom - entry.height : paddingTop(notificationUiScale(m_config));
++    const float edgeY = isBottomStacking() ? placementBottom - entry.height : (paddingTop(notificationUiScale(m_config)) + prismTopPad(notificationUiScale(m_config)));
+     if (edgeY >= 0.0F && edgeY + entry.height <= placementBottom + 0.5F) {
+       entry.y = edgeY;
+       placed = true;
+@@ -997,6 +1017,9 @@ void NotificationToast::addPopup(const Notification& n) {
+ }
+ 
+ void NotificationToast::requestClose(uint32_t notificationId, CloseReason reason) {
++  if (auto* entry = findEntry(notificationId); entry != nullptr && entry->prism && !entry->prismCloseReason) {
++    entry->prismCloseReason = reason;
++  }
+   if (m_notifications != nullptr) {
+     for (const auto& notification : m_notifications->all()) {
+       if (notification.id == notificationId) {
+@@ -1026,8 +1049,28 @@ void NotificationToast::dismissPopup(std::size_t index) {
+     return;
+   }
+   entry.exiting = true;
++  auto exitDuration = std::chrono::milliseconds(Style::animNormal);
++  if (entry.prism) {
++    prism::DissolveKind kind = prism::DissolveKind::Closed;
++    if (!entry.prismFormed) {
++      kind = prism::DissolveKind::Interrupt;
++    } else if (entry.prismCloseReason == CloseReason::Expired) {
++      kind = prism::DissolveKind::Expire;
++    } else if (entry.prismCloseReason == CloseReason::Dismissed) {
++      kind = prism::DissolveKind::Dismiss;
++    }
++    entry.prismDissolving = true;
++    entry.prismDissolveKind = kind;
++    entry.prismDissolveT = 0.0F;
++    entry.prismDissolveDur = prism::dissolveDurationMs(
++        kind, entry.prismT - entry.prismDelayMs, prismTier() == prism::Tier::Still
++    );
++    exitDuration = std::chrono::milliseconds(static_cast<int>(std::ceil(
++        prismExitDurationMs(entry) / entry.prismClockRate
++    )));
++  }
+   entry.exitFallbackTimer.start(
+-      std::chrono::milliseconds(Style::animNormal) + kExitFallbackGrace, [this, notificationId = entry.notificationId] {
++      exitDuration + kExitFallbackGrace, [this, notificationId = entry.notificationId] {
+         if (findEntry(notificationId) != nullptr) {
+           finishRemoval(notificationId);
+           for (auto& inst : m_instances) {
+@@ -1107,17 +1150,23 @@ void NotificationToast::addCardToInstance(Instance& inst, std::size_t entryIndex
+   cs = {};
+   InputArea* card = buildCard(
+       inst, entry, &cs.cardContent, &cs.cardForeground, &cs.progressBar, &cs.actionsRowNode, &cs.inlineReplyRowNode,
+-      &cs.inlineReplyInput
++      &cs.inlineReplyInput, &cs
+   );
+   cs.cardNode = card;
+   cs.clipHeight = card->height();
+ 
+   const float targetY = cardSurfaceY(inst, entryIndex);
+-  // Skip entry motion on scene rebuild once the toast has already revealed.
+-  const bool playEntryAnimation = !fromSceneRebuild || !entry.entryRevealed;
++  // Skip entry motion on scene rebuild once the toast has already revealed. Prism forms in place instead.
++  const bool playEntryAnimation = !entry.prism && (!fromSceneRebuild || !entry.entryRevealed);
++  if (entry.prism) {
++    entry.entryRevealed = true;
++  }
+   applyCardReveal(cs, playEntryAnimation ? 0.0F : 1.0F, targetY, cs.clipHeight);
+ 
+   inst.sceneRoot->addChild(std::unique_ptr<Node>(card));
++  if (entry.prism) {
++    prismAttach(inst, entryIndex);
++  }
+ 
+   if (playEntryAnimation) {
+     const uint32_t notificationId = entry.notificationId;
+@@ -1171,6 +1220,7 @@ void NotificationToast::addCardToInstance(Instance& inst, std::size_t entryIndex
+             if (auto* popup = findEntry(notificationId); popup != nullptr) {
+               popup->remainingProgress = v;
+             }
++            prismSetFuse(notificationId, v);
+           },
+           [this, id = entry.notificationId] {
+             DeferredCall::callLater([this, id] { requestClose(id, CloseReason::Expired); });
+@@ -1191,6 +1241,7 @@ void NotificationToast::addCardToInstance(Instance& inst, std::size_t entryIndex
+         hasDefaultAction ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT
+     );
+     beginPopupHover(notificationId, progressBarPtr);
++    prismPointerEnter(notificationId);
+   });
+ 
+   card->setOnLeave([this, notificationId, totalDuration, progressBarPtr, cardInput] {
+@@ -1211,6 +1262,10 @@ void NotificationToast::removeCardFromInstance(Instance& inst, std::size_t entry
+   }
+ 
+   auto& cs = inst.cards[entryIndex];
++  if (cs.prismAnimId != 0) {
++    inst.animations.cancel(cs.prismAnimId);
++    cs.prismAnimId = 0;
++  }
+   if (cs.countdownAnimId != 0) {
+     inst.animations.cancel(cs.countdownAnimId);
+     cs.countdownAnimId = 0;
+@@ -1309,6 +1364,10 @@ void NotificationToast::dismissCardFromInstance(Instance& inst, std::size_t entr
+   }
+ 
+   auto& cs = inst.cards[entryIndex];
++  if (cs.prismAnimId != 0) {
++    inst.animations.cancel(cs.prismAnimId);
++    cs.prismAnimId = 0;
++  }
+   if (cs.countdownAnimId != 0) {
+     inst.animations.cancel(cs.countdownAnimId);
+     cs.countdownAnimId = 0;
+@@ -1329,6 +1388,11 @@ void NotificationToast::dismissCardFromInstance(Instance& inst, std::size_t entr
+     return;
+   }
+ 
++  if (entryIndex < m_entries.size() && m_entries[entryIndex].prism && cs.glass != nullptr) {
++    prismBeginDissolve(inst, entryIndex);
++    return;
++  }
++
+   Node* card = cs.cardNode;
+   Node* content = cs.cardContent;
+   Node* foreground = cs.cardForeground;
+@@ -1557,6 +1621,7 @@ void NotificationToast::resumeCountdowns(uint32_t notificationId) {
+           if (auto* popup = findEntry(notificationId); popup != nullptr) {
+             popup->remainingProgress = v;
+           }
++          prismSetFuse(notificationId, v);
+         },
+         [this, notificationId, isDriver] {
+           if (isDriver) {
+@@ -1837,7 +1902,7 @@ void NotificationToast::refreshEntryGeometry(PopupEntry& entry) const {
+ float NotificationToast::layoutBottomForSurfaceHeight(float surfaceHeight) const {
+   const float scale = notificationUiScale(m_config);
+   const float edgePadding = isBottomStacking() ? 0.0F : paddingBottom(scale);
+-  return std::max(paddingTop(scale), surfaceHeight - edgePadding);
++  return std::max((paddingTop(scale) + prismTopPad(scale)), surfaceHeight - edgePadding);
+ }
+ 
+ float NotificationToast::entryOffsetFromPlacementBottom(const PopupEntry& entry) const {
+@@ -1877,7 +1942,7 @@ float NotificationToast::cardSurfaceY(const Instance& inst, std::size_t entryInd
+     items.push_back({i, primary, entry.height});
+   }
+   if (items.empty()) {
+-    return bottom ? layoutBottom : paddingTop(scale);
++    return bottom ? layoutBottom : (paddingTop(scale) + prismTopPad(scale));
+   }
+   std::ranges::sort(items, {}, &Item::primary);
+ 
+@@ -1954,7 +2019,7 @@ void NotificationToast::alignBottomStackToPlacementBottom(wl_output* targetOutpu
+   }
+ 
+   const float scale = notificationUiScale(m_config);
+-  const float topPadding = paddingTop(scale);
++  const float topPadding = (paddingTop(scale) + prismTopPad(scale));
+   const float delta = maxPlacementBottom(targetOutput) - stackBottom;
+   if (std::abs(delta) <= 0.5F) {
+     return;
+@@ -1977,7 +2042,7 @@ void NotificationToast::alignBottomStackToPlacementBottom(wl_output* targetOutpu
+ void NotificationToast::collapseStack() {
+   const float scale = notificationUiScale(m_config);
+   const float layoutGap = kGap * scale;
+-  const float topPad = paddingTop(scale);
++  const float topPad = (paddingTop(scale) + prismTopPad(scale));
+   const auto collapseOutput = [this, scale, layoutGap, topPad](wl_output* targetOutput) {
+     const float placementBottom = maxPlacementBottom(targetOutput);
+ 
+@@ -2197,7 +2262,7 @@ std::optional<float> NotificationToast::findPlacementY(
+   const float bottom = maxPlacementBottom(targetOutput);
+   const float scale = notificationUiScale(m_config);
+   const float layoutGap = kGap * scale;
+-  const float topPadding = paddingTop(scale);
++  const float topPadding = (paddingTop(scale) + prismTopPad(scale));
+   if (isBottomStacking()) {
+     std::ranges::sort(occupied, std::ranges::greater{}, &Interval::bottom);
+     float cursorBottom = bottom;
+@@ -2289,7 +2354,16 @@ void NotificationToast::ensureSurfaces() {
+   const float width = notificationWidth(m_config);
+   const auto surfaceWidth = ::surfaceWidth(scale, width, horizontalInnerPad(scale));
+   const std::uint32_t anchor = toastSurfaceAnchor(position);
+-  const ToastSurfaceMargins margins = toastSurfaceMargins(position, offX, offY, scale);
++  ToastSurfaceMargins margins = toastSurfaceMargins(position, offX, offY, scale);
++  if (prismActive()) {
++    // Prism's light bleeds past the card; the surface grows instead of the card moving.
++    const auto bleed = static_cast<std::int32_t>(std::lround(prismBleed(scale)));
++    const auto top = static_cast<std::int32_t>(std::lround(prismTopPad(scale)));
++    margins.left = std::max(0, margins.left - bleed);
++    margins.right = std::max(0, margins.right - bleed);
++    margins.top = std::max(0, margins.top - top);
++    margins.bottom = std::max(0, margins.bottom - top);
++  }
+   if (!m_instances.empty()
+       && (position != m_lastPosition || layer != m_lastLayer || selectedMonitors != m_lastMonitorSelectors)) {
+     for (auto& inst : m_instances) {
+@@ -2520,6 +2594,21 @@ void NotificationToast::updateInputRegion(Instance& inst) const {
+     return;
+   }
+ 
++  if (prismActive() || std::ranges::any_of(m_entries, [](const PopupEntry& e) { return e.prism; })) {
++    std::vector<InputRect> prismInput;
++    std::vector<InputRect> prismBlur;
++    if (!prismAppendRegions(inst, prismInput, prismBlur)) {
++      return; // unchanged: no re-send, no commit
++    }
++    inst.surface->setInputRegion(prismInput);
++    if (prismBlur.empty()) {
++      inst.surface->clearBlurRegion();
++    } else {
++      inst.surface->setBlurRegion(prismBlur);
++    }
++    return;
++  }
++
+   std::vector<InputRect> rects;
+   std::vector<InputRect> blurRects;
+   rects.reserve(inst.cards.size());
+@@ -2564,7 +2653,8 @@ void NotificationToast::applyCardReveal(Instance::CardState& cs, float reveal, f
+ 
+ InputArea* NotificationToast::buildCard(
+     Instance& outputInstance, const PopupEntry& entry, Node** outCardContent, Node** outCardForeground,
+-    ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput
++    ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput,
++    Instance::CardState* prismParts
+ ) {
+   m_renderContext->makeCurrent(outputInstance.surface->renderTarget());
+   Renderer& renderer = outputInstance.surface->renderTarget().renderer();
+@@ -2581,6 +2671,28 @@ InputArea* NotificationToast::buildCard(
+       ? std::max(0.0F, textMaxWidth - closeButtonSize(scale) - Style::spaceSm * scale)
+       : textMaxWidth;
+   const bool showAppName = shouldShowNotificationAppName(m_config, entry.appName);
++  const bool prismCard = prismParts != nullptr && entry.prism;
++  // Prism body/meta tokens: a contrast fix on smoked glass (stock OnSurfaceVariant falls under 4.5:1 on bright backdrops).
++  const Color prismFg = resolveColorSpec(colorSpecFromRole(ColorRole::OnSurface));
++  const Color prismMuted = resolveColorSpec(colorSpecFromRole(ColorRole::OnSurfaceVariant));
++  const auto prismMix = [&](float fg) {
++    return fixedColorSpec(Color{
++        prismMuted.r + (prismFg.r - prismMuted.r) * fg, prismMuted.g + (prismFg.g - prismMuted.g) * fg,
++        prismMuted.b + (prismFg.b - prismMuted.b) * fg, 1.0F
++    });
++  };
++
++  // Prism icon glyphs carry the light: angelic white, the deck accent, or Error for critical.
++  ColorSpec iconGlyphColor = colorSpecFromRole(ColorRole::OnSurfaceVariant);
++  if (prismCard) {
++    if (entry.urgency == Urgency::Critical) {
++      iconGlyphColor = colorSpecFromRole(ColorRole::Error);
++    } else if (m_config != nullptr && m_config->config().notification.brosTint == "deck") {
++      iconGlyphColor = colorSpecFromRole(ColorRole::Primary);
++    } else {
++      iconGlyphColor = fixedColorSpec(Color{0.95F, 0.975F, 1.0F, 1.0F});
++    }
++  }
+ 
+   auto viewport = ui::inputArea({});
+   viewport->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
+@@ -2615,7 +2727,7 @@ InputArea* NotificationToast::buildCard(
+   if (outProgress != nullptr) {
+     *outProgress = nullptr;
+   }
+-  if (showToastProgressAccent(m_config, entry.urgency, entry.displayDurationMs)) {
++  if (!prismCard && showToastProgressAccent(m_config, entry.urgency, entry.displayDurationMs)) {
+     foreground->addChild(
+         ui::progressBar({
+             .out = outProgress,
+@@ -2641,6 +2753,7 @@ InputArea* NotificationToast::buildCard(
+       .width = iconSize,
+       .height = iconSize,
+   });
++  Node* const iconSlotPtr = iconSlot.get();
+ 
+   bool iconAssigned = false;
+   Image* fileIcon = nullptr;
+@@ -2656,7 +2769,7 @@ InputArea* NotificationToast::buildCard(
+             ui::glyph({
+                 .glyph = std::string(glyphName),
+                 .glyphSize = iconGlyphSize,
+-                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
++                .color = iconGlyphColor,
+                 .configure = [iconSize, &renderer](Glyph& glyph) {
+                   glyph.measure(renderer);
+                   glyph.setPosition(
+@@ -2675,7 +2788,7 @@ InputArea* NotificationToast::buildCard(
+       if (image.width > 0 && image.height > 0 && !image.data.empty()) {
+         auto appIcon = ui::image({
+             .fit = ImageFit::Cover,
+-            .radius = notificationIconRadius(iconSize, scale),
++            .radius = prismCard ? 0.0F : notificationIconRadius(iconSize, scale),
+             .width = iconSize,
+             .height = iconSize,
+             .configure = [](Image& control) { control.setPosition(0.0F, 0.0F); },
+@@ -2713,7 +2826,7 @@ InputArea* NotificationToast::buildCard(
+       if (!iconPath.empty()) {
+         auto appIcon = ui::image({
+             .fit = ImageFit::Cover,
+-            .radius = notificationIconRadius(iconSize, scale),
++            .radius = prismCard ? 0.0F : notificationIconRadius(iconSize, scale),
+             .width = iconSize,
+             .height = iconSize,
+             .configure = [](Image& image) { image.setPosition(0.0F, 0.0F); },
+@@ -2739,7 +2852,7 @@ InputArea* NotificationToast::buildCard(
+       ui::glyph({
+           .glyph = "bell",
+           .glyphSize = iconGlyphSize,
+-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
++          .color = iconGlyphColor,
+           .visible = !iconAssigned,
+           .configure = [iconSize, &renderer](Glyph& glyph) {
+             glyph.measure(renderer);
+@@ -2775,6 +2888,7 @@ InputArea* NotificationToast::buildCard(
+           .width = textMaxWidth,
+       },
+       ui::label({
++          .out = prismCard ? &prismParts->labels[0] : nullptr,
+           .text = displaySummary,
+           .fontSize = summaryFontSize(scale),
+           .fontWeight = FontWeight::Bold,
+@@ -2813,6 +2927,11 @@ InputArea* NotificationToast::buildCard(
+           endPopupHover(notificationId, totalDuration);
+         });
+         actionButton->setOnClick([this, id = entry.notificationId, actionKey, sourceSurface] {
++          // Prism: a button that has not stepped in with the glass yet swallows the click (you cannot
++          // invoke what you cannot see); stock entries are always live.
++          if (!prismActionLive(id)) {
++            return;
++          }
+           if (actionKey == "inline-reply") {
+             enterInlineReplyMode(id);
+             return;
+@@ -2925,9 +3044,10 @@ InputArea* NotificationToast::buildCard(
+   }
+ 
+   auto body = ui::label({
++      .out = prismCard ? &prismParts->labels[1] : nullptr,
+       .text = displayBody,
+       .fontSize = bodyFontSize(scale),
+-      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
++      .color = prismCard ? prismMix(0.70F) : colorSpecFromRole(ColorRole::OnSurfaceVariant),
+       .maxWidth = textMaxWidth,
+       .maxLines = std::max(1, entry.toastBodyLines),
+       .visible = entry.toastBodyLines > 0 && !StringUtils::isBlank(displayBody),
+@@ -2960,9 +3080,10 @@ InputArea* NotificationToast::buildCard(
+             .width = textMaxWidth,
+         },
+         ui::label({
++            .out = prismCard ? &prismParts->labels[2] : nullptr,
+             .text = entry.appName,
+             .fontSize = metaFontSize(scale),
+-            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
++            .color = prismCard ? prismMix(0.70F) : colorSpecFromRole(ColorRole::OnSurfaceVariant),
+             .maxWidth = textMaxWidth,
+             .maxLines = 1,
+             .textAlign = TextAlign::End,
+@@ -2978,8 +3099,11 @@ InputArea* NotificationToast::buildCard(
+   const float cardHeight = std::min(maxCardHeight, foreground->height());
+   cardRoot->setSize(cardW, cardHeight);
+   viewport->setSize(cardW, cardHeight);
+-  viewport->setClipChildren(true);
++  viewport->setClipChildren(!prismCard); // Prism light bleeds past the card
+ 
++  if (prismCard) {
++    prismParts->glass = static_cast<PrismGlassNode*>(cardRoot->addChild(std::make_unique<PrismGlassNode>()));
++  } else
+   cardRoot->addChild(
+       ui::box({
+           .width = cardW,
+@@ -3007,14 +3131,23 @@ InputArea* NotificationToast::buildCard(
+             .onLeave = [this, notificationId = entry.notificationId,
+                         totalDuration = entry.displayDurationMs] { endPopupHover(notificationId, totalDuration); },
+             .configure =
+-                [cardW, scale](Button& button) {
++                [cardW, scale, prismParts, prismCard](Button& button) {
+                   button.setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
+                   button.setPosition(cardW - cardInnerPad(scale) - closeButtonSize(scale), cardInnerPad(scale));
++                  if (prismCard) {
++                    prismParts->closeButton = &button;
++                  }
+                 },
+         })
+     );
+   }
+   cardRoot->layout(renderer);
++  if (prismCard) {
++    if (outActionsRow != nullptr) {
++      prismParts->actionsRowNode = *outActionsRow;
++    }
++    prismFinishCard(outputInstance, *prismParts, entry, cardRoot.get(), *outCardForeground, iconSlotPtr, cardW, cardHeight);
++  }
+   viewport->addChild(std::move(cardRoot));
+ 
+   return viewport.release();
+diff --git a/src/shell/notification/notification_toast.h b/src/shell/notification/notification_toast.h
+index a6cbf002c8200f46e2215cf3cce1fcf3c6408abf..8b11f011f91c2b9529f90100bc1809e7bb0e1d99 100644
+--- a/src/shell/notification/notification_toast.h
++++ b/src/shell/notification/notification_toast.h
+@@ -4,10 +4,15 @@
+ #include "notification/notification.h"
+ #include "render/animation/animation_manager.h"
+ #include "render/scene/input_dispatcher.h"
++#include "shell/notification/prism_timeline.h"
+ #include "system/icon_resolver.h"
+ #include "ui/signal.h"
+ 
++#include <array>
++#include <chrono>
+ #include <memory>
++#include <optional>
++#include <string>
+ #include <string_view>
+ #include <unordered_map>
+ #include <unordered_set>
+@@ -22,6 +27,10 @@ class LayerSurface;
+ class NotificationManager;
+ class Node;
+ class ProgressBar;
++class PrismGlassNode;
++class TypesetTextNode;
++class Label;
++struct InputRect;
+ class RenderContext;
+ class WaylandConnection;
+ enum class NotificationEvent;
+@@ -56,6 +65,13 @@ public:
+ 
+   float horizontalInnerPad(float scale) const;
+ 
++  // BrOS Prism toast (bros-prism-toast.patch).
++  // Session-only motion tier override ("full" | "calm" | "still"); nullopt = the configured bros_motion.
++  void setPrismTierOverride(std::optional<std::string> tier);
++  // Test clock commands (inert unless NOCTALIA_PRISM_TESTCLOCK=1 at startup): "form <ms>", "dissolve <ms>",
++  // "tap <x> <y>", "state", "live".
++  std::string prismTestCommand(const std::string& args);
++
+ private:
+   // Per-notification visual state (shared across all instances)
+   struct PopupEntry {
+@@ -85,6 +101,25 @@ private:
+     bool hoverResetPending = false;
+     bool replyInputFocused = false;
+     Timer exitFallbackTimer;
++
++    // --- Prism (all unused when the entry is not presented by Prism) ---
++    bool prism = false;
++    prism::Plan prismPlan;
++    float prismDelayMs = 0.0F;     // stagger before formation starts (clock includes it)
++    float prismT = 0.0F;           // formation clock, ms since admission; survives scene rebuilds
++    float prismEndMs = 0.0F;       // clock value at which every track has landed
++    bool prismFormed = false;
++    float prismClockRate = 0.25F;  // sampled on admission; changing preferences cannot retime another card
++    float prismSpeed = 1.0F;       // 3x once the pointer arrives during formation
++    bool prismDissolving = false;
++    prism::DissolveKind prismDissolveKind = prism::DissolveKind::Dismiss;
++    float prismDissolveDur = 0.0F;
++    float prismDissolveT = 0.0F;
++    std::optional<CloseReason> prismCloseReason;
++    std::vector<std::chrono::steady_clock::time_point> prismUpdates;
++    float prismRestrikeT = -1.0F;  // replacement restrike clock (ms), < 0 = none
++    std::array<float, 3> prismResolveT{-1.0F, -1.0F, -1.0F}; // quick re-resolve clocks for title/body/meta
++    float prismFuse = -1.0F;
+   };
+ 
+   // Per-output instance (each has its own surface, scene, animations)
+@@ -119,10 +154,25 @@ private:
+       AnimationManager::Id slideAnimId = 0;
+       AnimationManager::Id exitAnimId = 0;
+       bool replyMode = false;
++      // Prism parts (null when not presented by Prism).
++      PrismGlassNode* glass = nullptr;
++      Node* closeButton = nullptr;
++      Node* icon = nullptr;
++      std::array<Label*, 3> labels{}; // title, body, meta
++      std::array<TypesetTextNode*, 3> typeset{};
++      std::array<float, 3> labelQ{};   // diagonal coordinate where each label's first line starts
++      std::array<float, 3> labelInk{}; // first-line ink width (px) per label
++      std::array<int, 3> labelLines{};
++      float actionsQ = 0.0F;
++      float closeQ = 0.0F;
++      float wellQ = 0.0F;
++      AnimationManager::Id prismAnimId = 0;
+     };
+     std::vector<CardState> cards;
+     float lastPointerX = 0.0F;
+     float lastPointerY = 0.0F;
++    // Last regions sent (Prism skips unchanged re-sends).
++    std::vector<int> lastPrismRegionKey;
+   };
+ 
+   void onNotificationEvent(const Notification& n, NotificationEvent event);
+@@ -149,7 +199,8 @@ private:
+   void buildScene(Instance& inst, uint32_t width, uint32_t height);
+   InputArea* buildCard(
+       Instance& outputInstance, const PopupEntry& entry, Node** outCardContent, Node** outCardForeground,
+-      ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput
++      ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput,
++      Instance::CardState* prismParts = nullptr
+   );
+   void applyCardReveal(Instance::CardState& cs, float reveal, float y, float cardHeight) const;
+   float cardReveal(const Instance::CardState& cs, float cardHeight) const;
+@@ -203,6 +254,35 @@ private:
+   float notificationScale() const;
+   std::string resolveNotificationIconPath(const PopupEntry& entry);
+ 
++  // --- Prism (notification_toast_prism.cpp) ---
++  bool prismActive() const;
++  prism::Tier prismTier() const;
++  float prismBleed(float scale) const;
++  float prismTopPad(float scale) const;
++  void prismOnAdmit(PopupEntry& entry);
++  void prismFinishCard(Instance& inst, Instance::CardState& cs, const PopupEntry& entry, Node* cardRoot, Node* foreground,
++                       Node* iconSlot, float cardW, float cardH);
++  void prismAttach(Instance& inst, std::size_t entryIndex);
++  void prismStartDriver(Instance& inst, std::size_t entryIndex);
++  void prismApply(Instance& inst, Instance::CardState& cs, PopupEntry& entry);
++  void prismApplyAll(uint32_t notificationId);
++  void prismBeginDissolve(Instance& inst, std::size_t entryIndex);
++  void prismOnUpdated(PopupEntry& entry, bool titleChanged, bool bodyChanged, bool metaChanged);
++  void prismPointerEnter(uint32_t notificationId);
++  void prismSetFuse(uint32_t notificationId, float remaining);
++  bool prismActionLive(uint32_t notificationId) const;
++  float prismExitDurationMs(const PopupEntry& entry) const;
++  bool prismAppendRegions(Instance& inst, std::vector<InputRect>& input, std::vector<InputRect>& blur) const;
++
++  std::optional<prism::Tier> m_prismTierOverride;
++  std::chrono::steady_clock::time_point m_prismLastAdmit{};
++  float m_prismLastStartMs = -1e9F; // on the shared admission timeline
++  std::chrono::steady_clock::time_point m_prismEpoch = std::chrono::steady_clock::now();
++  float m_prismLastFanMs = -1e9F;
++  bool m_prismTestClock = false;
++  float m_prismTestFormT = -1.0F;
++  float m_prismTestDissolveT = -1.0F;
++
+   WaylandConnection* m_wayland = nullptr;
+   CompositorPlatform* m_platform = nullptr;
+   ConfigService* m_config = nullptr;
+diff --git a/src/shell/notification/notification_toast_prism.cpp b/src/shell/notification/notification_toast_prism.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f4f847bf6c97ecc3c45b578f84ccf8ef5fe91c2
+--- /dev/null
++++ b/src/shell/notification/notification_toast_prism.cpp
+@@ -0,0 +1,915 @@
++// BrOS Prism toast presentation (bros-prism-toast.patch). Paint, timeline and regions only: admission, DND,
++// actions, expiry, replacement IDs, close reasons, history and sound stay with the stock code paths.
++
++#include "config/config_service.h"
++#include "core/deferred_call.h"
++#include "core/log.h"
++#include "render/animation/motion_service.h"
++#include "render/render_context.h"
++#include "render/scene/input_area.h"
++#include "render/scene/text_node.h"
++#include "shell/notification/notification_toast.h"
++#include "shell/render/prism_glass_node.h"
++#include "shell/render/typeset_text_node.h"
++#include "shell/wayland/layer_surface.h"
++#include "ui/controls/label.h"
++#include "ui/palette.h"
++#include "wayland/surface.h"
++
++#include <algorithm>
++#include <cmath>
++#include <cstdlib>
++#include <format>
++#include <linux/input-event-codes.h>
++#include <sstream>
++
++namespace {
++
++  constexpr Logger kPrismLog("notification-prism");
++
++  constexpr float kBleed = 24.0F;
++  constexpr float kTopPad = 12.0F;
++
++  float uiScaleOf(const ConfigService* config) {
++    if (config == nullptr) {
++      return 1.0F;
++    }
++    return std::max(0.1F, config->config().accessibility.uiScale * config->config().notification.scale);
++  }
++
++  float msSince(std::chrono::steady_clock::time_point epoch) {
++    return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - epoch).count();
++  }
++
++  float smooth(float a, float b, float x) {
++    const float t = std::clamp((x - a) / (b - a), 0.0F, 1.0F);
++    return t * t * (3.0F - 2.0F * t);
++  }
++
++  Color mixColor(const Color& a, const Color& b, float t) {
++    return Color{a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
++  }
++
++  float luma(const Color& c) { return 0.2126F * c.r + 0.7152F * c.g + 0.0722F * c.b; }
++
++  // Lift a color toward white until its luminance reaches `floor` (accent readability on smoked glass).
++  Color liftTo(const Color& c, float floor) {
++    Color out = c;
++    for (int i = 0; i < 12 && luma(out) < floor; ++i) {
++      out = mixColor(out, Color{1.0F, 1.0F, 1.0F, c.a}, 0.12F);
++    }
++    return out;
++  }
++
++  // Position of `node` relative to `root` (sums local offsets up the parent chain).
++  bool positionIn(const Node* node, const Node* root, float& outX, float& outY) {
++    float x = 0.0F;
++    float y = 0.0F;
++    for (const Node* n = node; n != nullptr; n = n->parent()) {
++      if (n == root) {
++        outX = x;
++        outY = y;
++        return true;
++      }
++      x += n->x();
++      y += n->y();
++    }
++    return false;
++  }
++
++} // namespace
++
++// --- configuration ---
++
++bool NotificationToast::prismActive() const {
++  return m_config != nullptr && m_config->config().notification.brosStyle == "prism";
++}
++
++prism::Tier NotificationToast::prismTier() const {
++  if (!MotionService::instance().enabled()) {
++    return prism::Tier::Still;
++  }
++  const std::string motion = m_config != nullptr ? m_config->config().notification.brosMotion : std::string("full");
++  if (motion == "still" || m_prismTierOverride == prism::Tier::Still) {
++    return prism::Tier::Still;
++  }
++  if (motion == "calm" || m_prismTierOverride == prism::Tier::Calm) {
++    return prism::Tier::Calm;
++  }
++  return prism::Tier::Full;
++}
++
++void NotificationToast::setPrismTierOverride(std::optional<std::string> tier) {
++  if (!tier.has_value() || *tier == "config") {
++    m_prismTierOverride.reset();
++  } else if (*tier == "still") {
++    m_prismTierOverride = prism::Tier::Still;
++  } else if (*tier == "calm") {
++    m_prismTierOverride = prism::Tier::Calm;
++  } else {
++    m_prismTierOverride = prism::Tier::Full;
++  }
++  kPrismLog.debug("prism tier override {}", tier.value_or("config"));
++}
++
++float NotificationToast::prismBleed(float scale) const { return prismActive() ? kBleed * scale : 0.0F; }
++
++float NotificationToast::prismTopPad(float scale) const { return prismActive() ? kTopPad * scale : 0.0F; }
++
++// --- admission ---
++
++void NotificationToast::prismOnAdmit(PopupEntry& entry) {
++  entry.prism = prismActive();
++  if (!entry.prism) {
++    return;
++  }
++  if (!m_prismTestClock && std::getenv("NOCTALIA_PRISM_TESTCLOCK") != nullptr) {
++    m_prismTestClock = std::string_view(std::getenv("NOCTALIA_PRISM_TESTCLOCK")) == "1";
++  }
++  const auto& cfg = m_config->config().notification;
++  entry.prismClockRate = std::clamp(cfg.brosPrismSpeed, 5, 200) / 100.0F;
++  if (const char* speed = std::getenv("NOCTALIA_PRISM_SPEED"); speed != nullptr) {
++    const float previewRate = static_cast<float>(std::atof(speed));
++    if (std::isfinite(previewRate) && previewRate > 0.0F) {
++      entry.prismClockRate = std::clamp(previewRate, 0.05F, 4.0F);
++    }
++  }
++
++  const float now = msSince(m_prismEpoch);
++  const bool critical = entry.urgency == Urgency::Critical;
++  const auto lastAdmit = m_prismLastAdmit;
++  m_prismLastAdmit = std::chrono::steady_clock::now();
++  const bool rapid = lastAdmit.time_since_epoch().count() != 0
++      && std::chrono::duration<float, std::milli>(m_prismLastAdmit - lastAdmit).count() < prism::kRapidMs;
++  int cruiseForming = 0;
++  for (const auto& other : m_entries) {
++    if (other.prism && !other.prismFormed && !other.exiting && other.prismPlan.profile == prism::Profile::Cruise) {
++      ++cruiseForming;
++    }
++  }
++  const bool overBudget = cruiseForming >= prism::kMaxCruiseForming;
++  const bool fanAllowed = cfg.brosPrismFan > 0 && now - m_prismLastFanMs >= prism::kFanRateLimitMs;
++  entry.prismPlan = prism::makePlan(prismTier(), critical, rapid, overBudget, fanAllowed);
++  if (critical) {
++    entry.prismClockRate = std::max(1.0F, entry.prismClockRate);
++  }
++  if (entry.displayDurationMs > 0) {
++    // Keep short-lived notifications readable before their native expiry.
++    const float formationBudget = std::max(1.0F, static_cast<float>(entry.displayDurationMs) * 0.55F - prism::kMaxStaggerMs);
++    entry.prismClockRate = std::max(entry.prismClockRate, prism::formationEndMs(entry.prismPlan) / formationBudget);
++  }
++  if (entry.prismPlan.fan) {
++    m_prismLastFanMs = now;
++  }
++
++  float start = now;
++  if (!critical && entry.prismPlan.profile != prism::Profile::Still) {
++    start = std::min(std::max(now, m_prismLastStartMs + prism::kStaggerMs), now + prism::kMaxStaggerMs);
++  }
++  m_prismLastStartMs = start;
++  entry.prismDelayMs = m_prismTestClock ? 0.0F : (start - now) * entry.prismClockRate;
++  entry.prismT = 0.0F;
++  entry.prismFormed = entry.prismPlan.profile == prism::Profile::Still;
++  // Formation end; Typeset tracks extend it once the card is laid out (prismFinishCard).
++  entry.prismEndMs = entry.prismDelayMs + prism::formationEndMs(entry.prismPlan);
++  kPrismLog.debug(
++      "prism admit #{} profile={} delay={:.0f} fan={}", entry.notificationId, static_cast<int>(entry.prismPlan.profile),
++      entry.prismDelayMs, entry.prismPlan.fan
++  );
++}
++
++// --- card construction ---
++
++void NotificationToast::prismFinishCard(
++    Instance& /*inst*/, Instance::CardState& cs, const PopupEntry& entry, Node* cardRoot, Node* /*foreground*/,
++    Node* iconSlot, float cardW, float cardH
++) {
++  if (cs.glass == nullptr) {
++    return;
++  }
++  const float scale = uiScaleOf(m_config);
++  const float bleed = kBleed * scale;
++  cs.glass->setPosition(-bleed, -bleed);
++  cs.glass->setSize(cardW + bleed * 2.0F, cardH + bleed * 2.0F);
++
++  PrismGlassStyle style;
++  style.cardW = cardW;
++  style.cardH = cardH;
++  style.bleed = bleed;
++  const auto& cfg = m_config->config().notification;
++  style.cutPrimary = std::min(cfg.brosPrismPrimaryCut * scale, cardH * 0.30F);
++  style.cutSecondary = std::min(cfg.brosPrismSecondaryCut * scale, cardH * 0.22F);
++  style.bodyAlpha = cfg.brosPrismGlass / 100.0F;
++  style.bedAlpha = cfg.brosPrismTextBed / 100.0F;
++  style.keylineAlpha = cfg.brosPrismKeyline / 100.0F;
++  style.logicalScale = scale;
++
++  const Color surface = resolveColorSpec(colorSpecFromRole(ColorRole::Surface));
++  style.smoke = surface;
++  const bool deckTint = cfg.brosTint == "deck";
++  int stops = 0;
++  for (const auto& hexValue : cfg.brosSpectrum) {
++    if (stops >= 8) {
++      break;
++    }
++    if (hexValue.size() >= 7 && hexValue[0] == '#') {
++      style.spectrum[static_cast<std::size_t>(stops++)] = hex(hexValue);
++    }
++  }
++  style.spectrumCount = stops;
++  style.rainbow = deckTint && stops > 0;
++  style.critical = entry.urgency == Urgency::Critical;
++  if (style.critical) {
++    style.edge = resolveColorSpec(colorSpecFromRole(ColorRole::Error));
++    style.accent = style.edge;
++  } else {
++    style.edge = Color{0.95F, 0.975F, 1.0F, 1.0F};
++    const Color primary = resolveColorSpec(colorSpecFromRole(ColorRole::Primary));
++    style.accent = deckTint ? liftTo(primary, 0.50F) : style.edge;
++  }
++
++  const float sum = cardW + cardH;
++  cs.icon = iconSlot;
++  if (iconSlot != nullptr) {
++    float ix = 0.0F;
++    float iy = 0.0F;
++    if (positionIn(iconSlot, cardRoot, ix, iy)) {
++      style.well = PrismRect{ix, iy, iconSlot->width(), iconSlot->height()};
++      cs.wellQ = (ix + iconSlot->width() * 0.5F + iy + iconSlot->height() * 0.5F) / sum;
++    }
++  }
++  std::size_t bed = 0;
++  for (std::size_t i = 0; i < cs.labels.size(); ++i) {
++    Label* label = cs.labels[i];
++    if (label == nullptr || !label->visible()) {
++      cs.labelQ[i] = 0.0F;
++      continue;
++    }
++    float lx = 0.0F;
++    float ly = 0.0F;
++    if (!positionIn(label, cardRoot, lx, ly)) {
++      continue;
++    }
++    const float fontPx = label->fontSize();
++    const int lines = std::max(1, static_cast<int>(std::lround(label->height() / std::max(1.0F, fontPx * 1.3F))));
++    cs.labelLines[i] = lines;
++    cs.labelInk[i] = label->width();
++    cs.labelQ[i] = (lx + ly + std::min(label->height(), fontPx)) / sum;
++    if (bed < style.beds.size() && m_renderContext != nullptr) {
++      // Beds hug the ink (labels stretch to the column width; a full-width bed reads as a slab on white pages).
++      const TextNode* tn = label->textNode();
++      const auto lm = m_renderContext->textRenderer().measureLines(
++          1.0F, tn->text(), tn->fontSize(), tn->font(), tn->maxWidth(), tn->maxLines(), tn->textAlign(), tn->ellipsize(),
++          tn->useMarkup()
++      );
++      float inkL = 1e9F;
++      float inkR = -1e9F;
++      for (const auto& line : lm.lines) {
++        inkL = std::min(inkL, line.inkLeft);
++        inkR = std::max(inkR, line.inkRight);
++      }
++      if (inkR > inkL) {
++        const float pad = 4.0F * scale;
++        const float ox = lx + label->textOriginX();
++        style.beds[bed++] = PrismRect{ox + inkL - pad, ly - pad * 0.5F, inkR - inkL + pad * 2.0F, label->height() + pad};
++      }
++    }
++  }
++  if (cs.actionsRowNode != nullptr) {
++    float ax = 0.0F;
++    float ay = 0.0F;
++    if (positionIn(cs.actionsRowNode, cardRoot, ax, ay)) {
++      cs.actionsQ = (ax + ay) / sum;
++    }
++  }
++  if (cs.closeButton != nullptr) {
++    cs.closeQ = (cs.closeButton->x() + cs.closeButton->y()) / sum;
++  }
++  cs.glass->setStyle(style);
++
++  // Typeset: title (Loom), body (Focus), meta (Fade) form over their own settled rasters while the card forms.
++  // Replacement re-resolves only the changed blocks with the quick variant. Still/reduced motion: none.
++  auto& mutableEntry = const_cast<PopupEntry&>(entry);
++  const prism::Plan& plan = entry.prismPlan;
++  if (plan.profile == prism::Profile::Still || m_renderContext == nullptr) {
++    return;
++  }
++  const float delay = entry.prismDelayMs;
++  const float tfNow = entry.prismT - delay;
++  float typesetEnd = 0.0F;
++  prism::LineTiming title0{};
++  for (std::size_t i = 0; i < cs.labels.size(); ++i) {
++    Label* label = cs.labels[i];
++    if (label == nullptr || !label->visible() || label->textNode() == nullptr) {
++      continue;
++    }
++    const bool resolving = entry.prismResolveT[i] >= 0.0F && tfNow - entry.prismResolveT[i] < 400.0F;
++    // Unchanged blocks never re-form: once formation has passed (or after a replacement), they stay settled.
++    if (!resolving && (entry.prismFormed || tfNow >= prism::formationEndMs(plan))) {
++      continue;
++    }
++    const std::string& technique = resolving ? cfg.brosPrismReplacement
++        : i == 0 ? cfg.brosPrismTitle : i == 1 ? cfg.brosPrismBody : cfg.brosPrismMeta;
++    if (technique == "off") {
++      continue;
++    }
++    float lx = 0.0F;
++    float ly = 0.0F;
++    if (!positionIn(label, cardRoot, lx, ly)) {
++      continue;
++    }
++    auto* ts = static_cast<TypesetTextNode*>(
++        label->addChild(std::make_unique<TypesetTextNode>(m_renderContext, label->textNode()))
++    );
++    ts->setPosition(0.0F, 0.0F);
++    ts->setSize(label->width(), label->height());
++    TypesetStyle tstyle;
++    const auto metrics = ts->measureLines(1.0F);
++    TypesetTextNode::applyGeometry(tstyle, metrics, ts->nodeOffset());
++    tstyle.originX = lx;
++    tstyle.originY = ly;
++    tstyle.cardW = cardW;
++    tstyle.cardH = cardH;
++    tstyle.light = style.critical ? style.edge : Color{0.95F, 0.975F, 1.0F, 1.0F};
++    if (style.rainbow) {
++      tstyle.spectrum = style.spectrum;
++      tstyle.spectrumCount = style.spectrumCount;
++    }
++    const bool snap = plan.profile == prism::Profile::Snap;
++    if (resolving) {
++      tstyle.technique = TypesetTechnique::Focus;
++      tstyle.energy = 0.6F;
++      tstyle.latent = 0.0F;
++    } else if (i == 0) {
++      tstyle.technique = plan.profile == prism::Profile::Calm ? TypesetTechnique::Fade : TypesetTechnique::Loom;
++      tstyle.energy = snap ? 0.6F : 1.0F;
++      tstyle.latent = snap ? 0.45F : (plan.profile == prism::Profile::Calm ? 0.30F : 0.16F);
++    } else if (i == 1) {
++      tstyle.technique = TypesetTechnique::Focus;
++      tstyle.energy = 0.45F;
++      tstyle.latent = 0.30F;
++    } else {
++      tstyle.technique = TypesetTechnique::Fade;
++      tstyle.energy = 0.0F;
++      tstyle.latent = 0.20F;
++    }
++    if (technique == "loom") {
++      tstyle.technique = TypesetTechnique::Loom;
++    } else if (technique == "focus") {
++      tstyle.technique = TypesetTechnique::Focus;
++    } else if (technique == "fade") {
++      tstyle.technique = TypesetTechnique::Fade;
++    } else if (technique == "dust") {
++      tstyle.technique = TypesetTechnique::Dust;
++    } else if (technique == "filament") {
++      tstyle.technique = TypesetTechnique::Filament;
++    } else if (technique == "weave") {
++      tstyle.technique = TypesetTechnique::Weave;
++    }
++    if (i >= 2 && technique != "auto" && technique != "fade") {
++      tstyle.energy = 0.45F;
++    }
++    tstyle.energy *= cfg.brosPrismTextEnergy / 100.0F;
++    tstyle.latent = std::clamp(tstyle.latent * cfg.brosPrismTextGhost / 100.0F, 0.0F, 1.0F);
++    const int lines = std::clamp(tstyle.lines, 1, 4);
++    prism::LineTiming last{};
++    for (int li = 0; li < lines; ++li) {
++      const auto k = static_cast<std::size_t>(li);
++      const float ink = std::max(1.0F, tstyle.lineInkR[k] - tstyle.lineInkL[k]);
++      const float qx = lx + (tstyle.rtl ? tstyle.lineInkR[k] : tstyle.lineInkL[k]);
++      const float qy = ly + tstyle.firstBaseline + tstyle.linePitch * static_cast<float>(li);
++      const float glassT = prism::frontTimeFor(plan, (qx + qy) / sum);
++      prism::LineTiming lt{};
++      if (resolving) {
++        lt.start = entry.prismResolveT[i] + 40.0F * static_cast<float>(li);
++        lt.dur = prism::kQuickResolveMs;
++      } else if (i == 0) {
++        lt = prism::titleLine(plan, li, glassT - 35.0F * prism::profileScale(plan.profile) * static_cast<float>(li > 0), ink);
++        if (li == 0) {
++          title0 = lt;
++        }
++      } else if (i == 1) {
++        lt = prism::bodyLine(plan, li, glassT, title0, ink);
++      } else {
++        lt = prism::metaLine(plan, glassT, typesetEnd - 120.0F);
++      }
++      tstyle.lineStart[k] = lt.start;
++      tstyle.lineDur[k] = lt.dur;
++      last = lt;
++    }
++    typesetEnd = std::max(typesetEnd, prism::blockEnd(last));
++    tstyle.t = tfNow;
++    tstyle.glassFront = entry.prismFormed ? 1.06F : prism::frontAt(plan, tfNow);
++    ts->setStyle(tstyle);
++    ts->begin();
++    cs.typeset[i] = ts;
++  }
++  if (typesetEnd > 0.0F) {
++    mutableEntry.prismEndMs = std::max(mutableEntry.prismEndMs, delay + typesetEnd);
++  }
++}
++
++// --- per-frame state ---
++
++void NotificationToast::prismApply(Instance& inst, Instance::CardState& cs, PopupEntry& entry) {
++  if (cs.glass == nullptr) {
++    return;
++  }
++  const prism::Plan& plan = entry.prismPlan;
++  float clock = entry.prismT;
++  if (m_prismTestClock && m_prismTestFormT >= 0.0F) {
++    clock = entry.prismDelayMs + m_prismTestFormT;
++  }
++  const float tf = entry.prismFormed && !(m_prismTestClock && m_prismTestFormT >= 0.0F) ? 1e6F : clock - entry.prismDelayMs;
++  const prism::GlassSample g = prism::sampleFormation(plan, std::max(-1.0F, tf));
++  const bool notStarted = tf < 0.0F && plan.profile != prism::Profile::Still;
++
++  const auto& cfg = m_config->config().notification;
++  PrismGlassStyle style = cs.glass->style();
++  style.seed = notStarted ? 0.0F : g.seed * cfg.brosPrismSeed / 100.0F;
++  style.seedRays = g.seedRays;
++  style.trace = notStarted ? 0.0F : g.trace;
++  style.heat = g.heat;
++  style.front = notStarted ? -0.04F : g.front;
++  style.ripple = g.ripple * cfg.brosPrismRipple / 100.0F;
++  style.fan = g.fan * cfg.brosPrismFan / 100.0F;
++  style.rainbowFill = g.rainbowFill;
++  style.scan = g.scan * cfg.brosPrismScan / 100.0F;
++  style.wellFlash = notStarted ? 0.0F : prism::wellFlash(plan, tf, cs.wellQ) * cfg.brosPrismIconFlash / 100.0F;
++  style.fuse = cfg.brosPrismFuse ? entry.prismFuse : -1.0F;
++
++  // Replacement restrike (light only).
++  style.restrike = 0.0F;
++  style.restrikeE = 0.0F;
++  if (entry.prismRestrikeT >= 0.0F) {
++    const float k = (clock - entry.prismRestrikeT) / prism::kRestrikeMs;
++    if (k >= 0.0F && k <= 1.0F) {
++      style.restrike = k;
++      style.restrikeE = std::sin(3.14159265F * k) * cfg.brosPrismRestrike / 100.0F;
++    }
++  }
++
++  // Dissolution (real, or the test clock's cosmetic seek).
++  float textOut = 0.0F;
++  style.dissolve = -1.0F;
++  style.dissolveGlint = 0.0F;
++  const bool testDissolve = m_prismTestClock && m_prismTestDissolveT >= 0.0F && !entry.prismDissolving;
++  if (entry.prismDissolving || testDissolve) {
++    const auto kind = testDissolve ? prism::DissolveKind::Expire : entry.prismDissolveKind;
++    const float dur = testDissolve ? prism::dissolveDurationMs(kind, 1e6F, false) : entry.prismDissolveDur;
++    const float dt = testDissolve ? m_prismTestDissolveT : entry.prismDissolveT;
++    const prism::DissolveSample d = prism::sampleDissolve(kind, dur, dt);
++    style.dissolve = d.front;
++    style.dissolveGlint = d.glint * cfg.brosPrismExitGlint / 100.0F;
++    style.seed *= d.lightFade;
++    style.fan *= d.lightFade;
++    style.heat = 1.0F + (style.heat - 1.0F) * d.lightFade;
++    style.ripple *= d.lightFade;
++    textOut = d.textOut;
++  }
++  cs.glass->setStyle(style);
++
++  // Text: Typeset nodes when present, otherwise a glass-gated reveal of the stock labels.
++  const float dissolveFront = style.dissolve;
++  for (std::size_t i = 0; i < cs.labels.size(); ++i) {
++    Label* label = cs.labels[i];
++    if (label == nullptr) {
++      continue;
++    }
++    float leave = 1.0F - textOut;
++    if (dissolveFront > -0.04F) {
++      leave *= 1.0F - smooth(cs.labelQ[i] - 0.10F, cs.labelQ[i] - 0.02F, dissolveFront);
++    }
++    TypesetTextNode* ts = cs.typeset[i];
++    if (ts != nullptr && ts->active()) {
++      TypesetStyle tstyle = ts->style();
++      tstyle.t = tf;
++      tstyle.glassFront = style.front;
++      tstyle.dissolve = style.dissolve;
++      tstyle.textOut = textOut;
++      ts->setStyle(tstyle);
++      const float end = tstyle.lineStart[static_cast<std::size_t>(std::clamp(tstyle.lines - 1, 0, 3))]
++          + tstyle.lineDur[static_cast<std::size_t>(std::clamp(tstyle.lines - 1, 0, 3))] + 120.0F;
++      if (tf >= end && style.dissolve < -0.039F) {
++        ts->finish();
++      }
++      label->setOpacity(1.0F);
++      continue;
++    }
++    const float appear = plan.profile == prism::Profile::Still ? 1.0F : smooth(cs.labelQ[i] + 0.01F, cs.labelQ[i] + 0.10F, style.front);
++    label->setOpacity(appear * std::clamp(leave, 0.0F, 1.0F));
++  }
++
++  // Controls step in with the glass (never formed) and leave with it.
++  const auto stepFor = [&](float q) {
++    float v = style.front >= q + 0.02F ? 1.0F : 0.0F;
++    if (dissolveFront > -0.04F && dissolveFront >= q - 0.02F) {
++      v = 0.0F;
++    }
++    return v;
++  };
++  if (cs.actionsRowNode != nullptr) {
++    cs.actionsRowNode->setOpacity(stepFor(cs.actionsQ));
++  }
++  if (cs.closeButton != nullptr) {
++    cs.closeButton->setOpacity(stepFor(cs.closeQ));
++  }
++  if (cs.icon != nullptr) {
++    // The icon is lit by the front crossing its well, and leaves with the glass.
++    float v = plan.profile == prism::Profile::Still ? 1.0F : smooth(cs.wellQ - 0.03F, cs.wellQ + 0.03F, style.front);
++    if (dissolveFront > -0.04F) {
++      v *= 1.0F - smooth(cs.wellQ - 0.06F, cs.wellQ, dissolveFront);
++    }
++    cs.icon->setOpacity(v);
++  }
++  if (inst.surface != nullptr) {
++    inst.surface->requestRedraw();
++  }
++}
++
++void NotificationToast::prismApplyAll(uint32_t notificationId) {
++  auto* entry = findEntry(notificationId);
++  if (entry == nullptr || !entry->prism) {
++    return;
++  }
++  for (auto& inst : m_instances) {
++    if (auto* cs = findCardState(*inst, notificationId); cs != nullptr && cs->cardNode != nullptr) {
++      prismApply(*inst, *cs, *entry);
++      updateInputRegion(*inst);
++    }
++  }
++}
++
++void NotificationToast::prismAttach(Instance& inst, std::size_t entryIndex) {
++  auto& entry = m_entries[entryIndex];
++  auto& cs = inst.cards[entryIndex];
++  if (!entry.prism || cs.glass == nullptr) {
++    return;
++  }
++  // Typeset blocks: title (Loom), body (Focus), meta (Fade) — only while the entry is still forming.
++  // (Filled by the Typeset integration; absent nodes fall back to the glass-gated reveal.)
++  prismApply(inst, cs, entry);
++  if (entry.prismDissolving) {
++    return;
++  }
++  prismStartDriver(inst, entryIndex);
++}
++
++void NotificationToast::prismStartDriver(Instance& inst, std::size_t entryIndex) {
++  auto& entry = m_entries[entryIndex];
++  auto& cs = inst.cards[entryIndex];
++  if (cs.prismAnimId != 0) {
++    inst.animations.cancel(cs.prismAnimId);
++    cs.prismAnimId = 0;
++  }
++  if (m_prismTestClock && m_prismTestFormT >= 0.0F) {
++    return; // frozen by the test clock
++  }
++  // Formation, a replacement's quick re-resolve and its restrike all run on the same clock up to prismEndMs.
++  float target = std::max(entry.prismT, entry.prismEndMs);
++  if (entry.prismRestrikeT >= 0.0F) {
++    target = std::max(target, entry.prismRestrikeT + prism::kRestrikeMs);
++  }
++  if (target <= entry.prismT + 0.5F) {
++    entry.prismFormed = true;
++    prismApply(inst, cs, entry);
++    return;
++  }
++  const float speed = entry.prismSpeed * entry.prismClockRate;
++  const uint32_t id = entry.notificationId;
++  Instance* instPtr = &inst;
++  cs.prismAnimId = inst.animations.animateTimer(
++      entry.prismT, target, (target - entry.prismT) / speed, Easing::Linear,
++      [this, instPtr, id](float v) {
++        auto* e = findEntry(id);
++        auto* state = findCardState(*instPtr, id);
++        if (e == nullptr || state == nullptr || state->cardNode == nullptr) {
++          return;
++        }
++        e->prismT = std::max(e->prismT, v);
++        prismApply(*instPtr, *state, *e);
++        updateInputRegion(*instPtr);
++      },
++      [this, instPtr, id] {
++        auto* e = findEntry(id);
++        auto* state = findCardState(*instPtr, id);
++        if (state != nullptr) {
++          state->prismAnimId = 0;
++        }
++        if (e == nullptr || state == nullptr || state->cardNode == nullptr) {
++          return;
++        }
++        if (e->prismT >= e->prismEndMs - 0.5F) {
++          e->prismFormed = true;
++        }
++        if (e->prismRestrikeT >= 0.0F && e->prismT >= e->prismRestrikeT + prism::kRestrikeMs) {
++          e->prismRestrikeT = -1.0F;
++        }
++        prismApply(*instPtr, *state, *e);
++        updateInputRegion(*instPtr);
++        kPrismLog.debug("prism #{} at rest t={:.0f}", id, e->prismT);
++      },
++      cs.cardNode
++  );
++}
++
++// --- dissolution ---
++
++float NotificationToast::prismExitDurationMs(const PopupEntry& entry) const { return entry.prismDissolveDur; }
++
++void NotificationToast::prismBeginDissolve(Instance& inst, std::size_t entryIndex) {
++  auto& entry = m_entries[entryIndex];
++  auto& cs = inst.cards[entryIndex];
++  if (cs.prismAnimId != 0) {
++    inst.animations.cancel(cs.prismAnimId);
++    cs.prismAnimId = 0;
++  }
++  const uint32_t id = entry.notificationId;
++  if (entry.prismDissolveDur <= 0.0F) {
++    DeferredCall::callLater([this, id] { finishRemoval(id); });
++    return;
++  }
++  Instance* instPtr = &inst;
++  prismApply(inst, cs, entry);
++  updateInputRegion(inst);
++  cs.exitAnimId = inst.animations.animateTimer(
++      0.0F, entry.prismDissolveDur, entry.prismDissolveDur / entry.prismClockRate, Easing::Linear,
++      [this, instPtr, id](float v) {
++        auto* e = findEntry(id);
++        auto* state = findCardState(*instPtr, id);
++        if (e == nullptr || state == nullptr || state->cardNode == nullptr) {
++          return;
++        }
++        e->prismDissolveT = v;
++        prismApply(*instPtr, *state, *e);
++        updateInputRegion(*instPtr);
++      },
++      [this, instPtr, id] {
++        if (auto* state = findCardState(*instPtr, id); state != nullptr) {
++          state->exitAnimId = 0;
++        }
++        DeferredCall::callLater([this, id] { finishRemoval(id); });
++      },
++      cs.cardNode
++  );
++  inst.surface->requestRedraw();
++}
++
++// --- replacement, pointer, countdown ---
++
++void NotificationToast::prismOnUpdated(PopupEntry& entry, bool titleChanged, bool bodyChanged, bool metaChanged) {
++  if (!entry.prism) {
++    return;
++  }
++  const auto now = std::chrono::steady_clock::now();
++  std::erase_if(entry.prismUpdates, [now](const auto& t) {
++    return std::chrono::duration<float, std::milli>(now - t).count() > prism::kUpdateBurstMs;
++  });
++  entry.prismUpdates.push_back(now);
++  const bool burst = entry.prismUpdates.size() >= 2;
++  const bool textChanged = titleChanged || bodyChanged || metaChanged;
++  if (!textChanged || burst || prismTier() == prism::Tier::Still) {
++    return; // in place, instant swap
++  }
++  entry.prismRestrikeT = entry.prismT;
++  const float tf = entry.prismT - entry.prismDelayMs;
++  entry.prismResolveT = {titleChanged ? tf : -1.0F, bodyChanged ? tf : -1.0F, metaChanged ? tf : -1.0F};
++  entry.prismEndMs = std::max(entry.prismEndMs, entry.prismT + prism::kQuickResolveMs + 240.0F);
++  entry.prismFormed = false; // the clock runs on through the re-resolve; the glass is past formation, so it stays at rest
++  if (entry.prismFormed) {
++    entry.prismEndMs = std::max(entry.prismEndMs, entry.prismT + prism::kRestrikeMs);
++  }
++}
++
++void NotificationToast::prismPointerEnter(uint32_t notificationId) {
++  auto* entry = findEntry(notificationId);
++  if (entry == nullptr || !entry->prism || entry->prismFormed || entry->prismDissolving || entry->exiting) {
++    return;
++  }
++  if (entry->prismSpeed >= prism::kPointerSpeedup) {
++    return;
++  }
++  entry->prismSpeed = prism::kPointerSpeedup;
++  for (auto& inst : m_instances) {
++    for (std::size_t i = 0; i < inst->cards.size() && i < m_entries.size(); ++i) {
++      if (m_entries[i].notificationId == notificationId && inst->cards[i].cardNode != nullptr) {
++        prismStartDriver(*inst, i);
++      }
++    }
++  }
++}
++
++void NotificationToast::prismSetFuse(uint32_t notificationId, float remaining) {
++  auto* entry = findEntry(notificationId);
++  if (entry == nullptr || !entry->prism) {
++    return;
++  }
++  const float q = prism::quantizedFuse(remaining);
++  if (q == entry->prismFuse) {
++    return;
++  }
++  entry->prismFuse = q;
++  for (auto& inst : m_instances) {
++    if (auto* cs = findCardState(*inst, notificationId); cs != nullptr && cs->glass != nullptr) {
++      PrismGlassStyle style = cs->glass->style();
++      style.fuse = q;
++      cs->glass->setStyle(style);
++      if (inst->surface != nullptr) {
++        inst->surface->requestRedraw();
++      }
++    }
++  }
++}
++
++bool NotificationToast::prismActionLive(uint32_t notificationId) const {
++  const PopupEntry* entry = nullptr;
++  std::size_t index = 0;
++  for (std::size_t i = 0; i < m_entries.size(); ++i) {
++    if (m_entries[i].notificationId == notificationId) {
++      entry = &m_entries[i];
++      index = i;
++      break;
++    }
++  }
++  if (entry == nullptr || !entry->prism) {
++    return true;
++  }
++  if (entry->prismDissolving) {
++    return false;
++  }
++  for (const auto& inst : m_instances) {
++    if (index < inst->cards.size() && inst->cards[index].actionsRowNode != nullptr) {
++      if (inst->cards[index].actionsRowNode->opacity() > 0.5F) {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++// --- regions ---
++
++bool NotificationToast::prismAppendRegions(
++    Instance& inst, std::vector<InputRect>& input, std::vector<InputRect>& blur
++) const {
++  std::vector<int> key;
++  for (std::size_t i = 0; i < inst.cards.size(); ++i) {
++    const auto& card = inst.cards[i];
++    if (card.cardNode == nullptr || card.cardNode->width() <= 0.5F || card.cardNode->height() <= 0.5F) {
++      continue;
++    }
++    const bool isPrism = i < m_entries.size() && m_entries[i].prism && card.glass != nullptr;
++    const int rx = static_cast<int>(std::floor(card.cardNode->x()));
++    const int ry = static_cast<int>(std::floor(card.cardNode->y()));
++    const int rw = std::max(1, static_cast<int>(std::ceil(card.cardNode->width())));
++    const int rh = std::max(1, static_cast<int>(std::ceil(card.cardNode->height())));
++    if (!isPrism) {
++      input.push_back({rx, ry, rw, rh});
++      auto strips = Surface::tessellateRoundedRect(rx, ry, rw, rh, Style::scaledRadiusXl(uiScaleOf(m_config)));
++      blur.insert(blur.end(), strips.begin(), strips.end());
++      continue;
++    }
++    if (!m_entries[i].prismDissolving) {
++      input.push_back({rx, ry, rw, rh});
++    }
++    const PrismGlassStyle& s = card.glass->style();
++    for (const auto& strip : prism::silhouetteStrips(s.cardW, s.cardH, s.cutPrimary, s.cutSecondary, s.front, s.dissolve)) {
++      blur.push_back({rx + strip.x, ry + strip.y, strip.w, strip.h});
++    }
++  }
++  key.reserve((input.size() + blur.size()) * 4 + 1);
++  for (const auto& r : input) {
++    key.insert(key.end(), {r.x, r.y, r.width, r.height});
++  }
++  key.push_back(-1);
++  for (const auto& r : blur) {
++    key.insert(key.end(), {r.x, r.y, r.width, r.height});
++  }
++  if (key == inst.lastPrismRegionKey) {
++    return false;
++  }
++  inst.lastPrismRegionKey = std::move(key);
++  return true;
++}
++
++// --- test clock ---
++
++std::string NotificationToast::prismTestCommand(const std::string& args) {
++  if (!m_prismTestClock) {
++    const char* env = std::getenv("NOCTALIA_PRISM_TESTCLOCK");
++    m_prismTestClock = env != nullptr && std::string_view(env) == "1";
++  }
++  if (!m_prismTestClock) {
++    return "error: test clock disabled (start with NOCTALIA_PRISM_TESTCLOCK=1)\n";
++  }
++  std::istringstream in(args);
++  std::string cmd;
++  in >> cmd;
++  const auto applyAll = [this] {
++    for (auto& inst : m_instances) {
++      for (std::size_t i = 0; i < inst->cards.size() && i < m_entries.size(); ++i) {
++        if (inst->cards[i].cardNode != nullptr && m_entries[i].prism) {
++          if (inst->cards[i].prismAnimId != 0) {
++            inst->animations.cancel(inst->cards[i].prismAnimId);
++            inst->cards[i].prismAnimId = 0;
++          }
++          prismApply(*inst, inst->cards[i], m_entries[i]);
++        }
++      }
++      updateInputRegion(*inst);
++    }
++  };
++  if (cmd == "form") {
++    float ms = 0.0F;
++    in >> ms;
++    m_prismTestFormT = std::max(0.0F, ms);
++    m_prismTestDissolveT = -1.0F;
++    applyAll();
++    return "ok\n";
++  }
++  if (cmd == "dissolve") {
++    float ms = 0.0F;
++    in >> ms;
++    m_prismTestFormT = 1e5F;
++    m_prismTestDissolveT = std::max(0.0F, ms);
++    applyAll();
++    return "ok\n";
++  }
++  if (cmd == "live") {
++    m_prismTestFormT = -1.0F;
++    m_prismTestDissolveT = -1.0F;
++    for (auto& inst : m_instances) {
++      for (std::size_t i = 0; i < inst->cards.size() && i < m_entries.size(); ++i) {
++        if (inst->cards[i].cardNode != nullptr && m_entries[i].prism) {
++          prismApply(*inst, inst->cards[i], m_entries[i]);
++          prismStartDriver(*inst, i);
++        }
++      }
++      updateInputRegion(*inst);
++    }
++    return "ok\n";
++  }
++  if (cmd == "tap") {
++    float x = 0.0F;
++    float y = 0.0F;
++    std::string button = "left";
++    in >> x >> y >> button;
++    if (m_instances.empty()) {
++      return "error: no surface\n";
++    }
++    auto& inst = *m_instances.front();
++    const std::uint32_t code = button == "right" ? BTN_RIGHT : BTN_LEFT;
++    inst.pointerInside = true;
++    inst.lastPointerX = x;
++    inst.lastPointerY = y;
++    inst.inputDispatcher.pointerEnter(x, y, 0);
++    inst.inputDispatcher.pointerMotion(x, y, 0);
++    const bool down = inst.inputDispatcher.pointerButton(x, y, code, true, 0, 0, false);
++    const bool up = inst.inputDispatcher.pointerButton(x, y, code, false, 0, 0, false);
++    return std::format("ok consumed={} {}\n", down, up);
++  }
++  if (cmd == "leave") {
++    for (auto& inst : m_instances) {
++      inst->inputDispatcher.pointerLeave();
++      inst->pointerInside = false;
++    }
++    return "ok\n";
++  }
++  if (cmd == "state") {
++    std::string json = "{\"testClock\":true,\"form\":" + std::format("{:.1f}", m_prismTestFormT) + ",\"entries\":[";
++    for (std::size_t i = 0; i < m_entries.size(); ++i) {
++      const auto& e = m_entries[i];
++      json += std::format(
++          "{}{{\"id\":{},\"prism\":{},\"profile\":{},\"fan\":{},\"delay\":{:.1f},\"t\":{:.1f},\"end\":{:.1f},"
++          "\"formed\":{},\"dissolving\":{},\"actionsLive\":{},\"y\":{:.1f},\"h\":{:.1f}",
++          i == 0 ? "" : ",", e.notificationId, e.prism, static_cast<int>(e.prismPlan.profile), e.prismPlan.fan,
++          e.prismDelayMs, e.prismT, e.prismEndMs, e.prismFormed, e.prismDissolving, prismActionLive(e.notificationId),
++          e.y, e.height
++      );
++      if (!m_instances.empty() && i < m_instances.front()->cards.size()) {
++        const auto& cs = m_instances.front()->cards[i];
++        if (cs.cardNode != nullptr) {
++          json += std::format(
++              ",\"card\":[{:.1f},{:.1f},{:.1f},{:.1f}]", cs.cardNode->x(), cs.cardNode->y(), cs.cardNode->width(),
++              cs.cardNode->height()
++          );
++        }
++        if (cs.actionsRowNode != nullptr) {
++          float ax = 0.0F;
++          float ay = 0.0F;
++          positionIn(cs.actionsRowNode, cs.cardNode, ax, ay);
++          json += std::format(
++              ",\"actions\":[{:.1f},{:.1f},{:.1f},{:.1f}]", ax, ay, cs.actionsRowNode->width(), cs.actionsRowNode->height()
++          );
++        }
++        if (cs.glass != nullptr) {
++          json += std::format(",\"front\":{:.3f},\"dissolve\":{:.3f}", cs.glass->style().front, cs.glass->style().dissolve);
++        }
++      }
++      json += "}";
++    }
++    json += "]}\n";
++    return json;
++  }
++  return "error: usage: form <ms> | dissolve <ms> | live | tap <x> <y> [left|right] | leave | state\n";
++}
+diff --git a/src/shell/notification/prism_timeline.cpp b/src/shell/notification/prism_timeline.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..f23b442d1aeb22941e14a8811f5b5e27d6cbdd8e
+--- /dev/null
++++ b/src/shell/notification/prism_timeline.cpp
+@@ -0,0 +1,270 @@
++#include "shell/notification/prism_timeline.h"
++
++#include <algorithm>
++#include <cmath>
++
++namespace prism {
++
++  namespace {
++
++    float clamp01(float v) { return std::clamp(v, 0.0F, 1.0F); }
++    float smoothstep(float a, float b, float x) {
++      const float t = clamp01((x - a) / (b - a));
++      return t * t * (3.0F - 2.0F * t);
++    }
++    float outCubic(float k) {
++      const float u = 1.0F - clamp01(k);
++      return 1.0F - u * u * u;
++    }
++    float inOutSine(float k) { return 0.5F - 0.5F * std::cos(3.14159265F * clamp01(k)); }
++    float inOutCubic(float k) {
++      const float x = clamp01(k);
++      return x < 0.5F ? 4.0F * x * x * x : 1.0F - std::pow(-2.0F * x + 2.0F, 3.0F) * 0.5F;
++    }
++
++    // Cruise constants (SPEC §3.1).
++    constexpr float kSeedEnd = 120.0F;
++    constexpr float kSeedTau = 45.0F;
++    constexpr float kTraceStart = 40.0F;
++    constexpr float kTraceDur = 380.0F;
++    constexpr float kFrontStart = 60.0F;
++    constexpr float kFrontDur = 500.0F;
++    constexpr float kFanStart = 420.0F;
++    constexpr float kFanPeak = 470.0F;
++    constexpr float kFanTau = 120.0F;
++    constexpr float kFanEnd = 780.0F;
++    constexpr float kHeatTau = 110.0F;
++    constexpr float kCruiseEnd = 960.0F;
++    constexpr float kFrontMin = -0.04F;
++    constexpr float kFrontSpan = 1.10F;
++
++  } // namespace
++
++  float profileScale(Profile profile) {
++    switch (profile) {
++    case Profile::Cruise:
++      return 1.0F;
++    case Profile::Snap:
++      return 0.6F;
++    case Profile::Calm:
++      return 0.8F;
++    case Profile::Still:
++      return 0.0F;
++    }
++    return 1.0F;
++  }
++
++  Plan makePlan(Tier tier, bool critical, bool rapid, bool overBudget, bool fanAllowed) {
++    Plan plan;
++    plan.critical = critical;
++    if (tier == Tier::Still) {
++      plan.profile = Profile::Still;
++    } else if (critical || rapid || overBudget) {
++      plan.profile = Profile::Snap;
++    } else if (tier == Tier::Calm) {
++      plan.profile = Profile::Calm;
++    } else {
++      plan.profile = Profile::Cruise;
++    }
++    plan.fan = fanAllowed && !critical && plan.profile == Profile::Cruise;
++    return plan;
++  }
++
++  float formationEndMs(const Plan& plan) { return kCruiseEnd * profileScale(plan.profile); }
++
++  float frontAt(const Plan& plan, float tMs) {
++    const float s = profileScale(plan.profile);
++    if (s <= 0.0F) {
++      return 1.06F;
++    }
++    const float c = tMs / s;
++    return kFrontMin + kFrontSpan * outCubic((c - kFrontStart) / kFrontDur);
++  }
++
++  float frontTimeFor(const Plan& plan, float q) {
++    const float s = profileScale(plan.profile);
++    if (s <= 0.0F) {
++      return 0.0F;
++    }
++    const float y = clamp01((q - kFrontMin) / kFrontSpan);
++    // outCubic inverse: k = 1 − cbrt(1 − y)
++    const float k = 1.0F - std::cbrt(1.0F - y);
++    return (kFrontStart + k * kFrontDur) * s;
++  }
++
++  GlassSample sampleFormation(const Plan& plan, float tMs) {
++    GlassSample out;
++    const float s = profileScale(plan.profile);
++    if (s <= 0.0F || tMs >= formationEndMs(plan)) {
++      return out; // rest
++    }
++    const float c = std::max(0.0F, tMs / s); // Cruise-equivalent clock
++    out.done = false;
++
++    // Seed bloom on the TL facet.
++    if (c < kSeedEnd) {
++      const float k = c / kSeedEnd;
++      out.seed = 1.0F - (1.0F - k) * (1.0F - k);
++    } else {
++      out.seed = std::exp(-(c - kSeedEnd) / kSeedTau);
++    }
++    out.seedRays = (plan.critical || plan.profile == Profile::Snap) ? 0.0F : 1.0F;
++
++    out.trace = inOutSine((c - kTraceStart) / kTraceDur);
++    const float traceEnd = kTraceStart + kTraceDur;
++    out.heat = c < traceEnd ? 2.3F : 1.0F + 1.3F * std::exp(-(c - traceEnd) / kHeatTau);
++    out.front = kFrontMin + kFrontSpan * outCubic((c - kFrontStart) / kFrontDur);
++
++    float rippleAmp = 3.0F;
++    if (plan.profile == Profile::Snap) {
++      rippleAmp = 2.0F;
++    } else if (plan.profile == Profile::Calm) {
++      rippleAmp = 0.0F;
++    }
++    out.ripple = rippleAmp * (1.0F - smoothstep(300.0F, 900.0F, c)) * smoothstep(kFrontStart, kFrontStart + 40.0F, c);
++
++    if (plan.fan && c >= kFanStart && c < kFanEnd) {
++      out.fan = c < kFanPeak ? smoothstep(kFanStart, kFanPeak, c) : std::exp(-(c - kFanPeak) / kFanTau);
++    }
++    out.rainbowFill = smoothstep(kFanStart, 720.0F, c);
++    out.scan = plan.profile == Profile::Calm ? 0.0F : 1.0F - smoothstep(0.0F, 750.0F, c);
++    return out;
++  }
++
++  float wellFlash(const Plan& plan, float tMs, float wellQ) {
++    const float s = profileScale(plan.profile);
++    if (s <= 0.0F) {
++      return 0.0F;
++    }
++    const float tw = frontTimeFor(plan, wellQ);
++    if (tMs < tw) {
++      return 0.0F;
++    }
++    return std::exp(-(tMs - tw) / (90.0F * s));
++  }
++
++  LineTiming titleLine(const Plan& plan, int index, float glassStartMs, float inkWidthPx) {
++    const float s = std::max(profileScale(plan.profile), 0.0F);
++    LineTiming t;
++    t.start = glassStartMs + (35.0F + 70.0F * static_cast<float>(index)) * s;
++    t.dur = std::clamp(inkWidthPx / 1.1F, 160.0F, 340.0F) * s;
++    return t;
++  }
++
++  LineTiming bodyLine(const Plan& plan, int index, float glassStartMs, LineTiming title0, float inkWidthPx) {
++    const float s = std::max(profileScale(plan.profile), 0.0F);
++    LineTiming t;
++    const float afterTitle = title0.start + 0.55F * title0.dur;
++    t.start = std::max(afterTitle, glassStartMs + 35.0F * s) + 55.0F * static_cast<float>(index) * s;
++    t.dur = std::clamp(inkWidthPx / 1.35F, 140.0F, 300.0F) * s;
++    return t;
++  }
++
++  LineTiming metaLine(const Plan& plan, float glassStartMs, float bodyEndMs) {
++    const float s = std::max(profileScale(plan.profile), 0.0F);
++    LineTiming t;
++    t.start = std::max(glassStartMs, bodyEndMs - 60.0F * s);
++    t.dur = 160.0F * s;
++    return t;
++  }
++
++  float dissolveDurationMs(DissolveKind kind, float formationAgeMs, bool reducedMotion) {
++    if (reducedMotion) {
++      return 0.0F;
++    }
++    switch (kind) {
++    case DissolveKind::Dismiss:
++      return 220.0F;
++    case DissolveKind::Expire:
++      return 420.0F;
++    case DissolveKind::Closed:
++      return 300.0F;
++    case DissolveKind::Interrupt:
++      return std::clamp(420.0F * formationAgeMs / 600.0F, 180.0F, 420.0F);
++    }
++    return 220.0F;
++  }
++
++  DissolveSample sampleDissolve(DissolveKind kind, float durationMs, float tMs) {
++    DissolveSample out;
++    if (durationMs <= 0.0F) {
++      out.front = 1.06F;
++      out.textOut = 1.0F;
++      out.lightFade = 0.0F;
++      return out;
++    }
++    const float k = clamp01(tMs / durationMs);
++    // Expiry drains light toward the exit facet before the glass leaves (first 160 of 420 ms).
++    const float lead = kind == DissolveKind::Expire ? 0.25F : 0.08F;
++    const float g = clamp01((k - lead) / (1.0F - lead));
++    out.front = kFrontMin + kFrontSpan * inOutCubic(g);
++    out.textOut = smoothstep(0.0F, 0.45F, k);
++    out.glint = k > 0.75F ? std::sin(3.14159265F * (k - 0.75F) / 0.25F) : 0.0F;
++    out.lightFade = kind == DissolveKind::Interrupt ? std::exp(-tMs / 90.0F) : 1.0F - smoothstep(0.0F, 0.5F, k);
++    return out;
++  }
++
++  std::vector<Strip> silhouetteStrips(
++      float cardW, float cardH, float cutPrimary, float cutSecondary, float front, float dissolve
++  ) {
++    std::vector<Strip> strips;
++    const int W = static_cast<int>(std::ceil(cardW));
++    const int H = static_cast<int>(std::ceil(cardH));
++    if (W <= 0 || H <= 0 || front <= -0.04F) {
++      return strips;
++    }
++    const float sum = cardW + cardH;
++    const bool formed = front >= 1.06F;
++    const bool dissolving = dissolve > -0.04F;
++    strips.reserve(static_cast<std::size_t>(H));
++    int prevL = -1;
++    int prevR = -1;
++    for (int y = 0; y < H; ++y) {
++      const float yc = static_cast<float>(y) + 0.5F;
++      float l = 0.0F;
++      float r = cardW;
++      if (yc < cutPrimary) {
++        l = cutPrimary - yc;
++      }
++      if (yc > cardH - cutSecondary) {
++        l = std::max(l, cutSecondary - (cardH - yc));
++      }
++      if (yc < cutSecondary) {
++        r = cardW - (cutSecondary - yc);
++      }
++      if (yc > cardH - cutPrimary) {
++        r = std::min(r, cardW - (cutPrimary - (cardH - yc)));
++      }
++      if (!formed) {
++        r = std::min(r, front * sum - yc);
++      }
++      if (dissolving) {
++        l = std::max(l, dissolve * sum - yc);
++      }
++      int li = static_cast<int>(std::ceil(l - 0.25F));
++      int ri = static_cast<int>(std::floor(r + 0.25F));
++      li = std::clamp(li, 0, W);
++      ri = std::clamp(ri, 0, W);
++      if (ri <= li) {
++        prevL = prevR = -1;
++        continue;
++      }
++      if (li == prevL && ri == prevR && !strips.empty() && strips.back().y + strips.back().h == y) {
++        strips.back().h += 1;
++      } else {
++        strips.push_back({li, y, ri - li, 1});
++      }
++      prevL = li;
++      prevR = ri;
++    }
++    return strips;
++  }
++
++  float quantizedFuse(float remaining) {
++    if (remaining < 0.0F) {
++      return -1.0F;
++    }
++    return std::ceil(clamp01(remaining) * 12.0F) / 12.0F;
++  }
++
++} // namespace prism
+diff --git a/src/shell/notification/prism_timeline.h b/src/shell/notification/prism_timeline.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..361336761b700a15d6d52eb6a60f48f0d74c4fca
+--- /dev/null
++++ b/src/shell/notification/prism_timeline.h
+@@ -0,0 +1,102 @@
++#pragma once
++
++// BrOS Prism toast timeline (bros-prism-toast.patch). Pure functions of time: no GL, no Wayland, no clock.
++// Every number here is the authoritative spec's (prism-typeset lead SPEC.md §3). Times are milliseconds on the
++// card's formation clock unless noted.
++
++#include <cstdint>
++#include <vector>
++
++namespace prism {
++
++  enum class Tier : std::uint8_t { Full, Calm, Still };
++  enum class Profile : std::uint8_t { Cruise, Snap, Calm, Still };
++  enum class DissolveKind : std::uint8_t { Dismiss, Expire, Closed, Interrupt };
++
++  struct Plan {
++    Profile profile = Profile::Cruise;
++    bool fan = true;      // exit fan allowed (rate limit and urgency decided by the caller)
++    bool critical = false;
++  };
++
++  // Time scale of a profile relative to Cruise (Snap 0.6, Calm 0.8, Still 0).
++  float profileScale(Profile profile);
++  Plan makePlan(Tier tier, bool critical, bool rapid, bool overBudget, bool fanAllowed);
++
++  struct GlassSample {
++    float seed = 0.0F;
++    float seedRays = 1.0F;
++    float trace = 1.0F;
++    float heat = 1.0F;
++    float front = 1.06F;
++    float ripple = 0.0F;
++    float fan = 0.0F;
++    float rainbowFill = 1.0F;
++    float scan = 0.0F;
++    bool done = true; // every value is at rest
++  };
++
++  // Formation length (ms) after which the sample is the rest state.
++  float formationEndMs(const Plan& plan);
++  GlassSample sampleFormation(const Plan& plan, float tMs);
++  // Glass front position q at time t, and its inverse (earliest time the front reaches q).
++  float frontAt(const Plan& plan, float tMs);
++  float frontTimeFor(const Plan& plan, float q);
++  // Icon well flash for a well whose center sits at diagonal coordinate q.
++  float wellFlash(const Plan& plan, float tMs, float wellQ);
++
++  // Diagonal coordinate of a card-local point.
++  inline float diagonalQ(float x, float y, float cardW, float cardH) {
++    const float s = cardW + cardH;
++    return s > 0.0F ? (x + y) / s : 0.0F;
++  }
++
++  struct LineTiming {
++    float start = 0.0F;
++    float dur = 0.0F;
++  };
++  // Typeset line timings (SPEC §3.1): title lines start when the glass reaches their start, +35 lag, +70 per line;
++  // body lines start at title0 start + 0.55·dur0 (never before their own glass), +55 per line.
++  LineTiming titleLine(const Plan& plan, int index, float glassStartMs, float inkWidthPx);
++  LineTiming bodyLine(const Plan& plan, int index, float glassStartMs, LineTiming title0, float inkWidthPx);
++  LineTiming metaLine(const Plan& plan, float glassStartMs, float bodyEndMs);
++  // Typeset block end (last line end + 120 landing).
++  inline float blockEnd(LineTiming last) { return last.start + last.dur + 120.0F; }
++
++  float dissolveDurationMs(DissolveKind kind, float formationAgeMs, bool reducedMotion);
++  struct DissolveSample {
++    float front = -0.04F; // glass behind this q is gone
++    float textOut = 0.0F;
++    float glint = 0.0F;
++    float lightFade = 1.0F; // multiplies in-flight light (interrupt: exp(−age/90))
++  };
++  DissolveSample sampleDissolve(DissolveKind kind, float durationMs, float tMs);
++
++  // One strip of the blur/input region (card-local logical px, integers).
++  struct Strip {
++    int x = 0;
++    int y = 0;
++    int w = 0;
++    int h = 0;
++  };
++  // The chamfered silhouette clipped to the part the glass occupies: x ≤ front·(W+H) − y (formed) and
++  // x ≥ dissolve·(W+H) − y (not yet dissolved; dissolve < 0 = none). Consecutive identical rows merge.
++  std::vector<Strip> silhouetteStrips(
++      float cardW, float cardH, float cutPrimary, float cutSecondary, float front, float dissolve
++  );
++
++  // Countdown fuse quantized to 1/12 steps (SPEC §4.6); < 0 when hidden.
++  float quantizedFuse(float remaining);
++
++  // Spectacle budget and burst rules (SPEC §3.5).
++  constexpr float kStaggerMs = 90.0F;
++  constexpr float kMaxStaggerMs = 180.0F;
++  constexpr float kRapidMs = 400.0F;
++  constexpr int kMaxCruiseForming = 2;
++  constexpr float kFanRateLimitMs = 600.0F;
++  constexpr float kUpdateBurstMs = 1000.0F;
++  constexpr float kPointerSpeedup = 3.0F;
++  constexpr float kRestrikeMs = 240.0F;
++  constexpr float kQuickResolveMs = 200.0F;
++
++} // namespace prism
+diff --git a/src/shell/render/prism_glass_node.cpp b/src/shell/render/prism_glass_node.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..940477f02894acc1639261e70053d2629b56cafe
+--- /dev/null
++++ b/src/shell/render/prism_glass_node.cpp
+@@ -0,0 +1,19 @@
++#include "shell/render/prism_glass_node.h"
++
++#include "render/backend/render_backend.h"
++#include "shell/render/programs/prism_glass_program.h"
++
++void PrismGlassNode::draw(RenderBackend& backend, const CustomDrawContext& context) const {
++  if (m_style.cardW <= 0.0F || m_style.cardH <= 0.0F || context.opacity <= 0.0F) {
++    return;
++  }
++  auto& program = backend.extension<PrismGlassProgram>();
++  program.ensureInitialized();
++  // Output is premultiplied (emissive light is additive: rgb may exceed alpha).
++  backend.setBlendMode(RenderBlendMode::PremultipliedAlpha);
++  const float pixelScale = 0.5F * (context.pixelScaleX + context.pixelScaleY);
++  program.draw(
++      context.surfaceWidth, context.surfaceHeight, context.width, context.height, pixelScale, context.opacity, m_style,
++      context.transform
++  );
++}
+diff --git a/src/shell/render/prism_glass_node.h b/src/shell/render/prism_glass_node.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..3685189da44e6d5207cd15edebfc940cae090a5b
+--- /dev/null
++++ b/src/shell/render/prism_glass_node.h
+@@ -0,0 +1,84 @@
++#pragma once
++
++// BrOS Prism toast glass (bros-prism-toast.patch). One node per toast card, drawn under the card's
++// content. The node's frame is the card rect grown by `bleed` on every side; all geometry in the style
++// is in card-local logical pixels (origin = card top-left, NOT the node origin).
++//
++// The timeline (shell/notification/prism_timeline.h) owns time. This node only paints the values it is
++// given: it never reads a clock, so a frozen style renders a frozen frame and costs nothing to keep.
++
++#include "render/core/color.h"
++#include "render/scene/custom_draw_node.h"
++
++#include <array>
++#include <cstdint>
++
++struct PrismRect {
++  float x = 0.0F;
++  float y = 0.0F;
++  float w = 0.0F;
++  float h = 0.0F;
++  bool operator==(const PrismRect&) const = default;
++};
++
++struct PrismGlassStyle {
++  // --- geometry (card-local logical px) ---
++  float cardW = 0.0F;
++  float cardH = 0.0F;
++  float bleed = 24.0F;         // node frame = card grown by this on all sides
++  float cutPrimary = 16.0F;    // TL and BR chamfers
++  float cutSecondary = 6.0F;   // TR and BL chamfers
++  PrismRect well;              // icon well (chamfer 10/3/10/3 scaled to its size); w = 0 → none
++  std::array<PrismRect, 4> beds{}; // text-bed rects (feathered); w = 0 → unused
++  float logicalScale = 1.0F;   // notification ui scale (scanline pitch is 3 logical px × this)
++
++  // --- material ---
++  Color smoke{0.06F, 0.07F, 0.09F, 1.0F}; // deck Surface (rgb), alpha ignored
++  float bodyAlpha = 0.66F;                // behind the front; must stay >= 0.55 (compositor blur threshold)
++  float bedAlpha = 0.25F;                 // added under text beds
++  float keylineAlpha = 0.42F;             // dark outline 1.1..2.6 px outside the silhouette
++  Color edge{0.95F, 0.975F, 1.0F, 1.0F};  // rest edge color (angelic white / critical Error)
++  Color accent{0.95F, 0.975F, 1.0F, 1.0F};// icon/fuse accent (rainbow mode: deck accent lifted to luma >= 0.5)
++  std::array<Color, 8> spectrum{};        // deck rainbow stops (rainbow mode)
++  int spectrumCount = 0;                  // 0 = angelic (physical spectrum for optical events)
++  bool rainbow = false;                   // edge/trail take the deck spectrum seed→exit
++  bool critical = false;                  // Error edge, white core, +0.24 inner glow, no rays/fan
++
++  // --- formation state (all 0..1 unless noted) ---
++  float seed = 0.0F;        // seed bloom envelope at the TL facet (0 = off)
++  float seedRays = 1.0F;    // 0 disables rays (critical, snap)
++  float trace = 1.0F;       // head progress along each half-perimeter (TL facet mid → BR facet mid); 1 = closed
++  float heat = 1.0F;        // edge heat multiplier (2.3 while tracing → 1.0 at rest)
++  float front = 1.06F;      // crystallization front q in (x+y)/(W+H) units, −0.04..1.06; >= 1.06 = fully formed
++  float ripple = 0.0F;      // wake ripple amplitude (0 at rest)
++  float fan = 0.0F;         // exit fan envelope at the BR facet
++  float wellFlash = 0.0F;   // icon well facet flash
++  float rainbowFill = 1.0F; // rainbow mode: 0 = white trail, 1 = settled deck colors
++  float scan = 0.0F;        // scanline strength on emissive light (fades to 0 at rest)
++  float restrike = 0.0F;    // replacement restrike: light position along the top edge (0..1), 0 = off
++  float restrikeE = 0.0F;   // its envelope
++  float fuse = -1.0F;       // countdown fuse along the top edge (0..1), < 0 hidden
++
++  // --- dissolution ---
++  float dissolve = -1.0F;   // dissolve front q (−0.04..1.06), < 0 = not dissolving; glass ahead remains
++  float dissolveGlint = 0.0F; // last glint leaving the BR facet
++
++  bool operator==(const PrismGlassStyle&) const = default;
++};
++
++class PrismGlassNode : public CustomDrawNode {
++public:
++  void setStyle(const PrismGlassStyle& style) {
++    if (m_style == style) {
++      return;
++    }
++    m_style = style;
++    markPaintDirty();
++  }
++  const PrismGlassStyle& style() const noexcept { return m_style; }
++
++  void draw(RenderBackend& backend, const CustomDrawContext& context) const override;
++
++private:
++  PrismGlassStyle m_style;
++};
+diff --git a/src/shell/render/programs/prism_glass_program.cpp b/src/shell/render/programs/prism_glass_program.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..f3dfacd23784d39baf6381fb030b91b2a25f3727
+--- /dev/null
++++ b/src/shell/render/programs/prism_glass_program.cpp
+@@ -0,0 +1,510 @@
++#include "shell/render/programs/prism_glass_program.h"
++
++#include "shell/render/prism_glass_node.h"
++
++#include <algorithm>
++#include <array>
++#include <stdexcept>
++
++namespace {
++
++  constexpr char kVertexShaderSource[] = R"(
++precision highp float;
++
++attribute vec2 a_position;
++uniform vec2 u_surface_size;
++uniform vec2 u_quad_size;
++uniform float u_bleed;
++uniform mat3 u_transform;
++varying vec2 v_card;
++
++void main() {
++    vec2 local = a_position * u_quad_size;
++    vec3 pixel = u_transform * vec3(local, 1.0);
++    v_card = local - vec2(u_bleed);
++    vec2 n = pixel.xy / u_surface_size;
++    gl_Position = vec4(n.x * 2.0 - 1.0, 1.0 - n.y * 2.0, 0.0, 1.0);
++}
++)";
++
++  // Card-local logical px throughout (origin = card top-left). Light is additive (rgb may exceed alpha:
++  // premultiplied "emissive"); alpha comes only from the glass body, the keyline and dissolve shards.
++  constexpr char kFragmentShaderSource[] = R"(
++precision highp float;
++
++uniform float u_bleed;
++uniform vec4 u_card;     // W, H, logicalScale, logical px per buffer px (aa)
++uniform vec4 u_cuts;     // primary, secondary, opacity, 0
++uniform vec4 u_well;     // x, y, w, h (w = 0: none)
++uniform vec4 u_beds[4];  // text beds (w = 0: unused)
++uniform vec4 u_smoke;    // rgb, bodyAlpha
++uniform vec4 u_alpha;    // bedAlpha, keylineAlpha, rainbow, critical
++uniform vec3 u_edge;
++uniform vec3 u_accent;
++uniform vec3 u_spec[8];
++uniform float u_spec_n;
++uniform vec4 u_f0;       // seed, seedRays, trace, heat
++uniform vec4 u_f1;       // front, ripple, fan, wellFlash
++uniform vec4 u_f2;       // rainbowFill, scan, restrike, restrikeE
++uniform vec4 u_f3;       // fuse, dissolve, dissolveGlint, 0
++varying vec2 v_card;
++
++const float PI = 3.14159265;
++const float SQ2 = 1.41421356;
++const float ISQ2 = 0.70710678;
++
++bool g_rainbow;
++
++float hash(vec2 p) {
++    p = fract(p * vec2(123.34, 456.21));
++    p += dot(p, p + 45.32);
++    return fract(p.x * p.y);
++}
++vec3 hue(float h) {
++    return clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
++}
++vec3 specAt(float x) {
++    float n = max(u_spec_n, 1.0);
++    float xf = clamp(x, 0.0, 1.0) * (n - 1.0);
++    vec3 c = u_spec[0];
++    for (int i = 1; i < 8; i++) {
++        if (float(i) < n) {
++            c = mix(c, u_spec[i], clamp(xf - float(i - 1), 0.0, 1.0));
++        }
++    }
++    return c;
++}
++// l in [-1, 1]: dispersed light. Angelic: physical spectrum (red outside, violet inside). Rainbow: deck stops.
++vec3 disp(float l) {
++    return g_rainbow ? specAt(l * 0.5 + 0.5) : hue(0.78 * (l * 0.5 + 0.5));
++}
++// Chamfered octagon SDF: primary cut at TL and BR, secondary at TR and BL. p relative to center.
++float sdOct(vec2 p, vec2 b, float cp, float cs) {
++    float d = max(abs(p.x) - b.x, abs(p.y) - b.y);
++    float k = b.x + b.y;
++    d = max(d, (-p.x - p.y - k + cp) * ISQ2);
++    d = max(d, ( p.x + p.y - k + cp) * ISQ2);
++    d = max(d, ( p.x - p.y - k + cs) * ISQ2);
++    d = max(d, (-p.x + p.y - k + cs) * ISQ2);
++    return d;
++}
++float sdBox(vec2 p, vec2 b) {
++    vec2 q = abs(p) - b;
++    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
++}
++vec2 toCell(vec2 v) { return vec2(v.x - v.y, v.x + v.y) * (ISQ2 / 7.0); }
++vec2 fromCell(vec2 c) { return vec2(c.x + c.y, c.y - c.x) * (ISQ2 * 7.0); }
++
++void main() {
++    float W = u_card.x, H = u_card.y, ls = u_card.z, aa = u_card.w;
++    vec2 lp = v_card;
++    vec2 b = vec2(W, H) * 0.5;
++    vec2 p = lp - b;
++    float cp = min(u_cuts.x, 0.30 * H);
++    float cs = min(u_cuts.y, cp);
++    float WH = W + H;
++    bool crit = u_alpha.w > 0.5;
++    g_rainbow = u_alpha.z > 0.5 && u_spec_n > 0.5 && !crit;
++    vec3 white = vec3(1.0);
++
++    float seed = u_f0.x, seedRays = u_f0.y, trace = u_f0.z, heat = u_f0.w;
++    float front = u_f1.x, rippleA = u_f1.y, fan = u_f1.z, wellFlash = u_f1.w;
++    float fill = u_f2.x, scanS = u_f2.y, restrike = u_f2.z, restrikeE = u_f2.w;
++    float fuse = u_f3.x, fd = u_f3.y, glint = u_f3.z;
++    bool dissolving = fd >= -0.5;
++    float kprog = dissolving ? clamp(fd, 0.0, 1.0) : 0.0;
++
++    // scanlines (Bouncer profile): pitch 3 logical px x logicalScale, gap rows keep 70 %
++    float sl = 0.5 + 0.5 * cos(2.0 * PI * lp.y / (3.0 * ls));
++    float scanLine = 0.70 + 0.30 * sl;
++
++    // ---- outline: nearest segment, arc position (clockwise from V0), facing ----
++    vec2 V[9];
++    V[0] = vec2(-b.x + cp, -b.y); V[1] = vec2(b.x - cs, -b.y); V[2] = vec2(b.x, -b.y + cs);
++    V[3] = vec2(b.x, b.y - cp);   V[4] = vec2(b.x - cp, b.y);  V[5] = vec2(-b.x + cs, b.y);
++    V[6] = vec2(-b.x, b.y - cs);  V[7] = vec2(-b.x, -b.y + cp); V[8] = V[0];
++    float d = sdOct(p, b, cp, cs);
++    float best = 1e9, acc = 0.0, aNear = 0.0, si = 0.0;
++    vec2 nrm = vec2(0.0, -1.0);
++    for (int i = 0; i < 8; i++) {
++        vec2 a = V[i];
++        vec2 e = V[i + 1] - a;
++        float l = max(length(e), 1e-4);
++        vec2 tt = e / l;
++        float s = clamp(dot(p - a, tt), 0.0, l);
++        float dist = length(p - (a + tt * s));
++        if (dist < best) { best = dist; aNear = acc + s; nrm = vec2(tt.y, -tt.x); si = float(i); }
++        acc += l;
++    }
++    float Lp = acc, Lh = 0.5 * Lp;
++    float cpL = cp * SQ2, csL = cs * SQ2;
++    float topL = W - cp - cs, leftL = H - cp - cs;
++    float acw = mod(aNear - (Lp - 0.5 * cpL) + Lp, Lp);      // clockwise arc from the seed (TL facet middle)
++    float pathT = min(acw, Lp - acw) / Lh;                    // 0 seed .. 1 exit (BR facet middle)
++    bool chamferSeg = mod(si, 2.0) > 0.5;
++    float facing = dot(nrm, normalize(vec2(-1.0, -1.25)));
++    vec2 seedP = (V[7] + V[0]) * 0.5;
++    vec2 exitP = (V[3] + V[4]) * 0.5;
++
++    // ---- formation and dissolution masks ----
++    float q = (lp.x + lp.y) / WH;
++    float db = (front - q) * WH;                              // px behind the crystallization front (> 0 = glass)
++    float formed = front >= 1.06 ? 1.0 : smoothstep(-aa, aa, db);
++    float cover = clamp(0.5 - d / aa, 0.0, 1.0);
++
++    float popped = 0.0, shardInk = 0.0;
++    vec3 shard = vec3(0.0);
++    if (dissolving && d < 12.0) {
++        vec2 id = floor(toCell(lp));
++        float qc = (fromCell(id + 0.5).x + fromCell(id + 0.5).y) / WH + hash(id) * 0.07;
++        popped = step(qc, fd);
++        for (int j = -1; j <= 1; j++) {
++            for (int i = -1; i <= 1; i++) {
++                vec2 nid = id + vec2(float(i), float(j));
++                vec2 ncc = fromCell(nid + 0.5);
++                float nq = (ncc.x + ncc.y) / WH + hash(nid) * 0.07;
++                float age = clamp((fd - nq) / 0.10, 0.0, 1.0);
++                if (fd > nq && age < 1.0) {
++                    float inside = step(sdOct(ncc - b, b, cp, cs), 0.0);
++                    vec2 drift = vec2(5.0, -8.0) * age + (vec2(hash(nid + 3.1), hash(nid + 7.7)) - 0.5) * 6.0 * age;
++                    vec2 rel = lp - ncc - drift;
++                    float dd = abs(rel.x) + abs(rel.y) - 3.6 * (1.0 - age);
++                    float m = clamp(0.5 - dd / aa, 0.0, 1.0) * inside;
++                    shardInk = max(shardInk, clamp(1.5 - abs(dd + 0.2), 0.0, 1.0) * inside * 0.30 * (1.0 - age));
++                    vec3 sc = crit ? u_edge : (g_rainbow ? specAt(hash(nid)) : mix(u_edge, disp(hash(nid) * 2.0 - 1.0), 0.35));
++                    shard += m * mix(white, sc, 0.5) * pow(1.0 - age, 1.4) * 1.2;
++                }
++            }
++        }
++    }
++    float dGate = dissolving ? smoothstep(-0.004, 0.004, q - fd) : 1.0;   // light still ahead of the dissolve front
++    float alive = formed * (1.0 - popped);
++
++    // ---- glass body ----
++    float bed = 0.0;
++    for (int i = 0; i < 4; i++) {
++        vec4 r = u_beds[i];
++        if (r.z > 0.0) {
++            float sd = sdBox(lp - (r.xy + r.zw * 0.5), r.zw * 0.5);
++            bed = max(bed, 1.0 - smoothstep(-7.0, 10.0, sd));   // soft, wide feather: a pool of shade, never a box
++        }
++    }
++    float iconD = 1e4;
++    if (u_well.z > 0.0) {
++        float ws = min(u_well.z, u_well.w) / 44.0;
++        iconD = sdOct(lp - (u_well.xy + u_well.zw * 0.5), u_well.zw * 0.5, 10.0 * ws, 3.0 * ws);
++    }
++    float iconIn = clamp(0.5 - iconD / aa, 0.0, 1.0);
++
++    vec3 smoke = u_smoke.rgb * mix(1.12, 0.50, clamp(lp.y / H, 0.0, 1.0));
++    smoke *= 1.0 - 0.35 * bed;
++    smoke += vec3(0.035, 0.04, 0.05) * iconIn;
++    // top facet sheen (y 1..3 px) and a faint diagonal upper facet catching the top-left light
++    smoke += 0.05 * smoothstep(0.6, 1.2, lp.y) * (1.0 - smoothstep(2.6, 3.4, lp.y));
++    float facetLine = (0.58 - 0.30 * lp.x / W) * H;
++    smoke += 0.022 * (1.0 - smoothstep(facetLine - 0.8, facetLine + 0.8, lp.y)) * (1.0 - bed * 0.7);
++    // bevel band: lit toward the top-left light, shaded away; the jewel facet catches the most
++    float band = smoothstep(-5.0, -1.6, d) * (1.0 - smoothstep(-1.4, -0.4, d));
++    smoke += band * (0.10 * max(facing, 0.0) * (chamferSeg ? 1.8 : 1.0)) - band * 0.06 * max(-facing, 0.0);
++
++    // ripples: wake behind the front plus rings from the seed; both scale with the ripple envelope
++    float rp = 0.0;
++    if (rippleA > 0.001) {
++        float dbp = max(db, 0.0);
++        float wake = 0.30 * rippleA * exp(-dbp / 38.0) * smoothstep(0.0, 4.0, db) * sin(dbp * 2.0 * PI / 11.0);
++        float r = length(p - seedP), R0 = max(front, 0.0) * WH * 0.62;
++        float rings = 0.39 * rippleA * exp(-abs(r - R0) / 14.0) * sin((r - R0) * 0.36);
++        rp = (wake + rings) * alive;
++        smoke += vec3(0.30) * rp * max(rp, 0.0) - vec3(0.03) * max(-rp, 0.0);
++    }
++    smoke += (hash(floor(lp / aa)) - 0.5) * (2.4 / 255.0);
++
++    float bodyA = u_smoke.a + u_alpha.x * bed + 0.10 * iconIn + 0.04 * rp;
++    bodyA = clamp(max(bodyA, 0.55), 0.0, 1.0);
++    float A = bodyA * cover * alive;
++    vec3 rgb = max(smoke, 0.0) * A;
++    float alpha = A;
++
++    // dark keyline 1.1..2.6 px outside the silhouette (42 %): crisp on white pages, never blurred (< 0.5)
++    float kl = smoothstep(0.5, 1.5, d) * (1.0 - smoothstep(2.1, 3.1, d));
++    float keyGate = front >= 1.06 ? 1.0 : smoothstep(-2.0, 2.0, db + 6.0);
++    float klA = u_alpha.y * kl * keyGate * dGate;
++    rgb *= 1.0 - klA;
++    alpha += klA * (1.0 - alpha);
++
++    // ---- edge light ----
++    vec3 add = vec3(0.0);
++    vec3 base;
++    if (crit) {
++        base = u_edge;
++    } else if (g_rainbow) {
++        base = u_spec_n < 1.5 ? u_accent : specAt(pathT);   // single-color decks degrade to their accent
++    } else {
++        float cutHere = mod(si, 4.0) > 2.5 ? cp : cs;   // segments 3 (BR) and 7 (TL) are primary
++        float res = chamferSeg ? 0.30 * clamp(cutHere / 16.0, 0.35, 1.0) : 0.0;
++        base = mix(u_edge, disp(clamp(-d / 1.6, -1.0, 1.0)), res);
++    }
++    float core = exp(-(d / 0.75) * (d / 0.75));
++    // Lead art pass: the angelic rest edge is light catching facets, not a stroke; keep its halo low.
++    float ogK = (!crit && !g_rainbow) ? 0.20 : 0.50;
++    // outer glow ends well inside the bleed so the node quad never shows as a box (white pages)
++    float ogFall = 1.0 - smoothstep(7.0, 18.0, d);
++    float og = d > 0.0 ? exp(-d / 7.0) * ogK * ogFall : 0.0;
++    float ig = d < 0.0 ? exp(d / 5.0) * (crit ? 0.24 : 0.16) : 0.0;
++    bool tracing = trace < 0.9999;
++    float h = Lh * clamp(trace, 0.0, 1.0);
++    float ds1 = h - acw, ds2 = h - (Lp - acw);
++    float drawn = tracing ? max(smoothstep(-1.5, 1.5, ds1), smoothstep(-1.5, 1.5, ds2)) : 1.0;
++    float behind = tracing ? max(max(ds1, 0.0) * step(0.0, ds1), max(ds2, 0.0) * step(0.0, ds2)) : 1e4;
++    float hot = 1.0 + (heat - 1.0) * (tracing ? exp(-behind / 90.0) : 1.0);
++    vec3 col = base;
++    if (g_rainbow) {
++        col = mix(white, base, clamp(fill + (tracing ? 0.85 * smoothstep(40.0, 260.0, behind) : 0.0), 0.0, 1.0));
++    }
++    float gather = dissolving ? exp(-abs(q - fd) * WH / 12.0) * (1.0 - kprog) * 1.6 : 0.0;
++    float rimLo = (!crit && !g_rainbow) ? 0.30 : 0.58;   // angelic: shadowed edges fall off further
++    float rim = mix(rimLo, 1.15, clamp(facing * 0.5 + 0.5, 0.0, 1.0)) * (chamferSeg ? 1.12 : 1.0);
++    float lineW = drawn * dGate * hot * rim;
++    add += (lineW + drawn * dGate * gather) * (core * mix(col, white, crit ? 0.22 : 0.55) + ig * col);   // critical reads red
++    add += (lineW + drawn * dGate * gather * 0.25) * og * col * mix(1.0, scanLine, 0.60 * scanS);
++
++    // ---- traveling heads (and the replacement restrike): white light dispersing at each chamfer ----
++    bool headsOn = (tracing && trace > 0.0) || restrikeE > 0.001;
++    if (headsOn && abs(d) < 40.0) {
++        vec3 tap[7];
++        vec3 mean = vec3(0.0);
++        for (int i = 0; i < 7; i++) {
++            tap[i] = disp(float(i) / 3.0 - 1.0);
++            mean += tap[i];
++        }
++        mean = max(mean / 7.0, vec3(0.25)) * 7.0;
++        float aTR = 0.5 * cpL + topL + 0.5 * csL;
++        float aBL = 0.5 * cpL + leftL + 0.5 * csL;
++        vec3 headL = vec3(0.0);
++        for (int hh = 0; hh < 3; hh++) {
++            float hp, ds, amp, corner;
++            if (hh < 2) {
++                if (!tracing || trace <= 0.0) continue;
++                hp = h; ds = hh == 0 ? ds1 : ds2; corner = hh == 0 ? aTR : aBL;
++                amp = smoothstep(0.0, 0.03, trace) * (1.0 - smoothstep(0.95, 1.0, trace));
++            } else {
++                if (restrikeE <= 0.001) continue;
++                hp = clamp(restrike, 0.0, 1.0) * aTR; ds = hp - acw; corner = aTR;
++                amp = 0.85 * restrikeE;
++            }
++            float spread = 0.55 * (cp * exp(-hp / 34.0) + cs * step(corner, hp) * exp(-(hp - corner) / 34.0)
++                                   + cp * 0.8 * smoothstep(Lh - 30.0, Lh, hp));
++            vec3 accH = vec3(0.0);
++            for (int i = 0; i < 7; i++) {
++                float x = ds - (float(i) / 3.0 - 1.0) * spread;
++                float g = exp(-x * x / 98.0) + (x > 0.0 ? 0.30 * exp(-x / 55.0) : 0.0);
++                accH += tap[i] * g;
++            }
++            accH /= mean;
++            if (crit) accH = mix(accH, u_edge * dot(accH, vec3(0.333)) * 1.4, 0.6);
++            headL += accH * amp;
++        }
++        float headProfile = core * 1.7 + og * 2.2 * mix(1.0, scanLine, 0.6 * scanS)
++                          + (d < 0.0 ? exp(d / 14.0) * 0.45 : 0.0);
++        add += headL * headProfile * dGate;
++    }
++
++    // ---- seed bloom on the TL facet: core, halo, rays along the facet (a four-point star) ----
++    if (seed > 0.001) {
++        float e = clamp(seed, 0.0, 1.0);
++        vec2 r = p - seedP;
++        float rr = length(r);
++        float rad = 1.8 + 3.6 * e;
++        float coreB = smoothstep(rad + 1.0, rad - 1.0, rr) * smoothstep(0.0, 0.25, e);
++        float halo = exp(-rr / (5.0 + 17.0 * e)) * 0.85 * e;
++        vec2 fdir = vec2(ISQ2, -ISQ2);
++        float along = dot(r, fdir), across = dot(r, vec2(ISQ2, ISQ2));
++        float rays = exp(-abs(across) / 0.9) * exp(-abs(along) / (10.0 + 34.0 * e)) * 0.9
++                   + exp(-abs(along) / 0.9) * exp(-abs(across) / (6.0 + 16.0 * e)) * 0.40;
++        rays *= crit ? 0.0 : seedRays * e;
++        vec3 sc = mix(white, crit ? u_edge : vec3(0.85, 0.92, 1.0), 0.25);
++        add += (coreB * 1.4 * e + halo + rays) * sc * mix(1.0, scanLine, 0.5 * scanS);
++    }
++
++    // ---- crystallization front: caustic line with a 1.8 px R/B fringe, nuclei glinting just ahead ----
++    if (front > -0.04 && front < 1.06 && d < 0.5) {
++        float amp = smoothstep(-0.04, 0.0, front) * (1.0 - smoothstep(0.90, 1.06, front)) * 0.65;
++        if (dissolving) amp *= (1.0 - kprog) * smoothstep(0.0, 0.03, q - fd);
++        vec3 fr = vec3(exp(-abs(db - 1.8) / 2.0), exp(-abs(db) / 2.0), exp(-abs(db + 1.8) / 2.0));
++        if (g_rainbow) fr = mix(vec3(fr.g), fr.g * specAt(q) * 1.3, 0.6);
++        add += fr * amp * cover * mix(1.0, scanLine, 0.4 * scanS);
++        float nuc = step(0.988, hash(floor(lp / 2.0) + 17.0)) * exp(db / 5.0) * step(db, 0.0) * smoothstep(-14.0, -2.0, db);
++        add += vec3(nuc) * amp * 1.4 * cover;
++    }
++
++    // ---- icon well facet edge (flashes as the front passes) ----
++    if (u_well.z > 0.0) {
++        float iedge = exp(-(iconD / 0.7) * (iconD / 0.7));
++        vec3 ic = crit ? u_edge : u_accent;
++        add += iedge * ic * (0.28 + 1.4 * wellFlash) * alive * dGate;
++    }
++
++    // ---- countdown fuse: hairline along the top edge from the TL facet ----
++    if (fuse >= 0.0) {
++        float x0 = cp, x1 = W - cs;
++        float xe = mix(x0, x1, clamp(fuse, 0.0, 1.0));
++        float yl = 3.1 * ls, lw = 0.55 * ls;   // one clear px inside the rim, scaled with the card
++        float line = exp(-((lp.y - yl) / lw) * ((lp.y - yl) / lw))
++                   * smoothstep(x0 - 0.5, x0 + 0.5, lp.x) * (1.0 - smoothstep(xe - 0.6, xe + 0.6, lp.x));
++        float tip = exp(-length(lp - vec2(xe, yl)) / 1.6) * 0.5 * step(0.001, fuse);
++        add += (line * 0.75 + tip) * (crit ? u_edge : u_accent) * alive;
++    }
++
++    // ---- exit fan: merged light leaves the BR facet, swung toward the card's bottom edge ----
++    if (fan > 0.001 && !crit) {
++        // Swung from the chamfer normal until it grazes along under the bottom edge: a 40 px fan then
++        // drops at most ~24 px, so it stays inside the bleed.
++        vec2 dir = normalize(vec2(-0.80, 0.60));
++        vec2 r = p - exitP;
++        float al = dot(r, dir), pe = dot(r, vec2(-dir.y, dir.x));
++        if (al > 0.0) {
++            float th = atan(pe, al) / 0.36;
++            float m = exp(-al / 34.0) * smoothstep(0.0, 3.0, al) * exp(-th * th * 1.6) * (1.0 - smoothstep(28.0, 40.0, al));
++            vec3 fc = mix(white, mix(disp(clamp(th * 0.9, -1.0, 1.0)), white, 0.12) * 1.3, smoothstep(2.0, 18.0, al));
++            float landing = exp(-((al - 28.0) / 8.0) * ((al - 28.0) / 8.0)) * 0.30 * (1.0 - smoothstep(0.6, 1.1, abs(th)));
++            add += (fc * (m + landing)) * fan * 1.6 * mix(1.0, scanLine, 0.5 * scanS) * smoothstep(0.0, 2.5, d);   // cast outside only
++        }
++        add += vec3(exp(-length(r) / 18.0) * 0.22 * fan);
++    }
++
++    // ---- last glint leaving the BR facet ----
++    if (glint > 0.001) {
++        float rr = length(p - exitP);
++        add += (exp(-rr / 2.5) * 1.3 + exp(-rr / 14.0) * 0.4) * glint * (crit ? u_edge : mix(u_edge, white, 0.5));
++    }
++
++    rgb *= 1.0 - shardInk;
++    alpha += shardInk * (1.0 - alpha);
++    add += shard * mix(1.0, scanLine, 0.6 * scanS);
++
++    // keep light inside the node quad: fade the last few px of the bleed
++    float bl = u_bleed;
++    float edgeDist = min(min(lp.x + bl, W + bl - lp.x), min(lp.y + bl, H + bl - lp.y));
++    add *= smoothstep(0.0, 9.0, edgeDist);
++
++    vec4 outc = vec4(rgb + add, alpha) * u_cuts.z;
++    if (outc.a <= 0.0 && max(outc.r, max(outc.g, outc.b)) < 0.002) discard;
++    gl_FragColor = outc;
++}
++)";
++
++} // namespace
++
++void PrismGlassProgram::ensureInitialized() {
++  if (m_program.isValid()) {
++    return;
++  }
++
++  m_program.create(kVertexShaderSource, kFragmentShaderSource);
++  const GLuint id = m_program.id();
++  m_position = glGetAttribLocation(id, "a_position");
++  m_surfaceSize = glGetUniformLocation(id, "u_surface_size");
++  m_quadSize = glGetUniformLocation(id, "u_quad_size");
++  m_transform = glGetUniformLocation(id, "u_transform");
++  m_bleed = glGetUniformLocation(id, "u_bleed");
++  m_card = glGetUniformLocation(id, "u_card");
++  m_cuts = glGetUniformLocation(id, "u_cuts");
++  m_well = glGetUniformLocation(id, "u_well");
++  m_beds = glGetUniformLocation(id, "u_beds");
++  m_smoke = glGetUniformLocation(id, "u_smoke");
++  m_alpha = glGetUniformLocation(id, "u_alpha");
++  m_edge = glGetUniformLocation(id, "u_edge");
++  m_accent = glGetUniformLocation(id, "u_accent");
++  m_spec = glGetUniformLocation(id, "u_spec");
++  m_specN = glGetUniformLocation(id, "u_spec_n");
++  m_f0 = glGetUniformLocation(id, "u_f0");
++  m_f1 = glGetUniformLocation(id, "u_f1");
++  m_f2 = glGetUniformLocation(id, "u_f2");
++  m_f3 = glGetUniformLocation(id, "u_f3");
++
++  // Every uniform is live in the shader; a missing one means the program and this table drifted.
++  if (m_position < 0 || m_surfaceSize < 0 || m_quadSize < 0 || m_transform < 0 || m_bleed < 0 || m_card < 0
++      || m_cuts < 0 || m_well < 0 || m_beds < 0 || m_smoke < 0 || m_alpha < 0 || m_edge < 0 || m_accent < 0
++      || m_spec < 0 || m_specN < 0 || m_f0 < 0 || m_f1 < 0 || m_f2 < 0 || m_f3 < 0) {
++    throw std::runtime_error("failed to query prism glass shader locations");
++  }
++}
++
++void PrismGlassProgram::resetLocations() noexcept {
++  m_position = m_surfaceSize = m_quadSize = m_transform = m_bleed = -1;
++  m_card = m_cuts = m_well = m_beds = m_smoke = m_alpha = m_edge = m_accent = -1;
++  m_spec = m_specN = m_f0 = m_f1 = m_f2 = m_f3 = -1;
++}
++
++void PrismGlassProgram::destroy() {
++  m_program.destroy();
++  resetLocations();
++}
++
++void PrismGlassProgram::abandon() noexcept {
++  m_program.abandon();
++  resetLocations();
++}
++
++void PrismGlassProgram::draw(
++    float surfaceWidth, float surfaceHeight, float width, float height, float pixelScale, float opacity,
++    const PrismGlassStyle& style, const Mat3& transform
++) const {
++  if (!m_program.isValid() || width <= 0.0F || height <= 0.0F || style.cardW <= 0.0F || style.cardH <= 0.0F
++      || opacity <= 0.0F) {
++    return;
++  }
++
++  static constexpr std::array<GLfloat, 12> kVertices = {
++      0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
++  };
++
++  std::array<GLfloat, 16> beds{};
++  for (std::size_t i = 0; i < style.beds.size(); ++i) {
++    beds[i * 4 + 0] = style.beds[i].x;
++    beds[i * 4 + 1] = style.beds[i].y;
++    beds[i * 4 + 2] = style.beds[i].w;
++    beds[i * 4 + 3] = style.beds[i].h;
++  }
++  const int specCount = std::clamp(style.spectrumCount, 0, 8);
++  std::array<GLfloat, 24> spec{};
++  for (std::size_t i = 0; i < 8; ++i) {
++    // Pad unused stops with the last real one (or the edge) so the shader never reads garbage.
++    const auto src = specCount > 0 ? std::min<std::size_t>(i, static_cast<std::size_t>(specCount - 1)) : 0;
++    const Color& c = specCount > 0 ? style.spectrum[src] : style.edge;
++    spec[i * 3 + 0] = c.r;
++    spec[i * 3 + 1] = c.g;
++    spec[i * 3 + 2] = c.b;
++  }
++
++  const float aa = 1.0F / std::max(pixelScale, 0.25F);
++
++  glUseProgram(m_program.id());
++  glUniform2f(m_surfaceSize, surfaceWidth, surfaceHeight);
++  glUniform2f(m_quadSize, width, height);
++  glUniformMatrix3fv(m_transform, 1, GL_FALSE, transform.m.data());
++  glUniform1f(m_bleed, style.bleed);
++  glUniform4f(m_card, style.cardW, style.cardH, std::max(style.logicalScale, 0.1F), aa);
++  glUniform4f(m_cuts, style.cutPrimary, style.cutSecondary, std::clamp(opacity, 0.0F, 1.0F), 0.0F);
++  glUniform4f(m_well, style.well.x, style.well.y, style.well.w, style.well.h);
++  glUniform4fv(m_beds, 4, beds.data());
++  glUniform4f(m_smoke, style.smoke.r, style.smoke.g, style.smoke.b, std::max(style.bodyAlpha, 0.55F));
++  glUniform4f(
++      m_alpha, std::max(style.bedAlpha, 0.0F), std::clamp(style.keylineAlpha, 0.0F, 0.49F), style.rainbow ? 1.0F : 0.0F,
++      style.critical ? 1.0F : 0.0F
++  );
++  glUniform3f(m_edge, style.edge.r, style.edge.g, style.edge.b);
++  glUniform3f(m_accent, style.accent.r, style.accent.g, style.accent.b);
++  glUniform3fv(m_spec, 8, spec.data());
++  glUniform1f(m_specN, static_cast<float>(specCount));
++  glUniform4f(m_f0, style.seed, style.critical ? 0.0F : style.seedRays, style.trace, style.heat);
++  glUniform4f(m_f1, style.front, style.ripple, style.critical ? 0.0F : style.fan, style.wellFlash);
++  glUniform4f(m_f2, style.rainbowFill, style.scan, style.restrike, style.restrikeE);
++  glUniform4f(m_f3, style.fuse, style.dissolve, style.dissolveGlint, 0.0F);
++
++  const auto posAttr = static_cast<GLuint>(m_position);
++  glVertexAttribPointer(posAttr, 2, GL_FLOAT, GL_FALSE, 0, kVertices.data());
++  glEnableVertexAttribArray(posAttr);
++  glDrawArrays(GL_TRIANGLES, 0, 6);
++  glDisableVertexAttribArray(posAttr);
++}
+diff --git a/src/shell/render/programs/prism_glass_program.h b/src/shell/render/programs/prism_glass_program.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae4aa4e22e413f94f23ab0ce60310c2ad1a356cd
+--- /dev/null
++++ b/src/shell/render/programs/prism_glass_program.h
+@@ -0,0 +1,51 @@
++#pragma once
++
++// BrOS Prism toast glass program (bros-prism-toast.patch). Paints one PrismGlassStyle into the node
++// quad (card + bleed). Tier A: no backdrop reads; the compositor blurs wherever alpha >= 0.5.
++// GLSL ES 1.00, premultiplied output, bounded loops (8 segments, 7 spectral taps, 3 heads, 3x3 shards).
++
++#include "render/backend/render_extension.h"
++#include "render/core/mat3.h"
++#include "render/core/shader_program.h"
++
++#include <GLES2/gl2.h>
++
++struct PrismGlassStyle;
++
++class PrismGlassProgram final : public RenderExtension {
++public:
++  void ensureInitialized();
++  void destroy() override;
++  void abandon() noexcept override;
++
++  // surfaceWidth/Height: logical surface size. width/height: node size (card + 2 * bleed).
++  // pixelScale: buffer pixels per logical pixel (antialiasing width). opacity: node opacity.
++  void draw(
++      float surfaceWidth, float surfaceHeight, float width, float height, float pixelScale, float opacity,
++      const PrismGlassStyle& style, const Mat3& transform = Mat3::identity()
++  ) const;
++
++private:
++  void resetLocations() noexcept;
++
++  ShaderProgram m_program;
++  GLint m_position = -1;
++  GLint m_surfaceSize = -1;
++  GLint m_quadSize = -1;
++  GLint m_transform = -1;
++  GLint m_bleed = -1;
++  GLint m_card = -1;
++  GLint m_cuts = -1;
++  GLint m_well = -1;
++  GLint m_beds = -1;
++  GLint m_smoke = -1;
++  GLint m_alpha = -1;
++  GLint m_edge = -1;
++  GLint m_accent = -1;
++  GLint m_spec = -1;
++  GLint m_specN = -1;
++  GLint m_f0 = -1;
++  GLint m_f1 = -1;
++  GLint m_f2 = -1;
++  GLint m_f3 = -1;
++};
+diff --git a/src/shell/render/programs/typeset_program.cpp b/src/shell/render/programs/typeset_program.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b463ba68fa20554009bf24ac224bfd583fa1c351
+--- /dev/null
++++ b/src/shell/render/programs/typeset_program.cpp
+@@ -0,0 +1,437 @@
++#include "shell/render/programs/typeset_program.h"
++
++#include "shell/render/typeset_text_node.h"
++
++#include <algorithm>
++#include <array>
++#include <stdexcept>
++
++namespace {
++
++  // GlyphProgram's vertex shader plus one varying (node-local logical px). gl_Position is the same expression.
++  constexpr char kVertexShaderSource[] = R"(
++precision highp float;
++
++attribute vec2 a_position;
++attribute vec2 a_texcoord;
++uniform vec2 u_surface_size;
++uniform vec2 u_size;
++uniform mat3 u_transform;
++uniform vec2 u_local_offset;
++varying vec2 v_texcoord;
++varying vec2 v_node;
++
++vec2 to_ndc(vec2 pixel_pos) {
++    vec2 normalized = pixel_pos / u_surface_size;
++    return vec2(normalized.x * 2.0 - 1.0, 1.0 - normalized.y * 2.0);
++}
++
++void main() {
++    vec2 local = a_position * u_size;
++    vec3 pixel = u_transform * vec3(local, 1.0);
++    v_texcoord = a_texcoord;
++    v_node = local + u_local_offset;
++    gl_Position = vec4(to_ndc(pixel.xy), 0.0, 1.0);
++}
++)";
++
++  // All lengths are node-local logical px, all times ms on the card's formation clock.
++  constexpr char kFragmentShaderSource[] = R"(
++precision highp float;
++
++uniform sampler2D u_texture;
++uniform float u_opacity;
++uniform vec4 u_tint;        // straight rgba (GlyphProgram contract)
++uniform float u_tint_mode;  // 0 = premultiplied RGBA tile, 1 = A8 coverage x u_tint
++varying vec2 v_texcoord;
++varying vec2 v_node;
++
++uniform vec2 u_texel;       // uv per raster texel
++uniform float u_rs;         // raster texels per logical px
++uniform float u_t;
++uniform float u_tech;       // 1 fade, 2 loom, 3 focus, 4 dust, 5 filament, 6 weave
++uniform float u_lines;
++uniform vec4 u_line[4];     // ink x0, ink x1, baseline y, direction (+1 LTR, -1 RTL)
++uniform vec4 u_lineT[4];    // start, duration, 0, 0
++uniform vec2 u_metrics;     // x-height, line pitch
++uniform float u_energy;
++uniform float u_latent;
++uniform vec3 u_light;
++uniform vec3 u_spec[8];
++uniform float u_spec_n;     // 0 = angelic
++uniform vec2 u_span;        // block ink x0, x1 (spectrum mapping)
++uniform vec4 u_gate;        // card-local node origin x, y, cardW + cardH, glass front q
++uniform vec2 u_out;         // dissolve front q (< 0: none), global text release 0..1
++
++const float SETTLE_W = 46.0;
++const float LEAD_L = 120.0;
++
++// The stock GlyphProgram output for a texel (same expressions).
++vec4 glyph(vec2 uv) {
++    vec4 c = texture2D(u_texture, uv);
++    if (u_tint_mode > 0.5) {
++        float coverage = c.a * u_tint.a * u_opacity;
++        return vec4(u_tint.rgb * coverage, coverage);
++    }
++    return vec4(c.rgb * u_opacity, c.a * u_opacity);
++}
++
++vec3 specAt(float f) {
++    float n = max(u_spec_n, 1.0);
++    float x = clamp(f, 0.0, 1.0) * (n - 1.0);
++    float i0 = floor(x);
++    vec3 a = u_spec[0];
++    vec3 b = u_spec[0];
++    for (int i = 0; i < 8; i++) {
++        float fi = float(i);
++        if (fi == i0) a = u_spec[i];
++        if (fi == min(i0 + 1.0, n - 1.0)) b = u_spec[i];
++    }
++    return mix(a, b, smoothstep(0.0, 1.0, x - i0));
++}
++
++// Light color: angelic = white-hot core in the light's halo; deck = the spectrum along the block.
++vec3 lightColor(float core) {
++    if (u_spec_n < 0.5) {
++        return mix(u_light, vec3(1.0), core);
++    }
++    float f = (v_node.x - u_span.x) / max(u_span.y - u_span.x, 1.0);
++    return mix(specAt(f), vec3(1.0), core * 0.85);
++}
++
++// Nine-tap disc blur of the stock output (center + 8 on a ring), radius in texels.
++vec4 blur9(vec2 uv, float r) {
++    vec2 o = u_texel * r;
++    vec2 h = o * 0.7071;
++    vec4 acc = glyph(uv) * 0.2;
++    acc += (glyph(uv + vec2(o.x, 0.0)) + glyph(uv - vec2(o.x, 0.0))
++          + glyph(uv + vec2(0.0, o.y)) + glyph(uv - vec2(0.0, o.y))) * 0.1;
++    acc += (glyph(uv + h) + glyph(uv - h) + glyph(uv + vec2(h.x, -h.y)) + glyph(uv + vec2(-h.x, h.y))) * 0.1;
++    return acc;
++}
++
++float grainAt(vec2 position) {
++    vec3 p = fract(vec3(position.xyx) * 0.1031);
++    p += dot(p, p.yzx + 33.33);
++    return fract((p.x + p.y) * p.z);
++}
++
++// Derive a swelling hairline from the settled glyph, keeping its layout and color.
++vec4 filament(vec4 source, float d, float p, float started, float alive) {
++    vec4 nearGlyph = blur9(v_texcoord, max(0.5, 1.5 * u_rs));
++    float hot = exp(-max(-d, 0.0) / (0.33 * SETTLE_W))
++              * (1.0 - smoothstep(0.0, 0.35 * LEAD_L, d)) * alive;
++    float threshold = mix(0.24, 0.80, smoothstep(-0.05 * SETTLE_W, 0.30 * LEAD_L, d));
++    float coverage = smoothstep(threshold - 0.07, threshold + 0.07, nearGlyph.a);
++    float ahead = u_latent * 1.6 * (1.0 - smoothstep(0.0, 0.20 * SETTLE_W, -d));
++    float alpha = coverage * mix(1.0, ahead, smoothstep(0.0, 0.25 * LEAD_L, d)) * u_opacity;
++    vec3 ink = nearGlyph.a > 0.0 ? nearGlyph.rgb / nearGlyph.a : vec3(1.0);
++    vec3 heat = lightColor(0.85) * hot * (0.30 + 0.30 * u_energy) * coverage * started * u_opacity;
++    return mix(vec4(ink * alpha + heat, alpha), source, smoothstep(0.45, 1.0, p));
++}
++
++void main() {
++    vec4 S = glyph(v_texcoord);
++
++    // Glass gate: text exists only where the Prism front has already passed.
++    float span = max(u_gate.z, 1.0);
++    float q = (u_gate.x + v_node.x + u_gate.y + v_node.y) / span;
++    float soft = 1.5 / span;
++    float gate = 1.0 - smoothstep(u_gate.w - 0.02 - soft, u_gate.w - 0.02, q);
++
++    // Dissolution: text releases just ahead of the glass dissolve front, plus a global release.
++    float o = 0.0;
++    if (u_out.x >= 0.0) {
++        o = clamp((u_out.x + 0.07 - q) / 0.07, 0.0, 1.0);
++    }
++    o = max(o, u_out.y);
++
++    // Which line owns this row: nearest x-height band (ink overflow stays with its line).
++    vec4 ln = u_line[0];
++    vec4 lt = u_lineT[0];
++    float best = 1e9;
++    for (int i = 0; i < 4; i++) {
++        if (float(i) >= u_lines) break;
++        float dy = abs(v_node.y - (u_line[i].z - 0.5 * u_metrics.x));
++        if (dy < best) { best = dy; ln = u_line[i]; lt = u_lineT[i]; }
++    }
++    float landT = lt.x + lt.y;
++    float land = smoothstep(landT, landT + 120.0, u_t);
++
++    if (land >= 1.0 && gate >= 1.0 && o <= 0.0) {
++        gl_FragColor = S;   // settled: exactly the stock glyph output
++        return;
++    }
++
++    // The front: reading-speed travel with a soft landing, mirrored for RTL lines.
++    float W = SETTLE_W;
++    float L = LEAD_L;
++    float x0 = ln.x;
++    float x1 = ln.y;
++    float xx = ln.w > 0.0 ? v_node.x : (x0 + x1 - v_node.x);
++    float k = clamp((u_t - lt.x) / max(lt.y, 1.0), 0.0, 1.0);
++    float e = mix(k, 1.0 - (1.0 - k) * (1.0 - k), 0.45);
++    float front = (x0 - 0.25 * W) + (x1 - x0 + 1.75 * W) * e;
++    float started = step(lt.x, u_t);
++    if (started < 0.5) front = x0 - 2.0 * L;
++    float d = xx - front;                       // > 0 ahead (unformed), < 0 behind
++    float p = clamp(-d / W, 0.0, 1.0);          // settledness
++    float near = clamp(1.0 - d / L, 0.0, 1.0) * step(0.0, d);
++    float alive = started * (1.0 - smoothstep(0.0, 100.0, u_t - landT));
++    float inside = (1.0 - smoothstep(x1, x1 + 0.22 * L, xx)) * smoothstep(x0 - 0.3 * L, x0, xx);
++
++    vec4 col = S;
++    vec3 light = vec3(0.0);
++
++    if (u_tech < 1.5) {
++        // FADE: a soft opacity front over a faint ghost. No light.
++        col = S * mix(u_latent, 1.0, smoothstep(0.0, 1.0, p));
++    } else if (u_tech < 2.5 || u_tech > 5.5) {
++        // LOOM: braided threads on the line's baseline and x-height ahead of the front; the glyph rims light
++        // as filaments where the front arrives; the fill floods in behind it.
++        float yB = ln.z;
++        float yX = ln.z - u_metrics.x;
++        float threads = 0.0;
++        float glowT = 0.0;
++        float rails = 0.0;
++        if (d > -0.6 * W && d < L) {
++            float open = smoothstep(0.0, L, max(d, 0.0));
++            float amp = (0.5 + 3.6 * open) * (0.35 + 0.65 * u_energy);
++            float sig = 0.34 + 0.18 * open;
++            for (int j = 0; j < 4; j++) {
++                float fj = float(j);
++                float ym = j < 2 ? yB : yX;
++                float ph = fj * 1.5708 + (j < 2 ? 0.0 : 0.8);
++                float yo = amp * sin(6.2832 * xx / 54.0 - 0.007 * u_t + ph);
++                float dy = v_node.y - (ym + yo);
++                threads += exp(-dy * dy / (2.0 * sig * sig)) * (0.55 + 0.15 * mod(fj, 2.0));
++                glowT += exp(-dy * dy / (2.0 * 1.6 * 1.6));
++            }
++            float env = d > 0.0 ? exp(-d / (0.42 * L)) * (1.0 - smoothstep(0.75 * L, L, d))
++                                : exp(d / (0.18 * W));
++            threads *= env * alive * inside;
++            glowT *= env * alive * inside;
++            float db = v_node.y - yB;
++            float dx = v_node.y - yX;
++            rails = exp(-db * db / 1.28) + exp(-dx * dx / 1.28);
++        }
++        // The shuttle: a white-hot spark riding the front on the metric lines.
++        float shuttle = exp(-d * d / (2.0 * 2.5 * 2.5)) * rails * alive * inside;
++        // Rim filaments: coverage gradient (4 taps, one texel).
++        float rimWin = (1.0 - smoothstep(0.0, 0.22 * W, d)) * (1.0 - smoothstep(0.05 * W, 1.1 * W, -d)) * started;
++        float rim = 0.0;
++        if (rimWin > 0.002) {
++            vec2 tx = vec2(u_texel.x, 0.0);
++            vec2 ty = vec2(0.0, u_texel.y);
++            float gx = glyph(v_texcoord + tx).a - glyph(v_texcoord - tx).a;
++            float gy = glyph(v_texcoord + ty).a - glyph(v_texcoord - ty).a;
++            rim = clamp(length(vec2(gx, gy)) * 1.15, 0.0, 1.0) * rimWin;
++        }
++        float flood = smoothstep(0.30, 1.0, p);
++        float ghost = u_latent * (1.0 - 0.55 * near * started);
++        col = u_tech > 5.5 ? filament(S, d, p, started, alive) : S * max(ghost, flood);
++        vec3 tl = lightColor(u_spec_n > 0.5 ? 0.12 : 0.35);
++        light += tl * threads * 0.62 * u_energy;
++        light += tl * glowT * 0.025 * u_energy;
++        light += lightColor(1.0) * shuttle * 1.1 * u_energy;
++        light += lightColor(0.75) * rim * (0.45 + 0.40 * u_energy) * u_opacity;
++    } else if (u_tech < 3.5) {
++        // FOCUS: a blurred field with a +-0.9 px R/B split racks sharp left to right.
++        float blurAmt = smoothstep(-W, 0.3 * W, d);
++        if (blurAmt > 0.001) {
++            float r = max(3.0 * u_rs * blurAmt, 0.5);
++            float split = 0.9 * u_rs * blurAmt;
++            // Nine-tap disc blur; its horizontal taps also give d(coverage)/dx, so the +-0.9 px R/B split is a
++            // first-order shift of the same blurred field (no extra taps, no sharper color copies).
++            vec2 ox = vec2(r * u_texel.x, 0.0);
++            vec2 oy = vec2(0.0, r * u_texel.y);
++            vec2 h = vec2(r * u_texel.x, r * u_texel.y) * 0.7071;
++            vec4 gR = glyph(v_texcoord + ox);
++            vec4 gL = glyph(v_texcoord - ox);
++            vec4 g = S * 0.2 + (gR + gL + glyph(v_texcoord + oy) + glyph(v_texcoord - oy)) * 0.1
++                   + (glyph(v_texcoord + h) + glyph(v_texcoord - h) + glyph(v_texcoord + vec2(h.x, -h.y))
++                      + glyph(v_texcoord + vec2(-h.x, h.y))) * 0.1;
++            float dGdx = (gR.a - gL.a) / (2.0 * r);
++            float cR = clamp(g.a + dGdx * split, 0.0, 1.0);
++            float cB = clamp(g.a - dGdx * split, 0.0, 1.0);
++            vec4 haze = g;
++            if (u_tint_mode > 0.5) {
++                vec3 tint = u_tint.rgb;
++                if (u_spec_n > 0.5) {
++                    float f = (v_node.x - u_span.x) / max(u_span.y - u_span.x, 1.0);
++                    tint = mix(tint, specAt(f), 0.30);
++                }
++                haze = vec4(tint * vec3(cR, g.a, cB), g.a);
++            }
++            float vis = mix(1.0, u_latent, smoothstep(0.0, 0.5 * L, d));
++            col = mix(S, haze * vis, blurAmt);
++            // The focus plane catches the light where sharpness arrives.
++            float plane = exp(-d * d / (2.0 * (0.16 * W) * (0.16 * W))) * alive;
++            light += lightColor(0.8) * abs(S.a - g.a) * plane * 1.1 * u_energy;
++        }
++    } else if (u_tech < 4.5) {
++        // DUST: the shaped image emerges from a field of fine, dim grains.
++        float haze = smoothstep(0.0, L, d);
++        float phase = floor(u_t * 0.03);
++        vec2 cell = floor(v_node);
++        vec2 shift = vec2(grainAt(cell + phase * 1.7), grainAt(cell.yx + phase * 2.3)) - 0.5;
++        vec2 uv = v_texcoord + u_texel * shift * (6.0 * u_rs * haze);
++        vec4 blurred = blur9(uv, (1.5 + 3.0 * haze) * u_rs);
++        float grain = step(grainAt(cell * 1.3 + phase), blurred.a * 1.6);
++        float dust = grain * (1.0 - p) * alive * inside * (1.0 - smoothstep(0.4 * L, L, d));
++        col = mix(blurred * u_latent * 0.6, S, smoothstep(0.25, 1.0, p));
++        light = lightColor(0.6) * dust * (0.12 + 0.22 * u_energy) * mix(0.55, 1.0, near) * u_opacity;
++    } else {
++        col = filament(S, d, p, started, alive);
++    }
++
++    col.rgb += light;
++    col = mix(col, S, land);
++
++    if (o > 0.0) {
++        vec4 hz = blur9(v_texcoord, 3.0 * u_rs * o) * 0.85;
++        col = mix(col, hz, smoothstep(0.0, 0.5, o)) * (1.0 - smoothstep(0.35, 1.0, o));
++    }
++
++    gl_FragColor = col * gate;
++}
++)";
++
++} // namespace
++
++void TypesetProgram::ensureInitialized() {
++  if (m_program.isValid()) {
++    return;
++  }
++  m_program.create(kVertexShaderSource, kFragmentShaderSource);
++  const GLuint id = m_program.id();
++  m_position = glGetAttribLocation(id, "a_position");
++  m_texCoord = glGetAttribLocation(id, "a_texcoord");
++  m_surfaceSize = glGetUniformLocation(id, "u_surface_size");
++  m_size = glGetUniformLocation(id, "u_size");
++  m_transform = glGetUniformLocation(id, "u_transform");
++  m_localOffset = glGetUniformLocation(id, "u_local_offset");
++  m_sampler = glGetUniformLocation(id, "u_texture");
++  m_opacity = glGetUniformLocation(id, "u_opacity");
++  m_tint = glGetUniformLocation(id, "u_tint");
++  m_tintMode = glGetUniformLocation(id, "u_tint_mode");
++  m_texel = glGetUniformLocation(id, "u_texel");
++  m_rasterScale = glGetUniformLocation(id, "u_rs");
++  m_time = glGetUniformLocation(id, "u_t");
++  m_tech = glGetUniformLocation(id, "u_tech");
++  m_lines = glGetUniformLocation(id, "u_lines");
++  m_line = glGetUniformLocation(id, "u_line");
++  m_lineT = glGetUniformLocation(id, "u_lineT");
++  m_metrics = glGetUniformLocation(id, "u_metrics");
++  m_energy = glGetUniformLocation(id, "u_energy");
++  m_latent = glGetUniformLocation(id, "u_latent");
++  m_light = glGetUniformLocation(id, "u_light");
++  m_spectrum = glGetUniformLocation(id, "u_spec");
++  m_spectrumCount = glGetUniformLocation(id, "u_spec_n");
++  m_span = glGetUniformLocation(id, "u_span");
++  m_gate = glGetUniformLocation(id, "u_gate");
++  m_out = glGetUniformLocation(id, "u_out");
++  if (m_position < 0 || m_texCoord < 0 || m_surfaceSize < 0 || m_size < 0 || m_transform < 0 || m_sampler < 0
++      || m_tintMode < 0 || m_time < 0 || m_line < 0 || m_gate < 0) {
++    throw std::runtime_error("failed to query typeset shader locations");
++  }
++}
++
++void TypesetProgram::destroy() {
++  m_program.destroy();
++  m_position = -1;
++}
++
++void TypesetProgram::abandon() noexcept { m_program.abandon(); }
++
++void TypesetProgram::draw(
++    float surfaceWidth, float surfaceHeight, const CairoTextRenderer::TileDraw& tile, const TypesetStyle& style,
++    Vec2 nodeOffset, unsigned lineRtlMask, float opacity
++) const {
++  if (!m_program.isValid() || tile.texture == 0 || tile.width <= 0.0F || tile.height <= 0.0F) {
++    return;
++  }
++
++  // Identical to GlyphProgram::bindCommon's quad (u0 = v0 = 0, u1 = v1 = 1).
++  const std::array<GLfloat, 12> positions = {
++      0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
++  };
++  const std::array<GLfloat, 12> texcoords = {
++      0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
++  };
++
++  const int lines = std::clamp(style.lines, 1, 4);
++  std::array<GLfloat, 16> line{};
++  std::array<GLfloat, 16> lineT{};
++  float spanL = 1e9F;
++  float spanR = -1e9F;
++  for (int i = 0; i < lines; ++i) {
++    const auto u = static_cast<std::size_t>(i);
++    const bool rtl = style.rtl || ((lineRtlMask >> i) & 1U) != 0U;
++    line[u * 4 + 0] = style.lineInkL[u];
++    line[u * 4 + 1] = std::max(style.lineInkR[u], style.lineInkL[u] + 1.0F);
++    line[u * 4 + 2] = style.firstBaseline + style.linePitch * static_cast<float>(i);
++    line[u * 4 + 3] = rtl ? -1.0F : 1.0F;
++    lineT[u * 4 + 0] = style.lineStart[u];
++    lineT[u * 4 + 1] = style.lineDur[u];
++    spanL = std::min(spanL, style.lineInkL[u]);
++    spanR = std::max(spanR, style.lineInkR[u]);
++  }
++
++  std::array<GLfloat, 24> spectrum{};
++  const int specN = std::clamp(style.spectrumCount, 0, 8);
++  for (int i = 0; i < specN; ++i) {
++    const auto u = static_cast<std::size_t>(i);
++    spectrum[u * 3 + 0] = style.spectrum[u].r;
++    spectrum[u * 3 + 1] = style.spectrum[u].g;
++    spectrum[u * 3 + 2] = style.spectrum[u].b;
++  }
++
++  const float rasterScale = static_cast<float>(tile.pixelWidth) / tile.width;
++  const Vec2 localOffset{tile.textOffset.x + nodeOffset.x, tile.textOffset.y + nodeOffset.y};
++
++  glUseProgram(m_program.id());
++  glUniform2f(m_surfaceSize, surfaceWidth, surfaceHeight);
++  glUniform2f(m_size, tile.width, tile.height);
++  glUniformMatrix3fv(m_transform, 1, GL_FALSE, tile.transform.m.data());
++  glUniform2f(m_localOffset, localOffset.x, localOffset.y);
++  if (tile.tinted) {
++    glUniform1f(m_tintMode, 1.0F);
++    glUniform4f(m_tint, tile.color.r, tile.color.g, tile.color.b, tile.color.a * opacity);
++    glUniform1f(m_opacity, 1.0F);
++  } else {
++    glUniform1f(m_tintMode, 0.0F);
++    glUniform4f(m_tint, 1.0F, 1.0F, 1.0F, 1.0F);
++    glUniform1f(m_opacity, tile.color.a * opacity);
++  }
++  glUniform2f(m_texel, 1.0F / static_cast<float>(std::max(1, tile.pixelWidth)),
++              1.0F / static_cast<float>(std::max(1, tile.pixelHeight)));
++  glUniform1f(m_rasterScale, rasterScale);
++  glUniform1f(m_time, style.t);
++  glUniform1f(m_tech, static_cast<float>(style.technique));
++  glUniform1f(m_lines, static_cast<float>(lines));
++  glUniform4fv(m_line, 4, line.data());
++  glUniform4fv(m_lineT, 4, lineT.data());
++  glUniform2f(m_metrics, style.xHeight, style.linePitch);
++  glUniform1f(m_energy, style.energy);
++  glUniform1f(m_latent, style.latent);
++  glUniform3f(m_light, style.light.r, style.light.g, style.light.b);
++  glUniform3fv(m_spectrum, 8, spectrum.data());
++  glUniform1f(m_spectrumCount, static_cast<float>(specN));
++  glUniform2f(m_span, spanL, spanR);
++  glUniform4f(m_gate, style.originX, style.originY, style.cardW + style.cardH, style.glassFront);
++  glUniform2f(m_out, style.dissolve, style.textOut);
++
++  glActiveTexture(GL_TEXTURE0);
++  glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(tile.texture.value()));
++  glUniform1i(m_sampler, 0);
++  const auto posAttr = static_cast<GLuint>(m_position);
++  const auto texAttr = static_cast<GLuint>(m_texCoord);
++  glVertexAttribPointer(posAttr, 2, GL_FLOAT, GL_FALSE, 0, positions.data());
++  glVertexAttribPointer(texAttr, 2, GL_FLOAT, GL_FALSE, 0, texcoords.data());
++  glEnableVertexAttribArray(posAttr);
++  glEnableVertexAttribArray(texAttr);
++  glDrawArrays(GL_TRIANGLES, 0, 6);
++  glDisableVertexAttribArray(posAttr);
++  glDisableVertexAttribArray(texAttr);
++}
+diff --git a/src/shell/render/programs/typeset_program.h b/src/shell/render/programs/typeset_program.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b53ff75d891d94959d8923e3dfaf26e7cea85ed1
+--- /dev/null
++++ b/src/shell/render/programs/typeset_program.h
+@@ -0,0 +1,61 @@
++#pragma once
++
++// BrOS Typeset (bros-prism-toast.patch): the formation program for one text tile.
++//
++// Draws one CairoTextRenderer tile (the exact quad the stock GlyphProgram would draw, same texture, same
++// transform) in a single pass with no auxiliary textures. Techniques: Fade, Loom, Focus (TypesetTechnique).
++// When every line has landed, the glass gate is open and nothing dissolves, a fragment's output is computed
++// with GlyphProgram's own expression, so the settled frame is bit-identical to the stock text path.
++
++#include "render/backend/render_extension.h"
++#include "render/core/mat3.h"
++#include "render/core/shader_program.h"
++#include "render/text/cairo_text_renderer.h"
++
++#include <GLES2/gl2.h>
++
++struct TypesetStyle;
++
++class TypesetProgram final : public RenderExtension {
++public:
++  void ensureInitialized();
++  void destroy() override;
++  void abandon() noexcept override;
++
++  // `style` must have its geometry filled (lines, firstBaseline, linePitch, xHeight, lineInk*) in node-local
++  // logical px. `nodeOffset` maps text-local to node-local px (node-local = text-local + nodeOffset).
++  // `opacity` is the TextNode's effective opacity, applied exactly as the stock path applies it.
++  void draw(
++      float surfaceWidth, float surfaceHeight, const CairoTextRenderer::TileDraw& tile, const TypesetStyle& style,
++      Vec2 nodeOffset, unsigned lineRtlMask, float opacity
++  ) const;
++
++private:
++  ShaderProgram m_program;
++  GLint m_position = -1;
++  GLint m_texCoord = -1;
++  GLint m_surfaceSize = -1;
++  GLint m_size = -1;
++  GLint m_transform = -1;
++  GLint m_localOffset = -1;
++  GLint m_sampler = -1;
++  GLint m_opacity = -1;
++  GLint m_tint = -1;
++  GLint m_tintMode = -1;
++  GLint m_texel = -1;
++  GLint m_rasterScale = -1;
++  GLint m_time = -1;
++  GLint m_tech = -1;
++  GLint m_lines = -1;
++  GLint m_line = -1;
++  GLint m_lineT = -1;
++  GLint m_metrics = -1;
++  GLint m_energy = -1;
++  GLint m_latent = -1;
++  GLint m_light = -1;
++  GLint m_spectrum = -1;
++  GLint m_spectrumCount = -1;
++  GLint m_span = -1;
++  GLint m_gate = -1;
++  GLint m_out = -1;
++};
+diff --git a/src/shell/render/typeset_text_node.cpp b/src/shell/render/typeset_text_node.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..ffc0d2c8a93e93667d9bb8be160bad61964d67bf
+--- /dev/null
++++ b/src/shell/render/typeset_text_node.cpp
+@@ -0,0 +1,184 @@
++#include "shell/render/typeset_text_node.h"
++
++#include "render/backend/render_backend.h"
++#include "render/render_context.h"
++#include "render/scene/text_node.h"
++#include "shell/render/programs/typeset_program.h"
++
++#include <algorithm>
++
++namespace {
++
++  struct VisitState {
++    const TypesetProgram* program = nullptr;
++    const TypesetStyle* style = nullptr;
++    float surfaceWidth = 0.0F;
++    float surfaceHeight = 0.0F;
++    Vec2 nodeOffset;
++  };
++
++  void visitTile(void* user, const CairoTextRenderer::TileDraw& tile) {
++    const auto* state = static_cast<const VisitState*>(user);
++    // The tile color already carries the node opacity exactly as the stock path computes it.
++    state->program->draw(
++        state->surfaceWidth, state->surfaceHeight, tile, *state->style, state->nodeOffset, state->style->lineRtlMask,
++        1.0F
++    );
++  }
++
++} // namespace
++
++TypesetTextNode::TypesetTextNode(RenderContext* context, TextNode* source) : m_context(context), m_source(source) {}
++
++void TypesetTextNode::setStyle(const TypesetStyle& style) {
++  if (m_style == style) {
++    return;
++  }
++  m_style = style;
++  if (m_active) {
++    markPaintDirty();
++  }
++}
++
++void TypesetTextNode::begin() {
++  if (m_active || m_source == nullptr) {
++    return;
++  }
++  m_active = true;
++  m_source->setVisible(false);
++  markPaintDirty();
++}
++
++void TypesetTextNode::finish() {
++  if (!m_active) {
++    return;
++  }
++  m_active = false;
++  if (m_source != nullptr) {
++    m_source->setVisible(true);
++  }
++  markPaintDirty();
++}
++
++Vec2 TypesetTextNode::nodeOffset() const noexcept {
++  if (m_source == nullptr) {
++    return {};
++  }
++  if (m_source->parent() == parent()) {
++    return Vec2{m_source->x() - x(), m_source->y() - y()};
++  }
++  float sx = 0.0F;
++  float sy = 0.0F;
++  float nx = 0.0F;
++  float ny = 0.0F;
++  Node::absolutePosition(m_source, sx, sy);
++  Node::absolutePosition(this, nx, ny);
++  return Vec2{sx - nx, sy - ny};
++}
++
++CairoTextRenderer::LinesMetrics TypesetTextNode::measureLines(float contentScale) const {
++  if (m_context == nullptr || m_source == nullptr) {
++    return {};
++  }
++  const TextNode& s = *m_source;
++  return m_context->textRenderer().measureLines(
++      contentScale, s.text(), s.fontSize() * m_context->textScale(), s.font(), s.maxWidth(), s.maxLines(),
++      s.textAlign(), s.ellipsize(), s.useMarkup()
++  );
++}
++
++void TypesetTextNode::applyGeometry(
++    TypesetStyle& style, const CairoTextRenderer::LinesMetrics& metrics, Vec2 nodeOffset
++) {
++  const int n = std::clamp(static_cast<int>(metrics.lines.size()), 1, 4);
++  style.lines = metrics.lines.empty() ? 1 : n;
++  style.linePitch = metrics.linePitch > 0.0F ? metrics.linePitch : 1.0F;
++  style.xHeight = metrics.xHeight;
++  style.firstBaseline = nodeOffset.y;
++  style.rtl = false;
++  style.lineRtlMask = 0;
++  for (int i = 0; i < 4; ++i) {
++    const auto u = static_cast<std::size_t>(i);
++    if (u < metrics.lines.size() && i < n) {
++      const auto& line = metrics.lines[u];
++      style.lineInkL[u] = line.inkLeft + nodeOffset.x;
++      style.lineInkR[u] = line.inkRight + nodeOffset.x;
++      if (line.rtl) {
++        style.lineRtlMask |= 1U << i;
++      }
++    } else if (i > 0) {
++      style.lineInkL[u] = style.lineInkL[u - 1];
++      style.lineInkR[u] = style.lineInkR[u - 1];
++    }
++  }
++  // More than four lines (never in the toast) share line 3's box.
++}
++
++void TypesetTextNode::drawFormation(
++    RenderBackend& backend, CairoTextRenderer& text, float contentScale, float textScale, const TextNode& source,
++    Vec2 nodeOffset, const TypesetStyle& style, const CustomDrawContext& context, float sourceOpacity,
++    GeometryCache& cache
++) {
++  if (source.text().empty()) {
++    return;
++  }
++  const float fontSize = source.fontSize() * textScale;
++
++  const TypesetStyle* use = &style;
++  TypesetStyle filled;
++  if (style.linePitch <= 0.0F) {
++    if (!cache.valid
++        || cache.text != source.text()
++        || cache.fontSize != fontSize
++        || cache.contentScale != contentScale
++        || cache.maxWidth != source.maxWidth()
++        || cache.maxLines != source.maxLines()
++        || !(cache.font == source.font())) {
++      cache.text = source.text();
++      cache.fontSize = fontSize;
++      cache.contentScale = contentScale;
++      cache.maxWidth = source.maxWidth();
++      cache.maxLines = source.maxLines();
++      cache.font = source.font();
++      cache.metrics = text.measureLines(
++          contentScale, source.text(), fontSize, source.font(), source.maxWidth(), source.maxLines(),
++          source.textAlign(), source.ellipsize(), source.useMarkup()
++      );
++      cache.valid = true;
++    }
++    filled = style;
++    applyGeometry(filled, cache.metrics, nodeOffset);
++    use = &filled;
++  }
++
++  auto& program = backend.extension<TypesetProgram>();
++  program.ensureInitialized();
++
++  // Same color and opacity math as RenderContext's TextNode case.
++  Color color = source.color();
++  color.a *= context.opacity * sourceOpacity;
++
++  VisitState state{
++      .program = &program,
++      .style = use,
++      .surfaceWidth = context.surfaceWidth,
++      .surfaceHeight = context.surfaceHeight,
++      .nodeOffset = nodeOffset,
++  };
++  const Mat3 textWorld = context.transform * Mat3::translation(nodeOffset.x, nodeOffset.y);
++  text.visitTiles(
++      contentScale, context.surfaceWidth, context.surfaceHeight, 0.0F, 0.0F, source.text(), fontSize, color, textWorld,
++      source.font(), source.maxWidth(), source.maxLines(), source.textAlign(), source.ellipsize(), source.useMarkup(),
++      Vec2{context.pixelScaleX, context.pixelScaleY}, &visitTile, &state
++  );
++}
++
++void TypesetTextNode::draw(RenderBackend& backend, const CustomDrawContext& context) const {
++  if (!m_active || m_context == nullptr || m_source == nullptr) {
++    return;
++  }
++  drawFormation(
++      backend, m_context->textRenderer(), m_context->frameContentScale(), m_context->frameTextScale(), *m_source,
++      nodeOffset(), m_style, context, m_source->opacity(), m_geometry
++  );
++}
+diff --git a/src/shell/render/typeset_text_node.h b/src/shell/render/typeset_text_node.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..97cdd6ccdb66384abf50196e28e21cd005091584
+--- /dev/null
++++ b/src/shell/render/typeset_text_node.h
+@@ -0,0 +1,117 @@
++#pragma once
++
++// BrOS Typeset (bros-prism-toast.patch): optical formation of one text block over its settled raster.
++//
++// The node is added as a child of a ui Label at the label's text origin. While formation runs it hides the
++// label's TextNode and draws the SAME cached Pango raster (same cache entry: same text, font, size, color,
++// width, lines, align, ellipsize) through TypesetProgram. When every line has landed, the toast calls
++// finish(): the TextNode becomes visible again and this node stops drawing. Layout never changes.
++//
++// All times are ms on the card's formation clock (shell/notification/prism_timeline.h). The node never
++// reads a clock itself.
++
++#include "render/core/color.h"
++#include "render/scene/custom_draw_node.h"
++#include "render/text/cairo_text_renderer.h"
++
++#include <array>
++#include <string>
++
++class RenderContext;
++class TextNode;
++
++enum class TypesetTechnique : std::uint8_t {
++  Fade = 1,  // soft opacity front over a faint ghost, no light
++  Loom = 2,  // threads on metric lines → glyph-rim filaments → fill floods (title)
++  Focus = 3,     // spectral rack focus (body)
++  Dust = 4,      // luminous grain resolves into text
++  Filament = 5,  // hairlines swell, then cool into the glyph
++  Weave = 6,     // Loom threads with the Filament glyph core
++};
++
++struct TypesetStyle {
++  TypesetTechnique technique = TypesetTechnique::Fade;
++  float t = 0.0F;                    // formation clock, ms
++  int lines = 1;                     // laid-out line count (1..4 used; more lines reuse the last timing)
++  float linePitch = 0.0F;            // logical px between baselines
++  float firstBaseline = 0.0F;        // logical px from node top to line 0 baseline
++  float xHeight = 0.0F;              // logical px (Loom thread line above the baseline)
++  std::array<float, 4> lineStart{};  // ms
++  std::array<float, 4> lineDur{};    // ms
++  std::array<float, 4> lineInkL{};   // ink extents per line, node-local logical px
++  std::array<float, 4> lineInkR{};
++  bool rtl = false;                  // fronts run right → left (every line)
++  unsigned lineRtlMask = 0;          // bit i: line i runs right → left (mixed-direction blocks)
++  float energy = 1.0F;               // light strength (title 1.0, body 0.45, quick 0.6)
++  float latent = 0.16F;              // ghost alpha ahead of the front
++  Color light{0.95F, 0.975F, 1.0F, 1.0F}; // thread/rim halo color
++  std::array<Color, 8> spectrum{};   // rainbow mode stops (x-mapped); count 0 = angelic
++  int spectrumCount = 0;
++
++  // Glass gate: text is visible only where the Prism front has passed. Card-local geometry.
++  float originX = 0.0F;              // node origin in card-local logical px
++  float originY = 0.0F;
++  float cardW = 0.0F;
++  float cardH = 0.0F;
++  float glassFront = 1.06F;          // the glass front q ((x+y)/(W+H)); >= 1.06 = everywhere
++
++  // Dissolution: text releases just ahead of the glass dissolve front.
++  float dissolve = -1.0F;            // dissolve front q, < 0 = not dissolving
++  float textOut = 0.0F;              // global release 0..1 (defocus + fade)
++
++  bool operator==(const TypesetStyle&) const = default;
++};
++
++class TypesetTextNode : public CustomDrawNode {
++public:
++  TypesetTextNode(RenderContext* context, TextNode* source);
++
++  void setStyle(const TypesetStyle& style);
++  const TypesetStyle& style() const noexcept { return m_style; }
++
++  // Hide the source TextNode and start drawing through the formation program.
++  void begin();
++  // Hand back to the stock glyph path: show the TextNode, stop drawing. Idempotent.
++  void finish();
++  bool active() const noexcept { return m_active; }
++
++  void draw(RenderBackend& backend, const CustomDrawContext& context) const override;
++
++  // Per-line geometry of the source label's settled layout (logical px, TEXT-local: origin = the TextNode's
++  // origin, i.e. the logical text start on line 0's baseline). Use it for timing (ink widths). Needs no
++  // current GL context. contentScale = the output scale the label renders at (1 is fine for timing).
++  CairoTextRenderer::LinesMetrics measureLines(float contentScale = 1.0F) const;
++
++  // Fills style.lines, firstBaseline, linePitch, xHeight, lineInkL/R, rtl, lineRtlMask from `metrics`,
++  // converted to node-local px with `nodeOffset` (node-local = text-local + nodeOffset).
++  static void applyGeometry(TypesetStyle& style, const CairoTextRenderer::LinesMetrics& metrics, Vec2 nodeOffset);
++
++  // Text-local → node-local offset: the source TextNode's position relative to this node (siblings, or this
++  // node anywhere under the same parent without scale/rotation).
++  Vec2 nodeOffset() const noexcept;
++
++  // The draw core, usable without a RenderContext (fixture harness). Geometry fields the style leaves unset
++  // (linePitch <= 0) are measured at `contentScale` and cached in `cache`.
++  struct GeometryCache {
++    std::string text;
++    float fontSize = 0.0F;
++    float contentScale = 0.0F;
++    float maxWidth = 0.0F;
++    int maxLines = 0;
++    TextFont font;
++    CairoTextRenderer::LinesMetrics metrics;
++    bool valid = false;
++  };
++  static void drawFormation(
++      RenderBackend& backend, CairoTextRenderer& text, float contentScale, float textScale, const TextNode& source,
++      Vec2 nodeOffset, const TypesetStyle& style, const CustomDrawContext& context, float sourceOpacity,
++      GeometryCache& cache
++  );
++
++private:
++  RenderContext* m_context = nullptr;
++  TextNode* m_source = nullptr;
++  TypesetStyle m_style;
++  bool m_active = false;
++  mutable GeometryCache m_geometry;
++};
+diff --git a/tests/cairo_text_renderer_test.cpp b/tests/cairo_text_renderer_test.cpp
+index 5ce7fc09251ac09a5bfa3d82dcdf98d81bc2b8e7..df10d56414f5f4f7d1328691e9daaa751e7e61f6 100644
+--- a/tests/cairo_text_renderer_test.cpp
++++ b/tests/cairo_text_renderer_test.cpp
+@@ -90,6 +90,31 @@ namespace {
+     }
+   }
+ 
++  // BrOS Typeset: measureLines reports the same layout measure() does, line by line.
++  void measureLinesCase(CairoTextRenderer& renderer) {
++    constexpr std::string_view body =
++        "Room: Garage, bring the Lift numbers and the USB stick so we can flash the field image before lunch.";
++    for (const float scale : {1.0F, 1.5F, 2.0F}) {
++      const auto block = renderer.measure(scale, body, 14.0F, {}, 283.0F, 3);
++      const auto lines = renderer.measureLines(scale, body, 14.0F, {}, 283.0F, 3);
++      TEST_CHECK(static_cast<int>(lines.lines.size()) == block.lineCount);
++      TEST_CHECK(lines.lines.size() >= 2);
++      TEST_CHECK(!lines.rtl);
++      TEST_CHECK(lines.xHeight > 14.0F * 0.3F && lines.xHeight < 14.0F * 0.75F);
++      TEST_CHECK(lines.linePitch > 14.0F && lines.linePitch < 14.0F * 2.0F);
++      for (std::size_t i = 0; i < lines.lines.size(); ++i) {
++        const auto& line = lines.lines[i];
++        TEST_CHECK(line.inkRight > line.inkLeft);
++        TEST_CHECK(line.inkLeft > -2.0F && line.inkRight < 283.0F + 2.0F);
++        TEST_CHECK(line.inkTop < line.baseline && line.inkBottom > line.baseline - 1.0F);
++        TEST_CHECK(std::abs(line.baseline - lines.linePitch * static_cast<float>(i)) < 1.01F / scale);
++      }
++    }
++    const auto arabic = renderer.measureLines(1.0F, "\u0645\u0631\u062d\u0628\u0627 see you", 14.0F);
++    TEST_CHECK(arabic.rtl);
++    TEST_CHECK(arabic.lines.size() == 1 && arabic.lines[0].rtl);
++  }
++
+ } // namespace
+ 
+ int main() {
+@@ -99,5 +124,6 @@ int main() {
+   scaleKeyedCacheCase(renderer);
+   wrappingBoundaryCase(renderer);
+   middleEllipsisSpacingCase(renderer);
++  measureLinesCase(renderer);
+   return 0;
+ }
+diff --git a/tests/prism_timeline_test.cpp b/tests/prism_timeline_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..fbb50fb2fd138d0fbbee46c308539f1adfb01db6
+--- /dev/null
++++ b/tests/prism_timeline_test.cpp
+@@ -0,0 +1,152 @@
++#include "shell/notification/prism_timeline.h"
++#include "tests/test_check.h"
++
++#include <cmath>
++
++using namespace prism;
++
++namespace {
++
++  bool near(float a, float b, float eps = 1e-3F) { return std::fabs(a - b) <= eps; }
++
++  void checkMonotonicFront(const Plan& plan) {
++    float prev = -1.0F;
++    for (float t = 0.0F; t <= formationEndMs(plan) + 50.0F; t += 1.0F) {
++      const float f = frontAt(plan, t);
++      TEST_CHECK(f >= prev - 1e-5F);
++      prev = f;
++    }
++    TEST_CHECK(near(frontAt(plan, formationEndMs(plan)), 1.06F, 1e-2F));
++  }
++
++  void checkContinuity(const Plan& plan) {
++    // No value jumps by more than a small step per millisecond (no pops) inside formation.
++    GlassSample prev = sampleFormation(plan, 0.0F);
++    for (float t = 1.0F; t < formationEndMs(plan); t += 1.0F) {
++      const GlassSample s = sampleFormation(plan, t);
++      TEST_CHECK(std::fabs(s.front - prev.front) < 0.02F);
++      TEST_CHECK(std::fabs(s.trace - prev.trace) < 0.02F);
++      TEST_CHECK(std::fabs(s.fan - prev.fan) < 0.1F);
++      prev = s;
++    }
++  }
++
++} // namespace
++
++int main() {
++  const Plan cruise = makePlan(Tier::Full, false, false, false, true);
++  const Plan snap = makePlan(Tier::Full, false, true, false, true);
++  const Plan critical = makePlan(Tier::Full, true, false, false, true);
++  const Plan calm = makePlan(Tier::Calm, false, false, false, true);
++  const Plan still = makePlan(Tier::Still, false, false, false, true);
++  const Plan stillCritical = makePlan(Tier::Still, true, false, false, true);
++
++  // Profiles.
++  TEST_CHECK(cruise.profile == Profile::Cruise && cruise.fan);
++  TEST_CHECK(snap.profile == Profile::Snap && !snap.fan);
++  TEST_CHECK(critical.profile == Profile::Snap && !critical.fan && critical.critical);
++  TEST_CHECK(calm.profile == Profile::Calm && !calm.fan);
++  TEST_CHECK(still.profile == Profile::Still && stillCritical.profile == Profile::Still);
++  TEST_CHECK(makePlan(Tier::Full, false, false, true, true).profile == Profile::Snap);
++  TEST_CHECK(!makePlan(Tier::Full, false, false, false, false).fan);
++
++  // Still = one frame: rest from t = 0.
++  TEST_CHECK(formationEndMs(still) == 0.0F);
++  const GlassSample s0 = sampleFormation(still, 0.0F);
++  TEST_CHECK(s0.done && s0.front >= 1.06F && s0.fan == 0.0F && s0.seed == 0.0F && s0.heat == 1.0F);
++
++  // Cruise checkpoints (SPEC §3.1).
++  TEST_CHECK(near(formationEndMs(cruise), 960.0F));
++  TEST_CHECK(sampleFormation(cruise, 60.0F).seed > 0.5F);
++  TEST_CHECK(sampleFormation(cruise, 30.0F).trace == 0.0F);
++  TEST_CHECK(near(sampleFormation(cruise, 420.0F).trace, 1.0F));
++  TEST_CHECK(sampleFormation(cruise, 60.0F).front <= -0.039F);
++  TEST_CHECK(sampleFormation(cruise, 470.0F).fan > 0.99F);
++  TEST_CHECK(sampleFormation(cruise, 800.0F).fan == 0.0F);
++  TEST_CHECK(sampleFormation(cruise, 300.0F).heat > 2.2F);
++  TEST_CHECK(sampleFormation(cruise, 959.0F).heat < 1.02F);
++  TEST_CHECK(sampleFormation(cruise, 960.0F).done);
++  TEST_CHECK(sampleFormation(snap, 470.0F * 0.6F).fan == 0.0F);
++  TEST_CHECK(sampleFormation(critical, 30.0F).seedRays == 0.0F);
++  TEST_CHECK(sampleFormation(calm, 200.0F).ripple == 0.0F && sampleFormation(calm, 200.0F).scan == 0.0F);
++  TEST_CHECK(near(formationEndMs(snap), 576.0F));
++
++  checkMonotonicFront(cruise);
++  checkMonotonicFront(snap);
++  checkMonotonicFront(calm);
++  checkContinuity(cruise);
++  checkContinuity(snap);
++
++  // frontTimeFor inverts frontAt.
++  for (float q = 0.0F; q <= 1.0F; q += 0.05F) {
++    TEST_CHECK(near(frontAt(cruise, frontTimeFor(cruise, q)), q, 2e-3F));
++    TEST_CHECK(near(frontAt(snap, frontTimeFor(snap, q)), q, 2e-3F));
++  }
++
++  // Typeset line timing: title legible budget (start + 0.6 dur) ≤ 400 ms for a 1-line title at the well side.
++  const float glassTitle = frontTimeFor(cruise, diagonalQ(65.0F, 14.0F, 360.0F, 90.0F));
++  const LineTiming t0 = titleLine(cruise, 0, glassTitle, 220.0F);
++  TEST_CHECK(t0.start + 0.6F * t0.dur <= 400.0F);
++  const LineTiming b0 = bodyLine(cruise, 0, frontTimeFor(cruise, diagonalQ(65.0F, 36.0F, 360.0F, 90.0F)), t0, 260.0F);
++  TEST_CHECK(b0.start >= t0.start);
++  TEST_CHECK(b0.start + 0.6F * b0.dur <= 750.0F);
++  const LineTiming t1 = titleLine(cruise, 1, glassTitle, 220.0F);
++  TEST_CHECK(near(t1.start - t0.start, 70.0F));
++  // Snap: title legible ≤ 250.
++  const LineTiming ts = titleLine(snap, 0, frontTimeFor(snap, diagonalQ(65.0F, 14.0F, 360.0F, 90.0F)), 220.0F);
++  TEST_CHECK(ts.start + 0.6F * ts.dur <= 250.0F);
++
++  // Dissolution.
++  TEST_CHECK(dissolveDurationMs(DissolveKind::Dismiss, 0.0F, false) == 220.0F);
++  TEST_CHECK(dissolveDurationMs(DissolveKind::Expire, 0.0F, false) == 420.0F);
++  TEST_CHECK(dissolveDurationMs(DissolveKind::Interrupt, 100.0F, false) == 180.0F);
++  TEST_CHECK(dissolveDurationMs(DissolveKind::Interrupt, 5000.0F, false) == 420.0F);
++  TEST_CHECK(dissolveDurationMs(DissolveKind::Expire, 0.0F, true) == 0.0F);
++  TEST_CHECK(sampleDissolve(DissolveKind::Dismiss, 220.0F, 0.0F).front <= -0.039F);
++  TEST_CHECK(sampleDissolve(DissolveKind::Dismiss, 220.0F, 220.0F).front >= 1.05F);
++  TEST_CHECK(sampleDissolve(DissolveKind::Dismiss, 0.0F, 0.0F).textOut == 1.0F);
++  TEST_CHECK(sampleDissolve(DissolveKind::Interrupt, 200.0F, 90.0F).lightFade < 0.4F);
++  {
++    float prev = -1.0F;
++    for (float t = 0.0F; t <= 420.0F; t += 1.0F) {
++      const float f = sampleDissolve(DissolveKind::Expire, 420.0F, t).front;
++      TEST_CHECK(f >= prev - 1e-5F);
++      prev = f;
++    }
++  }
++
++  // Strips: rest silhouette is chamfered, symmetric in area, and merges straight rows.
++  {
++    const auto rest = silhouetteStrips(360.0F, 90.0F, 16.0F, 6.0F, 1.06F, -1.0F);
++    TEST_CHECK(!rest.empty());
++    TEST_CHECK(rest.front().y == 0 && rest.front().x >= 15 && rest.front().x + rest.front().w <= 355);
++    TEST_CHECK(rest.size() < 40); // straight middle rows merge
++    long area = 0;
++    for (const auto& s : rest) {
++      area += static_cast<long>(s.w) * s.h;
++    }
++    const long expected = 360L * 90L - (16L * 16L) - (6L * 6L); // two triangles of each cut
++    TEST_CHECK(std::labs(area - expected) < 200);
++    // Nothing before the front starts; everything after.
++    TEST_CHECK(silhouetteStrips(360.0F, 90.0F, 16.0F, 6.0F, -0.04F, -1.0F).empty());
++    // Mid formation: every strip ends at or before the front line.
++    const float q = 0.4F;
++    for (const auto& s : silhouetteStrips(360.0F, 90.0F, 16.0F, 6.0F, q, -1.0F)) {
++      TEST_CHECK(static_cast<float>(s.x + s.w) <= q * 450.0F - static_cast<float>(s.y) + 1.5F);
++    }
++    // Dissolve: strips start after the dissolve front; fully dissolved = empty.
++    for (const auto& s : silhouetteStrips(360.0F, 90.0F, 16.0F, 6.0F, 1.06F, 0.5F)) {
++      TEST_CHECK(static_cast<float>(s.x) >= 0.5F * 450.0F - static_cast<float>(s.y + s.h) - 1.5F);
++    }
++    TEST_CHECK(silhouetteStrips(360.0F, 90.0F, 16.0F, 6.0F, 1.06F, 1.06F).empty());
++  }
++
++  // Fuse quantization.
++  TEST_CHECK(quantizedFuse(-1.0F) < 0.0F);
++  TEST_CHECK(near(quantizedFuse(1.0F), 1.0F));
++  TEST_CHECK(near(quantizedFuse(0.5F), 0.5F));
++  TEST_CHECK(near(quantizedFuse(0.51F), 7.0F / 12.0F));
++  TEST_CHECK(quantizedFuse(0.0F) == 0.0F);
++
++  return 0;
++}

@@ -221,7 +221,7 @@ def compile_index(cat):
         configured = config.get("keys", {}).get(tail, [])
         short = configured[0] if configured else tail
         aliases = [tail, full_key, *configured[1:]]
-        schema = schemas.get(full_key, {})
+        schema = {**item.get("schema", {}), **schemas.get(full_key, {})}
         source, summary = sources.get(full_key, (extra.get(full_key, "lingo/catalog/_setting-areas.toml"), ""))
         source = _source(item.get("src", source))
         summary = item.get("summary") or summary

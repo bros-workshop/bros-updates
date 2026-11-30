@@ -85,6 +85,8 @@
    Drop In             bro boot     the boot chain: boot
                                     menu → splash → login →
                                     entrance
+   Show Off            bro show     an automated demo reel
+                                    of the BrOS desktop
 
  ⊛ SYSTEM ─────────────────────────────────────────────────
    Core                bro doctor   installer, Spotter, Pin,

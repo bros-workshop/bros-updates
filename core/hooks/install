@@ -62,6 +62,7 @@ if [ -f "$HYPRBRO_CONFIG/updates/config.json" ] &&
 fi
 
 bro_put "$HYPRBRO_ROOT/core/customize/updates.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/updates.json"
+bro_put "$HYPRBRO_ROOT/core/customize/workspaces.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/workspaces.json"
 
 # --- loader + dirs
 bro_put "$src/hyprbro.lua" "$H/hyprbro.lua"
