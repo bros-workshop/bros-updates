@@ -291,6 +291,18 @@ def enable_boot_recovery(atomic):
     command("/usr/bin/systemctl", "enable", LEGACY_UNIT)
 
 
+def provision_directories(state, repositories, runtime_parent):
+    # The root hook uses umask 077 for its private bootstrap workspace.
+    previous_mask = os.umask(0o022)
+    try:
+        for folder, mode in ((state, 0o700), (repositories, 0o755), (runtime_parent, 0o755)):
+            root_path(folder.parent)
+            folder.mkdir(mode=mode, exist_ok=True)
+            root_path(folder)
+    finally:
+        os.umask(previous_mask)
+
+
 def legacy_action(action):
     root_path(INSTALL)
     root_path(Path(__file__), file=True)
@@ -301,6 +313,7 @@ def legacy_action(action):
 
     context_path = STATE / "legacy-controller.json"
     if not context_path.exists():
+        check(action != "--activate-legacy", "No authenticated package transition was prepared.")
         return
     context = read(context_path)
     if context.get("complete"):
@@ -364,6 +377,10 @@ def legacy_action(action):
                                     env=ENV | {"SUDO_UID": str(uid)})
             if result.returncode:
                 sys.exit(1)
+            with exclusive(STATE):
+                journal = read(STATE / "journal.json")
+                check(journal["phase"] == "active" and journal["authorization"] == auth,
+                      "The package transition did not leave a matching active journal.")
         return
     if action == "--monitor-legacy":
         pid, started = context["controller"]
@@ -498,10 +515,7 @@ def transition(args):
     checkpoint_state = STATE
     repositories = Path("/var/lib/bros-fixed-repos")
     install = INSTALL
-    for folder, mode in ((checkpoint_state, 0o700), (repositories, 0o755), (install.parent, 0o755)):
-        root_path(folder.parent)
-        folder.mkdir(mode=mode, exist_ok=True)
-        root_path(folder)
+    provision_directories(checkpoint_state, repositories, install.parent)
     owned(checkpoint_state, private=True)
     with exclusive(checkpoint_state):
         check(not install.exists() and not (checkpoint_state / "journal.json").exists()

@@ -110,8 +110,9 @@ case "$cmd" in
                 # The legacy updater saves its success record after this final
                 # refresh. Only then does the root monitor commit the handoff.
                 if [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
-                    [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] &&
-                    [ -x /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py ]; then
+                    [ -f "$rel/$id/core/update/fixed-release.json" ]; then
+                    # The installed helper must be reached through sudo. A user
+                    # search-permission failure must never skip package activation.
                     bro_sudo /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py --activate-legacy
                 fi
             fi

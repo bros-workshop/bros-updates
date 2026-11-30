@@ -98,8 +98,7 @@ if [ -e "$FIXED_RUNTIME/bro-fixed-release.py" ] || [ -L "$FIXED_RUNTIME/bro-fixe
    [ -e /var/lib/bros-fixed-release ] || [ -L /var/lib/bros-fixed-release ]; then
     FIXED_INSTALLED=1
     if [ "$NO_ROOT" = 0 ] && [ "$mode" = install ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
-       [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] &&
-       [ -x "$FIXED_RUNTIME/bro-fixed-release-bootstrap.py" ]; then
+       [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ]; then
         LEGACY_RESUME=1
     fi
     if [ "$NO_PKG" = 0 ] || { [ "$NO_ROOT" = 0 ] && [ "$LEGACY_RESUME" = 0 ]; }; then
