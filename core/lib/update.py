@@ -304,6 +304,8 @@ def available(config, target=None, import_commit=False):
                 raise UpdateError("Git did not import the verified update commit.")
         candidate = {"tag": tag, "commit": commit, "notes": note, "summary": note.split("\n", 1)[0][:180],
                      "unsigned_edge": tag is None, "packages": manifest}
+        if tag:
+            candidate["tag_object"] = oid
         save(STATE / "verified.json", {"identity": identity, "candidate": candidate})
         return candidate
 
@@ -448,15 +450,17 @@ def flip(ident, controller_id):
     shell(RELEASE / controller_id, "release", "make", "--quiet", extra={"HYPRBRO_ACTIVATE_RELEASE": ident})
 
 
-def refresh():
+def refresh(*, fixed_desktop=False):
     tree = RELEASE / "current"
     if (STATE.parent / "reload.pending").exists():
         shell(tree, "hooks", "commit")
     else:
         shell(tree, "hooks", "reload")
     # The path was already switched. Restart running services without rebuilding or pruning snapshots.
-    shell(tree, "release", "make", "--quiet", "--restart",
-          extra={"HYPRBRO_ACTIVATE_RELEASE": active_id()})
+    extra = {"HYPRBRO_ACTIVATE_RELEASE": active_id()}
+    if fixed_desktop:
+        extra["HYPRBRO_STAGED_UPDATE"] = None
+    shell(tree, "release", "make", "--quiet", "--restart", extra=extra)
 
 
 @contextmanager
@@ -618,7 +622,71 @@ def remove_additions(components, keep):
             write(manifest_path(component), "".join("\t".join(row) + "\n" for row in reversed(remaining)))
 
 
+FIXED_VERIFIER = Path("/usr/lib/bros/fixed-release/bro-fixed-release.py")
 FIXED_RECOVERY = Path("/usr/lib/bros/fixed-release/bro-fixed-release-recover.py")
+
+
+def current_tag_object(commit):
+    ref = git("rev-parse", "--verify", REF, check=False)
+    target = git("rev-parse", "--verify", f"{REF}^{{commit}}", check=False)
+    if not ref.returncode and not target.returncode and target.stdout.strip() == commit:
+        return ref.stdout.strip()
+    return None
+
+
+def pack_desktop_tag(candidate, target):
+    tag, commit, tag_object = (candidate.get(key) for key in ("tag", "commit", "tag_object"))
+    sha1 = re.compile(r"[0-9a-f]{40}")
+    if not (tag and release_version(tag) and commit and sha1.fullmatch(commit)
+            and tag_object and sha1.fullmatch(tag_object)):
+        raise UpdateError("This frozen system needs a locally verifiable Stable release tag.")
+    listed = git("rev-list", "--objects", "--no-object-names", "--no-walk", commit).stdout
+    if len(listed) > 8 * 1024**2 or not all(sha1.fullmatch(oid) for oid in listed.splitlines()):
+        raise UpdateError("The Stable release object list exceeds the verifier's limits.")
+    # The transport is depth one. Pack the annotated tag, commit and tree
+    # without requiring or exporting any other history or refs.
+    with tempfile.TemporaryFile() as objects, target.open("xb") as bundle:
+        objects.write(f"{tag_object}\n{listed}".encode())
+        objects.seek(0)
+        bundle.write(f"# v2 git bundle\n{tag_object} refs/tags/{tag}\n\n".encode())
+        with subprocess.Popen(["git", "-C", REPO, *GIT_RULES, "pack-objects", "--stdout", "--quiet"],
+                              stdin=objects, stdout=subprocess.PIPE,
+                              env=os.environ | {"GIT_NO_REPLACE_OBJECTS": "1"}) as pack:
+            try:
+                remaining = 256 * 1024**2 - bundle.tell()
+                while chunk := pack.stdout.read(min(remaining + 1, 1024**2)):
+                    remaining -= len(chunk)
+                    if remaining < 0:
+                        raise UpdateError("The Stable release exceeds the verifier's size limit.")
+                    bundle.write(chunk)
+                if pack.wait():
+                    raise UpdateError("Could not prepare the Stable release for the installed verifier.")
+            finally:
+                if pack.poll() is None:
+                    pack.kill()
+
+
+def authorize_fixed_desktop(candidate):
+    if not FIXED_VERIFIER.is_file():
+        raise UpdateError("The installed fixed-release verifier is unavailable.")
+    extra = None
+    flags = ()
+    if not sys.stdin.isatty():
+        if os.environ.get("SUDO_ASKPASS"):
+            flags = ("-A",)
+        elif os.environ.get("HYPRBRO_NO_LIVE") != "1" and (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+            flags = ("-A",)
+            extra = {"SUDO_ASKPASS": str(ROOT / "core/update/askpass")}
+        else:
+            flags = ("-n",)
+    with tempfile.TemporaryDirectory(prefix="fixed-desktop-", dir=STATE) as stage:
+        pack_desktop_tag(candidate, Path(stage) / "release.bundle")
+        # Ask only for this installed command. Do not refresh a reusable
+        # credential for subsequent desktop scripts.
+        result = run("sudo", "-k", *flags, FIXED_VERIFIER, "--authorize-desktop", stage,
+                     candidate["tag"], candidate["commit"], extra=extra, check=False)
+        if result.returncode:
+            raise UpdateError(safe_text(result.stderr) or "The installed verifier refused this release.")
 
 
 def fixed_recovery(action, *arguments, optional=False):
@@ -643,7 +711,8 @@ def recover(record, *, undo=False):
     pending = record["pending"]
     old = pending["old"]
     fixed = False
-    if not pending.get("user_only"):
+    fixed_desktop = pending.get("fixed_desktop", False)
+    if not pending.get("user_only") and not fixed_desktop:
         if transition := pending.get("fixed_undo"):
             if undo:
                 print("Rolling back to your previous BrOS release…", flush=True)
@@ -667,8 +736,11 @@ def recover(record, *, undo=False):
     flip(old["id"], old["id"])
     checkout(old["commit"], pending["branch"])
     remove_additions(pending["components"], old["managed"])
-    install(old["id"], pending["components"], user_only=fixed or pending.get("user_only", False))
-    refresh()
+    install(old["id"], pending["components"], user_only=fixed or fixed_desktop or pending.get("user_only", False))
+    if fixed or fixed_desktop:
+        refresh(fixed_desktop=True)
+    else:
+        refresh()
     if pending["release_previous"]:
         write(RELEASE / "previous", pending["release_previous"] + "\n")
     else:
@@ -704,12 +776,17 @@ def apply(config, target, *, verified_local=None, user_only=False):
         if pending_local != user_only or target != "undo":
             recovery = "bro dev daily undo" if pending_local else "bro update undo"
             raise UpdateError(f"An update was interrupted. Run {recovery} to recover, then retry.")
-        with nullcontext() if pending_local else sudo_ticket():
+        with nullcontext() if pending_local or record["pending"].get("fixed_desktop") else sudo_ticket():
             recover(record, undo=True)
         return
     if record.get("current", {}).get("workbench") and not user_only:
         raise UpdateError("This desktop follows the private workbench. Use bro daily status for its updates.")
     old_id, old_commit = ready()
+    frozen = not user_only and os.path.lexists(FIXED_VERIFIER)
+    current = record.get("current", {})
+    old_tag_object = current.get("tag_object")
+    if frozen and target != "undo" and current.get("tag") and not old_tag_object:
+        old_tag_object = current_tag_object(old_commit)
     wanted = []
     if target == "undo":
         candidate = record.get("previous")
@@ -719,7 +796,7 @@ def apply(config, target, *, verified_local=None, user_only=False):
             raise UpdateError("The previous install was an unsigned edge commit. Select a signed release with bro update --to TAG.")
         current = record["current"]
         tag = current.get("tag")
-        if not user_only and tag and FIXED_RECOVERY.is_file():
+        if not user_only and tag and not current.get("fixed_desktop") and FIXED_RECOVERY.is_file():
             with sudo_ticket():
                 number = fixed_recovery("discover", candidate["commit"], old_commit, tag, optional=True)
                 if number:
@@ -747,12 +824,19 @@ def apply(config, target, *, verified_local=None, user_only=False):
         if config["channel"] == "edge" and not target:
             print("Installing the unauthenticated edge branch you selected.", flush=True)
 
+    if frozen:
+        authorize_fixed_desktop(candidate)
+        if wanted or candidate.get("packages"):
+            raise UpdateError("This frozen system requires a supported new generation for package changes.")
+
     components = installed_components()
     if "core" not in components:
         raise UpdateError("Install the update-capable BrOS baseline before using this updater.")
     check_tree(RELEASE / old_id, components, check_version=False, check_dependencies=not wanted)
     package_only = bool(wanted and candidate["commit"] == old_commit)
     new = candidate | {"id": old_id if package_only else stage(candidate["commit"], old_id)}
+    if frozen:
+        new["fixed_desktop"] = True
     tree = RELEASE / new["id"]
     check_tree(tree, components, check_dependencies=not wanted)
     if wanted:
@@ -769,18 +853,21 @@ def apply(config, target, *, verified_local=None, user_only=False):
         old["tag"] = record["current"]["tag"]
         old["unsigned_edge"] = record["current"].get("unsigned_edge", False)
         old["workbench"] = record["current"].get("workbench", False)
+        if old_tag_object:
+            old["tag_object"] = old_tag_object
     branch = git("symbolic-ref", "--short", "-q", "HEAD", check=False).stdout.strip() or None
     payload = packages.stage(candidate["packages"], tree, STATE) if wanted else nullcontext()
     kept = snapshots.history(record)
-    with payload as batch, (nullcontext() if user_only else sudo_ticket()):
-        if not user_only:
+    desktop_only = user_only or frozen
+    with payload as batch, (nullcontext() if desktop_only else sudo_ticket()):
+        if not desktop_only:
             snapshots.prune(run, kept, pressure_only=True)
-        number = None if user_only else snapshot()
+        number = None if desktop_only else snapshot()
         # Keep the previous objects reachable independently of user branches and the next fetch.
         git("update-ref", "refs/hyprbro/previous", old_commit)
         prior = RELEASE / "previous"
         record["pending"] = {"old": old, "branch": branch, "components": components, "snapshot": number,
-                             "user_only": user_only,
+                             "user_only": user_only, "fixed_desktop": frozen,
                              "release_previous": prior.read_text().strip() if prior.is_file() else ""}
         save(RECORD, record)
         try:
@@ -793,11 +880,14 @@ def apply(config, target, *, verified_local=None, user_only=False):
                 new["package_snapshot"] = number
             if not package_only:
                 checkout(new["commit"])
-                install(new["id"], components, user_only=user_only)
+                install(new["id"], components, user_only=desktop_only)
                 if target == "undo":
                     remove_additions(components, new["managed"])
                 flip(new["id"], old_id)
-                refresh()
+                if frozen:
+                    refresh(fixed_desktop=True)
+                else:
+                    refresh()
             new["managed"] = managed_paths(components)
             previous = record.get("previous") if package_only else old
             completed = {"current": new, "previous": previous} if previous else {"current": new}
@@ -813,6 +903,8 @@ def apply(config, target, *, verified_local=None, user_only=False):
             try:
                 recover(record)
             except (OSError, ValueError, subprocess.SubprocessError, UpdateError, KeyboardInterrupt) as recovery:
+                if frozen:
+                    raise UpdateError("Desktop recovery stopped. Run bro update undo to retry.") from exc
                 if user_only:
                     raise UpdateError(f"Recovery stopped ({type(recovery).__name__}). Run bro dev daily undo to retry.") from exc
                 raise UpdateError(f"Recovery stopped ({type(recovery).__name__}). Use Bail if needed, then retry bro update undo. "
