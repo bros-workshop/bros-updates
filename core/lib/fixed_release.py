@@ -101,7 +101,7 @@ def git(directory, *args):
     return result.stdout
 
 
-def authenticate(private, stage_fd, pending, anchor=ANCHOR):
+def authenticate_tag(private, stage_fd, pending, anchor=ANCHOR):
     tag = pending["tag"]
     require(match(TAG, tag) and match(OID, pending["commit"]), "Invalid root transition identity.")
     copy_input(stage_fd, "release.bundle", private / "release.bundle", limit=BUNDLE_LIMIT)
@@ -116,6 +116,11 @@ def authenticate(private, stage_fd, pending, anchor=ANCHOR):
     tag_object = git(private, "cat-file", "tag", ref)
     expected_header = f"object {pending['commit']}\ntype commit\ntag {tag}\n".encode()
     require(tag_object.startswith(expected_header), "Signed tag name or commit differs from root policy.")
+
+
+
+def authenticate(private, stage_fd, pending, anchor=ANCHOR):
+    authenticate_tag(private, stage_fd, pending, anchor)
     if "factory" in pending:
         old = pending["predecessor"]
         require(old in PUBLIC_PREDECESSORS and pending["factory"] in {REVISION, LEXAR},
@@ -133,6 +138,53 @@ def authenticate(private, stage_fd, pending, anchor=ANCHOR):
     require(len(manifest) <= 65536, "Fixed-release manifest exceeds 64 KiB.")
     return load_json(manifest), hashlib.sha256(manifest).hexdigest()
 
+
+# Root's current policy admits only regular, non-executable wallpaper assets
+# and release version metadata. Everything else stays pinned to the freeze.
+DESKTOP_ASSET = re.compile(rb"longboard/wallpapers/[a-zA-Z0-9_.-]+\.(?:jpg|jpeg|png|webp)")
+TRANSITION_INPUTS = {b"core/update/fixed-release.json", b"core/update/fixed-release-predecessors.json"}
+
+
+def desktop_projection(private, commit):
+    protected = hashlib.sha256()
+    transition = hashlib.sha256()
+    for entry in git(private, "ls-tree", "-rz", commit).split(b"\0"):
+        if not entry:
+            continue
+        metadata, path = entry.split(b"\t", 1)
+        if path in TRANSITION_INPUTS or path.startswith(b"core/update/fixed-release-data/"):
+            transition.update(entry + b"\0")
+        elif not (metadata.startswith(b"100644 blob ") and
+                  (path == b"VERSION" or DESKTOP_ASSET.fullmatch(path))):
+            protected.update(entry + b"\0")
+    return {"protected": protected.hexdigest(), "transition": transition.hexdigest()}
+
+
+def check_desktop_candidate(private, stage_fd, candidate, journal, anchor=ANCHOR):
+    require(journal["phase"] == "active", "The installed package freeze is not active.")
+    baseline = journal["authorization"]
+    require(baseline["channel"] == "stable" and match(TAG, baseline["tag"]),
+            "The protected freeze has no signed Stable baseline.")
+    authenticate_tag(private, stage_fd, candidate, anchor)
+    tag, commit = candidate["tag"], candidate["commit"]
+    numbers = lambda ref: tuple(int(part) for part in ref[1:].split("."))
+    require(numbers(tag) > numbers(baseline["tag"]) or
+            (tag, commit) == (baseline["tag"], baseline["commit"]),
+            "This release predates or differs from the protected package freeze.")
+    entry = git(private, "ls-tree", commit, "--", "VERSION")
+    require(entry.startswith(b"100644 blob ") and
+            int(git(private, "cat-file", "-s", f"{commit}:VERSION")) <= 4096,
+            "The signed release needs a regular VERSION file.")
+    version = git(private, "show", f"{commit}:VERSION").split()
+    require(version and tag.encode() == b"v" + version[0], "The signed tag and VERSION differ.")
+    require(not git(private, "ls-tree", commit, "--", "core/update/system-packages.json"),
+            "This release requires a system package update that the installed verifier cannot apply.")
+    expected = journal.get("desktop_projection")
+    require(expected, "The installed freeze has no protected desktop update baseline.")
+    actual = desktop_projection(private, commit)
+    require(actual["protected"] == expected["protected"] and
+            actual["transition"] in {expected["transition"], hashlib.sha256().hexdigest()},
+            "This release changes files that require a new system generation.")
 
 def artifact(row, limit):
     require(match(SHA, row.get("sha256")) and type(row.get("size")) is int

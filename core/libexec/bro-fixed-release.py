@@ -23,11 +23,15 @@ def main():
         info = (INSTALL / name).lstat()
         if info.st_uid != 0 or not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
             raise ValueError(f"Unsafe helper file: {name}")
-    if len(sys.argv) != 2:
-        raise ValueError("Usage: bro-fixed-release.py ABSOLUTE_STAGE_DIRECTORY")
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(INSTALL))
-    from fixed_release_apply import apply
+    from fixed_release_apply import apply, authorize_desktop
+    if len(sys.argv) == 5 and sys.argv[1] == "--authorize-desktop":
+        _, _, stage, tag, commit = sys.argv
+        authorize_desktop(Path(stage), tag, commit)
+        return
+    if len(sys.argv) != 2:
+        raise ValueError("Expected a transition stage or --authorize-desktop STAGE TAG COMMIT.")
     from fixed_release_recovery import STATE, protect, read, recover
     uid = int(os.environ.get("SUDO_UID", "0"))
 

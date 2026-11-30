@@ -10,7 +10,7 @@ import stat
 import subprocess
 import tempfile
 
-from fixed_release import (ANCHOR, LEXAR, PUBLIC_PREDECESSORS, REVISION, authenticate, closure, digest, directory, inspect_payload,
+from fixed_release import (ANCHOR, LEXAR, PUBLIC_PREDECESSORS, REVISION, authenticate, check_desktop_candidate, closure, desktop_projection, digest, directory, inspect_payload,
                            make_generation, profile_name, read_manifest, require, select_manifest)
 from fixed_release_adopter import (check_transaction, expected, inventory, load_json, match,
                                    package_differences, SHA, shape)
@@ -191,6 +191,14 @@ def flush_packages(root, database):
                        env={"PATH": "/usr/bin", "LC_ALL": "C"})
 
 
+def authorize_desktop(stage, tag, commit, *, state=Path("/var/lib/bros-fixed-release"), anchor=ANCHOR):
+    state = owned(owned_tree(state), private=True)
+    with (exclusive(state), directory(stage) as inputs,
+          tempfile.TemporaryDirectory(dir=state) as temporary):
+        journal = load_json(owned(state / "journal.json", private=True, file=True).read_bytes())
+        check_desktop_candidate(Path(temporary), inputs, {"tag": tag, "commit": commit}, journal, anchor)
+
+
 def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
           repos=Path("/var/lib/bros-fixed-repos"), anchor=ANCHOR, protect=None):
     """Production CLI supplies only stage. Other parameters isolate test worlds."""
@@ -256,7 +264,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                         "Fixed generation paths are occupied.")
                 files = {path.name: digest(path) for path in frozen.parent.iterdir()}
                 data = {"phase": "prepared", "authorization": pending, "generation": generation,
-                        "manifest_sha256": manifest_hash, "files": files, "before": rows(before),
+                        "manifest_sha256": manifest_hash, "desktop_projection": desktop_projection(work, pending["commit"]),
+                        "files": files, "before": rows(before),
                         "after": rows(after), "additions": concrete, "removals": removals}
                 if protect is not None:
                     protect(root, state, data, transaction.outgoing_paths, transaction.incoming_paths)
