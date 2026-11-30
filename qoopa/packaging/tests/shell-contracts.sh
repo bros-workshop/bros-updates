@@ -9,7 +9,7 @@ if [[ ${1:-} != --private ]]; then
   exec env -i PATH=/usr/bin LANG=C.UTF-8 HOME="$scratch" XDG_RUNTIME_DIR="$scratch/run" \
     XDG_CONFIG_HOME="$scratch/config" XDG_STATE_HOME="$scratch/state" \
     XDG_DATA_HOME="$scratch/data" XDG_CACHE_HOME="$scratch/cache" \
-    XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway LIBGL_ALWAYS_SOFTWARE=1 \
+    XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 \
     dbus-run-session -- bash "$(realpath -- "$0")" --private
 fi
 : "${DBUS_SESSION_BUS_ADDRESS:?Private session bus required}"
@@ -55,6 +55,7 @@ id = "notifications"
 entry = "history.luau"
 width = 360
 height = "content"
+max_height = 480
 placement = "floating"
 
 [[panel]]
@@ -62,6 +63,7 @@ id = "ordinary"
 entry = "ordinary.luau"
 width = 360
 height = "content"
+max_height = 480
 placement = "floating"
 TOML
 cat > "$plugin/ordinary.luau" <<'LUAU'
@@ -170,9 +172,12 @@ notify() {
 }
 wait_for notify 'Private Fixture' 'Fixture excluded'
 notify 'Visible Fixture' 'Fixture visible'
-[[ $(msg notification-prism-test form 5000) == ok ]]
-msg notification-prism-test state > "$HOME/prism.json"
-jq -e '.testClock and any(.entries[]; .prism and .formed)' "$HOME/prism.json"
+prism_ready() {
+  [[ $(msg notification-prism-test form 5000) == ok ]] &&
+    msg notification-prism-test state > "$HOME/prism.json" &&
+    jq -e '.testClock and (.entries | length == 1) and any(.entries[]; .prism and .front >= 1.0)'       "$HOME/prism.json"
+}
+wait_for prism_ready
 [[ $(msg panel-toggle "$panel") == ok ]]
 fixture_log="$XDG_CACHE_HOME/noctalia/noctalia.log"
 wait_for grep -Fq qoopa-history-snapshot-ok "$fixture_log"
