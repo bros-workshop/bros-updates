@@ -9,7 +9,7 @@ import stat
 import subprocess
 import tempfile
 
-from fixed_release import OID, TAG, digest, require
+from fixed_release import OID, TAG, digest, directory, require
 from fixed_release_adopter import inventory, load_json, package_differences
 from fixed_release_alpm import Transaction
 from fixed_release_apply import exclusive, flush_packages, mismatch_report, owned, owned_tree, record, sync_dir
@@ -238,10 +238,16 @@ def restore_shell(root, snapshot, expected):
             continue
         path = root / name.rstrip("/")
         if wanted[0] == "directory":
-            if not path.exists():
+            if current[name] is None:
                 path.mkdir(mode=wanted[1])
-                os.chown(path, wanted[2], wanted[3])
-                path.chmod(wanted[1])
+            with directory(path) as fd:
+                info = os.fstat(fd)
+                require(info.st_uid == 0 and not info.st_mode & 0o022,
+                        f"Unsafe recovery directory: {path}")
+                os.fchown(fd, wanted[2], wanted[3])
+                os.fchmod(fd, wanted[1])
+                os.fsync(fd)
+            sync_dir(path.parent)
         else:
             replace_file(snapshot / name, path)
     actual = shell_evidence(root, expected)

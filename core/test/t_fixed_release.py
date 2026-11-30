@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 from functools import partial
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -19,7 +20,7 @@ from fixed_release import FORMAT, REVISION, copy_input, digest, directory
 from fixed_release_alpm import Transaction
 from fixed_release_adopter import package_differences
 from fixed_release_apply import apply, atomic, exclusive, mismatch_report, record
-from fixed_release_recovery import TOKEN, protect, recover, tree
+from fixed_release_recovery import TOKEN, protect, recover, restore_shell, tree
 
 BASE = Path("/run/fixed-test")
 STAGE = BASE / "stage"
@@ -413,6 +414,24 @@ def expect_failure(call, fragment):
         assert fragment in str(error), str(error)
     else:
         raise AssertionError(f"Expected failure: {fragment}")
+
+
+mode_root = BASE / "directory-mode-recovery"
+mode_root.mkdir()
+mode_target = mode_root / "usr"
+mode_target.mkdir(mode=0o700)
+unrelated_file = mode_target / "other-package"
+unrelated_file.write_bytes(b"keep unrelated contents")
+expected_mode = {"usr/": tree(mode_target)["."]}
+mode_target.chmod(0o755)  # Mode installed by the actual Qoopa archive.
+restore_shell(mode_root, mode_root / "unused", expected_mode)
+assert stat.S_IMODE(mode_target.stat().st_mode) == 0o700
+assert unrelated_file.read_bytes() == b"keep unrelated contents"
+mode_link = mode_root / "redirect"
+mode_link.symlink_to(mode_target)
+expect_failure(lambda: restore_shell(mode_root, mode_root / "unused",
+                                    {"redirect/": expected_mode["usr/"]}), "Unsafe recovery object")
+assert unrelated_file.read_bytes() == b"keep unrelated contents"
 
 
 for name, interrupt_at in (("recovery-before", "prepared"), ("recovery-partial", "partial"),
