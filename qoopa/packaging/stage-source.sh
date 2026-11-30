@@ -27,6 +27,6 @@ for entry in "${entries[@]}"; do
     *) source_entries+=("$entry") ;;
   esac
 done
-git -C "$repo" archive --format=tar --mtime='@0' --prefix="$prefix/" "$tree" -- "${source_entries[@]}" |
+git -C "$repo" -c tar.umask=0022 archive --format=tar --mtime='@1795184512' --prefix="$prefix/" "$tree" -- "${source_entries[@]}" |
   gzip -n -6 > "$output/$prefix.tar.gz"
 (cd "$output" && sha256sum "$prefix.tar.gz")
