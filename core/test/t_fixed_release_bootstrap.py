@@ -41,6 +41,21 @@ def rejected(call, exception, message):
         raise AssertionError(f"Expected refusal: {message}")
 
 
+# Older oz5 Snapper creates a root checkpoint without writing userdata.
+observed_snapshot = {
+    "number": 4, "default": False, "active": False, "user": "root", "type": "single",
+    "cleanup": "", "description": "BrOS before update (v2026.11.0)", "userdata": None,
+    "read-only": True,
+}
+with patch.object(boot, "command", return_value=boot.json.dumps({"root": [observed_snapshot]})) as snapper:
+    assert boot.snapshot_identity("4", "v2026.11.0", boot.FIELD) == ("/usr/bin/snapper", "--no-dbus", "-c", "root")
+    assert snapper.call_args.args[:7] == ("/usr/bin/snapper", "--no-dbus", "-c", "root", "--jsonout", "list", "--type")
+    for changes in ({"userdata": {"bros-update": "foreign"}}, {"user": "oz"}, {"read-only": False}):
+        snapper.return_value = boot.json.dumps({"root": [observed_snapshot | changes]})
+        rejected(lambda: boot.snapshot_identity("4", "v2026.11.0", boot.FIELD), ValueError,
+                 "The recorded Snapper checkpoint does not match this update.")
+
+
 for signer in (key, other_key):
     run("/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", signer)
 fingerprint = run("/usr/bin/ssh-keygen", "-l", "-E", "sha256", "-f", key.with_suffix(".pub")).split()[1].encode()

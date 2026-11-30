@@ -229,7 +229,7 @@ def snapshot_identity(number, version, commit):
     row = snapshots[0]
     check(row["default"] is False and row["active"] is False and row["user"] == "root"
           and row["type"] == "single" and row["cleanup"] == ""
-          and row["read-only"] is True and row["userdata"] in ({}, {"bros-update": "pending"})
+          and row["read-only"] is True and row["userdata"] in (None, {}, {"bros-update": "pending"})
           and row["description"] in {f"BrOS before update ({version})",
                                      f"BrOS before update ({commit})"},
           "The recorded Snapper checkpoint does not match this update.")
