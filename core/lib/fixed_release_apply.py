@@ -13,7 +13,7 @@ import tempfile
 from fixed_release import (ANCHOR, LEXAR, PUBLIC_PREDECESSORS, REVISION, authenticate, closure, digest, directory, inspect_payload,
                            make_generation, profile_name, read_manifest, require, select_manifest)
 from fixed_release_adopter import (check_transaction, expected, inventory, load_json, match,
-                                   mismatches, profile_mismatch, SHA, shape)
+                                   package_differences, SHA, shape)
 from fixed_release_alpm import Transaction
 
 
@@ -52,6 +52,44 @@ def atomic(path, content, mode=0o600):
 
 def record(path, data):
     atomic(path, (json.dumps(data, sort_keys=True, indent=2) + "\n").encode())
+
+
+def mismatch_report(state, differences, *, undo=False):
+    """Write the complete diff separately from the signed transition and recovery records."""
+    owned_tree(state.parent)
+    state.mkdir(mode=0o700, exist_ok=True)
+    owned(state, private=True)
+    path = state / ("undo-package-mismatch.txt" if undo else "package-mismatch.txt")
+    complete = []
+    examples = []
+    for name, tested, installed in differences:
+        if tested is None:
+            version, arch = installed
+            complete.append(f"{name} {version} ({arch}): extra")
+            examples.append(f"{name}: extra, not in the tested set")
+        elif installed is None:
+            version, arch = tested
+            complete.append(f"{name}: missing (expected {version} ({arch}))")
+            examples.append(f"{name}: missing (BrOS expects {version})")
+        else:
+            version, arch = installed
+            expected_version, expected_arch = tested
+            complete.append(f"{name} {version} ({arch}): expected {expected_version} ({expected_arch})")
+            if arch != expected_arch:
+                examples.append(f"{name} {version} ({arch}): BrOS tested {expected_version} ({expected_arch})")
+            else:
+                examples.append(f"{name} {version}: BrOS tested {expected_version}")
+    atomic(path, ("\n".join(complete) + "\n").encode())
+    count = len(differences)
+    if undo:
+        summary = ("1 package changed" if count == 1 else f"{count} packages changed")
+        return f"Can't roll back yet: {summary} after the update, so nothing was rolled back. See them: sudo cat {path}"
+    summary = ("1 installed package doesn't match" if count == 1
+               else f"{count} installed packages don't match")
+    preview = "\n".join(f"  {example}" for example in examples[:3])
+    return (f"Hold up, bro. {summary} what BrOS tested. Your system packages haven't changed."
+            f"\n{preview}\nSee the full list: sudo cat {path}\n"
+            "Send it to whoever set up your BrOS, or run bro doctor.")
 
 
 @contextmanager
@@ -178,7 +216,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 if protect is not None:
                     verify_boot(root, state)
                 verify_generation(repos / previous["generation"], previous["files"], config, sync)
-            return "Fixed release already active."
+            return "Your BrOS system packages are already locked in."
 
         with (directory(stage) as inputs, tempfile.TemporaryDirectory(dir=state) as temporary,
               tempfile.TemporaryDirectory(dir=repos) as staging):
@@ -199,7 +237,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 before = inventory(transaction.installed())
                 wanted = expected(lock, pending["selected"])
                 if before != wanted:
-                    raise ValueError(profile_mismatch(mismatches(wanted, before)))
+                    raise ValueError(mismatch_report(state, package_differences(wanted, before)))
                 qoopa = {key: value for key, value in manifest["qoopa"].items() if key != "size"}
                 additions, removals = transaction.prepare(payload, qoopa)
                 after = before.copy()
@@ -224,7 +262,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     protect(root, state, data, transaction.outgoing_paths, transaction.incoming_paths)
                 atomic(state / "pacman.conf.before", old)
                 record(journal, data)
-                print("Switching to the fixed BrOS package set…", flush=True)
+                print("Locking in the tested BrOS package set…", flush=True)
 
                 require(digest(payload) == qoopa["sha256"] and
                         payload.stat().st_size == manifest["qoopa"]["size"],
@@ -257,4 +295,5 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     data["active_evidence"] = active_evidence(root)
                 data["phase"] = "active"
                 record(journal, data)
-                return "Fixed release active."
+                return ("Locked in. Your system packages now stay on the set BrOS tested, until the next BrOS release. "
+                        "Changed your mind? bro update undo")

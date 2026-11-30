@@ -11,8 +11,8 @@ import stat
 import subprocess
 import tarfile
 
-from fixed_release_adopter import (expected, GROUPS, identity, load_json, match, mismatches,
-                                   profile_mismatch, SHA, shape)
+from fixed_release_adopter import (expected, GROUPS, identity, load_json, match,
+                                   package_differences, ProfileMismatch, SHA, shape)
 
 FORMAT = "bros-fixed-release-transition-v1"
 PROFILE_FORMAT = "bros-fixed-release-transition-v2"
@@ -224,11 +224,11 @@ def match_profile(manifest, lock, factory, actual):
         selected = list(groups)
         variant = select_manifest(manifest, selected, factory)
         wanted = expected(profile_lock(lock, variant), selected)
-        reports.append((mismatches(wanted, actual), variant))
+        reports.append((package_differences(wanted, actual), variant))
     matches = [variant for differences, variant in reports if not differences]
     if not matches:
         closest = min(reports, key=lambda report: len(report[0]))[0]
-        raise ValueError(profile_mismatch(closest))
+        raise ProfileMismatch(closest)
     require(len(matches) == 1, "Installed packages match more than one signed profile.")
     return matches[0]
 

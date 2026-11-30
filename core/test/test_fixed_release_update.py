@@ -1,5 +1,6 @@
 """Exercise manual undo and desktop retry with a simulated installed root helper."""
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, nullcontext, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import sys
@@ -59,6 +60,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
 
     assert not discover()
     journal_path.write_text(json.dumps(journal))
+    assert discover() == "42"
     assert not discover(previous="a" * 40)
     assert not discover(commit="a" * 40)
     assert not discover(version="v2026.12.2")
@@ -72,6 +74,10 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
     assert not discover()
     journal_path.write_text(json.dumps(journal))
 
+    refusal = ("Can't roll back yet: 2 packages changed after the update, so nothing was rolled back. "
+               "See them: sudo cat /var/lib/bros-fixed-release/undo-package-mismatch.txt")
+    refuse_restore = False
+
     def root_command(*args, **kwargs):
         assert args[:3] == ("sudo", "-n", helper)
         action, *identity = args[3:]
@@ -83,6 +89,8 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
             assert identity == ["42", predecessor]
         else:
             assert action == "restore" and identity == ["42", predecessor, transition, tag]
+        if refuse_restore:
+            return update.subprocess.CompletedProcess(args, 1, "", refusal + "\n")
         return update.subprocess.CompletedProcess(args, 0, "", "")
 
     def install(ident, components, *, user_only):
@@ -95,6 +103,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
             "HOME": home, "STATE": state, "RELEASE": release, "RECORD": record, "STATUS": status,
             "FIXED_RECOVERY": helper, "sudo_ticket": nullcontext, "run": root_command,
             "ready": lambda: (transition, transition), "install": install,
+            "active_version": lambda: "v2026.11.0",
             "check_tree": lambda *args, **kwargs: events.append("prerequisites"),
             "flip": lambda *args: events.append("flip"), "checkout": lambda *args: None,
         }.items():
@@ -102,16 +111,36 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
         stack.enter_context(patch.object(update.snapshots, "finish"))
         refresh = stack.enter_context(patch.object(update, "refresh", side_effect=OSError("desktop retry")))
         update.save(record, completed)
+        refuse_restore = True
         try:
-            update.apply({"channel": "stable"}, "undo")
+            with redirect_stdout(StringIO()) as output:
+                update.apply({"channel": "stable"}, "undo")
+        except update.UpdateError as error:
+            assert str(error) == refusal
+        else:
+            raise AssertionError("Expected root package recovery refusal")
+        assert output.getvalue() == "Rolling back to your previous BrOS release…\n"
+        assert events == ["discover", "restore"]
+        assert managed.read_bytes() == b"new desktop"
+        events.clear()
+        refuse_restore = False
+        update.save(record, completed)
+        try:
+            with redirect_stdout(StringIO()) as output:
+                update.apply({"channel": "stable"}, "undo")
         except OSError as error:
             assert str(error) == "desktop retry"
         else:
             raise AssertionError("Expected the desktop refresh to fail")
+        assert output.getvalue() == "Rolling back to your previous BrOS release…\n"
         assert update.read(record, {})["pending"]["fixed_undo"]
         assert events == ["discover", "restore", "prerequisites", "flip", "desktop"]
         refresh.side_effect = None
-        update.apply({"channel": "stable"}, "undo")
+        with redirect_stdout(StringIO()) as output:
+            update.apply({"channel": "stable"}, "undo")
+        assert output.getvalue().splitlines() == [
+            "Rolling back to your previous BrOS release…", "Rolled back. You're on v2026.11.0 again.",
+        ]
         saved = update.read(record, {})
         assert saved["current"] == old and saved["snapshots"]["fixed_release"] == "42"
         assert "pending" not in saved and "previous" not in saved

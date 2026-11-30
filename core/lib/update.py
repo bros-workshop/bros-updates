@@ -639,12 +639,14 @@ def fixed_recovery(action, *arguments, optional=False):
     raise UpdateError(safe_text(result.stderr) or "Fixed-release recovery could not finish.")
 
 
-def recover(record):
+def recover(record, *, undo=False):
     pending = record["pending"]
     old = pending["old"]
     fixed = False
     if not pending.get("user_only"):
         if transition := pending.get("fixed_undo"):
+            if undo:
+                print("Rolling back to your previous BrOS release…", flush=True)
             fixed = fixed_recovery("restore", pending["snapshot"], old["commit"],
                                    transition["commit"], transition["tag"])
         else:
@@ -657,7 +659,11 @@ def recover(record):
             raise UpdateError(f"Pacman is still locked. Wait for the package transaction before retrying recovery. "
                               f"Snapper root snapshot #{pending['snapshot']} is available for system recovery.")
         check_tree(RELEASE / old["id"], pending["components"])
-    print("Restoring the previous BrOS release and reinstalling its files…", flush=True)
+    if undo and fixed:
+        if not pending.get("fixed_undo"):
+            print("Rolling back to your previous BrOS release…", flush=True)
+    else:
+        print("Restoring the previous BrOS release and reinstalling its files…", flush=True)
     flip(old["id"], old["id"])
     checkout(old["commit"], pending["branch"])
     remove_additions(pending["components"], old["managed"])
@@ -677,7 +683,11 @@ def recover(record):
         record["snapshots"] = kept
     save(RECORD, record)
     snapshots.finish(run, pending.get("snapshot"), kept)
-    print("Restored the previous BrOS release.")
+    if undo and fixed:
+        version = old.get("tag") or active_version()
+        print(f"Rolled back. You're on {version} again." if version else "Rolled back to your previous BrOS release.")
+    else:
+        print("Restored the previous BrOS release.")
     if not fixed and pending.get("packages_started"):
         print(f"System packages may have changed. Snapper root snapshot #{pending['snapshot']} is available for system recovery.")
 
@@ -695,7 +705,7 @@ def apply(config, target, *, verified_local=None, user_only=False):
             recovery = "bro dev daily undo" if pending_local else "bro update undo"
             raise UpdateError(f"An update was interrupted. Run {recovery} to recover, then retry.")
         with nullcontext() if pending_local else sudo_ticket():
-            recover(record)
+            recover(record, undo=True)
         return
     if record.get("current", {}).get("workbench") and not user_only:
         raise UpdateError("This desktop follows the private workbench. Use bro daily status for its updates.")
@@ -718,7 +728,7 @@ def apply(config, target, *, verified_local=None, user_only=False):
                                           "snapshot": number, "fixed_undo": {"commit": old_commit, "tag": tag},
                                           "release_previous": ""}}
                     save(RECORD, record)
-                    recover(record)
+                    recover(record, undo=True)
                     STATUS.unlink(missing_ok=True)
                     return
     elif verified_local is not None:

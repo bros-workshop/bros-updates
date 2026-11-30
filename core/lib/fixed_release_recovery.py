@@ -10,9 +10,9 @@ import subprocess
 import tempfile
 
 from fixed_release import OID, TAG, digest, require
-from fixed_release_adopter import inventory, load_json
+from fixed_release_adopter import inventory, load_json, package_differences
 from fixed_release_alpm import Transaction
-from fixed_release_apply import exclusive, flush_packages, owned, owned_tree, record, sync_dir
+from fixed_release_apply import exclusive, flush_packages, mismatch_report, owned, owned_tree, record, sync_dir
 
 STATE = Path("/var/lib/bros-fixed-release")
 DB = "var/lib/pacman"
@@ -333,8 +333,10 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                     "Protected pacman.conf differs from the approved checkpoint.")
             if journal["phase"] == "active":
                 transaction = Transaction(root, database, state / "alpm.log")
-                require(inventory(transaction.installed_from_disk()) == inventory(journal["after"]),
-                        "Packages changed since the freeze. Resolve them before undo.")
+                differences = package_differences(inventory(journal["after"]),
+                                                   inventory(transaction.installed_from_disk()))
+                if differences:
+                    raise ValueError(mismatch_report(state, differences, undo=True))
                 require(active_evidence(root) == journal["active_evidence"],
                         "Pacman configuration or installed package records changed since the freeze.")
             if journal["phase"] != "restored":

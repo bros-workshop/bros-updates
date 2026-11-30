@@ -115,25 +115,32 @@ def expected(lock, selected, *, ahead=None, lock_sha256=None):
     return result
 
 
+def package_differences(wanted, actual):
+    """Return the tested and installed identity for each differing package."""
+    return [(name, wanted.get(name), actual.get(name))
+            for name in sorted(wanted.keys() | actual.keys())
+            if wanted.get(name) != actual.get(name)]
+
+
 def mismatches(wanted, actual):
     """Compare complete sets and return human-readable, stable diagnostics."""
     errors = []
-    for name in sorted(wanted.keys() | actual.keys()):
-        if name not in wanted:
-            errors.append(f"{name} {actual[name][0]} is installed outside the approved profile.")
-        elif name not in actual:
-            errors.append(f"{name} is missing. The approved version is {wanted[name][0]} ({wanted[name][1]}).")
-        elif wanted[name] != actual[name]:
-            version, arch = actual[name]
-            approved, approved_arch = wanted[name]
+    for name, tested, installed in package_differences(wanted, actual):
+        if tested is None:
+            errors.append(f"{name} {installed[0]} is installed outside the approved profile.")
+        elif installed is None:
+            errors.append(f"{name} is missing. The approved version is {tested[0]} ({tested[1]}).")
+        else:
+            version, arch = installed
+            approved, approved_arch = tested
             errors.append(f"{name} is {version} ({arch}). The approved version is {approved} ({approved_arch}).")
     return errors
 
 
-def profile_mismatch(errors):
-    """Show a few package differences without dumping the installed set."""
-    examples = "\n".join(errors[:3])
-    return f"Installed packages differ from the approved BrOS profile ({len(errors)} mismatched).\n{examples}"
+class ProfileMismatch(ValueError):
+    def __init__(self, differences):
+        self.differences = differences
+        super().__init__(f"{len(differences)} installed packages differ from the tested BrOS package set.")
 
 
 def compare(lock, selected, installed, qoopa, *, planned=None, ahead=None, lock_sha256=None):

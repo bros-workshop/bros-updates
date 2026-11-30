@@ -17,7 +17,8 @@ from unittest.mock import patch
 sys.path.insert(0, sys.argv[1])
 from fixed_release import FORMAT, REVISION, copy_input, digest, directory
 from fixed_release_alpm import Transaction
-from fixed_release_apply import apply, atomic, exclusive, record
+from fixed_release_adopter import package_differences
+from fixed_release_apply import apply, atomic, exclusive, mismatch_report, record
 from fixed_release_recovery import TOKEN, protect, recover, tree
 
 BASE = Path("/run/fixed-test")
@@ -26,6 +27,9 @@ SIGNER = BASE / "signer"
 SOURCE = BASE / "source"
 ANCHOR = ""
 TAG = "v2026.12.1"
+SUCCESS = ("Locked in. Your system packages now stay on the set BrOS tested, until the next BrOS release. "
+           "Changed your mind? bro update undo")
+PROGRESS = "Locking in the tested BrOS package set…\n"
 
 
 def cmd(*args, cwd=BASE, data=None, ok=True):
@@ -244,6 +248,49 @@ commit = submit(manifest)
 reject(world("extra", commit), "only the authenticated transition inputs")
 (STAGE / "extra.pkg.tar.zst").unlink()
 
+# First preflight can refuse before a state directory or a recovery journal exists.
+preflight_state = BASE / "refused-state"
+differences = package_differences({"arch": ("1-1", "any"), "missing": ("2-1", "any")},
+                                  {"arch": ("1-1", "x86_64"), "extra": ("3-1", "any"),
+                                   "other": ("4-1", "any")})
+message = mismatch_report(preflight_state, differences)
+report = preflight_state / "package-mismatch.txt"
+assert message.splitlines() == [
+    "Hold up, bro. 4 installed packages don't match what BrOS tested. Your system packages haven't changed.",
+    "  arch 1-1 (x86_64): BrOS tested 1-1 (any)",
+    "  extra: extra, not in the tested set",
+    "  missing: missing (BrOS expects 2-1)",
+    f"See the full list: sudo cat {report}",
+    "Send it to whoever set up your BrOS, or run bro doctor.",
+]
+assert preflight_state.stat().st_mode & 0o777 == 0o700
+assert report.stat().st_uid == 0 and report.stat().st_mode & 0o777 == 0o600
+assert len(report.read_text().splitlines()) == 4 and "other 4-1 (any): extra" in report.read_text()
+assert not (preflight_state / "journal.json").exists()
+# Atomic replacement must never follow a report symlink into recovery evidence.
+sentinel = preflight_state / "pending.json"
+sentinel.write_text("preserve authorization")
+report.unlink()
+report.symlink_to(sentinel)
+mismatch_report(preflight_state, differences[:1])
+assert not report.is_symlink() and sentinel.read_text() == "preserve authorization"
+assert report.read_text() == "arch 1-1 (x86_64): expected 1-1 (any)\n"
+assert report.stat().st_mode & 0o777 == 0o600
+
+mismatch = world("before-mismatch", commit)
+real_installed = Transaction.installed
+
+
+def changed_inventory(transaction):
+    return [row | {"arch": "x86_64"} if row["name"] == "library" else row
+            for row in real_installed(transaction)]
+
+
+with patch.object(Transaction, "installed", changed_inventory):
+    reject(mismatch, "1 installed package doesn't match what BrOS tested. Your system packages haven't changed.")
+assert (mismatch[1] / "package-mismatch.txt").read_text() == "library 1-1 (x86_64): expected 1-1 (any)\n"
+assert go(mismatch) == (SUCCESS, PROGRESS)
+
 paths = world("success", commit)
 root, state, repos = paths
 boot = root / "boot"
@@ -273,8 +320,8 @@ def mutate_stage(transaction, payload, artifact):
 with patch.object(Transaction, "prepare", mutate_stage):
     message, output = go(paths)
 source.write_bytes(source_bytes)
-assert message == "Fixed release active."
-assert output == "Switching to the fixed BrOS package set…\n"
+assert message == SUCCESS
+assert output == PROGRESS
 journal_path = state / "journal.json"
 assert journal_path.stat().st_mode & 0o777 == 0o600
 plan = json.loads(journal_path.read_bytes())
@@ -285,7 +332,7 @@ assert len(plan["before"]) == len(plan["after"]) == 3
 assert (root / "usr/bin/noctalia").read_text().strip() == "1:5.6.0-1.5"
 assert (root / "usr/share/consumer").read_text().strip() == "2:1-1"
 assert boot_asset.read_bytes() == b"known-good kernel"
-assert go(paths) == ("Fixed release already active.", "")
+assert go(paths) == ("Your BrOS system packages are already locked in.", "")
 assert list(repos.iterdir()) == [repos / plan["generation"]]
 
 conf = root / "etc/pacman.conf"
@@ -307,7 +354,7 @@ for db in (repos / plan["generation"]).glob("*.db"):
     assert digest(sync / db.name) == digest(db)
 assert cmd(*pacman, "-Si", "noctalia", ok=False).returncode != 0
 assert b"1:5.6.0-1.5" in cmd(*pacman, "-Sp", "noctalia").stdout
-assert go(paths)[0] == "Fixed release already active."
+assert go(paths)[0] == "Your BrOS system packages are already locked in."
 
 interrupted = world("interrupted", commit)
 real_commit = Transaction.apply
@@ -426,7 +473,25 @@ for name, interrupt_at in (("recovery-before", "prepared"), ("recovery-partial",
             if interrupt_at:
                 expect_failure(invoke, "recovery test interruption")
             else:
-                assert invoke()[0] == "Fixed release active."
+                assert invoke()[0] == SUCCESS
+    if interrupt_at is None:
+        assert not recover("42", 1000, root=root, state=state, failure=True)
+        journal_path = state / "journal.json"
+        active_journal = journal_path.read_bytes()
+        real_disk = Transaction.installed_from_disk
+
+        def wrong_arch(transaction):
+            return [row | {"arch": "x86_64"} if row["name"] == "library" else row
+                    for row in real_disk(transaction)]
+
+        with patch.object(Transaction, "installed_from_disk", wrong_arch):
+            report = state / "undo-package-mismatch.txt"
+            expect_failure(restore, f"Can't roll back yet: 1 package changed after the update, "
+                                    f"so nothing was rolled back. See them: sudo cat {report}")
+        assert report.read_text() == "library 1-1 (x86_64): expected 1-1 (any)\n"
+        assert report.stat().st_uid == 0 and report.stat().st_mode & 0o777 == 0o600
+        assert journal_path.read_bytes() == active_journal
+        assert config.read_bytes() != (checkpoint / "etc/pacman.conf").read_bytes()
     unrelated.write_bytes(b"unrelated package file edit")
     home_file.write_bytes(b"new user save")
     assert restore(check_only=True)
@@ -527,8 +592,8 @@ for profile in manifest["profiles"]:
             "--dbpath", root / "var/lib/pacman", "--logfile", state / "fixture.log", "--noconfirm", "-U",
             *(optional[group][0] for group in selected))
     message, output = go(paths, stage)
-    assert message == "Fixed release active."
-    assert output == "Switching to the fixed BrOS package set…\n"
+    assert message == SUCCESS
+    assert output == PROGRESS
     journal = json.loads((state / "journal.json").read_bytes())
     before = {row["name"] for row in journal["before"]}
     after = {row["name"] for row in journal["after"]}

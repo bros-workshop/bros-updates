@@ -2,6 +2,7 @@
 """Root-only entry point. Install with the fixed_release modules as siblings."""
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
@@ -38,16 +39,30 @@ def main():
 
     try:
         print(apply(Path(sys.argv[1]), protect=protect_for_caller))
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, KeyboardInterrupt):
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError,
+            tarfile.TarError, KeyboardInterrupt) as apply_error:
+        number = None
         try:
             if (STATE / "journal.json").exists():
-                number = read(STATE / "recovery.json")["snapshot"]
-                if recover(number, uid, failure=True):
-                    print(f"Restored packages and configuration from checkpoint #{number}.",
-                          file=sys.stderr)
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-            print(f"Package recovery stopped. Use the recorded checkpoint to recover. {error}",
-                  file=sys.stderr)
+                journal = read(STATE / "journal.json")
+                if journal["phase"] in {"prepared", "packages-applied", "restoring"}:
+                    saved = read(STATE / "recovery.json")
+                    if (uid in (0, saved["uid"]) and saved["recovery"] == journal["authorization"]["recovery"]
+                            and re.fullmatch(r"[1-9][0-9]*", saved["snapshot"])):
+                        number = saved["snapshot"]
+                    if recover(saved["snapshot"], uid, failure=True):
+                        sys.exit("That didn't land, so BrOS put your system packages and package settings back "
+                                 f"the way they were (safety point #{saved['snapshot']}). "
+                                 f"Details: {apply_error or 'Interrupted.'}")
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError,
+                KeyboardInterrupt) as recovery_error:
+            next_step = "Ask whoever set up your BrOS to help with package recovery."
+            if number:
+                next_step = (f"The update recorded safety snapshot #{number}. After addressing the recovery error, run:\n"
+                             f"  sudo {INSTALL / 'bro-fixed-release-recover.py'} retry-packages {number}")
+            sys.exit("That didn't land, and BrOS couldn't put your system packages back by itself. "
+                     f"Don't reboot yet. {next_step}\n"
+                     f"Details: {recovery_error or 'Interrupted.'} / {apply_error or 'Interrupted.'}")
         raise
 
 
@@ -55,4 +70,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, tarfile.TarError, KeyboardInterrupt) as error:
-        sys.exit(f"Fixed release: {error}")
+        sys.exit(str(error) or "BrOS update interrupted.")

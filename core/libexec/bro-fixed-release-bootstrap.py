@@ -356,7 +356,8 @@ def legacy_action(action):
                     "/usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py", "--monitor-legacy")
             result = subprocess.run([INSTALL / "bro-fixed-release.py", STATE / "legacy-stage"],
                                     env=ENV | {"SUDO_UID": str(uid)})
-            check(result.returncode == 0, "The fixed BrOS package switch stopped.")
+            if result.returncode:
+                sys.exit(1)
         return
     if action == "--monitor-legacy":
         pid, started = context["controller"]
@@ -438,9 +439,9 @@ def transition(args):
     sys.dont_write_bytecode = True
     from fixed_release import (PROFILE_FORMAT, PUBLIC_PREDECESSORS, directory, inspect_payload, make_generation,
                                match_profile, profile_db_path, read_manifest)
-    from fixed_release_adopter import inventory, load_json
+    from fixed_release_adopter import inventory, load_json, ProfileMismatch
     from fixed_release_alpm import Transaction
-    from fixed_release_apply import atomic, digest, exclusive, owned, record, sync_dir
+    from fixed_release_apply import atomic, digest, exclusive, mismatch_report, owned, record, sync_dir
     from fixed_release_recovery import boot_evidence, snapshot_tree
 
     manifest = load_json(signed_blob(private, commit, MANIFEST, 65536))
@@ -462,7 +463,10 @@ def transition(args):
     if old["commit"] in PUBLIC_PREDECESSORS:
         check(old_version == PUBLIC_PREDECESSORS[old["commit"]], "Signed public predecessor version differs.")
         factory = retained_factory(FACTORY_MEDIA)
-    variant = match_profile(manifest, lock, factory, actual)
+    try:
+        variant = match_profile(manifest, lock, factory, actual)
+    except ProfileMismatch as error:
+        raise ValueError(mismatch_report(STATE, error.differences)) from error
     selected = variant["selected"]
     for origin in variant["databases"]:
         check(origin in {"bros", "core", "extra", "multilib", "cachyos"}, "Invalid frozen database origin.")
@@ -535,4 +539,4 @@ if __name__ == "__main__":
             check(len(sys.argv) == 6, "Run the isolated bootstrap from the legacy root hook.")
             transition(sys.argv[1:])
     except (OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError) as error:
-        sys.exit(f"Fixed release bootstrap: {error}")
+        sys.exit(str(error) or "BrOS update interrupted.")
