@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import update_packages as packages
 import update_snapshots as snapshots
 from fixed_desktop_outputs import Checkpoint
+from fixed_release import LEXAR, REVISION
 
 
 VERSION = re.compile(r"v(20[0-9]{2})\.(1[0-2]|[1-9])\.(0|[1-9][0-9]{0,5})")
@@ -779,7 +780,11 @@ def recover(record, *, undo=False):
     checkout(old["commit"], pending["branch"])
     remove_additions(pending["components"], old["managed"])
     skip_root = fixed or fixed_desktop or fixed_runtime_present() or pending.get("user_only", False)
-    install("current" if desktop_checkpoint else old["id"], pending["components"], user_only=skip_root)
+    reinstall_id = old["id"]
+    if desktop_checkpoint:
+        with desktop_undo_errors():
+            reinstall_id = desktop_checkpoint.reinstall_id(reinstall_id, factory=old["commit"] in {LEXAR, REVISION})
+    install(reinstall_id, pending["components"], user_only=skip_root)
     if skip_root:
         refresh(fixed_desktop=True)
     else:

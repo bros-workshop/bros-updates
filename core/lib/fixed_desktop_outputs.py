@@ -21,6 +21,8 @@ PREVIEWS = (
     "preset-golden-era", "preset-minimal", "preset-neon", "preset-terminal",
 )
 LIMIT = 512 * 1024
+SETTINGS_LIMIT = 128 * 1024
+MANAGED_KINDS = {"file", "fragment", "link"}
 # Four images of every target, with base64 expansion and room for manifest rows.
 CHECKPOINT_LIMIT = 64 * 1024**2
 
@@ -115,7 +117,7 @@ def matches(image, row, mode):
     owner, kind, _ = row
     if "link" in image:
         return kind == "link" and owner == image["link"]
-    return (kind == "file" and image["mode"] == mode
+    return (kind in {"file", "fragment"} and image["mode"] == mode
             and owner == hashlib.sha256(contents(image)).hexdigest())
 
 
@@ -126,15 +128,37 @@ class Checkpoint:
             raise ValueError("Invalid desktop checkpoint identity.")
         self.home = home
         self.updates = updates
+        self.release = release_lib / "release"
         self.path = updates / f"fixed-desktop-{predecessor}-{transition}-{snapshot}.json"
+        self.launcher = data / "applications/hyprbro-term.desktop"
         owned = {
-            "lingo": [data / "applications/hyprbro-term.desktop"],
+            "lingo": [self.launcher],
             "lift": [release_lib / "lift/lift-helper"],
             "bouncer": [data / f"hyprbro/customize/bouncer/{name}.jpg" for name in PREVIEWS],
         }
         self.targets = {
             str(path): component for component, paths in owned.items() if component in components for path in paths
         }
+        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+        config = Path(os.environ.get("HYPRBRO_CONFIG") or config_home / "hyprbro")
+        hypr = Path(os.environ.get("HYPRBRO_HYPR") or config_home / "hypr") / "hyprbro"
+        customize = data / "hyprbro/customize"
+        settings = {
+            "drip": [customize / "drip.json"],
+            "dropin": [customize / "boot.json"],
+            "fit": [customize / "appearance.json", customize / "fit.json"],
+            "kickflip": [customize / "kickflip.json"],
+            "lingo": [customize / "lingo.json", hypr / "70-lingo.lua", config / "lingo/kitty.conf"],
+            "longboard": [customize / f"{name}.json" for name in ("longboard", "wallpapers", "windows")],
+            "peaceout": [customize / "power.json", hypr / "63-peaceout.lua"],
+            "topshelf": [config_home / "noctalia/topshelf.toml"],
+            "welcome": [customize / "welcome.json"],
+            "zone": [customize / "zone.json"],
+        }
+        self.settings = {
+            str(path): component for component, paths in settings.items() if component in components for path in paths
+        }
+        self.targets.update(self.settings)
 
     def manifest(self, component):
         return self.updates.parent / "manifest" / f"{component}.tsv"
@@ -150,8 +174,24 @@ class Checkpoint:
             raise ValueError("Desktop checkpoint manifest must be a regular file.")
         return [row.split("\t", 2) for row in contents(image).decode().splitlines()]
 
+    def inspect_target(self, name):
+        return inspect(self.home, Path(name), limit=SETTINGS_LIMIT if name in self.settings else LIMIT)
+
     def collect(self):
-        return {name: inspect(self.home, Path(name)) for name in self.targets}
+        return {name: self.inspect_target(name) for name in self.targets}
+
+    def reinstall_id(self, old_id, *, factory):
+        record = self.read()
+        name = str(self.launcher)
+        if record:
+            launcher = record["before"].get(name)
+            if matches(launcher, record["owners"].get(name), 0o644) and "data" in launcher:
+                commands = [line for line in contents(launcher).splitlines() if line.startswith(b"Exec=")]
+                for ident in (old_id, "current"):
+                    command = b"Exec=" + os.fsencode(self.release / ident / "lingo/bin/bro-term")
+                    if commands == [command]:
+                        return ident
+        return "current" if factory else old_id
 
     def read(self):
         image = inspect(self.home, self.path, limit=CHECKPOINT_LIMIT)
@@ -175,7 +215,7 @@ class Checkpoint:
         if self.read() is None:
             rows = {component: self.rows(component) for component in set(self.targets.values())}
             owners = {name: next((row for row in rows[component]
-                                 if len(row) == 3 and row[2] == name and row[1] in {"link", "file"}), None)
+                                 if len(row) == 3 and row[2] == name and row[1] in MANAGED_KINDS), None)
                       for name, component in self.targets.items()}
             self.save({"before": self.collect(), "owners": owners})
 
@@ -217,17 +257,17 @@ class Checkpoint:
             rows = self.rows(component)
             names = {name for name, owner in self.targets.items() if owner == component}
             generated = {row[2]: row for row in rows
-                         if len(row) == 3 and row[2] in names and row[1] in {"file", "link"}}
+                         if len(row) == 3 and row[2] in names and row[1] in MANAGED_KINDS}
             for name in sorted(names):
                 path = Path(name)
-                current = inspect(self.home, path)
+                current = self.inspect_target(name)
                 wanted = record["wanted"][name]
                 if (current != wanted and (matches(current, generated.get(name), self.installed_mode(name)) or
                                            current == record["observed"][name] or
                                            current == record.get("applied", record["before"])[name])):
                     put(self.home, path, wanted)
             retained = [row for row in rows
-                        if len(row) != 3 or row[2] not in names or row[1] not in {"link", "file"}]
+                        if len(row) != 3 or row[2] not in names or row[1] not in MANAGED_KINDS]
             retained.extend(record["owners"][name] for name in sorted(names) if record["owners"][name])
             path = self.manifest(component)
             if retained or rows:
