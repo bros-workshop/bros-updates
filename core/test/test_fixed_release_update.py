@@ -100,6 +100,10 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
         managed.write_bytes(b"old desktop")
 
     with ExitStack() as stack:
+        stack.enter_context(patch.dict(update.os.environ, {
+            "XDG_CONFIG_HOME": str(home / ".config"), "XDG_DATA_HOME": str(home / ".local/share"),
+            "HYPRBRO_CONFIG": str(home / ".config/hyprbro"), "HYPRBRO_HYPR": str(home / ".config/hypr"),
+        }))
         for key, value in {
             "HOME": home, "STATE": state, "RELEASE": release, "RECORD": record, "STATUS": status,
             "FIXED_RECOVERY": helper, "sudo_ticket": nullcontext, "run": root_command,

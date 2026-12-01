@@ -126,6 +126,12 @@ class Checkpoint:
         if (not all(re.fullmatch(r"[0-9a-f]{40}", oid) for oid in (predecessor, transition))
                 or predecessor == transition or not re.fullmatch(r"[1-9][0-9]*", snapshot)):
             raise ValueError("Invalid desktop checkpoint identity.")
+        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+        config = Path(os.environ.get("HYPRBRO_CONFIG") or config_home / "hyprbro")
+        hypr = Path(os.environ.get("HYPRBRO_HYPR") or config_home / "hypr")
+        for path in (home, updates, release_lib, data, config_home, config, hypr):
+            if not path.is_absolute() or path.resolve() != path or not path.is_relative_to(home):
+                raise ValueError(f"Desktop checkpoint paths must stay inside the user's home: {path}")
         self.home = home
         self.updates = updates
         self.release = release_lib / "release"
@@ -139,18 +145,15 @@ class Checkpoint:
         self.targets = {
             str(path): component for component, paths in owned.items() if component in components for path in paths
         }
-        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
-        config = Path(os.environ.get("HYPRBRO_CONFIG") or config_home / "hyprbro")
-        hypr = Path(os.environ.get("HYPRBRO_HYPR") or config_home / "hypr") / "hyprbro"
         customize = data / "hyprbro/customize"
         settings = {
             "drip": [customize / "drip.json"],
             "dropin": [customize / "boot.json"],
             "fit": [customize / "appearance.json", customize / "fit.json"],
             "kickflip": [customize / "kickflip.json"],
-            "lingo": [customize / "lingo.json", hypr / "70-lingo.lua", config / "lingo/kitty.conf"],
+            "lingo": [customize / "lingo.json", hypr / "hyprbro/70-lingo.lua", config / "lingo/kitty.conf"],
             "longboard": [customize / f"{name}.json" for name in ("longboard", "wallpapers", "windows")],
-            "peaceout": [customize / "power.json", hypr / "63-peaceout.lua"],
+            "peaceout": [customize / "power.json", hypr / "hyprbro/63-peaceout.lua"],
             "topshelf": [config_home / "noctalia/topshelf.toml"],
             "welcome": [customize / "welcome.json"],
             "zone": [customize / "zone.json"],
