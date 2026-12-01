@@ -15,7 +15,7 @@ import fixed_release_recovery as recovery
 with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
     scratch = Path(temporary)
     home = scratch / "home"
-    release = scratch / "release"
+    release = home / ".local/lib/hyprbro/release"
     state = home / "state" / "updates"
     managed = home / "managed"
     unrelated = home / "save"
