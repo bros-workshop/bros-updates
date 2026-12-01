@@ -1,0 +1,11 @@
+{
+  "format": "bros-fixed-release-predecessors-v1",
+  "predecessors": {
+    "1655377480b8262a806521e4ccce2eb66b8e44da": "v2026.11.2",
+    "3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a": "v2026.11.0",
+    "3a063ca69d36edc30536e8ee845bd5f2ff87a14e": "v2026.11.3",
+    "52c9953757dc29e7739fbffc578fc6202b4256d5": "v2026.11.1",
+    "9be30ba0dc85bae1c336f71ba1c544ed26e3878d": "v2026.11.4",
+    "9dcf7121cc856a8026316c720321422d7c28119a": "v2026.11.0"
+  }
+}
