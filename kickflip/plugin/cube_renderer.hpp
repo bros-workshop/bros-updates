@@ -21,6 +21,8 @@ namespace kickflip KF_LOCAL {
         GLuint tex  = 0;
         double angle = 0; // radians, 0 = facing the camera, + = turned to the right (next face side)
         float  seed = 0;
+        GLuint before = 0;
+        float  beforeMix = 0;
     };
 
     struct SCubeFrame {
@@ -85,7 +87,7 @@ namespace kickflip KF_LOCAL {
         GLuint m_vao = 0, m_vbo = 0;
 
         struct {
-            GLint tex, pass, normal, k, shade, shine, glow, reflect, facePx, time, seed, rainbow, rainbowN, angle, scale, scanAxis, holo, right;
+            GLint tex, pass, normal, k, shade, shine, glow, reflect, facePx, time, seed, rainbow, rainbowN, angle, scale, scanAxis, holo, right, before, beforeMix;
         } m_fu{};
         struct {
             GLint res, seg, info, center, k, rays, mix, time, spin, scale, scanAxis, rainbow, rainbowN, ambient;

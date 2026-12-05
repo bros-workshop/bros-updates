@@ -57,6 +57,7 @@ USER_HOME=${HYPRBRO_USER_HOME:-$(getent passwd "$USER_NAME" | cut -d: -f6)}
 USER_STATE=$USER_HOME/.local/state/hyprbro
 DECK=${DROPIN_USER_DECK:-$USER_STATE/deck.json}
 RIG=${DROPIN_USER_RIG:-$USER_HOME/.config/hyprbro/rig.json}
+KIT=${DROPIN_USER_KIT:-$USER_STATE/bouncer/greeter-kit}   # bouncer greeter-kit, exported as the user (bouncer/KIT.md)
 # the user's dropin.json (`bro dropin shuffle`) is part of what the deck asks for: the generators and the
 # recorded boot_hash must read the user's copy, not /root/.config (else doctor says "behind" forever)
 export HYPRBRO_CONFIG=${DROPIN_USER_CONFIG:-$USER_HOME/.config/hyprbro}
@@ -72,6 +73,9 @@ PLY_THEMES=/usr/share/plymouth/themes
 SDDM_THEMES=/usr/share/sddm/themes
 SDDM_CONF=/etc/sddm.conf.d/zz-hyprbro-dropin.conf
 SDDM_DROPIN_UNIT=/etc/systemd/system/sddm.service.d/zz-hyprbro-dropin.conf
+METRICS_UNIT=hyprbro-boot-metrics.service
+METRICS_SERVICE=/etc/systemd/system/$METRICS_UNIT
+METRICS_WANT=/etc/systemd/system/sysinit.target.wants/$METRICS_UNIT
 STATE_JSON=$VARLIB/installed.json
 PY=${PYTHON:-python3}
 WORK=$(mktemp -d "${DROPIN_TMPDIR:-/var/tmp}/dropin-root.XXXXXX") || exit 1
@@ -256,7 +260,8 @@ gen() { # build the deck's assets into $WORK (as root; reads only the deck/rig J
         plymouth) "$PY" "$DROPIN/plymouth/gen_plymouth.py" "$WORK/plymouth" --deck "$DECK" --size "$PANEL" \
                         --install-dir "$PLY_THEMES/hyprbro" >/dev/null ;;
         limine)   "$PY" "$DROPIN/limine/gen_limine.py" "$WORK/limine" --deck "$DECK" --size "$PANEL" >/dev/null ;;
-        greeter)  "$PY" "$DROPIN/greeter/gen_greeter.py" "$WORK/greeter" --deck "$DECK" --size "$PANEL" >/dev/null ;;
+        greeter)  "$PY" "$DROPIN/greeter/gen_greeter.py" "$WORK/greeter" --deck "$DECK" --size "$PANEL" \
+                        --kit "$KIT" --kit-uid "$(id -u "$USER_NAME" 2>/dev/null || echo -1)" > "$WORK/greeter-gen.log" ;;
     esac
 }
 
@@ -394,6 +399,10 @@ print("   left as they are: " + (", ".join(d["other_globals"]) or "(none)"))' "$
     cmp -s "$conf" "$WORK/limine.conf.new" || same=0
     for f in "${esp_files[@]}"; do cmp -s "$WORK/limine/$f" "$ESP/hyprbro/$f" || same=0; done
     if [ $same = 1 ]; then
+        # The verified update can find stale enrollment even when the artwork still matches.
+        if [[ ${BROS_VERIFIED_SYSTEM_INSTALL:-0} == 1 && ${BROS_REPAIR_LIMINE_ENROLLMENT:-0} == 1 ]]; then
+            enroll_if_needed || return 1
+        fi
         info "already up to date"; state_set stages.limine '"installed"'; STAGE_RESULT="ok (unchanged)"; return 0
     fi
     save_orig "$conf" limine.conf
@@ -489,8 +498,48 @@ ply_restore_run() { # put plymouthd.conf(e) back as this run found them; drop a 
     [ "${THEME_PREEXISTED:-1}" = 0 ] && rm -rf -- "$PLY_THEMES/hyprbro"
     return 0
 }
+metrics_owned() {
+    [ -f "$METRICS_SERVICE" ] && [ ! -L "$METRICS_SERVICE" ] &&
+        grep -Fxq '# HyprBro Drop In boot console metrics' "$METRICS_SERVICE"
+}
+metrics_pinned() {
+    [ -L "$METRICS_WANT" ] && [ "$(readlink "$METRICS_WANT")" = "../$METRICS_UNIT" ]
+}
+metrics_check() {
+    if { [ -e "$METRICS_SERVICE" ] || [ -L "$METRICS_SERVICE" ]; } && ! metrics_owned; then
+        fail "will not replace a foreign unit at $METRICS_SERVICE"; return 1
+    fi
+    if { [ -e "$METRICS_WANT" ] || [ -L "$METRICS_WANT" ]; } && ! metrics_pinned; then
+        fail "will not replace a foreign unit link at $METRICS_WANT"; return 1
+    fi
+}
+configure_metrics() {
+    local want=$1 source=$DROPIN/plymouth/$METRICS_UNIT changed=0
+    if [ "$want" = off ]; then
+        if metrics_pinned && { metrics_owned || { [ ! -e "$METRICS_SERVICE" ] && [ ! -L "$METRICS_SERVICE" ]; }; }; then
+            run rm -f -- "$METRICS_WANT" || return 1
+            changed=1
+        fi
+        if metrics_owned; then run rm -f -- "$METRICS_SERVICE" || return 1; changed=1; fi
+    else
+        if ! metrics_owned || ! cmp -s -- "$source" "$METRICS_SERVICE"; then
+            write_file "$METRICS_SERVICE" 0644 < "$source" || return 1
+            changed=1
+        fi
+        if ! metrics_pinned; then
+            run mkdir -p -- "$(dirname "$METRICS_WANT")" &&
+                run ln -s -- "../$METRICS_UNIT" "$METRICS_WANT" || return 1
+            changed=1
+        fi
+    fi
+    # The next boot sees the on-disk unit even if applying from an offline root.
+    if [ "$changed" = 1 ]; then run systemctl daemon-reload || warn "systemd manager unavailable until reboot"; fi
+}
 stage_plymouth() {
     step "Plymouth boot splash"
+    if [ "$UNINSTALL" = 1 ] || [ "$PLYMOUTH_ACT" = off ]; then
+        configure_metrics off || { fail "removing the boot metrics unit"; return 1; }
+    fi
     if [ $HAVE_PLYMOUTH = 0 ]; then info "plymouth is not installed: splash skipped (pacman -S plymouth, add the plymouth hook, then rerun)"; STAGE_RESULT="skipped (no plymouth)"; return 0; fi
     if [ "$INITRAMFS" != mkinitcpio ] && [ "$INITRAMFS" != dracut ]; then info "initramfs tool '$INITRAMFS' not supported: splash skipped"; STAGE_RESULT="skipped (initramfs: $INITRAMFS)"; return 0; fi
     if [ "$INITRAMFS" = mkinitcpio ] && ! mk_hooks | grep -q -E '^(sd-)?plymouth$'; then
@@ -531,6 +580,11 @@ stage_plymouth() {
         return 0
     fi
     gen plymouth || { fail "generating the theme failed"; return 1; }
+    local metrics=off
+    if [ -x "$WORK/plymouth/boot-metrics" ]; then
+        metrics=on
+        metrics_check || return 1
+    fi
     local rot; rot=$(json_get "$WORK/plymouth/dropin-theme.json" rotation)
     info "theme: $(find "$WORK/plymouth" -type f | wc -l) files, $(du -sb "$WORK/plymouth" | cut -f1) bytes, rotation: $rot"
     info "boot font (copied into every image): $(json_get "$WORK/plymouth/dropin-theme.json" boot_font)"
@@ -560,6 +614,7 @@ stage_plymouth() {
         warn "plyshot not built (run dropin/hooks/install as the user first): skipping the engine smoke test"
     fi
     if [ "$cur" = hyprbro ] && [ -d "$PLY_THEMES/hyprbro" ] && diff -rq "$WORK/plymouth" "$PLY_THEMES/hyprbro" >/dev/null 2>&1; then
+        configure_metrics "$metrics" || { fail "configuring the boot metrics unit"; return 1; }
         info "already installed and identical: no initramfs rebuild needed"
         state_set stages.plymouth '"installed"'
         STAGE_RESULT="ok (unchanged, no rebuild)"
@@ -602,7 +657,7 @@ stage_plymouth() {
         STAGE_RESULT="rolled back (previous theme restored, images rebuilt)"
         return 1
     fi
-    [ $DRY = 1 ] && { STAGE_RESULT="planned"; return 0; }
+    [ $DRY = 1 ] && { configure_metrics "$metrics" || { fail "configuring the boot metrics unit"; return 1; }; STAGE_RESULT="planned"; return 0; }
     if ! check_images hyprbro; then
         fail "an image does not carry the theme: restoring the previous theme and rebuilding"
         ply_restore_run
@@ -623,6 +678,7 @@ stage_plymouth() {
     while read -r img s0; do
         [ -n "$img" ] && info "image size: $img $s0 -> $(stat -c %s "$img" 2>/dev/null) bytes"
     done <<< "$sizes_before"
+    configure_metrics "$metrics" || { fail "configuring the boot metrics unit"; return 1; }
     state_set stages.plymouth '"installed"'
 }
 
@@ -662,18 +718,24 @@ stage_greeter() {
         return 0
     fi
     gen greeter || { fail "generating the greeter theme failed"; return 1; }
+    info "greeter page: $(sed -n 's/.*; page: //p' "$WORK/greeter-gen.log" | tail -1)"
     # QML check: load it in the real greeter offscreen, as the user
     if [ -n "$USER_NAME" ]; then
         chmod -R a+rX "$WORK" 2>/dev/null
-        as_user env -u WAYLAND_DISPLAY -u DISPLAY QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR="$WORK" \
+        # QT_FORCE_STDERR_LOGGING: Qt may log to the journal instead; an inherited GTK platform theme makes the
+        # greeter exit before it loads any QML. Either would let this check pass without checking anything.
+        as_user env -u WAYLAND_DISPLAY -u DISPLAY QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_FORCE_STDERR_LOGGING=1 XDG_RUNTIME_DIR="$WORK" \
             timeout 6 sddm-greeter-qt6 --test-mode --theme "$WORK/greeter" > "$WORK/greeter.log" 2>&1
         # A missing SDDM face is valid; Main.qml displays the initial instead.
         sed -E '\|QML Image: Cannot open: file:///usr/share/sddm/faces/[^/]*\.face\.icon$|d' \
             "$WORK/greeter.log" > "$WORK/greeter-check.log"
-        if grep -q -E 'Main\.qml:[0-9]+|PowerButton\.qml:[0-9]+|cannot be loaded|is not a type|ReferenceError' "$WORK/greeter-check.log"; then
+        if grep -q -E '\.qml:[0-9]+|cannot be loaded|is not a type|ReferenceError|TypeError' "$WORK/greeter-check.log"; then
             fail "the greeter theme reports QML errors (not installed):"; grep -E '\.qml:[0-9]+' "$WORK/greeter.log" | head -5 | sed 's/^/      | /'; return 1
         fi
-        info "QML load check (offscreen sddm-greeter-qt6 --test-mode): no errors"
+        if ! grep -q 'Loading file:.*/Main\.qml' "$WORK/greeter.log"; then
+            fail "the greeter QML check did not run (sddm-greeter-qt6 never loaded Main.qml; see $WORK/greeter.log)"; return 1
+        fi
+        info "QML load check (offscreen sddm-greeter-qt6 --test-mode): Main.qml loaded, no errors"
     fi
     [ "$cur_theme" != hyprbro ] && state_set original.sddm_theme "\"$cur_theme\""
     info "SDDM theme now: '${cur_theme:-<default>}' -> 'hyprbro' via $SDDM_CONF"

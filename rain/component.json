@@ -1,7 +1,7 @@
 {
   "name": "rain",
   "title": "Rain Check",
-  "description": "Falling phosphor glyphs on Root Access rain desktops.",
+  "description": "Falling phosphor glyphs on Hackerman rain desktops.",
   "order": 48,
   "pacman": ["wayland", "hyprland-protocols", "cairo", "python-pillow", "noto-fonts-cjk", "gcc", "make", "pkgconf", "lua"],
   "services": ["hyprbro-fx-rain.service"],

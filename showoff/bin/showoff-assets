@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# showoff-assets - Show Off's run-time assets (showoff/lib/showoff/assets.py):
+#   showoff-assets manifest SRC_DIR | pack SRC_DIR ARCHIVE | unpack ARCHIVE [DEST] | check [DEST]
+set -uo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+comp="$(dirname "$(dirname "$self")")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+exec python3 -I -S -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from showoff.assets import main; sys.exit(main(sys.argv[1:]))' \
+    "$comp/lib" "$@"

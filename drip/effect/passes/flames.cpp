@@ -124,6 +124,8 @@ void drawGrid(GLuint prog, const float rect[4], float targetCells) {
 
 } // namespace
 
+GLuint noiseTexture() { return s_noiseTex; }
+
 bool FlamesPass::init(std::string& err, int fire) {
     const int f = fireIndex(fire);
     if (!m_progBack[f]) m_progBack[f] = buildProgram("flames_grid.vert.glsl", "flames_back.frag", err, fireDefines(fire));

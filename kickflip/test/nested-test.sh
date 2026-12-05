@@ -2,7 +2,7 @@
 # kickflip/test/nested-test.sh - exercise hypr-kickflip.so in a NESTED Hyprland.
 #
 #   test/nested-test.sh [--so PATH] [--keep] SCENARIO...      (default: basic)
-#   scenarios: see sc_* below (basic jump rapid swipe flick reverse openclose special unload reload
+#   scenarios: see sc_* below (basic jump rapid swipe flick flickmodes reverse openclose special unload reload
 #              multimon hidpi rotated createdestroy fullscreen pinned ride backdrops perf)
 #
 # Safety (CHARTER rule 1): talks ONLY to the instance it starts (hyprctl -i <its signature>,
@@ -108,13 +108,15 @@ start_shell() { # wallpaper + bar (Quickshell) inside the sandbox
 stop_nested() {
     [ -n "$NPID" ] || return 0
     for p in "${CLIENT_PIDS[@]}"; do kill "$p" 2>/dev/null; done
-    CLIENT_PIDS=()
     if kill -0 "$NPID" 2>/dev/null; then
         [ -n "$NSIG" ] && hyprctl -i "$NSIG" dispatch 'hl.dsp.exit()' >/dev/null 2>&1
         for _ in $(seq 1 30); do kill -0 "$NPID" 2>/dev/null || break; sleep 0.1; done
         kill -0 "$NPID" 2>/dev/null && { log "nested still alive, SIGTERM $NPID"; kill "$NPID"; sleep 1; }
         kill -0 "$NPID" 2>/dev/null && { log "SIGKILL $NPID"; kill -9 "$NPID"; }
     fi
+    wait "$NPID" 2>/dev/null
+    for p in "${CLIENT_PIDS[@]}"; do wait "$p" 2>/dev/null; done
+    CLIENT_PIDS=()
     NPID=""
 }
 
@@ -216,7 +218,7 @@ sc_studio() {
     for name in tight soft pop current calmer calmest; do
         case "$name" in
             tight|soft|pop) kset "settle = \"$name\", bar = \"fixed\"";;
-            *) kset "settle = \"tight\", flick_preset = \"$name\"";;
+            *) kset "settle = \"tight\", flick_mode = \"momentum\", flick_preset = \"$name\"";;
         esac
         for gesture in 240:160 240:114; do
             dsp 'hl.dsp.focus({ workspace = 1 })'; wait_idle
@@ -475,8 +477,50 @@ else:
     print("none")'
 }
 
+sc_flickmodes() { # compare identical gestures with the real plugin's release decisions and renderer
+    setup_ws
+    kset 'swipe_distance = 300, settle = "tight"'
+    if [[ -n "${KF_WS_WALLPAPERS:-}" ]]; then
+        kset "wallpapers = \"$KF_WS_WALLPAPERS\", wallpaper_layers = \"^kf-test-wallpaper$\""
+    fi
+    local table="$OUT/flick-modes.tsv" mode label start gesture expected actual failed=0
+    printf 'mode\tgesture\tfrom\tto\tfaces\texpected\n' >"$table"
+    for mode in one momentum; do
+        # The first pass verifies the plugin's default.
+        if [[ "$mode" == momentum ]]; then kset 'flick_mode = "momentum"'; fi
+        while IFS=' ' read -r label start gesture expected; do
+            dsp "hl.dsp.focus({ workspace = $start })"; wait_idle
+            if [[ "$label" == hard ]]; then
+                shot "$mode-start" || return 1
+                dump_on "$mode"
+            fi
+            kf test swipe 3 "$gesture" >/dev/null
+            sleep 0.2; wait_idle
+            actual=$(active_ws) || return 1
+            printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$mode" "$label" "$start" "$actual" "$((actual-start))" "$expected" >>"$table"
+            kf | grep -m1 '^swipe ' >>"$OUT/flick-swipes.log"
+            if [[ "$label" == hard ]]; then
+                dump_off
+                shot "$mode-end" || return 1
+            fi
+            if [[ "$((actual-start))" != "$expected" ]]; then failed=1; fi
+        done <<CASES
+slow-short 1 m135:700 0
+slow-commit 1 m165:850 1
+slow-multi 1 m765:2200 3
+held 1 m120:60:300 0
+normal 1 m120:100 1
+hard 1 m330:64 $([[ "$mode" == one ]] && echo 1 || echo 3)
+hard-back 4 330:64 $([[ "$mode" == one ]] && echo -1 || echo -3)
+CASES
+    done
+    cat "$table"
+    return "$failed"
+}
+
 sc_flickpresets() { # synthetic swipes at several speeds x the three flick presets: how many faces each one carries
     setup_ws
+    kset 'flick_mode = "momentum"'
     local dist; dist=$(hc -j getoption gestures:workspace_swipe_distance | python3 -c 'import json,sys; print(json.load(sys.stdin).get("int",300))')
     local table="$OUT/flick-table.txt"
     printf '%-34s %8s %8s %8s\n' "swipe (travel faces @ faces/s)" current calmer calmest >"$table"
@@ -590,7 +634,7 @@ sc_wallpapers() { # per-face wallpapers: each face shows its own workspace's ima
     # run with KF_WS_WALLPAPERS set (the test shell then switches its wallpaper per workspace at rest, like longboard)
     setup_ws
     local L; L=$(cd "$ROOT/../longboard/decks" && pwd)
-    local WPS="$L/golden-era/wallpaper.jpg;$L/hellfire/wallpaper.jpg;$L/brain-freeze/wallpaper.jpg;$L/sunset-cruise/wallpaper.jpg"
+    local WPS="$L/golden-era/wallpaper.jpg;$L/hellfire/wallpaper.jpg;$L/hyperborea/wallpaper.jpg;$L/vaporwave/wallpaper.jpg"
     kset "wallpapers = \"$WPS\", wallpaper_layers = \"^(kf-test-wallpaper)$\""
     # options set by eval reach the decoder at the next spin start (a config reload does it at once)
     dsp 'hl.dsp.focus({ workspace = 2 })'; wait_idle; dsp 'hl.dsp.focus({ workspace = 1 })'; wait_idle
@@ -1031,8 +1075,9 @@ sc_wallsref() { # the reference for the glass check: walls OFF, the test shell i
     dsp 'hl.dsp.focus({ workspace = 3 })'; sleep 1.5; shot wallsref-glass-ws3
 }
 
-sc_flick() { # fast flicks carry past one face
+sc_flick() { # legacy projection may carry past one face
     setup_ws
+    kset 'flick_mode = "momentum"'
     dump_on flick1; kf test swipe 3 m120:60 ; sleep 1.2; wait_idle; dump_off
     log "after short fast flick: ws $(active_ws) (expect 2)"
     dsp 'hl.dsp.focus({ workspace = 1 })'; wait_idle
@@ -1537,7 +1582,7 @@ for s in "${SCENARIOS[@]}"; do
     fi
     "sc_$s"
     scenario_status=$?
-    if [[ "$scenario_status" != 0 && ( "$s" == emptyfaces || "$s" == backdrop-deck ) ]]; then exit "$scenario_status"; fi
+    if [[ "$scenario_status" != 0 && ( "$s" == emptyfaces || "$s" == backdrop-deck || "$s" == flickmodes ) ]]; then exit "$scenario_status"; fi
     unset KF_BACKDROP_DECK
     unset KF_EMPTY_FACES
     sleep 0.3

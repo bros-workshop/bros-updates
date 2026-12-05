@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# bro-help: what follows your mouse (plasma, hackerman, ...) and its settings
+# bro mouse effects                  the effects, one line each (* = in use; yours or the deck's pick)
+# bro mouse get [--json|effect|SETTING]   everything, or one bare value (`get effect` -> hackerman)
+# bro mouse set effect NAME          plasma | hackerman | ... | none; `default` = follow each deck's pick
+# bro mouse set SETTING VALUE        a setting of the effect in use (or EFFECT.SETTING); VALUE, more or less
+# bro mouse reset [SETTING|effect|all]   back to the default (effect: the deck's pick again)
+# bro mouse preview SETTING VALUE --output PNG   a small still of the candidate (Studio; nothing live)
+# Say it: bro set mouse effect hackerman · bro make the mouse rain code · bro set mouse density 0.8
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=fluid
+case "${1:-get}" in
+    set | reset)
+        bro_installed fluid || bro_die "fluid isn't installed (bro install --only fluid)"
+        exec python3 -I "$HYPRBRO_ROOT/fluid/lib/mouse.py" "$@" ;;
+    effects | get | preview | live | colors)
+        exec python3 -I "$HYPRBRO_ROOT/fluid/lib/mouse.py" "$@" ;;
+    -h | --help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) bro_die "mouse: unknown move '$1' (effects | get | set | reset | preview)" ;;
+esac

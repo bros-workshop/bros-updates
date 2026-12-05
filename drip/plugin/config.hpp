@@ -38,7 +38,10 @@ DRIP_NS_BEGIN namespace config {
     bool        keepPopin();      // open: play on top of Hyprland's windowsIn animation instead of replacing it
     bool        openFullscreen(); // open: also for windows that map fullscreen (default off: games, video)
     float       quality();        // 1 full-send .. 0.25 (send hook: chill = 0.5)
-    bool        refraction();     // liquid: refract what is behind the window
+    bool        refraction();     // liquid, spiral, and slime use backdrop refraction
+    float       shatterForce();
+    bool        shatterReducedMotion();
+    int         combo();          // Slime: 1..3 cuts
     bool        scanlines();      // house-style CRT scanlines on portal's ring and glitch-out's power-off
     int         maxFps();         // effects never step faster than this (0 = the monitor's refresh; chill = 30)
     int         blurXray();       // close: frosted background from the precomputed blur (0 never, 1 when nothing can slide under, 2 tiled)
@@ -50,6 +53,7 @@ DRIP_NS_BEGIN namespace config {
 
     // deck palette (sRGB 0..1); n = 2..8 stops (type in rules.hpp)
     const SPalette& palette();
+    const drip::SmokeTheme& smokeTheme();
 
     // exclusions: games, launcher, ... (exclude_class / exclude_title regexes, partial match)
     bool excluded(const std::string& windowClass, const std::string& windowTitle);

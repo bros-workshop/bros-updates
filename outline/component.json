@@ -1,0 +1,10 @@
+{
+  "name": "outline",
+  "title": "Outline",
+  "description": "Tells the mouse effects what your cursor really looks like: a small Hyprland plugin that publishes the live cursor image, hotspot and whether it is shown, so fire wraps the real arrow and effects stop when the cursor hides.",
+  "order": 44,
+  "plugin": true,
+  "pacman": ["hyprland", "gcc", "make", "pkgconf", "binutils", "wayland", "lua"],
+  "aur": [],
+  "optional": true
+}

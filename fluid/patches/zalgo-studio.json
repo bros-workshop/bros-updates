@@ -1,0 +1,731 @@
+{
+ "_comment": "Zalgo on the Mouse effects page (fluid/customize/mouse.json): add `effect_choice` to the Effect section's choices (before Nothing) and `sections` after the other effects. Generated from fluid/effects/zalgo.toml by fluid/tools/zalgo-previews.py snippet.",
+ "effect_choice": {
+  "value": "zalgo",
+  "label": "Zalgo",
+  "help": "glitch on purpose around your pointer: a cyan and magenta split in a rising digital haze that breaks into steps as you move, bursts that lose hold for a moment, a smear of stale pixels behind a fast swipe, and a turning border while you rest",
+  "preview": {
+   "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+   "loop": "{root}/fluid/previews/mouse-zalgo.webp"
+  }
+ },
+ "sections": [
+  {
+   "title": "Zalgo",
+   "subtitle": "used when Zalgo follows the mouse",
+   "options": [
+    {
+     "key": "zalgo.preset",
+     "label": "Presets",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "zalgo",
+     "help": "a starting point: sets the sliders below in one go",
+     "choices": [
+      {
+       "value": "elegant",
+       "label": "Elegant",
+       "help": "a living cyan and magenta shimmer you could work with all day; rare, tiny bursts",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-preset-elegant.jpg"
+       }
+      },
+      {
+       "value": "zalgo",
+       "label": "Zalgo",
+       "help": "the BrOS pick: obviously glitched, your cursor still easy to follow, a turning ring while you rest",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-preset-zalgo.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "max",
+       "label": "Max",
+       "help": "nothing held back: pure color planes, shearing slabs, a smear that holds and blooms, lost hold, multiplying ghosts",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-preset-max.jpg"
+       }
+      },
+      {
+       "value": "steady",
+       "label": "Steady",
+       "help": "the glitch without flicker: reduced flashing, a crisp cursor, a quiet resting shimmer",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-preset-steady.jpg"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Zalgo: glitch",
+   "subtitle": "used when Zalgo follows the mouse",
+   "options": [
+    {
+     "key": "zalgo.glitch",
+     "label": "Glitch",
+     "help": "how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back",
+     "type": "slider",
+     "default": 0.55,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.glitch",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.split",
+     "label": "Color split",
+     "help": "how far the colors split apart around your pointer (chromatic aberration)",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.split",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.planes",
+     "label": "Split colors",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "deck",
+     "help": "the two colors the split separates into",
+     "choices": [
+      {
+       "value": "deck",
+       "label": "Deck cyan and magenta",
+       "help": "your deck's own two colors",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-planes-deck.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "rgb",
+       "label": "Classic RGB",
+       "help": "red, green and blue, like an old monitor",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-planes-rgb.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "zalgo.bend",
+     "label": "Bend",
+     "help": "the digital heat haze that bends what is around your pointer",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.bend",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.steps",
+     "label": "Breaks into steps",
+     "help": "how readily the haze breaks into hard steps when you move",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.steps",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.tears",
+     "label": "Tears",
+     "help": "thin tears flicking through the glitch (0 = none)",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.tears",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.drag",
+     "label": "Smear",
+     "help": "a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.drag",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.wake_heal",
+     "label": "Smear heals in",
+     "help": "how long the smear takes to heal",
+     "type": "slider",
+     "default": 1,
+     "min": 0.25,
+     "max": 3,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.wake_heal",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Zalgo: rest",
+   "subtitle": "used when Zalgo follows the mouse",
+   "options": [
+    {
+     "key": "zalgo.ring",
+     "label": "Ring",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "on",
+     "help": "while you rest, a cyan and magenta ring turns around your cursor",
+     "choices": [
+      {
+       "value": "on",
+       "label": "On",
+       "help": "a turning ring around the cursor",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-ring-on.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "off",
+       "label": "Off",
+       "help": "no ring",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-ring-off.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "zalgo.orbit",
+     "label": "Orbit",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "on",
+     "help": "while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it",
+     "choices": [
+      {
+       "value": "on",
+       "label": "On",
+       "help": "the fringes orbit",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-orbit-on.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "off",
+       "label": "Off",
+       "help": "the fringes stay put",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-orbit-off.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "zalgo.rim",
+     "label": "Rim",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "off",
+     "help": "while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns",
+     "choices": [
+      {
+       "value": "on",
+       "label": "On",
+       "help": "a turning rim on the edge",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-rim-on.jpg"
+       }
+      },
+      {
+       "value": "off",
+       "label": "Off",
+       "help": "no rim",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-rim-off.jpg"
+       },
+       "pick": true
+      }
+     ]
+    },
+    {
+     "key": "zalgo.turn",
+     "label": "Turn time",
+     "help": "seconds for one full turn of the ring, orbit and rim",
+     "type": "slider",
+     "default": 6,
+     "min": 2,
+     "max": 20,
+     "step": 0.5,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.turn",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.spin",
+     "label": "Turns for",
+     "help": "how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work",
+     "type": "slider",
+     "default": 60,
+     "min": 0,
+     "max": 300,
+     "step": 5,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.spin",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.wind_down",
+     "label": "Winds down over",
+     "help": "how long the turning takes to slow to a stop",
+     "type": "slider",
+     "default": 8,
+     "min": 0,
+     "max": 30,
+     "step": 1,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.wind_down",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.idle",
+     "label": "Resting shimmer",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "restless",
+     "help": "how alive the glitch stays around your pointer after the turning stops",
+     "choices": [
+      {
+       "value": "barely",
+       "label": "Barely there",
+       "help": "a faint bend and split, a tiny tear now and then",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-idle-barely.jpg"
+       }
+      },
+      {
+       "value": "alive",
+       "label": "Clearly alive",
+       "help": "breathing around the pointer; text stays easy to read",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-idle-alive.jpg"
+       }
+      },
+      {
+       "value": "restless",
+       "label": "Restless",
+       "help": "the BrOS pick: a bigger field, more split, small slips",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-idle-restless.jpg"
+       },
+       "pick": true
+      }
+     ]
+    },
+    {
+     "key": "zalgo.shimmer",
+     "label": "Shimmer lasts",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "five",
+     "help": "how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing",
+     "choices": [
+      {
+       "value": "one",
+       "label": "1 minute",
+       "help": "",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-shimmer-one.jpg"
+       }
+      },
+      {
+       "value": "two",
+       "label": "2 minutes",
+       "help": "",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-shimmer-two.jpg"
+       }
+      },
+      {
+       "value": "five",
+       "label": "5 minutes",
+       "help": "the BrOS pick",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-shimmer-five.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "fifteen",
+       "label": "15 minutes",
+       "help": "",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-shimmer-fifteen.jpg"
+       }
+      },
+      {
+       "value": "lock",
+       "label": "Until the screen locks",
+       "help": "",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-shimmer-lock.jpg"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Zalgo: bursts",
+   "subtitle": "used when Zalgo follows the mouse",
+   "options": [
+    {
+     "key": "zalgo.bursts",
+     "label": "Bursts",
+     "help": "how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.bursts",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.burst_size",
+     "label": "Burst strength",
+     "help": "how hard a burst shoves the picture sideways",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.burst_size",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.blocks",
+     "label": "Rotten blocks",
+     "help": "broken video blocks riding in the bursts",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.blocks",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Zalgo: particles",
+   "subtitle": "used when Zalgo follows the mouse",
+   "options": [
+    {
+     "key": "zalgo.dust",
+     "label": "Glitch dust",
+     "help": "stuck pixels shed by your pointer as it moves (0 = none)",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.dust",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.shards",
+     "label": "Shards",
+     "help": "little corrupted pieces of the screen that break off and drift away (0 = none)",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.shards",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "zalgo.ghosts",
+     "label": "Ghost cursors",
+     "help": "stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.ghosts",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Zalgo: comfort",
+   "subtitle": "used when Zalgo follows the mouse",
+   "options": [
+    {
+     "key": "zalgo.reduce_flashing",
+     "label": "Reduce flashing",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "off",
+     "help": "accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears",
+     "choices": [
+      {
+       "value": "on",
+       "label": "On",
+       "help": "holds and fades instead of flicker",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-reduce_flashing-on.jpg"
+       }
+      },
+      {
+       "value": "off",
+       "label": "Off",
+       "help": "the full glitch",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-reduce_flashing-off.jpg"
+       },
+       "pick": true
+      }
+     ]
+    },
+    {
+     "key": "zalgo.glitch_cursor",
+     "label": "Glitch the cursor too",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "on",
+     "help": "the cursor bends and splits with everything around it; off keeps the cursor itself crisp",
+     "choices": [
+      {
+       "value": "on",
+       "label": "On",
+       "help": "the cursor glitches too",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-glitch_cursor-on.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "off",
+       "label": "Off",
+       "help": "the cursor stays crisp",
+       "preview": {
+        "image": "{root}/fluid/previews/zalgo-glitch_cursor-off.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "zalgo.cursor_size",
+     "label": "Cursor size",
+     "help": "your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)",
+     "type": "slider",
+     "default": 48,
+     "min": 16,
+     "max": 128,
+     "step": 2,
+     "unit": "px",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "zalgo.cursor_size",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

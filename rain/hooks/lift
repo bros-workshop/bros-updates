@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 if [[ $1 == list ]]; then
-    echo '{"lift":1,"scenarios":[{"id":"rain","title":"Root Access phosphor rain on a bare output","kind":"continuous","nested":true,"live":true,"verbs":["check"]}]}'
+    echo '{"lift":1,"scenarios":[{"id":"rain","title":"Hackerman phosphor rain on a bare output","kind":"continuous","nested":true,"live":true,"verbs":["check"]}]}'
     exit 0
 fi
 : "${LIFT_STATE_DIR:?}"

@@ -1,0 +1,31 @@
+{
+  "name": "sit_idle",
+  "_doc": "His home pose: on a window edge, leaning back on his hands, feet dangling, looking up at the sky. Content; a long savoring blink; a glance down at the world; back up. Not an appeal for attention. Loops; sit_phone starts and ends in this pose.",
+  "duration": 6.0, "loop": true, "interp": "spline", "anchor": "ledge",
+  "base": "sit_edge",
+  "base_set": {"spine": -16, "bend": -7, "neck": -8, "head": -8, "gaze_x": 0.15, "gaze_y": 0.75, "ik_hand_n": [-12.5, -1.4], "ik_hand_f": [-16.0, -1.4], "fx_excite": 0.0},
+  "view": {"w": 160, "h": 150, "anchor": [70, 46], "deck": "vaporwave", "wall": [0.15, 0.2],
+           "set": [{"kind": "window", "x0": -60, "x1": 100, "y": 0, "h": 200}]},
+  "beats": [{"name": "idle", "t0": 0.0, "t1": 6.0}],
+  "keys": [
+    {"t": 0.0, "set": {"knee_n": -72, "knee_f": -98, "foot_n": -2, "foot_f": -14}},
+    {"t": 1.0, "set": {"knee_n": -96, "knee_f": -74, "foot_n": -14, "foot_f": -2}},
+    {"t": 2.0, "set": {"knee_n": -72, "knee_f": -98, "foot_n": -2, "foot_f": -14}},
+    {"t": 3.0, "set": {"knee_n": -96, "knee_f": -74, "foot_n": -14, "foot_f": -2}},
+    {"t": 4.0, "set": {"knee_n": -76, "knee_f": -94, "foot_n": -4, "foot_f": -12}},
+    {"t": 5.0, "set": {"knee_n": -92, "knee_f": -78, "foot_n": -12, "foot_f": -4}},
+
+    {"t": 0.0, "set": {"neck": -8, "head": -8, "gaze_x": 0.15, "gaze_y": 0.75, "spine": -16}},
+    {"t": 1.6, "set": {"neck": -10, "head": -10, "gaze_x": 0.3, "gaze_y": 0.8, "spine": -17}},
+    {"t": 3.2, "set": {"neck": -9, "head": -9, "gaze_x": 0.2, "gaze_y": 0.8, "spine": -16}},
+    {"t": 3.7, "set": {"neck": 4, "head": 6, "gaze_x": 0.45, "gaze_y": -0.35, "spine": -13}},
+    {"t": 4.5, "set": {"neck": 4, "head": 5, "gaze_x": 0.4, "gaze_y": -0.35, "spine": -13}},
+    {"t": 5.1, "set": {"neck": -8, "head": -8, "gaze_x": 0.15, "gaze_y": 0.75, "spine": -16}},
+
+    {"t": 0.0, "set": {"eyes": "half"}, "ease": "hold"},
+    {"t": 1.8, "set": {"eyes": "closed"}, "ease": "hold"},
+    {"t": 2.7, "set": {"eyes": "half"}, "ease": "hold"},
+    {"t": 3.65, "set": {"eyes": "open"}, "ease": "hold"},
+    {"t": 4.9, "set": {"eyes": "half"}, "ease": "hold"}
+  ]
+}

@@ -4,7 +4,7 @@
 [38;2;175;107;255m│[0m                                                                                              [38;2;255;208;63m│[0m
 [38;2;171;108;255m│[0m [38;2;56;217;222mbro send why[0m                                                                                 [38;2;255;210;64m│[0m
 [38;2;167;109;255m│[0m                                                                                              [38;2;255;213;65m│[0m
-[38;2;164;110;255m│[0m Reads the power supply, the power profile, running games, GameMode and any pin [1m[38;2;232;236;244mright[0m[0m [1m[38;2;232;236;244mnow[0m[0m,    [38;2;255;216;66m│[0m
+[38;2;164;110;255m│[0m Reads the power supply, the power profile, running games, GameMode and any pin [1m[38;2;182;105;255mright[0m[0m [1m[38;2;182;105;255mnow[0m[0m,    [38;2;255;216;66m│[0m
 [38;2;160;111;255m│[0m shows which rule applies, and points out when that differs from what's riding (the watcher   [38;2;255;219;67m│[0m
 [38;2;156;112;255m│[0m waits a couple of seconds before switching so plugging in and out doesn't flap). Also lists  [38;2;251;220;68m│[0m
 [38;2;152;113;255m│[0m components kept at another level by your [38;2;56;217;222msend.toml[0m.                                          [38;2;245;220;70m│[0m

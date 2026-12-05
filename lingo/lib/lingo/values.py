@@ -62,6 +62,15 @@ def decks():
     return local_values('decks', _read_decks)
 
 
+def deck_aliases():
+    """Old deck id -> the id it goes by now (longboard/aliases.json)."""
+    try:
+        raw = json.loads((env.ROOT / "longboard" / "aliases.json").read_text()).get("decks")
+        return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def _read_decks():
     out, seen = [], set()
     for base, origin in reversed(_deck_dirs()):  # yours first: they shadow built-ins
@@ -109,13 +118,16 @@ def send_levels():
 
 def drip_open():
     return [("stardust", "stars swirl in and land (default)"), ("liquid", "liquid glass beads flow together"),
-            ("portal", "a spinning energy ring tears open"), ("glitch", "broken blocks snap clean (opt-in)"),
+            ("portal", "a spinning energy ring tears open"), ("spiral", "clear beads gather along an outward spiral"),
+            ("smoke", "layers of deck-colored smoke curl upward"), ("glitch", "broken blocks snap clean (opt-in)"),
             ("random", "a weighted pick per window"), ("none", "Hyprland's own animation")]
 
 
 def drip_close():
     return [("burn", "the fire (default)"), ("scatter", "grains become stars and spiral away"),
-            ("glitch-out", "RGB split, then a CRT power-off (opt-in)"), ("random", "a weighted pick"),
+            ("glitch-out", "RGB split, then a CRT power-off (opt-in)"), ("shatter", "Prism light breaks the window into flying glass"),
+            ("slime", "the window splits into tinted glass jelly"),
+            ("random", "a weighted pick"),
             ("none", "Hyprland's own fade")]
 
 

@@ -61,6 +61,15 @@ def more_then_cancel(master):
     os.write(master, b'\r')
 
 
+def see_display_only_repair(master):
+    output = b''
+    while b'See bro help' not in output:
+        assert select.select([master], [], [], 5)[0], output
+        output += os.read(master, 4096)
+    assert b'1. bro dropin apply ' in output, output
+    assert b'Hit a number' not in output and b'Enter to bail' not in output, output
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='bro-choice-') as temp:
         home = Path(temp)
@@ -86,6 +95,8 @@ def main():
         assert attempt(env, ['set', 'bar', 'profile'], lambda master: press_label(master, b'hud')) == 0
         assert any(json.loads(p.read_text()).get('profile') == 'hud'
                    for p in (home / '.config').rglob('*.json'))
+        assert attempt(env, ['dolphin', 'apply'], see_display_only_repair) != 0
+        assert not (home / '.config/hyprbro/dropin').exists()
     print('Enter and Esc canceled, 0 paged, and only the selected sandbox profiles were applied.')
 
 

@@ -1,0 +1,332 @@
+{
+ "film_bpm": 120,
+ "beat_frames": 30,
+ "fps": 60,
+ "size": [
+  1920,
+  1080
+ ],
+ "codec": "h264 crf 14 yuv420p, no audio",
+ "clips": {
+  "boot-terminal": {
+   "file": "boot-terminal.mp4",
+   "deck": "hackerman",
+   "renderer": "plyshot (dropin/tools/plyshot) via clips/plycap.sh",
+   "args": [
+    "gen_plymouth.py --size 1920x1080 --act verbose",
+    "plycap.sh verbose 1920x1080 10.4 s @ 40 fps",
+    "events: boot-status.sh x1.0 + synthetic hyprbro:stat gauges"
+   ],
+   "source_fps": 30,
+   "capture": {
+    "captured": 417,
+    "flushes": 459,
+    "wall_seconds": 10.4,
+    "distinct": 246
+   },
+   "note": "Terminal act on Root Access: ring, console snaps open on beat 1, log races (2x) past live gauges, hand-over to the badge.",
+   "frames": 240,
+   "key_frame": 30,
+   "seconds": 4.0,
+   "beats": 8.0,
+   "fps": 60,
+   "key_beat": 1.0,
+   "sha256": "1232061c75964e479df39918ea6f1ec54c5b24d51cac66836af3cc348631d4f4",
+   "bytes": 2031606,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/boot-terminal.jpg"
+  },
+  "boot-torus": {
+   "file": "boot-torus.mp4",
+   "deck": "golden-era",
+   "renderer": "plyshot (dropin/tools/plyshot) via clips/plycap.sh",
+   "args": [
+    "gen_plymouth.py --size 3840x2160 --act torus",
+    "plycap.sh torus 3840x2160 6.4 s @ 40 fps",
+    "ffmpeg crop=1920:1080:960:540 (center)",
+    "events: progress 0.3@1.5 0.7@4 0.9@6"
+   ],
+   "source_fps": 30,
+   "capture": {
+    "captured": 150,
+    "flushes": 147,
+    "wall_seconds": 6.42,
+    "distinct": 146
+   },
+   "note": "Torus on Golden Era, 2x closer (4K render, center crop): the ring draws itself, the torus blooms on beat 2.",
+   "frames": 240,
+   "key_frame": 60,
+   "seconds": 4.0,
+   "beats": 8.0,
+   "fps": 60,
+   "key_beat": 2.0,
+   "sha256": "f99349e4486ce450dc321dd0a80fc5d4388560cd9d335e71fccc650edf563f3a",
+   "bytes": 957281,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/boot-torus.jpg"
+  },
+  "lock-prism-ignite": {
+   "file": "lock-prism-ignite.mp4",
+   "deck": "vaporwave",
+   "renderer": "bouncer/build/bouncer render-test --only scenes",
+   "args": [
+    "--background prism --prism-shape d20 --quality 2",
+    "--times 0.000..2.983 step 1/60 (real time)"
+   ],
+   "note": "Prism ignition: the beam strikes out of black and the engraved d20 materializes around it (fully lit on beat 2).",
+   "frames": 180,
+   "key_frame": 60,
+   "seconds": 3.0,
+   "beats": 6.0,
+   "fps": 60,
+   "key_beat": 2.0,
+   "sha256": "ab41211275915afb325e0faca63fe1b20f3678c76e03feb755f2d7b6f2f8160b",
+   "bytes": 1871288,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/lock-prism-ignite.jpg"
+  },
+  "lock-prism-cuts": {
+   "file": "lock-prism-cuts.mp4",
+   "cuts": [
+    0,
+    60,
+    120,
+    180
+   ],
+   "deck": "vaporwave",
+   "renderer": "bouncer/build/bouncer render-test --only scenes",
+   "args": [
+    "--background prism --quality 2",
+    "--prism-shape crystal|d20|d6|d8, 2 beats each",
+    "--times 4.000..7.983 step 1/60, continuous across the cuts"
+   ],
+   "note": "Four cuts on the beat (crystal, d20, d6, d8), 2 beats each, over one continuous beam and camera; the side dice keep drifting across the cuts.",
+   "frames": 240,
+   "key_frame": 0,
+   "seconds": 4.0,
+   "beats": 8.0,
+   "fps": 60,
+   "key_beat": 0.0,
+   "sha256": "4101c99214c8625e2bce90a1d6f1a5f3438f79d3a197e6beeaa15bea85ba6491",
+   "bytes": 2503056,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/lock-prism-cuts.jpg"
+  },
+  "lock-nightmarket-walk": {
+   "file": "lock-nightmarket-walk.mp4",
+   "measured_key": 30,
+   "deck": "vaporwave",
+   "renderer": "bouncer/build/bouncer render-test --only scenes",
+   "args": [
+    "--background nightmarket --nightmarket-walk true --nightmarket-props true --quality 2",
+    "--times 0.525..12.983 step 0.04167 (2.5x real time)"
+   ],
+   "note": "Night Market: the neon powers up, then the dolly walks the wet alley at 2.5x; signs at full glow near beat 1.",
+   "frames": 300,
+   "key_frame": 30,
+   "seconds": 5.0,
+   "beats": 10.0,
+   "fps": 60,
+   "key_beat": 1.0,
+   "sha256": "02f244c8eddfe2c730de3206c486ecd7db7eca63c6ae5706324cd5849348c1a1",
+   "bytes": 10216978,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/lock-nightmarket-walk.jpg"
+  },
+  "lock-nightmarket-decks": {
+   "file": "lock-nightmarket-decks.mp4",
+   "cuts": [
+    0,
+    60,
+    120,
+    180
+   ],
+   "deck": "golden-era, hellfire, hackerman, hyperborea",
+   "renderer": "bouncer/build/bouncer render-test --only scenes",
+   "args": [
+    "--background nightmarket --nightmarket-walk true --nightmarket-props true --quality 2",
+    "--times 16.000..25.958 step 0.04167 (2.5x), one deck per 2 beats, continuous dolly"
+   ],
+   "note": "Deck montage: one continuous Night Market dolly repainted in four decks, a cut every 2 beats.",
+   "frames": 240,
+   "key_frame": 0,
+   "seconds": 4.0,
+   "beats": 8.0,
+   "fps": 60,
+   "key_beat": 0.0,
+   "sha256": "1093b8535effbe301394fb8035edf7b40bd534d671965e955f8680d448b0b905",
+   "bytes": 10073375,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/lock-nightmarket-decks.jpg"
+  },
+  "lock-zalgo-slider": {
+   "file": "lock-zalgo-slider.mp4",
+   "deck": "zalgo",
+   "renderer": "bouncer/build/bouncer render-test --only slide-live",
+   "args": [
+    "--slide_effect zalgo --background prism --prism-shape d20",
+    "81 frames at 30 fps, doubled to 60"
+   ],
+   "source_fps": 30,
+   "note": "The opt-in Zalgo glitch on the unlock slider over Prism (Zalgo deck), from the word's first frame.",
+   "frames": 150,
+   "key_frame": 0,
+   "seconds": 2.5,
+   "beats": 5.0,
+   "fps": 60,
+   "key_beat": 0.0,
+   "sha256": "ffd934b0c08df0d8023ef1dfa26a2a8ec7424feba841562842a95e88b5b52467",
+   "bytes": 2373948,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/lock-zalgo-slider.jpg"
+  },
+  "saver-starfield": {
+   "file": "saver-starfield.mp4",
+   "deck": "golden-era",
+   "renderer": "zone/build/hyprbro-zone render starfield",
+   "args": [
+    "--duration 14 --fps 60 --scale 1 --seed 7",
+    "--times 8.500..12.983 step 1/60"
+   ],
+   "note": "Starfield: the flight brakes and every star spirals onto the rainbow ring; the last stars melt into it on beat 8 (T-1.5 s).",
+   "frames": 270,
+   "key_frame": 240,
+   "seconds": 4.5,
+   "beats": 9.0,
+   "fps": 60,
+   "key_beat": 8.0,
+   "sha256": "418e58039c8fb00f8ccb82061ded50cc7c9b66dcd3b56a3fd45d2ede72f74fbf",
+   "bytes": 4241270,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/saver-starfield.jpg"
+  },
+  "saver-burnout": {
+   "file": "saver-burnout.mp4",
+   "deck": "golden-era",
+   "renderer": "zone/build/hyprbro-zone render burnout",
+   "args": [
+    "--duration 18 --fps 60 --scale 1 --seed 7 --desktop desktop-golden-era",
+    "--times 1.00..4.983 step 1/60"
+   ],
+   "note": "Burnout: ember-edged holes open in the desktop and eat it (first holes break through near beat 2); real time, short --duration.",
+   "frames": 240,
+   "key_frame": 60,
+   "seconds": 4.0,
+   "beats": 8.0,
+   "fps": 60,
+   "key_beat": 2.0,
+   "sha256": "50dbc501a049ec0a8835ade74c0486f0f0843343ddc555f7cc13f929755a5c2d",
+   "bytes": 5108659,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/saver-burnout.jpg"
+  },
+  "arcade-launcher": {
+   "file": "arcade-launcher.mp4",
+   "deck": "golden-era",
+   "renderer": "arcade/build/hyprbro-arcade --render",
+   "args": [
+    "--scene launcher --frames 150 --fps 60 --warm 0 --seed 7",
+    "ARCADE_RENDER_BOOT=1 ARCADE_RENDER_ENTER=1",
+    "crt = subtle"
+   ],
+   "note": "Arcade launcher arriving: CRT line, snap-open on beat 1, four glowing cards with their mini-games live.",
+   "frames": 150,
+   "key_frame": 30,
+   "seconds": 2.5,
+   "beats": 5.0,
+   "fps": 60,
+   "key_beat": 1.0,
+   "sha256": "5b1e0d3823fbd2353c2ee225fc26c002f07a4f2244ab4498caf07a35c4c7e3c4",
+   "bytes": 1719856,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/arcade-launcher.jpg"
+  },
+  "arcade-shatter": {
+   "file": "arcade-shatter.mp4",
+   "deck": "golden-era",
+   "renderer": "arcade/build/hyprbro-arcade --render",
+   "args": [
+    "--scene shatter --frames 150 --fps 60 --warm 41.5 --seed 11",
+    "crt = subtle"
+   ],
+   "note": "Shatter at its busiest: multiball, glass bricks bursting (seed 11 after 41.5 s of autopilot).",
+   "frames": 150,
+   "key_frame": 0,
+   "seconds": 2.5,
+   "beats": 5.0,
+   "fps": 60,
+   "key_beat": 0.0,
+   "sha256": "ff4d95bfb602cc4deaa0fb7b2518c7656214c89adb9447d800565e224738f68a",
+   "bytes": 1709052,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/arcade-shatter.jpg"
+  },
+  "arcade-grind": {
+   "file": "arcade-grind.mp4",
+   "deck": "golden-era",
+   "renderer": "arcade/build/hyprbro-arcade --render",
+   "args": [
+    "--scene grind:infinite --frames 150 --fps 60 --warm 44 --seed 11",
+    "crt = subtle"
+   ],
+   "note": "Grind (infinite) with a long rainbow snake winding across the board (seed 11, 44 s in).",
+   "frames": 150,
+   "key_frame": 0,
+   "seconds": 2.5,
+   "beats": 5.0,
+   "fps": 60,
+   "key_beat": 0.0,
+   "sha256": "1a36b3efc9812e1020865e7f93be6595008054d1558f95f55a5f1ebc07745071",
+   "bytes": 1292652,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/arcade-grind.jpg"
+  },
+  "arcade-night": {
+   "file": "arcade-night.mp4",
+   "deck": "golden-era",
+   "renderer": "arcade/build/hyprbro-arcade --render",
+   "args": [
+    "--scene night --frames 120 --fps 60 --warm 23.8667 --seed 11",
+    "crt = subtle"
+   ],
+   "note": "Night Session mid-chase; the whole board swings round to its B side, mid-swing on beat 1 (seed 11, 23.87 s in).",
+   "frames": 120,
+   "key_frame": 30,
+   "seconds": 2.0,
+   "beats": 4.0,
+   "fps": 60,
+   "key_beat": 1.0,
+   "sha256": "1be70e7ea70b1fa11b8466bb86811deb4c509125c41c624b927aee7c179f4b91",
+   "bytes": 1466309,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/arcade-night.jpg"
+  },
+  "peace-menu": {
+   "file": "peace-menu.mp4",
+   "events": {
+    "dial sweep starts": 30,
+    "send-off starts": 216,
+    "BrOS appears in the ring": 270
+   },
+   "deck": "golden-era",
+   "renderer": "peaceout/build/hyprbro-peace render (render as the first argument)",
+   "args": [
+    "render --out DIR --size 1920x1080",
+    "PEACEOUT_RENDER_HOVER=1",
+    "Drop In wordmark in the sandbox state (as peaceout/test/render.sh)"
+   ],
+   "source_fps": "mixed: stills at 7 + 12 instants, dial sweep 60 fps at 1280x720 upscaled",
+   "note": "Power menu: arrives (stop-motion stills), the light-beam dial sweeps once around at 60 fps, then the send-off squashes to a line, a dot, and the BrOS ring on beat 9.",
+   "frames": 360,
+   "key_frame": 270,
+   "seconds": 6.0,
+   "beats": 12.0,
+   "fps": 60,
+   "key_beat": 9.0,
+   "sha256": "bda1e577c512f86a7a11a45303d4659f8abafee98e7f943e15ae5d7e181326b3",
+   "bytes": 1597643,
+   "stream": "h264 1920x1080 yuv420p 60/1",
+   "sheet": "sheets/peace-menu.jpg"
+  }
+ }
+}

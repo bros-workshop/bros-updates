@@ -15,6 +15,7 @@
 # bro shelf timer 25m [label]       island timer      bro shelf demo volume|media|notify|...   show a card
 # bro shelf try notification        send one real, transient test notification through Noctalia (no history)
 #                                   --or-demo: the island's demo card instead unless the Prism toast owns them
+# bro bar send-panel                open the battery’s Send controls
 # bro shelf close                   put the shelf panel away if it is open (no-op otherwise; always exit 0)
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -183,6 +184,10 @@ PYPREFS
     profile) case "${1:-}" in cockpit | hud | island) edit set profile "$1" ;; *) bro_die "profiles: cockpit hud island" ;; esac ;;
     timer) [ $# -ge 1 ] || bro_die "usage: bro shelf timer 25m [label]"; ts_live || bro_die "Noctalia is not running"
         noctalia msg plugin "$TS_ID:pulse" all timer "$*" ;;
+    send-panel)
+        [ "$#" -eq 0 ] || bro_die "usage: bro bar send-panel"
+        ts_live || bro_die "Top Shelf is not running"
+        timeout 3 noctalia msg panel-open "$TS_ID:send" ;;
     close) ts_live && noctalia msg panel-close "$TS_ID:shelf" >/dev/null 2>&1; exit 0 ;;
     demo) [ $# -ge 1 ] || bro_die "usage: bro shelf demo KIND"; ts_live || bro_die "Noctalia is not running"
         noctalia msg plugin "$TS_ID:pulse" all demo "$*" ;;

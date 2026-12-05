@@ -13,6 +13,10 @@
 # Never edits ~/.zshrc, ~/.bashrc, config.fish or kitty.conf.
 . "$(dirname "$0")/_common"
 lingo_guard
+# Read staged assets from the candidate, but write paths that follow activations.
+# shellcheck source=../../core/lib/release-path.sh
+. "$LINGO/../core/lib/release-path.sh"
+bro_stable_root "$HYPRBRO_ROOT"
 
 if [ "${1:-}" = --uninstall ]; then
     bro_remove_fragment lingo
@@ -45,7 +49,7 @@ bro_put "$LINGO/shell/bash/bro.bash" "$HYPRBRO_CONFIG/lingo/bro.bash"
 
 # the Customize page (Top Shelf's settings window, contract 1): welcome art, text colors, pink, motion
 # {root} in preview paths = the install root (release/current), so the pictures resolve wherever the page is read
-jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$LINGO/customize/lingo.json" |
+jq --arg root "$BRO_STABLE_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$LINGO/customize/lingo.json" |
     bro_put_text "$XDATA/hyprbro/customize/lingo.json"
 
 # the HyprBro terminal: kitty profile from the deck + level, a launcher entry
@@ -61,7 +65,7 @@ Type=Application
 Name=HyprBro Terminal
 GenericName=Terminal
 Comment=The glassy HyprBro terminal: bro moves, palette on CTRL+Space
-Exec=$LINGO/bin/bro-term
+Exec=$BRO_STABLE_ROOT/lingo/bin/bro-term
 Icon=utilities-terminal
 Categories=System;TerminalEmulator;
 Keywords=bro;hyprbro;shell;terminal;

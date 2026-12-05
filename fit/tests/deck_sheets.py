@@ -33,7 +33,7 @@ def deck_of(dk):
         os.unlink(tf.name)
 
 def pairings(out_path, art_dir):
-    decks = ["golden-era", "sunset-cruise", "root-access", "hellfire", "brain-freeze", "business"]
+    decks = ["golden-era", "vaporwave", "hackerman", "hellfire", "hyperborea", "business"]
     reg = S.by_name(S.make_set("sharp", 32, False)); goof = S.by_name(S.make_set("sharp", 32, True))
     W, RH = 1100, 210
     out = Image.new("RGB", (W, 56 + RH * len(decks)), (8, 9, 13))
@@ -73,8 +73,8 @@ def pairings(out_path, art_dir):
 
 
 def compare(out_path):
-    rows = [("root-access", ["phosphor", "deck", "neon", "rainbow"]), ("hellfire", ["brimstone", "rainbow", "pink", "deck"]),
-            ("brain-freeze", ["ice", "deck", "chrome", "rainbow"]), ("sunset-cruise", ["deck", "pink", "rainbow", "neon"])]
+    rows = [("hackerman", ["phosphor", "deck", "neon", "rainbow"]), ("hellfire", ["brimstone", "rainbow", "pink", "deck"]),
+            ("hyperborea", ["ice", "deck", "chrome", "rainbow"]), ("vaporwave", ["deck", "pink", "rainbow", "neon"])]
     shapes = S.by_name(S.make_set("sharp", 32, False))
     names = ["default", "pointer", "text", "wait"]
     cw, ch = 470, 170

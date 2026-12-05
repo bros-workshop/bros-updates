@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""BrOS Signal commands and maintainer inbox."""
+
+from collections import Counter
+import getpass
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import warnings
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from signal_cli import parser
+from transport import ORGANIZATION, REPOSITORY_NAME, Reports, repository_for
+
+
+RESULTS = {
+    "disabled": "Reporting is off.",
+    "unavailable": "Connect this device's private Signal repository first.",
+    "queued": "The report is queued for retry.",
+    "expired": "The queued report expired.",
+    "uncertain": "Delivery could not be confirmed.",
+    "sent": "Report sent.",
+}
+CRASH_LINE = re.compile(
+    r"^- ([0-9]{4}-[0-9]{2}-[0-9]{2}) UTC · (?:BrOS crash guard|Hyprland crash report|systemd coredump)(?: · .*)?$",
+    re.IGNORECASE,
+)
+
+
+def gh(*argv):
+    env = {**os.environ, "GH_PROMPT_DISABLED": "1", "GH_HOST": "github.com"}
+    try:
+        return subprocess.check_output(
+            ["gh", *argv], env=env, timeout=15, text=True, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("The maintainer inbox requires GitHub CLI access to the private Signal repositories.") from None
+
+
+def inbox(args):
+    if args.command == "list":
+        names = gh(
+            "api", "--hostname", "github.com", "--paginate",
+            f"orgs/{ORGANIZATION}/repos?per_page=100&type=private",
+            "--jq", '.[] | select(.private == true and .visibility == "private") | .name',
+        ).splitlines()
+        for name in sorted(set(names)):
+            if REPOSITORY_NAME.fullmatch(name):
+                print(name.removeprefix("signal-"))
+        return 0
+    repo = repository_for(args.id)
+    target = f"github.com/{repo}"
+    metadata = json.loads(gh("repo", "view", target, "--json", "nameWithOwner,isPrivate,visibility"))
+    if (metadata.get("nameWithOwner") != repo or metadata.get("isPrivate") is not True
+            or metadata.get("visibility") != "PRIVATE"):
+        raise ValueError("The exact Signal repository must be private.")
+    issues = json.loads(gh(
+        "issue", "list", "--repo", target, "--state", "all", "--limit", "365",
+        "--json", "body,createdAt,number",
+    ))
+    print(summarize(args.id, issues))
+    return 0
+
+
+def summarize(machine, issues):
+    reports = []
+    for issue in issues:
+        if not isinstance(issue, dict) or not isinstance(issue.get("body"), str):
+            continue
+        stamp = issue.get("createdAt")
+        if not isinstance(stamp, str) or not re.fullmatch(r"[0-9T:Z-]{20}", stamp):
+            continue
+        lines = [
+            "".join(char for char in line if char.isprintable()) for line in issue["body"].splitlines()
+        ]
+        if lines[:3] != ["Bro Signal report", "", f"Machine ID: {machine}"]:
+            continue
+        release = {}
+        misses = []
+        crashes = []
+        section = ""
+        for line in lines[3:]:
+            if line in {"Release and desktop", "Left on read", "Recent crashes (past 7 days)"}:
+                section = line
+                continue
+            if not line:
+                section = ""
+            if section == "Release and desktop" and line.startswith("- "):
+                name, _, value = line[2:].partition(": ")
+                release[name] = value
+            if section == "Left on read" and re.match(r"^- [0-9]+ × ", line):
+                misses.append(line)
+            if section == "Recent crashes (past 7 days)" and CRASH_LINE.fullmatch(line):
+                crashes.append(line)
+        if release.get("Version"):
+            reports.append((stamp, release, misses, crashes))
+    if not reports:
+        return f"Machine ID: {machine}\nNo Signal reports are available."
+    reports.sort(key=lambda entry: entry[0])
+    _, latest, misses, _ = reports[-1]
+    release_key = latest.get("Version"), latest.get("Revision")
+    same_release = []
+    for entry in reversed(reports):
+        _, release, _, _ = entry
+        if (release.get("Version"), release.get("Revision")) != release_key:
+            break
+        same_release.append(entry)
+    cutoff = latest.get("Activated_Utc") or latest.get("Activated UTC")
+    has_cutoff = bool(cutoff and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", cutoff))
+    if not has_cutoff:
+        cutoff = same_release[-1][0][:10]
+    crash_counts = Counter()
+    for _, _, _, crashes in same_release:
+        crash_counts |= Counter(
+            line.rsplit(" · ref ", 1)[-1] if re.search(r" · ref [0-9a-f]{16}$", line) else line
+            for line in crashes if line[2:12] >= cutoff
+        )
+    version, revision = release_key
+    cutoff_label = "since release activation" if has_cutoff else "since this release was first reported"
+    return "\n".join([
+        f"Machine ID: {machine}",
+        f"Latest release: {version} ({revision or 'revision unavailable'})",
+        f"Crash records {cutoff_label} ({cutoff} UTC): {sum(crash_counts.values())}",
+        "",
+        "Top misses from the latest report",
+        *(misses or ["- None available"]),
+    ])
+
+
+def connect(args, reports):
+    repo = repository_for(reports.machine_id())
+    prompt = (
+        f"Use a fine-grained GitHub token for only {repo}. "
+        "Grant Issues read/write and Metadata read. The token is saved in your system keyring."
+    )
+    if args.dialog:
+        import report_dialog
+
+        token = report_dialog.prompt_token(prompt)
+    else:
+        if not sys.stdin.isatty() or not sys.stderr.isatty():
+            raise ValueError("Open an interactive terminal or use bro signal connect --dialog.")
+        print(prompt, file=sys.stderr)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            try:
+                token = getpass.getpass("Fine-grained GitHub token: ").strip()
+            except getpass.GetPassWarning:
+                raise ValueError("Hidden input is unavailable. Open bro signal connect --dialog.") from None
+    if not token:
+        return 0
+    reports.connect(token)
+    print(f"Saved the keyring connection for {repo}.")
+    return 0
+
+
+def main(argv):
+    if len(argv) == 2 and argv[0] == "_automatic" and argv[1] in {"weekly", "crash", "coredump", "retry"}:
+        from preview import build_report, render_report
+
+        reports = Reports(use_keyring=True)
+        reason = argv[1]
+        if reason in {"crash", "coredump"}:
+            if reports.detect_crash(coredump=reason == "coredump"):
+                reports.deliver("crash", build_report, render_report)
+        else:
+            reports.deliver(reason, build_report, render_report)
+        if reason == "retry" and not reports.queue.exists():
+            reports.stop_retry()
+        return 0
+    cli = parser()
+    args = cli.parse_args(argv)
+    if args.command is None:
+        cli.print_help()
+        return 0
+    if args.command == "show" and args.id is None and not args.dialog:
+        cli.error("show requires a machine ID")
+    if getattr(args, "dialog", False) and args.command != "connect":
+        import report_dialog
+
+        return report_dialog.open_dialog(args.command, getattr(args, "id", None))
+    if args.command in {"list", "show"}:
+        return inbox(args)
+    reports = Reports(use_keyring=True)
+    if args.command in {"preview", "now"}:
+        from preview import build_report, render_report
+
+        if args.command == "preview":
+            sys.stdout.write(reports.preview(build_report, render_report))
+            return 0
+        result = reports.deliver("manual", build_report, render_report)
+        print(RESULTS[result], file=sys.stdout if result in {"sent", "queued"} else sys.stderr)
+        return 0 if result in {"sent", "queued"} else 1
+    if args.command == "connect":
+        return connect(args, reports)
+    if args.command == "status":
+        if args.field:
+            print("on" if reports.preferences()["enabled"] else "off")
+            return 0
+        status = reports.status()
+        status["settings"] = {
+            "enabled": "on" if status["enabled"] else "off",
+            "include_name": "on" if status["include_name"] else "off",
+            "connection": "Keyring connection configured" if status["connected"] else "Connection needed",
+            "result": RESULTS.get(status["last_result"], "No delivery attempted"),
+        }
+        if args.json:
+            print(json.dumps(status))
+            return 0
+        print("Reporting is on." if status["enabled"] else "Reporting is off.")
+        print("Name sharing is on." if status["include_name"] else "Name sharing is off.")
+        print(status["settings"]["connection"])
+        if status["repository"]:
+            print(f"Repository: {status['repository']}")
+        if status["last_result"]:
+            print(status["settings"]["result"])
+        return 0
+    if args.command in {"on", "off"}:
+        enabled = args.command == "on"
+        reports.configure(enabled=enabled)
+        if enabled:
+            reports.machine_id()
+        if not reports.sync_schedule():
+            print("Could not change the report schedule in the user service manager.", file=sys.stderr)
+        print("Reporting is on." if enabled else "Reporting is off.")
+        return 0
+    reports.configure(include_name=args.mode == "on")
+    print(f"Name sharing is {args.mode} while reporting is on.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except (OSError, ValueError) as error:
+        print(f"bro signal: {error}", file=sys.stderr)
+        raise SystemExit(1) from None

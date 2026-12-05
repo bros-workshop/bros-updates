@@ -13,7 +13,7 @@ case "${1:-}" in
         # `bro show off` + flags (or stop/status) is the reel; `bro show off the plasma` is a sentence
         for w in "${@:2}"; do
             case "$w" in
-                -* | stop | status) ;;
+                -* | stop | status | check) ;;
                 *) [ "${prev:-}" = --motion ] || [ "${prev:-}" = --only ] || [ "${prev:-}" = --headless ] || \
                    [ "${prev:-}" = --frames ] || [ "${prev:-}" = --record ] || [ "${prev:-}" = --log-dir ] || \
                    [ "${prev:-}" = --frame-every ] || { say=1; break; } ;;

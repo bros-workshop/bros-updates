@@ -138,6 +138,12 @@ def cmd_auto(a) -> int:
     return rc
 
 
+def cmd_predict(_args) -> int:
+    decision = daemon.once(ignore_pin=True)["decision"]
+    say(json.dumps({"level": decision["level"], "reasons": decision["reasons"]}))
+    return 0
+
+
 def cmd_why(a) -> int:
     st = state.read_json()
     r = daemon.once()
@@ -470,6 +476,8 @@ def build_parser():
     s.set_defaults(fn=cmd_auto)
     s = sp.add_parser("why", help="explain the decision (inputs read fresh)")
     s.set_defaults(fn=cmd_why)
+    s = sp.add_parser("predict", help="predict the automatic level without the pin as JSON")
+    s.set_defaults(fn=cmd_predict)
     s = sp.add_parser("apply", help=argparse.SUPPRESS)
     s.add_argument("level", choices=env.LEVELS)
     s.add_argument("--power-level", choices=env.LEVELS)

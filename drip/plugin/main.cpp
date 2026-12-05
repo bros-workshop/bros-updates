@@ -83,7 +83,7 @@ DRIP_NS_BEGIN
 #endif
 
         struct {
-            CHyprSignalListener renderPre, monitorRemoved, monitorDestroyed, configReloaded, windowOpen, windowClose;
+            CHyprSignalListener renderPre, monitorRemoved, monitorDestroyed, configReloaded, windowOpen, windowClose, pointerMove;
         } g_listeners;
 
         bool        g_notified = false;
@@ -164,9 +164,11 @@ DRIP_NS_BEGIN
 
         void hkGestureEnd(void* thisptr, const ITrackpadGesture::STrackpadGestureEnd& e) {
             try {
-                if (g_state == eState::ACTIVE && config::enabled()) {
+                if (g_state == eState::ACTIVE && (config::enabled() || config::shatterReducedMotion())) {
                     const auto W = Desktop::focusState()->window();
-                    if (W && W->mapped() && chooseClose(W, true).kind != drip::Kind::NONE) {
+                    const auto choice = W && W->mapped() ? chooseClose(W, true) : SChoice{};
+                    if (choice.kind != drip::Kind::NONE &&
+                        (!choice.shatterReducedMotion || (fx::lib() && fx::lib()->ready(choice.kind, true)))) {
                         auto& FADE = W->presentation().alpha(Desktop::View::WINDOW_ALPHA_FADE);
                         if (FADE && FADE->value() < 1.F)
                             FADE->setValueAndWarp(1.F);
@@ -243,6 +245,8 @@ DRIP_NS_BEGIN
 
         void onWindowClose(const PHLWINDOW& w) {
             try {
+                if (g_state == eState::ACTIVE && g_closeHooked && g_burns)
+                    g_burns->onWindowClose(w);
                 if (g_open)
                     g_open->onWindowClose(w);
             } catch (...) { goInert("exception while retiring a drop-in"); }
@@ -439,6 +443,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         g_listeners.monitorDestroyed = Event::bus()->m_events.monitor.destroyMon.listen([](const PHLMONITOR& m) { onMonitorGone(m); });
         g_listeners.windowOpen       = Event::bus()->m_events.window.openLate.listen([](PHLWINDOW w) { onWindowOpen(w); });
         g_listeners.windowClose      = Event::bus()->m_events.window.close.listen([](PHLWINDOW w) { onWindowClose(w); });
+        if (g_closeHooked)
+            g_listeners.pointerMove = Event::bus()->m_events.input.mouse.move.listen([](const Vector2D& pos, Event::SCallbackInfo& info) {
+                if (!info.cancelled && g_state == eState::ACTIVE && g_burns)
+                    g_burns->onPointerMove(pos);
+            });
         g_listeners.configReloaded   = Event::bus()->m_events.config.reloaded.listen([] {
             config::onConfigReloaded();
             hold::onConfigReloaded();

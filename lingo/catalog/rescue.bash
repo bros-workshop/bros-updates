@@ -352,6 +352,10 @@ gtk
         'deck show') min=1; max=1; abbrev=1; zero='--help --raw' ;;
         'deck surprise') min=0; max=0; abbrev=1; zero='--dry-run --help'; one=--seed ;;
         'deck unset') min=1; max=1; abbrev=1; zero='--all --help --no-apply'; one=--deck ;;
+        'notices get') min=0; max=1; abbrev=1; zero=--help ;;
+        'notices log') min=0; max=0; abbrev=1; zero='--dialog --help' ;;
+        'notices set') min=2; max=2; abbrev=1; zero=--help ;;
+        'notices unset') min=0; max=1; abbrev=1; zero=--help ;;
         'roam now') min=0; max=0; abbrev=1; zero=--help ;;
         'roam off') min=0; max=0; abbrev=1; zero=--help ;;
         'roam on') min=0; max=0; abbrev=1; zero=--help ;;
@@ -394,6 +398,7 @@ locked-in
 ' ;;
         'send level-for') min=1; max=1; abbrev=1; zero=--help ;;
         'send locked-in') min=0; max=0; abbrev=1; zero='--force --help' ;;
+        'send predict') min=0; max=0; abbrev=1; zero=--help ;;
         'send set') min=2; max=-1; abbrev=1; zero=--help ;;
         'send settings') min=0; max=0; abbrev=1; zero=--help ;;
         'send status') min=0; max=0; abbrev=1; zero='--help --json' ;;
@@ -415,13 +420,32 @@ locked-in
 ' ;;
         'send unset') min=1; max=-1; abbrev=1; zero=--help ;;
         'send why') min=0; max=0; abbrev=1; zero=--help ;;
-        'show off') min=0; max=0; abbrev=1; zero='--help --json --plan --short'; one='--frame-every --frames --headless --log-dir --motion --only --record'
+        'show off') min=0; max=1; abbrev=1; zero='--help --json --plan --short'; one='--frame-every --frames --headless --log-dir --motion --only --record'
+            enums[0]='
+check
+'
             flag_enums[--motion]='
 full
 less
 ' ;;
         'show status') min=0; max=0; abbrev=1; zero=--help ;;
         'show stop') min=0; max=0; abbrev=1; zero=--help ;;
+        'signal connect') min=0; max=0; abbrev=1; zero='--dialog --help' ;;
+        'signal list') min=0; max=0; abbrev=1; zero='--dialog --help' ;;
+        'signal name') min=1; max=1; abbrev=1; zero=--help
+            enums[0]='
+off
+on
+' ;;
+        'signal now') min=0; max=0; abbrev=1; zero=--help ;;
+        'signal off') min=0; max=0; abbrev=1; zero=--help ;;
+        'signal on') min=0; max=0; abbrev=1; zero=--help ;;
+        'signal preview') min=0; max=0; abbrev=1; zero='--dialog --help' ;;
+        'signal show') min=0; max=1; abbrev=1; zero='--dialog --help' ;;
+        'signal status') min=0; max=0; abbrev=1; zero='--help --json'; one=--field
+            flag_enums[--field]='
+enabled
+' ;;
         'update auto') min=1; max=1; abbrev=1; zero=--help
             enums[0]='
 off
@@ -435,6 +459,11 @@ stable
         'update check') min=0; max=0; abbrev=1; zero=--help ;;
         'update daily') min=0; max=0; abbrev=1; zero=--help ;;
         'update me') min=0; max=0; abbrev=1; zero=--help ;;
+        'update set-channel') min=1; max=1; abbrev=1; zero=--help
+            enums[0]='
+edge
+stable
+' ;;
         'update set-source') min=1; max=1; abbrev=1; zero=--help ;;
         'update status') min=0; max=0; abbrev=1; zero='--help --json' ;;
         'update trust') min=1; max=1; abbrev=1; zero=--help ;;
@@ -569,17 +598,18 @@ bro_usage_miss() {
         longboard) move=deck ;;
         drip) move=fx ;;
         fluid) move=plasma ;;
+        report) move=signal ;;
         fit) move=style ;;
     esac
     case "$move $action" in
         'lingo misses') [[ $# == 1 || ( $# == 2 && ( "$2" == -h || "$2" == --help ) ) ]] && return 1; return 0 ;;
     esac
-    case "$move" in arcade|bar|boombox|boot|border|crew|cursor|daily|deck|fx|kickflip|lingo|lock|pin|plasma|rain|release|roam|send|show|style|update|wallpaper|welcome|window|zone) ;; *) return 1 ;; esac
+    case "$move" in arcade|bar|boombox|boot|border|crew|cursor|daily|deck|fx|kickflip|lingo|lock|notices|pin|plasma|rain|release|roam|send|show|signal|style|update|wallpaper|welcome|window|zone) ;; *) return 1 ;; esac
     # Let each component handle its flags, including help, internal modes and forwarded arguments.
     case "$action" in '' | help | -* | @*) return 1 ;; esac
     case "$move" in
         arcade) case "$action" in brick-breaker|bricks|duel|get|grind|list|maze|night|night-session|play|scores|set|shatter|skate|snake|versus) ;; *) return 0 ;; esac ;;
-        bar) case "$action" in close|colors|demo|get|profile|set|show|skin|timer|try|unset|viz) ;; *) return 0 ;; esac ;;
+        bar) case "$action" in close|colors|demo|get|profile|send-panel|set|show|skin|timer|try|unset|viz) ;; *) return 0 ;; esac ;;
         boombox) case "$action" in add|get|list|preview|set|status|try) ;; *) return 0 ;; esac ;;
         boot) case "$action" in acts|apply|brand|entrance|get|help|preview|set|shuffle|spin|status) ;; *) return 0 ;; esac ;;
         border) case "$action" in get|set|status|use) ;; *) return 0 ;; esac ;;
@@ -591,15 +621,17 @@ bro_usage_miss() {
         kickflip) case "$action" in get|set|unset) ;; *) return 0 ;; esac ;;
         lingo) case "$action" in check|complete|export|gen|help|motd|prompt|routes|tip|values|welcome) ;; *) return 0 ;; esac ;;
         lock) case "$action" in config|crt|get|outputs|preview|private|set|thumbs|tour|unset) ;; *) return 0 ;; esac ;;
+        notices) case "$action" in get|log|set|unset) ;; *) return 0 ;; esac ;;
         pin) case "$action" in allow|help|hold|rebuild|record|release|status|verify) ;; *) return 0 ;; esac ;;
         plasma) case "$action" in get|looks|preview|rebuild|rollback|set|status) ;; *) return 0 ;; esac ;;
         rain) case "$action" in auto|status|still) ;; *) return 0 ;; esac ;;
         release) case "$action" in make|rollback|root|services|status) ;; *) return 0 ;; esac ;;
         roam) case "$action" in now|off|on|set|status|why) ;; *) return 0 ;; esac ;;
-        send) case "$action" in apply|auto|chill|config|doctor|full-send|get|hypr|keep|level-for|locked-in|set|settings|status|thermal|unkeep|unset|why) ;; *) return 0 ;; esac ;;
+        send) case "$action" in apply|auto|chill|config|doctor|full-send|get|hypr|keep|level-for|locked-in|predict|set|settings|status|thermal|unkeep|unset|why) ;; *) return 0 ;; esac ;;
         show) case "$action" in off|status|stop) ;; *) return 0 ;; esac ;;
+        signal) case "$action" in connect|list|name|now|off|on|preview|show|status) ;; *) return 0 ;; esac ;;
         style) case "$action" in apply|choices|cursors|fonts|help|icons|launchers|preview|set|spin|status) ;; *) return 0 ;; esac ;;
-        update) case "$action" in auto|channel|check|daily|me|set-source|status|trust|undo|validate-source) ;; *) return 0 ;; esac ;;
+        update) case "$action" in auto|channel|check|daily|me|set-channel|set-source|status|trust|undo|validate-source) ;; *) return 0 ;; esac ;;
         wallpaper) case "$action" in add|choices|colors|folders|follow-deck|keep|list|mode|next|pick|prev|preview-active|refresh|remove|set|status|tidy|try|undo) ;; *) return 0 ;; esac ;;
         welcome) case "$action" in apps|autostart|check|get|janitor|picks|quit|serve|set|status|undo|unset) ;; *) return 0 ;; esac ;;
         window) case "$action" in look|preview|spin) ;; *) return 0 ;; esac ;;
@@ -622,8 +654,8 @@ bro_usage_miss() {
         'fx add' | 'fx remove')
             if [[ "$move $action" == 'fx set' && $# == 3 && ( "$key" == open || "$key" == close ) && "$2" == only ]]; then
                 case "$key $3" in
-                    "open "*) case "$3" in glitch|liquid|portal|stardust) ;; *) return 0 ;; esac ;;
-                    "close "*) case "$3" in burn|glitch|glitch-out|scatter) ;; *) return 0 ;; esac ;;
+                    "open "*) case "$3" in glitch|ink|liquid|pebbles|portal|smoke|spiral|stardust) ;; *) return 0 ;; esac ;;
+                    "close "*) case "$3" in burn|glitch|glitch-out|scatter|shatter|slime) ;; *) return 0 ;; esac ;;
                 esac
                 set -- "$1" "$3"
             fi
@@ -644,11 +676,11 @@ bro_usage_miss() {
             case "${key//-/_}" in ambient|artwork|background|background_blur|background_dim|background_fps|background_quality|bands|battery|clock|clock_format|clock_position|clock_style|colors|copy|crt|crt_aberration|crt_bloom|crt_curvature|crt_flicker|crt_humbar|crt_kicks|crt_mask|crt_scanlines|crt_vignette|date|dots|emblem|fetch_art|font|font_clock|font_pair|font_ui|fonts|gems|image|label|label_case|main_output|media|media_controls|nightmarket_props|nightmarket_walk|notifications|notify_glint|others|outputs|pam_service|password_seconds|preset|prism_shape|quality|seconds|shimmer_seconds|slide_effect|slide_text|slider|style|text|text.success|text_caps|text_checking|text_cooldown|text_empty|text_prompt|text_subtext|text_tries|text_wrong|transition|wallpaper|*.*|crt_*|text_*) ;; *) return 0 ;; esac ;;
         'lock crt') case "$key" in up|down) ;; *) return 0 ;; esac ;;
         'fx add' | 'fx remove') case "$key" in open|close) ;; *) return 0 ;; esac ;;
-        'fx get') case "$key" in app_rules|blur|blur_xray|close|close_duration|close_pool|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|less_motion|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac ;;
-        'fx set') case "$key" in blur|blur_xray|close|close_duration|close_pool|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac ;;
-        'fx unset') case "$key" in blur|blur_xray|close|close_duration|close_pool|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac ;;
+        'fx get') case "$key" in app_rules|blur|blur_xray|close|close_duration|close_pool|combo|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|less_motion|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|shatter_force|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac ;;
+        'fx set') case "$key" in blur|blur_xray|close|close_duration|close_pool|combo|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|shatter_force|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac ;;
+        'fx unset') case "$key" in blur|blur_xray|close|close_duration|close_pool|combo|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|shatter_force|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac ;;
         'kickflip set' | 'kickflip unset' | 'kickflip get')
-            case "$key" in backdrop|bar|edge_glow|enabled|flick|fov|hold_fingers|holo|prism|rays|rays_ambient|rays_mix|reflection|settle|shine|spin_speed|swipe_distance|walls|wrap|zoom) ;; backdrop_status) [[ "$action" == get ]] || return 0 ;; *) return 0 ;; esac ;;
+            case "$key" in backdrop|bar|edge_flip|edge_flip_delay|edge_glow|enabled|flick|fov|hold_fingers|holo|prism|rays|rays_ambient|rays_mix|reflection|settle|shine|spin_speed|swipe_distance|walls|wrap|zoom) ;; backdrop_status) [[ "$action" == get ]] || return 0 ;; *) return 0 ;; esac ;;
         'zone set' | 'zone get')
             case "$key" in ac.idle|ac.saver|ac.screen_off|ac.suspend|battery.idle|battery.saver|battery.screen_off|battery.suspend) ;; *) return 0 ;; esac ;;
         'boombox set' | 'boombox get')
@@ -781,19 +813,19 @@ bro_usage_miss() {
             ;;
         'fx add close')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
-            case "${2-}" in glitch|burn|glitch-out|scatter) ;; *) return 0 ;; esac
+            case "${2-}" in glitch|burn|glitch-out|scatter|shatter|slime) ;; *) return 0 ;; esac
             ;;
         'fx add open')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
-            case "${2-}" in glitch|liquid|portal|stardust) ;; *) return 0 ;; esac
+            case "${2-}" in pebbles|ink|glitch|liquid|portal|smoke|spiral|stardust) ;; *) return 0 ;; esac
             ;;
         'fx remove close')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
-            case "${2-}" in glitch|burn|glitch-out|scatter) ;; *) return 0 ;; esac
+            case "${2-}" in glitch|burn|glitch-out|scatter|shatter|slime) ;; *) return 0 ;; esac
             ;;
         'fx remove open')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
-            case "${2-}" in glitch|liquid|portal|stardust) ;; *) return 0 ;; esac
+            case "${2-}" in pebbles|ink|glitch|liquid|portal|smoke|spiral|stardust) ;; *) return 0 ;; esac
             ;;
         'fx set blur')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
@@ -803,10 +835,13 @@ bro_usage_miss() {
             bro_rescue_number "${2-}" 0 2 1 json && return 0
             ;;
         'fx set close')
-            case "${2-}" in burn|glitch-out|none|off|random|scatter|shuffle|glitch|glitchout|glitch_out|*\"*|*\[*|*\|*|*[[:space:]]*) ;; *) return 0 ;; esac
+            case "${2-}" in burn|glitch-out|none|off|random|scatter|shatter|shuffle|slime|glitch|glitchout|glitch_out|*\"*|*\[*|*\|*|*[[:space:]]*) ;; *) return 0 ;; esac
             ;;
         'fx set close_duration')
             bro_rescue_number "${2-}" 0.0 10.0 0 json && return 0
+            ;;
+        'fx set combo')
+            bro_rescue_number "${2-}" 1 3 1 json && return 0
             ;;
         'fx set enabled')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
@@ -837,7 +872,7 @@ bro_usage_miss() {
             bro_rescue_number "${2-}" 0.0 3.0 0 json && return 0
             ;;
         'fx set open')
-            case "${2-}" in glitch|liquid|none|off|portal|random|shuffle|stardust|*\"*|*\[*|*\|*|*[[:space:]]*) ;; *) return 0 ;; esac
+            case "${2-}" in glitch|liquid|none|off|portal|random|shuffle|smoke|spiral|stardust|pebbles|ink|*\"*|*\[*|*\|*|*[[:space:]]*) ;; *) return 0 ;; esac
             ;;
         'fx set open_duration')
             bro_rescue_number "${2-}" 0.0 10.0 0 json && return 0
@@ -857,6 +892,10 @@ bro_usage_miss() {
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
             case "${2-}" in false|true) ;; *) return 0 ;; esac
             ;;
+        'fx set shatter_force')
+            case "${2-}" in '"calm"'|'"punchy"'|'"violent"'|calm|punchy|violent) return 1 ;; esac
+            bro_rescue_number "${2-}" 0.0 1.0 0 json && return 0
+            ;;
         'fx set sound')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
             case "${2-}" in false|true) ;; *) return 0 ;; esac
@@ -872,6 +911,13 @@ bro_usage_miss() {
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
             case "${2-}" in fixed|ride) ;; *) return 0 ;; esac
             ;;
+        'kickflip set edge_flip')
+            case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
+            case "${2-}" in false|true) ;; *) return 0 ;; esac
+            ;;
+        'kickflip set edge_flip_delay')
+            bro_rescue_number "${2-}" 150 1500 0 json && return 0
+            ;;
         'kickflip set edge_glow')
             bro_rescue_number "${2-}" 0 4 0 json && return 0
             ;;
@@ -881,7 +927,7 @@ bro_usage_miss() {
             ;;
         'kickflip set flick')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
-            case "${2-}" in calmer|calmest|current) ;; *) return 0 ;; esac
+            case "${2-}" in calmer|calmest|current|momentum|one) ;; *) return 0 ;; esac
             ;;
         'kickflip set fov')
             bro_rescue_number "${2-}" 10 100 0 json && return 0
@@ -976,7 +1022,7 @@ bro_usage_miss() {
 bro_unlisted_args() {
     local route=$1 word option
     shift
-    case "$route ${1-}" in 'arcade get'|'arcade list'|'arcade play'|'arcade scores'|'arcade set'|'bar close'|'bar colors'|'bar demo'|'bar get'|'bar profile'|'bar set'|'bar show'|'bar skin'|'bar timer'|'bar try'|'bar unset'|'bar viz'|'boombox add'|'boombox get'|'boombox list'|'boombox preview'|'boombox set'|'boombox status'|'boombox try'|'boot acts'|'boot apply'|'boot brand'|'boot entrance'|'boot get'|'boot help'|'boot preview'|'boot set'|'boot shuffle'|'boot spin'|'boot status'|'border get'|'border set'|'border status'|'border use'|'crew commit'|'crew hold'|'crew list'|'crew log'|'crew register'|'crew release'|'crew reload'|'crew run'|'crew table'|'crew unregister'|'cube left'|'cube right'|'cursor get'|'cursor goofy'|'cursor help'|'cursor list'|'cursor regular'|'cursor set'|'cursor size'|'cursor stance'|'cursor status'|'customize check'|'daily auto'|'daily check'|'daily promote'|'daily setup'|'daily status'|'daily undo'|'deck current'|'deck doctor'|'deck export'|'deck get'|'deck import'|'deck lint'|'deck list'|'deck new'|'deck overrides'|'deck pick'|'deck preview'|'deck reapply'|'deck ride'|'deck set'|'deck show'|'deck surprise'|'deck unset'|'dictionary define'|'dictionary origin'|'drip add'|'drip effects'|'drip get'|'drip preview'|'drip remove'|'drip set'|'drip status'|'drip unset'|'dropin acts'|'dropin apply'|'dropin brand'|'dropin entrance'|'dropin get'|'dropin help'|'dropin preview'|'dropin set'|'dropin shuffle'|'dropin spin'|'dropin status'|'fit apply'|'fit choices'|'fit cursors'|'fit fonts'|'fit help'|'fit icons'|'fit launchers'|'fit preview'|'fit set'|'fit spin'|'fit status'|'fluid get'|'fluid looks'|'fluid preview'|'fluid rebuild'|'fluid rollback'|'fluid set'|'fluid status'|'fx add'|'fx effects'|'fx get'|'fx preview'|'fx remove'|'fx set'|'fx status'|'fx unset'|'hooks commit'|'hooks hold'|'hooks list'|'hooks log'|'hooks register'|'hooks release'|'hooks reload'|'hooks run'|'hooks table'|'hooks unregister'|'kickflip get'|'kickflip set'|'kickflip unset'|'lift compare'|'lift doctor'|'lift estimate'|'lift help'|'lift list'|'lift probes'|'lift quick'|'lift recommend'|'lift report'|'lift restore'|'lift setup-rapl'|'lift ship'|'lift version'|'lingo check'|'lingo complete'|'lingo export'|'lingo gen'|'lingo help'|'lingo motd'|'lingo prompt'|'lingo routes'|'lingo tip'|'lingo values'|'lingo welcome'|'lock config'|'lock crt'|'lock get'|'lock outputs'|'lock preview'|'lock private'|'lock set'|'lock thumbs'|'lock tour'|'lock unset'|'longboard current'|'longboard doctor'|'longboard export'|'longboard get'|'longboard import'|'longboard lint'|'longboard list'|'longboard new'|'longboard overrides'|'longboard pick'|'longboard preview'|'longboard reapply'|'longboard ride'|'longboard set'|'longboard show'|'longboard surprise'|'longboard unset'|'pacer get'|'pacer set'|'pacer status'|'pacer use'|'peace get'|'peace power-key'|'peace set'|'pin allow'|'pin help'|'pin hold'|'pin rebuild'|'pin record'|'pin release'|'pin status'|'pin verify'|'plasma get'|'plasma looks'|'plasma preview'|'plasma rebuild'|'plasma rollback'|'plasma set'|'plasma status'|'rain auto'|'rain status'|'rain still'|'release make'|'release rollback'|'release root'|'release services'|'release status'|'roam now'|'roam off'|'roam on'|'roam set'|'roam status'|'roam why'|'send apply'|'send auto'|'send chill'|'send config'|'send doctor'|'send full-send'|'send get'|'send hypr'|'send keep'|'send level-for'|'send locked-in'|'send set'|'send settings'|'send status'|'send thermal'|'send unkeep'|'send unset'|'send why'|'session start'|'shelf close'|'shelf colors'|'shelf demo'|'shelf get'|'shelf profile'|'shelf set'|'shelf show'|'shelf skin'|'shelf timer'|'shelf try'|'shelf unset'|'shelf viz'|'show off'|'show status'|'show stop'|'sound add'|'sound get'|'sound list'|'sound preview'|'sound set'|'sound status'|'sound try'|'studio check'|'style apply'|'style choices'|'style cursors'|'style fonts'|'style help'|'style icons'|'style launchers'|'style preview'|'style set'|'style spin'|'style status'|'term art'|'term pink'|'term set'|'term text'|'term unset'|'update auto'|'update channel'|'update check'|'update daily'|'update me'|'update set-source'|'update status'|'update trust'|'update undo'|'update validate-source'|'wallpaper add'|'wallpaper choices'|'wallpaper colors'|'wallpaper folders'|'wallpaper follow-deck'|'wallpaper keep'|'wallpaper list'|'wallpaper mode'|'wallpaper next'|'wallpaper pick'|'wallpaper prev'|'wallpaper preview-active'|'wallpaper refresh'|'wallpaper remove'|'wallpaper set'|'wallpaper status'|'wallpaper tidy'|'wallpaper try'|'wallpaper undo'|'welcome apps'|'welcome autostart'|'welcome check'|'welcome get'|'welcome janitor'|'welcome picks'|'welcome quit'|'welcome serve'|'welcome set'|'welcome status'|'welcome undo'|'welcome unset'|'window look'|'window preview'|'window spin'|'workspaces get'|'workspaces set'|'workspaces status'|'workspaces unset'|'zone behavior'|'zone dismiss'|'zone get'|'zone help'|'zone inhibit'|'zone locker'|'zone now'|'zone preview'|'zone reload'|'zone render'|'zone reset'|'zone savers'|'zone set'|'zone settings'|'zone status') route+=" $1"; shift ;; esac
+    case "$route ${1-}" in 'arcade get'|'arcade list'|'arcade play'|'arcade scores'|'arcade set'|'bar close'|'bar colors'|'bar demo'|'bar get'|'bar profile'|'bar send-panel'|'bar set'|'bar show'|'bar skin'|'bar timer'|'bar try'|'bar unset'|'bar viz'|'boombox add'|'boombox get'|'boombox list'|'boombox preview'|'boombox set'|'boombox status'|'boombox try'|'boot acts'|'boot apply'|'boot brand'|'boot entrance'|'boot get'|'boot help'|'boot preview'|'boot set'|'boot shuffle'|'boot spin'|'boot status'|'border get'|'border set'|'border status'|'border use'|'crew commit'|'crew hold'|'crew list'|'crew log'|'crew register'|'crew release'|'crew reload'|'crew run'|'crew table'|'crew unregister'|'cube left'|'cube right'|'cursor get'|'cursor goofy'|'cursor help'|'cursor list'|'cursor regular'|'cursor set'|'cursor size'|'cursor stance'|'cursor status'|'customize check'|'daily auto'|'daily check'|'daily promote'|'daily setup'|'daily status'|'daily undo'|'deck current'|'deck doctor'|'deck export'|'deck get'|'deck import'|'deck lint'|'deck list'|'deck new'|'deck overrides'|'deck pick'|'deck preview'|'deck reapply'|'deck ride'|'deck set'|'deck show'|'deck surprise'|'deck unset'|'dictionary define'|'dictionary origin'|'drip add'|'drip effects'|'drip get'|'drip preview'|'drip remove'|'drip set'|'drip status'|'drip unset'|'dropin acts'|'dropin apply'|'dropin brand'|'dropin entrance'|'dropin get'|'dropin help'|'dropin preview'|'dropin set'|'dropin shuffle'|'dropin spin'|'dropin status'|'fit apply'|'fit choices'|'fit cursors'|'fit fonts'|'fit help'|'fit icons'|'fit launchers'|'fit preview'|'fit set'|'fit spin'|'fit status'|'fluid get'|'fluid looks'|'fluid preview'|'fluid rebuild'|'fluid rollback'|'fluid set'|'fluid status'|'fx add'|'fx effects'|'fx get'|'fx preview'|'fx remove'|'fx set'|'fx status'|'fx unset'|'hooks commit'|'hooks hold'|'hooks list'|'hooks log'|'hooks register'|'hooks release'|'hooks reload'|'hooks run'|'hooks table'|'hooks unregister'|'kickflip get'|'kickflip set'|'kickflip unset'|'lift compare'|'lift doctor'|'lift estimate'|'lift help'|'lift list'|'lift probes'|'lift quick'|'lift recommend'|'lift report'|'lift restore'|'lift setup-rapl'|'lift ship'|'lift version'|'lingo check'|'lingo complete'|'lingo export'|'lingo gen'|'lingo help'|'lingo motd'|'lingo prompt'|'lingo routes'|'lingo tip'|'lingo values'|'lingo welcome'|'lock config'|'lock crt'|'lock get'|'lock outputs'|'lock preview'|'lock private'|'lock set'|'lock thumbs'|'lock tour'|'lock unset'|'longboard current'|'longboard doctor'|'longboard export'|'longboard get'|'longboard import'|'longboard lint'|'longboard list'|'longboard new'|'longboard overrides'|'longboard pick'|'longboard preview'|'longboard reapply'|'longboard ride'|'longboard set'|'longboard show'|'longboard surprise'|'longboard unset'|'mouse colors'|'mouse effects'|'mouse get'|'mouse live'|'mouse preview'|'mouse reset'|'mouse set'|'notices get'|'notices log'|'notices set'|'notices unset'|'pacer get'|'pacer set'|'pacer status'|'pacer use'|'peace get'|'peace power-key'|'peace set'|'pin allow'|'pin help'|'pin hold'|'pin rebuild'|'pin record'|'pin release'|'pin status'|'pin verify'|'plasma get'|'plasma looks'|'plasma preview'|'plasma rebuild'|'plasma rollback'|'plasma set'|'plasma status'|'rain auto'|'rain status'|'rain still'|'release make'|'release rollback'|'release root'|'release services'|'release status'|'report connect'|'report list'|'report name'|'report now'|'report off'|'report on'|'report preview'|'report show'|'report status'|'roam now'|'roam off'|'roam on'|'roam set'|'roam status'|'roam why'|'send apply'|'send auto'|'send chill'|'send config'|'send doctor'|'send full-send'|'send get'|'send hypr'|'send keep'|'send level-for'|'send locked-in'|'send predict'|'send set'|'send settings'|'send status'|'send thermal'|'send unkeep'|'send unset'|'send why'|'session start'|'shelf close'|'shelf colors'|'shelf demo'|'shelf get'|'shelf profile'|'shelf send-panel'|'shelf set'|'shelf show'|'shelf skin'|'shelf timer'|'shelf try'|'shelf unset'|'shelf viz'|'show off'|'show status'|'show stop'|'signal connect'|'signal list'|'signal name'|'signal now'|'signal off'|'signal on'|'signal preview'|'signal show'|'signal status'|'sound add'|'sound get'|'sound list'|'sound preview'|'sound set'|'sound status'|'sound try'|'studio check'|'style apply'|'style choices'|'style cursors'|'style fonts'|'style help'|'style icons'|'style launchers'|'style preview'|'style set'|'style spin'|'style status'|'term art'|'term pink'|'term set'|'term text'|'term unset'|'update auto'|'update channel'|'update check'|'update daily'|'update me'|'update set-channel'|'update set-source'|'update status'|'update trust'|'update undo'|'update validate-source'|'wallpaper add'|'wallpaper choices'|'wallpaper colors'|'wallpaper folders'|'wallpaper follow-deck'|'wallpaper keep'|'wallpaper list'|'wallpaper mode'|'wallpaper next'|'wallpaper pick'|'wallpaper prev'|'wallpaper preview-active'|'wallpaper refresh'|'wallpaper remove'|'wallpaper set'|'wallpaper status'|'wallpaper tidy'|'wallpaper try'|'wallpaper undo'|'welcome apps'|'welcome autostart'|'welcome check'|'welcome get'|'welcome janitor'|'welcome picks'|'welcome quit'|'welcome serve'|'welcome set'|'welcome status'|'welcome undo'|'welcome unset'|'window look'|'window preview'|'window spin'|'workspaces get'|'workspaces set'|'workspaces status'|'workspaces unset'|'zone behavior'|'zone dismiss'|'zone get'|'zone help'|'zone inhibit'|'zone locker'|'zone now'|'zone preview'|'zone reload'|'zone render'|'zone reset'|'zone savers'|'zone set'|'zone settings'|'zone status') route+=" $1"; shift ;; esac
     case "${1-}" in
         --help | --version | --) return 1 ;;
         --*)
@@ -984,7 +1030,7 @@ bro_unlisted_args() {
             case "$route" in
         arcade) case "$option" in --fullscreen|--greet|--mode) return 1 ;; *) return 0 ;; esac ;;
         'arcade play') case "$option" in --fullscreen|--mode) return 1 ;; *) return 0 ;; esac ;;
-        about|'arcade get'|'bar get'|battery|'deck list'|'fluid looks'|heat|hogs|'lift probes'|load|'longboard list'|'peace get'|'plasma looks'|rig|'send status'|'shelf get'|'update status'|'welcome apps'|'welcome check'|'welcome picks'|'welcome status'|why|'workspaces status'|'zone status') case "$option" in --json) return 1 ;; *) return 0 ;; esac ;;
+        about|'arcade get'|'bar get'|battery|'deck list'|'fluid looks'|heat|hogs|'lift probes'|load|'longboard list'|'mouse effects'|'mouse get'|'peace get'|'plasma looks'|rig|'send status'|'shelf get'|'update status'|'welcome apps'|'welcome check'|'welcome picks'|'welcome status'|why|'workspaces status'|'zone status') case "$option" in --json) return 1 ;; *) return 0 ;; esac ;;
         'boombox list'|'sound list') case "$option" in --chimes|--json|--sounds|--welcome-chimes) return 1 ;; *) return 0 ;; esac ;;
         lock) case "$option" in --daemonize|--help|--no-anim|--plain|--recover-help|--sleep|--status|--style|--suspend|--verbose|-d|-v) return 1 ;; *) return 0 ;; esac ;;
         'lock preview') case "$option" in --preview-state|--shot|--size|--state) return 1 ;; *) return 0 ;; esac ;;
@@ -1005,13 +1051,14 @@ bro_unlisted_args() {
         doctor) case "$option" in --help|--json|-h) return 1 ;; *) return 0 ;; esac ;;
         'crew hold'|'hooks hold') case "$option" in --reason) return 1 ;; *) return 0 ;; esac ;;
         'fluid rebuild'|'fluid rollback'|'plasma rebuild'|'plasma rollback'|release) case "$option" in --restart) return 1 ;; *) return 0 ;; esac ;;
-        'drip preview'|'fx preview') case "$option" in --fire|--video|--window) return 1 ;; *) return 0 ;; esac ;;
+        'drip preview'|'fx preview') case "$option" in --fire|--force|--video|--window) return 1 ;; *) return 0 ;; esac ;;
         'boot apply'|'dropin apply') case "$option" in --dry-run|--uninstall) return 1 ;; *) return 0 ;; esac ;;
         deck|fit|longboard|send|style|wallpaper) case "$option" in --home) return 1 ;; *) return 0 ;; esac ;;
         'fit icons'|icons|'style icons') case "$option" in --force|--plan) return 1 ;; *) return 0 ;; esac ;;
         cursor|'fit cursors'|'style cursors') case "$option" in --force|--goofy|--lean|--regular|--save|--sharp|--soft|--sync) return 1 ;; *) return 0 ;; esac ;;
-        'fit preview'|'fluid preview'|'plasma preview'|'style preview') case "$option" in --output) return 1 ;; *) return 0 ;; esac ;;
+        'fit preview'|'fluid preview'|'mouse preview'|'plasma preview'|'style preview') case "$option" in --output) return 1 ;; *) return 0 ;; esac ;;
         'fit launchers'|'style launchers') case "$option" in --dry|--quiet) return 1 ;; *) return 0 ;; esac ;;
+        'mouse live') case "$option" in --close|--replay) return 1 ;; *) return 0 ;; esac ;;
         lift) case "$option" in --deadline-h|--deck|--force|--instance|--json|--level|--max-aborts|--md|--monitor|--nested|--no-overlay|--plugins|--profile|--quick|--rounds|--wait-idle|--window|--write|--yes) return 1 ;; *) return 0 ;; esac ;;
         'lift report') case "$option" in --json|--md) return 1 ;; *) return 0 ;; esac ;;
         'lift recommend') case "$option" in --json|--write|--yes) return 1 ;; *) return 0 ;; esac ;;
@@ -1047,7 +1094,9 @@ bro_unlisted_args() {
         'deck surprise'|'longboard surprise') case "$option" in --dry-run|--seed) return 1 ;; *) return 0 ;; esac ;;
         zalgo) case "$option" in --creep|--level|--seed|--strip|--style|--wide|-l|-s) return 1 ;; *) return 0 ;; esac ;;
         'window preview') case "$option" in --close|--output|--replay|--session) return 1 ;; *) return 0 ;; esac ;;
+        'notices log'|'report connect'|'report list'|'report preview'|'report show'|'signal connect'|'signal list'|'signal preview'|'signal show') case "$option" in --dialog) return 1 ;; *) return 0 ;; esac ;;
         peace) case "$option" in --force|--help|--no-anim|--no-close|--plain|--version) return 1 ;; *) return 0 ;; esac ;;
+        'report status'|'signal status') case "$option" in --field|--json) return 1 ;; *) return 0 ;; esac ;;
         'roam status') case "$option" in --show-names) return 1 ;; *) return 0 ;; esac ;;
         'send apply') case "$option" in --by|--force|--mode|--power-level|--reason) return 1 ;; *) return 0 ;; esac ;;
         'send config') case "$option" in --check) return 1 ;; *) return 0 ;; esac ;;
@@ -1066,7 +1115,7 @@ bro_unlisted_args() {
         arcade|'arcade play'|'arcade scores')
             (( $# > 1 )) && return 0
             if (( $# >= 1 )); then case "${1}" in grind|night|shatter|skate) ;; *) return 0 ;; esac; fi ;;
-        about|'arcade list'|bail|bar|'bar close'|'bar show'|battery|boombox|'boombox list'|'boombox status'|boot|'boot acts'|'boot apply'|'boot get'|'boot help'|'boot status'|border|'border get'|'border status'|changes|crew|'crew commit'|'crew reload'|'crew table'|cube|'cube left'|'cube right'|cursor|'cursor goofy'|'cursor help'|'cursor list'|'cursor regular'|'cursor status'|'customize check'|daily|'daily setup'|'daily status'|'daily undo'|deck|'deck current'|'deck doctor'|'deck list'|'deck overrides'|'deck pick'|'deck reapply'|'deck surprise'|dictionary|doctor|drip|'drip effects'|'drip status'|dropin|'dropin acts'|'dropin apply'|'dropin get'|'dropin help'|'dropin status'|fit|'fit apply'|'fit cursors'|'fit help'|'fit icons'|'fit launchers'|'fit status'|fluid|'fluid looks'|'fluid rebuild'|'fluid rollback'|'fluid status'|fx|'fx effects'|'fx status'|heat|hogs|hooks|'hooks commit'|'hooks reload'|'hooks table'|icons|install|kickflip|'left on read'|'lift doctor'|'lift help'|'lift list'|'lift probes'|'lift quick'|'lift recommend'|'lift restore'|'lift setup-rapl'|'lift ship'|'lift version'|lingo|'lingo check'|'lingo export'|'lingo help'|'lingo motd'|'lingo prompt'|'lingo routes'|'lingo tip'|'lingo welcome'|load|lock|'lock config'|'lock outputs'|'lock preview'|'lock private'|'lock thumbs'|'lock tour'|longboard|'longboard current'|'longboard doctor'|'longboard list'|'longboard overrides'|'longboard pick'|'longboard reapply'|'longboard surprise'|oops|pacer|'pacer get'|'pacer status'|palette|'peace get'|'peace power-key'|pin|'pin allow'|'pin help'|'pin hold'|'pin release'|'pin status'|'pin verify'|plasma|'plasma looks'|'plasma rebuild'|'plasma rollback'|'plasma status'|rain|'rain auto'|'rain status'|'rain still'|release|'release make'|'release rollback'|'release root'|'release services'|'release status'|rig|roam|'roam now'|'roam off'|'roam on'|'roam status'|'roam why'|send|'send auto'|'send chill'|'send config'|'send doctor'|'send full-send'|'send locked-in'|'send settings'|'send status'|'send why'|sendd|session|'session start'|shelf|'shelf close'|'shelf show'|show|'show off'|'show status'|'show stop'|sound|'sound list'|'sound status'|spot|'studio check'|style|'style apply'|'style cursors'|'style help'|'style icons'|'style launchers'|'style status'|sup|unbail|undo|uninstall|update|'update check'|'update daily'|'update me'|'update status'|'update undo'|version|wallpaper|'wallpaper folders'|'wallpaper keep'|'wallpaper list'|'wallpaper next'|'wallpaper pick'|'wallpaper prev'|'wallpaper preview-active'|'wallpaper refresh'|'wallpaper status'|'wallpaper tidy'|'wallpaper undo'|welcome|'welcome check'|'welcome quit'|'welcome serve'|'welcome status'|why|window|workspaces|'workspaces status'|zone|'zone dismiss'|'zone help'|'zone locker get'|'zone locker list'|'zone locker reset'|'zone now'|'zone reload'|'zone render'|'zone reset'|'zone savers'|'zone settings'|'zone status')
+        about|'arcade list'|bail|bar|'bar close'|'bar send-panel'|'bar show'|battery|boombox|'boombox list'|'boombox status'|boot|'boot acts'|'boot apply'|'boot get'|'boot help'|'boot status'|border|'border get'|'border status'|changes|crew|'crew commit'|'crew reload'|'crew table'|cube|'cube left'|'cube right'|cursor|'cursor goofy'|'cursor help'|'cursor list'|'cursor regular'|'cursor status'|'customize check'|daily|'daily setup'|'daily status'|'daily undo'|deck|'deck current'|'deck doctor'|'deck list'|'deck overrides'|'deck pick'|'deck reapply'|'deck surprise'|dictionary|doctor|drip|'drip effects'|'drip status'|dropin|'dropin acts'|'dropin apply'|'dropin get'|'dropin help'|'dropin status'|fit|'fit apply'|'fit cursors'|'fit help'|'fit icons'|'fit launchers'|'fit status'|fixed-release-bootstrap.py|fixed-release-recover.py|fixed-release.py|fluid|'fluid looks'|'fluid rebuild'|'fluid rollback'|'fluid status'|fx|'fx effects'|'fx status'|heat|hogs|hooks|'hooks commit'|'hooks reload'|'hooks table'|icons|install|kickflip|'left on read'|'lift doctor'|'lift help'|'lift list'|'lift probes'|'lift quick'|'lift recommend'|'lift restore'|'lift setup-rapl'|'lift ship'|'lift version'|lingo|'lingo check'|'lingo export'|'lingo help'|'lingo motd'|'lingo prompt'|'lingo routes'|'lingo tip'|'lingo welcome'|load|lock|'lock config'|'lock outputs'|'lock preview'|'lock private'|'lock thumbs'|'lock tour'|longboard|'longboard current'|'longboard doctor'|'longboard list'|'longboard overrides'|'longboard pick'|'longboard reapply'|'longboard surprise'|mouse|'mouse colors'|'mouse effects'|'mouse live'|'mouse preview'|'mouse reset'|notices|'notices log'|oops|pacer|'pacer get'|'pacer status'|palette|'peace get'|'peace power-key'|pin|'pin allow'|'pin help'|'pin hold'|'pin release'|'pin status'|'pin verify'|plasma|'plasma looks'|'plasma rebuild'|'plasma rollback'|'plasma status'|rain|'rain auto'|'rain status'|'rain still'|release|'release make'|'release rollback'|'release root'|'release services'|'release status'|report|'report connect'|'report list'|'report now'|'report off'|'report on'|'report preview'|'report status'|rig|roam|'roam now'|'roam off'|'roam on'|'roam status'|'roam why'|send|'send auto'|'send chill'|'send config'|'send doctor'|'send full-send'|'send locked-in'|'send predict'|'send settings'|'send status'|'send why'|sendd|session|'session start'|shelf|'shelf close'|'shelf send-panel'|'shelf show'|show|'show off'|'show status'|'show stop'|signal|'signal connect'|'signal list'|'signal now'|'signal off'|'signal on'|'signal preview'|'signal status'|sound|'sound list'|'sound status'|spot|'studio check'|style|'style apply'|'style cursors'|'style help'|'style icons'|'style launchers'|'style status'|sup|unbail|undo|uninstall|update|'update check'|'update daily'|'update me'|'update status'|'update undo'|version|wallpaper|'wallpaper folders'|'wallpaper keep'|'wallpaper list'|'wallpaper next'|'wallpaper pick'|'wallpaper prev'|'wallpaper preview-active'|'wallpaper refresh'|'wallpaper status'|'wallpaper tidy'|'wallpaper undo'|welcome|'welcome check'|'welcome quit'|'welcome serve'|'welcome status'|why|window|workspaces|'workspaces status'|zone|'zone dismiss'|'zone help'|'zone locker get'|'zone locker list'|'zone locker reset'|'zone now'|'zone reload'|'zone render'|'zone reset'|'zone savers'|'zone settings'|'zone status')
             (( $# > 0 )) && return 0 ;;
         'arcade get')
             (( $# > 1 )) && return 0
@@ -1105,11 +1154,15 @@ bro_unlisted_args() {
         'update channel')
             (( $# > 1 )) && return 0
             if (( $# >= 1 )); then case "${1}" in edge|stable) ;; *) return 0 ;; esac; fi ;;
-        'bar viz'|'daily auto'|'shelf viz'|'update auto'|'wallpaper follow-deck')
+        'update set-channel')
+            (( $# < 1 )) && return 0
+            (( $# > 1 )) && return 0
+            if (( $# >= 1 )); then case "${1}" in edge|stable) ;; *) return 0 ;; esac; fi ;;
+        'bar viz'|'daily auto'|'report name'|'shelf viz'|'signal name'|'update auto'|'wallpaper follow-deck')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0
             if (( $# >= 1 )); then case "${1}" in off|on) ;; *) return 0 ;; esac; fi ;;
-        'boot brand'|'boot entrance'|'boot preview'|'crew log'|'daily check'|'daily promote'|'deck export'|'dropin brand'|'dropin entrance'|'dropin preview'|'fit preview'|help|'hooks log'|'lift report'|'longboard export'|'send hypr'|ship|studio|'style preview')
+        'boot brand'|'boot entrance'|'boot preview'|'crew log'|'daily check'|'daily promote'|'deck export'|'dropin brand'|'dropin entrance'|'dropin preview'|'fit preview'|help|'hooks log'|'lift report'|'longboard export'|'report show'|'send hypr'|ship|'signal show'|studio|'style preview')
             (( $# > 1 )) && return 0 ;;
         'workspaces get'|'workspaces unset')
             (( $# < 1 )) && return 0
@@ -1124,27 +1177,27 @@ bro_unlisted_args() {
         'drip preview'|'fx preview')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in burn|glitch|glitch-out|liquid|portal|scatter|stardust) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in burn|glitch|glitch-out|liquid|portal|scatter|shatter|slime|smoke|spiral|stardust) ;; *) return 0 ;; esac; fi ;;
         'drip get'|'fx get')
             (( $# > 1 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in app_rules|blur|blur_xray|close|close_duration|close_pool|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|less_motion|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in app_rules|blur|blur_xray|close|close_duration|close_pool|combo|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|less_motion|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|shatter_force|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac; fi ;;
         'drip set'|'fx set')
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in blur|blur_xray|close|close_duration|close_pool|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in blur|blur_xray|close|close_duration|close_pool|combo|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|shatter_force|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac; fi ;;
         'drip unset'|'fx unset')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in blur|blur_xray|close|close_duration|close_pool|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in blur|blur_xray|close|close_duration|close_pool|combo|enabled|exclude_class|exclude_title|fire|glitch_opt_in|keep_popin|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|quality|random_close|random_open|refraction|scanlines|shatter_force|sound|sound_file|sound_volume|weighted_close|weighted_open) ;; *) return 0 ;; esac; fi ;;
         'drip add'|'drip remove'|'fx add'|'fx remove')
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
             if (( $# >= 1 )); then case "${1}" in close|open) ;; *) return 0 ;; esac; fi
-            if (( $# >= 2 )); then case "${2}" in burn|glitch|glitch-out|liquid|portal|scatter|stardust) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 2 )); then case "${2}" in burn|glitch|glitch-out|liquid|portal|scatter|shatter|slime|smoke|spiral|stardust) ;; *) return 0 ;; esac; fi ;;
         'boot set'|'dropin set')
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in entrance|entrance_duration|entrance_wordmark|greeter|handover|limine.branding|limine.resolution|limine.style|limine.timeout|limine.wallpaper|limine.wordmark|min_layers|plymouth|ready_timeout|rotation) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in entrance|entrance_duration|entrance_wordmark|greeter|handover|limine.branding|limine.resolution|limine.style|limine.timeout|limine.wallpaper|limine.wordmark|min_layers|ready_timeout|rotation|splash) ;; *) return 0 ;; esac; fi ;;
         'boot spin'|'dropin spin')
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
@@ -1189,17 +1242,24 @@ bro_unlisted_args() {
         'fluid get'|'plasma get')
             (( $# > 1 )) && return 0
             if (( $# >= 1 )); then case "${1}" in brightness|brush|linger|look|swirl) ;; *) return 0 ;; esac; fi ;;
+        'mouse get')
+            (( $# > 1 )) && return 0
+            if (( $# >= 1 )); then case "${1}" in adhd.cap|adhd.fold_back|adhd.front|adhd.ghost|adhd.glint|adhd.glow|adhd.halo|adhd.lag|adhd.palette|adhd.rise|adhd.shift|adhd.shift_windows|adhd.sink|adhd.slab_height|adhd.step_size|adhd.stretch|adhd.style|adhd.sun_size|adhd.sunset|adhd.taper|dryice.amount|dryice.color|dryice.curl|dryice.density|dryice.drift|dryice.glow|dryice.linger|dryice.reach|dryice.spill|dryice.strength|dryice.weight|effect|glass|hackerman.brightness|hackerman.density|hackerman.drizzle|hackerman.glow|hackerman.glyphs|hackerman.length|hackerman.palette|hackerman.size|hackerman.smoke|hackerman.speed|hellfire.char_darkness|hellfire.char_width|hellfire.cracks|hellfire.embers|hellfire.feathers|hellfire.fire|hellfire.flame_height|hellfire.flame_intensity|hellfire.flicker|hellfire.front|hellfire.glow|hellfire.glow_radius|hellfire.heal|hellfire.heat|hellfire.heat_radius|hellfire.heat_redraw|hellfire.heat_windows|hellfire.intensity|hellfire.lag|hellfire.pilot|hellfire.plume|hellfire.pointer_size|hellfire.ruffle|hellfire.scorch|hellfire.smoke|hellfire.smolder|hellfire.spark_life|hellfire.sparks|hellfire.threshold|hellfire.torch|hellfire.torch_size|hellfire.wake|hellfire.warmth|zalgo.bend|zalgo.blocks|zalgo.burst_size|zalgo.bursts|zalgo.cursor_size|zalgo.drag|zalgo.dust|zalgo.ghosts|zalgo.glitch|zalgo.glitch_cursor|zalgo.idle|zalgo.orbit|zalgo.planes|zalgo.reduce_flashing|zalgo.rim|zalgo.ring|zalgo.shards|zalgo.shimmer|zalgo.spin|zalgo.split|zalgo.steps|zalgo.tears|zalgo.turn|zalgo.wake_heal|zalgo.wind_down) ;; *) return 0 ;; esac; fi ;;
+        'mouse set')
+            (( $# < 2 )) && return 0
+            (( $# > 2 )) && return 0
+            if (( $# >= 1 )); then case "${1}" in adhd.cap|adhd.fold_back|adhd.front|adhd.ghost|adhd.glint|adhd.glow|adhd.halo|adhd.lag|adhd.palette|adhd.rise|adhd.shift|adhd.shift_windows|adhd.sink|adhd.slab_height|adhd.step_size|adhd.stretch|adhd.style|adhd.sun_size|adhd.sunset|adhd.taper|dryice.amount|dryice.color|dryice.curl|dryice.density|dryice.drift|dryice.glow|dryice.linger|dryice.reach|dryice.spill|dryice.strength|dryice.weight|effect|glass|hackerman.brightness|hackerman.density|hackerman.drizzle|hackerman.glow|hackerman.glyphs|hackerman.length|hackerman.palette|hackerman.size|hackerman.smoke|hackerman.speed|hellfire.char_darkness|hellfire.char_width|hellfire.cracks|hellfire.embers|hellfire.feathers|hellfire.fire|hellfire.flame_height|hellfire.flame_intensity|hellfire.flicker|hellfire.front|hellfire.glow|hellfire.glow_radius|hellfire.heal|hellfire.heat|hellfire.heat_radius|hellfire.heat_redraw|hellfire.heat_windows|hellfire.intensity|hellfire.lag|hellfire.pilot|hellfire.plume|hellfire.pointer_size|hellfire.ruffle|hellfire.scorch|hellfire.smoke|hellfire.smolder|hellfire.spark_life|hellfire.sparks|hellfire.threshold|hellfire.torch|hellfire.torch_size|hellfire.wake|hellfire.warmth|zalgo.bend|zalgo.blocks|zalgo.burst_size|zalgo.bursts|zalgo.cursor_size|zalgo.drag|zalgo.dust|zalgo.ghosts|zalgo.glitch|zalgo.glitch_cursor|zalgo.idle|zalgo.orbit|zalgo.planes|zalgo.reduce_flashing|zalgo.rim|zalgo.ring|zalgo.shards|zalgo.shimmer|zalgo.spin|zalgo.split|zalgo.steps|zalgo.tears|zalgo.turn|zalgo.wake_heal|zalgo.wind_down) ;; *) return 0 ;; esac; fi ;;
         'kickflip get')
             (( $# > 1 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in backdrop|backdrop_status|bar|edge_glow|enabled|flick|fov|hold_fingers|holo|prism|rays|rays_ambient|rays_mix|reflection|settle|shine|spin_speed|swipe_distance|walls|wrap|zoom) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in backdrop|backdrop_status|bar|edge_flip|edge_flip_delay|edge_glow|enabled|flick|fov|hold_fingers|holo|prism|rays|rays_ambient|rays_mix|reflection|settle|shine|spin_speed|swipe_distance|walls|wrap|zoom) ;; *) return 0 ;; esac; fi ;;
         'kickflip set')
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in backdrop|bar|edge_glow|enabled|flick|fov|hold_fingers|holo|prism|rays|rays_ambient|rays_mix|reflection|settle|shine|spin_speed|swipe_distance|walls|wrap|zoom) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in backdrop|bar|edge_flip|edge_flip_delay|edge_glow|enabled|flick|fov|hold_fingers|holo|prism|rays|rays_ambient|rays_mix|reflection|settle|shine|spin_speed|swipe_distance|walls|wrap|zoom) ;; *) return 0 ;; esac; fi ;;
         'kickflip unset')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in backdrop|bar|edge_glow|enabled|flick|fov|hold_fingers|holo|prism|rays|rays_ambient|rays_mix|reflection|settle|shine|spin_speed|swipe_distance|walls|wrap|zoom) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in backdrop|bar|edge_flip|edge_flip_delay|edge_glow|enabled|flick|fov|hold_fingers|holo|prism|rays|rays_ambient|rays_mix|reflection|settle|shine|spin_speed|swipe_distance|walls|wrap|zoom) ;; *) return 0 ;; esac; fi ;;
         'deck set'|'lift compare'|'longboard set')
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0 ;;
@@ -1247,6 +1307,13 @@ bro_unlisted_args() {
         'window preview')
             (( $# < 1 )) && return 0
             (( $# > 3 )) && return 0 ;;
+        'notices get'|'notices unset')
+            (( $# > 1 )) && return 0
+            if (( $# >= 1 )); then case "${1}" in click|duration|enabled|position|swipe) ;; *) return 0 ;; esac; fi ;;
+        'notices set')
+            (( $# < 2 )) && return 0
+            (( $# > 2 )) && return 0
+            if (( $# >= 1 )); then case "${1}" in click|duration|enabled|position|swipe) ;; *) return 0 ;; esac; fi ;;
         'border use'|'pacer use')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0

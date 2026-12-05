@@ -17,7 +17,7 @@ from . import deck as deckmod, env
 CLASS = "bro.longboard.pick"
 
 
-FEATURED = ["golden-era", "sunset-cruise", "hellfire", "brain-freeze", "root-access", "business"]
+FEATURED = ["golden-era", "vaporwave", "hellfire", "hyperborea", "hackerman", "business"]
 
 
 def entries() -> list[dict]:

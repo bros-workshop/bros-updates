@@ -7,7 +7,7 @@ summary = "the benchmark: watts per effect (\"gains\")"
 headline = "Do you even lift? Watts per effect, measured honestly."
 body = """
 **Lift** measures what each effect actually costs on _this_ machine, in watts: the rotating border, glow,
-blur, the plasma, the window effects, the cube, the animated cursor. It switches one effect on and off in
+blur, the mouse effects, the window effects, the cube, the animated cursor. It switches one effect on and off in
 alternating rounds with nobody touching the machine and reports the difference with an honest error bar.
 The results are called **gains**.
 
@@ -28,14 +28,16 @@ summary = "the benchmark: watts per effect on this machine"
 headline = "Do you even lift?"
 safety = "careful"
 body = """
-Bare `bro lift` runs the **full** set on your live session (about 25 minutes, hands off; it asks first).
-`bro lift quick` is the ~3 minute set. Name scenarios to run only those (`bro lift plasma border`).
+Bare `bro lift` runs the **full** set on your live session. It asks first. `bro lift quick` is the
+~3 minute set. `bro lift mouse` measures mouse effects in motion, at rest, and under frosted glass.
+Name scenarios to run only those (`bro lift plasma border`).
 While it runs, any touch (mouse, keys, touchpad) stops it and restores your settings. Results go to the
 gains file; `bro lift report` shows them.
 """
 usage = "bro lift [quick|SCENARIO…] [--yes] [--level chill] [--rounds N]"
 examples = [
     ["bro lift quick", "the short set (~3 min, hands off)"],
+    ["bro lift mouse", "mouse effects and frosted glass"],
     ["bro lift report", "what each effect costs here"],
     ["bro lift recommend", "advice from your numbers"],
     ["bro lift estimate", "how long the full set would take"],
@@ -92,6 +94,7 @@ args = [{ name = "A", values = "@lift-specs", summary = "first" }, { name = "B",
 [[command]]
 path = "lift list"
 summary = "every scenario, where it can run, which set"
+body = "The mouse set covers sweeps, parked mouse effects, and glass policies. Run it with `bro lift mouse`."
 safety = "read"
 
 [[command]]
@@ -194,6 +197,12 @@ say = ["do you even lift", "run the benchmark", "benchmark", "measure the effect
 run = "lift quick"
 theme = "power"
 summary = "the short benchmark (~3 min, hands off)"
+
+[[phrase]]
+say = ["benchmark the mouse effects", "measure the mouse effects"]
+run = "lift mouse"
+theme = "power"
+summary = "mouse effects and frosted glass"
 
 [[phrase]]
 say = ["show me the gains", "what do the effects cost", "how much do the effects cost", "how much power do the effects use", "show the benchmark results"]

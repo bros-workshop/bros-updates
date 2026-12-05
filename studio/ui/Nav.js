@@ -8,6 +8,14 @@ const areas = {
     dropin:["Shell","Boot","Drop In","rocket"],boombox:["Sound","Sounds","Boombox","wave-sine"],
     lingo:["System","Terminal","Lingo","terminal"],core:["System","Updates","Core","cog"],send:["System","Power saving","Send","bolt"]
 }
+const featuredOptions = {
+    longboard: "name",
+    wallpapers: "wallpaper.deck",
+    drip: "open_pool",
+    bouncer: "background",
+    boombox: "pack",
+    fit: "look"
+}
 function info(p) {return areas[p.id] || ["System",p.title||"", "",p.icon||"cog"]}
 function sorted(pages) {return pages.slice().sort((a,b)=>groups.indexOf(info(a)[0])-groups.indexOf(info(b)[0]) || (a.order||0)-(b.order||0))}
 function label(v) {return String(v??"").replace(/\bcrt\b/gi,"CRT")}

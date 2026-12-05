@@ -1,0 +1,316 @@
+{
+ "_comment": "Bruddy's hero clip Pass, as data for the score. 120 BPM, 4/4; beats count from the clip's first frame (beat 0 = bar 1 beat 1). mix_after: which deck's mix plays after the event: the music follows the sack (its deck is the side of the line it is on). 'none' = the stop (the sack lies on the line, half and half), 'both' = the drop, where both mixes may hit together before Hackerman takes over on the release. Written by showoff/film/bruddy/pass_clip.py from its beat map; edit that, not this.",
+ "clip": "bruddy-pass.mp4",
+ "bpm": 120,
+ "bars": 6,
+ "frames": 720,
+ "fps": 60,
+ "place": "added bars between the Hellfire section and the Hackerman section",
+ "decks": {
+  "left": "hackerman",
+  "right": "hellfire"
+ },
+ "section": {
+  "bars": 6,
+  "flips": [
+   [
+    0.0,
+    "hellfire"
+   ],
+   [
+    0.5,
+    "hackerman"
+   ],
+   [
+    5.5,
+    "hellfire"
+   ],
+   [
+    7.5,
+    "hackerman"
+   ],
+   [
+    8.5,
+    "hellfire"
+   ],
+   [
+    9.5,
+    "hackerman"
+   ],
+   [
+    10.5,
+    "hellfire"
+   ],
+   [
+    11.5,
+    "hackerman"
+   ]
+  ],
+  "miss": [
+   12.5,
+   1.5
+  ],
+  "drop": 20.0
+ },
+ "events": [
+  {
+   "beat": 0.0,
+   "bar": 1,
+   "beat_in_bar": 1.0,
+   "event": "start",
+   "what": "the Prism front sets off from the top-left corner; on the Hellfire desk a code-headed Bruddy (red code) and a fire-headed one",
+   "mix_after": "hellfire"
+  },
+  {
+   "beat": 0.5,
+   "bar": 1,
+   "beat_in_bar": 1.5,
+   "event": "repaint",
+   "what": "the front passes over the code Bruddy and the sack in his hand: green code, a code sack",
+   "mix_after": "hackerman"
+  },
+  {
+   "beat": 1.25,
+   "bar": 1,
+   "beat_in_bar": 2.25,
+   "event": "hold",
+   "what": "the front comes to rest halfway across the desk: the net"
+  },
+  {
+   "beat": 2.0,
+   "bar": 1,
+   "beat_in_bar": 3.0,
+   "event": "notice",
+   "what": "they spot each other across the line"
+  },
+  {
+   "beat": 3.0,
+   "bar": 1,
+   "beat_in_bar": 4.0,
+   "event": "nod",
+   "what": "a nod; returned on 3.5"
+  },
+  {
+   "beat": 4.0,
+   "bar": 2,
+   "beat_in_bar": 1.0,
+   "event": "kick",
+   "what": "left: the sack off his knee, a lob over the line"
+  },
+  {
+   "beat": 5.5,
+   "bar": 2,
+   "beat_in_bar": 2.5,
+   "event": "cross",
+   "what": "the sack crosses the line: it turns to fire",
+   "mix_after": "hellfire"
+  },
+  {
+   "beat": 6.0,
+   "bar": 2,
+   "beat_in_bar": 3.0,
+   "event": "kick",
+   "what": "right: off his foot, straight up"
+  },
+  {
+   "beat": 7.0,
+   "bar": 2,
+   "beat_in_bar": 4.0,
+   "event": "kick",
+   "what": "right: a volley back"
+  },
+  {
+   "beat": 7.5,
+   "bar": 2,
+   "beat_in_bar": 4.5,
+   "event": "cross",
+   "what": "the sack crosses: code",
+   "mix_after": "hackerman"
+  },
+  {
+   "beat": 8.0,
+   "bar": 3,
+   "beat_in_bar": 1.0,
+   "event": "kick",
+   "what": "left: off the knee, high over the right Bruddy's head"
+  },
+  {
+   "beat": 8.5,
+   "bar": 3,
+   "beat_in_bar": 1.5,
+   "event": "cross",
+   "what": "crosses: fire",
+   "mix_after": "hellfire"
+  },
+  {
+   "beat": 9.0,
+   "bar": 3,
+   "beat_in_bar": 2.0,
+   "event": "kick",
+   "what": "right: a heel flick behind his back, without looking"
+  },
+  {
+   "beat": 9.5,
+   "bar": 3,
+   "beat_in_bar": 2.5,
+   "event": "cross",
+   "what": "crosses: code",
+   "mix_after": "hackerman"
+  },
+  {
+   "beat": 10.0,
+   "bar": 3,
+   "beat_in_bar": 3.0,
+   "event": "kick",
+   "what": "left: a header off his code head"
+  },
+  {
+   "beat": 10.5,
+   "bar": 3,
+   "beat_in_bar": 3.5,
+   "event": "cross",
+   "what": "crosses: fire",
+   "mix_after": "hellfire"
+  },
+  {
+   "beat": 11.0,
+   "bar": 3,
+   "beat_in_bar": 4.0,
+   "event": "kick",
+   "what": "right: he sends it sky-high"
+  },
+  {
+   "beat": 11.5,
+   "bar": 3,
+   "beat_in_bar": 4.5,
+   "event": "cross",
+   "what": "on its way up it crosses: code",
+   "mix_after": "hackerman"
+  },
+  {
+   "beat": 12.0,
+   "bar": 4,
+   "beat_in_bar": 1.0,
+   "event": "leap",
+   "what": "they go for a high five instead"
+  },
+  {
+   "beat": 12.5,
+   "bar": 4,
+   "beat_in_bar": 1.5,
+   "event": "swap",
+   "what": "they sail straight past each other over the line, and the line repaints each of them"
+  },
+  {
+   "beat": 13.0,
+   "bar": 4,
+   "beat_in_bar": 2.0,
+   "event": "land",
+   "what": "each lands in the other's deck: the fire burns green, the code glows red"
+  },
+  {
+   "beat": 13.5,
+   "bar": 4,
+   "beat_in_bar": 2.5,
+   "event": "look",
+   "what": "each looks up at his recolored head, completely seriously"
+  },
+  {
+   "beat": 14.0,
+   "bar": 4,
+   "beat_in_bar": 3.0,
+   "event": "stop",
+   "what": "the sack lands exactly on the line, half code, half fire: the music stops",
+   "mix_after": "none"
+  },
+  {
+   "beat": 14.5,
+   "bar": 4,
+   "beat_in_bar": 3.5,
+   "event": "turn",
+   "what": "they turn around and regard each other"
+  },
+  {
+   "beat": 15.5,
+   "bar": 4,
+   "beat_in_bar": 4.5,
+   "event": "nod",
+   "what": "a slow approving nod (green fire to red code), returned on 16.0"
+  },
+  {
+   "beat": 16.5,
+   "bar": 5,
+   "beat_in_bar": 1.5,
+   "event": "windup",
+   "what": "a long, sincere wind-up for the second try (the build)",
+   "mix_after": "none"
+  },
+  {
+   "beat": 19.0,
+   "bar": 5,
+   "beat_in_bar": 4.0,
+   "event": "leap",
+   "what": "they leap"
+  },
+  {
+   "beat": 20.0,
+   "bar": 6,
+   "beat_in_bar": 1.0,
+   "event": "drop",
+   "what": "the drop: palms meet exactly on the line; fire and code go up together",
+   "mix_after": "both"
+  },
+  {
+   "beat": 20.25,
+   "bar": 6,
+   "beat_in_bar": 1.25,
+   "event": "type",
+   "what": "the code head types \"> nice._\" (through 21.0)"
+  },
+  {
+   "beat": 20.5,
+   "bar": 6,
+   "beat_in_bar": 1.5,
+   "event": "release",
+   "what": "the front moves on and finishes: everything is Hackerman, the code Bruddy green again",
+   "mix_after": "hackerman"
+  },
+  {
+   "beat": 21.0,
+   "bar": 6,
+   "beat_in_bar": 2.0,
+   "event": "land",
+   "what": "they land"
+  },
+  {
+   "beat": 21.5,
+   "bar": 6,
+   "beat_in_bar": 2.5,
+   "event": "look",
+   "what": "the code Bruddy checks his head: green again; a small nod at 22.0"
+  },
+  {
+   "beat": 22.5,
+   "bar": 6,
+   "beat_in_bar": 3.5,
+   "event": "sit",
+   "what": "they sit down on the window, green code beside green fire"
+  },
+  {
+   "beat": 24.0,
+   "bar": 7,
+   "beat_in_bar": 1.0,
+   "event": "end",
+   "what": "end of the clip (the show continues on Hackerman)",
+   "mix_after": "hackerman"
+  }
+ ],
+ "sack_crossings_measured": [
+  5.504,
+  7.5,
+  8.504,
+  9.5,
+  10.504,
+  11.5
+ ]
+}

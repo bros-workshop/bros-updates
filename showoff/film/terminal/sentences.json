@@ -1,0 +1,246 @@
+{
+ "_note": "Input to capture.py. typed_only = shown as a typed line only, never executed (its route is still verified with --dry-run). max_lines clips the output at a line boundary (recorded as clipped). why = the pick's reason, copied into content.json.",
+ "golden-era": [
+  {
+   "say": "bro how do i get rizz",
+   "max_lines": 14,
+   "why": "the funniest sincere question in the catalog, answered by the real phrasebook"
+  },
+  {
+   "say": "bro you got any games on your phone",
+   "typed_only": true,
+   "why": "the arcade's greeting; it launches a window, so typed only"
+  },
+  {
+   "say": "bro what does super g do",
+   "why": "a complete five-line key card: the search bar"
+  },
+  {
+   "say": "bro go full send",
+   "typed_only": true,
+   "why": "power levels, said the way people say it"
+  },
+  {
+   "say": "bro flex the desktop",
+   "typed_only": true,
+   "why": "routes to bro show off: the film quoting itself"
+  },
+  {
+   "say": "bro how do i change the whole look",
+   "why": "a complete recipe box: list, preview, ride, pick"
+  },
+  {
+   "say": "bro make it pinker",
+   "typed_only": true,
+   "why": "a real terminal setting that reads like a joke"
+  },
+  {
+   "say": "bro define tubular",
+   "why": "the offline dictionary answers a surfer word with a straight face"
+  }
+ ],
+ "hellfire": [
+  {
+   "say": "bro light the mouse on fire",
+   "typed_only": true,
+   "why": "the Hellfire mouse effect, said literally"
+  },
+  {
+   "say": "bro ride the hellfire deck",
+   "typed_only": true,
+   "why": "the deck switch in plain English"
+  },
+  {
+   "say": "bro what does super q do",
+   "why": "close the window (watch it burn): the fire in one line"
+  },
+  {
+   "say": "bro define hellfire",
+   "why": "a place of eternal fire for the damned, offline"
+  },
+  {
+   "say": "bro it is getting too hot",
+   "typed_only": true,
+   "why": "routes to chill: the OS cools itself down"
+  },
+  {
+   "say": "bro what does super ctrl alt b do",
+   "why": "the panic key card, short and complete: an honest safety signal"
+  },
+  {
+   "say": "bro put the deck on the boot screens",
+   "typed_only": true,
+   "why": "boot breadth; a boot command, never run"
+  },
+  {
+   "say": "bro good night",
+   "typed_only": true,
+   "why": "power off, said like a person; never run"
+  }
+ ],
+ "hackerman": [
+  {
+   "say": "bro i am in",
+   "typed_only": true,
+   "why": "the hacker-movie line really turns on code rain"
+  },
+  {
+   "say": "bro what the heck is hackerman",
+   "max_lines": 20,
+   "why": "the mouse effects card, code rain first"
+  },
+  {
+   "say": "bro define hacker",
+   "max_lines": 2,
+   "why": "first sense: someone who plays golf poorly"
+  },
+  {
+   "say": "bro what does super escape do",
+   "why": "click a frozen window to kill it"
+  },
+  {
+   "say": "bro how do i find a shortcut",
+   "why": "a short recipe box"
+  },
+  {
+   "say": "bro what does super alt return do",
+   "why": "the key for this very terminal"
+  },
+  {
+   "say": "bro crank the crt",
+   "typed_only": true,
+   "why": "the lock screen CRT, turned up"
+  },
+  {
+   "say": "bro who wants to play",
+   "typed_only": true,
+   "why": "two-player arcade; launches a window"
+  }
+ ],
+ "hyperborea": [
+  {
+   "say": "bro frozen cursor",
+   "typed_only": true,
+   "why": "the ice cursor"
+  },
+  {
+   "say": "bro fog from the mouse",
+   "typed_only": true,
+   "why": "the Dry Ice mouse effect"
+  },
+  {
+   "say": "bro easy on the fan",
+   "typed_only": true,
+   "why": "routes to chill"
+  },
+  {
+   "say": "bro what does super alt z do",
+   "why": "screensaver now, then the lock: savers in one line"
+  },
+  {
+   "say": "bro define frostbite",
+   "why": "a two-line dictionary answer, on theme"
+  },
+  {
+   "say": "bro is it raining",
+   "typed_only": true,
+   "why": "a question that reads a setting (bro get may call a component backend, so typed only)"
+  },
+  {
+   "say": "bro take a nap",
+   "typed_only": true,
+   "why": "sleep, said like a person; never run"
+  },
+  {
+   "say": "bro what does super space do",
+   "why": "the launcher key card"
+  },
+  {
+   "say": "bro bouncy cube",
+   "typed_only": true,
+   "why": "the workspace cube's settle"
+  }
+ ],
+ "vaporwave": [
+  {
+   "say": "bro give my windows smoked glass",
+   "typed_only": true,
+   "why": "the window glass look"
+  },
+  {
+   "say": "bro hot pink cursor",
+   "typed_only": true,
+   "why": "cursor color"
+  },
+  {
+   "say": "bro make my windows wobble like jelly",
+   "typed_only": true,
+   "why": "the wobble look"
+  },
+  {
+   "say": "bro i am watching something",
+   "typed_only": true,
+   "why": "keeps the screen awake"
+  },
+  {
+   "say": "bro how do i change how the plasma looks",
+   "why": "a recipe made of plain sentences (make the plasma silk)"
+  },
+  {
+   "say": "bro define sunset",
+   "max_lines": 4,
+   "why": "the dictionary, on theme"
+  },
+  {
+   "say": "bro make it sound like a skatepark",
+   "typed_only": true,
+   "why": "sound packs"
+  },
+  {
+   "say": "bro what does super shift w do",
+   "why": "the wallpaper picker key"
+  },
+  {
+   "say": "bro what does super d do",
+   "why": "peek at the wallpaper"
+  }
+ ],
+ "zalgo": [
+  {
+   "say": "bro glitch the words everything is fine",
+   "why": "real zalgo text from the real helper"
+  },
+  {
+   "say": "bro what does super l do",
+   "why": "the lock key card"
+  },
+  {
+   "say": "bro define glitch",
+   "why": "a two-line dictionary answer"
+  },
+  {
+   "say": "bro glitch the unlock slider",
+   "typed_only": true,
+   "why": "the zalgo lock screen slider"
+  },
+  {
+   "say": "bro i broke something",
+   "typed_only": true,
+   "why": "oops reads the machine, so typed only"
+  },
+  {
+   "say": "bro make it stop",
+   "typed_only": true,
+   "why": "bail, said in a panic; never run"
+  },
+  {
+   "say": "bro show me every lock screen",
+   "typed_only": true,
+   "why": "the lock screen tour"
+  },
+  {
+   "say": "bro corrupt the text nothing to see here",
+   "why": "more real zalgo text"
+  }
+ ]
+}

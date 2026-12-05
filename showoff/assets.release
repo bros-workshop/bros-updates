@@ -1,0 +1,8 @@
+# Show Off's run-time files as one published archive: exactly showoff/assets.manifest's files, packed with
+# `showoff-assets pack`. The install hook and `bro show off` download it from here when the files are missing or wrong
+# (showoff/lib/showoff/fetch.py), check its size and sha256 against this line, then unpack it, checking every file.
+#   <sha256 of the archive>  <bytes>  <https URL>
+# The tag in the URL is the release this archive was FIRST published with, not the current release. A later release
+# that does not change the show keeps this line as it is, and nothing is downloaded again. A release that changes the
+# show's files packs a new archive, uploads it to that release's tag, and rewrites this line (showoff/README.md).
+6c666ba05cdb08aaccc9c0fb0cb9f24a26b650e841230815fc12403efedb185d  78602240  https://github.com/bros-workshop/bros-updates/releases/download/v2026.12.0/showoff-assets-6c666ba05cdb.tar

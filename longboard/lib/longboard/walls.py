@@ -94,7 +94,12 @@ def display_copies(cycle: list[str], monitors: list[dict]) -> list[str] | None:
 def read_state() -> dict:
     try:
         d = json.loads(state_file().read_text())
-        return d if isinstance(d, dict) else {}
+        if not isinstance(d, dict):
+            return {}
+        if isinstance(d.get("deck"), str):  # a deck renamed since this was saved keeps its pictures
+            from . import deck as _deck
+            d["deck"] = _deck.canonical(d["deck"])
+        return d
     except (OSError, ValueError):
         return {}
 

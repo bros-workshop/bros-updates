@@ -1,0 +1,22 @@
+# HyprBro Drop In boot console metrics
+[Unit]
+Description=Sample system gauges for the BrOS boot console
+DefaultDependencies=no
+After=plymouth-start.service systemd-journald.service
+ConditionKernelCommandLine=splash
+ConditionVirtualization=!container
+ConditionPathExists=/usr/share/plymouth/themes/hyprbro/boot-metrics
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=simple
+ExecStart=/usr/share/plymouth/themes/hyprbro/boot-metrics
+RuntimeMaxSec=16
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=sysinit.target

@@ -41,7 +41,7 @@ done
 while IFS= read -r -d '' src; do
     rel="${src#"$TS_COMP/plugin/"}"
     bro_put "$src" "$TS_PLUGIN_DIR/$rel" 0644
-done < <(find "$TS_COMP/plugin" -type f \( -name '*.luau' -o -name '*.toml' -o -name '*.json' -o -name '*.md' -o -name '*.png' -o -name '*.webp' -o -name '*.py' \) -not -path '*/__pycache__/*' -print0 | sort -z)
+done < <(find "$TS_COMP/plugin" -type f \( -name '*.luau' -o -name '*.toml' -o -name '*.json' -o -name '*.md' -o -name '*.png' -o -name '*.jpg' -o -name '*.webp' -o -name '*.py' \) -not -path '*/__pycache__/*' -print0 | sort -z)
 
 # 2b. the launcher entry for HyprBro Customize (the settings GUI lives in this plugin)
 bro_put "$TS_COMP/share/hyprbro-customize.desktop" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/hyprbro-customize.desktop" 0644

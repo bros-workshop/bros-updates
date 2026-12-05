@@ -24,6 +24,7 @@ static void usage(void) {
             "  bouncer watch        logind watcher: lock on `loginctl lock-session` and before sleep\n"
             "  bouncer doctor       one status line (exit 0 ok, 1 degraded, 2 broken)\n"
             "  bouncer render-test --out DIR [...]   offscreen frames of every animation (no compositor needed)\n"
+            "  bouncer greeter-kit --out DIR [--size WxH[@SCALE]]...   the lock screen's parts for Drop In's greeter (KIT.md)\n"
             "exit codes: 0 unlocked, 1 could not lock, 3 already locked, 4 locker kept crashing (session stays locked)\n",
             BOUNCER_VERSION);
 }
@@ -217,6 +218,47 @@ int doctor_main(int argc, char **argv) {
     return status;
 }
 
+// `bouncer greeter-kit --out DIR [--size WxH[@SCALE]]...`: the plate, clock glyphs and layout Drop In's SDDM theme is
+// assembled from (KIT.md). Sizes default to 1920x1080@1. Exit 0 all sizes, 2 some, 1 none.
+static int greeter_kit_main(int argc, char **argv) {
+    const char *out = NULL;
+    int ws[16], hs[16], n = 0;
+    float sc[16];
+    for (int i = 2; i < argc; i++) {
+        if (!strcmp(argv[i], "--out") && i + 1 < argc) out = argv[++i];
+        else if (!strcmp(argv[i], "--size") && i + 1 < argc) {
+            int w = 0, h = 0;
+            float s = 1;
+            const char *v = argv[++i];
+            if (sscanf(v, "%dx%d@%f", &w, &h, &s) < 2 || w < 320 || h < 240 || w > 8192 || h > 8192 || s < 0.5f || s > 4) {
+                fprintf(stderr, "greeter-kit: bad size %s (WxH or WxH@SCALE)\n", v);
+                return EXIT_USAGE;
+            }
+            bool dup = false;
+            for (int k = 0; k < n; k++) dup |= ws[k] == w && hs[k] == h && sc[k] == s;
+            if (!dup && n < 16) {
+                ws[n] = w;
+                hs[n] = h;
+                sc[n++] = s;
+            }
+        } else {
+            fprintf(stderr, "usage: bouncer greeter-kit --out DIR [--size WxH[@SCALE]]...\n");
+            return EXIT_USAGE;
+        }
+    }
+    if (!out) {
+        fprintf(stderr, "usage: bouncer greeter-kit --out DIR [--size WxH[@SCALE]]...\n");
+        return EXIT_USAGE;
+    }
+    if (!n) {
+        ws[0] = 1920;
+        hs[0] = 1080;
+        sc[0] = 1;
+        n = 1;
+    }
+    return rendertest_greeter_kit(out, n, ws, hs, sc);
+}
+
 int main(int argc, char **argv) {
     const char *cmd = argc > 1 ? argv[1] : "";
     if (!strcmp(cmd, "auth-helper")) return auth_helper_main(argc, argv);
@@ -226,6 +268,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "config")) return config_main(argc, argv);
     if (!strcmp(cmd, "preview")) return preview_main(argc, argv);  // a window; never locks, never checks a password
     if (!strcmp(cmd, "customize")) return customize_main(argc, argv);  // the HyprBro Customize page + thumbnails
+    if (!strcmp(cmd, "greeter-kit")) return greeter_kit_main(argc, argv);  // Drop In's greeter reuses the lock screen
 #ifdef BOUNCER_TEST_BUILD
     if (!strcmp(cmd, "text-expand") && argc > 4) {  // tests: [text] placeholders ({n} {tries} {time}), into 48 bytes too
         char big[512], small[48];

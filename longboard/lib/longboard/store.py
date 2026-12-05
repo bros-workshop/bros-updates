@@ -79,6 +79,11 @@ class _Index:
                     self.data = disk
             except (OSError, ValueError):
                 pass
+            # Drop obsolete snapshot cache keys. A cache miss rehashes the current file.
+            sources = self.data["sources"]
+            for key in tuple(sources):
+                if env.published_path(key) != key:
+                    del sources[key]
             env.atomic_write(self.path, json.dumps(self.data, indent=1, sort_keys=True) + "\n")
         self.dirty = False
 
@@ -97,7 +102,8 @@ def digest(src) -> str:
     st = os.stat(rp)
     key = [st.st_size, st.st_mtime_ns, st.st_ino]
     d = _IDX.load()
-    hit = d["sources"].get(rp)
+    source_key = env.published_path(rp)
+    hit = d["sources"].get(source_key)
     if hit and hit.get("k") == key:
         return hit["h"]
     if in_store(rp) and Path(rp).parent.name == "files":
@@ -108,7 +114,7 @@ def digest(src) -> str:
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 hs.update(chunk)
         h = hs.hexdigest()[:16]
-    d["sources"][rp] = {"h": h, "k": key}
+    d["sources"][source_key] = {"h": h, "k": key}
     _IDX.dirty = True
     return h
 
@@ -158,8 +164,8 @@ def stabilize_deck(d: dict) -> dict:
             return p
         s = stable(p)
         if s != p:
-            srcs[s] = p
-        return s
+            srcs[s] = env.published_path(p)
+        return env.published_path(s)
 
     d["wallpaper"] = m(d.get("wallpaper"))
     ws = d.get("wallpapers")
@@ -167,8 +173,13 @@ def stabilize_deck(d: dict) -> dict:
         for k in ("continuation", "variants", "active"):
             if isinstance(ws.get(k), list):
                 ws[k] = [m(x) for x in ws[k]]
-    if srcs and isinstance(d.get("_resolved"), dict):
-        d["_resolved"]["wallpaper_sources"] = srcs
+    resolved = d.get("_resolved")
+    if isinstance(resolved, dict):
+        for key in ("source", "dir"):
+            if resolved.get(key):
+                resolved[key] = env.published_path(resolved[key])
+        if srcs:
+            resolved["wallpaper_sources"] = srcs
     flush()
     return d
 

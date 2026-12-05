@@ -49,12 +49,27 @@ switch_to() { # ID: make release/current point at ID (atomic), remember what it 
     [ -n "$was" ] && [ "$was" != "$1" ] && echo "$was" >"$rel/previous"
     return 0
 }
-prune() { # keep current + previous
-    local c p d
+prune() { # keep current, previous, and roots still used by installed files
+    local c p d referenced
+    local candidates=()
     c=$(current) p=$(cat "$rel/previous" 2>/dev/null || true)
     for d in "$rel"/*/; do
         d="${d%/}"; d="${d##*/}"
         [[ $d != "$c" && $d != "$p" && $d =~ ^(tree-)?[0-9a-f]{12,64}$ ]] || continue
+        candidates+=("$d")
+    done
+    [ "${#candidates[@]}" -gt 0 ] || return 0
+    if ! referenced=$(python3 -I "$HYPRBRO_ROOT/core/lib/release-references.py" "$rel" \
+        "$HYPRBRO_STATE" "$HYPRBRO_CONFIG" "$HYPRBRO_HYPR" "${XDG_CONFIG_HOME:-$HOME/.config}" \
+        "${XDG_DATA_HOME:-$HOME/.local/share}" "$HOME" "${candidates[@]}"); then
+        bro_warn "release $c is active; could not check installed references, so older releases were kept"
+        return 0
+    fi
+    for d in "${candidates[@]}"; do
+        if grep -Fxq -- "$d" <<<"$referenced"; then
+            say "  kept release $d (referenced by installed configuration or state)"
+            continue
+        fi
         # Activation has completed. A legacy root-owned build cache can prevent cleanup.
         rm -rf -- "${rel:?}/$d" || bro_warn "release $c is active; could not finish pruning $rel/$d (will retry on the next release make)"
     done
@@ -115,7 +130,13 @@ case "$cmd" in
                         "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
                     # The installed helper must be reached through sudo. A user
                     # search-permission failure must never skip package activation.
-                    bro_sudo /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py --activate-legacy
+                    printf '%s\n' 'Step 1 of 2. Applying the verified BrOS system release…'
+                    bro_legacy_sudo /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py --activate-legacy || exit $?
+                    # The legacy controller must receive success and write its own
+                    # record even if this separately journaled desktop step fails.
+                    HYPRBRO_ROOT="$rel/$id" /usr/bin/setpriv --no-new-privs -- \
+                        /usr/bin/python3 -IB "$rel/$id/core/lib/update.py" activate-legacy-components ||
+                        printf '%s\n' 'BrOS updated. Setup for the new desktop components will retry during the next update.'
                 fi
             fi
             exit

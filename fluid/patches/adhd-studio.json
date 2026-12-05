@@ -1,0 +1,570 @@
+{
+ "_comment": "ADHD on the Mouse effects page (fluid/customize/mouse.json): add `effect_choice` to the Effect section's choices (before Nothing) and `sections` after the other effects. Generated from fluid/effects/adhd.toml by fluid/tools/adhd-previews.py snippet.",
+ "effect_choice": {
+  "value": "adhd",
+  "label": "ADHD",
+  "help": "a sliced sunset sits behind your pointer like a presenter's highlight; move and it stretches into level bars of sunset that slide home when you stop, and it sets before it goes idle",
+  "preview": {
+   "image": "{root}/fluid/previews/mouse-adhd.jpg",
+   "loop": "{root}/fluid/previews/mouse-adhd.webp"
+  }
+ },
+ "sections": [
+  {
+   "title": "ADHD",
+   "subtitle": "used when ADHD follows the mouse",
+   "options": [
+    {
+     "key": "adhd.preset",
+     "label": "Presets",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "cruise",
+     "help": "a starting point: sets the sliders below in one go",
+     "choices": [
+      {
+       "value": "cruise",
+       "label": "Cruise",
+       "help": "the BrOS pick: a big sunset that stretches into level steps, a chrome glint, a gentle screen slip",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-preset-cruise.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "presenter",
+       "label": "Presenter",
+       "help": "a calm highlight: the sun barely stretches, no screen slip, no glint",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-preset-presenter.jpg"
+       }
+      },
+      {
+       "value": "slices",
+       "label": "Slices",
+       "help": "four long level slabs joined by lines of light instead of the stepped ribbon, with fine scanlines in the top half",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-preset-slices.jpg"
+       }
+      },
+      {
+       "value": "afterglow",
+       "label": "Afterglow",
+       "help": "everything up: a bigger sun, a long stretch, bold steps, more slip",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-preset-afterglow.jpg"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ADHD: sun",
+   "subtitle": "used when ADHD follows the mouse",
+   "options": [
+    {
+     "key": "adhd.sun_size",
+     "label": "Sun size",
+     "help": "how wide the resting sun is behind your pointer",
+     "type": "slider",
+     "default": 170,
+     "min": 60,
+     "max": 400,
+     "step": 5,
+     "unit": "px",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.sun_size",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.halo",
+     "label": "Halo",
+     "help": "the warm light around the resting sun",
+     "type": "slider",
+     "default": 0.3,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.halo",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.glow",
+     "label": "Glow",
+     "help": "the glow off the sun and its bars",
+     "type": "slider",
+     "default": 0.32,
+     "min": 0,
+     "max": 1,
+     "step": 0.02,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.glow",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.sink",
+     "label": "Sink",
+     "help": "how far the sun dips toward its horizon while you move fast, in sun radii (0 = it stays up)",
+     "type": "slider",
+     "default": 0.4,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.sink",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.front",
+     "label": "Over windows",
+     "help": "how strongly the sun shows in front of a window while your pointer is over one (0 = never; your cursor stays on top)",
+     "type": "slider",
+     "default": 0.42,
+     "min": 0,
+     "max": 1,
+     "step": 0.02,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.front",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "ADHD: stretch",
+   "subtitle": "used when ADHD follows the mouse",
+   "options": [
+    {
+     "key": "adhd.style",
+     "label": "Style",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "ribbon",
+     "help": "how the sun's slices stretch behind you",
+     "choices": [
+      {
+       "value": "ribbon",
+       "label": "Ribbon",
+       "help": "each slice becomes a level staircase of steps: one stretched sun at any length",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-style-ribbon.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "slices",
+       "label": "Slices",
+       "help": "the four slices as four long level slabs, joined by thin lines of light into one staircase",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-style-slices.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "adhd.stretch",
+     "label": "Stretch",
+     "help": "the longest the sun stretches behind a fast move, in sun widths (0 = it never stretches)",
+     "type": "slider",
+     "default": 4,
+     "min": 0,
+     "max": 10,
+     "step": 0.5,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.stretch",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.lag",
+     "label": "Trail",
+     "help": "how much of your recent path the stretched sun covers, in seconds of movement",
+     "type": "slider",
+     "default": 0.34,
+     "min": 0.05,
+     "max": 1,
+     "step": 0.01,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.lag",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.step_size",
+     "label": "Step length",
+     "help": "ribbon: how long each step of the staircase is, in sun radii (short steps look smooth, long steps look bold)",
+     "type": "slider",
+     "default": 0.55,
+     "min": 0.2,
+     "max": 2,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.step_size",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.slab_height",
+     "label": "Bar height",
+     "help": "how tall the stretched bars are",
+     "type": "slider",
+     "default": 1,
+     "min": 0.5,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.slab_height",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.ghost",
+     "label": "Linking light",
+     "help": "slices: the thin lines of light that join the four slabs into one staircase (0 = none)",
+     "type": "slider",
+     "default": 0.6,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.ghost",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "ADHD: top half",
+   "subtitle": "used when ADHD follows the mouse",
+   "options": [
+    {
+     "key": "adhd.cap",
+     "label": "Top half",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "glint",
+     "help": "what the solid top half of the sun does while it stretches",
+     "choices": [
+      {
+       "value": "glint",
+       "label": "Chrome glint",
+       "help": "a glint slides across it as you move, with a bright rim on its edge",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-cap-glint.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "scanlines",
+       "label": "Scanlines",
+       "help": "fine scanlines inside it",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-cap-scanlines.jpg"
+       }
+      },
+      {
+       "value": "plain",
+       "label": "Plain",
+       "help": "solid sunset color only",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-cap-plain.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "adhd.taper",
+     "label": "Taper",
+     "help": "how much the stretched top half narrows toward its end (0 = full height all the way)",
+     "type": "slider",
+     "default": 0.15,
+     "min": 0,
+     "max": 0.6,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.taper",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.glint",
+     "label": "Glint",
+     "help": "how bright the chrome glint is",
+     "type": "slider",
+     "default": 0.8,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.glint",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "ADHD: screen",
+   "subtitle": "used when ADHD follows the mouse",
+   "options": [
+    {
+     "key": "adhd.shift",
+     "label": "Screen slip",
+     "help": "how far the screen slips sideways in rows between the stretched bars (0 = off)",
+     "type": "slider",
+     "default": 6.5,
+     "min": 0,
+     "max": 20,
+     "step": 0.5,
+     "unit": "px",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.shift",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.shift_windows",
+     "label": "Slip over windows",
+     "help": "how much of the slip also bends your windows and the bar (0 = only the desktop behind them); your cursor always stays crisp",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.shift_windows",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "ADHD: timing",
+   "subtitle": "used when ADHD follows the mouse",
+   "options": [
+    {
+     "key": "adhd.fold_back",
+     "label": "Fold back",
+     "help": "seconds each bar takes to slide home after you stop (the far end goes first)",
+     "type": "slider",
+     "default": 0.3,
+     "min": 0.05,
+     "max": 1.5,
+     "step": 0.05,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.fold_back",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.rise",
+     "label": "Rise",
+     "help": "seconds the sun takes to rise back up once everything is home",
+     "type": "slider",
+     "default": 0.6,
+     "min": 0.1,
+     "max": 3,
+     "step": 0.1,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.rise",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.sunset",
+     "label": "Sunset",
+     "help": "seconds the sun takes to set before the effect goes idle (0 = it just goes)",
+     "type": "slider",
+     "default": 1,
+     "min": 0,
+     "max": 3,
+     "step": 0.1,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.sunset",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "ADHD: colors",
+   "subtitle": "used when ADHD follows the mouse",
+   "options": [
+    {
+     "key": "adhd.palette",
+     "label": "Colors",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "deck",
+     "help": "the sun's colors",
+     "choices": [
+      {
+       "value": "deck",
+       "label": "Sunset",
+       "help": "the Vaporwave sun: yellow at the top through orange and pink to violet",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-palette-deck.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "rainbow",
+       "label": "Deck rainbow",
+       "help": "the rainbow of the deck you ride",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-palette-rainbow.jpg"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

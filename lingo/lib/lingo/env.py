@@ -1,24 +1,26 @@
 """Paths, resolved exactly like core/lib/hooks.sh does (HYPRBRO_* first, then XDG, then ~)."""
 import os
 from pathlib import Path
+import re
 
 HERE = Path(__file__).resolve().parent          # lingo/lib/lingo
 LINGO = HERE.parent.parent                      # lingo/
-ROOT = Path(os.environ.get("HYPRBRO_ROOT") or LINGO.parent).resolve()
 
 
 def _stable(root: Path) -> Path:
-    """A release snapshot (…/release/<hash>) is pruned later: anything written to disk must name …/release/current."""
-    cur = root.parent / "current"
-    try:
-        if root.parent.name == "release" and cur.is_symlink() and cur.resolve() == root:
-            return cur
-    except OSError:
-        pass
+    """Persist the active release pointer instead of a prunable snapshot."""
+    current = root.parent / "current"
+    if (root.parent.name == "release" and re.fullmatch(r"(?:tree-)?[0-9a-f]{12,64}", root.name)
+            and current.is_dir()):
+        return current
     return root
 
 
-ROOT = _stable(ROOT)
+requested = Path(os.environ.get("HYPRBRO_ROOT") or LINGO.parent).absolute()
+STABLE_ROOT = _stable(requested)
+STABLE_LINGO = STABLE_ROOT / "lingo"
+staging = all(os.environ.get(key) == "1" for key in ("HYPRBRO_STAGED_UPDATE", "HYPRBRO_INSTALL_LOCKED"))
+ROOT = requested if staging else STABLE_ROOT
 LINGO = ROOT / "lingo" if (ROOT / "lingo" / "lib" / "lingo").is_dir() else LINGO
 
 

@@ -17,7 +17,7 @@ saver-ac	apply	set saver ac.idle 420	zone set ac.idle 420	zone get ac.idle	^420$
 cursor-stance	apply	set cursor goofy	cursor stance goofy	cursor get stance	goofy
 cursor-size	apply	set cursor size 64	cursor size 64	cursor get size	64
 unknown-area	repair	set lck prism	lock set background prism
-wrong-area	repair	set bar prism	lock set background prism
+wrong-area	repair	set bar rainglass	lock set background rainglass
 value-typo	repair	set lock prisim	lock set background prism
 key-typo	repair	set sound volme 60	sound set volume 60
 old-typo	repair	sound set pack glsas	sound set pack glass

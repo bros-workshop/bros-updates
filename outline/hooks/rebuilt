@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed outline || exit 0
+exec "$(dirname "$0")/install" --fragment

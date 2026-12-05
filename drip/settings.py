@@ -19,11 +19,13 @@ STOCK_SHUFFLE = {
 GLITCH = {"open": "glitch", "close": "glitch-out"}
 # The Lingo usage compiler reads this table as a Python literal.
 EFFECTS = {
-    "open": ("stardust", "liquid", "portal", "glitch"),
-    "close": ("burn", "scatter", "glitch-out"),
+    "open": ("stardust", "liquid", "portal", "glitch", "spiral", "smoke"),
+    "close": ("burn", "scatter", "glitch-out", "shatter", "slime"),
 }
+OPEN_ALIASES = {"pebbles": "spiral", "ink": "smoke"}
+SHATTER_FORCE = {"calm": 0.0, "punchy": 0.5, "violent": 1.0}
 DEFAULTS = {
-    "open": "stardust", "close": "burn", "fire": "inferno", "per_app": {},
+    "open": "stardust", "close": "burn", "fire": "inferno", "per_app": {}, "combo": 1, "shatter_force": 0.5,
     "random_open": "stardust:3 liquid:2 portal:2 glitch:1",
     "random_close": "burn:3 scatter:2 glitch-out:1",
     "neighbor_delay": 1.2, "max_fps": 0, "blur_xray": 1,
@@ -39,21 +41,10 @@ OPTIONAL_PLUGIN_KEYS = {"sound_volume", "open_duration", "close_duration", "excl
                         "exclude_title", "min_size", "max_concurrent", "blur", "refraction",
                         "keep_popin", "open_fullscreen"}
 BOOLEANS = {"glitch_opt_in", "scanlines", "sound", "enabled", "blur", "refraction", "keep_popin", "open_fullscreen"}
-RANGES = {"max_fps": (0, 500, int), "blur_xray": (0, 2, int),
+RANGES = {"combo": (1, 3, int), "shatter_force": (0, 1, float), "max_fps": (0, 500, int), "blur_xray": (0, 2, int),
           "quality": (0.25, 1, float), "neighbor_delay": (0, 3, float),
           "sound_volume": (0, 2, float), "open_duration": (0, 10, float), "close_duration": (0, 10, float),
           "min_size": (0, 100000, int), "max_concurrent": (1, 32, int)}
-
-
-# Saved decks may contain choices from the optional alternate renderer.
-SHELVED = {"open": ("pebbles", "ink"), "close": ("shatter", "slime")}
-
-
-def rig_selection(direction, value):
-    members = value.split("|") if isinstance(value, str) else value
-    if isinstance(members, list) and any(name in SHELVED[direction] for name in members):
-        return [name for name in members if name not in SHELVED[direction]]
-    return value
 
 
 def selection(direction, value):
@@ -62,7 +53,9 @@ def selection(direction, value):
     members = value.split("|") if isinstance(value, str) else value
     if not isinstance(members, list):
         raise ValueError(f"{direction} expects an effect or a list of effects")
-    if direction == "close":
+    if direction == "open":
+        members = [OPEN_ALIASES.get(x, x) if isinstance(x, str) else x for x in members]
+    else:
         members = ["glitch-out" if x in ("glitchout", "glitch_out") else x for x in members]
     if any(x not in EFFECTS[direction] for x in members):
         raise ValueError(f"{direction} expects {', '.join(EFFECTS[direction])}, shuffle or none")
@@ -71,8 +64,8 @@ def selection(direction, value):
 
 def without_theme_glitch(direction, value, personal, fallback, theme_glitch):
     try:
-        value = selection(direction, rig_selection(direction, value))
-        if theme_glitch or (personal is not None and selection(direction, rig_selection(direction, personal)) == value):
+        value = selection(direction, value)
+        if theme_glitch or (personal is not None and selection(direction, personal) == value):
             return value
     except ValueError:
         return fallback
@@ -89,9 +82,13 @@ def normalize(key, value):
         if type(value) is bool:
             return value
         raise ValueError(f"{key} expects true or false")
+    if key == "shatter_force" and isinstance(value, str) and value in SHATTER_FORCE:
+        return SHATTER_FORCE[value]
     if key in RANGES:
         low, high, kind = RANGES[key]
         if type(value) not in (int, float) or not low <= value <= high or (kind is int and value != int(value)):
+            if key == "shatter_force":
+                raise ValueError("shatter_force expects calm, punchy, violent or a number from 0 to 1")
             raise ValueError(f"{key} expects a {'whole ' if kind is int else ''}number from {low} to {high}")
         return kind(value)
     if key in {"exclude_class", "exclude_title", "sound_file"}:
@@ -147,6 +144,8 @@ def editable_rule(rule):
         return fields
     if rule in ("none", "off"):
         return {"open": "none", "close": "none"}
+    if isinstance(rule, str):
+        rule = OPEN_ALIASES.get(rule, rule)
     return {direction: rule for direction, effects in EFFECTS.items() if rule in effects}
 
 
@@ -226,7 +225,7 @@ def app_overrides(value):
             for field, setting in fields.items():
                 inherited_value = inherited.get(field)
                 if field in EFFECTS and isinstance(inherited_value, list):
-                    inherited_value = selection(field, rig_selection(field, inherited_value))
+                    inherited_value = selection(field, inherited_value)
                 if field in previous and setting == visible.get(field):
                     change[field] = previous[field]
                 elif setting != inherited_value or field in previous:
@@ -236,9 +235,17 @@ def app_overrides(value):
     return result
 
 
+def canonical_weights(direction, value):
+    if direction != "open" or not isinstance(value, str):
+        return value
+    return re.sub(r"(^|[ ,;\t])([^ ,;\t:]+)(?=[: ,;\t]|$)",
+                  lambda match: match[1] + OPEN_ALIASES.get(match[2].lower(), match[2]), value)
+
+
 def checked_weights(direction, value):
     if not isinstance(value, str):
         raise ValueError(f"{direction} weights expect effect:weight pairs")
+    value = canonical_weights(direction, value)
     tokens = re.split(r"[ ,;\t]+", value.strip())
     positive = False
     for token in tokens:
@@ -279,7 +286,7 @@ def resolved(warn=False, configured=None):
     out = DEFAULTS.copy()
     for key in dr.keys() & out.keys():
         try:
-            out[key] = normalize(key, rig_selection(key, dr[key]) if key in EFFECTS else dr[key])
+            out[key] = normalize(key, dr[key])
             if configured is not None and key in OPTIONAL_PLUGIN_KEYS:
                 configured[key] = out[key]
         except ValueError:
@@ -294,12 +301,7 @@ def resolved(warn=False, configured=None):
         for direction in EFFECTS:
             key = "random_" + direction
             out[key] = personal.get(key, DEFAULTS[key])
-    for direction in EFFECTS:
-        key = "random_" + direction
-        tokens = re.split(r"[ ,;\t]+", out[key].strip())
-        active = [token for token in tokens if token.lower().partition(":")[0] not in SHELVED[direction]]
-        if active != tokens:
-            out[key] = " ".join(active) or DEFAULTS[key]
+    out["random_open"] = canonical_weights("open", out["random_open"])
     rules = {}
     own_rules = personal.get("per_app", {})
     for matcher, rule in out["per_app"].items():
@@ -307,13 +309,12 @@ def resolved(warn=False, configured=None):
             continue  # The plugin's rule format uses these as separators.
         own = own_rules.get(matcher, {})
         if isinstance(rule, str):
+            rule = OPEN_ALIASES.get(rule, rule)
             if rule in ("none", "off"):
                 rules[matcher] = rule
             else:
                 for direction in EFFECTS:
-                    if rule in SHELVED[direction]:
-                        rules[matcher] = {direction: "none"}
-                    elif rule in EFFECTS[direction] and (rule != GLITCH[direction] or own == rule or theme_glitch):
+                    if rule in EFFECTS[direction] and (rule != GLITCH[direction] or own == rule or theme_glitch):
                         rules[matcher] = rule
         elif isinstance(rule, dict):
             safe = {}
@@ -383,7 +384,7 @@ def command(cmd, args):
     if cmd in {"add", "remove"} and (len(args) != 2 or args[0] not in EFFECTS):
         raise ValueError(f"usage: bro drip {cmd} open|close EFFECT")
     if cmd == "set" and len(args) == 3 and args[1] == "only" and args[0] in EFFECTS:
-        args = [args[0], args[2]]
+        args = [args[0], OPEN_ALIASES.get(args[2], args[2]) if args[0] == "open" else args[2]]
         if args[1] not in EFFECTS[args[0]] and (args[0], args[1]) != ("close", "glitch"):
             raise ValueError("only expects one effect")
     if not args or (cmd == "unset" and len(args) != 1) or (cmd == "set" and len(args) != 2):
@@ -411,6 +412,8 @@ def command(cmd, args):
             if key == "close" and value == "glitch":
                 value = "glitch-out"
             if cmd in {"add", "remove"}:
+                if key == "open" and isinstance(value, str):
+                    value = OPEN_ALIASES.get(value, value)
                 if value not in EFFECTS[key]:
                     raise ValueError(f"{key} expects {', '.join(EFFECTS[key])}")
                 pool = members(key, resolved())

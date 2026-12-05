@@ -55,6 +55,8 @@ namespace kickflip::config {
     };
 
     bool          enabled();
+    bool          edgeFlip();
+    int           edgeFlipDelay();
     eFaces        faces();
     eBackdrop     backdrop();
     eBar          bar();
@@ -80,6 +82,7 @@ namespace kickflip::config {
     bool          excludedLayer(const std::string& ns);
 
     // ---- round 2
+    bool                  momentumFlick();   // false: one face per fast release
     physics::SFlickParams flickParams();     // flick_preset, else flick_velocity / flick_projection (x flick), max_flick
     std::string           flickPresetName(); // "calmer", "custom", ...
     bool                  wrap();            // a closed ring: past the last workspace the cube turns on to the first

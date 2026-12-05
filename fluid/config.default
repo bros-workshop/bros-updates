@@ -15,7 +15,10 @@ shading = true                # the 3D-ish lighting on the fluid
 # Cost
 fps = 60                      # frame rate while moving (30 halves the cost; strokes stay continuous)
 fade_fps = 20                 # lowest frame rate while the colors fade after you stop (20, 30 or 60)
-covered_fps = 30              # frame rate while windows cover the monitor (the plasma is only seen through their blur; 60 = same as fps)
+covered_fps = 30              # plasma frame rate under covering windows, and the paced glass refresh rate
+# glass_updates = auto        # auto: paced at full send, held at chill; every, paced, and held bypass this choice
+# glass_quiet_seconds = 0.35  # pointer quiet before held glass catches up (0.05 to 5 seconds)
+# glass_idle_fps = 2          # paced refresh limit when an effect reports idle (0 follows the normal glass policy)
 sim_resolution = 256          # motion grid detail
 dye_resolution = 512          # color detail
 render_scale = adaptive       # adaptive = full detail on a bare desktop, lighter behind windows (looks the same); 1.0 = always full; auto = always light (softer shading)
@@ -23,7 +26,7 @@ idle_seconds = 9              # removes itself (0% GPU) once the colors have fad
 
 # Behavior
 pause_for_games = true        # off while a Steam game window is open
-pause_in_fullscreen = true    # off while the focused workspace has a fullscreen window
+pause_in_fullscreen = true    # off while the focused workspace has a fullscreen window (effects that draw in front of the cursor keep going)
 layer = bottom                # bottom = above wallpaper, below windows
 
 # v5: quality follows how see-through the covering windows are (lowest opacity wins; uncovered = full)

@@ -600,13 +600,14 @@ def notify_ready() -> None:
         pass
 
 
-def once() -> dict:
+def once(*, ignore_pin: bool = False) -> dict:
     """One-shot evaluation without the loop (bro send auto/why without a running daemon)."""
     d = Daemon(dry_run=True)
+    pin = None if ignore_pin else d.pin
     snapshot = os.environ.get("HYPRBRO_DRY_SEND_INPUTS")
     if os.environ.get("HYPRBRO_IN_JAIL") and snapshot:
         inputs = json.loads(Path(snapshot).read_text())["inputs"]
-        return {"decision": levels.decide(d.cfg, inputs, d.pin), "inputs": inputs, "cfg": d.cfg}
+        return {"decision": levels.decide(d.cfg, inputs, pin), "inputs": inputs, "cfg": d.cfg}
     if os.environ.get("HYPRBRO_SEND_DBUS", "1") != "0":
         try:
             d.sysbus = dbus.Bus(system=True)
@@ -630,7 +631,7 @@ def once() -> dict:
     for b in (d.sysbus, d.sesbus):
         if b:
             b.close()
-    return {"decision": levels.decide(d.cfg, inputs, d.pin), "inputs": inputs, "cfg": d.cfg}
+    return {"decision": levels.decide(d.cfg, inputs, pin), "inputs": inputs, "cfg": d.cfg}
 
 
 def main(argv: list[str]) -> int:

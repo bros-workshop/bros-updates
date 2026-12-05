@@ -26,12 +26,12 @@ namespace kickflip::config {
         using namespace Config::Values;
 
         struct SValues {
-            SP<CBoolValue>   enabled;
+            SP<CBoolValue>   enabled, edgeFlip;
             SP<CStringValue> faces, backdrop, bar, spring, palette, accent, accent2, bg, excludeLayers, dumpDir;
             SP<CFloatValue>  zoom, fov, glow, shine, reflection, flick, spinSpeed, timeout, swipeDistance, stiffness, damping, mass;
-            SP<CIntValue>    maxFlick, debug, holdFingers;
+            SP<CIntValue>    maxFlick, debug, holdFingers, edgeFlipDelay;
             // round 2
-            SP<CStringValue> flickPreset, wallpapers, wallpaperFit, wallpaperLayers;
+            SP<CStringValue> flickMode, flickPreset, wallpapers, wallpaperFit, wallpaperLayers;
             SP<CFloatValue>  flickVelocity, flickProjection, holo, rays, raysMix, raysAmbient, wallpaperWait;
             SP<CBoolValue>   wrap, prism;
             // round 3
@@ -211,6 +211,7 @@ namespace kickflip::config {
         g_v.holdFingers = makeShared<CIntValue>("plugin:kickflip:hold_fingers", "swipes with this many fingers hold the cube out to spin it freely (0 = off)", 4,
                                                 SIntValueOptions{.min = 0, .max = 5});
         // round 2
+        g_v.flickMode     = makeShared<CStringValue>("plugin:kickflip:flick_mode", "one | momentum", "one");
         g_v.flickPreset   = makeShared<CStringValue>("plugin:kickflip:flick_preset", "current | calmer | calmest (empty = flick_velocity + flick_projection)", "");
         g_v.flickVelocity = makeShared<CFloatValue>("plugin:kickflip:flick_velocity", "faces/s a release needs before it may carry past the nearest face (k faces: k x; 0 = round 1)",
                                                     1.5F, SFloatValueOptions{.min = 0.F, .max = 20.F});
@@ -237,11 +238,15 @@ namespace kickflip::config {
         g_v.springDamping =
             makeShared<CFloatValue>("plugin:kickflip:spring_damping", "settle override: damping (0 = the preset's)", 0.F, SFloatValueOptions{.min = 0.F, .max = 1000.F});
 
+        g_v.edgeFlip      = makeShared<CBoolValue>("plugin:kickflip:edge_flip", "carry a dragged window through an outer screen edge", true);
+        g_v.edgeFlipDelay = makeShared<CIntValue>("plugin:kickflip:edge_flip_delay", "milliseconds to hold a dragged window at the edge", 450,
+                                                SIntValueOptions{.min = 150, .max = 1500});
+
         const SP<IValue> ALL[] = {g_v.enabled,    g_v.faces,  g_v.backdrop, g_v.bar,     g_v.spring,        g_v.palette,   g_v.accent,   g_v.accent2,
                                   g_v.bg,         g_v.excludeLayers, g_v.dumpDir, g_v.zoom, g_v.fov,        g_v.glow,      g_v.shine,    g_v.reflection,
                                   g_v.flick,      g_v.spinSpeed, g_v.timeout, g_v.swipeDistance, g_v.stiffness, g_v.damping, g_v.mass, g_v.maxFlick, g_v.debug, g_v.holdFingers,
-                                  g_v.flickPreset, g_v.flickVelocity, g_v.flickProjection, g_v.wrap, g_v.prism, g_v.holo, g_v.rays, g_v.raysMix, g_v.raysAmbient, g_v.wallpapers, g_v.wallpaperFit,
-                                  g_v.wallpaperLayers, g_v.wallpaperWait, g_v.walls, g_v.profile, g_v.settle, g_v.springStiffness, g_v.springDamping};
+                                  g_v.flickMode, g_v.flickPreset, g_v.flickVelocity, g_v.flickProjection, g_v.wrap, g_v.prism, g_v.holo, g_v.rays, g_v.raysMix, g_v.raysAmbient, g_v.wallpapers, g_v.wallpaperFit,
+                                  g_v.wallpaperLayers, g_v.wallpaperWait, g_v.walls, g_v.profile, g_v.settle, g_v.springStiffness, g_v.springDamping, g_v.edgeFlip, g_v.edgeFlipDelay};
         for (const auto& v : ALL) {
             if (!HyprlandAPI::addConfigValueV2(PHANDLE, v)) {
                 err = std::string("could not register config value ") + v->name();
@@ -265,6 +270,14 @@ namespace kickflip::config {
 
     bool enabled() {
         return g_v.enabled && g_v.enabled->value();
+    }
+
+    bool edgeFlip() {
+        return g_v.edgeFlip && g_v.edgeFlip->value();
+    }
+
+    int edgeFlipDelay() {
+        return g_v.edgeFlipDelay ? std::clamp<int>(g_v.edgeFlipDelay->value(), 150, 1500) : 450;
     }
 
     eFaces faces() {
@@ -406,6 +419,10 @@ namespace kickflip::config {
     }
 
     // ---------------------------------------------------------------------------------------- round 2
+
+    bool momentumFlick() {
+        return lower(str(g_v.flickMode, "one")) == "momentum";
+    }
 
     physics::SFlickParams flickParams() {
         physics::SFlickParams p;

@@ -1,4 +1,119 @@
 {
+  "additional_packages": {
+    "composefs": {
+      "arch": "x86_64",
+      "filename": "composefs-1.0.8-2-x86_64.pkg.tar.zst",
+      "locators": [
+        "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64/composefs-1.0.8-2-x86_64.pkg.tar.zst"
+      ],
+      "name": "composefs",
+      "origin": "extra",
+      "sha256": "9100d454f8c426ad9e8389fbcdb5a4cffbf2f848f368997ce4b0ae7b1397f761",
+      "signature": {
+        "base64": "iQEzBAABCgAdFiEEFRnVq6Zb9vwrc8dWek52CV2KUuQFAmrdxA4ACgkQek52CV2KUuQF5Qf/ThtuWC04cM6g4PHy3aOwuiY4C7NLlHUecuadFzbrAfV1BUAXU4E/3IkgH6yl9btXQcOUmyI4W5l1QdcQq//DVH/ENjUiamVb9WocOT+L2deMeicKv0zbsThNmHyApCVdb0PAPtJMPu9Y2mH1+1+1Cl6dAPAgKxjEDHMYmgbBWRWWvr0qGdW/rKhUDVpSlTdIsrIhTqT2gsMcmVr99SGBr5AiVP9ey2T9Q13Skt2Gy4sPkLBnIfjga6v9snO5bW9oLKmr0gvBZVdWSsk+TkvDx8+5j5FE1nOwa4MpCpZTPSsE4k92h8/0PcwI01NeGp4Sc37kvBuqjppDSBTi+yYYfA==",
+        "evidence": "extra.db:PGPSIG",
+        "sha256": "e4645e6581b1a588d96a7679aa493c9dbeb0a61e9a999a5cd69ed44222ccfeb5"
+      },
+      "size": 61730,
+      "version": "1.0.8-2"
+    },
+    "flatpak": {
+      "arch": "x86_64",
+      "filename": "flatpak-1:1.18.6-1-x86_64.pkg.tar.zst",
+      "locators": [
+        "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64/flatpak-1%3A1.18.6-1-x86_64.pkg.tar.zst"
+      ],
+      "name": "flatpak",
+      "origin": "extra",
+      "sha256": "e077b3c87e899e2ca4fe158df26c4649639bc3f9d806c9f0e733b971aeb8a2d9",
+      "signature": {
+        "base64": "iHUEABYKAB0WIQSDvIiJNRtd67toQW64rAhgDxCM3wUCawZoqQAKCRC4rAhgDxCM3/SHAP9CXejKLAiUYoLP6kUbx6sjZexhrf/6MkJRclfbNqc/jQD7B5nMm7n0ADr1+EjQpbFTASS5GSuTOgzz1dsw57EDzQQ=",
+        "evidence": "extra.db:PGPSIG",
+        "sha256": "ae9aeef67ab87dc05a923d5b629bfc15a903882c22adf2ae0717fc11e41ff176"
+      },
+      "size": 2050864,
+      "version": "1:1.18.6-1"
+    },
+    "libmalcontent": {
+      "arch": "x86_64",
+      "filename": "libmalcontent-0.14.0-4-x86_64.pkg.tar.zst",
+      "locators": [
+        "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64/libmalcontent-0.14.0-4-x86_64.pkg.tar.zst"
+      ],
+      "name": "libmalcontent",
+      "origin": "extra",
+      "sha256": "9c35fcdcade68ff32a0af35f5e80b3c72eb69926069ae0450a2006241109f23c",
+      "signature": {
+        "base64": "iHUEABYKAB0WIQSDvIiJNRtd67toQW64rAhgDxCM3wUCadj1fwAKCRC4rAhgDxCM36e+AP91a5SNpQY2ToMubAAPyB2W9nsHIPzogsoWwSarRSPCcAEAnVGhdQpsdFS5Ewr4BO5KTIDDenPwaeEv4U3TLBDKGgI=",
+        "evidence": "extra.db:PGPSIG",
+        "sha256": "b53f37661a361991be635e1719a5230bf0a7c68cadb016d906409f40636dec75"
+      },
+      "size": 70373,
+      "version": "0.14.0-4"
+    },
+    "ostree": {
+      "arch": "x86_64",
+      "filename": "ostree-2026.6-2-x86_64.pkg.tar.zst",
+      "locators": [
+        "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64/ostree-2026.6-2-x86_64.pkg.tar.zst"
+      ],
+      "name": "ostree",
+      "origin": "extra",
+      "sha256": "581062c71e2549cc3af9a18e47e412c0070e80e9d45f7043852620347398e288",
+      "signature": {
+        "base64": "iQIzBAABCgAdFiEE8AuW0VIoAT/8nJ0Dk7EdqkwZfj0FAmrl1bsACgkQk7EdqkwZfj2oZRAAgGb050bZ3lSqakYAqW1/EchJkkxjSQp1lpZ33b9SZMjSCP6CtMAbOLXcUn2xmRVn0AefisP7SmWkzZghHuSAduk64ZLJq1HDM53FRpq0JAPX/932sDKTTYnybjS1mPs+Wh9DbJUD+oNQ96yJWr1QZdMjYSNTzOmdnSK7EMPQ+TfHm4zVWRVOReCyDxDhIuD/7bQZRuWOOnYf4WMocU2cy8dY7j+3xELotG1WDwjiP2iQGaURNiybQtcuQZSQoUXQk0zvto4H/Lqh/cu6Yq5Yzf/ycTVsbq6WTgC+FwZnhc1lxYV1F+xfAMIToN+3SzsOkeoAoIV8js5mG6jPC+Dmk3lodldpCseuzfTFRbuuSC/4kmT09OUQKZeb1YwVvay5XrlCa0hJ4/9fViR1Qf1kL8tAn6ljRYXVkThiw5EbuaDzgXCmET0Foospq1cM8oVQ3TIqxV0mTASZLXyqfO7gHAZx2khoYqgDNz280kUbey+Lnyd8NutQntDRzuBaxslku27RXlcpfnB/3L95EpQUYDzWuyAdPWQM/+9mkczQvljRdXhNalplwpAC39fnb0B7w3RH4ezGvy3IgFapKX4Bx4yy7NO1LrWQg2llobIHGjV8jHxIIEbA4R59qPsQX5bVWKYnJ2CWKvIWIq0I2FLVnRKP4TvemrYTXfuX59vtnfM=",
+        "evidence": "extra.db:PGPSIG",
+        "sha256": "fbfc62af4e1360cdf863c7634dc33169caf775335c607f1eb7b7e05cd0bcce84"
+      },
+      "size": 865812,
+      "version": "2026.6-2"
+    },
+    "sbsigntools": {
+      "arch": "x86_64",
+      "filename": "sbsigntools-0.9.5-5-x86_64.pkg.tar.zst",
+      "locators": [
+        "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64/sbsigntools-0.9.5-5-x86_64.pkg.tar.zst"
+      ],
+      "name": "sbsigntools",
+      "origin": "extra",
+      "sha256": "3df0a8ab7beea686607164e3fca4c9dee5505ed6ae05951416a9709bac893e9c",
+      "signature": {
+        "base64": "iQIzBAABCgAdFiEEtZcfLFwQqaCMYAMPeGxj8zDXy5IFAmrhFbcACgkQeGxj8zDXy5L6KBAAqsfWS6Als+roRi9826KXQ6rTp5phDSLpJdRVWFtpqMsCqy6dYsGvK1W6CLCleX9WckTucPRbpfqNVil+gwP3x0/7PSzdRuBc7s4TL5W1eB7zE1CuR+T35ZrB6+Jp/XuSze+HUWr4ZtXFja5pdAd9EBUcZPXD1Th9BvvnS9W5lgY9HEBHUl91vE5lR07ty8PZvwgXdMT3ME5qPl0grf8KOWuD6s6LVQoaq7DSIxJ8UeBUYUEFf1Kur2R86qSwURRlWAM8GEidCWd8mmK+2pgQzH7+zllPHNdUBe0yDtQwV84v51pAJ3BKLZxJj3+R3OMiV0gCF4sXH39A2AUDAWVs+L+sIdOqLyCl67Ow+w7toUxr3gS+8B4khAGbOnG05wU2kO4p6ijddbEmu9W5ALS06RZFbLtQqqNb0HUgLdtuV1mKkX9vmDmoT+cHq90WUDk3Mdvj3TGtrFBnXGEkzko4OYAw2teScu4t2tqR5Kb2OshtKOexXz1wqtqIEnOBX7CcWu2Nn0LRHVXIuoaY1mLdQYeQWTGoU9AiNbaIBd5qhuWuUUMw9AGnKEYLAveh45hry6DshiPjlmDnS4avb8WaQd/Z1XDP1vObZAs+A/Hh/AQ3ft0k2VxD76FS7p6neY/P9iwZwYlFY31OZlu7NNit7lM4NqMB012Viy49hCneRfQ=",
+        "evidence": "extra.db:PGPSIG",
+        "sha256": "d1fa22f3d0a584eda4a675964f746eecd2a08e79143950e68fc9f7b8d113832f"
+      },
+      "size": 50285,
+      "version": "0.9.5-5"
+    },
+    "xdg-dbus-proxy": {
+      "arch": "x86_64",
+      "filename": "xdg-dbus-proxy-0.1.9-1-x86_64.pkg.tar.zst",
+      "locators": [
+        "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64/xdg-dbus-proxy-0.1.9-1-x86_64.pkg.tar.zst"
+      ],
+      "name": "xdg-dbus-proxy",
+      "origin": "extra",
+      "sha256": "b8e196bf980b870e53e1b91a4937f9c8294d9596f92d45041b54542a1b96e714",
+      "signature": {
+        "base64": "iHUEABYKAB0WIQSDvIiJNRtd67toQW64rAhgDxCM3wUCarQp4QAKCRC4rAhgDxCM39KXAPwPJYAaaB0Ml5vtkBeDwYrZ6rwD7d5lYuSPwjWsNSOsrgD7BYMxL8NunXxtstfAQBQ2upCZ/Ts0/xjo1DMoziLSUQE=",
+        "evidence": "extra.db:PGPSIG",
+        "sha256": "79712c8000a65b906aafa33109ec6984d6a1f062468b42b5240cbc18da3ae92b"
+      },
+      "size": 27654,
+      "version": "0.1.9-1"
+    }
+  },
+  "additions": [
+    "composefs",
+    "flatpak",
+    "grim",
+    "hyprland-protocols",
+    "libmalcontent",
+    "ostree",
+    "sbsigntools",
+    "xdg-dbus-proxy",
+    "zenity"
+  ],
   "format": "bros-fixed-release-transition-v2",
   "lexar_welcome": {
     "evidence": {
@@ -63,29 +178,29 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "23aac13d18bd388a23a8dd5d5641f7ab2fa55b8f1f9976ded97db2c25946ccb8",
-        "size": 457566
+        "sha256": "54545df1f5fb49168d5a2c818b0cf594b1d573fab11824129ee530cbb68fa859",
+        "size": 460965
       },
       "nvidia+welcome": {
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "125783488b17148a6797be689a2c3988f797b440d773fb2c77c876c360d0d1e2",
-        "size": 456059
+        "sha256": "a6a80043e0406d252e0f12913045a28546164570329ca78b2d521e3d0d6c60a3",
+        "size": 459786
       },
       "steam+welcome": {
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "75c1d795f580226ca690180cc47c81604ada0a444cd4dcf296f06809f42c2b88",
-        "size": 454315
+        "sha256": "43ebf8577511ff2733d846493498b8900de066307ddf5c8a718da33989040ddc",
+        "size": 457695
       },
       "welcome": {
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "350383964ecec25d4aa2aed83a6580e1f53774d461e7a12ca73149f99155c4fb",
-        "size": 452722
+        "sha256": "d5b904387754238d186360bb804d548b641bd620c43a15de7c0f305fd40f669e",
+        "size": 456546
       }
     }
   },
@@ -97,8 +212,8 @@
     "base": {
       "bros": {
         "cache": [],
-        "sha256": "a9ce7890ddba25a3782aa4c5f7ef08a1727888818203956ee2a6b1aec172d939",
-        "size": 587
+        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "size": 585
       },
       "cachyos": {
         "cache": [
@@ -119,15 +234,15 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "ba1cbb0a5ab12fede0887a531e4ad76aea2df258ebbbaba0b2a3ccca84c2f5c2",
-        "size": 446670
+        "sha256": "a1404f841b3b37c207cee1f9de61c4a9c11d22ce7c7a02a516fa4feb6912da8e",
+        "size": 452166
       }
     },
     "nvidia": {
       "bros": {
         "cache": [],
-        "sha256": "a9ce7890ddba25a3782aa4c5f7ef08a1727888818203956ee2a6b1aec172d939",
-        "size": 587
+        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "size": 585
       },
       "cachyos": {
         "cache": [
@@ -148,8 +263,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "829d23e3cd01ddf3ca82a7a517d723f5fc459360498a17cb1ba6783e020f2884",
-        "size": 449949
+        "sha256": "f9bd5e8f17f6bc94de9bbf64f0ec8f0b41d7523f488fec618916f590e3b9ee35",
+        "size": 455495
       },
       "multilib": {
         "cache": [
@@ -162,8 +277,8 @@
     "nvidia+steam": {
       "bros": {
         "cache": [],
-        "sha256": "a9ce7890ddba25a3782aa4c5f7ef08a1727888818203956ee2a6b1aec172d939",
-        "size": 587
+        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "size": 585
       },
       "cachyos": {
         "cache": [
@@ -184,8 +299,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "90b9c804abde8075c10305eb968ab5b630f77ba6fbc151671c5f87d2ff7c7e55",
-        "size": 451430
+        "sha256": "90a1174316f9d0acaa2d5cf6d3c99e581de25fa3c0b141192a9b459a79f03e92",
+        "size": 456664
       },
       "multilib": {
         "cache": [
@@ -198,8 +313,8 @@
     "nvidia+steam+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "a9ce7890ddba25a3782aa4c5f7ef08a1727888818203956ee2a6b1aec172d939",
-        "size": 587
+        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "size": 585
       },
       "cachyos": {
         "cache": [
@@ -220,8 +335,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "4a2d3c85f904480390fd057bf10f87b37601256a1934879de566a74748b69c3e",
-        "size": 456027
+        "sha256": "54545df1f5fb49168d5a2c818b0cf594b1d573fab11824129ee530cbb68fa859",
+        "size": 460965
       },
       "multilib": {
         "cache": [
@@ -234,8 +349,8 @@
     "nvidia+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "a9ce7890ddba25a3782aa4c5f7ef08a1727888818203956ee2a6b1aec172d939",
-        "size": 587
+        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "size": 585
       },
       "cachyos": {
         "cache": [
@@ -256,8 +371,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "b2c22d80e484647dabbab878b4beb73daea146dc6f86af775485d08106a927f8",
-        "size": 454460
+        "sha256": "a6a80043e0406d252e0f12913045a28546164570329ca78b2d521e3d0d6c60a3",
+        "size": 459786
       },
       "multilib": {
         "cache": [
@@ -270,8 +385,8 @@
     "steam": {
       "bros": {
         "cache": [],
-        "sha256": "a9ce7890ddba25a3782aa4c5f7ef08a1727888818203956ee2a6b1aec172d939",
-        "size": 587
+        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "size": 585
       },
       "cachyos": {
         "cache": [
@@ -292,8 +407,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "e0f11f7dd3f570e36559ab66f3b3f3e7b6d9c86c3caf13cfd0e3c6f0e1885663",
-        "size": 448184
+        "sha256": "2368a28f72f8f5d9604cc02694f89690ea59c660fea94331755781e975111dcb",
+        "size": 453360
       },
       "multilib": {
         "cache": [
@@ -306,8 +421,8 @@
     "steam+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "a9ce7890ddba25a3782aa4c5f7ef08a1727888818203956ee2a6b1aec172d939",
-        "size": 587
+        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "size": 585
       },
       "cachyos": {
         "cache": [
@@ -328,8 +443,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "c9b61dcc53ff6115d4d87eaedf346ee4518399e297c22cee9525374eb7fc6516",
-        "size": 452651
+        "sha256": "43ebf8577511ff2733d846493498b8900de066307ddf5c8a718da33989040ddc",
+        "size": 457695
       },
       "multilib": {
         "cache": [
@@ -342,8 +457,8 @@
     "welcome": {
       "bros": {
         "cache": [],
-        "sha256": "a9ce7890ddba25a3782aa4c5f7ef08a1727888818203956ee2a6b1aec172d939",
-        "size": 587
+        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "size": 585
       },
       "cachyos": {
         "cache": [
@@ -364,18 +479,19 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "3bfe06a7392acc27a7061cee4b527b57447784d85e0ba19c0f15ebee745c23b7",
-        "size": 451177
+        "sha256": "d5b904387754238d186360bb804d548b641bd620c43a15de7c0f305fd40f669e",
+        "size": 456546
       }
     }
   },
   "qoopa": {
     "arch": "x86_64",
     "name": "bros-qoopa",
-    "sha256": "5903f79c475e483cc937654396d936891f7bfb1727672c6463540009c78e9813",
-    "size": 20628621,
-    "version": "5.6.0-1.5"
+    "sha256": "0d39f02835a3b56fe321aa64f52b78407eccd833c4e8a5ef9bdceb69b1f27f10",
+    "size": 20621271,
+    "version": "5.6.0-1.8"
   },
   "revision": "9dcf7121cc856a8026316c720321422d7c28119a",
+  "root_hooks": true,
   "sequence": 1
 }

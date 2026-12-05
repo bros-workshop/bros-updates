@@ -1434,3 +1434,14 @@ const char *pam_service_resolve(const char *wanted, char *buf, size_t n) {
     }
     return NULL;
 }
+
+void crt_overscan(const struct config *c, int pw, int ph, int *mx, int *my) {
+    *mx = *my = 0;
+    float curv = c->crt != CRT_OFF ? c->crt_fx[CRT_CURVATURE] : 0.f;
+    if (curv <= 0.f || pw < 1 || ph < 1) return;
+    double k = curv * 0.10, asp = (double)pw / ph, rc = 0.25 * asp * asp + 0.25;
+    double f = (1.0 + k * rc) / (1.0 + k * 0.45);   // FS_POST: how far past the edge the corner reads
+    double pad = 18.0 + 0.008 * pw;                   // the aberration budget at its largest (kick + jolt), any scale
+    *mx = (int)ceil((f - 1.0) * pw * 0.5 + 0.0115 * pw + pad);   // + the wrong-password slice jolt
+    *my = (int)ceil((f - 1.0) * ph * 0.5 + pad);
+}

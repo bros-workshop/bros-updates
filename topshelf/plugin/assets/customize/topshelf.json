@@ -884,6 +884,19 @@
       "title": "Battery",
       "options": [
         {
+          "key": "send_panel",
+          "label": "Battery Send controls",
+          "help": "Click the battery to pick a level. Middle-click or scroll to cycle.",
+          "type": "action",
+          "icon": "battery",
+          "button": "Open Send",
+          "argv": ["bro", "bar", "send-panel"],
+          "preview": {
+            "image": "assets/customize/examples/send-panel.webp",
+            "large": true
+          }
+        },
+        {
           "key": "battery_skin",
           "label": "Battery skin",
           "type": "choice",

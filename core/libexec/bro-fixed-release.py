@@ -1,48 +1,160 @@
 #!/usr/bin/python3 -I
 """Root-only entry point. Install with the fixed_release modules as siblings."""
+import json
 import os
 from pathlib import Path
+import pwd
 import re
+import runpy
 import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 
 INSTALL = Path("/usr/lib/bros/fixed-release")
 
 
-def main():
-    if os.geteuid() != 0 or Path(__file__) != INSTALL / "bro-fixed-release.py" or not sys.flags.isolated:
-        raise ValueError("Run the independently installed fixed-release helper as root.")
-    for path in (*INSTALL.parents, INSTALL):
+def safe_directories(directory):
+    for path in (*directory.parents, directory):
         info = path.lstat()
         if info.st_uid != 0 or not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o022:
             raise ValueError(f"Unsafe helper directory: {path}")
-    for name in ("bro-fixed-release.py", "fixed_release.py", "fixed_release_adopter.py",
-                 "fixed_release_alpm.py", "fixed_release_apply.py", "fixed_release_recovery.py"):
-        info = (INSTALL / name).lstat()
-        if info.st_uid != 0 or not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
-            raise ValueError(f"Unsafe helper file: {name}")
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(INSTALL))
-    from fixed_release_apply import apply, authorize_desktop
-    if len(sys.argv) == 6 and sys.argv[1] == "--authorize-desktop":
-        _, _, stage, tag, commit, previous = sys.argv
-        print(authorize_desktop(Path(stage), tag, commit, previous))
-        return
-    if len(sys.argv) != 2:
-        raise ValueError("Expected a transition stage or --authorize-desktop STAGE TAG COMMIT PREVIOUS_CHECKPOINT.")
-    from fixed_release_recovery import STATE, protect, read, recover
+
+
+def authenticate_and_run():
+    from fixed_release_trust import authenticate_tag, directory, require, run_signed_apply
+
+    state = Path("/var/lib/bros-fixed-release")
+    safe_directories(state)
+    require(state.stat().st_mode & 0o077 == 0, "The BrOS generation state must be private.")
     uid = int(os.environ.get("SUDO_UID", "0"))
+    if len(sys.argv) == 6 and sys.argv[1] == "--authorize-desktop":
+        _, action, stage, tag, commit, previous = sys.argv
+        arguments = [previous]
+    elif len(sys.argv) == 6 and sys.argv[1] == "--apply-generation":
+        _, action, stage, tag, commit, predecessor = sys.argv
+        arguments = [predecessor]
+    elif len(sys.argv) == 2 and Path(sys.argv[1]) == state / "legacy-stage":
+        path = state / "pending.json"
+        info = path.lstat()
+        require(info.st_uid == 0 and stat.S_ISREG(info.st_mode) and info.st_mode & 0o077 == 0,
+                "The BrOS legacy authorization must be private.")
+        pending = json.loads(path.read_bytes())
+        action, stage, tag, commit, arguments = "--apply-legacy", sys.argv[1], pending["tag"], pending["commit"], []
+    else:
+        raise ValueError("Expected a transition stage or --authorize-desktop STAGE TAG COMMIT PREVIOUS_CHECKPOINT.")
+    pending = {"tag": tag, "commit": commit}
+    with directory(Path(stage)) as inputs, tempfile.TemporaryDirectory(prefix="verified-", dir=state) as work:
+        private = Path(work)
+        try:
+            authenticate_tag(private, inputs, pending)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(error, file=sys.stderr)
+            return 4
+        return run_signed_apply(private, pending, action, arguments, uid)
+
+
+def desktop_committed(uid, tag, commit, predecessor):
+    account = pwd.getpwuid(uid)
+    home = Path(account.pw_dir)
+    state = home / ".local/state/hyprbro/updates/releases.json"
+    active = home / ".local/lib/hyprbro/release/current"
+    context = {"user": uid, "group": account.pw_gid, "extra_groups": [], "timeout": 5,
+               "env": {"PATH": "/usr/bin", "LC_ALL": "C", "HOME": str(home)}}
+    try:
+        desktop = json.loads(subprocess.check_output(["/usr/bin/head", "-c", "262144", "--", state], **context))
+        current = desktop.get("current", {})
+        return (not desktop.get("pending") and current.get("commit") == commit and current.get("tag") == tag
+                and desktop.get("previous", {}).get("commit") == predecessor
+                and subprocess.check_output(["/usr/bin/readlink", "--", active], **context).strip() == commit.encode())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def legacy_boot_verifier(private, tag, commit, state):
+    """Use the candidate's verified distro tool before its packages are installed."""
+    from fixed_release import closure, select_manifest
+    from fixed_release_apply import package_archives
+    from fixed_release_recovery import read
+    from fixed_release_trust import git
+
+    pending = read(state / "pending.json")
+    manifest = json.loads(git(private, "show", f"{commit}:core/update/fixed-release.json"))
+    variant = select_manifest(manifest, pending["selected"], pending.get("factory"))
+    lock = json.loads(git(private, "show", f"{commit}:core/update/fixed-release-data/lock.json"))
+    rows = closure(lock, variant)
+    [(archive, _)] = package_archives(private, private, {"tag": tag, "commit": commit},
+                                      rows, ["sbsigntools"], None)
+    verifier = private / "sbverify"
+    with verifier.open("xb") as stream:
+        subprocess.run(["/usr/bin/bsdtar", "-xOf", archive, "usr/bin/sbverify"],
+                       stdout=stream, check=True, env={"PATH": "/usr/bin", "LC_ALL": "C"})
+    verifier.chmod(0o700)
+    return verifier
+
+
+def apply_authenticated(private, action, tag, commit, arguments):
+    runtime = private / "runtime"
+    safe_directories(runtime / "core/lib")
+    if Path(__file__) != runtime / "apply.py" or private.stat().st_mode & 0o077:
+        raise ValueError("The verified release runtime is not in its private workspace.")
+    sys.path.insert(0, str(runtime / "core/lib"))
+    from fixed_release_apply import apply, authorize_desktop, prepare_successor
+    from fixed_release_recovery import STATE, read, recover
+
+    uid = int(os.environ.get("SUDO_UID", "0"))
+    if action == "--authorize-desktop" and len(arguments) == 1:
+        print(authorize_desktop(private, tag, commit, arguments[0]))
+    elif action == "--apply-generation" and len(arguments) == 1:
+        predecessor = arguments[0]
+        try:
+            number = prepare_successor(private, tag, commit, predecessor, uid)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError,
+                tarfile.TarError, KeyboardInterrupt) as error:
+            journal = read(STATE / "journal.json")
+            authorization = journal["authorization"]
+            if (authorization["tag"], authorization["commit"]) == (tag, commit) and journal["phase"] != "restored":
+                raise RuntimeError("BrOS could not confirm recovery of the previous system generation.") from error
+            # This return path either stops before mutation or finishes recovery.
+            print(error or "BrOS update interrupted.", file=sys.stderr)
+            sys.exit(4)
+        print(f"BROS_CHECKPOINT {number}", flush=True)
+        # Keep this one authorization available for rollback. The user-level
+        # installer receives neither this pipe nor a reusable sudo ticket.
+        try:
+            committed = sys.stdin.readline(32) == "commit\n"
+        except KeyboardInterrupt:
+            committed = False
+        if not committed and not desktop_committed(uid, tag, commit, predecessor):
+            try:
+                if not recover(number, uid, predecessor=predecessor, transition=(commit, tag)):
+                    raise ValueError("No matching system checkpoint.")
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+                raise RuntimeError("BrOS could not restore the previous system generation.") from error
+    elif action == "--apply-legacy" and not arguments:
+        helpers = runpy.run_path(str(runtime / "core/libexec/bro-fixed-release-bootstrap.py"))
+        helpers["activate_verified_legacy"](
+            uid, tag, commit, lambda: apply_legacy(STATE / "legacy-stage", uid, apply),
+            lambda: legacy_boot_verifier(private, tag, commit, STATE))
+    else:
+        raise ValueError("Invalid authenticated BrOS apply request.")
+
+
+def apply_legacy(stage, uid, apply):
+    from fixed_release_recovery import STATE, protect, read, recover
 
     def protect_for_caller(root, state, journal, old_paths, new_paths):
         plan = read(state / "recovery-plan.json")
         if uid not in (0, plan["uid"]):
             raise ValueError("This update belongs to another administrator.")
+        legacy = read(state / "legacy-controller.json")
+        if "stock_sync_unsettled" in legacy:
+            journal["stock_sync_unsettled"] = legacy["stock_sync_unsettled"]
         protect(root, state, journal, old_paths, new_paths)
 
     try:
-        print(apply(Path(sys.argv[1]), protect=protect_for_caller))
+        print(apply(stage, protect=protect_for_caller))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError,
             tarfile.TarError, KeyboardInterrupt) as apply_error:
         number = None
@@ -70,8 +182,26 @@ def main():
         raise
 
 
+def main():
+    if os.geteuid() != 0 or not sys.flags.isolated:
+        raise ValueError("Run the independently installed fixed-release helper as root.")
+    sys.dont_write_bytecode = True
+    if Path(__file__) != INSTALL / "bro-fixed-release.py":
+        if len(sys.argv) < 5:
+            raise ValueError("Missing authenticated BrOS apply request.")
+        _, action, private, tag, commit, *arguments = sys.argv
+        apply_authenticated(Path(private), action, tag, commit, arguments)
+        return
+    safe_directories(INSTALL)
+    sys.path.insert(0, str(INSTALL))
+    sys.exit(authenticate_and_run())
+
+
 if __name__ == "__main__":
     try:
         main()
+    except RuntimeError as error:
+        print(error, file=sys.stderr)
+        sys.exit(6)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, tarfile.TarError, KeyboardInterrupt) as error:
         sys.exit(str(error) or "BrOS update interrupted.")

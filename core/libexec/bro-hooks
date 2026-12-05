@@ -55,7 +55,7 @@ case "$cmd" in
         for c in "$@"; do known "$c"; bro_register "$c" "by=bro hooks register"; bro_ok "$c registered"; done
         bro_registry_sync_holds ;;
     unregister)
-        for c in "$@"; do bro_unregister "$c"; bro_ok "$c unregistered"; done
+        for c in "$@"; do known "$c"; bro_unregister "$c"; bro_record_removal "$c"; bro_ok "$c unregistered"; done
         bro_registry_sync_holds ;;
     -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) bro_die "hooks: unknown move '$cmd' (try: bro hooks --help)" ;;

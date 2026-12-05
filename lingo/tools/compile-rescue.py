@@ -301,6 +301,7 @@ def generate():
     ]
 
     fx_effects = literals("drip/settings.py", "EFFECTS")
+    fx_open_aliases = literals("drip/settings.py", "OPEN_ALIASES")
     fx_defaults = literals("drip/settings.py", "DEFAULTS")
     # RANGES contains int/float names. Read only its numeric fields.
     ranges_text = (ROOT / "drip/settings.py").read_text().split("RANGES = ", 1)[1].split("\n\n", 1)[0]
@@ -309,20 +310,27 @@ def generate():
         if kind == "int":
             low, high = int(low), int(high)
         number(("fx", "set", key), low, high, fx_defaults[key], kind == "int")
+    force_prefix = ("fx", "set", "shatter_force")
+    force_presets = list(literals("drip/settings.py", "SHATTER_FORCE"))
+    enum(force_prefix, force_presets)
+    force_json = [json.dumps(preset) for preset in force_presets]
+    guards[force_prefix].insert(0, f'case "${{2-}}" in {alternatives(force_presets + force_json)}) return 1 ;; esac')
     for key in literals("drip/settings.py", "BOOLEANS"):
         enum(("fx", "set", key), ["true", "false"], check=True, json_value=True)
     enum(("fx", "set", "fire"), [word for word, _ in values.drip_fire()], check=True, json_value=True)
     for key, effects in fx_effects.items():
         choices = (*effects, "shuffle", "random", "none", "off")
         enum(("fx", "set", key), choices)
-        extra = "|glitch|glitchout|glitch_out" if key == "close" else ""
+        effect_aliases = ["glitch", "glitchout", "glitch_out"] if key == "close" else list(fx_open_aliases)
+        extra = "".join("|" + alias for alias in effect_aliases)
         guards["fx", "set", key] = [
             f'case "${{2-}}" in {alternatives(choices)}{extra}|*\\\"*|*\\[*|*\\|*|*[[:space:]]*) ;; *) return 0 ;; esac']
         for mode in ("add", "remove"):
             prefix = ("fx", mode, key)
             enum(prefix, effects, check=True, json_value=True)
-            if key == "close":
-                guards[prefix][-1] = guards[prefix][-1].replace(" in ", " in glitch|", 1)
+            accepted_aliases = ["glitch"] if key == "close" else list(fx_open_aliases)
+            guard_aliases = "".join(alias + "|" for alias in accepted_aliases)
+            guards[prefix][-1] = guards[prefix][-1].replace(" in ", " in " + guard_aliases, 1)
 
     for key, choices in literals("kickflip/settings.py", "CHOICES").items():
         enum(("kickflip", "set", key), choices, check=True, json_value=True)
@@ -417,7 +425,7 @@ def generate():
             )
             for verb in ("get", "set", "unset")
         },
-        "ONLY_OPEN": alternatives(fx_effects["open"]),
+        "ONLY_OPEN": alternatives([*fx_effects["open"], *fx_open_aliases]),
         "ONLY_CLOSE": alternatives([*fx_effects["close"], "glitch"]),
         "KICKFLIP_KEYS": alternatives(p[2] for p in guards if p[:2] == ("kickflip", "set")),
         "ZONE_KEYS": alternatives(p[2] for p in guards if p[:2] == ("zone", "set")),

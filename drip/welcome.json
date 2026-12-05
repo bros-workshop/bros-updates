@@ -31,6 +31,8 @@
             "stardust",
             "liquid",
             "portal",
+            "spiral",
+            "smoke",
             "glitch"
           ],
           "label": {
@@ -48,6 +50,8 @@
             "stardust": "../drip/customize/previews/fx-stardust.jpg",
             "liquid": "../drip/customize/previews/fx-liquid.jpg",
             "portal": "../drip/customize/previews/fx-portal.jpg",
+            "spiral": "../drip/customize/previews/fx-spiral.jpg",
+            "smoke": "../drip/customize/previews/fx-smoke.jpg",
             "glitch": "../drip/customize/previews/fx-glitch.jpg",
             "shuffle": "../drip/customize/previews/weighted-open-0.jpg",
             "none": "../drip/customize/previews/enabled-0.jpg"
@@ -56,6 +60,8 @@
             "stardust": "../drip/customize/previews/fx-stardust.webp",
             "liquid": "../drip/customize/previews/fx-liquid.webp",
             "portal": "../drip/customize/previews/fx-portal.webp",
+            "spiral": "../drip/customize/previews/fx-spiral.webp",
+            "smoke": "../drip/customize/previews/fx-smoke.webp",
             "glitch": "../drip/customize/previews/fx-glitch.webp"
           }
         },
@@ -86,6 +92,8 @@
           "only": [
             "burn",
             "scatter",
+            "shatter",
+            "slime",
             "glitch-out"
           ],
           "label": {
@@ -102,6 +110,8 @@
           "images": {
             "burn": "../drip/customize/previews/fx-burn.jpg",
             "scatter": "../drip/customize/previews/fx-scatter.jpg",
+            "shatter": "../drip/customize/previews/fx-shatter.jpg",
+            "slime": "../drip/customize/previews/fx-slime.jpg",
             "glitch-out": "../drip/customize/previews/fx-glitch-out.jpg",
             "shuffle": "../drip/customize/previews/weighted-close-0.jpg",
             "none": "../drip/customize/previews/enabled-0.jpg"
@@ -109,8 +119,38 @@
           "anims": {
             "burn": "../drip/customize/previews/fx-burn.webp",
             "scatter": "../drip/customize/previews/fx-scatter.webp",
+            "shatter": "../drip/customize/previews/fx-shatter.webp",
+            "slime": "../drip/customize/previews/fx-slime.webp",
             "glitch-out": "../drip/customize/previews/fx-glitch-out.webp"
           }
+        },
+        {
+          "id": "shatter_force",
+          "source": {
+            "page": "drip",
+            "key": "shatter_force"
+          },
+          "type": "choice",
+          "layout": "tiles",
+          "label": {
+            "bro": "How hard should Shatter throw the glass?",
+            "plain": "Shatter force"
+          },
+          "journal": "deck"
+        },
+        {
+          "id": "combo",
+          "source": {
+            "page": "drip",
+            "key": "combo"
+          },
+          "type": "choice",
+          "layout": "tiles",
+          "label": {
+            "bro": "How many cuts split the Slime?",
+            "plain": "Slime cuts"
+          },
+          "journal": "deck"
         },
         {
           "id": "fire",
@@ -144,5 +184,8 @@
         }
       ]
     }
+  },
+  "picks": {
+    "effects.shatter_force": {"value": 0.5, "source": "default-live", "from": "Shatter’s default Punchy force"}
   }
 }

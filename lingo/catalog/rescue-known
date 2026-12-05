@@ -100,6 +100,7 @@ bar get prism_title
 bar profile cockpit
 bar profile hud
 bar profile island
+bar send-panel
 bar set accent_style accent
 bar set accent_style rainbow
 bar set battery_colors accent
@@ -435,12 +436,16 @@ boot preview ripple
 boot preview spectrum
 boot preview torus
 boot preview verbose
+boot preview verbose-ledger
+boot preview verbose-phosphor
 boot preview warp
 boot shuffle orbit
 boot shuffle ripple
 boot shuffle spectrum
 boot shuffle torus
 boot shuffle verbose
+boot shuffle verbose-ledger
+boot shuffle verbose-phosphor
 boot shuffle warp
 boot status
 border
@@ -560,12 +565,12 @@ deck
 deck current
 deck doctor
 deck export
-deck export brain-freeze
 deck export business
 deck export golden-era
+deck export hackerman
 deck export hellfire
-deck export root-access
-deck export sunset-cruise
+deck export hyperborea
+deck export vaporwave
 deck export zalgo
 deck get animations.preset
 deck get animations.speed
@@ -584,6 +589,7 @@ deck get cursor.theme
 deck get drip.blur
 deck get drip.close
 deck get drip.close_duration
+deck get drip.combo
 deck get drip.exclude_class
 deck get drip.exclude_title
 deck get drip.fire
@@ -596,6 +602,7 @@ deck get drip.open_duration
 deck get drip.open_fullscreen
 deck get drip.per_app
 deck get drip.refraction
+deck get drip.shatter_force
 deck get drip.sound_file
 deck get drip.sound_volume
 deck get dropin.entrance
@@ -609,6 +616,8 @@ deck get fit.gtk_glass
 deck get fit.icon_style
 deck get fit.icons
 deck get kickflip.backdrop
+deck get kickflip.edge_flip
+deck get kickflip.edge_flip_delay
 deck get kickflip.enabled
 deck get less_motion
 deck get lingo.welcome
@@ -694,12 +703,12 @@ deck get window.wobble_intensity
 deck get window.wobble_stiffness
 deck get zone.saver
 deck lint
-deck lint brain-freeze
 deck lint business
 deck lint golden-era
+deck lint hackerman
 deck lint hellfire
-deck lint root-access
-deck lint sunset-cruise
+deck lint hyperborea
+deck lint vaporwave
 deck lint zalgo
 deck list
 deck overrides
@@ -708,21 +717,21 @@ deck pick --ui auto
 deck pick --ui dmenu
 deck pick --ui fzf
 deck pick --ui gtk
-deck preview brain-freeze
 deck preview business
 deck preview golden-era
+deck preview hackerman
 deck preview hellfire
-deck preview root-access
-deck preview sunset-cruise
+deck preview hyperborea
+deck preview vaporwave
 deck preview zalgo
 deck reapply
-deck ride brain-freeze
 deck ride business
 deck ride current
 deck ride golden-era
+deck ride hackerman
 deck ride hellfire
-deck ride root-access
-deck ride sunset-cruise
+deck ride hyperborea
+deck ride vaporwave
 deck ride zalgo
 deck set --all drip.fire spirit
 deck set animations.preset calm
@@ -750,8 +759,10 @@ deck set cursor.stance regular
 deck set cursor.theme HyprBro-Rainbow
 deck set drip.close burn
 deck set drip.close scatter
+deck set drip.combo 1
 deck set drip.fire inferno
 deck set drip.open stardust
+deck set drip.shatter_force 0.5
 deck set dropin.entrance crt-warmup
 deck set dropin.plymouth torus
 deck set fit.color_scheme dark
@@ -764,6 +775,8 @@ deck set fit.icon_style candy
 deck set fit.icon_style glass
 deck set fit.icons HyprBro
 deck set kickflip.backdrop starfield
+deck set kickflip.edge_flip true
+deck set kickflip.edge_flip_delay 450
 deck set kickflip.enabled true
 deck set lingo.welcome bros
 deck set lingo.welcome cube
@@ -869,12 +882,12 @@ deck set window.wobble_damping 12
 deck set window.wobble_intensity 0.2
 deck set window.wobble_stiffness 200
 deck set zone.saver starfield
-deck show brain-freeze
 deck show business
 deck show golden-era
+deck show hackerman
 deck show hellfire
-deck show root-access
-deck show sunset-cruise
+deck show hyperborea
+deck show vaporwave
 deck show zalgo
 deck surprise
 deck unset animations.preset
@@ -894,6 +907,7 @@ deck unset cursor.theme
 deck unset drip.blur
 deck unset drip.close
 deck unset drip.close_duration
+deck unset drip.combo
 deck unset drip.exclude_class
 deck unset drip.exclude_title
 deck unset drip.fire
@@ -906,6 +920,7 @@ deck unset drip.open_duration
 deck unset drip.open_fullscreen
 deck unset drip.per_app
 deck unset drip.refraction
+deck unset drip.shatter_force
 deck unset drip.sound_file
 deck unset drip.sound_volume
 deck unset dropin.entrance
@@ -919,6 +934,8 @@ deck unset fit.gtk_glass
 deck unset fit.icon_style
 deck unset fit.icons
 deck unset kickflip.backdrop
+deck unset kickflip.edge_flip
+deck unset kickflip.edge_flip_delay
 deck unset kickflip.enabled
 deck unset less_motion
 deck unset lingo.welcome
@@ -1010,9 +1027,13 @@ drip
 drip add close burn
 drip add close glitch-out
 drip add close scatter
+drip add close shatter
+drip add close slime
 drip add open glitch
 drip add open liquid
 drip add open portal
+drip add open smoke
+drip add open spiral
 drip add open stardust
 drip effects
 drip get
@@ -1022,6 +1043,7 @@ drip get blur_xray
 drip get close
 drip get close_duration
 drip get close_pool
+drip get combo
 drip get enabled
 drip get exclude_class
 drip get exclude_title
@@ -1043,6 +1065,7 @@ drip get random_close
 drip get random_open
 drip get refraction
 drip get scanlines
+drip get shatter_force
 drip get sound
 drip get sound_file
 drip get sound_volume
@@ -1054,13 +1077,21 @@ drip preview glitch-out
 drip preview liquid
 drip preview portal
 drip preview scatter
+drip preview shatter
+drip preview slime
+drip preview smoke
+drip preview spiral
 drip preview stardust
 drip remove close burn
 drip remove close glitch-out
 drip remove close scatter
+drip remove close shatter
+drip remove close slime
 drip remove open glitch
 drip remove open liquid
 drip remove open portal
+drip remove open smoke
+drip remove open spiral
 drip remove open stardust
 drip set blur false
 drip set blur true
@@ -1071,8 +1102,11 @@ drip set close none
 drip set close off
 drip set close random
 drip set close scatter
+drip set close shatter
 drip set close shuffle
+drip set close slime
 drip set close_duration 0.0
+drip set combo 1
 drip set enabled false
 drip set enabled true
 drip set fire hellfire
@@ -1096,6 +1130,8 @@ drip set open only portal
 drip set open portal
 drip set open random
 drip set open shuffle
+drip set open smoke
+drip set open spiral
 drip set open stardust
 drip set open_duration 0.0
 drip set open_fullscreen false
@@ -1105,6 +1141,11 @@ drip set refraction false
 drip set refraction true
 drip set scanlines false
 drip set scanlines true
+drip set shatter_force 0.37
+drip set shatter_force 0.5
+drip set shatter_force calm
+drip set shatter_force punchy
+drip set shatter_force violent
 drip set sound false
 drip set sound true
 drip set sound_volume 0.7
@@ -1114,6 +1155,7 @@ drip unset blur_xray
 drip unset close
 drip unset close_duration
 drip unset close_pool
+drip unset combo
 drip unset enabled
 drip unset exclude_class
 drip unset exclude_title
@@ -1134,6 +1176,7 @@ drip unset random_close
 drip unset random_open
 drip unset refraction
 drip unset scanlines
+drip unset shatter_force
 drip unset sound
 drip unset sound_file
 drip unset sound_volume
@@ -1154,12 +1197,16 @@ dropin preview ripple
 dropin preview spectrum
 dropin preview torus
 dropin preview verbose
+dropin preview verbose-ledger
+dropin preview verbose-phosphor
 dropin preview warp
 dropin shuffle orbit
 dropin shuffle ripple
 dropin shuffle spectrum
 dropin shuffle torus
 dropin shuffle verbose
+dropin shuffle verbose-ledger
+dropin shuffle verbose-phosphor
 dropin shuffle warp
 dropin status
 fit
@@ -1193,9 +1240,13 @@ fx
 fx add close burn
 fx add close glitch-out
 fx add close scatter
+fx add close shatter
+fx add close slime
 fx add open glitch
 fx add open liquid
 fx add open portal
+fx add open smoke
+fx add open spiral
 fx add open stardust
 fx effects
 fx get
@@ -1205,6 +1256,7 @@ fx get blur_xray
 fx get close
 fx get close_duration
 fx get close_pool
+fx get combo
 fx get enabled
 fx get exclude_class
 fx get exclude_title
@@ -1226,6 +1278,7 @@ fx get random_close
 fx get random_open
 fx get refraction
 fx get scanlines
+fx get shatter_force
 fx get sound
 fx get sound_file
 fx get sound_volume
@@ -1237,13 +1290,21 @@ fx preview glitch-out
 fx preview liquid
 fx preview portal
 fx preview scatter
+fx preview shatter
+fx preview slime
+fx preview smoke
+fx preview spiral
 fx preview stardust
 fx remove close burn
 fx remove close glitch-out
 fx remove close scatter
+fx remove close shatter
+fx remove close slime
 fx remove open glitch
 fx remove open liquid
 fx remove open portal
+fx remove open smoke
+fx remove open spiral
 fx remove open stardust
 fx set blur false
 fx set blur true
@@ -1254,8 +1315,11 @@ fx set close none
 fx set close off
 fx set close random
 fx set close scatter
+fx set close shatter
 fx set close shuffle
+fx set close slime
 fx set close_duration 0.0
+fx set combo 1
 fx set enabled false
 fx set enabled true
 fx set fire hellfire
@@ -1279,6 +1343,8 @@ fx set open only portal
 fx set open portal
 fx set open random
 fx set open shuffle
+fx set open smoke
+fx set open spiral
 fx set open stardust
 fx set open_duration 0.0
 fx set open_fullscreen false
@@ -1288,6 +1354,11 @@ fx set refraction false
 fx set refraction true
 fx set scanlines false
 fx set scanlines true
+fx set shatter_force 0.37
+fx set shatter_force 0.5
+fx set shatter_force calm
+fx set shatter_force punchy
+fx set shatter_force violent
 fx set sound false
 fx set sound true
 fx set sound_volume 0.7
@@ -1297,6 +1368,7 @@ fx unset blur_xray
 fx unset close
 fx unset close_duration
 fx unset close_pool
+fx unset combo
 fx unset enabled
 fx unset exclude_class
 fx unset exclude_title
@@ -1317,6 +1389,7 @@ fx unset random_close
 fx unset random_open
 fx unset refraction
 fx unset scanlines
+fx unset shatter_force
 fx unset sound
 fx unset sound_file
 fx unset sound_volume
@@ -1346,6 +1419,8 @@ kickflip get
 kickflip get backdrop
 kickflip get backdrop_status
 kickflip get bar
+kickflip get edge_flip
+kickflip get edge_flip_delay
 kickflip get edge_glow
 kickflip get enabled
 kickflip get flick
@@ -1374,12 +1449,17 @@ kickflip set backdrop starfield
 kickflip set backdrop wallpaper
 kickflip set bar fixed
 kickflip set bar ride
+kickflip set edge_flip false
+kickflip set edge_flip true
+kickflip set edge_flip_delay 450
 kickflip set edge_glow 1.0
 kickflip set enabled false
 kickflip set enabled true
 kickflip set flick calmer
 kickflip set flick calmest
 kickflip set flick current
+kickflip set flick momentum
+kickflip set flick one
 kickflip set fov 40
 kickflip set hold_fingers 4
 kickflip set holo 0.7
@@ -1402,6 +1482,8 @@ kickflip set wrap true
 kickflip set zoom 1.0
 kickflip unset backdrop
 kickflip unset bar
+kickflip unset edge_flip
+kickflip unset edge_flip_delay
 kickflip unset edge_glow
 kickflip unset enabled
 kickflip unset flick
@@ -1458,6 +1540,7 @@ lift idle-candy
 lift kickflip
 lift list
 lift look
+lift mouse
 lift null
 lift plasma
 lift probes
@@ -1687,12 +1770,12 @@ longboard
 longboard current
 longboard doctor
 longboard export
-longboard export brain-freeze
 longboard export business
 longboard export golden-era
+longboard export hackerman
 longboard export hellfire
-longboard export root-access
-longboard export sunset-cruise
+longboard export hyperborea
+longboard export vaporwave
 longboard export zalgo
 longboard get animations.preset
 longboard get animations.speed
@@ -1711,6 +1794,7 @@ longboard get cursor.theme
 longboard get drip.blur
 longboard get drip.close
 longboard get drip.close_duration
+longboard get drip.combo
 longboard get drip.exclude_class
 longboard get drip.exclude_title
 longboard get drip.fire
@@ -1723,6 +1807,7 @@ longboard get drip.open_duration
 longboard get drip.open_fullscreen
 longboard get drip.per_app
 longboard get drip.refraction
+longboard get drip.shatter_force
 longboard get drip.sound_file
 longboard get drip.sound_volume
 longboard get dropin.entrance
@@ -1736,6 +1821,8 @@ longboard get fit.gtk_glass
 longboard get fit.icon_style
 longboard get fit.icons
 longboard get kickflip.backdrop
+longboard get kickflip.edge_flip
+longboard get kickflip.edge_flip_delay
 longboard get kickflip.enabled
 longboard get less_motion
 longboard get lingo.welcome
@@ -1821,12 +1908,12 @@ longboard get window.wobble_intensity
 longboard get window.wobble_stiffness
 longboard get zone.saver
 longboard lint
-longboard lint brain-freeze
 longboard lint business
 longboard lint golden-era
+longboard lint hackerman
 longboard lint hellfire
-longboard lint root-access
-longboard lint sunset-cruise
+longboard lint hyperborea
+longboard lint vaporwave
 longboard lint zalgo
 longboard list
 longboard overrides
@@ -1835,21 +1922,21 @@ longboard pick --ui auto
 longboard pick --ui dmenu
 longboard pick --ui fzf
 longboard pick --ui gtk
-longboard preview brain-freeze
 longboard preview business
 longboard preview golden-era
+longboard preview hackerman
 longboard preview hellfire
-longboard preview root-access
-longboard preview sunset-cruise
+longboard preview hyperborea
+longboard preview vaporwave
 longboard preview zalgo
 longboard reapply
-longboard ride brain-freeze
 longboard ride business
 longboard ride current
 longboard ride golden-era
+longboard ride hackerman
 longboard ride hellfire
-longboard ride root-access
-longboard ride sunset-cruise
+longboard ride hyperborea
+longboard ride vaporwave
 longboard ride zalgo
 longboard set --all drip.fire spirit
 longboard set animations.preset calm
@@ -1877,8 +1964,10 @@ longboard set cursor.stance regular
 longboard set cursor.theme HyprBro-Rainbow
 longboard set drip.close burn
 longboard set drip.close scatter
+longboard set drip.combo 1
 longboard set drip.fire inferno
 longboard set drip.open stardust
+longboard set drip.shatter_force 0.5
 longboard set dropin.entrance crt-warmup
 longboard set dropin.plymouth torus
 longboard set fit.color_scheme dark
@@ -1891,6 +1980,8 @@ longboard set fit.icon_style candy
 longboard set fit.icon_style glass
 longboard set fit.icons HyprBro
 longboard set kickflip.backdrop starfield
+longboard set kickflip.edge_flip true
+longboard set kickflip.edge_flip_delay 450
 longboard set kickflip.enabled true
 longboard set lingo.welcome bros
 longboard set lingo.welcome cube
@@ -1996,12 +2087,12 @@ longboard set window.wobble_damping 12
 longboard set window.wobble_intensity 0.2
 longboard set window.wobble_stiffness 200
 longboard set zone.saver starfield
-longboard show brain-freeze
 longboard show business
 longboard show golden-era
+longboard show hackerman
 longboard show hellfire
-longboard show root-access
-longboard show sunset-cruise
+longboard show hyperborea
+longboard show vaporwave
 longboard show zalgo
 longboard surprise
 longboard unset animations.preset
@@ -2021,6 +2112,7 @@ longboard unset cursor.theme
 longboard unset drip.blur
 longboard unset drip.close
 longboard unset drip.close_duration
+longboard unset drip.combo
 longboard unset drip.exclude_class
 longboard unset drip.exclude_title
 longboard unset drip.fire
@@ -2033,6 +2125,7 @@ longboard unset drip.open_duration
 longboard unset drip.open_fullscreen
 longboard unset drip.per_app
 longboard unset drip.refraction
+longboard unset drip.shatter_force
 longboard unset drip.sound_file
 longboard unset drip.sound_volume
 longboard unset dropin.entrance
@@ -2046,6 +2139,8 @@ longboard unset fit.gtk_glass
 longboard unset fit.icon_style
 longboard unset fit.icons
 longboard unset kickflip.backdrop
+longboard unset kickflip.edge_flip
+longboard unset kickflip.edge_flip_delay
 longboard unset kickflip.enabled
 longboard unset less_motion
 longboard unset lingo.welcome
@@ -2130,6 +2225,133 @@ longboard unset window.wobble_damping
 longboard unset window.wobble_intensity
 longboard unset window.wobble_stiffness
 longboard unset zone.saver
+mouse
+mouse colors
+mouse effects
+mouse get
+mouse get adhd.cap
+mouse get adhd.fold_back
+mouse get adhd.front
+mouse get adhd.ghost
+mouse get adhd.glint
+mouse get adhd.glow
+mouse get adhd.halo
+mouse get adhd.lag
+mouse get adhd.palette
+mouse get adhd.rise
+mouse get adhd.shift
+mouse get adhd.shift_windows
+mouse get adhd.sink
+mouse get adhd.slab_height
+mouse get adhd.step_size
+mouse get adhd.stretch
+mouse get adhd.style
+mouse get adhd.sun_size
+mouse get adhd.sunset
+mouse get adhd.taper
+mouse get dryice.amount
+mouse get dryice.color
+mouse get dryice.curl
+mouse get dryice.density
+mouse get dryice.drift
+mouse get dryice.glow
+mouse get dryice.linger
+mouse get dryice.reach
+mouse get dryice.spill
+mouse get dryice.strength
+mouse get dryice.weight
+mouse get effect
+mouse get glass
+mouse get hackerman.brightness
+mouse get hackerman.density
+mouse get hackerman.drizzle
+mouse get hackerman.glow
+mouse get hackerman.glyphs
+mouse get hackerman.length
+mouse get hackerman.palette
+mouse get hackerman.size
+mouse get hackerman.smoke
+mouse get hackerman.speed
+mouse get hellfire.char_darkness
+mouse get hellfire.char_width
+mouse get hellfire.cracks
+mouse get hellfire.embers
+mouse get hellfire.feathers
+mouse get hellfire.fire
+mouse get hellfire.flame_height
+mouse get hellfire.flame_intensity
+mouse get hellfire.flicker
+mouse get hellfire.front
+mouse get hellfire.glow
+mouse get hellfire.glow_radius
+mouse get hellfire.heal
+mouse get hellfire.heat
+mouse get hellfire.heat_radius
+mouse get hellfire.heat_redraw
+mouse get hellfire.heat_windows
+mouse get hellfire.intensity
+mouse get hellfire.lag
+mouse get hellfire.pilot
+mouse get hellfire.plume
+mouse get hellfire.pointer_size
+mouse get hellfire.ruffle
+mouse get hellfire.scorch
+mouse get hellfire.smoke
+mouse get hellfire.smolder
+mouse get hellfire.spark_life
+mouse get hellfire.sparks
+mouse get hellfire.threshold
+mouse get hellfire.torch
+mouse get hellfire.torch_size
+mouse get hellfire.wake
+mouse get hellfire.warmth
+mouse get zalgo.bend
+mouse get zalgo.blocks
+mouse get zalgo.burst_size
+mouse get zalgo.bursts
+mouse get zalgo.cursor_size
+mouse get zalgo.drag
+mouse get zalgo.dust
+mouse get zalgo.ghosts
+mouse get zalgo.glitch
+mouse get zalgo.glitch_cursor
+mouse get zalgo.idle
+mouse get zalgo.orbit
+mouse get zalgo.planes
+mouse get zalgo.reduce_flashing
+mouse get zalgo.rim
+mouse get zalgo.ring
+mouse get zalgo.shards
+mouse get zalgo.shimmer
+mouse get zalgo.spin
+mouse get zalgo.split
+mouse get zalgo.steps
+mouse get zalgo.tears
+mouse get zalgo.turn
+mouse get zalgo.wake_heal
+mouse get zalgo.wind_down
+mouse live
+mouse preview
+mouse reset
+mouse set effect hackerman
+mouse set hackerman.palette amber
+mouse set hackerman.speed faster
+notices
+notices get
+notices get click
+notices get duration
+notices get enabled
+notices get position
+notices get swipe
+notices log
+notices set duration 125
+notices set position bottom-right
+notices unset
+notices unset click
+notices unset duration
+notices unset enabled
+notices unset position
+notices unset swipe
 oops
 pacer
 pacer get
@@ -2189,6 +2411,18 @@ release
 release make
 release rollback
 release status
+report
+report connect
+report list
+report name off
+report name on
+report now
+report off
+report on
+report preview
+report show
+report status
+report status --field enabled
 reset
 rig
 roam
@@ -2211,6 +2445,7 @@ send hypr chill
 send hypr full-send
 send hypr locked-in
 send locked-in
+send predict
 send set auto.on_battery full-send
 send set thermal.hot_c 85
 send settings
@@ -2229,6 +2464,8 @@ send thermal on --step full-send
 send thermal on --step locked-in
 send why
 set
+set mouse effect default
+set mouse effect hackerman
 shelf
 shelf close
 shelf colors accent
@@ -2300,6 +2537,7 @@ shelf get prism_title
 shelf profile cockpit
 shelf profile hud
 shelf profile island
+shelf send-panel
 shelf set accent_style accent
 shelf set accent_style rainbow
 shelf set battery_colors accent
@@ -2415,11 +2653,24 @@ show off --only cube
 show off --only decks
 show off --only drip
 show off --only lock
+show off --only zalgo
 show off --only zone
 show off --plan
 show off --short
 show status
 show stop
+signal
+signal connect
+signal list
+signal name off
+signal name on
+signal now
+signal off
+signal on
+signal preview
+signal show
+signal status
+signal status --field enabled
 sound
 sound get
 sound get charger-in
@@ -2693,6 +2944,8 @@ update channel
 update channel edge
 update channel stable
 update check
+update set-channel edge
+update set-channel stable
 update status
 update undo
 version

@@ -123,6 +123,7 @@ def main(action, *args):
     elif action == "set" and len(args) == 2:
         key, raw = args
         key = key.removeprefix("dropin.")
+        key = {"splash": "plymouth"}.get(key, key)  # the house word; Plymouth is the program that draws it
         try:
             value = json.loads(raw)
         except json.JSONDecodeError:

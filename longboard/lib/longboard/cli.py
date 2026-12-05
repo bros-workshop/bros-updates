@@ -42,7 +42,7 @@ def gradient_bar(cols: list[str], width: int = 42) -> str:
 def current_name() -> str | None:
     f = env.state_dir() / "longboard" / "current"
     try:
-        return f.read_text().strip() or None
+        return deckmod.canonical(f.read_text().strip()) or None
     except OSError:
         pass
     try:
@@ -96,7 +96,7 @@ def write_current(d: dict) -> Path:
         same = False
     if not same:
         env.atomic_write(p, json.dumps(d, indent=2, sort_keys=False) + "\n")
-    env.write_if_changed(env.state_dir() / "longboard" / "current", d["name"] + "\n")
+    env.write_if_changed(env.state_dir() / "longboard" / "current", deckmod.saved_id(d["name"]) + "\n")
     return p
 
 
@@ -216,8 +216,9 @@ def cmd_list(a) -> int:
             title = d["title"] if d else None
             out.append({"name": e["name"], "origin": e["origin"], "path": str(e["path"]), "dir": str(e["path"].parent),
                         "title": title, "blurb": d["blurb"] if d else None,
-                        # pickers: label/help carry the opt-in mark; auto_pick false = never in a rotation
-                        "label": f"{title} · {m}" if (title and m) else title,
+                        # pickers: the label is the plain title (a longer one truncates on a tile); the opt-in mark is
+                        # in "mark" and opens the blurb, and Studio adds its Opt-in chip. auto_pick false = never in a rotation
+                        "label": title,
                         "help": (d["blurb"] if d else None),
                         "opt_in": cls, "mark": m or None, "auto_pick": bool(d) and not cls,
                         "current": e["name"] == cur, "error": err})

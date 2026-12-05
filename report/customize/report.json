@@ -1,0 +1,114 @@
+{
+  "contract": 1,
+  "id": "report",
+  "title": "Bro Signal",
+  "icon": "antenna-bars-4",
+  "order": 84,
+  "store": {"get": ["bro", "signal", "status", "--json"]},
+  "sections": [
+    {
+      "title": "Privacy and report settings",
+      "options": [
+        {
+          "key": "preview",
+          "type": "action",
+          "label": "Read the local preview",
+          "help": "Review the device’s version, hardware, installed components, command misses, health checks, and crash summaries. Reports use a random machine ID.",
+          "argv": ["bro", "signal", "preview", "--dialog"],
+          "preview": {"image": "{root}/report/customize/previews/report.webp"}
+        },
+        {
+          "key": "report.enabled",
+          "read_key": "settings.enabled",
+          "type": "choice",
+          "label": "Report permission",
+          "default": "off",
+          "help": "Once connected, allow reports to this device’s private bros-workshop GitHub issues repository about once a week, plus at most one crash report per day.",
+          "set": ["bro", "signal", "{value}"],
+          "confirm": "Apply this report permission? Turning it on allows future delivery to this device’s private bros-workshop issues repository when connected.",
+          "choices": [
+            {"value": "off", "label": "Keep reports off", "preview": "none: No report is sent while permission is off."},
+            {"value": "on", "label": "Allow reports", "opt_in": true, "preview": {"image": "{root}/report/customize/previews/report.webp"}}
+          ]
+        },
+        {
+          "key": "report.include_name",
+          "read_key": "settings.include_name",
+          "type": "choice",
+          "label": "Include my name",
+          "default": "off",
+          "help": "Allow your local username in reports, alongside the random machine ID.",
+          "set": ["bro", "signal", "name", "{value}"],
+          "choices": [
+            {"value": "off", "label": "Leave my name out", "preview": "none: This choice omits the name field."},
+            {"value": "on", "label": "Include my name", "opt_in": true, "preview": "none: Preview shows which name, if available, would be included."}
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Delivery",
+      "options": [
+        {
+          "key": "connection",
+          "read_key": "settings.connection",
+          "type": "readonly",
+          "label": "Connection",
+          "default": "Awaiting local status"
+        },
+        {
+          "key": "repository",
+          "type": "readonly",
+          "label": "Private repository",
+          "default": "Awaiting local status"
+        },
+        {
+          "key": "result",
+          "read_key": "settings.result",
+          "type": "readonly",
+          "label": "Latest delivery",
+          "default": "Awaiting local status"
+        },
+        {
+          "key": "connect",
+          "type": "action",
+          "label": "Connect delivery",
+          "help": "Connect using a fine-grained GitHub token restricted to this device’s private issues repository. The token is stored in your keyring.",
+          "argv": ["bro", "signal", "connect", "--dialog"],
+          "preview": "none: The connection is a delivery prerequisite."
+        },
+        {
+          "key": "now",
+          "type": "action",
+          "label": "Send a report now",
+          "help": "Request delivery of a report immediately. Requires permission and a working connection.",
+          "argv": ["bro", "signal", "now"],
+          "confirm": "Send the current report to this device’s private bros-workshop issues repository?",
+          "preview": {"image": "{root}/report/customize/previews/report.webp"}
+        }
+      ]
+    },
+    {
+      "title": "Maintainer inbox",
+      "collapsed": true,
+      "options": [
+        {
+          "key": "list",
+          "type": "action",
+          "label": "List reporting devices",
+          "help": "Uses your GitHub CLI sign-in to list reporting devices in private bros-workshop repositories.",
+          "argv": ["bro", "signal", "list", "--dialog"],
+          "preview": "none: The device list depends on the private repositories accessible to the maintainer."
+        },
+        {
+          "key": "show",
+          "type": "action",
+          "label": "Read a machine summary",
+          "help": "Enter a machine ID from the inbox. Uses your GitHub CLI sign-in.",
+          "argv": ["bro", "signal", "show", "--dialog"],
+          "preview": {"image": "{root}/report/customize/previews/report.webp"}
+        }
+      ]
+    }
+  ]
+}

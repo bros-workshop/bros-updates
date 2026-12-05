@@ -315,7 +315,9 @@ def compile_index(cat):
             actions = {verb: _action("fx", action, tail) for action, verb in ALIAS_VERBS.items()}
             actions["try"] = ["fx", "preview", PLACEHOLDER]
             try_values = list(fx_info["EFFECTS"][tail])
-            if tail == "close":
+            if tail == "open":
+                value_aliases = fx_info.get("OPEN_ALIASES", {})
+            else:
                 value_aliases = {"glitch": "glitch-out", "glitchout": "glitch-out", "glitch_out": "glitch-out"}
             legacy = {"set": [["fx", "set", tail + "_pool", PLACEHOLDER], ["fx", "set", tail, "only", PLACEHOLDER]],
                       "reset": [["fx", "unset", tail + "_pool"]]}
@@ -326,6 +328,10 @@ def compile_index(cat):
                           "default": default}
             if tail == "fire":
                 opts = [value for value, _ in values.drip_fire()]
+            if tail == "shatter_force":
+                presets = fx_info.get("SHATTER_FORCE", {})
+                opts = list(presets)
+                value_aliases = {name: str(force) for name, force in presets.items()}
             if tail in fx_info.get("RANGES", {}):
                 low, high, precision = fx_info["RANGES"][tail]
                 schema.update(type="integer" if precision == "int" else "number", minimum=low, maximum=high)

@@ -1,0 +1,14 @@
+{
+    global:
+        pluginAPIVersion;
+        pluginInit;
+        pluginExit;
+        # Hyprland's inline globals need to bind to the compositor's instances.
+        g_pCompositor;
+        _ZGV13g_pCompositor;
+        g_pEventLoopManager;
+        _ZGV19g_pEventLoopManager;
+        g_pHyprRenderer;
+        _ZGV15g_pHyprRenderer;
+    local: *;
+};

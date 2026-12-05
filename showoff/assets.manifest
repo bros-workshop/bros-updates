@@ -1,0 +1,24 @@
+# Show Off's run-time assets (showoff/lib/showoff/assets.py). One file per line, sorted by name:
+#   <sha256 hex>  <bytes>  <name>
+# Rewrite it with: showoff/bin/showoff-assets manifest SRC_DIR
+e1d4f78ef753dcebf12debbf305dbcb9bfb8cd6ca7ee95c8ae372e956a2a1ad4  47157  brand/BrOS-wordmark-cap128.png
+1a36b3efc9812e1020865e7f93be6595008054d1558f95f55a5f1ebc07745071  1292652  clips/arcade-grind.mp4
+5b1e0d3823fbd2353c2ee225fc26c002f07a4f2244ab4498caf07a35c4c7e3c4  1719856  clips/arcade-launcher.mp4
+1be70e7ea70b1fa11b8466bb86811deb4c509125c41c624b927aee7c179f4b91  1466309  clips/arcade-night.mp4
+ff4d95bfb602cc4deaa0fb7b2518c7656214c89adb9447d800565e224738f68a  1709052  clips/arcade-shatter.mp4
+f68e6961772c855bf0fb0051026ab019a349a97f0c136eb3c2b4fc550f82ac3d  1947045  clips/boot-terminal.mp4
+f99349e4486ce450dc321dd0a80fc5d4388560cd9d335e71fccc650edf563f3a  957281  clips/boot-torus.mp4
+ef174caf4bf5d548958e9b487f1b7184ce1f2da21fe8cfd58377260928d42c5a  204178  clips/desk-business.mp4
+1093b8535effbe301394fb8035edf7b40bd534d671965e955f8680d448b0b905  10073375  clips/lock-nightmarket-decks.mp4
+02f244c8eddfe2c730de3206c486ecd7db7eca63c6ae5706324cd5849348c1a1  10216978  clips/lock-nightmarket-walk.mp4
+ab41211275915afb325e0faca63fe1b20f3678c76e03feb755f2d7b6f2f8160b  1871288  clips/lock-prism-ignite.mp4
+ffd934b0c08df0d8023ef1dfa26a2a8ec7424feba841562842a95e88b5b52467  2373948  clips/lock-zalgo-slider.mp4
+bda1e577c512f86a7a11a45303d4659f8abafee98e7f943e15ae5d7e181326b3  1597643  clips/peace-menu.mp4
+35bea53aa7eb0b42fe567c552c70fa06219867aad9debf54cdf7d95a40954c9a  3007871  clips/prism-toasts.mp4
+5204719ec63d78e783813f481f69db604e4a3c6696ce2eaa92401562966725f5  9956887  clips/roulette-bruddy.mp4
+7d16281fbff89003beb924eea3fec8ae8e45069bb28036928468e200d1fb2fb6  8430920  clips/roulette.mp4
+4c5b399f90335fbb1b8ca7d3775f644e9c96c9857fa5c8fa17e7d1bb12f5a34c  5304209  clips/saver-burnout.mp4
+418e58039c8fb00f8ccb82061ded50cc7c9b66dcd3b56a3fd45d2ede72f74fbf  4241270  clips/saver-starfield.mp4
+75cee48ed159c30fe9016388d8b02372a5041efda1e5b132c32583826d4ffe5a  4974425  clips/unlock-vaporwave.mp4
+2381503ab5e12892a0797f7733eff5d809ca2df6666cd089e427cf4a01480d03  4237278  score-86.opus
+dcdb090f4c10f2d0bfa21b5cdf284950e7b9eef36e9e355ebbf4826791fb9e9d  2951571  spectrum-86.json

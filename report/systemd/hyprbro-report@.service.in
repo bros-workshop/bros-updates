@@ -1,0 +1,14 @@
+[Unit]
+Description=BrOS report (%i)
+
+[Service]
+Type=oneshot
+Environment="HYPRBRO_ROOT=@ROOT@"
+Environment="HYPRBRO_STATE=@STATE@"
+Environment="HYPRBRO_CONFIG=@CONFIG@"
+Environment="XDG_CACHE_HOME=@CACHE@"
+ExecStart="@ROOT@/report/bin/bro-report" _automatic %i
+TimeoutStartSec=90s
+UMask=0077
+NoNewPrivileges=yes
+Nice=10

@@ -14,6 +14,7 @@
 -- Losing a heart: 3 flash frames (event-bound).
 local core = require("./lib/core.luau")
 local counters = require("./lib/counters.luau")
+local control = require("./lib/send_control.luau")
 
 local SKIN = noctalia.getConfig("skin") or "segments"
 local MODE = noctalia.getConfig("colors") or "deck"
@@ -26,6 +27,7 @@ local output = barWidget.outputName()
 local TESTBED = noctalia.getenv("TOPSHELF_TESTBED") == "1"
 
 local send = core.normLevel(noctalia.state.get("send"))
+local sendStatus = noctalia.state.get("send-control-status") or {}
 local idle = noctalia.state.get("idle") == true
 local covered = noctalia.state.get("covered") or {}
 
@@ -163,7 +165,14 @@ local function potionNode()
 end
 
 local function render()
-  local kids = { glyphNode() }
+  local pinned = sendStatus.choice and sendStatus.choice ~= "auto"
+  local mode = control.LEVELS[sendStatus.level]
+  local dim = if send == "locked-in" then 0.5 else 1
+  local symbols = { ui.row({ opacity = dim }, { glyphNode() }) }
+  if pinned and mode then
+    table.insert(symbols, ui.glyph({ name = "pin-filled", size = 10, color = pal[mode.color] }))
+  end
+  local kids = {}
   if SKIN == "hearts" then table.insert(kids, heartsNode())
   elseif SKIN == "potion" then table.insert(kids, potionNode())
   else table.insert(kids, segmentsNode()) end
@@ -174,10 +183,14 @@ local function render()
     table.insert(kids, ui.row({ width = 30 }, { ui.label({ text = label, fontSize = 9, fontWeight = "medium",
       color = if charging() then pal.warn else "on_surface" }) }))
   end
-  barWidget.render(ui.row({ gap = 4, align = "center", opacity = if send == "locked-in" then 0.5 else 1 }, kids))
+  barWidget.render(ui.row({ gap = 4, align = "center" }, {
+    ui.row({ gap = 1, align = "center" }, symbols),
+    ui.row({ gap = 4, align = "center", opacity = dim }, kids),
+  }))
   local tips = { { "Battery", bat.cap and (bat.cap .. "%") or "—" }, { "State", bat.status or "unknown" } }
   local t = core.duration(bat.minutes)
   if t then table.insert(tips, { if charging() then "Full in" else "Left", t }) end
+  if mode then table.insert(tips, { "Send", mode.label .. (if pinned then " · pinned" else " · auto") }) end
   barWidget.setTooltip(tips)
 end
 
@@ -272,17 +285,27 @@ noctalia.state.watch("tick", function(n)
   if type(n) == "number" and n % 15 == 0 then sample(afterSample) end
 end)
 noctalia.state.watch("send", function(v) send = core.normLevel(v); render(); schedule() end)
+noctalia.state.watch("send-control-status", function(v) sendStatus = v or {}; render() end)
 noctalia.state.watch("idle", function(v) idle = v == true; schedule() end)
 noctalia.state.watch("covered", function(v) covered = v or {}; schedule() end)
 
+local function cycle(direction)
+  noctalia.state.set("send-control-request", { step = direction, at = noctalia.nowMs() })
+end
+
+function onClick() noctalia.togglePanel(control.PANEL) end
+function onMiddleClick() cycle(1) end
+function onScroll(axis, steps, startsGesture)
+  if axis == "vertical" and startsGesture and steps ~= 0 then cycle(if steps > 0 then 1 else -1) end
+end
+
 function onIpc(event, payload)
-  if event == "refresh" then refreshNow() end
+  if event == "refresh" then refreshNow()
+  elseif TESTBED and event == "click" then onClick()
+  elseif TESTBED and event == "middle" then onMiddleClick()
+  elseif TESTBED and event == "scroll" then onScroll("vertical", tonumber(payload) or 0, true) end
 end
 
 sample(afterSample)
 nextSampleAt = math.huge
 render()
-
--- click: the shelf (quick settings, system strip, power); middle: HyprBro Customize
-function onClick() noctalia.togglePanel("hyprbro/topshelf:shelf") end
-function onMiddleClick() noctalia.togglePanel("hyprbro/topshelf:customize") end

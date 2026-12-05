@@ -7,6 +7,19 @@
 # Works without jq/python (Bail depends on that).
 
 : "${HYPRBRO_ROOT:?HYPRBRO_ROOT is not set (run through bro, or export it)}"
+# A staged installer reads its exact candidate before activation. Files it leaves
+# for the next login must still refer to the movable current pointer.
+_bro_output_root=${HYPRBRO_ROOT%/}
+if [[ $_bro_output_root == */release/* ]]; then
+    # Locate this helper beside the sourced hooks (also works with a stale env root).
+    # shellcheck source=core/lib/release-path.sh
+    . "${BASH_SOURCE[0]%/*}/release-path.sh"
+    bro_stable_root "$_bro_output_root"
+    _bro_output_root=$BRO_STABLE_ROOT
+    if [[ ${HYPRBRO_STAGED_UPDATE:-} != 1 || ${HYPRBRO_INSTALL_LOCKED:-} != 1 ]]; then
+        export HYPRBRO_ROOT=$_bro_output_root
+    fi
+fi
 case "${XDG_CONFIG_HOME:-}" in /*) ;; *) unset XDG_CONFIG_HOME ;; esac   # relative XDG paths are invalid
 case "${XDG_STATE_HOME:-}" in /*) ;; *) unset XDG_STATE_HOME ;; esac
 export HYPRBRO_CONFIG="${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}"
@@ -45,6 +58,15 @@ bro_components() {
         fi
         printf '%s\t%s\n' "$(bro_component_order "$d")" "$d"
     done | sort -n -k1,1 -k2,2 | cut -f2
+}
+
+bro_install_components() {
+    local d
+    while IFS= read -r d; do
+        [ -x "$d/hooks/install" ] || continue
+        if [ -z "${HYPRBRO_ONLY:-}" ] && [ -e "$HYPRBRO_STATE/removed/${d##*/}" ]; then continue; fi
+        printf '%s\n' "$d"
+    done < <(bro_components)
 }
 
 # Detect a split HOME/XDG environment before a hook writes across sandbox boundaries.
@@ -123,8 +145,13 @@ bro_register() {
     else
         mv -f "$tmp" "$r/$c"
     fi
+    rm -f -- "$HYPRBRO_STATE/removed/$c"
 }
 bro_unregister() { _bro_registry_seed; rm -f "$HYPRBRO_STATE/installed/$1"; }
+bro_record_removal() {
+    mkdir -p -- "$HYPRBRO_STATE/removed"
+    touch -- "$HYPRBRO_STATE/removed/$1"
+}
 # bro_installed_components: registered component dirs, in run order (honors HYPRBRO_ONLY)
 bro_installed_components() {
     local d
@@ -309,6 +336,24 @@ bro_sudo() {
     else sudo -n "$@"
     fi
 }
+# Only the staged legacy transition uses this. Modern updates hold their authorization in the verifier.
+bro_legacy_sudo() {
+    if sudo -n true >/dev/null 2>&1; then
+        sudo -n "$@"
+        return
+    fi
+    bro_say "BrOS needs your password again because the first authorization expired."
+    if [ -t 0 ]; then
+        sudo "$@"
+    elif [ -n "${SUDO_ASKPASS:-}" ]; then
+        sudo -A "$@"
+    elif [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+        SUDO_ASKPASS="$HYPRBRO_ROOT/core/update/askpass" sudo -A "$@"
+    else
+        bro_err "Run bro update in a terminal so BrOS can ask for your password."
+        return 1
+    fi
+}
 # bro_sudo_possible: 0 if bro_sudo can get root here (without actually doing anything as root)
 bro_sudo_possible() {
     [ -n "${HYPRBRO_UPDATE_SUDO:-}" ] && { sudo -n true; return; }
@@ -330,7 +375,11 @@ bro_step() { printf '%s==> %s%s\n' "$_bro_b" "$*" "$_bro_r"; }
 bro_ok()   { printf '%s  ✓ %s%s\n' "$_bro_grn" "$*" "$_bro_r"; }
 bro_warn() { printf '%sbro: heads up: %s%s\n' "$_bro_yel" "$*" "$_bro_r" >&2; }
 bro_err()  { printf '%sbro: %s%s\n' "$_bro_red" "$*" "$_bro_r" >&2; }
-bro_die()  { bro_err "$*"; exit 1; }
+bro_die()  {
+    bro_err "$*"
+    if [ "${HYPRBRO_DESKTOP_NOTICE:-0}" = 1 ]; then bro_notice bro error "$*" || true; fi
+    exit 1
+}
 
 # Run the transaction with the home locked. Only the waiting parent owns the
 # descriptor, so a hook's background process cannot hold it after completion.
@@ -467,11 +516,25 @@ bro_put() {
     _bro_manifest_set "$new" file "$dst"
 }
 
+# Render a generated text file from a staged snapshot without pinning its
+# activation-time paths. Preserve bytes, including an absent final newline.
+_bro_generated_text() {
+    if [[ ${HYPRBRO_ROOT%/} == "$_bro_output_root" ]]; then
+        cat
+    else
+        python3 -I -c 'import os, re, sys
+src, dst = map(os.fsencode, sys.argv[1:])
+pattern = re.compile(re.escape(src) + rb"(?=/|$|[\s\x22\x27])")
+for line in sys.stdin.buffer:
+    sys.stdout.buffer.write(pattern.sub(lambda _: dst, line))' "${HYPRBRO_ROOT%/}" "$_bro_output_root"
+    fi
+}
+
 # bro_put_text DST [MODE] < content: bro_put with the content from stdin.
 bro_put_text() {
     local tmp rc=0
     tmp=$(mktemp "${TMPDIR:-/tmp}/bro-put.XXXXXX")
-    cat >"$tmp"
+    _bro_generated_text >"$tmp" || { rm -f -- "$tmp"; return 1; }
     bro_put "$tmp" "$@" || rc=$?
     rm -f -- "$tmp"
     return "$rc"
@@ -480,6 +543,9 @@ bro_put_text() {
 # bro_put_link TARGET LINK: a symlink the component owns (recorded; an existing non-link is backed up).
 bro_put_link() {
     local target="$1" lnk="$2"
+    if [[ $target == "${HYPRBRO_ROOT%/}/"* ]]; then
+        target="$_bro_output_root/${target#"${HYPRBRO_ROOT%/}/"}"
+    fi
     _bro_mkdirs "$(dirname -- "$lnk")"
     if [ -L "$lnk" ] && [ "$(readlink -- "$lnk")" = "$target" ]; then _bro_manifest_set "$target" link "$lnk"; return 0; fi
     if [ -e "$lnk" ] || [ -L "$lnk" ]; then _bro_backup_for_restore "$lnk" && rm -f -- "$lnk"; fi
@@ -533,7 +599,7 @@ bro_fragment() {
     dst="$HYPRBRO_HYPR/hyprbro/$order-$comp.lua"
     _bro_mkdirs "$HYPRBRO_HYPR/hyprbro"
     tmp="$dst.hyprbro-new.$$"
-    cat >"$tmp" || { rm -f -- "$tmp"; return 1; }
+    _bro_generated_text >"$tmp" || { rm -f -- "$tmp"; return 1; }
     for luac in luac5.5 luac; do command -v "$luac" >/dev/null 2>&1 && break; luac=""; done
     if [ -n "$luac" ] && ! "$luac" -p -- "$tmp" 2>/dev/null; then
         bro_err "$comp: fragment does not compile, kept the old one: $("$luac" -p -- "$tmp" 2>&1 | head -n1)"
@@ -596,10 +662,21 @@ bro_hyprctl() {
     hyprctl --instance "$sig" "$@"
 }
 
-# bro_notify TEXT [MS]: on-screen note (Hyprland notification, else notify-send, else stderr).
+# bro_notice SOURCE SEVERITY TEXT: send to this desktop, returning nonzero if it kept the stock path.
+bro_notice() {
+    local runtime="${XDG_RUNTIME_DIR:-}" sig="${HYPRBRO_HYPR_SIG:-${HYPRLAND_INSTANCE_SIGNATURE:-}}"
+    [ -n "$runtime" ] && [ -n "$sig" ] && [ -S "$runtime/bros-notices-$sig.sock" ] || return 1
+    [ -x "$HYPRBRO_ROOT/core/libexec/bros-notice-send" ] || return 1
+    bro_dry_run && return 1
+    bro_live_ok || return 1
+    HYPRLAND_INSTANCE_SIGNATURE="$sig" "$HYPRBRO_ROOT/core/libexec/bros-notice-send" -- "$@" >/dev/null 2>&1
+}
+
+# bro_notify TEXT [MS]: on-screen note (BrOS, with the existing Hyprland/notify-send fallback).
 bro_notify() {
     local text="$1" ms="${2:-6000}"
     if bro_dry_run; then echo "would notify: $text" >&2; return 0; fi
+    bro_notice bro info "$text" && return 0
     bro_hyprctl notify 1 "$ms" "rgb(38d9de)" "$text" >/dev/null 2>&1 && return 0
     command -v notify-send >/dev/null 2>&1 && notify-send -a HyprBro -t "$ms" "HyprBro" "$text" 2>/dev/null && return 0
     echo "$text" >&2

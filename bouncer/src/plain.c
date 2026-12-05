@@ -45,7 +45,10 @@ bool plain_render_output(struct locker *L, struct output *o, const struct frame 
     float a = !o->main && L->cfg.others == OTHERS_BLANK ? 0 : f->scene_alpha;
     if (o->bg_surf) {
         cairo_save(cr);
-        double sx = (double)o->pw / cairo_image_surface_get_width(o->bg_surf), sy = (double)o->ph / cairo_image_surface_get_height(o->bg_surf);
+        // bg_surf may carry a CRT overscan margin (bg_mx, bg_my) past each edge: only the frame is shown here
+        double sx = (double)(o->pw + 2 * o->bg_mx) / cairo_image_surface_get_width(o->bg_surf);
+        double sy = (double)(o->ph + 2 * o->bg_my) / cairo_image_surface_get_height(o->bg_surf);
+        cairo_translate(cr, -o->bg_mx, -o->bg_my);
         cairo_scale(cr, sx, sy);
         cairo_set_source_surface(cr, o->bg_surf, 0, 0);
         cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);

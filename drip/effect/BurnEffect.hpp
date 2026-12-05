@@ -4,6 +4,8 @@
 // and the numbers below. The adapter fills FrameInput from Hyprland state each frame.
 #pragma once
 
+#include "SmokeTheme.hpp"
+
 #include <GLES3/gl3.h>
 #include <string>
 
@@ -26,12 +28,20 @@ struct FrameInput {
     int    paletteN = 7;         // deck rainbow stops (2..8), sRGB 0..1
     float  palette[8][3] = {{1.f, 0.271f, 0.271f}, {1.f, 0.573f, 0.169f}, {1.f, 0.875f, 0.267f}, {0.271f, 0.855f, 0.447f},
                             {0.220f, 0.851f, 0.871f}, {0.318f, 0.522f, 1.f}, {0.714f, 0.412f, 1.f}, {1.f, 1.f, 1.f}};
+    drip::SmokeTheme smokeTheme;  // deck muted, surface, and accent for Smoke
     float  radius = 0.f;         // window corner radius in fb px (drop-ins draw the window's rounded-rect shape)
     float  roundPower = 2.f;     // corner superellipse exponent (Hyprland decoration:rounding_power)
     float  quality = 1.f;        // 1 = full-send, ~0.5 = chill (fewer particles, cheaper variants)
     float  scanlines = 1.f;      // house-style CRT scanlines on portal's ring / glitch-out's power-off (0 = off)
     int    matte = 0;            // drop-ins: 1 = this call transforms Hyprland's blur alpha matte (red = blur amount)
     float  outRect[4] = {0, 0, 0, 0}; // drop-ins: area to fill (fb px); w = 0 -> effectBounds()
+    float  slashAngle = .4f;    // Slime knife heading in radians
+    int    combo = 1;
+    float  impact[2] = {.47f,.46f}; // Shatter contact in snapshot UV
+    float  cameraAngle = 0.f;      // Shatter preview yaw, in degrees
+    float  force = .5f;            // Shatter: calm 0, punchy .5, violent 1
+    bool   shatterReducedMotion = false;
+    bool   captureSlimeBackdrop = false;
     GLuint backTex = 0;          // optional: what is behind the window (premultiplied), for refraction (liquid)
     float  backUV[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1}; // mat3: fb px -> backTex coords
 };

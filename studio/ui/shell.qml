@@ -301,7 +301,11 @@ ShellRoot {
     function sectionClosed(section) {
         return !search.text.trim() && !!collapsed[section];
     }
-    function openPage(p) {
+    function openPage(id) {
+        // The rail model can still hold the page as it was before providers loaded.
+        const p = pages.find(candidate => candidate.id === id);
+        if (!p)
+            return;
         home = false;
         if (p.id === "boombox") {
             const pack = options(p).find(o => o.key === "pack");
@@ -309,7 +313,7 @@ ShellRoot {
                 pack.providerDone = false;
         }
         search.clear();
-        choose(p, firstOption(p));
+        choose(p, options(p).find(o => o.key === Nav.featuredOptions[id]) || firstOption(p));
         if (p.after_try?.status)
             recover(p);
     }
@@ -867,7 +871,7 @@ ShellRoot {
                                 }
                             }
                         }
-                        onClicked: openPage(modelData.p)
+                        onClicked: openPage(modelData.p.id)
                     }
                     ScrollBar.vertical: ScrollBar {}
                 }
@@ -880,10 +884,7 @@ ShellRoot {
                     sourceComponent: Component {
                         Showroom {
                             studio: app
-                            onBrowse: (p, o) => {
-                                openPage(p);
-                                choose(p, o);
-                            }
+                            onBrowse: pageId => openPage(pageId)
                         }
                     }
                 }

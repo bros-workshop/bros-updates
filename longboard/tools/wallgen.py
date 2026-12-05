@@ -624,8 +624,8 @@ def business(cv: Canvas) -> Image.Image:
     return out
 
 
-SCENES = {"golden-era": golden_era, "sunset-cruise": sunset_cruise, "hellfire": hellfire,
-          "brain-freeze": brain_freeze, "root-access": root_access, "business": business}
+SCENES = {"golden-era": golden_era, "vaporwave": sunset_cruise, "hellfire": hellfire,
+          "hyperborea": brain_freeze, "hackerman": root_access, "business": business}
 
 
 def render(deck: str, w: int, h: int, seed: int) -> Image.Image:

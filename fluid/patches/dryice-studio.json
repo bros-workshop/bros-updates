@@ -1,0 +1,324 @@
+{
+ "_comment": "Dry Ice on the Mouse effects page (fluid/customize/mouse.json): add `effect_choice` to the Effect section's choices (before Nothing) and `section` after the Hackerman section. Generated from fluid/effects/dryice.toml.",
+ "effect_choice": {
+  "value": "dryice",
+  "label": "Dry Ice",
+  "help": "cold, milky fog radiates from your cursor, lit by your deck's colors; a moving cursor leaves a soft wake",
+  "preview": {
+   "image": "{root}/fluid/previews/mouse-dryice.jpg",
+   "loop": "{root}/fluid/previews/mouse-dryice.webp"
+  }
+ },
+ "section": {
+  "title": "Dry Ice",
+  "subtitle": "used when Dry Ice follows the mouse",
+  "options": [
+   {
+    "key": "dryice.preset",
+    "label": "Presets",
+    "type": "choice",
+    "layout": "tiles",
+    "default": "stage",
+    "help": "a starting point: sets the sliders below in one go (needs `bro mouse set preset NAME`, see fluid/REQUESTS.md)",
+    "choices": [
+     {
+      "value": "stage",
+      "label": "Stage",
+      "help": "the house look: a rainbow halo, a soft hanging wake",
+      "preview": {
+       "image": "{root}/fluid/previews/dryice-preset-stage.jpg"
+      },
+      "pick": true
+     },
+     {
+      "value": "whisper",
+      "label": "Whisper",
+      "help": "a thin breath of fog that clears quickly",
+      "preview": {
+       "image": "{root}/fluid/previews/dryice-preset-whisper.jpg"
+      }
+     },
+     {
+      "value": "cauldron",
+      "label": "Cauldron",
+      "help": "heavy, slow fog that sinks and banks along the bottom of the screen",
+      "preview": {
+       "image": "{root}/fluid/previews/dryice-preset-cauldron.jpg"
+      }
+     },
+     {
+      "value": "aurora",
+      "label": "Aurora",
+      "help": "northern-lights curtains drifting through the fog",
+      "preview": {
+       "image": "{root}/fluid/previews/dryice-preset-aurora.jpg"
+      }
+     }
+    ]
+   },
+   {
+    "key": "dryice.amount",
+    "label": "Amount",
+    "help": "how much fog comes off the cursor",
+    "type": "slider",
+    "default": 0.6,
+    "min": 0.1,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.amount",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.reach",
+    "label": "Reach",
+    "help": "how far the fog radiates out from the cursor before it thins away",
+    "type": "slider",
+    "default": 0.6,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.reach",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.weight",
+    "label": "Weight",
+    "help": "how heavy the fog is: 0 floats, 1 sinks and banks along the bottom",
+    "type": "slider",
+    "default": 0.2,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.weight",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.linger",
+    "label": "Linger",
+    "help": "how long the fog hangs in the air before it thins away",
+    "type": "slider",
+    "default": 3.5,
+    "min": 1.0,
+    "max": 8.0,
+    "step": 0.5,
+    "unit": "s",
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.linger",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.density",
+    "label": "Density",
+    "help": "how opaque the fog is (the wallpaper always shows through)",
+    "type": "slider",
+    "default": 0.7,
+    "min": 0.2,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.density",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.curl",
+    "label": "Curl",
+    "help": "how much the fog rolls and curls as it spreads",
+    "type": "slider",
+    "default": 0.55,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.curl",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.glow",
+    "label": "Glow",
+    "help": "the colored light glowing inside the fog",
+    "type": "slider",
+    "default": 0.5,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.glow",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.strength",
+    "label": "Color strength",
+    "help": "how strongly the colored light tints the white fog (0 = plain white)",
+    "type": "slider",
+    "default": 0.8,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.strength",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.drift",
+    "label": "Color drift",
+    "help": "how fast the colors drift and turn through the fog",
+    "type": "slider",
+    "default": 0.35,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.drift",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.spill",
+    "label": "Resting halo",
+    "help": "the breathing halo around a cursor at rest (0 = none: fog only while you move)",
+    "type": "slider",
+    "default": 0.35,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-dryice.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "dryice.spill",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "dryice.color",
+    "label": "Colors",
+    "type": "choice",
+    "layout": "tiles",
+    "default": "rainbow",
+    "choices": [
+     {
+      "value": "rainbow",
+      "label": "Deck rainbow",
+      "help": "a ring of your deck's rainbow lights shining into the fog, swirling slowly",
+      "preview": {
+       "image": "{root}/fluid/previews/dryice-color-rainbow.jpg"
+      },
+      "pick": true
+     },
+     {
+      "value": "aurora",
+      "label": "Aurora",
+      "help": "soft curtains of green, teal and violet drifting through it, like the Hyperborea sky",
+      "preview": {
+       "image": "{root}/fluid/previews/dryice-color-aurora.jpg"
+      }
+     },
+     {
+      "value": "palette",
+      "label": "Deck colors",
+      "help": "lit by your deck's accent colors",
+      "preview": {
+       "image": "{root}/fluid/previews/dryice-color-palette.jpg"
+      }
+     },
+     {
+      "value": "white",
+      "label": "White",
+      "help": "plain dry-ice white, cool blue in the shadows",
+      "preview": {
+       "image": "{root}/fluid/previews/dryice-color-white.jpg"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

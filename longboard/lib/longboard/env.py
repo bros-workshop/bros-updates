@@ -1,11 +1,14 @@
 """Paths and environment (charter: honor $HOME/XDG/HYPRBRO_* so everything runs against a throwaway HOME)."""
 import os
 import pwd
+import re
 import sys
 from pathlib import Path
 
-LONGBOARD_DIR = Path(__file__).resolve().parents[2]          # <root>/longboard
-ROOT = Path(os.environ.get("HYPRBRO_ROOT") or LONGBOARD_DIR.parent)
+# The entry point supplies a logical root, including the release/current symlink.
+# Resolving __file__ here would persist a prunable snapshot in deck.json.
+ROOT = Path(os.environ.get("HYPRBRO_ROOT") or Path(__file__).absolute().parents[3])
+LONGBOARD_DIR = ROOT / "longboard"
 
 
 def home() -> Path:
@@ -30,6 +33,18 @@ def state_dir() -> Path:
 def deck_file() -> Path:
     v = os.environ.get("HYPRBRO_DECK")
     return Path(v) if v else state_dir() / "deck.json"
+
+
+def published_path(value: str) -> str:
+    """Use the active release pointer for an installed asset's durable address."""
+    releases = (ROOT.parent if ROOT.parent.name == "release" else
+                Path(os.environ.get("HYPRBRO_LIB") or home() / ".local/lib/hyprbro") / "release")
+    path = Path(value)
+    if path.is_relative_to(releases):
+        parts = path.relative_to(releases).parts
+        if parts and re.fullmatch(r"(?:tree-)?[0-9a-f]{12,64}", parts[0]) and (releases / "current").is_dir():
+            return str(releases.joinpath("current", *parts[1:]))
+    return value
 
 
 def overrides_file() -> Path:

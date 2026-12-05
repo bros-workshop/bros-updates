@@ -78,6 +78,10 @@ def slot_deck(words):
     titles = {desc.split(" — ")[0].lower(): name for name, desc in _deck_options()}
     if s in titles:
         return titles[s], True
+    known = {name for name, _ in _deck_options()}
+    for old, new in values.deck_aliases().items():  # a renamed deck still answers to what it used to be called
+        if s in (old, old.replace("-", " ")) and old not in known and new in known:
+            return new, True
     return _choose(s, _deck_options())
 
 

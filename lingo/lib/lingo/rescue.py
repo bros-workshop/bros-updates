@@ -15,6 +15,25 @@ def index(name):
     return json.loads((env.LINGO / 'catalog' / name).read_text())
 
 
+def edit_distance(a, b, limit):
+    """Bound the optimal string alignment distance, including adjacent swaps."""
+    if abs(len(a) - len(b)) > limit:
+        return None
+    prev = list(range(len(b) + 1))
+    old = prev
+    for i, x in enumerate(a, 1):
+        row = [i]
+        for j, y in enumerate(b, 1):
+            v = min(prev[j] + 1, row[-1] + 1, prev[j-1] + (x != y))
+            if i > 1 and j > 1 and a[i-2] == y and b[j-2] == x:
+                v = min(v, old[j-2] + 1)
+            row.append(v)
+        if min(row) > limit:
+            return None
+        old, prev = prev, row
+    return prev[-1]
+
+
 @lru_cache(maxsize=4096)
 def similarity(left, right):
     """Cost of substituting one word, allowing swapped letters and omitted separators."""
@@ -25,22 +44,31 @@ def similarity(left, right):
         return 0.08
     if min(len(a), len(b)) >= 3 and (a.startswith(b) or b.startswith(a)):
         return 0.45
-    if abs(len(a) - len(b)) > 2 or max(len(a), len(b)) > 48:
+    if max(len(a), len(b)) > 48 or abs(len(a) - len(b)) > 2:
         return 1.9
-    # Optimal string alignment distance, stopping when even two edits cannot help.
-    prev = list(range(len(b) + 1))
-    old = prev
-    for i, x in enumerate(a, 1):
-        row = [i]
-        for j, y in enumerate(b, 1):
-            v = min(prev[j] + 1, row[-1] + 1, prev[j-1] + (x != y))
-            if i > 1 and j > 1 and a[i-2] == y and b[j-2] == x:
-                v = min(v, old[j-2] + 1)
-            row.append(v)
-        if min(row) > 2:
-            return 1.9
-        old, prev = prev, row
-    return min(1.9, prev[-1] * 0.56)
+    distance = edit_distance(a, b, 2)
+    return 1.9 if distance is None else min(1.9, distance * 0.56)
+
+
+def exact_suffix_repair(words, rows):
+    """Widen spelling tolerance only for a unique match with an intact catalog suffix."""
+    typed = words[0].lower()
+    suffix = words[1:]
+    if not suffix or any("<" in token or ">" in token for token in suffix) or not re.fullmatch(r'[a-z][a-z0-9_-]{5,47}', typed):
+        return []
+    candidates = {}
+    for argv, desc in rows:
+        move = argv[0]
+        if move == typed:
+            return []
+        if argv[1:] != suffix or not move.startswith(typed[0]) or not 6 <= len(move) <= 48:
+            continue
+        if abs(len(move) - len(typed)) > 2:
+            continue
+        distance = edit_distance(typed, move, 3)
+        if distance is not None and distance <= 3:
+            candidates.setdefault(move, (argv, desc))
+    return list(candidates.values()) if len(candidates) == 1 else []
 
 
 def local_rows(words):
@@ -290,6 +318,10 @@ def _offer(words, sentence, dry, preferred, native_status):
         results.insert(0, (list(argv), desc))
     if sentence:
         results = checked_phrases(results, descriptions)
+    display_only = False
+    if not results and not prefix:
+        results = exact_suffix_repair(canon, rows)
+        display_only = bool(results)
     options = {}
     for argv, desc in results:
         if not packed and list(argv) == canon:
@@ -324,7 +356,7 @@ def _offer(words, sentence, dry, preferred, native_status):
             if first[-1:] == tuple(canon[-1:]) and "needs a key in front" in message:
                 message = f"Close, bro. Put “{first[0]}” before “{visible(words[0])}”."
     present(words, prefix, message,
-            options, sentence=sentence, dry=dry, broken_word=broken_word)
+            options, sentence=sentence, dry=dry, broken_word=broken_word, display_only=display_only)
     if native_status:
         return native_status
     if sentence:
@@ -343,12 +375,12 @@ def _offer(words, sentence, dry, preferred, native_status):
 
 
 
-def present(words, prefix, message, options, sentence=False, dry=False, broken_word=None):
+def present(words, prefix, message, options, sentence=False, dry=False, broken_word=None, display_only=False):
     from . import misses
     from .picker import pick
     labels = [f"bro {visible(shlex.join(argv))}  — {visible(desc)}" for argv, desc in options.items()]
     footer = 'See ' + shlex.join(['bro', 'help', *map(visible, prefix)])
-    i = pick(message, labels, footer, stream=sys.stderr, interactive=not dry)
+    i = pick(message, labels, footer, stream=sys.stderr, interactive=not (dry or display_only))
     chosen = list(options)[i] if i is not None else None
     if not dry:
         misses.record(words, list(chosen) if chosen else None, sentence=sentence, repaired_word=broken_word)

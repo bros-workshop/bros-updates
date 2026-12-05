@@ -143,6 +143,22 @@ check "E: exactly one root run" test "$(grep -c 'root-hooks.sh' "$CALLS")" -eq 1
 check "E: sudo runs root-hooks.sh for core + alpha (non-interactive: -n)" grep -q "^sudo -n env .*root-hooks.sh core alpha" "$CALLS"
 check "E: user passed to root hooks" grep -q "HYPRBRO_USER=$(id -un)" "$CALLS"
 
+# A preflight diagnostic may exist before the installed verifier does.
+t_world inst-fixed-preflight
+t_fake_component alpha 20
+mkdir "$W/fixed-state"
+printf 'Package preflight diagnostic.\n' >"$W/fixed-state/package-mismatch.txt"
+printf '{}\n' >"$R/core/update/fixed-release.json"
+# The signed-launch suites exercise the checkpoint. This case isolates root dispatch.
+printf 'raise SystemExit(0)\n' >"$R/core/lib/fixed_desktop_outputs.py"
+sed -i -e "s|/var/lib/bros-fixed-release|$W/fixed-state|g" \
+    -e "s|/usr/lib/bros/fixed-release|$W/fixed-runtime|g" "$R/core/libexec/bro-install"
+HYPRBRO_STAGED_UPDATE=1 HYPRBRO_UPDATE_SUDO=1 \
+    "$R/bin/bro" install --only alpha --no-packages --force-root >"$W/out" 2>&1
+check "E: a staged update can reach the bootstrap after preflight diagnostics" test "$?" -eq 0
+check "E: the initial root handoff runs core only" grep -Eq 'root-hooks.sh +core$' "$CALLS"
+check_not "E: a missing installed verifier is never invoked" grep -q -- '--prepare-legacy' "$CALLS"
+
 # --- F. root-hooks.sh itself, as namespace root (fake component writes into the world)
 t_world inst-f
 t_fake_component alpha 20
@@ -159,6 +175,7 @@ check "F: bravo failure named" grep -q -- "--- bravo: FAILED" "$W/rh.out"
 # --- G. dry run (adopt) on a world home: nothing changes, the plan shows the edits
 if unshare --user --map-root-user true 2>/dev/null; then
     t_world inst-g
+    t_require_dry_run_world
     # This fixture previews an ordinary install's root registration.
     rm -f -- "$R/core/update/fixed-release.json"
     t_adopt_home "$HOME"
@@ -241,7 +258,7 @@ cp -a "$REPO/longboard" "$R/"
 t_fake_component lamps 80
 H="$W/sandbox"
 state="$H/.local/state/hyprbro"
-"$R/longboard/bin/bro-longboard" --home "$H" ride sunset-cruise --no-hooks >"$W/seed.log" 2>&1 || no "could not select the fixture deck"
+"$R/longboard/bin/bro-longboard" --home "$H" ride vaporwave --no-hooks >"$W/seed.log" 2>&1 || no "could not select the fixture deck"
 # Older installations can have a resolved deck without the name cache.
 rm -f "$state/longboard/current"
 cat >"$R/lamps/hooks/deck" <<'HOOK'
@@ -253,13 +270,14 @@ touch "$H/fail-lamps"
 "$R/bin/bro" install --home "$H" --only longboard,lamps >"$W/failed.log" 2>&1
 check "look: an incomplete deck application fails the install" test $? -ne 0
 check "look: original hook error reaches the install log" contains "$W/failed.log" "lamps: deck hook failed"
-check "look: only the saved deck was applied" diff -u <(echo sunset-cruise) "$CALLS.decks"
+check "look: only the saved deck was applied" diff -u <(echo vaporwave) "$CALLS.decks"
+# The cache uses the legacy alias so the preceding release can still read it.
 check "look: failure preserves the saved selection" grep -qx sunset-cruise "$state/longboard/current"
 check "look: failed application has a resume checkpoint" test -f "$state/install/progress"
 rm -f "$H/fail-lamps"
 "$R/bin/bro" install --home "$H" --only longboard,lamps >"$W/retry.log" 2>&1
 check "look: retry succeeds" test $? -eq 0
-check "look: retry applies the same selection once" diff -u <(printf '%s\n' sunset-cruise sunset-cruise) "$CALLS.decks"
+check "look: retry applies the same selection once" diff -u <(printf '%s\n' vaporwave vaporwave) "$CALLS.decks"
 check "look: retry clears the checkpoint" test ! -e "$state/install/progress"
 
 # The installed dispatcher must resume a failed Send reapply with the user's saved pin.

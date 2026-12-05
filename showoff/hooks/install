@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# showoff hooks/install [--uninstall]: user level. Builds the show's mixer plugin and its tools (the stage pointer,
+# the presenter that puts the stage on your desktop at the panel's own pixels, the headless preload) into
+# $HYPRBRO_LIB/showoff, and puts the show's run-time files in place: from an archive at hand, else downloaded.
+# The mixer is loaded only into the show's own stage compositor (it stays inert without HYPRBRO_SHOWOFF_STAGE=1);
+# it is never part of the session's plugins, so there is no fragment. Nothing here can fail the install: without
+# the mixer or the files, `bro show off` says so in one line and plays the classic reel.
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=showoff
+
+comp="$HYPRBRO_ROOT/showoff"
+lib="$HYPRBRO_LIB/showoff"
+
+if bro_dry_run; then
+    bro_say "  showoff: would build the show's mixer and stage pointer, and put the show's files in place (an archive here, else a download)"
+    exit 0
+fi
+
+if [[ ${1:-} == --uninstall ]]; then
+    make -s -C "$comp" uninstall PREFIX="$lib" || true
+    rm -f -- "$lib/stagehand" "$lib/presenter" "$lib/headless.so"
+    rmdir -- "$lib" 2>/dev/null || true
+    exit 0
+fi
+
+tmp=${TMPDIR:-"${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp"}
+mkdir -p -- "$tmp"
+work=$(mktemp -d -- "$tmp/showoff.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+if make -s -C "$comp" BUILD="$work/build" -j2 test >"$work/build.log" 2>&1 &&
+   make -s -C "$comp" BUILD="$work/build" PREFIX="$lib" install install-tools >>"$work/build.log" 2>&1; then
+    :
+else
+    bro_say "  showoff: the show's mixer did not build for this Hyprland; bro show off plays the classic reel"
+    tail -n 5 "$work/build.log" >&2 || true
+fi
+
+# The run-time files (clips, score, light-bar data) are not in the repository: showoff/assets.manifest names them
+# and one archive carries them. Use what is already unpacked if it matches; else unpack the first archive found.
+assets="$comp/bin/showoff-assets"
+if "$assets" check >/dev/null 2>&1; then
+    :
+else
+    found=""
+    for archive in "${HYPRBRO_SHOWOFF_ARCHIVE:-}" "$comp/showoff-assets.tar" \
+                   "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/showoff-assets.tar"; do
+        [[ -n $archive && -r $archive ]] || continue
+        if "$assets" unpack "$archive" >/dev/null 2>&1; then found=$archive; break; fi
+    done
+    # No archive at hand (an over-the-air machine): download the one pinned in showoff/assets.release, last of all,
+    # so it can never hold up the rest. One line of progress; on any failure one line, and the next `bro update` or
+    # the first `bro show off` tries again, resuming. Never with HYPRBRO_NO_LIVE=1 (tests).
+    if [[ -z $found ]]; then
+        if [[ ${HYPRBRO_NO_LIVE:-0} == 1 ]]; then
+            bro_say "  showoff: the new show's files are not here yet; bro show off plays the classic reel"
+        else
+            "$assets" fetch 2>/dev/null || true
+        fi
+    fi
+fi

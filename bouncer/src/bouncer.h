@@ -168,6 +168,11 @@ struct config {
     bool safe;               // --safe: compiled defaults only (a config made a locker crash)
 };
 
+// CRT overscan: with tube curvature on, the post stack's barrel reads past the edges of the frame (most in
+// the corners). The scene, the wallpaper and the bands are drawn this far beyond each edge (physical px) so
+// the curved picture still covers the whole glass; 0 when the curvature is off. Matches FS_POST's barrel.
+void crt_overscan(const struct config *c, int pw, int ph, int *mx, int *my);
+
 #define CONFIG_MAX_PROBLEMS 24
 struct config_report {
     int n;

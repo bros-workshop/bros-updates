@@ -59,7 +59,7 @@ WantedBy=multi-user.target
 """
 RUNTIME = {
     **{f"core/lib/{name}.py": 0o644 for name in (
-        "fixed_release", "fixed_release_adopter", "fixed_release_alpm",
+        "fixed_release", "fixed_release_adopter", "fixed_release_alpm", "fixed_release_trust",
         "fixed_release_apply", "fixed_release_recovery")},
     "core/libexec/bro-fixed-release-bootstrap.py": 0o755,
     "core/libexec/bro-fixed-release.py": 0o755,
@@ -251,50 +251,219 @@ def check_esp_space(esp, active_initramfs):
           "Free up space on /boot (or ask whoever set up your BrOS) and run bro update again.")
 
 
+def stock_systemctl(until, *args):
+    remaining = until - time.monotonic()
+    if remaining <= 0:
+        return None
+    try:
+        return subprocess.check_output(
+            ("/usr/bin/systemctl", "--no-pager", "--full", *args),
+            env=ENV, timeout=min(3, remaining), stderr=subprocess.PIPE, text=True,
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+
+
+def stock_watcher_idle(control_group, main_pid):
+    group = Path(control_group)
+    if (not group.is_absolute() or ".." in group.parts or
+            group.name not in {"limine-snapper-sync.service", "limine-snapper-watcher.service"}):
+        return False
+    cgroup = Path("/sys/fs/cgroup").joinpath(*group.parts[1:])
+    try:
+        # The stock unit protects its cgroup. Its subprocesses inherit this cgroup.
+        pids = set((cgroup / "cgroup.procs").read_text().split())
+        if main_pid not in pids or len(pids) != 3 or not all(pid.isdecimal() for pid in pids):
+            return False
+        proc = Path("/proc")
+        main = (proc / main_pid / "cmdline").read_bytes()
+        children = [(proc / pid / "cmdline").read_bytes() for pid in pids - {main_pid}]
+    except (OSError, ValueError):
+        # A service transition or a departing child calls for a new sample.
+        return False
+    # The read-loop subshell inherits the watcher's argv. The other child
+    # monitors /.snapshots. Any extra process is work, including debounce.
+    if not main or main not in children:
+        return False
+    children.remove(main)
+    observer = children[0].rstrip(b"\0").split(b"\0")
+    return (observer[0].rsplit(b"/", 1)[-1] == b"inotifywait"
+            and b"-m" in observer and observer[-1] == b"/.snapshots")
+
+
+def stock_checkpoint_work(until):
+    watchers = ("limine-snapper-sync.service", "limine-snapper-watcher.service")
+    cleanup = "snapper-cleanup.service"
+    transient = re.compile(r"limine-snapper-(?:add|modify|delete)-[0-9]+-[0-9]+\.service")
+    jobs = stock_systemctl(until, "list-jobs", "--no-legend")
+    if jobs is None:
+        return "stock service jobs could not be read"
+    for line in jobs.splitlines():
+        fields = line.split()
+        if len(fields) >= 2:
+            unit = fields[1]
+            if unit in (*watchers, cleanup) or transient.fullmatch(unit):
+                return f"{unit} has a queued job"
+    units = stock_systemctl(
+        until, "list-units", "--no-legend", "--plain", "--all",
+        "limine-snapper-add-*.service", "limine-snapper-modify-*.service",
+        "limine-snapper-delete-*.service", cleanup, *watchers,
+    )
+    if units is None:
+        return "stock service state could not be read"
+    for line in units.splitlines():
+        fields = line.split()
+        if len(fields) < 3 or fields[2] in {"inactive", "failed"}:
+            continue
+        unit = fields[0]
+        if unit == cleanup or transient.fullmatch(unit):
+            return f"{unit} is still running"
+        if unit in watchers:
+            output = stock_systemctl(until, "show", "--all", "--property=ActiveState,ControlGroup,MainPID", unit)
+            if output is None:
+                return f"{unit} state could not be read"
+            props = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
+            if props.get("ActiveState") != "active" or not stock_watcher_idle(
+                    props.get("ControlGroup", ""), props.get("MainPID", "")):
+                return f"{unit} has work in its watcher cgroup or is changing state"
+    for marker, operation in (("/run/limine-snapper-cleanup.lock", "cleanup"),
+                              ("/dev/shm/limine-snapper-debounce.lock", "debounce")):
+        try:
+            info = Path(marker).lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return f"the stock {operation} marker could not be inspected"
+        if info.st_uid == 0 and stat.S_ISREG(info.st_mode):
+            return f"the stock {operation} marker is present"
+    return None
+
+
+def stock_checkpoint_sample(history, menu, expected):
+    try:
+        menu_bytes = root_path(menu, file=True).read_bytes()
+    except FileNotFoundError:
+        return None, "the Limine menu is missing"
+    if not menu_bytes.strip():
+        return None, "the Limine menu is empty"
+    try:
+        manifest = root_path(history, file=True).read_bytes()
+    except FileNotFoundError:
+        return (None, menu_bytes), "the snapshot manifest is missing"
+    except ValueError:
+        return None, "the snapshot manifest could not be safely inspected"
+    sample = (manifest, menu_bytes)
+    try:
+        data = json.loads(manifest)
+        high_water = data["lastSnapshotID"]
+        ids = [entry["snapperID"]["snapshotID"] for entry in data["snapshotEntries"]]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return sample, "the snapshot manifest is incomplete"
+    if type(high_water) is not int:
+        return sample, "the snapshot manifest has an invalid lastSnapshotID"
+    matches = sum(type(snapshot_id) is int and snapshot_id == expected for snapshot_id in ids)
+    if high_water < expected or matches != 1:
+        return sample, (f"snapshot {expected} has {matches} matching history rows "
+                        f"with lastSnapshotID {high_water}")
+    return sample, None
+
+
+def stock_checkpoint_lock_identity(mutex):
+    try:
+        root_path(mutex.parent)
+        info = mutex.lstat()
+    except FileNotFoundError:
+        return None, None
+    except ValueError:
+        return None, "the boot partition lock path is unsafe"
+    except OSError:
+        return None, "the boot partition lock could not be inspected"
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        return None, "the boot partition lock is unsafe"
+    return (info.st_dev, info.st_ino), None
+
+
+@contextmanager
+def stock_checkpoint_lock(mutex):
+    identity, waiting = stock_checkpoint_lock_identity(mutex)
+    if identity is None:
+        yield None, waiting
+        return
+    try:
+        fd = os.open(mutex, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    except OSError:
+        yield None, "the boot partition lock could not be opened"
+        return
+    try:
+        try:
+            info = os.fstat(fd)
+            opened = (info.st_dev, info.st_ino)
+            if opened == identity:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield None, "a writer holds the boot partition lock"
+            return
+        except OSError:
+            yield None, "the boot partition lock could not be acquired"
+            return
+        if opened != identity or stock_checkpoint_lock_identity(mutex) != (identity, None):
+            yield None, "the boot partition lock changed"
+            return
+        yield identity, None
+    finally:
+        os.close(fd)
+
+
 def stock_checkpoint_ready(number, *, esp=Path("/boot"), machine_identity=Path("/etc/machine-id"),
-                           mutex=Path("/run/lock/boot-partition.lock")):
+                           mutex=Path("/run/lock/boot-partition.lock"), capture=None):
+    """Give stock sync time to finish before capturing boot evidence."""
     root_path(esp)
     machine = root_path(machine_identity, file=True).read_text().strip()
     check(re.fullmatch(r"[0-9a-f]{32}", machine), "Can't identify the installed boot files.")
     active = esp / machine / "linux-cachyos/initramfs"
     check_esp_space(esp, active)
     history = esp / machine / "limine_history/snapshots.json"
-    until = time.monotonic() + 30
-    quiet_since = None
+    menu = esp / "limine.conf"
+    expected = int(number)
+    until = time.monotonic() + 120
+    previous = None
+    quiet_since = until
+    waiting = None
     while time.monotonic() < until:
-        jobs = command("/usr/bin/systemctl", "list-units", "--no-legend", "--plain",
-                       "--state=active,activating,reloading,deactivating",
-                       "limine-snapper-add-*.service", "limine-snapper-modify-*.service",
-                       "limine-snapper-delete-*.service", "snapper-cleanup.service")
-        ready = False
-        if not jobs.strip() and history.exists() and mutex.exists():
-            fd = os.open(mutex, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-            try:
-                info = os.fstat(fd)
-                check(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
-                      "The boot partition lock is unsafe.")
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    pass
+        with stock_checkpoint_lock(mutex) as (identity, lock_wait):
+            sample = None
+            waiting = lock_wait or stock_checkpoint_work(until)
+            if waiting is None:
+                sample, waiting = stock_checkpoint_sample(history, menu, expected)
+                if sample is not None:
+                    sample = (identity, *sample)
+                if waiting is None and identity is None:
+                    waiting = "the boot partition lock is missing"
+            now = time.monotonic()
+            if sample != previous:
+                quiet_since = now
+            quiet_period = 1 if waiting is None else 3
+            if sample is not None and now - quiet_since >= quiet_period:
+                check_esp_space(esp, active)
+                work = stock_checkpoint_work(until)
+                current_lock = stock_checkpoint_lock_identity(mutex)
+                if work is None and current_lock == (identity, None):
+                    if time.monotonic() < until:
+                        if capture is None:
+                            return None
+                        return capture() if waiting is None else capture(waiting)
                 else:
-                    data = json.loads(root_path(history, file=True).read_bytes())
-                    ready = (data["lastSnapshotID"] == int(number) and
-                             any(entry["snapperID"]["snapshotID"] == int(number)
-                                 for entry in data["snapshotEntries"]))
-                    if ready and quiet_since is not None and time.monotonic() - quiet_since >= 1:
-                        check_esp_space(esp, active)
-                        return
-            finally:
-                os.close(fd)
-        # Stock modify/deletion synchronizations debounce for 800 ms.
-        if ready:
-            quiet_since = time.monotonic() if quiet_since is None else quiet_since
-        else:
-            quiet_since = None
-        time.sleep(1)
-    raise ValueError("The boot history hasn't finished recording the update checkpoint. "
-                     "Keep using your current BrOS release and ask for help before trying this update again.")
+                    waiting = work or "the boot partition lock changed"
+                    sample = None
+        # Leave the lock open to writers between samples. Stock debounce is 800 ms.
+        previous = sample
+        remaining = until - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(0.5, remaining))
+    with stock_checkpoint_lock(mutex):
+        check_esp_space(esp, active)
+        if capture is not None:
+            return capture(waiting or "the manifest and menu were settling")
 
 
 def verify_snapper_plugin():
@@ -331,18 +500,19 @@ def mark_stock_checkpoint(number):
 
 
 def protect_stock_checkpoint(userdata, number, boot_evidence, previous_boot=None):
-    stock_checkpoint_ready(number)
-    boot = boot_evidence(Path("/"))
-    if previous_boot is not None:
-        check(boot == previous_boot, "Boot or EFI evidence changed between attempts.")
     # Historical snapshots with no cleanup algorithm need no metadata write.
     # Protect the explicit public pending marker before its old controller can
     # convert it to an ordinary cleanup candidate.
     if userdata == {"bros-update": "pending"}:
         mark_stock_checkpoint(number)
-        stock_checkpoint_ready(number)
-        check(boot_evidence(Path("/")) == boot, "Marking the checkpoint unexpectedly changed boot files.")
-    return boot
+
+    def capture(unsettled=None):
+        boot = boot_evidence(Path("/"))
+        if previous_boot is not None:
+            check(boot == previous_boot, "Boot or EFI evidence changed between attempts.")
+        return boot, unsettled
+
+    return stock_checkpoint_ready(number, capture=capture)
 
 
 def process(pid):
@@ -412,20 +582,53 @@ def provision_directories(state, repositories, runtime_parent):
         os.umask(previous_mask)
 
 
-def legacy_action(action):
+def legacy_action(action, staged=()):
     root_path(INSTALL)
     root_path(Path(__file__), file=True)
+    journal_path = STATE / "journal.json"
+    context_path = STATE / "legacy-controller.json"
+    if action == "--prepare-legacy" and staged:
+        phase = None
+        if journal_path.exists():
+            phase = json.loads(root_path(journal_path, file=True).read_bytes())["phase"]
+        if phase == "restored" or phase is None and context_path.exists():
+            # The signed release rechecks the protected journal under its lock.
+            # Do not import the installed apply policy to start a new release.
+            with tempfile.TemporaryDirectory(prefix="bros-fixed-refreeze-", dir="/run") as work:
+                transition([work, *staged], installed=True)
+            return
+    if action == "--activate-legacy":
+        context = json.loads(root_path(context_path, file=True).read_bytes())
+        if not context.get("complete"):
+            result = subprocess.run([INSTALL / "bro-fixed-release.py", STATE / "legacy-stage"],
+                                    env=ENV | {"SUDO_UID": os.environ["SUDO_UID"]})
+            if result.returncode:
+                sys.exit(result.returncode)
+            return
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(INSTALL))
     from fixed_release_apply import atomic, exclusive, record
-    from fixed_release_recovery import boot_evidence, no_package_process, read, recover, snapshot_tree
+    from fixed_release_recovery import boot_evidence, read, recover, snapshot_tree
 
-    context_path = STATE / "legacy-controller.json"
     if not context_path.exists():
         check(action != "--activate-legacy", "No authenticated package transition was prepared.")
         return
     context = read(context_path)
     if context.get("complete"):
+        if action == "--recover-legacy":
+            journal_path = STATE / "journal.json"
+            if journal_path.exists():
+                journal = read(journal_path)
+                if "previous" in journal:
+                    from fixed_release_apply import checkpoint_dir
+                    auth = journal["authorization"]
+                    checkpoint = checkpoint_dir(STATE, auth)
+                    saved = read(checkpoint / "recovery.json")
+                    account = pwd.getpwuid(saved["uid"])
+                    desktop = json.loads(user_read(Path(context["record"]), account, 256 * 1024))
+                    request = desktop.get("pending", {}).get("generation_request")
+                    if journal["phase"] != "active" or request == {"tag": auth["tag"], "commit": auth["commit"]}:
+                        recover(saved["snapshot"], 0)
         if action in {"--prepare-legacy", "--activate-legacy"}:
             with exclusive(STATE):
                 journal = STATE / "journal.json"
@@ -461,36 +664,14 @@ def legacy_action(action):
             number = pending["snapshot"]
             userdata = snapshot_identity(number, context["predecessor_version"], old["commit"])
             snapshot_tree(Path("/"), number)
-            protect_stock_checkpoint(userdata, number, boot_evidence, context["boot"])
+            _, unsettled = protect_stock_checkpoint(userdata, number, boot_evidence, context["boot"])
             plan = read(STATE / "recovery-plan.json")
             record(STATE / "recovery-plan.json", plan | {"snapshot": number})
-            record(context_path, context | {"controller": controller, "snapshot": number})
+            context.update(controller=controller, snapshot=number)
+            if unsettled:
+                context["stock_sync_unsettled"] = unsettled
+            record(context_path, context)
             enable_boot_recovery(atomic)
-        return
-    if action == "--activate-legacy":
-        uid = int(os.environ["SUDO_UID"])
-        check(uid == context["uid"] and legacy_controller(uid) == context["controller"],
-              "Only the in-progress legacy update may finish this package transition.")
-        stock_checkpoint_ready(context["snapshot"])
-        check(boot_evidence(Path("/")) == context["boot"],
-              "Boot or EFI evidence changed during the desktop refresh.")
-        no_package_process()
-        active = command("/usr/bin/readlink", "--", context["active"], **child(pwd.getpwuid(uid)))
-        check(active.strip() == auth["commit"].encode(),
-              "The signed desktop must be active before committing the fixed packages.")
-        with activation_lock():
-            command("/usr/bin/systemctl", "is-enabled", LEGACY_UNIT)
-            command("/usr/bin/systemd-run", "--no-block", "--unit=bros-fixed-release-legacy-monitor",
-                    "/usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py", "--monitor-legacy")
-            result = subprocess.run([INSTALL / "bro-fixed-release.py", STATE / "legacy-stage"],
-                                    env=ENV | {"SUDO_UID": str(uid)})
-            if result.returncode:
-                sys.exit(1)
-            with exclusive(STATE):
-                journal_path = STATE / "journal.json"
-                journal = read(journal_path) if journal_path.exists() else {}
-                check(journal.get("phase") == "active" and journal.get("authorization") == auth,
-                      "The package transition did not leave a matching active journal.")
         return
     if action == "--monitor-legacy":
         pid, started = context["controller"]
@@ -512,7 +693,45 @@ def legacy_action(action):
         shutil.rmtree(STATE / "legacy-stage", ignore_errors=True)
 
 
-def transition(args):
+def activate_verified_legacy(uid, tag, commit, apply, boot_verifier=None):
+    from fixed_release_apply import exclusive, record
+    from fixed_release_recovery import boot_evidence, no_package_process, read, reconcile_stock_boot
+
+    with activation_lock():
+        context = read(STATE / "legacy-controller.json")
+        auth = read(STATE / "pending.json")
+        check((auth["tag"], auth["commit"]) == (tag, commit) and not context.get("complete")
+              and uid == context["uid"] and legacy_controller(uid) == context["controller"],
+              "Only the in-progress signed update may finish this transition.")
+        if "factory" in auth:
+            check(auth["predecessor"] == context["predecessor"] and auth["factory"] == context["factory"],
+                  "The protected authorization differs from the recorded factory predecessor.")
+        def verify_stock_refresh(unsettled=None):
+            observed = boot_evidence(Path("/"))
+            changes = reconcile_stock_boot(Path("/"), context["boot"], observed, context.get("stock_boot"),
+                                           boot_verifier)
+            if changes:
+                context.update(boot=observed, stock_refresh=changes)
+            if unsettled:
+                context["stock_sync_unsettled"] = unsettled
+            if changes or unsettled:
+                record(STATE / "legacy-controller.json", context)
+
+        stock_checkpoint_ready(context["snapshot"], capture=verify_stock_refresh)
+        no_package_process()
+        active = command("/usr/bin/readlink", "--", context["active"], **child(pwd.getpwuid(uid)))
+        check(active.strip() == commit.encode(), "The signed desktop must be active before applying the system update.")
+        command("/usr/bin/systemctl", "is-enabled", LEGACY_UNIT)
+        command("/usr/bin/systemd-run", "--no-block", "--unit=bros-fixed-release-legacy-monitor",
+                "/usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py", "--monitor-legacy")
+        apply()
+        with exclusive(STATE):
+            journal = read(STATE / "journal.json")
+            check(journal.get("phase") == "active" and journal.get("authorization") == auth,
+                  "The package transition did not leave a matching active journal.")
+
+
+def transition(args, *, installed=False):
     work, tree, updates, config, release = map(Path, args)
     root_path(work)
     check(work.stat().st_mode & 0o077 == 0, "Bootstrap workspace must be private.")
@@ -554,13 +773,40 @@ def transition(args):
           "The legacy controller did not select a signed stable candidate.")
     anchor(ANCHOR, work, FINGERPRINT)
     private = authenticate(work, repo, account, commit, tag, tag_object)
-    for name in ("core/hooks/install-root", "core/libexec/bro-fixed-release-bootstrap.py"):
-        check((work / Path(name).name).read_bytes() ==
-              signed_blob(private, commit, name, 65536, executable=True),
-              f"The launched bootstrap differs from the signed release: {name}")
+    if not installed:
+        for name in ("core/hooks/install-root", "core/libexec/bro-fixed-release-bootstrap.py"):
+            check((work / Path(name).name).read_bytes() ==
+                  signed_blob(private, commit, name, 65536, executable=True),
+                  f"The launched bootstrap differs from the signed release: {name}")
+    handoff = {
+        "active": str(release / "release/current"), "commit": commit,
+        "config": str(config / "updates/config.json"), "controller": controller,
+        "installed": installed, "old": old, "record": str(record_path),
+        "repo": str(repo), "snapshot": pending["snapshot"], "tag": tag,
+        "tag_object": tag_object, "uid": uid,
+    }
+    (work / "handoff.json").write_text(json.dumps(handoff))
+    # After restoring a factory desktop, this controller belongs to an older
+    # release. The new release must own all of the apply policy from here on.
+    bootstrap = work / "apply-legacy.py"
+    bootstrap.write_bytes(signed_blob(private, commit, "core/libexec/bro-fixed-release-bootstrap.py",
+                                      65536, executable=True))
+    result = subprocess.run(["/usr/bin/python3", "-IB", bootstrap, "--authenticated-prepare", work], env=ENV)
+    if result.returncode:
+        sys.exit(result.returncode)
+
+
+def prepare_authenticated(work):
+    root_path(work)
+    check(work.stat().st_mode & 0o077 == 0 and Path(__file__) == work / "apply-legacy.py",
+          "Use the private authenticated BrOS migration workspace.")
+    handoff = json.loads(root_path(work / "handoff.json", file=True).read_bytes())
+    private = root_path(work / "candidate.git")
+    commit, tag, old = (handoff[key] for key in ("commit", "tag", "old"))
     policy = json.loads(signed_blob(private, commit, PREDECESSORS, 65536))
     old_version = predecessor(policy, old, tag)
-    userdata = snapshot_identity(pending["snapshot"], old_version, old["commit"])
+    checkpoint = handoff["snapshot"]
+    userdata = snapshot_identity(checkpoint, old_version, old["commit"])
 
     runtime = work / "runtime"
     runtime.mkdir(mode=0o700)
@@ -574,12 +820,13 @@ def transition(args):
                                match_profile, profile_db_path, read_manifest)
     from fixed_release_adopter import inventory, load_json, ProfileMismatch
     from fixed_release_alpm import Transaction
-    from fixed_release_apply import atomic, digest, exclusive, mismatch_report, owned, record, sync_dir
-    from fixed_release_recovery import boot_evidence, snapshot_tree
+    from fixed_release_apply import admit_generation, atomic, digest, exclusive, mismatch_report, owned, record, sync_dir
+    from fixed_release_recovery import boot_evidence, snapshot_tree, stock_boot_checkpoint
 
     manifest = load_json(signed_blob(private, commit, MANIFEST, 65536))
     check(manifest["format"] == PROFILE_FORMAT and type(manifest["sequence"]) is int
-          and manifest["sequence"] > 0, "Use a signed profile-matrix transition.")
+          and manifest["sequence"] > 0 and ("minimum_base" not in manifest or manifest.get("root_hooks") is True),
+          "This release does not have the system packages for this BrOS installation.")
     stage = work / "stage"
     stage.mkdir(mode=0o700)
     (work / "release.bundle").rename(stage / "release.bundle")
@@ -591,13 +838,15 @@ def transition(args):
           "The copied package lock differs from the signed release.")
     lock = load_json(lock_path.read_bytes())
     db = root_path(Path("/var/lib/pacman"))
-    actual = inventory(Transaction(Path("/"), db, work / "inventory.log").installed_from_disk())
+    with Transaction(Path("/"), db, work / "inventory.log") as transaction:
+        actual = inventory(transaction.installed())
+        replacements = transaction.zlib_replacements() if manifest.get("root_hooks") else {}
     factory = None
     if old["commit"] in PUBLIC_PREDECESSORS:
         check(old_version == PUBLIC_PREDECESSORS[old["commit"]], "Signed public predecessor version differs.")
         factory = retained_factory(FACTORY_MEDIA)
     try:
-        variant = match_profile(manifest, lock, factory, actual)
+        variant = match_profile(manifest, lock, factory, actual, replacements)
     except ProfileMismatch as error:
         raise ValueError(mismatch_report(STATE, error.differences)) from error
     selected = variant["selected"]
@@ -606,7 +855,6 @@ def transition(args):
         name = f"{origin}.db"
         (stage / name).write_bytes(signed_blob(private, commit, f"{DATA}/{profile_db_path(variant, origin)}",
                                                16 * 1024**2))
-    checkpoint = pending["snapshot"]
     authorization = {"channel": "stable", "tag": tag, "commit": commit, "selected": selected,
                      "sequence": manifest["sequence"], "recovery": secrets.token_hex(32),
                      "pacman_conf_sha256": digest(root_path(Path("/etc/pacman.conf"), file=True))}
@@ -626,42 +874,79 @@ def transition(args):
     install = INSTALL
     provision_directories(checkpoint_state, repositories, install.parent)
     owned(checkpoint_state, private=True)
-    with exclusive(checkpoint_state):
-        check(not install.exists() and not (checkpoint_state / "journal.json").exists()
-              and not (checkpoint_state / "policy.json").exists(),
-              "The first migration has already been authorized. Use the recorded recovery procedure.")
-        boot = protect_stock_checkpoint(userdata, checkpoint, boot_evidence)
+    with activation_lock(), exclusive(checkpoint_state):
+        journal_path = checkpoint_state / "journal.json"
+        old_journal = None
+        if handoff["installed"] and journal_path.exists():
+            from fixed_release_recovery import read
+            old_journal = read(journal_path)
+            earlier = old_journal["authorization"]
+            floor = earlier["sequence"]
+            check("previous" not in old_journal and old_journal["phase"] == "restored"
+                  and (authorization["sequence"] > floor or
+                       (authorization["sequence"], authorization["tag"], authorization["commit"]) ==
+                       (floor, earlier["tag"], earlier["commit"])),
+                  "This signed system release is older than one BrOS already installed.")
+        elif handoff["installed"]:
+            from fixed_release_recovery import read
+            earlier = read(STATE / "legacy-controller.json")
+            check(not earlier.get("complete") and handoff["uid"] == earlier["uid"],
+                  "The pending BrOS transition belongs to another installation.")
+        else:
+            check(not install.exists() and not journal_path.exists() and not (checkpoint_state / "policy.json").exists(),
+                  "The first migration has already been authorized. Use the recorded recovery procedure.")
+        admit_generation(checkpoint_state, authorization)
+        def capture_boot(root):
+            return {"boot": boot_evidence(root), "stock_boot": stock_boot_checkpoint(root)}
+
+        boot, unsettled = protect_stock_checkpoint(userdata, checkpoint, capture_boot)
+        if unsettled:
+            boot["stock_sync_unsettled"] = unsettled
         record(checkpoint_state / "policy.json", {"minimum_sequence": 1})
         record(checkpoint_state / "pending.json", authorization)
         record(checkpoint_state / "recovery-plan.json",
-               {"recovery": authorization["recovery"], "snapshot": checkpoint, "uid": uid,
+               {"recovery": authorization["recovery"], "snapshot": checkpoint, "uid": handoff["uid"],
                 "predecessor": old["commit"]})
         record(checkpoint_state / "legacy-controller.json",
-               {"controller": controller, "uid": uid, "snapshot": checkpoint,
+               {"controller": handoff["controller"], "uid": handoff["uid"], "snapshot": checkpoint,
                 "predecessor": old["commit"], "predecessor_version": old_version, "factory": factory,
-                "tag_object": tag_object, "repo": str(repo), "record": str(record_path),
-                "config": str(config / "updates/config.json"), "active": str(release / "release/current"), "boot": boot})
+                "tag_object": handoff["tag_object"], "repo": handoff["repo"], "record": handoff["record"],
+                "config": handoff["config"], "active": handoff["active"], **boot})
         protected_stage = checkpoint_state / "legacy-stage"
+        if handoff["installed"]:
+            if protected_stage.exists():
+                shutil.rmtree(protected_stage)
+        if old_journal is not None:
+            archive = checkpoint_state / ("restored-" + old_journal["authorization"]["recovery"])
+            archive.mkdir(mode=0o700, exist_ok=True)
+            record(archive / "journal.json", old_journal)
         shutil.copytree(stage, protected_stage)
         subprocess.run(["/usr/bin/sync", "-f", protected_stage], env=ENV, check=True)
-        with tempfile.TemporaryDirectory(prefix=".fixed-release-", dir=install.parent) as scratch:
-            staged = Path(scratch) / "runtime"
-            shutil.copytree(runtime, staged)
-            staged.chmod(0o755)
-            subprocess.run(["/usr/bin/sync", "-f", staged], env=ENV, check=True)
-            staged.rename(install)
-            sync_dir(install.parent)
+        if handoff["installed"]:
+            journal_path.unlink(missing_ok=True)
+            sync_dir(checkpoint_state)
+        else:
+            with tempfile.TemporaryDirectory(prefix=".fixed-release-", dir=install.parent) as scratch:
+                staged = Path(scratch) / "runtime"
+                shutil.copytree(runtime, staged)
+                staged.chmod(0o755)
+                subprocess.run(["/usr/bin/sync", "-f", staged], env=ENV, check=True)
+                staged.rename(install)
+                sync_dir(install.parent)
     enable_boot_recovery(atomic)
 
 
 if __name__ == "__main__":
     try:
         check(sys.flags.isolated and os.geteuid() == 0, "Run the isolated bootstrap as root.")
-        if len(sys.argv) == 2 and sys.argv[1] in {"--prepare-legacy", "--activate-legacy",
-                                                 "--monitor-legacy", "--recover-legacy"}:
+        if len(sys.argv) == 3 and sys.argv[1] == "--authenticated-prepare":
+            prepare_authenticated(Path(sys.argv[2]))
+        elif (len(sys.argv) == 6 and sys.argv[1] == "--prepare-legacy") or (
+                len(sys.argv) == 2 and sys.argv[1] in {"--prepare-legacy", "--activate-legacy",
+                                                       "--monitor-legacy", "--recover-legacy"}):
             check(Path(__file__) == INSTALL / "bro-fixed-release-bootstrap.py",
                   "Use the independently installed transition executable.")
-            legacy_action(sys.argv[1])
+            legacy_action(sys.argv[1], sys.argv[2:])
         else:
             check(len(sys.argv) == 6, "Run the isolated bootstrap from the legacy root hook.")
             transition(sys.argv[1:])

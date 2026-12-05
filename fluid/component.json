@@ -1,9 +1,9 @@
 {
   "name": "fluid",
   "title": "Fluid",
-  "description": "cursor-fluid: the colorful fluid plasma that follows your cursor between wallpaper and windows (native EGL/GLES3, layer-shell). Removes itself when idle (0 W), pauses for games and fullscreen.",
+  "description": "cursor-fluid: the colorful fluid plasma that follows your cursor between wallpaper and windows (native EGL/GLES3, layer-shell). Removes itself when idle (0 W), pauses for games and fullscreen. Also the mouse-effect slot: Hackerman's code rain and the decks' other signature effects (EFFECTS.md).",
   "order": 45,
-  "pacman": ["wayland", "mesa", "libglvnd", "gcc", "make", "pkgconf", "libpng"],
+  "pacman": ["wayland", "mesa", "libglvnd", "gcc", "make", "pkgconf", "libpng", "python-pillow", "noto-fonts-cjk", "ttf-jetbrains-mono"],
   "aur": [],
   "optional": true
 }

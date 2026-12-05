@@ -7,13 +7,26 @@
 #   bro <sentence>      bro ride the hellfire deck, bro why is it slow … (lingo's bro-say; see below)
 # Aliases: deck -> longboard. Friendly names (border, plasma, fx, …) are lingo/bin wrappers.
 set -euo pipefail
-if [ -z "${HYPRBRO_ROOT:-}" ]; then
-    self="$(readlink -f "${BASH_SOURCE[0]}")"
-    root="${self%/*}"
-    root="${root%/*}"
-    # A released dispatcher and the paths it hands to children use release/current.
-    case "$root" in */release/*) [ "$(readlink -f "${root%/*}/current" 2>/dev/null)" = "$root" ] && root="${root%/*}/current" ;; esac
-    export HYPRBRO_ROOT="$root"
+root=${HYPRBRO_ROOT:-}
+helper=${root:+$root/core/lib/release-path.sh}
+if [ ! -r "$helper" ]; then
+    self=$(readlink -f "${BASH_SOURCE[0]}")
+    origin=${self%/*}
+    origin=${origin%/*}
+    helper="$origin/core/lib/release-path.sh"
+    root=${root:-$origin}
+fi
+if [ -r "$helper" ] && [[ ${HYPRBRO_STAGED_UPDATE:-} != 1 || ${HYPRBRO_INSTALL_LOCKED:-} != 1 ]]; then
+    # shellcheck source=../core/lib/release-path.sh
+    . "$helper"
+    bro_stable_root "$root"
+    root=$BRO_STABLE_ROOT
+fi
+export HYPRBRO_ROOT="$root"
+# Used by shell integration before it can locate and load Lingo.
+if [[ "$#" == 1 && "$1" == --root-path ]]; then
+    printf '%s\n' "$HYPRBRO_ROOT"
+    exit 0
 fi
 R="$HYPRBRO_ROOT"
 say="$R/lingo/bin/bro-say"
@@ -25,6 +38,11 @@ fi
 
 sub="${1:-help}"
 [ $# -gt 0 ] && shift
+# `bro mouse options`, `bro lock settings`: explore an area in plain words. These read as a sentence even when the
+# first word is a real move, so they go to the phrasebook before the move sees a word it does not know.
+if [ $# -eq 1 ] && [ -x "$say" ]; then
+    case "$1" in options | settings) exec "$say" "$sub" "$1" ;; esac
+fi
 case "$sub" in
     deck) sub=longboard ;;
     -h | --help) sub=help ;;

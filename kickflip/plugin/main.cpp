@@ -24,6 +24,7 @@
 #include <hyprland/src/state/MonitorState.hpp>
 
 #include <cstdlib>
+#include <lua.hpp>
 
 // everything of ours is hidden: hot-reloaded builds never bind to each other's symbols
 #pragma GCC visibility push(hidden)
@@ -88,12 +89,13 @@ namespace kickflip {
         // ------------------------------------------------------------------------------------- hook
 
         void hkRenderWorkspace(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLMONITOR mon, PHLWORKSPACE ws, const Time::steady_tp& now, const CBox& box) {
+            // Both effects belong only to the plain full-monitor scene.
+            const bool FULL_MONITOR = mon && box.x == 0 && box.y == 0 &&
+                std::abs(box.width - mon->m_transformedSize.x) < 1 && std::abs(box.height - mon->m_transformedSize.y) < 1;
             bool drew = false;
-            if (g_state == eState::ACTIVE && g_kf && !g_kf->idle()) {
+            if (g_state == eState::ACTIVE && g_kf && FULL_MONITOR && !g_kf->idle()) {
                 try {
-                    // the cube only replaces the plain full-monitor scene
-                    if (box.x == 0 && box.y == 0 && mon && std::abs(box.width - mon->m_transformedSize.x) < 1 && std::abs(box.height - mon->m_transformedSize.y) < 1)
-                        drew = g_kf->onRenderWorkspace(ctx, mon, ws, now);
+                    drew = g_kf->onRenderWorkspace(ctx, mon, ws, now);
                 } catch (const std::exception& e) {
                     goInert(std::string("exception in render hook: ") + e.what());
                     drew = false;
@@ -102,10 +104,14 @@ namespace kickflip {
                     drew = false;
                 }
             }
+            if (!drew)
+                if (const auto ORIG = g_wsHook ? (access::FRenderWorkspace)g_wsHook->m_original : nullptr; ORIG)
+                    ORIG(self, ctx, mon, ws, now, box);
+
+            if (g_state == eState::ACTIVE && g_kf && FULL_MONITOR)
+                guarded("edge glow", [&] { g_kf->renderEdgeDwell(ctx, mon, now); });
             if (drew)
                 return;
-            if (const auto ORIG = g_wsHook ? (access::FRenderWorkspace)g_wsHook->m_original : nullptr; ORIG)
-                ORIG(self, ctx, mon, ws, now, box);
             // debug 3 + debug_dump: every normal frame too (walls tests: the first frame after a switch)
             if (g_state == eState::ACTIVE && config::debug() >= 3)
                 if (const auto DIR = config::dumpDir(); !DIR.empty())
@@ -215,6 +221,18 @@ namespace kickflip {
             if (!tag.empty() && (tag[0] == 'v' || tag[0] == 'V'))
                 tag.erase(0, 1);
             return tag;
+        }
+
+        int luaMoveWindow(lua_State* lua) {
+            const std::string_view DIRECTION = luaL_checkstring(lua, 1);
+            bool handled = false;
+            if (g_state == eState::ACTIVE && g_kf && (DIRECTION == "l" || DIRECTION == "r")) {
+                // If the action throws after moving the window, don't move it a second time.
+                handled = true;
+                guarded("move window", [&] { handled = g_kf->moveFocusedWindow(DIRECTION == "l" ? -1 : 1); });
+            }
+            lua_pushboolean(lua, handled);
+            return 1;
         }
 
         IPC::Socket1::SResponse hyprctl(const IPC::Socket1::SRequest& req) {
@@ -368,6 +386,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         // 7. gestures + hyprctl
         const int WRAPPED = wrapGestures();
         g_hyprctl         = HyprlandAPI::registerHyprCtlCommand(PHANDLE, IPC::Socket1::SCommand{.name = "kickflip", .match = IPC::Socket1::COMMAND_MATCH_PREFIX, .handler = hyprctl});
+
+        if (!HyprlandAPI::addLuaFunction(PHANDLE, "kickflip", "move_window", luaMoveWindow))
+            logWarn("smart window moves use the stock workspace move");
 
         g_state = eState::ACTIVE;
         LOG(Log::DEBUG, "[kickflip] {} active on Hyprland {} ({} swipe gesture(s) wrapped{})", KICKFLIP_VERSION, VERSION, WRAPPED, g_testMode ? ", TEST MODE" : "");

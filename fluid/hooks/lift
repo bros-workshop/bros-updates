@@ -1,0 +1,235 @@
+#!/usr/bin/python3 -I
+"""Run cursor-fluid with a private config and report what the renderer applied."""
+import base64
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import struct
+
+COMPONENT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(COMPONENT.parent / "lift/lib"))
+from lift import env as E
+
+EFFECTS = {"hackerman": "Hackerman", "dryice": "Dry Ice", "hellfire": "Hellfire", "adhd": "ADHD", "zalgo": "Zalgo"}
+REST = {"dryice": ("Dry Ice resting spill", 4), "hellfire": ("Hellfire resting torch", 6),
+        "hellfire.pilot": ("Hellfire settled pilot ember", 3), "adhd": ("ADHD parked sun", 4),
+        "zalgo": ("Zalgo early resting ring", 6)}
+SCENARIOS = {f"fluid.{k}": {"title": f"{v} following Lift's sweep"} for k, v in EFFECTS.items()}
+SCENARIOS.update({f"fluid.{k}.rest" if "." not in k else f"fluid.{k}":
+                  {"title": title, "settle_s": 7.5 if k.endswith(".pilot") else 2.5, "max_window_s": cap}
+                  for k, (title, cap) in REST.items()})
+SCENARIOS.update({f"fluid.glass.{p}": {"title": f"Hellfire under a glass tile and bar ({p})", "scene": "glass"}
+                  for p in ("every", "paced", "held")})
+UNIT = "cursor-fluid.service"
+TILE_RULE = 'hl.window_rule({ name = "hyprbro-lift-mouse-tile", %s })'
+BAR_RULE = 'hl.layer_rule({ name = "hyprbro-lift-mouse-bar", %s })'
+
+
+def decline(reason):
+    print(reason)
+    raise SystemExit(3)
+
+
+def hc(*args, js=False):
+    r = subprocess.run(["hyprctl", "--instance", os.environ["HYPRLAND_INSTANCE_SIGNATURE"],
+                        *(["-j"] if js else []), *args], capture_output=True, text=True, check=True, timeout=3)
+    return json.loads(r.stdout) if js else r.stdout.strip()
+
+
+def systemctl(*args, check=True):
+    return subprocess.run(["systemctl", "--user", *args, UNIT], check=check,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5).returncode
+
+
+def runtime_file(name):
+    return E.runtime_dir() / "hyprbro" / f"{name}.{os.environ['HYPRLAND_INSTANCE_SIGNATURE']}"
+
+
+def renderer():
+    override = os.environ.get("LIFT_CURSOR_FLUID")
+    installed = E.lib_dir() / "fluid/cursor-fluid"
+    choices = [override, installed]
+    if os.environ["LIFT_TARGET"] == "nested":
+        choices += [COMPONENT / "cursor-fluid", shutil.which("cursor-fluid")]
+    for path in choices:
+        if path and os.access(path, os.X_OK):
+            return Path(path).resolve()
+    decline("cursor-fluid daemon is unavailable for this target")
+
+
+def read_keys(path):
+    values = {}
+    if path.is_file():
+        for line in path.read_text().splitlines():
+            k, eq, v = line.split("#", 1)[0].partition("=")
+            if eq:
+                values[k.strip()] = v.strip()
+    return values
+
+
+def check(effect, glass_scene, monitor):
+    binary = renderer()
+    if b"cursor-fluid: effect '" not in binary.read_bytes():
+        decline("cursor-fluid build has no mouse-effect slot")
+    if effect == "hackerman" and not (binary.parent / "hackerman-glyphs.bin").is_file():
+        decline("Hackerman glyph atlas is unavailable for this target")
+    if not any(p["name"] == "hypr-outline" for p in hc("plugin", "list", js=True)):
+        decline("Outline plugin is unavailable for this target")
+    feed = runtime_file("cursor-shape")
+    header = feed.read_bytes()[:16] if feed.is_file() else b""
+    if len(header) != 16 or header[:8] != b"BROSCUR1" or (struct.unpack_from("=I", header, 12)[0] & 12) != 12:
+        decline("Outline cursor feed or glass pacing is unavailable")
+    if not any(m["name"] == monitor and m["dpmsStatus"] for m in hc("monitors", js=True)):
+        decline("target output is unavailable")
+    helper = os.environ.get("LIFT_HELPER")
+    if not helper and os.environ["LIFT_TARGET"] == "live":
+        decline("lift-helper is required to stop on input")
+    if glass_scene:
+        usage = subprocess.run([helper], capture_output=True, text=True, timeout=2).stderr if helper else ""
+        if "glass-bar" not in usage:
+            decline("glass scene needs the current lift-helper (make -C lift)")
+
+
+def prepare(sd, glass_scene):
+    pass_file = runtime_file("fx-pass")
+    original = base64.b64encode(pass_file.read_bytes()).decode() if pass_file.exists() else None
+    pause = os.environ.get("LIFT_MANAGE_SERVICES") == "1" and systemctl("is-active", "--quiet", check=False) == 0
+    E.write_json(sd / "restore.json", {"pass": original, "service": pause, "rules": glass_scene,
+                                      "sig": os.environ["HYPRLAND_INSTANCE_SIGNATURE"]})
+    if pause:
+        systemctl("stop")
+    if any(layer.get("namespace") == "cursor-fluid" for monitor in hc("layers", js=True).values()
+           for level in monitor["levels"].values() for layer in level):
+        decline("another cursor-fluid daemon is drawing on the target")
+    if glass_scene:
+        out = hc("eval", TILE_RULE % 'match = { class = "^lift-mouse-tile$" }, float = false, '
+                 'opacity = "0.68 override 0.68 override", no_blur = false, opaque = false')
+        bar = hc("eval", BAR_RULE % 'match = { namespace = "^hyprbro-lift-mouse-bar$" }, '
+                 'blur = true, xray = true, no_anim = true')
+        if out != "ok" or bar != "ok":
+            decline(f"glass scene rules did not apply ({out}, {bar})")
+
+
+def restore(sd):
+    state = E.read_json(sd / "restore.json")
+    if state is None:
+        return
+    if state["sig"] != os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        decline("mouse restore belongs to a different compositor")
+    if (E.runtime_dir() / "hypr" / state["sig"]).is_dir():
+        if state["rules"]:
+            for rule in (TILE_RULE, BAR_RULE):
+                if hc("eval", rule % "enabled = false") != "ok":
+                    decline("could not disable the temporary glass scene rule")
+        pass_file = runtime_file("fx-pass")
+        if state["pass"] is not None:
+            E.atomic_write(pass_file, base64.b64decode(state["pass"]).decode())
+        else:
+            pass_file.unlink(missing_ok=True)
+        pass_file.with_name(pass_file.name + ".tmp").unlink(missing_ok=True)
+    if state["service"]:
+        if (E.state_dir() / "bailed").exists():
+            # Bail has already enumerated active units when it signals Lift.
+            # Remember the paused service for unbail instead of starting it now.
+            with (E.state_dir() / "bail-stopped-units").open("a") as units:
+                units.write(UNIT + "\n")
+        else:
+            systemctl("start")
+    shutil.rmtree(sd / "config", ignore_errors=True)
+    (sd / "restore.json").unlink()
+
+
+def layer_names(monitor, layers):
+    return [layer["namespace"] for level in layers.get(monitor, {}).get("levels", {}).values()
+            for layer in level]
+
+
+def main(verb, sid=None, phase=None):
+    if verb == "list":
+        print(json.dumps({"lift": 1, "scenarios": [
+            {"id": sid, **spec, "group": "mouse", "managed_driver": True, "verbs": ["check"]}
+            for sid, spec in SCENARIOS.items()]}))
+        return
+    sd = Path(os.environ["LIFT_STATE_DIR"])
+    if verb in ("stop", "restore"):
+        restore(sd)
+        return
+    if os.environ["LIFT_TARGET"] == "live" and os.environ.get("HYPRBRO_NO_LIVE") == "1":
+        decline("live interaction is disabled")
+    if (E.state_dir() / "bailed").exists():
+        decline("Bail is active")
+    spec = SCENARIOS[sid]
+    monitor = os.environ["LIFT_MONITOR"]
+    glass_scene = spec.get("scene") == "glass"
+    effect = "hellfire" if glass_scene else sid.split(".")[1]
+    if verb == "check":
+        check(effect, glass_scene, monitor)
+        return
+    if verb == "prepare":
+        prepare(sd, glass_scene)
+        E.atomic_write(sd / "config/cursor-fluid/config", (COMPONENT / "config.default").read_text())
+        return
+    if phase == "baseline":
+        effect = "none"
+    glass = sid.split(".")[-1] if glass_scene else "paced"
+    config_dir = sd / "config" / "cursor-fluid"
+    config = config_dir / "config.effect"
+    if verb == "start":
+        chill = os.environ["LIFT_LEVEL"] == "chill"
+        # Fixed workload. Keep paced distinct from every, including on a bare output.
+        fps = 30 if chill else 60
+        covered_fps = 20 if chill else 30
+        values = {"effect": effect, "glass_updates": glass, "send_level": "chill" if chill else "full-send",
+                  "fps": fps, "idle_poll_hz": fps, "covered_fps": covered_fps, "fade_fps": 10 if chill else 20,
+                  # Keep the spill and sun alive during early rest at either power level.
+                  "idle_seconds": 5 if chill and "max_window_s" not in spec else 9}
+        if sid in ("fluid.hellfire.rest", "fluid.hellfire.pilot"):
+            values["hellfire.pilot"] = 0.1 if sid.endswith(".pilot") else 0
+        E.atomic_write(config, "".join(f"{k} = {v}\n" for k, v in values.items()))
+        # Baseline and effect use the same daemon and synthetic path. Only the effect maps a surface.
+        print(json.dumps({"argv": [str(renderer()), "--bench", "600", monitor,
+                                   "taps" if "max_window_s" in spec else "sweep"],
+                          "env": {"XDG_CONFIG_HOME": str(config_dir.parent), "CF_DEBUG": "1"}}))
+        return
+    if verb != "verify":
+        raise ValueError(f"unknown verb {verb}")
+    values = read_keys(config)
+    if values.get("effect") != effect or values.get("glass_updates") != glass:
+        decline("mouse benchmark config did not apply")
+    log = (sd / "driver.log").read_text()
+    if any(error in log for error in ("not in this build", "unknown config key", "bad value", "glyph atlas missing")):
+        decline(f"cursor-fluid did not accept the {effect} benchmark config")
+    layers = layer_names(monitor, hc("layers", js=True))
+    if glass_scene and "hyprbro-lift-mouse-bar" not in layers:
+        decline("glass bar did not map on the target output")
+    applied = {"effect": effect, "glass_updates": glass}
+    if effect != "none":
+        samples = re.findall(r"^\[" + re.escape(monitor) + r"\] effect (\w+) still\s+([\d.]+)s fps\s+(\d+)", log, re.M)
+        if not samples or samples[-1][0] != effect or "cursor-fluid" not in layers:
+            decline(f"{effect} did not render on the target output")
+        still, fps = float(samples[-1][1]), int(samples[-1][2])
+        if ("max_window_s" in spec) != (still > 0.5):
+            decline("renderer is outside the requested motion or rest phase")
+        if sid.endswith(".pilot") and fps != 8:
+            decline("Hellfire pilot did not settle at 8 fps")
+        pass_file = runtime_file("fx-pass")
+        if not pass_file.exists():
+            decline("renderer did not publish its glass policy")
+        blur = dict(line.split(maxsplit=1) for line in pass_file.read_text().splitlines() if line)
+        want_fps = "0" if glass == "every" else values["covered_fps"]
+        if blur.get("blur_hold") != str(int(glass == "held")) or blur.get("blur_fps") != want_fps:
+            decline(f"renderer did not apply {glass} glass updates")
+        applied.update(still_s=still, fps=fps, blur_fps=int(want_fps), blur_hold=glass == "held")
+    elif "cursor-fluid" in layers:
+        decline("mouse effect still visible in the baseline")
+    print(json.dumps(applied))
+
+
+try:
+    main(*sys.argv[1:])
+except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+    decline(str(exc))

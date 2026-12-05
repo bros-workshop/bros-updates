@@ -429,36 +429,38 @@ void ui_layout(struct layout *L, const struct config *cfg, int lw, int lh, float
 }
 
 // ------------------------------------------------------------------------------------------ shapes
-static void draw_band(cairo_t *cr, double w, double h, bool top, double u) {
-    // golden-era glass bar: translucent black, gloss on the upper half, bevel line at the inner edge
+static void draw_band(cairo_t *cr, double w, double h, bool top, double u, double ex, double ey) {
+    // golden-era glass bar: translucent black, gloss on the upper half, bevel line at the inner edge.
+    // ex, ey: CRT overscan - the bar runs on past the sides and its screen edge (gradients pad there)
+    double y0 = top ? -ey : 0, y1 = top ? h : h + ey;
     cairo_pattern_t *g = cairo_pattern_create_linear(0, 0, 0, h);
     cairo_pattern_add_color_stop_rgba(g, 0, 0.02, 0.02, 0.03, top ? 0.70 : 0.50);
     cairo_pattern_add_color_stop_rgba(g, 1, 0.02, 0.02, 0.03, top ? 0.52 : 0.70);
     cairo_set_source(cr, g);
-    cairo_rectangle(cr, 0, 0, w, h);
+    cairo_rectangle(cr, -ex, y0, w + 2 * ex, y1 - y0);
     cairo_fill(cr);
     cairo_pattern_destroy(g);
     cairo_pattern_t *gl = cairo_pattern_create_linear(0, 0, 0, h * 0.5);
     cairo_pattern_add_color_stop_rgba(gl, 0, 1, 1, 1, 0.13);
     cairo_pattern_add_color_stop_rgba(gl, 1, 1, 1, 1, 0.025);
     cairo_set_source(cr, gl);
-    cairo_rectangle(cr, 0, 0, w, h * 0.5);
+    cairo_rectangle(cr, -ex, top ? y0 : 0, w + 2 * ex, h * 0.5 - (top ? y0 : 0));
     cairo_fill(cr);
     cairo_pattern_destroy(gl);
     double lw = fmax(1, round(u));
     if (top) {
         cairo_set_source_rgba(cr, 1, 1, 1, 0.16);
-        cairo_rectangle(cr, 0, h - 2 * lw, w, lw);
+        cairo_rectangle(cr, -ex, h - 2 * lw, w + 2 * ex, lw);
         cairo_fill(cr);
         cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
-        cairo_rectangle(cr, 0, h - lw, w, lw);
+        cairo_rectangle(cr, -ex, h - lw, w + 2 * ex, lw);
         cairo_fill(cr);
     } else {
         cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
-        cairo_rectangle(cr, 0, 0, w, lw);
+        cairo_rectangle(cr, -ex, 0, w + 2 * ex, lw);
         cairo_fill(cr);
         cairo_set_source_rgba(cr, 1, 1, 1, 0.18);
-        cairo_rectangle(cr, 0, lw, w, lw);
+        cairo_rectangle(cr, -ex, lw, w + 2 * ex, lw);
         cairo_fill(cr);
     }
 }
@@ -1259,11 +1261,16 @@ static void build_static(struct locker *L, struct output *o, struct output_sprit
     for (int i = 0; i < SPR_COUNT; i++) sprite_clear(&sp->s[i]);
     if (sp->clock_only) return;
     if (cfg->bands == BANDS_CLASSIC) {
-        cairo_t *cr = sprite_canvas(&sp->s[SPR_TOP_BAND], (int)ly->top_band[2], (int)ceilf(ly->top_band[3]), 0, 0);
-        draw_band(cr, ly->top_band[2], ceilf(ly->top_band[3]), true, u);
+        int mx, my;   // CRT curvature: the bars run on past the frame so the curved picture keeps them
+        crt_overscan(cfg, o->pw, o->ph, &mx, &my);
+        float th = ceilf(ly->top_band[3]), bh = ceilf(ly->bot_band[3]);
+        cairo_t *cr = sprite_canvas(&sp->s[SPR_TOP_BAND], (int)ly->top_band[2] + 2 * mx, (int)th + my, -mx, -my);
+        cairo_translate(cr, mx, my);
+        draw_band(cr, ly->top_band[2], th, true, u, mx, my);
         cairo_destroy(cr);
-        cr = sprite_canvas(&sp->s[SPR_BOT_BAND], (int)ly->bot_band[2], (int)ceilf(ly->bot_band[3]), 0, floorf(ly->bot_band[1]));
-        draw_band(cr, ly->bot_band[2], ceilf(ly->bot_band[3]), false, u);
+        cr = sprite_canvas(&sp->s[SPR_BOT_BAND], (int)ly->bot_band[2] + 2 * mx, (int)bh + my, -mx, floorf(ly->bot_band[1]));
+        cairo_translate(cr, mx, 0);
+        draw_band(cr, ly->bot_band[2], bh, false, u, mx, my);
         cairo_destroy(cr);
     }
     bool neon = cfg->slider == SLIDER_NEON;

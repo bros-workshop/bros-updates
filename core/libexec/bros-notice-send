@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+exec python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from send import main; sys.exit(main())' "$here/../lib/notices" "$@"

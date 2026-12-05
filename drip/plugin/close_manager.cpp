@@ -19,6 +19,7 @@
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/output/Monitor.hpp>
+#include <hyprland/src/pointer/PointerManager.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/decorations/DecorationPositioner.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
@@ -31,6 +32,8 @@
 #include <cstdlib>
 #include <cmath>
 #include <format>
+#include <numbers>
+#include <utility>
 #include <sys/stat.h>
 
 DRIP_NS_BEGIN
@@ -46,6 +49,8 @@ DRIP_NS_BEGIN
     // progress by which a close effect has removed the window surface (the background blur fades out by then)
     static float goneAt(drip::Kind k) {
         switch (k) {
+            case drip::Kind::SLIME: return 0.21F;
+            case drip::Kind::SHATTER: return 0.15F;
             case drip::Kind::SCATTER: return 0.6F;
             case drip::Kind::GLITCH_OUT: return 0.8F;
             default: return BURN_END * 0.9F;
@@ -89,7 +94,7 @@ DRIP_NS_BEGIN
         return std::max(0.F, T / std::max(b.duration, 0.05F));
     }
 
-    CBox CBurnManager::boundsFor(drip::Kind kind, const CBox& boxPx, const Vector2D& fbSize, float scale) const {
+    CBox CBurnManager::boundsFor(drip::Kind kind, const CBox& boxPx, const Vector2D& fbSize, float scale, float force, bool reduced) const {
         drip::FrameInput in;
         in.box[0]    = boxPx.x;
         in.box[1]    = boxPx.y;
@@ -98,6 +103,8 @@ DRIP_NS_BEGIN
         in.fbSize[0] = fbSize.x;
         in.fbSize[1] = fbSize.y;
         in.scale     = scale;
+        in.force = force;
+        in.shatterReducedMotion = reduced;
         float out[4] = {0, 0, 0, 0};
         drip::effectBounds(kind, in, out);
         return CBox{out[0], out[1], out[2], out[3]};
@@ -114,7 +121,7 @@ DRIP_NS_BEGIN
         const auto MON = b.monitor.lock();
         if (!MON)
             return;
-        addDamagePx(MON, boundsFor(b.kind, b.burnPx, b.monSize, b.monScale));
+        addDamagePx(MON, boundsFor(b.kind, b.burnPx, b.monSize, b.monScale, b.force, b.shatterReducedMotion));
         addDamagePx(MON, b.lastDrawnBounds);
     }
 
@@ -177,6 +184,49 @@ DRIP_NS_BEGIN
 
     // ------------------------------------------------------------------------------- adoption
 
+    static constexpr auto POINTER_HISTORY = std::chrono::milliseconds(120);
+
+    void CBurnManager::onPointerMove(const Vector2D& position) {
+        if (!std::isfinite(position.x) || !std::isfinite(position.y) || position == m_pointer.position)
+            return;
+        const auto NOW = Clock::now();
+        const auto AGE = NOW - m_pointer.time;
+        const auto DELTA = position - m_pointer.position;
+        // Weight the most recent motion and discard large jumps such as cross-monitor cursor warps.
+        if (m_pointer.time == Clock::time_point{} || DELTA.size() >= 200.0)
+            m_pointer.recentDelta = {};
+        else if (AGE >= POINTER_HISTORY)
+            m_pointer.recentDelta = DELTA;
+        else {
+            const double MS = std::chrono::duration<double, std::milli>(AGE).count();
+            m_pointer.recentDelta = m_pointer.recentDelta * std::exp(-MS / 40.0) + DELTA;
+        }
+        m_pointer.position = position;
+        m_pointer.time = NOW;
+    }
+
+    // Freeze the recent heading before the compositor's close path can refocus and warp the pointer.
+    void CBurnManager::onWindowClose(const PHLWINDOW& window) {
+        m_closeInput = {};
+        if (!window || !Pointer::mgr() || !config::enabled() || config::shatterReducedMotion())
+            return;
+        const auto MON = window->m_monitor.lock();
+        if (!MON)
+            return;
+        const Vector2D cursor = Pointer::mgr()->position();
+        const CBox monitor{MON->m_position, MON->m_size};
+        if (!std::isfinite(cursor.x) || !std::isfinite(cursor.y) || !monitor.containsPoint(cursor))
+            return;
+        const auto presentation = window->presentation().renderPresentation();
+        const Vector2D origin = window->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT)
+                              + presentation.workspaceOffset + presentation.floatingOffset;
+        m_closeInput.window = window;
+        m_closeInput.position = cursor - origin;
+        m_closeInput.size = window->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+        if (Clock::now() - m_pointer.time < POINTER_HISTORY && (cursor - m_pointer.position).size() < 3.0)
+            m_closeInput.delta = m_pointer.recentDelta;
+    }
+
     bool CBurnManager::adopt(const PHLWINDOW& window, const SP<Desktop::CWindowFadeout>& fadeout, float sourceAlpha) {
         // every "no" is logged at DEBUG so "why didn't this window burn?" is answerable from the log
         auto no = [](const std::string& why) {
@@ -187,9 +237,12 @@ DRIP_NS_BEGIN
         if (!isActive() || !window || !fadeout)
             return no("plugin inactive or no window");
 
+        const auto INPUT = m_closeInput.window.lock() == window ? std::exchange(m_closeInput, {}) : decltype(m_closeInput){};
         const auto CHOICE = chooseClose(window);
         if (CHOICE.kind == drip::Kind::NONE)
             return no(CHOICE.why);
+        if (CHOICE.shatterReducedMotion && (!fx::lib() || !fx::lib()->ready(CHOICE.kind, true)))
+            return no("Shatter crossfade is unavailable");
 
         if ((int)m_burns.size() >= config::maxConcurrent())
             return no("max_concurrent close effects already running");
@@ -292,6 +345,23 @@ DRIP_NS_BEGIN
         if (const float DSEED = config::debugSeed(); DSEED >= 0.F)
             b.seed = DSEED; // tests: reproducible frames
         b.kind     = CHOICE.kind;
+        b.shatterReducedMotion = CHOICE.shatterReducedMotion;
+        if (b.kind == drip::Kind::SHATTER && !b.shatterReducedMotion) {
+            b.force = config::shatterForce();
+            const Vector2D paper{INPUT.size.x + L + R, INPUT.size.y + T + B};
+            const Vector2D hit{INPUT.position.x + L, INPUT.position.y + T};
+            if (INPUT.window && paper.x > 0.0 && paper.y > 0.0 && CBox{0,0,paper.x,paper.y}.containsPoint(hit))
+                b.impact = {hit.x / paper.x, hit.y / paper.y};
+            if (frameLog())
+                LOG(Log::DEBUG, "[hypr-drip] shatter impact {:.3f},{:.3f} force {:.2f}", b.impact.x, b.impact.y, b.force);
+        }
+        if (b.kind == drip::Kind::SLIME) {
+            const float fallback = (2.F * b.seed - 1.F) * std::numbers::pi_v<float>;
+            b.slashAngle = INPUT.delta.size() >= 2.0 ? static_cast<float>(std::atan2(INPUT.delta.y, INPUT.delta.x)) : fallback;
+            b.combo = config::combo();
+            if (frameLog())
+                LOG(Log::DEBUG, "[hypr-drip] slime close heading {:.3f} combo {}", b.slashAngle, b.combo);
+        }
         b.duration = CHOICE.duration;
         b.start    = Clock::now();
         b.what     = std::format("{}: {}", META.appID(), META.title());
@@ -303,6 +373,7 @@ DRIP_NS_BEGIN
         const auto WSP  = fadeout->workspace().lock();
         const auto KIND = b.kind;
         const auto DUR  = b.duration;
+        const bool reduced = b.shatterReducedMotion;
         m_burns.emplace_back(std::move(b));
         damageBurn(m_burns.back()); // also schedules the first frame
         armTimer();
@@ -310,7 +381,7 @@ DRIP_NS_BEGIN
             playFwoosh();
         // the layout already re-tiled the neighbors: make them wait for the effect instead of rushing in
         // (the burn uses neighbor_delay as is; shorter effects hold proportionally shorter)
-        if (PLANE == Desktop::FADEOUT_PLANE_WINDOW_TILED) {
+        if (!reduced && PLANE == Desktop::FADEOUT_PLANE_WINDOW_TILED) {
             const float HOLD = KIND == drip::Kind::BURN ? config::neighborDelay() : config::neighborDelay() * std::clamp(DUR / 1.8F, 0.3F, 1.F);
             hold::onBurnStarted(window, WSP, HOLD);
         }
@@ -414,7 +485,8 @@ DRIP_NS_BEGIN
 
             // frosted background under the not-yet-burned surface, fading out as the front eats it
             if (b.blurBehind && config::blur() && mode == Render::eSceneMode::MONITOR) {
-                const float BLURA = std::sqrt(ALPHA) * (1.F - smooth01(0.05F, goneAt(b.kind), P));
+                const float fade = b.shatterReducedMotion ? smooth01(0.F, 1.F, P) : smooth01(0.05F, goneAt(b.kind), P);
+                const float BLURA = std::sqrt(ALPHA) * (1.F - fade);
                 if (BLURA > 0.003F) {
                     CRectPassElement::SRectData blur;
                     blur.box           = b.winPx.copy().translate(offsetPx);
@@ -440,8 +512,13 @@ DRIP_NS_BEGIN
             d.time     = T;
             d.seed     = b.seed;
             d.scale    = b.monScale;
+            d.slashAngle = b.slashAngle;
+            d.combo      = b.combo;
+            d.impact     = b.impact;
+            d.force      = b.force;
+            d.shatterReducedMotion = b.shatterReducedMotion;
             if (!RMODACTIVE) {
-                const auto BPX  = boundsFor(b.kind, d.drawPx, b.monSize, b.monScale);
+                const auto BPX  = boundsFor(b.kind, d.drawPx, b.monSize, b.monScale, b.force, b.shatterReducedMotion);
                 d.boundsLogical = BPX.copy().scale(1.0 / b.monScale).expand(2);
             } else
                 d.boundsLogical = CBox{0, 0, monitor->m_size.x, monitor->m_size.y};
@@ -461,7 +538,7 @@ DRIP_NS_BEGIN
             return;
         }
         auto kind = d.kind;
-        if (!fx::ready(kind))
+        if (!d.shatterReducedMotion && !fx::ready(kind))
             kind = drip::Kind::BURN; // an effect that failed to build falls back to the burn
 
         const auto TEX = d.fb ? d.fb->getTexture() : nullptr;
@@ -529,6 +606,14 @@ DRIP_NS_BEGIN
         in.time      = d.time;
         in.seed      = d.seed;
         in.alpha     = std::clamp(d.alpha, 0.F, 1.F);
+
+        in.slashAngle = d.slashAngle;
+        in.combo = d.combo;
+        in.impact[0] = static_cast<float>(d.impact.x);
+        in.impact[1] = static_cast<float>(d.impact.y);
+        in.force = d.force;
+        in.shatterReducedMotion = d.shatterReducedMotion;
+        in.captureSlimeBackdrop = kind == drip::Kind::SLIME && config::refraction();
 
         if (!m_loggedFirstDraw) {
             m_loggedFirstDraw = true;

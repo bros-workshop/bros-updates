@@ -1,0 +1,471 @@
+"""Session notice receiver, Wayland surface supervisor, and preview entry point."""
+import argparse
+import asyncio
+from dataclasses import dataclass
+import fcntl
+import json
+import math
+import os
+from pathlib import Path
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import time
+
+from PIL import Image
+
+from model import BASE_SECONDS, Card, DiagnosticLog, Event, PACKET_LIMIT, friendly, socket_path, state_dir
+from render import DPI, GAP, PAD, image, palette
+from send import deliver
+from settings import load
+
+ROOT = Path(__file__).absolute().parents[3]
+ANCHORS = {"top-right": 9, "top-left": 5, "bottom-right": 10, "bottom-left": 6}
+CLOSE_HEADER = struct.Struct("=21I")
+CARD_HEADER = struct.Struct("=33I")
+MAX_CLIENTS = 16
+FRAME_TIMEOUT = .35
+ADMISSION_TIMEOUT = .5
+CONFIG_SOURCE = "hyprland-config"
+
+
+def read_json(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def current_deck():
+    return read_json(Path(os.environ.get("HYPRBRO_DECK") or state_dir() / "deck.json"))
+
+
+def current_colors():
+    return palette(current_deck())
+
+
+def still():
+    motion = os.environ.get("HYPRBRO_MOTION")
+    if motion == "less":
+        return True
+    welcome = state_dir() / "welcome"
+    prefs = (welcome / "preferences.json", welcome / "state.json",
+             Path("/var/lib/bros-install/welcome-preferences.json"))
+    for path in prefs if motion != "full" else ():
+        data = read_json(path)
+        if isinstance(data, dict) and data.get("motion") in ("full", "less"):
+            if data["motion"] == "less":
+                return True
+            break
+    deck = current_deck()
+    resolved = deck.get("_resolved") if isinstance(deck, dict) else None
+    return isinstance(resolved, dict) and resolved.get("less_motion") is True
+
+
+async def command(*args, timeout=.3):
+    try:
+        process = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.PIPE,
+                                                       stderr=asyncio.subprocess.DEVNULL)
+    except OSError:
+        return None
+    try:
+        output, _ = await asyncio.wait_for(process.communicate(), timeout)
+        if process.returncode == 0:
+            return output.decode("utf-8", errors="replace")
+    except asyncio.TimeoutError:
+        return None
+    finally:
+        if process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+            await process.wait()
+    return None
+
+
+@dataclass
+class Notice:
+    id: int
+    card: Card
+    born: float
+    expires: float
+    animated: bool
+    opens_log: bool
+
+
+class Session:
+    def __init__(self, surface):
+        self.surface = surface
+        self.log = DiagnosticLog(state_dir() / "notices.jsonl")
+        self.room = asyncio.Lock()
+        self.active = []
+        self.next_id = 1
+        self.next_frame = 1
+        self.admitting = {}
+        self.showing = {}
+        self.changed = asyncio.Event()
+        self.visible = asyncio.Event()
+        self.position = "top-right"
+        self.colors = current_colors()
+        self.dnd_checked = float("-inf")
+        self.dnd = False
+        self.config_seen = None
+        self.child = None
+        self.card_clicks = False
+        self.stop = asyncio.Event()
+
+    async def start_surface(self):
+        self.child = await asyncio.create_subprocess_exec(
+            self.surface, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            env={**os.environ, "BROS_NOTICES_CARD_CLICKS": "1"})
+        ready = await asyncio.wait_for(self.child.stdout.readline(), 2)
+        self.card_clicks = ready == b"ready clicks\n"
+        if ready not in (b"ready\n", b"ready clicks\n"):
+            raise RuntimeError("notice surface didn’t start")
+
+    async def close_surface(self):
+        if self.child and self.child.returncode is None:
+            self.child.stdin.close()
+            try:
+                await asyncio.wait_for(self.child.wait(), .5)
+            except asyncio.TimeoutError:
+                self.child.kill()
+                await self.child.wait()
+
+    async def quiet(self, now):
+        if now - self.dnd_checked >= .4:
+            self.dnd = ((await command("noctalia", "msg", "notification-dnd-status", timeout=.12))
+                        or "").strip() == "on"
+            self.dnd_checked = now
+        return self.dnd
+
+    async def accept(self, event):
+        async with self.room:
+            settings = load()
+            if not settings["enabled"] or self.child.returncode is not None:
+                return None
+            if (state_dir() / "bailed").is_file():
+                return None
+            if event.source == CONFIG_SOURCE and event.raw == self.config_seen:
+                return b"ok"
+            card = friendly(event)
+            now = time.monotonic()
+            quiet = card.severity != "bad" and await self.quiet(now)
+            if quiet:
+                self.log.append(event)
+                return b"ok"
+            self.position = settings["position"]
+            self.colors = current_colors()
+            self.active = [notice for notice in self.active if notice.expires > now]
+            duration = BASE_SECONDS[card.severity]
+            discard = None
+            if len(self.active) == 3:
+                rank = {"good": 0, "warn": 1, "bad": 2}
+                discard = min(self.active, key=lambda notice: rank[notice.card.severity])
+                if rank[discard.card.severity] > rank[card.severity]:
+                    self.log.append(event)
+                    return b"ok"
+                self.active.remove(discard)
+            ident = self.next_id
+            self.active.append(Notice(ident, card, now, now + duration * settings["duration"] / 100,
+                                      card.severity == "bad" and not still(), event.source.casefold() != "preview"))
+            self.next_id = self.next_id % (2**32 - 1) + 1
+            shown = asyncio.get_running_loop().create_future()
+            self.admitting[ident] = shown
+            self.changed.set()
+            committed = False
+            try:
+                await asyncio.wait_for(shown, FRAME_TIMEOUT)
+                self.log.append(event)
+                committed = True
+            except asyncio.TimeoutError:
+                return b"retry"
+            finally:
+                self.admitting.pop(ident, None)
+                self.showing.clear()
+                if not committed:
+                    self.active = [notice for notice in self.active if notice.id != ident]
+                    if discard and discard.expires > time.monotonic():
+                        self.active.append(discard)
+                        self.active.sort(key=lambda notice: notice.born)
+                    self.changed.set()
+            if event.source == CONFIG_SOURCE:
+                self.config_seen = event.raw
+            return b"ok"
+
+    async def clients(self, listener):
+        loop = asyncio.get_running_loop()
+        pending = set()
+
+        async def serve(client):
+            with client:
+                try:
+                    packet = await asyncio.wait_for(loop.sock_recv(client, PACKET_LIMIT + 1), 1)
+                    event = Event.load(packet)
+                    stop = event == Event("bros-notices-control", "info", "stop")
+                    if stop:
+                        await loop.sock_sendall(client, b"ok")
+                        self.stop.set()
+                        return
+                    try:
+                        response = await asyncio.wait_for(self.accept(event), ADMISSION_TIMEOUT)
+                    except asyncio.TimeoutError:
+                        response = b"retry"
+                    if response:
+                        await asyncio.wait_for(loop.sock_sendall(client, response), .08)
+                except (OSError, TimeoutError, ValueError, UnicodeError):
+                    pass
+
+        try:
+            while True:
+                client, _ = await loop.sock_accept(listener)
+                if len(pending) >= MAX_CLIENTS:
+                    client.close()
+                    continue
+                task = asyncio.create_task(serve(client))
+                pending.add(task)
+                task.add_done_callback(pending.discard)
+        finally:
+            await cancel(pending)
+
+    async def refresh_config(self, *, retry=True):
+        output = await command("hyprctl", "-j", "configerrors", timeout=.4)
+        if output is None:
+            return
+        try:
+            errors = json.loads(output)
+        except ValueError:
+            return
+        if not isinstance(errors, list) or not all(isinstance(error, str) for error in errors):
+            return
+        raw = "\n".join(errors).strip("\n")
+        if not raw.strip():
+            async with self.room:
+                self.config_seen = None
+            return
+        event = Event(CONFIG_SOURCE, "error", raw)
+        if len(event.packet()) <= PACKET_LIMIT:
+            try:
+                response = await self.accept(event)
+                if retry and response == b"retry":
+                    await asyncio.sleep(.25)
+                    await self.refresh_config(retry=False)
+            except (OSError, UnicodeError):
+                pass
+
+    async def config_watch(self, sock):
+        loop = asyncio.get_running_loop()
+        while not self.stop.is_set():
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as events:
+                events.setblocking(False)
+                try:
+                    await loop.sock_connect(events, str(sock))
+                    await self.refresh_config()
+                    fragment = b""
+                    while packet := await loop.sock_recv(events, 16384):
+                        lines = (fragment + packet).split(b"\n")
+                        fragment = lines.pop()
+                        if len(fragment) > 65536:
+                            fragment = b""
+                        if any(line.startswith(b"configreloaded>>") for line in lines):
+                            await self.refresh_config()
+                    self.stop.set()
+                    return
+                except OSError:
+                    await asyncio.sleep(1)
+
+    async def preferences(self):
+        while True:
+            await self.visible.wait()
+            await asyncio.sleep(.3)
+            if not self.visible.is_set():
+                continue
+            if (state_dir() / "bailed").is_file():
+                self.stop.set()
+                return
+            prefs = load()
+            if not prefs["enabled"]:
+                self.active.clear()
+                self.changed.set()
+            elif prefs["position"] != self.position:
+                self.position = prefs["position"]
+                self.changed.set()
+
+    def open_log(self):
+        try:
+            subprocess.Popen(
+                [sys.executable, "-I", "-B", str(ROOT / "notices/bin/log_dialog.py")],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError as err:
+            print(f"bros-notices: could not open the notice log: {err}", file=sys.stderr)
+
+    async def clicks(self):
+        while data := await self.child.stdout.readline():
+            try:
+                verb, number = data.split()
+                ident = int(number)
+            except ValueError:
+                continue
+            if verb in (b"click", b"open"):
+                notice = next((item for item in self.active if item.id == ident), None)
+                if notice is None or notice.expires <= time.monotonic():
+                    continue
+                if verb == b"open" and notice.opens_log and load()["click"] == "open":
+                    self.open_log()
+                self.active = [notice for notice in self.active if notice.id != ident]
+                self.changed.set()
+            elif verb == b"shown":
+                for future in self.showing.pop(ident, ()):
+                    if not future.done():
+                        future.set_result(None)
+        self.stop.set()
+
+    async def paint(self):
+        was_visible = False
+        while True:
+            self.changed.clear()
+            now = time.monotonic()
+            self.active = [notice for notice in self.active if notice.expires > now]
+            if self.active:
+                self.visible.set()
+                serial = self.next_frame
+                self.next_frame = self.next_frame % (2**32 - 1) + 1
+                header, pixels = self.frame(now, serial)
+                pending = [self.admitting[notice.id] for notice in self.active if notice.id in self.admitting]
+                if pending:
+                    self.showing[serial] = pending
+                self.child.stdin.write(header + pixels)
+                await self.child.stdin.drain()
+            elif was_visible:
+                self.visible.clear()
+                self.child.stdin.write(bytes(self.frame_header().size))
+                await self.child.stdin.drain()
+            was_visible = bool(self.active)
+            delay = min((notice.expires - now for notice in self.active), default=None)
+            if any(notice.animated and now - notice.born < 1.8 for notice in self.active):
+                delay = min(delay, .085)
+            try:
+                await asyncio.wait_for(self.changed.wait(), delay)
+            except asyncio.TimeoutError:
+                pass
+
+    def frame_header(self):
+        return CARD_HEADER if self.card_clicks else CLOSE_HEADER
+
+    def frame(self, now, serial):
+        items = []
+        for notice in self.active if self.position.startswith("top") else reversed(self.active):
+            age = now - notice.born
+            pulse = .9 * math.sin(math.pi * age / 1.8)**2 if notice.animated and 0 <= age < 1.8 else 0
+            raster, hit = image(notice.card, self.colors, pulse)
+            items.append((notice.id, raster, hit))
+        width = items[0][1].width // DPI
+        height = sum(raster.height // DPI for _, raster, _ in items) - GAP * (len(items) - 1)
+        sheet = Image.new("RGBA", (width * DPI, height * DPI))
+        hits = []
+        y = 0
+        for ident, raster, (hx, hy, hw, hh) in items:
+            sheet.alpha_composite(raster, (0, y * DPI))
+            body = (PAD, y + PAD, raster.width // DPI - 2 * PAD, raster.height // DPI - 2 * PAD)
+            hits.append(ident)
+            if self.card_clicks:
+                hits.extend(body)
+            hits.extend((hx, hy + y, hw, hh))
+            y += raster.height // DPI - GAP
+        protocol = self.frame_header()
+        header = protocol.pack(serial, width, height, ANCHORS[self.position], DPI, len(items),
+                               *hits, *([0] * (protocol.size // 4 - 6 - len(hits))))
+        return header, sheet.convert("RGBa").tobytes("raw", "BGRa" if sys.byteorder == "little" else "aRGB")
+
+
+async def cancel(tasks):
+    tasks = list(tasks)
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def run(surface):
+    sock = socket_path()
+    lock_fd = os.open(sock.with_suffix(".lock"), os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_RDWR, 0o600)
+    with os.fdopen(lock_fd, "rb"):
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        session = Session(surface)
+        try:
+            await session.start_surface()
+            if sock.exists():
+                attrs = sock.lstat()
+                if not stat.S_ISSOCK(attrs.st_mode) or attrs.st_uid != os.getuid():
+                    raise OSError("unsafe notice socket")
+                sock.unlink()
+            with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
+                old = os.umask(0o177)
+                try:
+                    listener.bind(str(sock))
+                finally:
+                    os.umask(old)
+                try:
+                    listener.listen(MAX_CLIENTS)
+                    listener.setblocking(False)
+                    loop = asyncio.get_running_loop()
+                    for sig in (signal.SIGINT, signal.SIGTERM):
+                        loop.add_signal_handler(sig, session.stop.set)
+                    events = sock.parent / "hypr" / os.environ["HYPRLAND_INSTANCE_SIGNATURE"] / ".socket2.sock"
+                    workers = [asyncio.create_task(coro) for coro in
+                               (session.clients(listener), session.clicks(), session.paint(),
+                                session.config_watch(events), session.preferences(), session.stop.wait())]
+                    try:
+                        done, _ = await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
+                        for worker in done:
+                            worker.result()
+                    finally:
+                        await cancel(workers)
+                finally:
+                    sock.unlink(missing_ok=True)
+        finally:
+            await session.close_surface()
+
+
+def preview(path, deck):
+    colors = current_colors()
+    if deck:
+        if not deck.replace("-", "").isalnum():
+            raise ValueError("invalid preview deck")
+        colors = palette(read_json(ROOT / "longboard" / "decks" / deck / "deck.json"))
+    sample = Event("hyprland-config", "error", "Config error in file ~/.config/hypr/monitors.lua at line 12")
+    raster, _ = image(friendly(sample), colors)
+    raster.resize((raster.width // DPI, raster.height // DPI), Image.Resampling.LANCZOS).save(path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--surface", metavar="PATH")
+    opts = parser.add_mutually_exclusive_group()
+    opts.add_argument("--preview", type=Path, metavar="PNG")
+    opts.add_argument("--stop", action="store_true")
+    parser.add_argument("--deck")
+    args = parser.parse_args()
+    try:
+        if args.preview:
+            preview(args.preview, args.deck)
+        elif args.stop:
+            deliver(Event("bros-notices-control", "info", "stop"))
+        elif args.surface:
+            asyncio.run(run(args.surface))
+        else:
+            parser.error("use --surface PATH, --preview PNG or --stop")
+    except (OSError, ValueError, TimeoutError, RuntimeError) as err:
+        parser.exit(1, f"bros-notices: {err}\n")
+
+
+if __name__ == "__main__":
+    main()

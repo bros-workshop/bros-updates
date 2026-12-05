@@ -126,6 +126,12 @@ have_hash=$(jq -r .boot_hash "$R/varlib/hyprbro/dropin/installed.json" 2>/dev/nu
 s=$R/plythemes/hyprbro/hyprbro.script
 grep -q '^cfg.n_rotation = 2;' "$s" && grep -q 'cfg.rotation\[1\] = "verbose";' "$s" &&
     ok "the user's dropin.json rotation (orbit, verbose) is what the splash shuffles" || bad "user rotation not honored"
+metrics_unit="$R/systemd/hyprbro-boot-metrics.service"
+metrics_link="$R/systemd/sysinit.target.wants/hyprbro-boot-metrics.service"
+metrics_target=../hyprbro-boot-metrics.service
+cmp -s "$metrics_unit" "$dropin/plymouth/hyprbro-boot-metrics.service" &&
+    [ "$(readlink "$metrics_link")" = "$metrics_target" ] && [ -x "$R/plythemes/hyprbro/boot-metrics" ] &&
+    ok "Verbose shuffle installs the collector, unit, and sysinit link" || bad "metrics installation"
 grep -q 'limine_history: 2 older images' "$W/install1.log" && ok "limine_history images listed as information, not checked" || bad "history not reported"
 grep -q '^comment: machine-id=' "$R/boot/limine.conf" && [ "$(grep -A1 '^comment: machine-id=' "$R/boot/limine.conf" | tail -1)" = "/+CachyOS" ] &&
     ok "global 'comment: machine-id=...' still active, still right above /+CachyOS" || bad "machine-id comment moved or lost"
@@ -143,12 +149,40 @@ grep -q -E '^   greeter: +not run' "$W/install2.log" && ok "greeter left alone b
 grep -q 'no initramfs rebuild needed' "$W/install2.log" && ok "second run skipped the rebuild" || bad "second run rebuilt"
 grep -q 'already up to date' "$W/install2.log" && ok "limine.conf unchanged on the second run" || bad "limine.conf rewritten on the second run"
 
+echo "--- repair missing metrics link without rebuilding"
+rm -f -- "$metrics_link"
+box "$dropin/hooks/install-root" --only plymouth > "$W/metrics-repair.log" 2>&1; rc=$?
+[ $rc = 0 ] && [ "$(readlink "$metrics_link")" = "$metrics_target" ] &&
+    grep -q 'no initramfs rebuild needed' "$W/metrics-repair.log" &&
+    ok "retry repairs the link without rebuilding" || bad "metrics retry"
+echo "--- protect foreign metrics files"
+cp -- "$metrics_unit" "$W/ours.service"
+printf '[Unit]\nDescription=Foreign metrics fixture\n' > "$W/foreign.service"
+cp -- "$W/foreign.service" "$metrics_unit"
+box "$dropin/hooks/install-root" --only plymouth > "$W/metrics-foreign-unit.log" 2>&1; rc=$?
+[ "$rc" -ne 0 ] && cmp -s "$metrics_unit" "$W/foreign.service" &&
+    [ "$(readlink "$metrics_link")" = "$metrics_target" ] &&
+    grep -q 'will not replace a foreign unit at' "$W/metrics-foreign-unit.log" &&
+    ok "foreign service and its link preserved" || bad "foreign service protection"
+cp -- "$W/ours.service" "$metrics_unit"
+rm -- "$metrics_link"
+ln -s ../foreign.service "$metrics_link"
+box "$dropin/hooks/install-root" --only plymouth > "$W/metrics-foreign-link.log" 2>&1; rc=$?
+[ "$rc" -ne 0 ] && [ "$(readlink "$metrics_link")" = ../foreign.service ] &&
+    cmp -s "$metrics_unit" "$W/ours.service" &&
+    grep -q 'will not replace a foreign unit link at' "$W/metrics-foreign-link.log" &&
+    ok "foreign link and the current service preserved" || bad "foreign link protection"
+rm -- "$metrics_link"
+ln -s "$metrics_target" "$metrics_link"
+
 echo "--- disable the BrOS splash, sign-in theme, and boot menu artwork"
 printf '%s\n' '{"plymouth":"off","greeter":false,"limine":{"wallpaper":false}}' > "$W/disabled.json"
 box env DROPIN_SETTINGS_FILE="$W/disabled.json" "$dropin/hooks/install-root" > "$W/disabled.log" 2>&1; rc=$?
 [ $rc = 0 ] && ok "disabled options applied" || bad "disabling boot options exited $rc"
 grep -q '^Theme=spinner' "$R/etc_plymouth/plymouthd.conf" && [ ! -e "$R/plythemes/hyprbro" ] &&
     ok "Off restores the prior system splash" || bad "BrOS splash remained active"
+[ ! -e "$metrics_unit" ] && [ ! -L "$metrics_link" ] &&
+    ok "Off removes the metrics unit and link" || bad "metrics service still installed"
 [ ! -e "$R/sddmconf/zz-hyprbro-dropin.conf" ] && [ ! -e "$R/sddmthemes/hyprbro" ] &&
     ok "Off restores the prior sign-in theme" || bad "BrOS sign-in theme remained active"
 [ "$(magick identify -format '%wx%h' "$R/boot/hyprbro/dropin-wallpaper.png")" = 1x1 ] &&
@@ -158,6 +192,8 @@ echo "--- uninstall"
 box "$dropin/hooks/install-root" --uninstall > "$W/uninstall.log" 2>&1; rc=$?
 sed 's/^/    /' "$W/uninstall.log" | tail -20
 [ $rc = 0 ] && ok "uninstall exit 0" || bad "uninstall exit $rc"
+[ ! -e "$metrics_unit" ] && [ ! -L "$metrics_link" ] &&
+    ok "uninstall leaves no metrics unit or link" || bad "metrics left after uninstall"
 snap > "$W/after.sha"
 # limine.conf: its kernel entries are rewritten by limine-mkinitcpio (checked separately below);
 # limine.conf.old: limine-entry-tool's own rolling backup, written whenever it updates entries
@@ -177,5 +213,13 @@ grep -q 'hyprbro' "$R/boot/limine.conf" && bad "hyprbro still mentioned in limin
 cmp -s "$here/fixtures/plymouthd.conf" "$R/etc_plymouth/plymouthd.conf" && [ ! -e "$R/etc_plymouth/plymouthd.confe" ] &&
     ok "plymouthd.conf is the fixture again (Theme=spinner), no plymouthd.confe left" || bad "plymouth config not restored"
 hist | diff -q - "$W/history.sha" >/dev/null && ok "limine_history untouched through install, re-run and uninstall" || bad "limine_history changed"
+echo "--- preserve foreign metrics files on uninstall"
+cp -- "$W/foreign.service" "$metrics_unit"
+ln -s "$metrics_target" "$metrics_link"
+box "$dropin/hooks/install-root" --only plymouth --uninstall > "$W/uninstall-foreign-metrics.log" 2>&1; rc=$?
+[ "$rc" = 0 ] && cmp -s "$metrics_unit" "$W/foreign.service" &&
+    [ "$(readlink "$metrics_link")" = "$metrics_target" ] &&
+    ok "uninstall preserves the foreign unit and the link that points to it" || bad "foreign uninstall protection"
+rm -- "$metrics_link" "$metrics_unit"
 echo "$fails failure(s); logs in $W"
 exit $fails

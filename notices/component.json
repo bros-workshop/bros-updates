@@ -1,0 +1,9 @@
+{
+  "name": "notices",
+  "title": "Notices",
+  "description": "BrOS desktop notices and a bridge for Hyprland diagnostics.",
+  "order": 65,
+  "plugin": true,
+  "pacman": ["hyprland", "gcc", "make", "pkgconf", "binutils", "glib2", "wayland", "wayland-protocols", "jq", "noctalia", "gtk4", "python", "python-gobject", "python-pillow"],
+  "aur": []
+}

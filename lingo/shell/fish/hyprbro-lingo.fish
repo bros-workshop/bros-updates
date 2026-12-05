@@ -12,15 +12,17 @@ set -g __bro_cosmetic 0
 if set -q __bro_term_shell; and test -t 0; and test -t 1; and not set -q SSH_CONNECTION; and not set -q SSH_TTY
     set __bro_cosmetic 1
 end
-test $__bro_cosmetic = 1; or set -q hyprbro_lingo_everywhere; or return
 set -q __bro_lingo_loaded; and return
-set -g __bro_lingo_loaded 1
-
-if not set -q HYPRBRO_ROOT; or not test -d "$HYPRBRO_ROOT/lingo"
-    set -l b (command -s bro)
-    test -n "$b"; or return
-    set -gx HYPRBRO_ROOT (path dirname (path dirname (realpath $b)))
+test $__bro_cosmetic = 1; or set -q hyprbro_lingo_everywhere; or set -q HYPRBRO_ROOT; or return
+set -l b (command -s bro)
+if not test -n "$b"
+    set b "$HYPRBRO_ROOT/bin/bro"
 end
+set -l root ("$b" --root-path 2>/dev/null); or return
+test -d "$root/lingo"; or return
+set -gx HYPRBRO_ROOT "$root"
+test $__bro_cosmetic = 1; or set -q hyprbro_lingo_everywhere; or return
+set -g __bro_lingo_loaded 1
 set -g __bro_lingo $HYPRBRO_ROOT/lingo
 if set -q HYPRBRO_STATE
     set -g __bro_state $HYPRBRO_STATE

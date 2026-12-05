@@ -169,10 +169,28 @@ title = "Move window"
 summary = "move the window left/right/up/down"
 group = "windows"
 [[key]]
-chord = "SUPER + SHIFT + Arrows"
-title = "Window to monitor"
-summary = "move the window to the next monitor that way"
+chord = "SUPER + SHIFT + Left/Right"
+title = "Carry window left or right"
+summary = "move the window to the monitor in that direction, or carry it to the adjacent workspace and follow"
 group = "windows"
+see = ["component:kickflip"]
+[[key]]
+chord = "SUPER + SHIFT + Up/Down"
+title = "Window to monitor"
+summary = "move the window to the monitor above or below"
+group = "windows"
+[[key]]
+chord = "SUPER + CTRL + SHIFT + Left/Right"
+title = "Carry window to workspace"
+summary = "carry the window to the previous or next workspace on this monitor and follow"
+group = "workspaces"
+see = ["component:kickflip"]
+[[key]]
+chord = "Drag window to screen edge"
+title = "Drag across workspaces"
+summary = "hold a dragged window at an outer left or right edge until the glow fills to carry it to the adjacent workspace"
+group = "workspaces"
+see = ["component:kickflip"]
 [[key]]
 chord = "SUPER + Drag"
 title = "Drag / resize"
@@ -385,7 +403,7 @@ theme = "what's going on"
 summary = "bailed? benched? on hold? — and why"
 
 [[phrase]]
-say = ["what can i say", "what can you do", "what do you understand", "show me the phrasebook", "phrasebook", "what are the sentences"]
+say = ["what can i say", "what can you do", "what do you understand", "show me the phrasebook", "phrasebook", "what are the sentences", "how do i talk", "how do you talk", "how do i talk to bro|you", "how do i talk like a bro", "what do i say", "teach me to talk", "how do i phrase it", "how do i say things", "how do i get rizz", "how do i get w rizz in the chat"]
 run = "say"
 theme = "help"
 summary = "this phrasebook"
@@ -449,3 +467,30 @@ say = ["open a|the bro terminal", "new bro terminal", "open the hyprbro terminal
 run = "term"
 theme = "help"
 summary = "the glassy HyprBro terminal"
+
+# ---- exploring: "what can I change?" and "what are my options for X?" (the owner, 2026-12-02: a general way to
+# explore the options in a domain, and to see which domains exist, in plain words). `bro set` with no value is
+# the explorer: areas, then an area's settings, then a setting's choices.
+[[slot]]
+name = "area"
+values = [["mouse", "what follows the mouse"], ["cursor", "the pointer's look"], ["deck", "the theme"], ["wallpaper", "wallpapers"],
+          ["windows", "window looks"], ["fx", "window open and close effects"], ["lock", "the lock screen"], ["boot", "boot screens"],
+          ["bar", "the top bar"], ["sound", "sounds"], ["power", "power levels"], ["saver", "the screensaver"], ["cube", "the workspace cube"],
+          ["plasma", "the plasma"], ["notices", "notifications"], ["terminal", "the terminal"], ["style", "fonts and icons"],
+          ["workspaces", "desktops"], ["arcade", "games"], ["roam", "roaming"], ["welcome", "the welcome tour"]]
+synonyms = { "mouse effect" = "mouse", "mouse effects" = "mouse", "mouse trail" = "mouse", "pointer" = "cursor", "mouse pointer" = "cursor", "cursors" = "cursor", "theme" = "deck", "themes" = "deck", "decks" = "deck", "look" = "deck", "wallpapers" = "wallpaper", "background" = "wallpaper", "window" = "windows", "window effects" = "fx", "effects" = "fx", "animations" = "fx", "lock screen" = "lock", "lockscreen" = "lock", "boot screen" = "boot", "startup" = "boot", "splash" = "boot", "login" = "boot", "top bar" = "bar", "shelf" = "bar", "sounds" = "sound", "audio" = "sound", "power level" = "power", "power levels" = "power", "battery" = "power", "screensaver" = "saver", "screen saver" = "saver", "idle" = "saver", "desktops" = "workspaces", "workspace" = "workspaces", "notifications" = "notices", "notification" = "notices", "fonts" = "style", "icons" = "style", "games" = "arcade", "fluid" = "plasma" }
+sample = "mouse"
+
+[[phrase]]
+say = ["options", "settings", "what can i change|set|tweak|customize", "what are my|the options", "show me the options|settings", "what is there to change", "what can i mess with"]
+run = "set"
+theme = "help"
+summary = "every area you can change"
+
+[[phrase]]
+say = ["{area} options|settings", "options|settings for {area}", "what can i change|set|tweak about|on|for|in|with {area}", "what are my|the options for {area}",
+       "what are my|the {area} options", "show me {area} options|settings", "show me the options for {area}", "what {area} options|settings are there",
+       "explore {area}", "how can i change {area}"]
+run = "set {area}"
+theme = "help"
+summary = "what you can change in one area"

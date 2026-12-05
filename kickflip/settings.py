@@ -12,13 +12,14 @@ COMMANDS = ("get", "set", "unset")
 
 CHOICES = {
     "backdrop": ("starfield", "aurora", "grid", "embers", "rain", "plain", "wallpaper", "solid"),
-    "bar": ("fixed", "ride"), "flick": ("calmer", "current", "calmest"), "settle": ("tight", "soft", "pop"),
+    "bar": ("fixed", "ride"), "flick": ("one", "momentum", "calmer", "current", "calmest"), "settle": ("tight", "soft", "pop"),
 }
-BOOLEANS = {"enabled": True, "wrap": False, "prism": False, "walls": True}
+BOOLEANS = {"enabled": True, "wrap": False, "prism": False, "walls": True, "edge_flip": True}
 NUMBERS = {
     "zoom": (1.0, 0, 3), "edge_glow": (1.0, 0, 4), "spin_speed": (1.0, 0.2, 3),
     "holo": (0.7, 0, 2), "rays": (0.7, 0, 2), "reflection": (1.0, 0, 2),
     "rays_ambient": (1.0, 0, 2), "rays_mix": (0.6, 0, 1), "fov": (40, 10, 100),
+    "edge_flip_delay": (450, 150, 1500),
     "shine": (1.0, 0, 4), "hold_fingers": (4, 0, 5), "swipe_distance": (0, 0, 5000),
 }
 DEFAULTS = {k: v[0] for k, v in CHOICES.items()} | BOOLEANS | {k: v[0] for k, v in NUMBERS.items()}
@@ -27,6 +28,7 @@ DEFAULTS = {k: v[0] for k, v in CHOICES.items()} | BOOLEANS | {k: v[0] for k, v 
 def read():
     data = deck.load_json(env.deck_file()) if env.deck_file().is_file() else {}
     settings = DEFAULTS | {k: v for k, v in data.get("kickflip", {}).items() if k in DEFAULTS}
+    settings["flick_mode"] = "momentum" if settings["flick"] in CHOICES["flick"][1:] else "one"
     fragment = env.fragments_dir() / "50-kickflip.lua"
     applied = fragment.read_text() if fragment.is_file() else ""
     backdrop = re.search(r"^\s*backdrop = \[==\[([^\n]*)\]==\],$", applied, re.M)
@@ -63,7 +65,7 @@ def set_value(key, value):
         raise ValueError(f"{key} expects true or false")
     if key in NUMBERS:
         _, low, high = NUMBERS[key]
-        types = (int,) if key == "hold_fingers" else (int, float)
+        types = (int,) if key in {"hold_fingers", "edge_flip_delay"} else (int, float)
         if type(value) not in types or not low <= value <= high:
             raise ValueError(f"{key} expects a number from {low} to {high}")
     return value

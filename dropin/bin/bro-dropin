@@ -47,7 +47,15 @@ case "${1:-status}" in
         bro_say "dropin: this changes boot files (limine.conf, the initramfs, the splash and greeter themes)."
         bro_say "        Backups go to /var/lib/hyprbro/backup/dropin. Plan first: bro dropin apply --dry-run"
         bro_live_ok || bro_die "boot apply requires a live session; use --dry-run"
-        bro_sudo env "${root_env[@]}" "$comp/hooks/install-root" "$@" ;;
+        if [[ " $* " != *" --uninstall "* ]]; then
+            . "$comp/hooks/_common"
+            dropin_guard_home
+            mkdir -p -- "$DROPIN_STATE"
+            dropin_export_kit   # as you: the lock screen's parts for the greeter (bouncer/KIT.md)
+        fi
+        bro_sudo env "${root_env[@]}" "$comp/hooks/install-root" "$@" || exit $?
+        # The boot screens now match the deck: drop the "made from an older deck" note that status prints.
+        [[ " $* " == *" --only "* || " $* " == *" --skip "* ]] || rm -f -- "$HYPRBRO_STATE/dropin/root-pending" ;;
     acts)
         cur=$("$PY" -c "import sys; sys.path.insert(0, '$comp/lib'); from dropin_common import load_deck; print(' '.join(load_deck()['dropin']['rotation']))")
         for a in $acts; do
@@ -66,19 +74,47 @@ case "${1:-status}" in
         case "$key:$value" in
             dropin.plymouth:shuffle)
                 value=$("$PY" -B -c 'import random, sys; sys.path.insert(0, sys.argv[1]); from dropin_common import load_deck; print(random.choice(load_deck()["dropin"]["rotation"]))' "$comp/lib") ;;
-            dropin.rotation:orbit | dropin.rotation:ripple | dropin.rotation:spectrum | dropin.rotation:torus | dropin.rotation:warp | dropin.rotation:verbose) ;;
-            dropin.plymouth:orbit | dropin.plymouth:ripple | dropin.plymouth:spectrum | dropin.plymouth:torus | dropin.plymouth:warp | dropin.plymouth:verbose) ;;
+            dropin.rotation:orbit | dropin.rotation:ripple | dropin.rotation:spectrum | dropin.rotation:torus | dropin.rotation:warp | dropin.rotation:verbose | dropin.rotation:verbose-ledger | dropin.rotation:verbose-phosphor) ;;
+            dropin.plymouth:orbit | dropin.plymouth:ripple | dropin.plymouth:spectrum | dropin.plymouth:torus | dropin.plymouth:warp | dropin.plymouth:verbose | dropin.plymouth:verbose-ledger | dropin.plymouth:verbose-phosphor) ;;
             dropin.entrance:iris | dropin.entrance:crt-warmup) ;;
             *) bro_die "boot spin: choose a splash act or desktop entrance" ;;
         esac
         exec mpv --no-config --force-window=yes --title="BrOS Boot Preview" --no-audio -- "$comp/customize/previews/$value.mp4" ;;
     preview)
         act=${2:--}
-        make -s -C "$comp/tools/plyshot" >/dev/null
+        case " - shuffle $acts " in *" $act "*) ;; *) bro_die "boot preview: choose a splash act" ;; esac
+        pin="$act"
+        theme_args=()
+        if [ "$act" = "shuffle" ]; then pin=-; theme_args=(--act shuffle); fi
+        nice -n 10 make -s -C "$comp/tools/plyshot" >/dev/null
         mkdir -p "$out"
-        "$PY" "$comp/plymouth/gen_plymouth.py" "$out/theme" --deck "$HYPRBRO_DECK" --size 1280x720 >/dev/null
-        "$comp/tools/plyshot/render.sh" "$out/theme" "$out/preview-$act" "$act" boot 1280x720 5 8 >/dev/null
-        "$comp/tools/plyshot/sheet.sh" "$out/preview-$act" 1280x720 3 5 320
+        "$PY" "$comp/plymouth/gen_plymouth.py" "$out/theme" --deck "$HYPRBRO_DECK" --size 1280x720 "${theme_args[@]}" >/dev/null
+        duration=5; every=3; columns=5
+        kind="$act"
+        if [ "$kind" = "-" ]; then
+            kind=$(jq -r '.fixed_act' "$out/theme/dropin-theme.json")
+        fi
+        boot_status_events=()
+        case "$kind" in
+            verbose* | shuffle | "")
+                . "$comp/tools/plyshot/boot-status.sh"
+                duration=10; every=4; columns=7
+                # Replay four read-only measurements from this machine. Preview uptime
+                # follows Plymouth's clock from the moment the preview opens.
+                at=(1.8 3.4 5.0 6.6)
+                index=0
+                while IFS= read -r snapshot; do
+                    if [[ $snapshot == "hyprbro:gpu "* ]]; then
+                        boot_status_events+=("1.8:status:$snapshot")
+                    else
+                        boot_status_events+=("${at[index]}:status:$snapshot")
+                        index=$((index + 1))
+                    fi
+                done < <("$comp/plymouth/boot-metrics" --preview)
+                ;;
+        esac
+        "$comp/tools/plyshot/render.sh" "$out/theme" "$out/preview-$act" "$pin" boot 1280x720 "$duration" 8 "${boot_status_events[@]}" >/dev/null
+        "$comp/tools/plyshot/sheet.sh" "$out/preview-$act" 1280x720 "$every" "$columns" 320
         exit 0 ;;
     entrance)
         mode=${2:-iris}

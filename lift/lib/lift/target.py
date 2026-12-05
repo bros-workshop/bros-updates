@@ -63,6 +63,7 @@ class Target:
         self.saved_cursor = None
         self.children = []       # Popen of lift-spawned clients
         self.restore_path = None
+        self.pending_hooks = []  # component restores registered before changing state
         self.services = []       # user units lift stopped (started again by restore)
         self.baseline = {}       # run-wide overrides every scenario starts from (e.g. pacer's idle pause off)
 
@@ -142,12 +143,22 @@ class Target:
         self.saved = {}
         self.baseline = {}
         self.saved_cursor = None
-        if self.restore_path and not problems:
+        if self.restore_path and not problems and not self.pending_hooks:
             try:
                 Path(self.restore_path).unlink()
             except OSError:
                 pass
         return problems
+
+    def note_hook(self, component):
+        if component not in self.pending_hooks:
+            self.pending_hooks.append(component)
+            self._persist()
+
+    def forget_hook(self, component):
+        if component in self.pending_hooks:
+            self.pending_hooks.remove(component)
+            self._persist()
 
     def note_service(self, unit):
         if unit not in self.services:
@@ -163,7 +174,7 @@ class Target:
         if self.restore_path:
             old = E.read_json(Path(self.restore_path), {}) or {}
             old.update({"sig": self.sig, "options": self.saved, "cursor": self.saved_cursor, "services": self.services,
-                        "time": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+                        "hooks": self.pending_hooks, "time": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
             E.write_json(Path(self.restore_path), old)
 
     # -------------------------------------------------------------------------------------- queries
@@ -224,9 +235,12 @@ class Target:
         e.update(extra or {})
         return e
 
-    def spawn(self, argv, extra_env=None, stdout=subprocess.DEVNULL, text=False):
+    def spawn(self, argv, extra_env=None, stdout=subprocess.DEVNULL, text=False, stderr=subprocess.DEVNULL,
+              tied=False):
+        if tied:
+            argv = tied_command(argv, death_signal="KILL")
         p = subprocess.Popen(argv, env=self.client_env(extra_env), stdin=subprocess.PIPE, stdout=stdout,
-                             stderr=subprocess.DEVNULL, start_new_session=True, text=text)
+                             stderr=stderr, start_new_session=True, text=text)
         self.children.append(p)
         return p
 
@@ -245,6 +259,12 @@ class Target:
             if p.poll() is None:
                 pids.add(p.pid)
         return pids
+
+
+def tied_command(argv, death_signal="TERM"):
+    # Set the kernel parent-death signal before exec. Check PPID after arming it to close the fork race.
+    return ["setpriv", "--pdeathsig", death_signal, "bash", "-c",
+            '[[ $PPID == "$1" ]] || exit 125; shift; exec "$@"', "lift", str(os.getpid()), *argv]
 
 
 def stop_proc(p, timeout=2.0):

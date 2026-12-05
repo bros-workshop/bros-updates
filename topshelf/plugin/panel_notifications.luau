@@ -12,7 +12,7 @@ local render
 
 local function blank()
   return {
-    filter = "All", query = "", listRevision = 0, page = 1, mode = "list", times = {}, reply = "",
+    filter = "All", query = "", listRevision = 0, cardRevision = 0, page = 1, mode = "list", times = {}, reply = "",
   }
 end
 
@@ -72,11 +72,29 @@ local function timeLabel(n, full)
 end
 
 local function notificationRow(n)
-  local action = H.target("Open notification " .. n.id, function() openRow(n) end)
+  local canActivate = st.history.canActivate == true
+  local details = H.target("Details for notification " .. n.id, function() openRow(n) end)
+  local action = H.target("Open notification " .. n.id, function()
+    if canActivate then command("activate", n.id, n.serial) else openRow(n) end
+  end)
+  if type(ui.notificationHistoryCard) == "function" then
+    local card = ui.notificationHistoryCard({
+      key = "notification-" .. n.id .. "-" .. n.serial .. "-" .. st.cardRevision,
+      id = n.id, serial = n.serial, width = W - (if canActivate then 44 else 10),
+      tooltip = timeLabel(n, true), onClick = action,
+      onSwipeDismiss = H.guarded("dismiss notification", function() command("remove", n.id, n.serial) end),
+    })
+    if not canActivate then return card end
+    return ui.row({ key = "row-" .. n.id, gap = 4, align = "center", width = W - 10 }, {
+      card, ui.button({ glyph = "chevron-right", tooltip = "Notification details",
+        controlSize = "sm", variant = "ghost", onClick = details }),
+    })
+  end
   local tone = if n.urgency == 2 then H.pal.bad else H.pal.accent
   local row = H.frame({
     key = "notification-" .. n.id, w = W - 10, cut = 7, cuts = { tl = true, br = true },
     ew = 1, padH = 3, gap = 8, row = true, onClick = action,
+    onMiddleClick = H.guarded("dismiss notification", function() command("remove", n.id, n.serial) end),
     fill = if n.seen then "surface_container/0.25" else core.alpha(tone, 0.09),
     edge = if n.seen then "outline_variant/0.45" else core.alpha(tone, 0.4),
     lead = if n.seen then "outline_variant/0.65" else tone,
@@ -96,7 +114,9 @@ local function notificationRow(n)
         H.label(n.body, 10, "on_surface_variant", "medium", W - 83)
       else ui.spacer({ height = 0.01 }),
     }),
-    ui.glyph({ name = "chevron-right", size = 13, color = "on_surface_variant" }),
+    if canActivate then ui.button({ glyph = "chevron-right", tooltip = "Notification details",
+      controlSize = "sm", variant = "ghost", onClick = details })
+      else ui.glyph({ name = "chevron-right", size = 13, color = "on_surface_variant" }),
   })
   return row
 end
@@ -353,6 +373,7 @@ function onHistoryCommand(ok)
     st.note = if sent == "clear" then "History changed. Review it before clearing."
       else "Notification changed or its action is no longer available."
     if sent == "clear" then st.mode = "list" end
+    if sent == "remove" then st.cardRevision += 1 end
   end
   render()
 end

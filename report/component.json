@@ -1,0 +1,9 @@
+{
+  "name": "report",
+  "title": "Bro Signal",
+  "description": "Preview a limited BrOS check-in, manage consent, and inspect the maintainer inbox.",
+  "order": 84,
+  "pacman": ["zenity", "libsecret", "networkmanager", "iproute2"],
+  "aur": [],
+  "optional": false
+}

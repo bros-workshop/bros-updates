@@ -21,7 +21,7 @@ say() { printf '\n== %s\n' "$*"; }
 jail() { # HOME + all four XDG dirs in the sandbox (CHARTER incident 2026-11-25); runtime dir + parent display real
     local h="$1"; shift
     mkdir -p "$h/.config/hyprbro" "$h/.config/hypr"
-    env -i HOME="$h" PATH=/usr/bin:/bin LANG=C.UTF-8 HYPRBRO_ROOT="$root" HYPRBRO_LIB="${HYPRBRO_LIB:-$real_home/.local/lib/hyprbro}" \
+    env -i HOME="$h" PATH=/usr/bin:/bin LANG=C.UTF-8 HYPRBRO_SHOWOFF_NO_FETCH=1 HYPRBRO_ROOT="$root" HYPRBRO_LIB="${HYPRBRO_LIB:-$real_home/.local/lib/hyprbro}" \
         XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" "$@"
 }
 canary() { # $1 = sandbox home: config unchanged, nothing outside the show's cache
@@ -40,7 +40,7 @@ check_json() { python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); e
 print(("  ✓ " if ok else "  ✗ ")+"ended: %s after %.1f s (want %s), plugins %s" % (r["reason"], r["elapsed"], exp, r.get("plugins") or r)); sys.exit(0 if ok else 1)' "$1" "$2" || fail=1; }
 
 say "unit"
-env -i PATH=/usr/bin:/bin LANG=C.UTF-8 python3 -I "$here/test_unit.py" 2>&1 | tail -3 | sed 's/^/  /'
+env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HYPRBRO_SHOWOFF_NO_FETCH=1 TMPDIR="$base" python3 -I "$here/test_unit.py" 2>&1 | tail -3 | sed 's/^/  /'
 [ "${PIPESTATUS[0]}" = 0 ] || fail=1
 
 if [ -z "${WAYLAND_DISPLAY:-}" ] || ! command -v Hyprland >/dev/null; then

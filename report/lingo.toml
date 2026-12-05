@@ -1,0 +1,134 @@
+format = 1
+component = "report"
+title = "Bro Signal"
+group = "system"
+summary = "preview and control optional BrOS check-ins"
+body = """
+Bro Signal is off by default. Preview the report locally before deciding whether to share.
+Delivery needs your permission and a connection to this device's private bros-workshop GitHub issues repository.
+Including your name is a separate choice.
+"""
+names = ["bro signal", "check-in", "diagnostic reports", "reporting"]
+status = "live"
+
+[[command]]
+path = "signal"
+aliases = ["report"]
+validate = { kind = "argparse", lib = "report/bin", module = "signal_cli", parser = "parser" }
+summary = "preview and control optional BrOS check-ins"
+body = """
+Run `bro signal preview` to see exactly what a report would contain. Reports are off by default.
+If you allow reporting and connect delivery, check-ins go to this device's private bros-workshop GitHub issues repository.
+Use `bro signal off` to stop future delivery and `bro signal name off` to leave your username out.
+"""
+safety = "read"
+no_sentence = "The bare command prints the available actions."
+
+[[command]]
+path = "signal preview"
+summary = "read what a report would contain, locally"
+safety = "read"
+flags = [{ name = "--dialog", summary = "open the preview in a local dialog" }]
+
+[[command]]
+path = "signal on"
+summary = "allow check-ins to this device’s private repository once connected"
+safety = "changes"
+
+[[command]]
+path = "signal off"
+summary = "withdraw permission to send reports"
+safety = "changes"
+
+[[command]]
+path = "signal now"
+summary = "request one report now with existing permission and connection"
+safety = "careful"
+
+[[command]]
+path = "signal connect"
+summary = "connect this device's private GitHub issues repository"
+body = "Use a fine-grained GitHub token for only this device's private bros-workshop issues repository. Bro Signal stores it in your keyring."
+safety = "careful"
+flags = [{ name = "--dialog", summary = "enter the token in a masked local dialog" }]
+
+[[command]]
+path = "signal name"
+summary = "choose whether the report includes your name"
+safety = "changes"
+args = [{ name = "ONOFF", values = ["on", "off"], summary = "include your name or leave it out" }]
+
+[[command]]
+path = "signal status"
+summary = "read permission, connection and latest delivery status"
+safety = "read"
+flags = [
+    { name = "--json", summary = "print machine-readable status" },
+    { name = "--field", arg = "FIELD", values = ["enabled"], summary = "print whether reporting is on or off" },
+]
+
+[[command]]
+path = "signal list"
+summary = "list reporting devices for maintainers"
+safety = "read"
+flags = [{ name = "--dialog", summary = "open the maintainer inbox list in a dialog" }]
+
+[[command]]
+path = "signal show"
+summary = "read a device summary for maintainers"
+safety = "read"
+args = [{ name = "ID", optional = true, summary = "a machine ID from the maintainer inbox (required unless using --dialog)" }]
+flags = [{ name = "--dialog", summary = "open a device summary in a dialog, prompting for the machine ID if needed" }]
+
+[[setting]]
+key = "report.enabled"
+summary = "permission to send BrOS check-ins"
+command = "signal"
+values = ["on", "off"]
+first_run = true
+
+[[setting]]
+key = "report.include_name"
+summary = "whether Bro Signal may include your name in a report"
+command = "signal name"
+values = ["on", "off"]
+
+[[phrase]]
+say = ["preview my BrOS report", "show me what Bro Signal would send"]
+run = "signal preview"
+
+[[phrase]]
+say = ["turn on Bro Signal", "allow BrOS check-ins"]
+run = "signal on"
+
+[[phrase]]
+say = ["turn off Bro Signal", "stop BrOS check-ins"]
+run = "signal off"
+
+[[phrase]]
+say = ["send a BrOS report now"]
+run = "signal now"
+
+[[phrase]]
+say = ["connect Bro Signal"]
+run = "signal connect"
+
+[[phrase]]
+say = ["include my name in BrOS reports"]
+run = "signal name on"
+
+[[phrase]]
+say = ["leave my name out of BrOS reports"]
+run = "signal name off"
+
+[[phrase]]
+say = ["check Bro Signal status"]
+run = "signal status"
+
+[[phrase]]
+say = ["list BrOS reporting devices", "open the BrOS maintainer inbox"]
+run = "signal list"
+
+[[phrase]]
+say = ["read BrOS reports for machine {word}"]
+run = "signal show {word}"

@@ -27,10 +27,22 @@ def deck_dirs(include_user: bool = True) -> list[tuple[str, Path]]:
     return out
 
 
-def find(name: str, include_user: bool = True) -> tuple[Path, Path, str]:
-    """-> (deck.json path, deck directory, origin 'user'|'builtin')."""
-    if not name or "/" in name or name.startswith("."):
-        raise DeckError(f"bad deck name {name!r}")
+_ALIASES: dict[str, str] | None = None
+
+
+def aliases() -> dict[str, str]:
+    """Old deck id -> the id it goes by now (longboard/aliases.json). Renamed decks keep answering to their old id."""
+    global _ALIASES
+    if _ALIASES is None:
+        try:
+            raw = json.loads((env.builtin_decks_dir().parent / "aliases.json").read_text()).get("decks")
+            _ALIASES = {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+        except (OSError, ValueError, AttributeError):
+            _ALIASES = {}
+    return _ALIASES
+
+
+def _locate(name: str, include_user: bool):
     for origin, d in deck_dirs(include_user):
         p = d / name / "deck.json"
         if p.is_file():
@@ -38,6 +50,34 @@ def find(name: str, include_user: bool = True) -> tuple[Path, Path, str]:
         p = d / f"{name}.json"
         if p.is_file():
             return p, d, origin
+    return None
+
+
+def canonical(name: str, include_user: bool = True) -> str:
+    """The id a deck goes by now. A deck that exists under the given name (say, your own deck that happens to carry a
+    retired id) keeps that name; otherwise a retired id becomes its new one. Anything else comes back unchanged."""
+    if not isinstance(name, str) or not name or "/" in name or name.startswith("."):
+        return name
+    seen = []
+    while name in aliases() and name not in seen and _locate(name, include_user) is None:
+        seen.append(name)
+        name = aliases()[name]
+    return name
+
+
+def saved_id(name: str) -> str:
+    """Keep these built-in selections readable by the preceding BrOS release."""
+    old = {"vaporwave": "sunset-cruise", "hackerman": "root-access", "hyperborea": "brain-freeze"}.get(name)
+    return old if old and canonical(old) == name else name
+
+
+def find(name: str, include_user: bool = True) -> tuple[Path, Path, str]:
+    """-> (deck.json path, deck directory, origin 'user'|'builtin'). A retired id finds the deck it became."""
+    if not name or "/" in name or name.startswith("."):
+        raise DeckError(f"bad deck name {name!r}")
+    hit = _locate(canonical(name, include_user), include_user)
+    if hit:
+        return hit
     raise DeckError(f"no deck called {name!r} (try: bro deck list)")
 
 
@@ -161,11 +201,20 @@ def read_overrides() -> dict:
     data.setdefault("version", 1)
     data.setdefault("all", {})
     data.setdefault("decks", {})
+    decks = data["decks"]
+    if isinstance(decks, dict):  # what you changed on a deck follows it through a rename
+        for old in list(decks):
+            new = canonical(old)
+            if new != old:
+                was = decks.pop(old)
+                now = decks.get(new)
+                decks[new] = merge(was, now) if isinstance(was, dict) and isinstance(now, dict) else (now if now is not None else was)
     return data
 
 
 def write_overrides(data: dict) -> None:
-    env.atomic_write(env.overrides_file(), json.dumps(data, indent=2, sort_keys=True) + "\n")
+    stored = dict(data, decks={saved_id(k): v for k, v in data["decks"].items()})
+    env.atomic_write(env.overrides_file(), json.dumps(stored, indent=2, sort_keys=True) + "\n")
 
 
 def set_path(d: dict, dotted: str, value) -> None:
@@ -223,6 +272,7 @@ def chain(name: str) -> list[tuple[str, Path, Path, str, dict]]:
     seen = []
     cur, include_user = name, True
     while cur:
+        cur = canonical(cur, include_user)
         if len(out) >= MAX_CHAIN:
             raise DeckError(f"extends chain too long: {' -> '.join(seen)}")
         path, d, origin = find(cur, include_user)
@@ -244,6 +294,7 @@ def chain(name: str) -> list[tuple[str, Path, Path, str, dict]]:
 
 
 def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = None) -> dict:
+    name = canonical(name)  # a retired id resolves under the name the deck has now
     links = chain(name)
     top_dir = links[-1][2]
     acc: dict = {}

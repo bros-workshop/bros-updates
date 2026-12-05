@@ -2,9 +2,12 @@
 // Hyprland. Use harness/render.sh rather than calling this directly.
 //
 //   harness --window w.rgba --wsize 1100x660 --bg bg.rgba --fb 1920x1080 --box 400,260,1100,660
-//           --frames 12 --out DIR [--effect burn|scatter|glitch-out|stardust|liquid|portal|glitch]
+//           --frames 12 --out DIR [--effect burn|scatter|glitch-out|stardust|liquid|portal|glitch|spiral|smoke|slime]
 //           [--fire inferno|spirit|hellfire|palette] [--seed 0.37] [--duration 1.8] [--scale 1.5]
 //           [--only surface|flames|particles] [--progress 0.4] [--bench] [--quality 1]
+//           [--smoke-theme "#muted #surface #accent"]
+//           [--combo 1|2|3] [--slash-angle RADIANS]
+//           [--force 0..1] [--impact X,Y] [--camera-angle DEGREES] [--less-motion]
 //           [--opacity 0.85] [--radius 28] [--power 4] [--noglass] [--scanlines 1|0]
 //
 // Close effects (burn, scatter, glitch-out) draw straight over the background, exactly like the plugin draws
@@ -132,6 +135,11 @@ int main(int argc, char** argv) {
     float       opacity = 0.85f, radiusL = 28.f, power = 4.f, quality = 1.f;
     bool        bench = false, glass = true, noBack = false;
     float       scanlinesOn = 1.f;
+    float       slashAngle = .4f;
+    int         combo = 1;
+    float       force = .5f, impact[2] = {.5f,.5f}, cameraAngle = 0.f;
+    bool        lessMotion = false;
+    drip::SmokeTheme smokeTheme;
     for (int i = 1; i < argc; i++) {
         std::string a    = argv[i];
         auto        next = [&]() -> const char* {
@@ -152,6 +160,41 @@ int main(int argc, char** argv) {
             }
         } else if (a == "--frames") frames = atoi(next());
         else if (a == "--out") outDir = next();
+        else if (a == "--force" || a == "--camera-angle") {
+            const char* value = next();
+            char* end = nullptr;
+            const float parsed = std::strtof(value,&end);
+            const bool isForce = a == "--force";
+            if (end == value || *end || !std::isfinite(parsed) ||
+                (isForce ? parsed < 0.f || parsed > 1.f : std::abs(parsed) > 75.f)) {
+                fprintf(stderr,"%s expects %s\n",a.c_str(),isForce ? "0..1" : "-75..75 degrees");
+                return 1;
+            }
+            (isForce ? force : cameraAngle) = parsed;
+        } else if (a == "--impact") {
+            char trailing;
+            if (sscanf(next(), "%f,%f%c", impact, impact+1,&trailing) != 2 ||
+                !(impact[0] >= 0.f && impact[0] <= 1.f && impact[1] >= 0.f && impact[1] <= 1.f)) {
+                fprintf(stderr,"--impact expects two UV coordinates from 0 to 1\n");
+                return 1;
+            }
+        } else if (a == "--less-motion") lessMotion = true;
+        else if (a == "--combo") {
+            const std::string value(next());
+            if (value != "1" && value != "2" && value != "3") {
+                fprintf(stderr,"--combo takes 1, 2 or 3\n");
+                return 1;
+            }
+            combo = value[0] - '0';
+        } else if (a == "--slash-angle") {
+            const char* value = next();
+            char* end = nullptr;
+            slashAngle = std::strtof(value, &end);
+            if (end == value || *end || !std::isfinite(slashAngle)) {
+                fprintf(stderr,"--slash-angle takes a finite heading in radians\n");
+                return 1;
+            }
+        }
         else if (a == "--seed") seed = atof(next());
         else if (a == "--duration") duration = atof(next());
         else if (a == "--scale") scale = atof(next());
@@ -160,6 +203,12 @@ int main(int argc, char** argv) {
         else if (a == "--bench") bench = true;
         else if (a == "--effect") effect = next();
         else if (a == "--fire") fire = next();
+        else if (a == "--smoke-theme") {
+            if (!drip::SmokeTheme::parse(next(), smokeTheme)) {
+                fprintf(stderr, "--smoke-theme expects three #rrggbb colors: muted, surface, accent\n");
+                return 1;
+            }
+        }
         else if (a == "--quality") quality = atof(next());
         else if (a == "--opacity") opacity = atof(next());
         else if (a == "--radius") radiusL = atof(next());
@@ -182,7 +231,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     const int fireId = fire == "spirit" ? 1 : fire == "hellfire" ? 2 : fire == "palette" ? 3 : 0;
-    if (duration <= 0) duration = drip::defaultDuration(kind);
+    if (lessMotion && kind == drip::Kind::SHATTER) duration = drip::shatterReducedDuration;
+    else if (duration <= 0) duration = drip::defaultDuration(kind);
     const bool openFx = drip::isOpenKind(kind);
 
     // Surfaceless EGL + GLES 3.x
@@ -373,6 +423,14 @@ int main(int argc, char** argv) {
     in.seed       = seed;
     in.alpha      = 1.f;
     in.fire       = fireId;
+    in.smokeTheme = smokeTheme;
+    in.slashAngle = slashAngle;
+    in.combo = combo;
+    in.force = force;
+    std::copy(impact,impact+2,in.impact);
+    in.cameraAngle = cameraAngle;
+    in.shatterReducedMotion = lessMotion && kind == drip::Kind::SHATTER;
+    in.captureSlimeBackdrop = kind == drip::Kind::SLIME && bgTex && !noBack;
     in.radius     = radiusPx;
     in.roundPower = power;
     in.quality    = quality;
@@ -467,10 +525,27 @@ int main(int argc, char** argv) {
         printf("renderer: %s\n", glGetString(GL_RENDERER));
         std::vector<float> ps = kind == drip::Kind::BURN ? std::vector<float>{0.15f, 0.35f, 0.55f, 0.75f}
                                                          : std::vector<float>{0.1f, 0.25f, 0.4f, 0.55f, 0.7f, 0.85f};
+        if (kind == drip::Kind::SLIME)
+            ps = {.10f, .25f, .40f, .421f, .49f, .55f, .63f, .70f, .75f, .85f, .93f};
+        const char* benchAt = std::getenv("DRIP_BENCH_AT");
+        if (kind == drip::Kind::SHATTER && benchAt && *benchAt) {
+            ps.clear();
+            for (const char* c = benchAt; *c;) {
+                char* end = nullptr;
+                const float value = std::strtof(c,&end);
+                if (end == c || !(value >= 0.f && value <= 1.f) || (*end && *end != ',') ||
+                    (*end == ',' && !end[1])) {
+                    fprintf(stderr,"DRIP_BENCH_AT expects comma-separated progress values from 0 to 1\n");
+                    return 1;
+                }
+                ps.push_back(value);
+                c = *end == ',' ? end+1 : end;
+            }
+        } else benchAt = nullptr;
         for (float p : ps) {
             renderFrame(p);
             glFinish();
-            double best = 1e9;
+            double best = 1e9, pointSum = 0.;
             for (int r = 0; r < 15; r++) {
                 drawBg(main.fbo);
                 glFinish();
@@ -485,13 +560,17 @@ int main(int argc, char** argv) {
                 const double g = ns / 1e6;
                 best = std::min(best, g);
                 gsum += g;
+                pointSum += g;
                 wsum += wall;
                 gworst = std::max(gworst, g);
                 wworst = std::max(wworst, wall);
                 samples++;
             }
+            if (kind == drip::Kind::SLIME && haveTQ)
+                printf("slime p=%.3f GPU mean %.2f ms best %.2f ms\n", p, pointSum / 15., best);
             bestSum += best;
             bestPeak = std::max(bestPeak, best);
+            if (benchAt) printf("point %.3f: fastest %.2f ms\n",p,best);
         }
         printf("bench %-10s fire %-8s box %gx%g @%g q%.1f: GPU %s avg %.2f ms worst %.2f ms | wall avg %.2f worst %.2f ms%s\n", label, fire.c_str(), box[2],
                box[3], scale, quality, haveTQ ? "(timer query)" : "(n/a)", gsum / samples, gworst, wsum / samples, wworst,
@@ -504,7 +583,9 @@ int main(int argc, char** argv) {
             auto part = [&](int what) { // 0 clears, 1 surface (content, no particles), 2 content, 3 matte
                 double sum = 0;
                 int    n   = 0;
-                for (float p : ps) {
+                if (kind == drip::Kind::SLIME)
+            ps = {.10f, .25f, .40f, .421f, .49f, .55f, .63f, .70f, .75f, .85f, .93f};
+        for (float p : ps) {
                     in.progress = p;
                     in.time     = p * duration;
                     std::vector<double> v;

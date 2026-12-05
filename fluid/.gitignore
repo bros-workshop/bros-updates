@@ -3,3 +3,6 @@ proto/*-protocol.c
 proto/*-client-protocol.h
 tools/lookbook
 lib/__pycache__/
+tools/fxbook
+tools/__pycache__/
+hackerman-glyphs.bin

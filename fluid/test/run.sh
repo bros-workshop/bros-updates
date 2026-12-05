@@ -12,6 +12,8 @@
 #   cli      bro plasma looks/get/set: values, validation, idempotence, your config untouched, classic removes the look
 #   live     SIGHUP to a build that reloads, try-restart for one that can't, nothing for one that predates looks
 #   hooks    deck re-colors a deck-following look, uninstall removes config.look, shellcheck
+#   effects  the mouse-effect slot + Hackerman: manifest == C params, renders, settling, chill/covered, GPU budget,
+#            config chain, bro mouse (deck pairing vs your pick, settings, validation), live preview, hooks, Studio page
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 fluid=$(dirname "$here")
@@ -352,7 +354,7 @@ if want hooks; then
     check "deck hook: same deck again changes nothing" test "$(stat -c %Y.%s "$h/.config/cursor-fluid/config.look")" = "$m1"
     J "$h" python3 -I "$fluid/lib/plasma.py" set look silk >/dev/null 2>&1
     s1=$(sha256sum <"$h/.config/cursor-fluid/config.look")
-    J "$h" "$fluid/hooks/deck" "$repo/longboard/decks/root-access/deck.json" >/dev/null 2>&1
+    J "$h" "$fluid/hooks/deck" "$repo/longboard/decks/hackerman/deck.json" >/dev/null 2>&1
     check "deck hook: a look with its own colors is left alone" test "$(sha256sum <"$h/.config/cursor-fluid/config.look")" = "$s1"
     printf 'fps = 30\n' >"$h/.config/cursor-fluid/config.level"
     XENV="HYPRBRO_COMPONENT=fluid HYPRBRO_ADOPT=1" J "$h" "$fluid/hooks/install" --uninstall >"$W/uninst.txt" 2>&1
@@ -368,6 +370,179 @@ if want hooks; then
     fi
     check "python compiles" python3 -I -m py_compile "$fluid/lib/plasma.py" "$fluid/tools/lookbook-run.py"
     check "American spelling (fluid/)" python3 -I "$repo/core/tools/spellcheck.py" --root "$repo" --max 5 fluid lingo/catalog/fluid.toml
+fi
+
+# ---------------------------------------------------------------------------------------------------- effects
+# the mouse-effect slot (EFFECTS.md) and Hackerman: manifest == C params, headless renders, settling, Send/coverage,
+# config chain, bro mouse (pick vs deck pairing, settings, validation, no file for the plasma), live preview, hooks
+if want effects; then
+    suite effects
+    build || no "build"
+    FXB="$fluid/tools/fxbook"
+    if nice -n 10 make -s -C "$fluid" fxbook hackerman-glyphs.bin >"$W/fxbuild.log" 2>&1; then ok; else no "fxbook / atlas build"; cat "$W/fxbuild.log"; fi
+    # manifest params == compiled params (name, type, default, range, choices)
+    if python3 -I - "$fluid" <<'PY' >"$W/params.txt" 2>&1; then ok; else no "effects/*.toml and the compiled params disagree"; cat "$W/params.txt"; fi
+import subprocess, sys, tomllib, glob, os
+fluid = sys.argv[1]
+c = {}
+for line in subprocess.run([os.path.join(fluid, "tools/fxbook"), "--params"], capture_output=True, text=True, check=True).stdout.splitlines():
+    k, typ, *rest = line.split()
+    c[k] = (typ, rest)
+bad = 0
+for f in glob.glob(os.path.join(fluid, "effects/*.toml")):
+    d = tomllib.loads(open(f).read())
+    for p in d.get("param", []):
+        k = "%s.%s" % (d["name"], p["name"])
+        if k not in c:
+            print("missing in C:", k); bad += 1; continue
+        typ, rest = c[k]
+        if p["type"] == "colors":
+            if typ != "colors":
+                print("differs:", k, typ); bad += 1
+            continue
+        if p["type"] == "num":
+            want = [float(p["default"]), float(p["min"]), float(p["max"])]
+            if typ != "num" or [float(x) for x in rest] != want:
+                print("differs:", k, typ, rest, want); bad += 1
+        else:
+            words = [x[0] for x in p["choices"]]
+            if typ != "choice" or rest[1].split("|") != words or int(rest[0]) != words.index(p["default"]):
+                print("differs:", k, rest, words); bad += 1
+sys.exit(1 if bad else 0)
+PY
+    h=$(home_new effects)
+    E() { J "$h" "$FXB" "$@"; }
+    rm -rf "$W/fx" && mkdir -p "$W/fx"
+    if [ "$have_egl" = 1 ]; then
+        out=$(E hackerman "$W/fx" --path sweep --frames 720 --every 30 2>&1)
+        check "hackerman renders a sweep" grep -q "drawn=" <<<"$out"
+        nz=$(python3 -I -c 'import sys,zlib
+from PIL import Image
+im=Image.open(sys.argv[1]).convert("RGBA"); print(sum(1 for p in im.getdata() if p[3]>40))' "$W/fx/f0030.png" 2>/dev/null || echo 0)
+        check "the sweep leaves visible glyphs ($nz px)" test "${nz:-0}" -gt 2000
+        set=$(grep -o 'settled_s=[0-9.-]*' <<<"$out" | cut -d= -f2)
+        check "it settles after the pointer stops (settled at ${set}s, idle 9 s + tail)" awk -v s="$set" 'BEGIN{exit !(s>3 && s<14)}'
+        st=$(E hackerman "$W/fx" --path still --frames 600 --every 100000 2>&1)
+        un=$(grep -o 'unchanged=[0-9]*' <<<"$st" | cut -d= -f2)
+        check "a resting pointer: frames between glyph steps are not redrawn ($un unchanged)" test "${un:-0}" -gt 20
+        full=$(E hackerman "$W/fx" --path loop --frames 300 --every 100000 | grep -o ' drawn=[0-9]*' | cut -d= -f2)
+        chill=$(E hackerman "$W/fx" --path loop --frames 300 --every 100000 --chill | grep -o ' drawn=[0-9]*' | cut -d= -f2)
+        cov=$(E hackerman "$W/fx" --path loop --frames 300 --every 100000 --covered | grep -o ' drawn=[0-9]*' | cut -d= -f2)
+        check "chill draws fewer frames ($chill < $full)" test "${chill:-999}" -lt "${full:-0}"
+        check "covered draws fewer frames ($cov < $full)" test "${cov:-999}" -lt "${full:-0}"
+        cost=$(E hackerman "$W/fx" --path sweep --frames 300 --every 100000 --cost --repeat 3 | grep -o 'gpu_ms_p95=[0-9.]*' | cut -d= -f2)
+        check "GPU p95 per frame at 1920x1080 within 2.5 ms (${cost} ms, warm)" awk -v c="$cost" 'BEGIN{exit !(c>0 && c<2.5)}'
+        a=$(E hackerman "$W/fx" --path sweep --frames 41 --from 40 --every 1000 --rgba --set hackerman.palette=amber >/dev/null 2>&1; sha256sum <"$W/fx/f0040.rgba")
+        b=$(E hackerman "$W/fx" --path sweep --frames 41 --from 40 --every 1000 --rgba --set hackerman.palette=classic >/dev/null 2>&1; sha256sum <"$W/fx/f0040.rgba")
+        check "palettes change the image" test "$a" != "$b"
+        for g in hex binary bro; do
+            check "glyph set $g renders" sh -c "'$FXB' hackerman '$W/fx' --path sweep --frames 41 --from 40 --every 1000 --set hackerman.glyphs=$g >/dev/null"
+        done
+        check "the probe effect renders" sh -c "'$FXB' probe '$W/fx' --path sweep --frames 60 --every 1000 >/dev/null"
+        check "fxbook refuses the plasma (lookbook draws it)" sh -c "! '$FXB' plasma '$W/fx' --frames 2 >/dev/null 2>&1"
+        check "fxbook refuses an unknown setting" sh -c "! '$FXB' hackerman '$W/fx' --set hackerman.nope=1 >/dev/null 2>&1"
+        check "Studio's one-shot preview writes a PNG" sh -c "'$FXB' hackerman preview density 0.9 --output '$W/fx/p.png' && test -s '$W/fx/p.png'"
+    else
+        skip "no surfaceless EGL"
+    fi
+    # bro mouse: pairing, picks, settings
+    M() { J "$h" python3 -I "$fluid/lib/mouse.py" "$@"; }
+    cp "$repo/longboard/decks/hackerman/deck.json" "$h/.local/state/hyprbro/deck.json"
+    check "the Hackerman deck pairs Hackerman" test "$(M get effect)" = hackerman
+    check "...as the deck's pick" test "$(M get source)" = deck
+    cp "$repo/longboard/decks/golden-era/deck.json" "$h/.local/state/hyprbro/deck.json"
+    check "Golden Era pairs the plasma" test "$(M get effect)" = plasma
+    M deck-sync >/dev/null 2>&1
+    check "the plasma on a deck without a signature effect writes no config.effect" test ! -e "$h/.config/cursor-fluid/config.effect"
+    M set effect hackerman >/dev/null 2>&1
+    check "your pick wins" test "$(M get effect)" = hackerman
+    check "...and says so" test "$(M get source)" = yours
+    check "config.effect names it" grep -q "^effect = hackerman" "$h/.config/cursor-fluid/config.effect"
+    check "golden-era colors resolved (deck palette)" grep -q "^hackerman.colors = e8ecf4 " "$h/.config/cursor-fluid/config.effect"
+    cp "$repo/longboard/decks/hackerman/deck.json" "$h/.local/state/hyprbro/deck.json"
+    M deck-sync >/dev/null 2>&1
+    check "a deck ride re-colors it (the Hackerman deck greens)" grep -q "^hackerman.colors = c9ffd9 " "$h/.config/cursor-fluid/config.effect"
+    M set density 0.8 >/dev/null 2>&1
+    check "a bare setting means the effect in use" test "$(M get hackerman.density)" = 0.8
+    M set hackerman.length more >/dev/null 2>&1
+    check "more steps a setting" test "$(M get hackerman.length)" = 15
+    check "bad values are refused" sh -c "! env -i PATH=/usr/bin:/bin HOME='$h' XDG_CONFIG_HOME='$h/.config' XDG_STATE_HOME='$h/.local/state' HYPRBRO_NO_LIVE=1 python3 -I '$fluid/lib/mouse.py' set hackerman.palette purple 2>/dev/null"
+    check "out of range is refused" sh -c "! env -i PATH=/usr/bin:/bin HOME='$h' XDG_CONFIG_HOME='$h/.config' XDG_STATE_HOME='$h/.local/state' HYPRBRO_NO_LIVE=1 python3 -I '$fluid/lib/mouse.py' set hackerman.speed 99 2>/dev/null"
+    check "the refused value changed nothing" test "$(M get hackerman.speed)" = 16
+    m1=$(sha256sum <"$h/.config/cursor-fluid/config.effect")
+    M set hackerman.density 0.8 >/dev/null 2>&1
+    check "the same value again writes nothing" test "$(sha256sum <"$h/.config/cursor-fluid/config.effect")" = "$m1"
+    if [ "$have_egl" = 1 ]; then  # the config chain reaches the renderer (and so the daemon: same load_config)
+        M set hackerman.palette amber >/dev/null 2>&1
+        E hackerman "$W/fx" --path sweep --frames 41 --from 40 --every 1000 --rgba >/dev/null 2>&1
+        hue=$(python3 -I -c 'import sys
+d=open(sys.argv[1],"rb").read(); r=g=b=0
+for i in range(0,len(d),4):
+    if d[i+3]>150: r+=d[i]; g+=d[i+1]; b+=d[i+2]
+print("amber" if r>g>b else "other")' "$W/fx/f0040.rgba")
+        check "config.effect reaches the renderer (amber from bro mouse set)" test "$hue" = amber
+        M set hackerman.palette deck >/dev/null 2>&1
+    fi
+    M set effect none >/dev/null 2>&1
+    check "none: config.effect says none" grep -q "^effect = none" "$h/.config/cursor-fluid/config.effect"
+    M set effect deck-default >/dev/null 2>&1
+    check "deck-default: the deck's pick again" test "$(M get source)" = deck
+    check "settings survive switching effects" test "$(M get hackerman.density)" = 0.8
+    M reset hackerman.density >/dev/null 2>&1
+    check "reset one setting" test "$(M get hackerman.density)" = 0.6
+    # glass: how often what moves behind frosted glass catches up (cursor-fluid's glass_updates); one setting for all
+    C="$h/.config/cursor-fluid/config.effect"
+    check "glass starts on paced" test "$(M get glass)" = paced
+    M set effect hackerman >/dev/null 2>&1
+    M set glass held >/dev/null 2>&1
+    check "glass held is written into config.effect" grep -qx "glass_updates = held" "$C"
+    M set effect dryice >/dev/null 2>&1
+    check "...and survives switching effects" sh -c "grep -qx 'glass_updates = held' '$C' && grep -qx 'effect = dryice' '$C'"
+    cp "$repo/longboard/decks/golden-era/deck.json" "$h/.local/state/hyprbro/deck.json"
+    M set effect default >/dev/null 2>&1
+    M deck-sync >/dev/null 2>&1
+    check "...and a deck ride to the plasma: config.effect holds only the glass line" sh -c "grep -qx 'glass_updates = held' '$C' && ! grep -q '^effect' '$C'"
+    M set glass smooth >/dev/null 2>&1
+    check "plain words: smooth means every" test "$(M get glass)" = every
+    check "a word that is not a glass choice is refused" sh -c "! env -i PATH=/usr/bin:/bin HOME='$h' XDG_CONFIG_HOME='$h/.config' XDG_STATE_HOME='$h/.local/state' HYPRBRO_NO_LIVE=1 python3 -I '$fluid/lib/mouse.py' set glass purple 2>/dev/null"
+    check "Studio reads it (get --json)" python3 -I -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1])["glass"] == "every" else 1)' "$(M get --json)"
+    if [ "$have_egl" = 1 ]; then
+        check "cursor-fluid's config chain takes it (fxbook reads the same files, no complaint)" sh -c "! J '$h' '$FXB' probe '$W/fx' --path still --frames 2 2>&1 | grep -q glass_updates"
+    fi
+    M set glass auto >/dev/null 2>&1
+    check "the old word auto means the default and writes nothing: on the plasma config.effect is gone" test ! -e "$C"
+    M set effect hackerman >/dev/null 2>&1
+    M set glass held >/dev/null 2>&1
+    M reset glass >/dev/null 2>&1
+    check "reset glass: back to paced, the line removed" sh -c "test \"\$(env -i PATH=/usr/bin:/bin HOME='$h' XDG_CONFIG_HOME='$h/.config' XDG_STATE_HOME='$h/.local/state' HYPRBRO_NO_LIVE=1 python3 -I '$fluid/lib/mouse.py' get glass)\" = paced && ! grep -q glass_updates '$C'"
+    cp "$repo/longboard/decks/hackerman/deck.json" "$h/.local/state/hyprbro/deck.json"   # back where the next checks expect
+    M set effect default >/dev/null 2>&1
+    M deck-sync >/dev/null 2>&1
+    check "your own config is never touched" cmp -s "$fluid/config.default" "$h/.config/cursor-fluid/config"
+    out=$(M live T1 hackerman.glow 1 2>/dev/null)
+    check "live preview: a frame for the candidate" python3 -I -c 'import json,sys,os; r=json.loads(sys.argv[1]); sys.exit(0 if r.get("ok") and os.path.exists(r["image"]) else 1)' "$out"
+    out=$(M live T1 hackerman.speed 999 2>/dev/null)
+    check "live preview: a bad candidate is an error, not a crash" python3 -I -c 'import json,sys; r=json.loads(sys.argv[1]); sys.exit(0 if r.get("ok") is False else 1)' "$out"
+    M live T1 --close >/dev/null 2>&1
+    check "live preview: close removes the session" test ! -e "$h/run/hyprbro-mouse-preview/T1"
+    # hooks: deck ride re-pairs; uninstall removes config.effect; Send's chill tells effects
+    cp "$repo/longboard/decks/golden-era/deck.json" "$h/.local/state/hyprbro/deck.json"
+    J "$h" "$fluid/hooks/deck" "$repo/longboard/decks/hackerman/deck.json" >/dev/null 2>&1
+    check "deck hook: riding the Hackerman deck brings Hackerman" grep -q "^effect = hackerman" "$h/.config/cursor-fluid/config.effect"
+    XENV="HYPRBRO_COMPONENT=fluid" J "$h" "$fluid/hooks/send" chill >/dev/null 2>&1
+    check "chill tells the effects (send_level)" grep -q "^send_level = chill" "$h/.config/cursor-fluid/config.level"
+    XENV="HYPRBRO_COMPONENT=fluid HYPRBRO_ADOPT=1" J "$h" "$fluid/hooks/install" --uninstall >/dev/null 2>&1
+    check "uninstall removes config.effect" test ! -e "$h/.config/cursor-fluid/config.effect"
+    check "the Studio page is valid JSON with every Hackerman setting" python3 -I -c 'import json,sys,tomllib
+p=json.load(open(sys.argv[1])); keys={o["key"] for s in p["sections"] for o in s["options"]}
+t=tomllib.load(open(sys.argv[2],"rb")); want={"hackerman."+x["name"] for x in t["param"]}|{"effect"}
+missing=want-keys; print(missing); sys.exit(1 if missing else 0)' "$fluid/customize/mouse.json" "$fluid/effects/hackerman.toml"
+    check "every preview the page names exists" python3 -I -c 'import json,sys,os,re
+s=open(sys.argv[1]).read(); paths=re.findall(r"\{root\}/([^\"]+)", s)
+miss=[p for p in paths if not os.path.exists(os.path.join(sys.argv[2], p))]; print(miss); sys.exit(1 if miss else 0)' "$fluid/customize/mouse.json" "$repo"
+    check "python compiles (mouse)" python3 -I -m py_compile "$fluid/lib/mouse.py" "$fluid/tools/fxshots.py" "$fluid/tools/fxpreviews.py" "$fluid/tools/bake-glyphs.py"
+    command -v shellcheck >/dev/null && check "shellcheck bro-mouse" shellcheck -x -e SC1091 "$fluid/bin/bro-mouse"
+    rm -rf "$W/fx"
 fi
 
 if want preview; then

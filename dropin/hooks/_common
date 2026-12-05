@@ -36,3 +36,26 @@ dropin_guard_home() {
         esac
     done
 }
+
+# dropin_export_kit: ask Bouncer (the lock screen) for the greeter kit, as the user, before the root half builds
+# the greeter from it (bouncer/KIT.md). Sizes: the boot panel, every output Hyprland knows (with its scale) and
+# 1920x1080. Not fatal: without Bouncer or on failure the greeter draws its own frame (greeter/kit.py).
+DROPIN_KIT="$HYPRBRO_STATE/bouncer/greeter-kit"
+dropin_export_kit() {
+    local b="" s sizes=()
+    for s in "$HYPRBRO_LIB/bouncer/bouncer" "$HYPRBRO_ROOT/bouncer/build/bouncer"; do [ -x "$s" ] && { b=$s; break; }; done
+    [ -n "$b" ] || { bro_say "dropin: Bouncer is not installed; the greeter draws its own frame"; return 0; }
+    s=$("$DROPIN_PY" -c "import sys; sys.path.insert(0, '$comp/lib'); from dropin_common import panel_size; print('%dx%d' % panel_size('$HYPRBRO_RIG'))" 2>/dev/null) && sizes+=(--size "$s")
+    if command -v hyprctl >/dev/null 2>&1 && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+        while read -r s; do [ -n "$s" ] && sizes+=(--size "$s"); done < <(hyprctl -j monitors 2>/dev/null |
+            jq -r '.[] | "\(.width)x\(.height)@\(.scale)"' 2>/dev/null)
+    fi
+    sizes+=(--size 1920x1080)
+    mkdir -p -- "$(dirname "$DROPIN_KIT")"
+    if timeout 120 "$b" greeter-kit --out "$DROPIN_KIT" "${sizes[@]}" >/dev/null 2>"$DROPIN_STATE/greeter-kit.log"; then
+        bro_say "dropin: the greeter kit is ready ($DROPIN_KIT)"
+    else
+        bro_say "dropin: the lock screen could not export the greeter kit (see $DROPIN_STATE/greeter-kit.log); the greeter draws its own frame"
+    fi
+    return 0
+}

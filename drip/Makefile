@@ -18,7 +18,7 @@ CXX      ?= g++
 CXXFLAGS ?= -O2 -g
 CXXFLAGS += -Wall -Wextra -std=c++20 -fPIC
 EFFECT_SRC := effect/BurnEffect.cpp effect/Effects.cpp effect/Kinds.cpp effect/passes/surface.cpp effect/passes/flames.cpp effect/passes/particles.cpp build/shaders.gen.cpp
-EFFECT_HDR := effect/BurnEffect.hpp effect/Effects.hpp effect/Pass.hpp
+EFFECT_HDR := effect/BurnEffect.hpp effect/Effects.hpp effect/Pass.hpp effect/PebbleMesh.hpp effect/ShatterMesh.hpp effect/SmokeTheme.hpp
 PREFIX   ?=
 KEEP     ?= 4
 export TMPDIR ?= $(HOME)/.cache/hyprbro/tmp/drip

@@ -7,6 +7,7 @@
   "order": 20,
   "store": {
     "local": null,
+    "get": ["bro", "kickflip", "get"],
     "deck_key": "kickflip",
     "set": [
       "bro",
@@ -102,39 +103,80 @@
       ]
     },
     {
+      "title": "Moving windows",
+      "options": [
+        {
+          "key": "edge_flip",
+          "label": "Drag across workspaces",
+          "help": "Hold a window at an outer screen edge until the glow fills.",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": true,
+              "label": "Flip at the edge",
+              "pick": true,
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/edge-flip-on.jpg",
+                "loop": "{root}/kickflip/customize/previews/edge-flip-on.mp4"
+              }
+            },
+            {
+              "value": false,
+              "label": "Stay on this workspace",
+              "preview": {
+                "image": "{root}/kickflip/customize/previews/edge-flip-off.jpg",
+                "loop": "{root}/kickflip/customize/previews/edge-flip-off.mp4"
+              }
+            }
+          ]
+        },
+        {
+          "key": "edge_flip_delay",
+          "label": "Edge hold time",
+          "help": "How long to hold a dragged window at the edge before the cube turns.",
+          "type": "number",
+          "default": 450,
+          "min": 150,
+          "max": 1500,
+          "step": 50,
+          "unit": "ms",
+          "preview": {
+            "image": "{root}/kickflip/customize/previews/edge-flip-on.jpg",
+            "loop": "{root}/kickflip/customize/previews/edge-flip-on.mp4",
+            "schematic": "time"
+          }
+        }
+      ]
+    },
+    {
       "title": "Feel",
       "options": [
         {
           "key": "flick",
+          "read_key": "flick_mode",
           "label": "Flick",
           "type": "choice",
-          "default": "calmer",
+          "default": "one",
+          "tiles": {"size": "large"},
           "choices": [
             {
-              "value": "current",
-              "label": "Lively",
-              "help": "a fast flick carries over several faces",
+              "value": "one",
+              "label": "One Face",
+              "help": "A quick flick moves to the adjacent workspace.",
+              "pick": true,
               "preview": {
-                "image": "{root}/kickflip/customize/previews/flick-current.jpg",
-                "loop": "{root}/kickflip/customize/previews/flick-current.webp"
+                "image": "{root}/kickflip/customize/previews/flick-one.jpg",
+                "loop": "{root}/kickflip/customize/previews/flick-one.webp"
               }
             },
             {
-              "value": "calmer",
-              "label": "Calmer",
-              "help": "a flick carries one face",
+              "value": "momentum",
+              "label": "Momentum",
+              "help": "A harder flick can carry across several workspaces.",
               "preview": {
-                "image": "{root}/kickflip/customize/previews/flick-calmer.jpg",
-                "loop": "{root}/kickflip/customize/previews/flick-calmer.webp"
-              }
-            },
-            {
-              "value": "calmest",
-              "label": "Calmest",
-              "help": "the cube goes where your finger lets go",
-              "preview": {
-                "image": "{root}/kickflip/customize/previews/flick-calmest.jpg",
-                "loop": "{root}/kickflip/customize/previews/flick-calmest.webp"
+                "image": "{root}/kickflip/customize/previews/flick-momentum.jpg",
+                "loop": "{root}/kickflip/customize/previews/flick-momentum.webp"
               }
             }
           ]

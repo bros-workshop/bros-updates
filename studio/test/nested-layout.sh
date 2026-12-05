@@ -386,6 +386,25 @@ if [[ ${1:-} = --sound-evidence || ${1:-} = --sound-fallbacks || ${1:-} = --soun
     wenv python3 -IB "$here/sound-evidence.py" "$out" "$logical" "$verify_mode"
     exit
 fi
+if [[ ${1:-} = --navigation ]]; then
+    size 1280x720 1
+    cp "$here/ShowroomNavigation.qml" "$TR/studio/ui/"
+    sed -i -e 's/width: Math.min(1280, Screen.width)/width: 1280/' \
+        -e 's/height: Math.min(760, Screen.height - 32)/height: 720/' \
+        -e '/^    id: app$/a\    ShowroomNavigation { parent: win.contentItem; studio: app; rail: rail; lobby: lobby; grid: choicesGrid; evidenceDir: Quickshell.env("STUDIO_EVIDENCE_DIR") }' "$TR/studio/ui/shell.qml"
+    wenv STUDIO_EVIDENCE_DIR="$out" \
+        timeout 120 "$TR/bin/bro" studio >"$out/navigation.log" 2>&1 || {
+        cat "$out/navigation.log" >&2
+        exit 1
+    }
+    cat "$out/navigation.log"
+    rg -q STUDIO_NAVIGATION_PASS "$out/navigation.log"
+    for entry in rail card; do
+        [[ $(magick identify -format '%wx%h' "$out/decks-$entry.png") = 1280x720 ]]
+        magick "$out/decks-$entry.png" -quality 88 "$shots/decks-$entry.webp"
+    done
+    exit
+fi
 if [[ ${1:-} = --hover ]]; then
     size 1920x1080 1.5
     source "$here/hover-audit.sh"

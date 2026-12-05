@@ -4,12 +4,12 @@
 #   source ~/.config/hyprbro/lingo/bro.zsh
 [[ -o interactive ]] || return 0
 (( ${+__bro_lingo_loaded} )) && return 0
+__bro_dispatch=${commands[bro]:-${HYPRBRO_ROOT:-}/bin/bro}
+__bro_root=$("$__bro_dispatch" --root-path 2>/dev/null) || return 0
+[[ -d $__bro_root/lingo ]] || return 0
+export HYPRBRO_ROOT=$__bro_root
+unset __bro_dispatch __bro_root
 typeset -g __bro_lingo_loaded=1
-
-if [[ -z $HYPRBRO_ROOT || ! -d $HYPRBRO_ROOT/lingo ]]; then
-  (( ${+commands[bro]} )) || return 0
-  export HYPRBRO_ROOT=${commands[bro]:A:h:h}
-fi
 typeset -g __bro_lingo=$HYPRBRO_ROOT/lingo
 typeset -g __bro_state=${HYPRBRO_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/hyprbro}
 

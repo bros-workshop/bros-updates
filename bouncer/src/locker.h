@@ -107,6 +107,7 @@ struct output {
     unsigned bg_tex;                 // blurred wallpaper for this output size (GL)
     cairo_surface_t *bg_surf;        // plain backend background
     int bg_w, bg_h;
+    int bg_mx, bg_my;                // CRT overscan margin baked into bg_surf (crt_overscan)
     bool bg_valid, bg_dark;
 };
 
@@ -416,6 +417,7 @@ bool plain_render_output(struct locker *L, struct output *o, const struct frame 
 // ---- per-frame parameters (computed by locker.c from the state + time, drawn by gl.c / plain.c)
 enum fkind { FK_SCENE = 0, FK_CRT_OFF, FK_FROST, FK_XFADE, FK_CRT_ON, FK_GLASS_OUT, FK_BLACK };
 struct frame {
+    bool plate;              // the greeter kit's plate: scene, bands and the empty field only (no text, no status)
     enum fkind kind;         // effect under the scene
     float t;                 // seconds into the effect (CRT shaders)
     float k;                 // 0..1 progress (frost / crossfade)
@@ -466,6 +468,7 @@ enum preview_pose { POSE_IDLE, POSE_PLAYING, POSE_NOTIFICATIONS, POSE_PASSWORD, 
 int render_preview_shot(struct locker *L, const char *path, int w, int h, enum preview_pose pose);
 void lk_wallpaper_path(const struct config *cfg, char path[PATH_MAX]);
 int rendertest_thumbs(const char *dir, const struct thumb_job *jobs, int n);
+int rendertest_greeter_kit(const char *dir, int n, const int *ws, const int *hs, const float *scales);
 int customize_main(int argc, char **argv);
 double lk_word_wait(struct locker *L, struct output *o, double now);
 double lk_frame_interval(struct locker *L, double now);

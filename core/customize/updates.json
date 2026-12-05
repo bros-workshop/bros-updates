@@ -67,12 +67,12 @@
           "label": "Channel",
           "type": "choice",
           "default": "stable",
-          "help": "Stable uses signed releases. Edge follows the latest development branch without release signatures.",
+          "help": "Stable installs signed releases. Edge installs your latest local commit and skips system packages.",
           "confirm": "Change the BrOS update channel?",
           "set": [
             "bro",
             "update",
-            "channel",
+            "set-channel",
             "{value}"
           ],
           "choices": [

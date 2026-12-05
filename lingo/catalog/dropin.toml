@@ -13,7 +13,7 @@ ring; and the desktop **entrance** expands it as an iris and the desktop blooms 
 system files, so applying them asks for sudo (`bro boot apply`); originals are backed up and restored.
 """
 see = ["bro boot", "concept:splash-acts", "concept:ring"]
-names = ["boot", "boot screen", "splash", "plymouth", "limine", "sddm", "greeter", "login screen", "startup"]
+names = ["boot", "boot screen", "splash", "limine", "sddm", "greeter", "login screen", "startup"]
 tips = ["`bro boot preview` renders the boot splash through the real Plymouth engine into an image strip."]
 
 [[command]]
@@ -73,6 +73,24 @@ path = "boot help"
 summary = "usage"
 safety = "read"
 hidden = true
+
+[[concept]]
+id = "plymouth"
+title = "Plymouth"
+names = ["plymouth", "plymouthd"]
+summary = "the Linux program that draws the boot splash"
+headline = "The program behind the splash."
+body = """
+**Plymouth** is the standard Linux program that paints the screen while the computer starts up and shuts down,
+before any desktop exists. BrOS calls what it draws the **splash**. **Drop In** gives Plymouth one theme that
+holds every **act**, so you never deal with Plymouth itself: pick what plays with `bro boot set splash verbose`
+(or any act, or `shuffle`), and see what is installed with `bro boot`.
+
+Plymouth starts from the boot image, before the rest of the system is up. That is why changing the splash asks for
+your administrator password and takes effect at the next boot.
+"""
+try = [["bro boot acts", "the acts the splash can play"], ["bro boot set splash shuffle", "a different act every boot"]]
+see = ["bro boot", "concept:splash-acts", "component:dropin"]
 
 [[concept]]
 id = "splash-acts"

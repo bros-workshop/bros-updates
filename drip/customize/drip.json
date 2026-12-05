@@ -62,6 +62,24 @@
               }
             },
             {
+              "value": "smoke",
+              "label": "Smoke",
+              "help": "layers of deck-colored smoke curl upward as the window appears",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-smoke.jpg",
+                "loop": "{root}/drip/customize/previews/fx-smoke.webp"
+              }
+            },
+            {
+              "value": "spiral",
+              "label": "Spiral",
+              "help": "clear glass beads spiral outward to reveal the window",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-spiral.jpg",
+                "loop": "{root}/drip/customize/previews/fx-spiral.webp"
+              }
+            },
+            {
               "value": "glitch",
               "label": "Glitch",
               "help": "opt-in: it looks like breakage on purpose",
@@ -110,10 +128,98 @@
                 "loop": "{root}/drip/customize/previews/fx-glitch-out.webp"
               },
               "opt_in": true
+            },
+            {
+              "value": "shatter",
+              "label": "Shatter",
+              "help": "Prism light strikes the window and sends faceted glass flying.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-shatter.jpg",
+                "loop": "{root}/drip/customize/previews/fx-shatter.webp"
+              }
+            },
+            {
+              "value": "slime",
+              "label": "Slime",
+              "help": "The window turns to glass jelly and breaks along one to three cuts.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-slime.jpg",
+                "loop": "{root}/drip/customize/previews/fx-slime.webp"
+              }
             }
           ],
           "help": "Select one effect to use it every time, several to shuffle, or clear them all for Hyprland’s animation.",
           "min": 0
+        },
+        {
+          "key": "shatter_force",
+          "label": "Shatter force",
+          "type": "choice",
+          "default": 0.5,
+          "help": "Set how hard the glass is thrown when a window closes. For a custom value from 0 to 1, use bro fx set shatter_force.",
+          "choices": [
+            {
+              "value": 0.0,
+              "label": "Calm",
+              "help": "Glass plates fall gently away.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-shatter-force-calm.jpg",
+                "loop": "{root}/drip/customize/previews/fx-shatter-force-calm.webp"
+              }
+            },
+            {
+              "value": 0.5,
+              "label": "Punchy",
+              "help": "The strike sends glass outward and toward you.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-shatter-force-punchy.jpg",
+                "loop": "{root}/drip/customize/previews/fx-shatter-force-punchy.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": 1.0,
+              "label": "Violent",
+              "help": "Glass flies faster and spins farther.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-shatter-force-violent.jpg",
+                "loop": "{root}/drip/customize/previews/fx-shatter-force-violent.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "combo",
+          "label": "Slime cuts",
+          "type": "choice",
+          "default": 1,
+          "help": "Set how many cuts split the window before it falls.",
+          "choices": [
+            {
+              "value": 1,
+              "label": "One",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-slime.jpg",
+                "loop": "{root}/drip/customize/previews/fx-slime.webp"
+              }
+            },
+            {
+              "value": 2,
+              "label": "Two",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-combo-2.jpg",
+                "loop": "{root}/drip/customize/previews/fx-combo-2.webp"
+              }
+            },
+            {
+              "value": 3,
+              "label": "Three",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-combo-3.jpg",
+                "loop": "{root}/drip/customize/previews/fx-combo-3.webp"
+              }
+            }
+          ]
         },
         {
           "key": "fire",
@@ -291,6 +397,8 @@
                 "liquid",
                 "portal",
                 "glitch",
+                "spiral",
+                "smoke",
                 "none",
                 "shuffle",
                 "random"
@@ -304,6 +412,8 @@
                 "burn",
                 "scatter",
                 "glitch-out",
+                "shatter",
+                "slime",
                 "none",
                 "shuffle",
                 "random"
@@ -772,7 +882,7 @@
           "label": "Refract the background",
           "type": "choice",
           "default": true,
-          "help": "Liquid and Liquid can bend the background behind an opening window on supported monitor transforms.",
+          "help": "Liquid and Liquid and Spiral can bend the background behind an opening window on supported monitor transforms.",
           "choices": [
             {
               "value": false,

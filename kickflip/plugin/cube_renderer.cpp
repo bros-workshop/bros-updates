@@ -151,7 +151,8 @@ void main() {
         m_fu   = {U(m_faceProg, "uTex"),    U(m_faceProg, "uPass"),   U(m_faceProg, "uNormal"), U(m_faceProg, "uK"),    U(m_faceProg, "uShade"),
                   U(m_faceProg, "uShine"),  U(m_faceProg, "uGlow"),   U(m_faceProg, "uReflect"), U(m_faceProg, "uFacePx"), U(m_faceProg, "uTime"),
                   U(m_faceProg, "uSeed"),   U(m_faceProg, "uRainbow"), U(m_faceProg, "uRainbowN"), U(m_faceProg, "uAngle"),
-                  U(m_faceProg, "uScale"),  U(m_faceProg, "uScanAxis"), U(m_faceProg, "uHolo"), U(m_faceProg, "uRight")};
+                  U(m_faceProg, "uScale"),  U(m_faceProg, "uScanAxis"), U(m_faceProg, "uHolo"), U(m_faceProg, "uRight"),
+                  U(m_faceProg, "uBefore"), U(m_faceProg, "uBeforeMix")};
         m_ru   = {U(m_raysProg, "uRes"),   U(m_raysProg, "uSeg"),  U(m_raysProg, "uInfo"), U(m_raysProg, "uCenter"),
                   U(m_raysProg, "uK"),     U(m_raysProg, "uRays"), U(m_raysProg, "uMix"),  U(m_raysProg, "uTime"),    U(m_raysProg, "uSpin"),
                   U(m_raysProg, "uScale"), U(m_raysProg, "uScanAxis"), U(m_raysProg, "uRainbow"), U(m_raysProg, "uRainbowN"), U(m_raysProg, "uAmbient")};
@@ -397,6 +398,16 @@ void main() {
 
         glUseProgram(m_faceProg);
         glUniform1i(m_fu.tex, 0);
+        glUniform1i(m_fu.before, 1);
+        const auto bindFace = [this](const SFaceDraw& face) {
+            glUniform1f(m_fu.beforeMix, face.before ? face.beforeMix : 0.F);
+            if (face.before) {
+                glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_2D, face.before);
+                glActiveTexture(GL_TEXTURE0);
+            }
+            glBindTexture(GL_TEXTURE_2D, face.tex);
+        };
         glUniform1f(m_fu.k, (float)f.k);
         glUniform1f(m_fu.shade, 1.F);
         glUniform1f(m_fu.shine, (float)config::shine());
@@ -437,7 +448,7 @@ void main() {
                 glUniform3f(m_fu.right, (float)v.n[2], 0.F, (float)-v.n[0]);
                 glUniform1f(m_fu.seed, v.face->seed);
                 glUniform1f(m_fu.angle, (float)v.face->angle);
-                glBindTexture(GL_TEXTURE_2D, v.face->tex);
+                bindFace(*v.face);
                 glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_STREAM_DRAW);
                 glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
             }
@@ -536,7 +547,7 @@ void main() {
                 glUniform3f(m_fu.right, (float)v.n[2], 0.F, (float)-v.n[0]);
             glUniform1f(m_fu.seed, v.face->seed);
             glUniform1f(m_fu.angle, (float)v.face->angle);
-            glBindTexture(GL_TEXTURE_2D, v.face->tex);
+            bindFace(*v.face);
             glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_STREAM_DRAW);
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
         }

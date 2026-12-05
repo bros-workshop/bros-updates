@@ -17,7 +17,9 @@ bad() { printf '  FAIL %s\n' "$1"; fails=$((fails + 1)); }
 
 run() { # hook args... (inside the sandbox)
     env -i PATH="$PATH" HOME="$sb" XDG_CONFIG_HOME="$sb/.config" XDG_DATA_HOME="$sb/.local/share" XDG_STATE_HOME="$sb/.local/state" \
-        XDG_CACHE_HOME="$sb/.cache" HYPRBRO_ROOT="$root" HYPRBRO_NO_LIVE=1 TMPDIR="$sb/tmp" ${EXTRA_ENV:-} "$here/hooks/$1" "${@:2}"
+        XDG_CACHE_HOME="$sb/.cache" HYPRBRO_ROOT="$root" HYPRBRO_NO_LIVE=1 TMPDIR="$sb/tmp" \
+        HYPRBRO_STAGED_UPDATE="${HYPRBRO_STAGED_UPDATE:-}" HYPRBRO_INSTALL_LOCKED="${HYPRBRO_INSTALL_LOCKED:-}" \
+        ${EXTRA_ENV:-} "$here/hooks/$1" "${@:2}"
 }
 frag="$sb/.config/hypr/hyprbro/50-kickflip.lua"
 lib="$sb/.local/lib/hyprbro/kickflip"
@@ -32,29 +34,37 @@ mkdir -p "$lib"; : >"$lib/hypr-kickflip-000000000000.so"; echo hypr-kickflip-000
 # 1. default fragment (no deck, no rig): enabled, live faces, starfield, golden-era palette
 run install --fragment >/dev/null 2>&1 && [ -f "$frag" ] && ok "fragment written" || bad "fragment not written"
 luac -p "$frag" 2>/dev/null && ok "fragment compiles (luac)" || bad "fragment does not compile"
+env -i HOME="$sb" PATH="$PATH" lua "$here/test/window-binds.lua" "$frag" "$root/hypr/config/shortcuts.lua" &&
+    ok "fragment replaces adopted monitor binds and keeps remaps" || bad "adopted bind precedence"
 grep -q 'enabled = true,' "$frag" && grep -q 'faces = \[==\[live\]==\]' "$frag" && grep -q 'backdrop = \[==\[starfield\]==\]' "$frag" &&
     ok "defaults: enabled, live, starfield" || bad "defaults wrong"
 grep -q 'HyprBro.load_plugin("kickflip")' "$frag" && ok "loads through the HyprBro plugin gate (HyprBro.load_plugin)" || bad "no plugin gate"
-# round 2 defaults: wrap/prism off, calmer flicks, holo + rays on, no per-face wallpapers; each guarded by
+# round 2 defaults: wrap/prism off, one-face flicks, holo + rays on, no per-face wallpapers; each guarded by
 # get_config so a reload that still has the old build loaded never sets an option it does not know
-grep -q 'wrap = false,' "$frag" && grep -q 'prism = false,' "$frag" && grep -q 'flick_preset = \[==\[calmer\]==\]' "$frag" && grep -q 'holo = 0.7,' "$frag" &&
+grep -q 'wrap = false,' "$frag" && grep -q 'prism = false,' "$frag" && grep -q 'flick_mode = \[==\[one\]==\]' "$frag" && grep -q 'flick_preset = \[==\[calmer\]==\]' "$frag" && grep -q 'holo = 0.7,' "$frag" &&
     grep -q 'rays = 0.7,' "$frag" && grep -q 'wallpapers = \[==\[\]==\]' "$frag" && grep -q 'wallpaper_fit = \[==\[cover\]==\]' "$frag" &&
-    ok "round-2 defaults: wrap/prism off, calmer, holo 0.7, rays 0.7, no wallpapers" || bad "round-2 defaults wrong"
+    ok "defaults: wrap/prism off, one-face flick, holo 0.7, rays 0.7, no wallpapers" || bad "round-2 defaults wrong"
 grep -q 'if hl.get_config("plugin.kickflip." .. k) ~= nil then kf\[k\] = v end' "$frag" && ok "round-2 options guarded per key" || bad "round-2 options not guarded"
+
+grep -q 'edge_flip = true,' "$frag" && grep -q 'edge_flip_delay = 450,' "$frag" &&
+    ok "edge flip enabled with a 450 ms dwell by default" || bad "edge flip defaults wrong"
 
 # 2. deck: backdrop/bar/palette follow it
 deck="$sb/deck.json"
 cat >"$deck" <<'J'
 { "palette": { "rainbow": ["#112233", "#445566"], "accent": "#abcdef", "accent2": "#fedcba", "bg": "#010203" },
-  "kickflip": { "enabled": true, "backdrop": "grid", "bar": "ride", "zoom": 0.8 } }
+  "kickflip": { "enabled": true, "backdrop": "grid", "bar": "ride", "zoom": 0.8, "edge_flip": false, "edge_flip_delay": 600 } }
 J
 run deck "$deck" >/dev/null 2>&1
 grep -q 'backdrop = \[==\[grid\]==\]' "$frag" && grep -q 'bar = \[==\[ride\]==\]' "$frag" && grep -q 'palette = \[==\[#112233 #445566\]==\]' "$frag" &&
     grep -q 'accent = \[==\[#abcdef\]==\]' "$frag" && grep -q 'zoom = 0.8,' "$frag" && ok "deck applied (grid, ride, palette, accent, zoom)" || bad "deck not applied"
-echo '{ "kickflip": { "backdrop": "lava-lamp", "enabled": false } }' >"$deck"
+grep -q 'edge_flip = false,' "$frag" && grep -q 'edge_flip_delay = 600,' "$frag" &&
+    ok "edge flip toggle and delay follow the deck" || bad "edge flip settings not applied"
+echo '{ "kickflip": { "backdrop": "lava-lamp", "enabled": false, "edge_flip_delay": 99 } }' >"$deck"
 out=$(run deck "$deck" 2>&1)
 grep -q 'backdrop = \[==\[starfield\]==\]' "$frag" && grep -q 'enabled = false,' "$frag" && grep -q "lava-lamp" <<<"$out" &&
     ok "unknown backdrop -> starfield with a heads-up; enabled=false honored" || bad "bad deck values not handled"
+grep -q 'edge_flip_delay = 450,' "$frag" && ok "invalid edge delay uses 450 ms" || bad "invalid edge delay written"
 rm -f "$deck"
 
 # 2b. round-2 deck keys: wrap, prism, flick, embers backdrop, per-face wallpapers (+ Noctalia's fill mode)
@@ -63,7 +73,7 @@ cat >"$deck" <<'J'
   "wallpapers": ["/w/one.jpg", "/w/two two.png", "", 7, "/w/three.webp"], "noctalia": { "wallpaper_fill": "fit" } }
 J
 run deck "$deck" >/dev/null 2>&1
-grep -q 'wrap = true,' "$frag" && grep -q 'prism = true,' "$frag" && grep -q 'flick_preset = \[==\[calmest\]==\]' "$frag" &&
+grep -q 'wrap = true,' "$frag" && grep -q 'prism = true,' "$frag" && grep -q 'flick_mode = \[==\[momentum\]==\]' "$frag" && grep -q 'flick_preset = \[==\[calmest\]==\]' "$frag" &&
     grep -q 'backdrop = \[==\[embers\]==\]' "$frag" && grep -q 'wallpapers = \[==\[/w/one.jpg;/w/two two.png;/w/three.webp\]==\]' "$frag" &&
     grep -q 'wallpaper_fit = \[==\[contain\]==\]' "$frag" && luac -p "$frag" &&
     ok "deck: wrap, prism, calmest, embers, wallpapers list (bad entries dropped), fill fit -> contain" || bad "round-2 deck keys not applied: $(grep -E 'wrap|prism|flick_preset|backdrop|wallpaper' "$frag" | tr -s ' ')"
@@ -88,7 +98,13 @@ grep -q 'wallpapers = \[==\[\]==\]' "$frag" && ok "wallpapers.json single mode: 
 rm -f "$sb/.local/state/hyprbro/wallpapers.json"
 echo '{ "kickflip": { "flick": "wild", "backdrop": "rain" } }' >"$deck"
 run deck "$deck" >/dev/null 2>&1
-grep -q 'flick_preset = \[==\[calmer\]==\]' "$frag" && grep -q 'backdrop = \[==\[rain\]==\]' "$frag" && ok "unknown flick preset -> calmer; rain backdrop" || bad "flick/rain wrong"
+grep -q 'flick_mode = \[==\[one\]==\]' "$frag" && grep -q 'backdrop = \[==\[rain\]==\]' "$frag" &&
+    ok "invalid flick mode uses one; rain backdrop" || bad "flick/rain wrong"
+
+echo '{ "kickflip": { "flick": "momentum" } }' >"$deck"
+run deck "$deck" >/dev/null 2>&1
+grep -q 'flick_mode = \[==\[momentum\]==\]' "$frag" && grep -q 'flick_preset = \[==\[calmer\]==\]' "$frag" &&
+    ok "momentum uses the previous default projection" || bad "momentum fragment wrong"
 rm -f "$deck"
 
 # 3. send levels (and the profile line that tells `hyprctl kickflip` who chose what)

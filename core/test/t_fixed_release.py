@@ -16,11 +16,15 @@ import tarfile
 from unittest.mock import patch
 
 sys.path.insert(0, sys.argv[1])
-from fixed_release import FORMAT, REVISION, copy_input, digest, directory
+from fixed_release import (FORMAT, REVISION, ahead_inventory, copy_input, digest, directory, match_profile,
+                           generation_delta, profile_differences)
 from fixed_release_alpm import Transaction
-from fixed_release_adopter import package_differences
-from fixed_release_apply import apply, atomic, exclusive, mismatch_report, record
-from fixed_release_recovery import TOKEN, boot_evidence, boot_evidence_matches, protect, recover, restore_shell, tree
+from fixed_release_adopter import ProfileMismatch, expected, inventory, package_differences
+from fixed_release_apply import (apply, atomic, exclusive, flatpak_boot_skip, mismatch_report, prepare_packages,
+                                 record, resolve_compatibility)
+from fixed_release_recovery import (TOKEN, VERIFIER_RUNTIME, boot_evidence, boot_evidence_matches, protect, recover,
+                                    restore_root_hooks, restore_runtime, restore_shell, root_hook_checkpoint, tree,
+                                    verify_root_hook_boot)
 
 BASE = Path("/run/fixed-test")
 STAGE = BASE / "stage"
@@ -86,15 +90,16 @@ def upstream(path, name, version, arch="any"):
                           "sha256": hashlib.sha256(signature).hexdigest()}}
 
 
-def submit(manifest, key=SIGNER):
+def submit(manifest, key=SIGNER, *, stage=STAGE, tag=TAG):
     record(SOURCE / "core/update/fixed-release.json", manifest)
-    cmd("git", "add", "core/update/fixed-release.json", cwd=SOURCE)
+    (SOURCE / "VERSION").write_text(tag[1:] + " Full Send\n")
+    cmd("git", "add", "--", "VERSION", "core/update/fixed-release.json", cwd=SOURCE)
     cmd("git", "commit", "--allow-empty", "-qm", "Fixture release", cwd=SOURCE)
     commit = cmd("git", "rev-parse", "HEAD", cwd=SOURCE).stdout.decode().strip()
     cmd("git", "-c", "gpg.format=ssh", "-c", f"user.signingkey={key}",
-        "tag", "-sf", TAG, "-m", "Fixture release", cwd=SOURCE)
-    (STAGE / "release.bundle").unlink(missing_ok=True)
-    cmd("git", "bundle", "create", STAGE / "release.bundle", f"refs/tags/{TAG}", cwd=SOURCE)
+        "tag", "-sf", tag, "-m", "Fixture release", cwd=SOURCE)
+    (stage / "release.bundle").unlink(missing_ok=True)
+    cmd("git", "bundle", "create", stage / "release.bundle", f"refs/tags/{tag}", cwd=SOURCE)
     return commit
 
 
@@ -228,7 +233,7 @@ with directory(STAGE) as fd:
 boot = fixture("boot/vmlinuz-fixture")
 reject(world("boot", submit(boot)), "outside the authorized footprint")
 bad_dep = fixture(deps=["consumer>=3:1"])
-reject(world("missing-dependency", submit(bad_dep)), "could not satisfy dependencies")
+reject(world("missing-dependency", submit(bad_dep)), "dependencies for bros-qoopa. The system was left unchanged.")
 bad_arch = fixture(arch="aarch64", recorded_arch="x86_64")
 reject(world("bad-arch", submit(bad_arch)), "identity differs in arch")
 manifest = fixture()
@@ -308,18 +313,19 @@ with exclusive(state):
 with Transaction(root, root / "var/lib/pacman", state / "alpm.log"):
     reject(paths, "unable to lock database")
 # Mutate the user input after verification, before either real or simulated solve.
-real_prepare = Transaction.prepare
+real_prepare = Transaction.prepare_batch
 source = STAGE / "bros-qoopa.pkg.tar.zst"
 source_bytes = source.read_bytes()
 
 
-def mutate_stage(transaction, payload, artifact):
+def mutate_stage(transaction, payloads, removals, *, eligible_extras=()):
     source.write_bytes(b"changed after the root copy")
-    return real_prepare(transaction, payload, artifact)
+    return real_prepare(transaction, payloads, removals, eligible_extras=eligible_extras)
 
 
-with patch.object(Transaction, "prepare", mutate_stage):
+with patch.object(Transaction, "prepare_batch", mutate_stage):
     message, output = go(paths)
+assert source.read_bytes() == b"changed after the root copy"
 source.write_bytes(source_bytes)
 assert message == SUCCESS
 assert output == PROGRESS
@@ -564,6 +570,560 @@ for name, interrupt_at in (("recovery-before", "prepared"), ("recovery-partial",
     assert boot_file.read_bytes() == b"exact initramfs"
     assert (esp / "loader.efi").read_bytes() == b"exact ESP loader"
 
+# A later signed release upgrades Qoopa on the existing frozen package
+# inventory. Both generations keep their own recovery evidence.
+def signed_generation(label, version, sequence, tag, *, with_root_hooks=False, consumer_version=None):
+    stage = BASE / label
+    shutil.copytree(STAGE, stage)
+    provides = f"noctalia={version}"
+    archive = package("bros-qoopa", version, "x86_64", "usr/bin/noctalia",
+                      [f"provides = {provides}", "conflict = noctalia", "replaces = noctalia"], stage=stage)
+    artifact = {"name": "bros-qoopa", "version": version, "arch": "x86_64", **pin(archive)}
+    db = stage / "bros.db"
+    database(db, [(artifact | {"filename": f"bros-qoopa-{version}-x86_64.pkg.tar.zst"},
+                   {"PROVIDES": [provides], "CONFLICTS": ["noctalia"], "REPLACES": ["noctalia"]})])
+    signed = manifest | {"minimum_base": 4, "sequence": sequence, "qoopa": artifact,
+                         "databases": manifest["databases"] | {"bros": pin(db) | {"cache": []}}}
+    if with_root_hooks:
+        signed["root_hooks"] = True
+    if consumer_version is not None:
+        dependencies = {"DEPENDS": ["noctalia>=5.6.0"]}
+        new_consumer = package("consumer", consumer_version, "any", "usr/share/consumer",
+                               ["depend = noctalia>=5.6.0"], stage=stage)
+        row = upstream(new_consumer, "consumer", consumer_version) | {"origin": "cachyos"}
+        lock_path = stage / "lock.json"
+        lock = json.loads(lock_path.read_bytes())
+        old_digest = lock["groups"]["base"]["consumer"]
+        del lock["packages"][old_digest]
+        lock["groups"]["base"]["consumer"] = row["sha256"]
+        lock["packages"][row["sha256"]] = row
+        record(lock_path, lock)
+        sync = stage / "cachyos.db"
+        database(sync, [(row, dependencies)])
+        signed["lock"] = pin(lock_path)
+        signed["databases"]["cachyos"] = pin(sync) | {"cache": []}
+        git_artifact = SOURCE / "core/update/fixed-release-data/packages" / row["filename"]
+        git_artifact.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(new_consumer, git_artifact)
+        new_consumer.unlink()
+        cmd("git", "add", "--", git_artifact, cwd=SOURCE)
+    commit_id = submit(signed, stage=stage, tag=tag)
+    return stage, {"commit": commit_id, "tag": tag, "sequence": sequence}, artifact
+
+
+successor_stage, successor_id, successor_qoopa_pin = signed_generation("successor-stage", "1:5.6.0-1.6", 6, "v2026.12.3")
+successor_version = successor_qoopa_pin["version"]
+successor_commit, successor_tag = successor_id["commit"], successor_id["tag"]
+conflict_stage, conflict_id, _ = signed_generation("conflict-stage", successor_version, 6, successor_tag)
+older_stage, older_id, _ = signed_generation("older-stage", "1:5.6.0-1.5", 5, "v2026.12.2")
+newer_stage, newer_id, newer_qoopa_pin = signed_generation("newer-stage", "1:5.6.0-1.7", 8, "v2026.12.5")
+
+
+def exercise_successor(boundary):
+    paths = world(f"successor-{boundary}", commit)
+    root, state, repos = paths
+    database_path = root / "var/lib/pacman"
+    config = root / "etc/pacman.conf"
+    journal_path = state / "journal.json"
+    shell = root / "usr/bin/noctalia"
+    checkpoint_numbers = {}
+    recovery_options = {"snapshot": lambda _, number: checkpoint_numbers[number], "check_processes": lambda: None}
+    protection = partial(protect, snapshot=recovery_options["snapshot"], retain=lambda number: None)
+
+    def snapshot(number):
+        checkpoint_numbers[number] = root.parent / f"checkpoint-{number}"
+        for component in ("usr", "etc"):
+            shutil.copytree(root / component, checkpoint_numbers[number] / component)
+
+    snapshot("42")
+    record(state / "recovery-plan.json", {
+        "recovery": "disposable fixture snapshot", "snapshot": "42", "uid": 1000, "predecessor": REVISION,
+    })
+    assert go(paths, protect=protection)[0] == SUCCESS
+    frozen = journal_path.read_bytes()
+    previous = json.loads(frozen)
+    before = {part: tree(database_path / part) for part in ("local", "sync")}
+    saved_config = config.read_bytes()
+    saved_recovery = (state / "recovery.json").read_bytes()
+    def handoff(stage, identity, number):
+        snapshot(number)
+        token = f"{int(number):064x}"
+        auth = previous["authorization"] | identity | {
+            "recovery": token, "pacman_conf_sha256": digest(config), "predecessor": commit,
+        }
+        authorization = {"authorization": auth, "base": previous["authorization"],
+                         "plan": {"recovery": token, "snapshot": number, "uid": 1000, "predecessor": commit}}
+        invoke = partial(go, paths, stage=stage, protect=protection, successor=authorization)
+        restore = partial(recover, number, 1000, root=root, state=state, predecessor=commit,
+                          transition=(identity["commit"], identity["tag"]), **recovery_options)
+        return invoke, restore, authorization
+
+    invoke, restore, authorization = handoff(successor_stage, successor_id, "43")
+    next_auth = authorization["authorization"]
+    token = next_auth["recovery"]
+
+    def checkpoint_publication(path, value):
+        if path == journal_path and boundary == value["phase"]:
+            raise OSError("simulated successor interruption")
+        record(path, value)
+        if path == journal_path and boundary == "active-published" and value["phase"] == "active":
+            raise OSError("simulated successor interruption")
+
+    def commit_packages(transaction):
+        if not transaction.db_only and boundary == "package-commit":
+            real_commit(transaction)
+            raise OSError("simulated successor interruption")
+        real_commit(transaction)
+
+    if boundary == "success":
+        bad_base = authorization | {"base": previous["authorization"] | {"commit": "0" * 40}}
+        expect_failure(partial(go, paths, stage=successor_stage, protect=protection, successor=bad_base),
+                       "changed before applying")
+        bad_stage = root.parent / "tampered-successor-stage"
+        shutil.copytree(successor_stage, bad_stage)
+        artifact = bad_stage / "bros-qoopa.pkg.tar.zst"
+        artifact.write_bytes(bytes(artifact.stat().st_size))
+        expect_failure(partial(go, paths, stage=bad_stage, protect=protection, successor=authorization),
+                       "differs from the signed release")
+        assert journal_path.read_bytes() == frozen
+        assert config.read_bytes() == saved_config
+        assert invoke()[0] == SUCCESS
+        assert shell.read_text().strip() == successor_version
+        active = json.loads(journal_path.read_bytes())
+        assert active["phase"] == "active" and active["previous"] == previous
+        assert active["authorization"] == next_auth
+        assert active["additions"] == [{key: successor_qoopa_pin[key]
+                                        for key in ("name", "version", "arch", "sha256")}]
+        assert json.loads((state / "generations" / token / "recovery.json").read_bytes())["snapshot"] == "43"
+        replay = authorization | {"authorization": previous["authorization"],
+                                  "base": active["authorization"]}
+        expect_failure(partial(go, paths, stage=STAGE, protect=protection, successor=replay),
+                       "does not match your installed BrOS release")
+        assert json.loads(journal_path.read_bytes()) == active
+        assert shell.read_text().strip() == successor_version
+    else:
+        with patch("fixed_release_apply.record", checkpoint_publication), patch.object(Transaction, "apply", commit_packages):
+            expect_failure(invoke, "simulated successor interruption")
+
+    # Prior generation evidence is still exact, even if the process died
+    # after writing a new checkpoint but before publishing the journal.
+    assert (state / "recovery.json").read_bytes() == saved_recovery
+    assert (repos / previous["generation"]).is_dir()
+    if boundary == "prepared":
+        assert journal_path.read_bytes() == frozen
+        assert not restore(check_only=True)
+    else:
+        assert restore(check_only=True) == "43"
+        # An interrupted caller may never have received the checkpoint number.
+        assert recover(None, 1000, root=root, state=state, predecessor=commit,
+                       transition=(successor_commit, successor_tag), check_only=True,
+                       **recovery_options) == "43"
+        if boundary == "active-published":
+            assert not restore(failure=True)
+        if boundary == "active":
+            with patch("fixed_release_recovery.restore_database", side_effect=OSError("interrupted successor undo")):
+                expect_failure(partial(restore, failure=True), "interrupted successor undo")
+            assert json.loads(journal_path.read_bytes())["phase"] == "restoring"
+
+            def interrupt_rebind(path, value):
+                if path == journal_path and value == previous:
+                    raise OSError("interrupted checkpoint handoff")
+                record(path, value)
+
+            with patch("fixed_release_recovery.record", interrupt_rebind):
+                expect_failure(partial(restore, failure=True), "interrupted checkpoint handoff")
+            assert shell.read_text().strip() == "1:5.6.0-1.5"
+            assert json.loads(journal_path.read_bytes())["phase"] == "restoring"
+        assert restore(failure=boundary not in {"success", "active-published"})
+        with patch("fixed_release_recovery.restore_shell",
+                   side_effect=AssertionError("completed successor rollback repeated writes")):
+            assert restore()
+        assert not recover("43", 1000, root=root, state=state, predecessor=REVISION,
+                           transition=(successor_commit, successor_tag), check_only=True, **recovery_options)
+    assert json.loads(journal_path.read_bytes()) == previous
+    assert shell.read_text().strip() == "1:5.6.0-1.5"
+    assert config.read_bytes() == saved_config
+    assert all(tree(database_path / part) == entries for part, entries in before.items())
+    if boundary in {"success", "active-published"}:
+        assert go(paths, protect=protection) == ("Your BrOS system packages are already locked in.", "")
+        refusals = ((conflict_stage, conflict_id, "44", "different release at this system generation"),
+                    (older_stage, older_id, "45", "older than one BrOS already installed"))
+        for stage, identity, number, message in refusals:
+            refused, _, _ = handoff(stage, identity, number)
+            expect_failure(refused, message)
+            assert json.loads(journal_path.read_bytes()) == previous
+            assert config.read_bytes() == saved_config
+            assert all(tree(database_path / part) == entries for part, entries in before.items())
+
+        retry, undo_retry, retry_auth = handoff(successor_stage, successor_id, "46")
+        assert retry()[0] == SUCCESS
+        assert shell.read_text().strip() == successor_version
+        assert json.loads(journal_path.read_bytes())["authorization"] == retry_auth["authorization"]
+        assert undo_retry()
+        assert json.loads(journal_path.read_bytes()) == previous
+
+        advance, undo_advance, advance_auth = handoff(newer_stage, newer_id, "47")
+        assert advance()[0] == SUCCESS
+        assert shell.read_text().strip() == newer_qoopa_pin["version"]
+        assert json.loads(journal_path.read_bytes())["authorization"] == advance_auth["authorization"]
+        assert undo_advance()
+        assert json.loads(journal_path.read_bytes()) == previous
+
+        known, undo_known, _ = handoff(successor_stage, successor_id, "48")
+        assert known()[0] == SUCCESS
+        assert shell.read_text().strip() == successor_version
+        assert undo_known()
+        assert json.loads(journal_path.read_bytes()) == previous
+        assert config.read_bytes() == saved_config
+        assert all(tree(database_path / part) == entries for part, entries in before.items())
+    assert recover("42", 1000, root=root, state=state, predecessor=REVISION, transition=(commit, TAG),
+                   check_only=True, **recovery_options) == "42"
+
+
+for boundary in ("prepared", "package-commit", "packages-applied", "active", "active-published", "success"):
+    exercise_successor(boundary)
+
+
+def exercise_ahead_packages():
+    locked = {
+        "epoch": ("2:12-4", "any"),
+        "lower-epoch": ("2:1-1", "x86_64"),
+        "release": ("1.5-1.9", "x86_64"),
+        "equal": ("1.5-3", "any"),
+        "different-arch": ("1-1", "any"),
+        "missing": ("1-1", "any"),
+        "hyprland": ("0.57.2-2", "x86_64"),
+    }
+    installed = {
+        "epoch": ("3:1-1", "any"),
+        "lower-epoch": ("1:999-9", "x86_64"),
+        "release": ("1.5-1.10", "x86_64"),
+        "equal": ("0:1.5-3", "any"),
+        "different-arch": ("2-1", "x86_64"),
+        "unlocked": ("3-1", "any"),
+        "hyprland": ("0.58.0-1", "x86_64"),
+    }
+    assert ahead_inventory(installed, locked) == {
+        name: installed[name] for name in ("epoch", "release")
+    }
+
+    first = BASE / "ahead-first-stage"
+    shutil.copytree(STAGE, first)
+    first_commit = submit(manifest | {"root_hooks": True}, stage=first)
+    retained_stage, retained_id, _ = signed_generation(
+        "ahead-retained-stage", "1:5.6.0-1.8", 9, "v2026.12.6", with_root_hooks=True,
+    )
+    caught_stage, caught_id, _ = signed_generation(
+        "ahead-caught-stage", "1:5.6.0-1.9", 10, "v2026.12.7",
+        with_root_hooks=True, consumer_version="4:0-1",
+    )
+    paths = world("ahead-packages", first_commit)
+    root, state, _ = paths
+    db = root / "var/lib/pacman"
+    config = root / "etc/pacman.conf"
+    current = root / "usr/share/consumer"
+    journal = state / "journal.json"
+    original = "3:0-1"
+    archive = package("consumer", original, "any", "usr/share/consumer",
+                      ["depend = noctalia>=5.6.0"], stage=root.parent)
+    cmd("pacman", "--config", config, "--root", root, "--dbpath", db,
+        "--logfile", state / "fixture.log", "--noconfirm", "-U", archive)
+    retained = tree(db / "local" / f"consumer-{original}")
+
+    def install_stock_shell(version):
+        archive = package("noctalia", version, "x86_64", "usr/bin/noctalia", [], stage=root.parent)
+        cmd("pacman", "--config", config, "--root", root, "--dbpath", db,
+            "--logfile", state / "fixture.log", "--noconfirm", "-U", archive)
+
+    def snapshot(number):
+        path = root.parent / f"checkpoint-{number}"
+        for part in ("usr", "etc"):
+            shutil.copytree(root / part, path / part)
+        return path
+
+    def assert_consumer(version):
+        assert current.read_text() == f"{version}\n"
+        if version == original:
+            assert tree(db / "local" / f"consumer-{version}") == retained
+
+    def assert_ahead(active):
+        assert active["ahead_packages"] == [
+            {"name": "consumer", "installed_version": original, "locked_version": "2:1-1"}
+        ]
+        assert inventory(active["after"])["consumer"] == (original, "any")
+        assert "consumer" not in {row["name"] for row in active["additions"]} | set(active["removals"])
+        assert "consumer" not in active.get("carried_packages", [])
+        assert_consumer(original)
+
+    install_stock_shell("1:5.6.1-1")
+    fields = ["provides = zlib", "provides = libz.so=1-64", "replaces = zlib"]
+    zlib = package("zlib-ng-compat", "2.3.3-2", "x86_64", "usr/lib/libz.so.1", fields, stage=root.parent)
+    cmd("pacman", "--config", config, "--root", root, "--dbpath", db,
+        "--logfile", state / "fixture.log", "--noconfirm", "-U", zlib)
+    with Transaction(root, db, state / "solver.log") as transaction:
+        substitutions = transaction.zlib_replacements()
+    assert substitutions == {"zlib": "zlib-ng-compat"}
+    assert profile_differences({"zlib": ("1:1.4-1", "x86_64")}, {}, allow_ahead=True,
+                               replacements=substitutions) == []
+    first_checkpoint = snapshot("49")
+    record(state / "recovery-plan.json", {"recovery": "disposable fixture snapshot",
+                                          "snapshot": "49", "uid": 1000, "predecessor": REVISION})
+    first_protect = partial(protect, snapshot=lambda *_: first_checkpoint, retain=lambda _: None)
+    assert go(paths, stage=first, protect=first_protect)[0] == SUCCESS
+    baseline = json.loads(journal.read_bytes())
+    assert_ahead(baseline)
+
+    def apply_and_undo(stage, identity, number, catches_up):
+        checkpoint = snapshot(number)
+        predecessors = {"snapshot": lambda *_: checkpoint}
+        protection = partial(protect, **predecessors, retain=lambda _: None)
+        token = f"{int(number):064x}"
+        base = baseline["authorization"]
+        authorization = base | identity | {"recovery": token, "predecessor": first_commit,
+                                          "pacman_conf_sha256": digest(config)}
+        plan = {"recovery": token, "snapshot": number, "uid": 1000, "predecessor": first_commit}
+        successor = {"authorization": authorization, "base": base, "plan": plan}
+        # The Git tag, archive digest and real libalpm transaction are checked.
+        # This synthetic archive has no distribution signing key.
+        with patch("fixed_release_apply.verify_arch_package") as checker:
+            assert go(paths, stage=stage, protect=protection, successor=successor)[0] == SUCCESS
+        active = json.loads(journal.read_bytes())
+        assert active["previous"] == baseline
+        if catches_up:
+            checker.assert_called_once()
+            assert not active.get("ahead_packages")
+            assert inventory(active["after"])["consumer"] == ("4:0-1", "any")
+            assert {row["name"] for row in active["additions"]} == {"bros-qoopa", "consumer"}
+            assert_consumer("4:0-1")
+        else:
+            checker.assert_not_called()
+            assert_ahead(active)
+        assert recover(number, 1000, root=root, state=state, predecessor=first_commit,
+                       transition=(identity["commit"], identity["tag"]),
+                       check_processes=lambda: None, **predecessors)
+        assert json.loads(journal.read_bytes()) == baseline
+        assert_ahead(baseline)
+
+    apply_and_undo(retained_stage, retained_id, "50", catches_up=False)
+    apply_and_undo(caught_stage, caught_id, "51", catches_up=True)
+
+
+exercise_ahead_packages()
+
+
+def exercise_compatibility_repair():
+    root, state, _ = world("compatibility-repair", commit)
+    local = root / "var/lib/pacman"
+    config = root / "etc/pacman.conf"
+    ahead = state / "ahead"
+    locked = state / "locked"
+    frozen = state / "frozen"
+    work = state / "work"
+    for directory in (ahead, locked, frozen, work):
+        directory.mkdir()
+
+    def builds(tree, version, hypr_version, need):
+        return {
+            "hyprland": package("hyprland", hypr_version, "x86_64", "usr/bin/hyprland",
+                                [f"depend = libhypr-test.so={need}-64"], stage=tree),
+            "hypr-test": package("hypr-test", version, "x86_64", "usr/lib/libhypr-test.so",
+                                 [f"provides = libhypr-test.so={need}-64"], stage=tree),
+            "repair-dependent": package("repair-dependent", version, "x86_64", "usr/bin/repair-dependent",
+                                        [f"depend = hypr-test={version}"], stage=tree),
+        }
+
+    previous = builds(ahead, "2-1", "0.58.0-1", 2)
+    cmd("pacman", "--config", config, "--root", root, "--dbpath", local,
+        "--logfile", state / "fixture.log", "--noconfirm", "-U", *previous.values())
+    archives = builds(locked, "1-1", "0.57.2-2", 1)
+    versions = {"hyprland": "0.57.2-2", "hypr-test": "1-1", "repair-dependent": "1-1"}
+    rows = {name: upstream(path, name, versions[name], "x86_64") for name, path in archives.items()}
+    database(frozen / "repair-core.db", [
+        (rows["hyprland"], {"DEPENDS": ["libhypr-test.so=1-64"]}),
+        (rows["hypr-test"], {"PROVIDES": ["libhypr-test.so=1-64"]}),
+        (rows["repair-dependent"], {"DEPENDS": ["hypr-test=1-1"]}),
+    ])
+    with Transaction(root, local, state / "fixture.log") as transaction:
+        before = inventory(transaction.installed())
+        signed = before | {name: (version, "x86_64") for name, version in versions.items()}
+        projected = dict(before)
+        repairs = resolve_compatibility(work, local, frozen, before, projected, signed, {"hyprland"}, {}, rows)
+        assert repairs == set(archives)
+        assert projected == signed
+        files = [(archives[name], rows[name]) for name in repairs]
+        additions, removals = transaction.prepare_batch(files, [])
+        assert inventory(additions) == {name: signed[name] for name in repairs} and not removals
+        transaction.apply()
+        assert inventory(transaction.installed_from_disk()) == signed
+
+    for name in ("linux-cachyos", "limine", "shim", "mkinitcpio", "nvidia-utils", "mesa", "pacman", "glibc"):
+        try:
+            generation_delta({name: ("2-1", "x86_64")}, {name: ("1-1", "x86_64")}, repairs={name})
+        except ValueError as error:
+            assert name in str(error) and "protected" in str(error)
+        else:
+            raise AssertionError(f"Protected package downgrade was accepted for {name}")
+
+
+exercise_compatibility_repair()
+
+
+def exercise_flatpak_boot_scope():
+    root = BASE / "flatpak-boot"
+    (root / "proc").mkdir(parents=True)
+    (root / "etc/mkinitcpio.conf.d").mkdir(parents=True)
+    (root / "etc/mkinitcpio.d").mkdir()
+    config = root / "etc/mkinitcpio.conf"
+    cmdline = root / "proc/cmdline"
+    plain = "BrOS skipped Flatpak because this machine boots with OSTree."
+    unknown = "BrOS skipped Flatpak because it could not verify this machine’s boot setup."
+
+    def runner(argv, **kwargs):
+        script = argv[-1].replace("/etc/", f"{root}/etc/")
+        return subprocess.run([*argv[-5:-1], script], **kwargs)
+
+    config.write_text("HOOKS=(base systemd plymouth filesystems)\n")
+    cmdline.write_text("root=UUID=fixture rw quiet\n")
+    assert flatpak_boot_skip(root, runner=runner) == ""
+    cmdline.write_text("root=UUID=fixture ostree=/ostree/boot.1/example\n")
+    assert flatpak_boot_skip(root, runner=runner) == plain
+    cmdline.write_text("root=UUID=fixture rw quiet\n")
+    config.write_text('HOOKS="base systemd ostree filesystems"\n')
+    assert flatpak_boot_skip(root, runner=runner) == plain
+    config.write_text("HOOKS=(base systemd plymouth filesystems)\n")
+    alternate = root / "etc/custom-ostree.conf"
+    alternate.write_text("HOOKS=(base systemd ostree filesystems)\n")
+    (root / "etc/mkinitcpio.d/example.preset").write_text(f'default_config="{alternate}"\n')
+    assert flatpak_boot_skip(root, runner=runner) == plain
+    alternate.unlink()
+    assert flatpak_boot_skip(root, runner=runner) == unknown
+
+    before = BASE / "flatpak-link-before"
+    (before / "usr/lib").mkdir(parents=True)
+    (root / "usr/lib").mkdir(parents=True)
+    relative = "usr/lib/libfixture.so"
+    (before / relative).symlink_to("libfixture.so.1")
+    (root / relative).symlink_to("libfixture.so.2")
+    from fixed_release_recovery import shell_evidence
+    expected = shell_evidence(before, [relative])
+    restore_shell(root, before, expected)
+    assert (root / relative).readlink().as_posix() == "libfixture.so.1"
+
+
+exercise_flatpak_boot_scope()
+
+
+for scenario in ("set-aside", "restore", "required"):
+    restore = scenario == "restore"
+    package_root, package_state, _ = world(f"package-extras-{scenario}", commit)
+    package_db = package_root / "var/lib/pacman"
+    work = package_state / "work"
+    work.mkdir()
+    leaf = package("qa-extra", "1-1", "any", "usr/share/qa-extra",
+                   ["conflict = qa-target"], stage=work)
+    dependant = package("qa-extra-dependent", "1-1", "any", "usr/share/qa-extra-dependent",
+                        ["depend = qa-extra>=1"], stage=work)
+    harmless = package("qa-harmless", "1-1", "any", "usr/share/qa-harmless", stage=work)
+    cmd("pacman", "--config", package_root / "etc/pacman.conf", "--root", package_root, "--dbpath", package_db,
+        "--logfile", package_state / "fixture.log", "--noconfirm", "-U", leaf, dependant, harmless)
+    incoming = package("qa-target", "1-1", "any", "usr/share/qa-target", stage=work)
+    recovered_dir = work / "compatible"
+    recovered_dir.mkdir()
+    compatible = package("qa-extra", "2-1", "any", "usr/share/qa-extra", stage=recovered_dir)
+    target = (incoming, upstream(incoming, "qa-target", "1-1"))
+    restore_inputs = [(compatible, upstream(compatible, "qa-extra", "2-1"))] if restore else []
+    with Transaction(package_root, package_db, package_state / "solver.log") as tx:
+        before = inventory(tx.installed())
+        extras = {name: before[name] for name in ("qa-extra", "qa-extra-dependent", "qa-harmless")}
+        expected_db = tree(package_db / "local")
+        if scenario == "required":
+            del extras["qa-extra-dependent"]
+            expect_failure(partial(prepare_packages, tx, work, package_db, [target], [], extras, before, []),
+                           "system was left unchanged")
+            assert tree(package_db / "local") == expected_db
+            assert not (package_root / "usr/share/qa-target").exists()
+            continue
+        plan, _, restored = prepare_packages(tx, work, package_db, [target], [], extras, before, restore_inputs)
+        assert tree(package_db / "local") == expected_db
+        additions, removals = plan
+        assert set(removals) == (set() if restore else {"qa-extra", "qa-extra-dependent"})
+        assert restored == ({"qa-extra": ("2-1", "any")} if restore else {})
+        assert inventory(additions) == {"qa-target": ("1-1", "any")} | restored
+        tx.apply()
+    assert (package_root / "usr/share/qa-harmless").read_text() == "1-1\n"
+    assert (package_root / "usr/share/qa-extra-dependent").exists() == restore
+print("fixed release extras: actual planner preserves, sets aside and restores extras with exact package boundaries")
+
+
+# This root is the fixture namespace, and the ESP is a separate test tree.
+# No boot tools or real mounts are involved in these recovery checks.
+root_hook_world = BASE / "root-hook-checkpoint"
+root_hook_world.mkdir()
+root_hook_root = root_hook_world / "root"
+root_hook_saved = root_hook_world / "recovery"
+root_hook_saved.mkdir()
+root_hook_snapshot = root_hook_world / "snapshot"
+root_hook_config = root_hook_root / "etc/hyprbro/version"
+root_hook_config.parent.mkdir(parents=True)
+root_hook_config.write_text("old system configuration")
+root_hook_config_time = root_hook_config.stat()
+machine_id = "1" * 32
+(root_hook_root / "etc/machine-id").write_text(machine_id)
+root_hook_esp = root_hook_root / "boot"
+root_hook_kernel = root_hook_esp / machine_id / "linux-cachyos/vmlinuz"
+root_hook_kernel.parent.mkdir(parents=True)
+root_hook_kernel.write_text("unchanged kernel")
+root_hook_initramfs = root_hook_kernel.with_name("initramfs")
+root_hook_initramfs.write_text("old splash")
+root_hook_shim = root_hook_esp / "EFI/BOOT/BOOTX64.EFI"
+root_hook_shim.parent.mkdir(parents=True)
+root_hook_shim.write_text("unchanged shim")
+root_hook_loader = root_hook_shim.with_name("grubx64.efi")
+root_hook_loader.write_text("pre-update enrollment")
+root_hook_menu = root_hook_esp / "limine.conf"
+root_hook_menu.write_text("old menu with the same kernel")
+shutil.copytree(root_hook_root / "etc", root_hook_snapshot / "etc")
+with patch("fixed_release_recovery.mount_points", return_value=[root_hook_esp]):
+    root_hook_evidence = root_hook_checkpoint(root_hook_root, root_hook_saved, root_hook_snapshot)
+    root_hook_config.write_text("new system configuration")
+    os.utime(root_hook_config, ns=(root_hook_config_time.st_atime_ns, root_hook_config_time.st_mtime_ns))
+    added_root_file = root_hook_root / "usr/lib/hyprbro/added"
+    added_root_file.parent.mkdir(parents=True)
+    added_root_file.write_text("new helper")
+    root_hook_initramfs.write_text("new splash")
+    root_hook_loader.write_text("new enrollment on same loader")
+    root_hook_menu.write_text("new menu with the same kernel")
+    wallpaper = root_hook_esp / "hyprbro/dropin-wallpaper.png"
+    wallpaper.parent.mkdir()
+    wallpaper.write_text("new deck wallpaper")
+    # These are dummy EFI bytes. The production verifier runs in the guest.
+    with patch("fixed_release_recovery.verify_changed_efi") as signatures:
+        verify_root_hook_boot(root_hook_root, root_hook_evidence)
+        signatures.assert_called_once_with(root_hook_root, {"EFI/BOOT/grubx64.efi"}, None, checkpoint=None)
+    for untouched_file in (root_hook_kernel, root_hook_shim):
+        saved_contents = untouched_file.read_bytes()
+        untouched_file.write_bytes(b"unexpected boot change")
+        expect_failure(partial(verify_root_hook_boot, root_hook_root, root_hook_evidence), "protected boot files")
+        untouched_file.write_bytes(saved_contents)
+    restore_root_hooks(root_hook_root, root_hook_saved, root_hook_snapshot, {"boot": root_hook_evidence})
+    assert boot_evidence(root_hook_root) == root_hook_evidence
+    assert root_hook_config.read_text() == "old system configuration"
+    assert not added_root_file.exists()
+    assert not wallpaper.exists()
+    verifier = root_hook_root / VERIFIER_RUNTIME
+    verifier.mkdir(parents=True)
+    (verifier / "apply.py").write_text("new runtime")
+    restore_runtime(root_hook_root, root_hook_snapshot)
+    assert (verifier / "apply.py").read_text() == "new runtime"
+    previous_verifier = root_hook_snapshot / VERIFIER_RUNTIME
+    previous_verifier.mkdir(parents=True)
+    (previous_verifier / "apply.py").write_text("previous runtime")
+    restore_runtime(root_hook_root, root_hook_snapshot)
+    restore_runtime(root_hook_root, root_hook_snapshot)
+    assert tree(verifier) == tree(previous_verifier)
+print("fixed release successor: signed batch, refused replay, interruption recovery and root/ESP undo passed")
+
+
 sync_sources = BASE / "sync-sources"
 sync_sources.mkdir()
 optional = {}
@@ -589,6 +1149,17 @@ wrong_date = cmd(*tool, "build", *common, "--sync", sync_sources, "--inputs", pi
 assert wrong_date.returncode and b"Arch archive date differs" in wrong_date.stderr and not matrix.exists()
 cmd(*tool, "build", *common, "--sync", sync_sources, "--inputs", pins, "--arch-date", "2026-11-26", matrix)
 manifest = json.loads((matrix / "fixed-release.json").read_bytes())
+qualified = manifest | {"root_hooks": True}
+steam = expected(lock, ["steam"])
+newer_consumer = steam | {"consumer": ("3:0-1", "any")}
+assert match_profile(qualified, lock, REVISION, newer_consumer)["selected"] == ["steam"]
+for incompatible in (("1:999-9", "any"), ("3:0-1", "x86_64")):
+    try:
+        match_profile(qualified, lock, REVISION, steam | {"consumer": incompatible})
+    except ProfileMismatch as error:
+        assert ("consumer", ("2:1-1", "any"), incompatible) in error.differences
+    else:
+        raise AssertionError(f"Factory profile accepted incompatible package identity {incompatible}")
 candidate = BASE / "candidate-overlay"
 public_previous = "1" * 40
 lexar = "3227e9d06a7b4f8fae2c03dbe8c7d67fe9898e6a"

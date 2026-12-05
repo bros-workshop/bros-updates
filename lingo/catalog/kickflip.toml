@@ -33,21 +33,21 @@ path = "kickflip get"
 summary = "show configured settings and backdrop availability"
 safety = "read"
 usage = "bro kickflip get [KEY]"
-args = [{ name = "KEY", optional = true, values = [["backdrop", "what shows around the cube"], ["bar", "fixed or ride"], ["flick", "how hard a flick throws it"], ["settle", "how it lands"], ["enabled", "the cube on or off"], ["wrap", "loop past the last desktop"], ["prism", "a prism for three desktops"], ["walls", "the native walls"], ["zoom", "how far it pulls back"], ["fov", "field of view"], ["spin_speed", "keyboard spin speed"], ["edge_glow", "rainbow edge glow"], ["shine", "glass shine"], ["holo", "holo foil"], ["rays", "light rays"], ["rays_ambient", "ambient rays"], ["rays_mix", "rays color mix"], ["reflection", "floor reflection"], ["hold_fingers", "fingers that hold the cube"], ["swipe_distance", "touchpad travel per face"], ["backdrop_status", "whether the chosen backdrop is in use, and why not"]] }]
+args = [{ name = "KEY", optional = true, values = [["backdrop", "what shows around the cube"], ["bar", "fixed or ride"], ["flick", "how hard a flick throws it"], ["settle", "how it lands"], ["enabled", "the cube on or off"], ["wrap", "loop past the last desktop"], ["prism", "a prism for three desktops"], ["walls", "the native walls"], ["zoom", "how far it pulls back"], ["fov", "field of view"], ["spin_speed", "keyboard spin speed"], ["edge_glow", "rainbow edge glow"], ["edge_flip", "carry dragged windows through the edge"], ["edge_flip_delay", "edge hold time in milliseconds"], ["shine", "glass shine"], ["holo", "holo foil"], ["rays", "light rays"], ["rays_ambient", "ambient rays"], ["rays_mix", "rays color mix"], ["reflection", "floor reflection"], ["hold_fingers", "fingers that hold the cube"], ["swipe_distance", "touchpad travel per face"], ["backdrop_status", "whether the chosen backdrop is in use, and why not"]] }]
 
 [[command]]
 path = "kickflip set"
 summary = "save one cube setting and refresh the cube"
 safety = "changes"
 usage = "bro kickflip set KEY VALUE"
-args = [{ name = "KEY", optional = false, values = [["backdrop", "what shows around the cube"], ["bar", "fixed or ride"], ["flick", "how hard a flick throws it"], ["settle", "how it lands"], ["enabled", "the cube on or off"], ["wrap", "loop past the last desktop"], ["prism", "a prism for three desktops"], ["walls", "the native walls"], ["zoom", "how far it pulls back"], ["fov", "field of view"], ["spin_speed", "keyboard spin speed"], ["edge_glow", "rainbow edge glow"], ["shine", "glass shine"], ["holo", "holo foil"], ["rays", "light rays"], ["rays_ambient", "ambient rays"], ["rays_mix", "rays color mix"], ["reflection", "floor reflection"], ["hold_fingers", "fingers that hold the cube"], ["swipe_distance", "touchpad travel per face"]] }, { name = "VALUE", summary = "the value (JSON or a word: starfield, true, 1.2)" }]
+args = [{ name = "KEY", optional = false, values = [["backdrop", "what shows around the cube"], ["bar", "fixed or ride"], ["flick", "how hard a flick throws it"], ["settle", "how it lands"], ["enabled", "the cube on or off"], ["wrap", "loop past the last desktop"], ["prism", "a prism for three desktops"], ["walls", "the native walls"], ["zoom", "how far it pulls back"], ["fov", "field of view"], ["spin_speed", "keyboard spin speed"], ["edge_glow", "rainbow edge glow"], ["edge_flip", "carry dragged windows through the edge"], ["edge_flip_delay", "edge hold time in milliseconds"], ["shine", "glass shine"], ["holo", "holo foil"], ["rays", "light rays"], ["rays_ambient", "ambient rays"], ["rays_mix", "rays color mix"], ["reflection", "floor reflection"], ["hold_fingers", "fingers that hold the cube"], ["swipe_distance", "touchpad travel per face"]] }, { name = "VALUE", summary = "the value (JSON or a word: starfield, true, 1.2)" }]
 
 [[command]]
 path = "kickflip unset"
 summary = "return one cube setting to the deck’s choice"
 safety = "changes"
 usage = "bro kickflip unset KEY"
-args = [{ name = "KEY", optional = false, values = [["backdrop", "what shows around the cube"], ["bar", "fixed or ride"], ["flick", "how hard a flick throws it"], ["settle", "how it lands"], ["enabled", "the cube on or off"], ["wrap", "loop past the last desktop"], ["prism", "a prism for three desktops"], ["walls", "the native walls"], ["zoom", "how far it pulls back"], ["fov", "field of view"], ["spin_speed", "keyboard spin speed"], ["edge_glow", "rainbow edge glow"], ["shine", "glass shine"], ["holo", "holo foil"], ["rays", "light rays"], ["rays_ambient", "ambient rays"], ["rays_mix", "rays color mix"], ["reflection", "floor reflection"], ["hold_fingers", "fingers that hold the cube"], ["swipe_distance", "touchpad travel per face"]] }]
+args = [{ name = "KEY", optional = false, values = [["backdrop", "what shows around the cube"], ["bar", "fixed or ride"], ["flick", "how hard a flick throws it"], ["settle", "how it lands"], ["enabled", "the cube on or off"], ["wrap", "loop past the last desktop"], ["prism", "a prism for three desktops"], ["walls", "the native walls"], ["zoom", "how far it pulls back"], ["fov", "field of view"], ["spin_speed", "keyboard spin speed"], ["edge_glow", "rainbow edge glow"], ["edge_flip", "carry dragged windows through the edge"], ["edge_flip_delay", "edge hold time in milliseconds"], ["shine", "glass shine"], ["holo", "holo foil"], ["rays", "light rays"], ["rays_ambient", "ambient rays"], ["rays_mix", "rays color mix"], ["reflection", "floor reflection"], ["hold_fingers", "fingers that hold the cube"], ["swipe_distance", "touchpad travel per face"]] }]
 
 [[place]]
 id = "kickflip-fragment"
@@ -66,9 +66,9 @@ sample = "aurora"
 
 [[slot]]
 name = "flick"
-values = [["current", "carries the most faces"], ["calmer", "the default"], ["calmest", "carries the fewest"]]
-synonyms = { "wild" = "current", "eager" = "current", "loose" = "current", "normal" = "calmer", "default" = "calmer", "calm" = "calmest", "lazy" = "calmest", "gentle" = "calmest", "chill" = "calmest" }
-sample = "calmest"
+values = [["one", "one face per flick (default)"], ["momentum", "carry across faces with swipe speed"], ["current", "legacy long throw"], ["calmer", "legacy medium throw"], ["calmest", "legacy short throw"]]
+synonyms = { "wild" = "current", "eager" = "current", "loose" = "current", "normal" = "calmer", "default" = "one", "calm" = "calmest", "lazy" = "calmest", "gentle" = "calmest", "chill" = "calmest" }
+sample = "one"
 
 [[phrase]]
 say = ["put (the|a) {backdrop} behind the cube", "cube backdrop {backdrop}", "{backdrop} behind the cube", "make the cube backdrop {backdrop}", "spin the cube in front of {backdrop}"]
@@ -110,8 +110,8 @@ run = "deck set kickflip.flick current"
 theme = "the look"
 
 [[phrase]]
-say = ["{flick} flick", "make the flick {flick}", "flick {flick}"]
-run = "deck set kickflip.flick {flick}"
+say = ["make cube flicks {flick}", "{flick} flick", "make the flick {flick}", "flick {flick}"]
+run = "kickflip set flick {flick}"
 theme = "the look"
 
 [[phrase]]
@@ -169,8 +169,10 @@ values = ["true", "false"]
 summary = "N-sided prism instead of a cube"
 [[setting]]
 key = "kickflip.flick"
-values = ["current", "calmer", "calmest"]
-summary = "how eagerly a hard swipe carries extra faces"
+command = "kickflip set flick"
+values = ["one", "momentum", "current", "calmer", "calmest"]
+default = "one"
+summary = "advance one face per flick or let swipe speed carry the cube"
 [[setting]]
 key = "kickflip.bar"
 values = ["fixed", "ride"]
@@ -412,3 +414,30 @@ say = ["show me the cube controls"]
 run = "cube"
 theme = "help"
 summary = "show the cube controls"
+
+[[setting]]
+key = "kickflip.edge_flip"
+command = "kickflip set edge_flip"
+summary = "carry a dragged window through an outer screen edge"
+values = ["true", "false"]
+first_run = true
+
+[[setting]]
+key = "kickflip.edge_flip_delay"
+command = "kickflip set edge_flip_delay"
+summary = "how long to hold the window at the edge (150–1500 ms, default 450)"
+
+[[phrase]]
+say = ["let me drag windows across workspaces"]
+run = "kickflip set edge_flip true"
+theme = "window effects"
+
+[[phrase]]
+say = ["stop flipping the cube when i drag windows"]
+run = "kickflip set edge_flip false"
+theme = "window effects"
+
+[[phrase]]
+say = ["hold windows at the edge for {number} milliseconds"]
+run = "kickflip set edge_flip_delay {number}"
+theme = "window effects"

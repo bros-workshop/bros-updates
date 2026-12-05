@@ -158,11 +158,15 @@
       "type": "object", "additionalProperties": true,
       "description": "Owned by drip. Known values are listed; drip falls back to its defaults for unknown ones.",
       "properties": {
-        "close": { "type": "string", "examples": ["burn", "scatter", "glitch-out", "shuffle", "random", "none", "off"], "default": "burn", "x-pool": true,
+        "close": { "type": "string", "examples": ["burn", "scatter", "glitch-out", "shatter", "slime", "shuffle", "random", "none", "off"], "default": "burn", "x-pool": true,
                    "x-opt-in": { "class": "glitch", "values": ["glitch-out"] },
                    "description": "One effect or a pool \"a|b\" (drip picks one per window). glitch-out needs opt_in glitch." },
         "fire": { "type": "string", "examples": ["inferno", "spirit", "hellfire", "palette"], "default": "inferno" },
-        "open": { "type": "string", "examples": ["stardust", "liquid", "portal", "glitch", "shuffle", "random", "none", "off"], "default": "stardust", "x-pool": true,
+        "combo": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1, "description": "Number of Slime cuts." },
+        "shatter_force": { "default": 0.5, "description": "Shatter throw strength. Calm is 0, Punchy is 0.5, and Violent is 1.",
+                           "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 },
+                                     { "type": "string", "enum": ["calm", "punchy", "violent"] }] },
+        "open": { "type": "string", "examples": ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "shuffle", "random", "none", "off"], "default": "stardust", "x-pool": true,
                   "x-opt-in": { "class": "glitch", "values": ["glitch"] },
                   "description": "One effect or a pool \"a|b\" (drip picks one per window). glitch needs opt_in glitch." },
         "sound_file": { "type": "string", "pattern": "^(?:$|/|~/)", "description": "Burn sound path, or an empty string for automatic selection." },
@@ -187,6 +191,8 @@
     "kickflip": {
       "type": "object", "additionalProperties": true,
       "properties": {
+        "edge_flip": { "type": "boolean", "default": true },
+        "edge_flip_delay": { "type": "integer", "minimum": 150, "maximum": 1500, "default": 450 },
         "enabled": { "type": "boolean", "default": true },
         "backdrop": { "type": "string", "examples": ["starfield", "grid", "embers", "aurora", "rain", "plain"], "default": "starfield" }
       }
@@ -225,7 +231,7 @@
       "type": "object", "additionalProperties": true,
       "description": "Owned by rain (Rain Check): a live wallpaper drawn over the deck's still picture. Absent = the still.",
       "properties": { "wallpaper": { "type": "string", "examples": ["rain"],
-                                     "description": "rain: falling phosphor glyphs over Root Access's rain picture (rain/README.md). Shows only while the picture on screen is the deck's own rain art; another panel or your own pick stays still." } }
+                                     "description": "rain: falling phosphor glyphs over Hackerman's rain picture (rain/README.md). Shows only while the picture on screen is the deck's own rain art; another panel or your own pick stays still." } }
     },
     "fit": {
       "type": "object", "additionalProperties": true,

@@ -1,5 +1,4 @@
 """Authentication and frozen repository generation for the first fixed release."""
-from contextlib import contextmanager
 import base64
 import hashlib
 import json
@@ -11,8 +10,11 @@ import stat
 import subprocess
 import tarfile
 
+from fixed_release_trust import ANCHOR, OID, TAG, authenticate_tag, copy_input, digest, directory, git, require, write_blob
+
 from fixed_release_adopter import (expected, GROUPS, identity, load_json, match,
                                    package_differences, ProfileMismatch, SHA, shape)
+from fixed_release_alpm import compare_versions
 
 FORMAT = "bros-fixed-release-transition-v1"
 PROFILE_FORMAT = "bros-fixed-release-transition-v2"
@@ -27,101 +29,23 @@ PUBLIC_PREDECESSORS = {
 }
 LEXAR_WELCOME_LOCK = "f545f647e65042391a2ac1a1869d5eac3408b637172765521ac925c86a9ade12"
 LEXAR_WELCOME_PIN = "7eb878717da6b9b142415cc6a0749b42ad8ea7c36b5291c5b67aa97f2d0dfb22"
-TAG = re.compile(r"v[0-9]+(?:\.[0-9]+){2}")
-OID = re.compile(r"[0-9a-f]{40}")
 ORIGINS = {"core", "extra", "multilib", "cachyos", "bros"}
-ANCHOR = (
-    'bros namespaces="git" ssh-ed25519 '
-    'AAAAC3NzaC1lZDI1NTE5AAAAIKiTNZiynu5HGwgZc5DM58gZyRaTeANaygXyXs6VJj/R\n'
-)
-BUNDLE_LIMIT = 256 * 1024**2
 QOOPA_LIMIT = 128 * 1024**2
-DIRECTORY = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_RDONLY
 
 
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-@contextmanager
-def directory(path):
-    """Pin an absolute directory by descriptor and reject intermediate symlinks."""
-    require(path.is_absolute() and ".." not in path.parts, "Use an absolute stage path.")
-    fd = os.open("/", DIRECTORY)
-    try:
-        for part in path.parts[1:]:
-            child = os.open(part, DIRECTORY, dir_fd=fd)
-            os.close(fd)
-            fd = child
-        yield fd
-    finally:
-        os.close(fd)
-
-
-def copy_input(stage_fd, name, destination, *, limit, sha256=None, size=None):
-    require(re.fullmatch(r"[A-Za-z0-9_.:-]+", name) and name not in {".", ".."},
-            "Invalid staged filename.")
-    fd = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=stage_fd)
-    try:
-        metadata = os.fstat(fd)
-        require(stat.S_ISREG(metadata.st_mode) and metadata.st_size <= limit,
-                f"Invalid staged file: {name}")
-        with open(f"/proc/self/fd/{fd}", "rb") as source, destination.open("xb") as target:
-            remaining = limit
-            while chunk := source.read(min(remaining + 1, 1024 * 1024)):
-                remaining -= len(chunk)
-                require(remaining >= 0, f"Staged file exceeds its authorized size: {name}")
-                target.write(chunk)
-    finally:
-        os.close(fd)
-    if sha256 is not None:
-        require(destination.stat().st_size == size and digest(destination) == sha256,
-                f"Staged file differs from the signed release: {name}")
-
-
-def git(directory, *args):
-    # The only repository read by Git is a fresh private bare repository. No
-    # user config, Git environment, hooks, alternate object store or templates.
-    result = subprocess.run(
-        ["/usr/bin/git", "-c", "gpg.format=ssh", "-c", "gpg.ssh.program=/usr/bin/ssh-keygen",
-         "-c", f"gpg.ssh.allowedSignersFile={directory / 'allowed_signers'}",
-         "-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=always",
-         "-c", "fetch.fsckObjects=true", *args], cwd=directory,
-        env={"PATH": "/usr/bin", "HOME": str(directory), "GIT_CONFIG_NOSYSTEM": "1",
-             "GIT_CONFIG_GLOBAL": "/dev/null", "LC_ALL": "C"},
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120,
-    )
-    require(result.returncode == 0, f"Git {args[0]} failed ({result.returncode}).")
-    return result.stdout
-
-
-def authenticate_tag(private, stage_fd, pending, anchor=ANCHOR):
-    tag = pending["tag"]
-    require(match(TAG, tag) and match(OID, pending["commit"]), "Invalid root transition identity.")
-    copy_input(stage_fd, "release.bundle", private / "release.bundle", limit=BUNDLE_LIMIT)
-    (private / "allowed_signers").write_text(anchor)
-    git(private, "init", "--bare", "--template=", ".")
-    # The legacy controller imports only a depth-one candidate. Its bundle
-    # has the complete signed tree but need not contain the predecessor history.
-    (private / "shallow").write_text(pending["commit"] + "\n")
-    ref = f"refs/tags/{tag}"
-    git(private, "fetch", "--no-tags", "./release.bundle", f"{ref}:{ref}")
-    git(private, "verify-tag", ref)
-    tag_object = git(private, "cat-file", "tag", ref)
-    expected_header = f"object {pending['commit']}\ntype commit\ntag {tag}\n".encode()
-    require(tag_object.startswith(expected_header), "Signed tag name or commit differs from root policy.")
-
-
-
-def authenticate(private, stage_fd, pending, anchor=ANCHOR):
+def authenticate(private, stage_fd, pending, anchor=ANCHOR, *, first=False):
     authenticate_tag(private, stage_fd, pending, anchor)
-    if "factory" in pending:
+    manifest_path = "core/update/fixed-release.json"
+    metadata = git(private, "ls-tree", pending["commit"], "--", manifest_path)
+    require(metadata.startswith(b"100644 blob "), "Signed manifest must be a regular Git file.")
+    manifest = git(private, "show", f"{pending['commit']}:{manifest_path}")
+    require(len(manifest) <= 65536, "Fixed-release manifest exceeds 64 KiB.")
+    data = load_json(manifest)
+    if "minimum_base" in data:
+        version = git(private, "show", f"{pending['commit']}:VERSION").split()
+        require(bool(version and b"v" + version[0] == pending["tag"].encode()),
+                "The signed tag and VERSION differ.")
+    if first and "factory" in pending:
         old = pending["predecessor"]
         require(old in PUBLIC_PREDECESSORS and pending["factory"] in {REVISION, LEXAR},
                 "Invalid factory provenance in root authorization.")
@@ -131,12 +55,8 @@ def authenticate(private, stage_fd, pending, anchor=ANCHOR):
         require(policy["format"] == "bros-fixed-release-predecessors-v1"
                 and policy["predecessors"].get(old) == PUBLIC_PREDECESSORS[old],
                 "Factory provenance does not match a signed public predecessor.")
-    manifest_path = "core/update/fixed-release.json"
-    metadata = git(private, "ls-tree", pending["commit"], "--", manifest_path)
-    require(metadata.startswith(b"100644 blob "), "Signed manifest must be a regular Git file.")
-    manifest = git(private, "show", f"{pending['commit']}:{manifest_path}")
-    require(len(manifest) <= 65536, "Fixed-release manifest exceeds 64 KiB.")
-    return load_json(manifest), hashlib.sha256(manifest).hexdigest()
+    return data, hashlib.sha256(manifest).hexdigest()
+
 
 
 # The core root hook has an explicit footprint outside its own script.
@@ -199,6 +119,66 @@ def check_desktop_candidate(private, stage_fd, candidate, journal, anchor=ANCHOR
             actual["transition"] in {expected["transition"], hashlib.sha256().hexdigest()},
             "This release changes files that require a new system generation.")
 
+def validate_successor(previous, pending, manifest):
+    """Admit newer signed generations from a supported, root-recorded base."""
+    active = previous["authorization"]
+    minimum = manifest.get("minimum_base")
+
+    def version(ref):
+        require(isinstance(ref, str) and TAG.fullmatch(ref), "Invalid Stable release tag.")
+        return tuple(map(int, ref[1:].split(".")))
+
+    require(previous["phase"] == "active"
+            and active["channel"] == pending["channel"] == "stable"
+            and type(minimum) is int and 1 <= minimum <= active["sequence"]
+            and pending["commit"] != active["commit"]
+            and type(pending["sequence"]) is int and pending["sequence"] > active["sequence"]
+            and manifest.get("sequence") == pending["sequence"]
+            and pending["selected"] == active["selected"]
+            and pending.get("factory") == active.get("factory")
+            and version(pending["tag"]) > version(active["tag"]),
+            "This update does not match your installed BrOS release.")
+
+
+def ahead_inventory(actual, target):
+    """Keep same-architecture packages already ahead of the signed release."""
+    return {name: actual[name] for name in sorted((actual.keys() & target.keys()) - {"hyprland"})
+            if actual[name][1] == target[name][1] and actual[name][0] != target[name][0]
+            and compare_versions(actual[name][0], target[name][0]) > 0}
+
+
+def profile_differences(wanted, actual, *, allow_ahead=False, replacements=()):
+    differences = package_differences(wanted, actual)
+    if allow_ahead:
+        ahead = ahead_inventory(actual, wanted)
+        differences = [item for item in differences if item[0] not in ahead and item[0] not in replacements]
+    return differences
+
+
+SYSTEM_FOUNDATION = re.compile(
+    r"(?:linux(?:$|-)|limine(?:$|-)|grub(?:$|-)|shim(?:$|-)|sbctl$|mkinitcpio(?:$|-)|"
+    r"(?:lib32-)?nvidia(?:$|-)|pacman$|(?:lib32-)?glibc$|eglexternalplatform$)"
+)
+DRIVER_DOWNGRADES = re.compile(r"(?:lib32-)?(?:mesa(?:$|-)|vulkan(?:$|-)|xf86-video-)")
+
+
+def generation_delta(before, after, *, repairs=()):
+    """Derive the only permitted transaction from complete package inventories."""
+    changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
+    downgrades = {name for name in changed & before.keys() & after.keys()
+                  if compare_versions(after[name][0], before[name][0]) < 0}
+    protected = sorted(name for name in downgrades
+                       if SYSTEM_FOUNDATION.match(name) or DRIVER_DOWNGRADES.match(name))
+    require(not protected, "BrOS would have to downgrade protected system packages: " + ", ".join(protected) + ".")
+    require(not any(SYSTEM_FOUNDATION.match(name) or (name == "hyprland" and name not in repairs)
+                    for name in changed),
+            "This update changes the boot or system foundation and cannot be installed here.")
+    require(not downgrades - set(repairs),
+            "BrOS would have to install older versions of " + ", ".join(sorted(downgrades - set(repairs))) + ".")
+    return ({name: after[name] for name in sorted(changed & after.keys())},
+            sorted(before.keys() - after.keys()))
+
+
 def artifact(row, limit):
     require(match(SHA, row.get("sha256")) and type(row.get("size")) is int
             and 0 < row["size"] <= limit, "Invalid signed artifact size or digest.")
@@ -230,7 +210,8 @@ def select_manifest(manifest, selected, factory=None):
     if not isinstance(manifest, dict) or manifest.get("format") != PROFILE_FORMAT:
         require(not use_lexar, "Lexar Welcome requires a signed profile matrix.")
         return manifest
-    optional = {"lexar_welcome"} & manifest.keys()
+    optional = {"lexar_welcome", "minimum_base", "additions", "additional_packages", "restore_catalog",
+                "root_hooks"} & manifest.keys()
     shape(manifest, {"format", "sequence", "revision", "lock", "qoopa", "profiles"} | optional,
           "fixed-release profile manifest")
     require(isinstance(selected, list) and all(isinstance(group, str) for group in selected)
@@ -241,18 +222,43 @@ def select_manifest(manifest, selected, factory=None):
     result = {key: manifest[key] for key in ("sequence", "revision", "lock", "qoopa")} | {
         "format": FORMAT, "selected": selected, "databases": variants[name],
     }
-    if optional:
+    if "root_hooks" in optional:
+        require(manifest["root_hooks"] is True, "Invalid signed system hook setting.")
+        result["root_hooks"] = True
+    if "minimum_base" in optional:
+        result["minimum_base"] = manifest["minimum_base"]
+    if "additions" in optional:
+        additions = manifest["additions"]
+        require(type(additions) is list and len(additions) <= 32
+                and all(isinstance(name, str) and re.fullmatch(r"[a-z0-9@+_.-]+", name) for name in additions)
+                and len(additions) == len(set(additions)), "Invalid signed package additions.")
+        result["additions"] = additions
+    if "lexar_welcome" in optional:
         supplement = manifest["lexar_welcome"]
         shape(supplement, {"evidence", "extra_databases"}, "Lexar Welcome supplement")
         evidence = supplement["evidence"]
         verify_lexar_evidence(evidence, manifest["lock"]["sha256"])
+        if "additions" in result:
+            result["supplemental_packages"] = evidence["packages"]
         shape(supplement["extra_databases"], lexar_welcome_profiles(), "Lexar Welcome database matrix")
         if use_lexar:
             pin = supplement["extra_databases"][name]
             require(pin["cache"] == [evidence["cache"]], "Lexar Welcome cache differs from reviewed evidence.")
             result["databases"] = variants[name] | {"extra": pin}
             result["lexar_welcome"] = evidence
-    require(not use_lexar or optional, "Signed release is missing the Lexar Welcome supplement.")
+    if "additional_packages" in optional:
+        extra = manifest["additional_packages"]
+        known = result.get("supplemental_packages", {})
+        require(isinstance(extra, dict) and extra.keys() <= set(result.get("additions", ()))
+                and not extra.keys() & known.keys(),
+                "Invalid signed supplemental packages.")
+        for name, row in extra.items():
+            require(identity(row)[0] == name and row.get("origin") != "bros",
+                    "Invalid signed supplemental package identity.")
+        result["supplemental_packages"] = known | extra
+    if "restore_catalog" in optional:
+        result["restore_catalog"] = manifest["restore_catalog"]
+    require(not use_lexar or "lexar_welcome" in optional, "Signed release is missing the Lexar Welcome supplement.")
     return result
 
 
@@ -283,14 +289,25 @@ def profile_lock(lock, manifest):
     }
 
 
-def match_profile(manifest, lock, factory, actual):
+def match_profile(manifest, lock, factory, actual, replacements=()):
     reports = []
     for groups in profiles():
         selected = list(groups)
         variant = select_manifest(manifest, selected, factory)
         wanted = expected(profile_lock(lock, variant), selected)
-        reports.append((package_differences(wanted, actual), variant))
+        differences = profile_differences(wanted, actual, allow_ahead=manifest.get("root_hooks") is True,
+                                          replacements=replacements)
+        reports.append((differences, variant))
     matches = [variant for differences, variant in reports if not differences]
+    if not matches and manifest.get("root_hooks"):
+        # A profile is confirmed by all of its locked packages. Of those
+        # confirmed profiles, retain the most specific one without treating
+        # individual packages from an unselected group as required.
+        full = [(len(differences), variant) for differences, variant in reports
+                if all(tested is None for _, tested, _ in differences)]
+        if full:
+            closest = min(count for count, _ in full)
+            matches = [variant for count, variant in full if count == closest]
     if not matches:
         closest = min(reports, key=lambda report: len(report[0]))[0]
         raise ProfileMismatch(closest)
@@ -301,7 +318,9 @@ def match_profile(manifest, lock, factory, actual):
 def read_manifest(manifest, pending, stage_fd, private):
     use_lexar = pending.get("factory") == LEXAR and "welcome" in pending["selected"]
     supplement = {"lexar_welcome"} if use_lexar else set()
-    shape(manifest, {"format", "sequence", "revision", "selected", "lock", "qoopa", "databases"} | supplement,
+    shape(manifest, {"format", "sequence", "revision", "selected", "lock", "qoopa", "databases"}
+          | supplement | ({"minimum_base", "additions", "root_hooks", "supplemental_packages",
+                           "restore_catalog"} & manifest.keys()),
           "fixed-release manifest")
     require(manifest["format"] == FORMAT and type(manifest["sequence"]) is int
             and manifest["sequence"] == pending["sequence"]
@@ -337,17 +356,38 @@ def closure(lock, manifest):
             require(name not in rows or rows[name] == row, f"Conflicting bytes for {name}.")
             if name != "noctalia":
                 rows[name] = row
+    for name in manifest.get("additions", ()):
+        require(name not in {"noctalia", "bros-qoopa"}, "Invalid additional shell package.")
+        matches = [row for row in lock["packages"].values() if row["name"] == name]
+        if not matches and name in manifest.get("supplemental_packages", {}):
+            matches = [manifest["supplemental_packages"][name]]
+        require(len(matches) == 1 and (name not in rows or matches[0] == rows[name]),
+                f"Additional package is not unique in the signed lock: {name}")
+        rows[name] = matches[0]
     qoopa = manifest["qoopa"]
     rows["bros-qoopa"] = {
         **qoopa, "origin": "bros",
         "filename": f"bros-qoopa-{qoopa['version']}-x86_64.pkg.tar.zst",
     }
-    for row in rows.values():
+    validate_repository_rows(rows)
+    return rows
+
+
+def validate_repository_rows(rows):
+    for name, row in rows.items():
+        require(identity(row)[0] == name, "Package name differs from its signed identity.")
         require(row["origin"] in ORIGINS and
                 (row["origin"] == "bros") == (row["name"] == "bros-qoopa") and
                 row["filename"] == f"{row['name']}-{row['version']}-{row['arch']}.pkg.tar.zst",
                 "Invalid frozen package filename or origin.")
         artifact(row, 8 * 1024**3)
+
+
+def restore_catalog(manifest, required):
+    rows = manifest.get("restore_catalog", {})
+    require(isinstance(rows, dict) and len(rows) <= 64 and not rows.keys() & required.keys()
+            and not rows.keys() & {"noctalia", "bros-qoopa"}, "Invalid signed package recovery catalog.")
+    validate_repository_rows(rows)
     return rows
 
 

@@ -20,7 +20,7 @@ mkdir -p "$OUT" "$lb/shots"
 . "$here/canary.sh"
 canary_start "$OUT/canary"
 decks=("$@")
-[ ${#decks[@]} -eq 0 ] && decks=(golden-era sunset-cruise hellfire brain-freeze root-access business)
+[ ${#decks[@]} -eq 0 ] && decks=(golden-era vaporwave hellfire hyperborea hackerman business)
 pass=0 fail=0 NOCT_PID=""
 ok() { pass=$((pass + 1)); printf '  ok   %s\n' "$*"; }
 no() { fail=$((fail + 1)); printf '  FAIL %s\n' "$*"; }

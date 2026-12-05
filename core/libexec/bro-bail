@@ -66,6 +66,14 @@ hypr_sig() {
     echo "$best"
 }
 sig=$(hypr_sig)
+# A sandboxed run (tests, an agent probing sentences in a throwaway home) must never reach the live session: it
+# once sent "Bailed" to the owner's desktop from a test. HYPRBRO_NO_LIVE=1, or a HOME that is not the user's own
+# with no explicit instance, means: do everything on files, talk to no compositor, stop no units.
+real_home=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)
+if [ "${HYPRBRO_NO_LIVE:-}" = 1 ] || { [ -n "$real_home" ] && [ "$HOME" != "$real_home" ] && [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; }; then
+    sig=""
+    no_live=1
+fi
 hc() { [ -n "$sig" ] && has hyprctl && timeout 5 hyprctl --instance "$sig" "$@"; }
 notify() { hc notify "${2:-1}" 8000 "rgb(ffdf44)" "$1" >/dev/null 2>&1 || true; }
 
@@ -128,7 +136,7 @@ run_hooks() {
 }
 
 effect_units() {
-    has systemctl || return 0
+    has systemctl && [ -z "${no_live:-}" ] || return 0
     timeout 5 systemctl --user list-units --type=service --state=active --no-legend --plain 2>/dev/null |
         awk '{print $1}' | grep -E '^(cursor-fluid|hyprbro-fx-.*)\.service$' || true
 }
@@ -218,7 +226,7 @@ fi
 rm -f "$state/armed"
 say "Component unbail hooks:"
 run_hooks unbail
-if [ -s "$stopped" ] && has systemctl; then
+if [ -s "$stopped" ] && has systemctl && [ -z "${no_live:-}" ]; then
     sort -u "$stopped" | while read -r u; do
         timeout 5 systemctl --user start "$u" 2>/dev/null && say "  ✓ started $u"
     done

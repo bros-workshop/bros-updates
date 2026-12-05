@@ -13,6 +13,7 @@ DRIP_NS_BEGIN
     struct SChoice {
         drip::Kind  kind     = drip::Kind::NONE;
         float       duration = 0.F;  // seconds (already scaled by quality)
+        bool        shatterReducedMotion = false;
         std::string why;             // when kind == NONE: the reason (logged at DEBUG)
     };
 

@@ -9,4 +9,11 @@ case "${1:-}" in
 esac
 [ "$#" -le 1 ] || { echo "usage: bro studio [PAGE]" >&2; exit 2; }
 export STUDIO_PAGE=${1:-}
-exec qs -p "$HYPRBRO_ROOT/studio/ui/shell.qml"
+# The window's own log goes to a file, not to the terminal `bro studio` was typed in: Quickshell prints its toolkit
+# notes there (a Qt build-version notice on every start, on a frozen package set).
+log="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/studio/ui.log"
+mkdir -p "${log%/*}" 2>/dev/null || log=/dev/null
+rc=0
+qs -p "$HYPRBRO_ROOT/studio/ui/shell.qml" >"$log" 2>&1 || rc=$?
+[ "$rc" -eq 0 ] || [ "$rc" -ge 128 ] || echo "bro studio: the window closed with an error. Its log: $log" >&2
+exit "$rc"

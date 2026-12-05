@@ -1,0 +1,9 @@
+[Unit]
+Description=BrOS external coredump watcher
+
+[Path]
+PathChanged=/var/lib/systemd/coredump
+Unit=hyprbro-report@coredump.service
+
+[Install]
+WantedBy=paths.target

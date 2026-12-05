@@ -358,7 +358,7 @@
         {
           "key": "live.wallpaper",
           "label": "Rain Check",
-          "help": "Auto lets the rain fall on Root Access at Full Send. Still holds the picture on every deck.",
+          "help": "Auto lets the rain fall on Hackerman at Full Send. Still holds the picture on every deck.",
           "type": "choice",
           "layout": "tiles",
           "default": "auto",

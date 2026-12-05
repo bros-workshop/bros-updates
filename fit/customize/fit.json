@@ -118,7 +118,7 @@
             {
               "value": "deck-default",
               "label": "Each deck's own",
-              "help": "let every deck bring its pairing (golden-era rainbow, root-access phosphor, hellfire brimstone…)",
+              "help": "let every deck bring its pairing (golden-era rainbow, hackerman phosphor, hellfire brimstone…)",
               "preview": {
                 "image": "{root}/fit/customize/previews/cursor-pairings.webp"
               }

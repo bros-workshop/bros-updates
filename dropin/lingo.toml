@@ -13,7 +13,7 @@ ring; and the desktop **entrance** expands it as an iris and the desktop blooms 
 system files, so applying them asks for sudo (`bro boot apply`); originals are backed up and restored.
 """
 see = ["bro boot", "concept:splash-acts", "concept:ring"]
-names = ["boot", "boot screen", "splash", "plymouth", "limine", "sddm", "greeter", "login screen", "startup"]
+names = ["boot", "boot screen", "splash", "limine", "sddm", "greeter", "login screen", "startup"]
 tips = ["`bro boot preview` renders the boot splash through the real Plymouth engine into an image strip."]
 
 [[command]]
@@ -75,6 +75,24 @@ safety = "read"
 hidden = true
 
 [[concept]]
+id = "plymouth"
+title = "Plymouth"
+names = ["plymouth", "plymouthd"]
+summary = "the Linux program that draws the boot splash"
+headline = "The program behind the splash."
+body = """
+**Plymouth** is the standard Linux program that paints the screen while the computer starts up and shuts down,
+before any desktop exists. BrOS calls what it draws the **splash**. **Drop In** gives Plymouth one theme that
+holds every **act**, so you never deal with Plymouth itself: pick what plays with `bro boot set splash verbose`
+(or any act, or `shuffle`), and see what is installed with `bro boot`.
+
+Plymouth starts from the boot image, before the rest of the system is up. That is why changing the splash asks for
+your administrator password and takes effect at the next boot.
+"""
+try = [["bro boot acts", "the acts the splash can play"], ["bro boot set splash shuffle", "a different act every boot"]]
+see = ["bro boot", "concept:splash-acts", "component:dropin"]
+
+[[concept]]
 id = "splash-acts"
 title = "Splash acts"
 names = ["acts", "splash", "boot animation", "orbit", "ripple", "spectrum", "torus", "warp", "verbose", "shuffle"]
@@ -83,9 +101,8 @@ headline = "A different show every boot."
 body = """
 The boot splash is one theme holding several **acts**, and every boot picks one at random from your
 rotation: `orbit` (comets), `ripple` (sonar rings of rainbow dots), `spectrum` (the rainbow turns inside the
-ring), `torus` (dotted strands braid around it), `warp` (hyperspace streaks), `verbose` (the boot log, made
-pretty). Each one opens on the boot menu's ring, draws it, plays, and settles on the keyframe the login
-screen starts from. Password prompts and update progress are drawn into the ring.
+ring), `torus` (dotted strands braid around it), `warp` (hyperspace streaks), `verbose` (Terminal), verbose-phosphor (Phosphor), and verbose-ledger (Ledger). The three boot logs show live
+Plymouth status messages. Each act settles on the keyframe the login screen starts from. Password prompts and update progress are drawn into the ring.
 """
 try = [["bro boot acts", "which are in the shuffle"], ["bro boot preview warp", "render one"]]
 see = ["bro boot shuffle", "concept:ring"]
@@ -141,6 +158,22 @@ say = ["always boot with {bootact}", "boot screen {bootact}", "use the {bootact}
 run = "deck set dropin.plymouth {bootact}"
 theme = "screens"
 summary = "one fixed boot act (then `bro boot apply`)"
+
+[[slot]]
+name = "bootlog"
+values = [["verbose", "Terminal"], ["verbose-phosphor", "Phosphor"], ["verbose-ledger", "Ledger"]]
+synonyms = { terminal = "verbose", phosphor = "verbose-phosphor", ledger = "verbose-ledger" }
+sample = "verbose-ledger"
+
+[[phrase]]
+say = ["show the {bootlog} log at startup", "make the boot log {bootlog}"]
+run = "boot set splash {bootlog}"
+theme = "screens"
+
+[[phrase]]
+say = ["preview the {bootlog} boot log"]
+run = "boot preview {bootlog}"
+theme = "screens"
 
 [[phrase]]
 say = ["shuffle the boot screens", "a different boot screen every time", "random boot screen"]
@@ -217,7 +250,9 @@ theme = "screens"
 
 [[setting]]
 key = "dropin.plymouth"
-values = ["shuffle", "orbit", "ripple", "spectrum", "torus", "warp", "verbose", "off"]
+summary = "choose the boot animation or the Terminal, Phosphor, or Ledger status log"
+command = "boot set splash"
+values = ["shuffle", "orbit", "ripple", "spectrum", "torus", "warp", "verbose", "verbose-phosphor", "verbose-ledger", "off"]
 [[setting]]
 key = "dropin.entrance"
 values = ["iris", "crt-warmup", "none"]
@@ -264,7 +299,7 @@ safety = "read"
 path = "boot set"
 summary = "change a boot setting and apply boot files when needed"
 safety = "careful"
-args = [{name = "KEY", values = ["limine.style", "limine.timeout", "plymouth", "rotation", "entrance", "entrance_duration", "entrance_wordmark", "handover", "greeter", "limine.branding", "limine.resolution", "limine.wallpaper", "limine.wordmark", "ready_timeout", "min_layers"], summary = "boot setting"}, {name = "VALUE", summary = "choice, number, text, boolean, or JSON array"}]
+args = [{name = "KEY", values = ["limine.style", "limine.timeout", "splash", "rotation", "entrance", "entrance_duration", "entrance_wordmark", "handover", "greeter", "limine.branding", "limine.resolution", "limine.wallpaper", "limine.wordmark", "ready_timeout", "min_layers"], summary = "boot setting"}, {name = "VALUE", summary = "choice, number, text, boolean, or JSON array"}]
 
 [[command]]
 path = "boot spin"

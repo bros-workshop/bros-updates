@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=outline
+
+comp="$HYPRBRO_ROOT/outline"
+lib="$HYPRBRO_LIB/outline"
+
+if bro_dry_run; then
+    bro_say "  outline: would build the cursor-shape feed for the mouse effects"
+    exit 0
+fi
+
+if [[ ${1:-} == --uninstall ]]; then
+    bro_remove_fragment outline
+    make -s -C "$comp" uninstall PREFIX="$lib"
+    exit 0
+fi
+
+write_fragment() {
+    if [[ -s "$lib/current" ]]; then
+        bro_fragment 44 outline <"$comp/hyprland/outline.lua"
+    else
+        bro_remove_fragment outline
+    fi
+}
+
+if [[ ${1:-} == --fragment ]]; then
+    write_fragment
+    exit 0
+fi
+
+tmp=${TMPDIR:-"${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp"}
+mkdir -p -- "$tmp"
+work=$(mktemp -d -- "$tmp/outline.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+make -s -C "$comp" BUILD="$work/plugin" -j2 test
+make -s -C "$comp" BUILD="$work/plugin" PREFIX="$lib" install
+write_fragment

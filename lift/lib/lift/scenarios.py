@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from . import env as E
+from .target import stop_proc
 
 # Deck keys (LongBoard window.*) -> Hyprland options. The same mapping Send uses.
 DECK_KEYS = {
@@ -107,7 +108,6 @@ class Ctx:
         try:
             p.wait(timeout=3)
         except subprocess.TimeoutExpired:
-            from .target import stop_proc
             stop_proc(p)
         self.t.wait_client(cls, timeout=3, gone=True)
 
@@ -173,6 +173,9 @@ class Scenario:
     def events(self) -> int:
         """Events performed since the last call (event scenarios)."""
         return 0
+
+    def readback(self, ctx, phase):
+        return None
 
     def result_extra(self) -> dict:
         """Anything worth keeping with the result (e.g. the settings read back in each phase)."""
@@ -401,7 +404,6 @@ class Plasma(Scenario):
 
     def _stop(self, ctx):
         if self.proc is not None:
-            from .target import stop_proc
             stop_proc(self.proc)
             if self.proc in ctx.t.children:
                 ctx.t.children.remove(self.proc)
@@ -624,6 +626,9 @@ class HookScenario(Scenario):
         self.nested_ok = bool(spec.get("nested", True))
         self.live_ok = bool(spec.get("live", True))
         self.spec = spec
+        self.managed = bool(spec.get("managed_driver"))
+        self.proc = self.bar = None
+        self.prepared = False
         self._seen = None
         self._ctx = None
         self.source = f"hook:{self.component}"
@@ -636,6 +641,7 @@ class HookScenario(Scenario):
         e.update({"LIFT_TARGET": ctx.t.kind, "LIFT_MONITOR": ctx.t.monitor or "", "LIFT_STATE_DIR": str(sd),
                   "LIFT_LEVEL": ctx.level, "LIFT_HELPER": ctx.helper or "", "HYPRBRO_COMPONENT": self.component,
                   "HYPRBRO_COMPONENT_DIR": str(self.dir)})
+        e["LIFT_MANAGE_SERVICES"] = str(int(ctx.t.kind == "live" and getattr(ctx.t, "manage_services", True)))
         if phase:
             e["LIFT_PHASE"] = phase
         return e
@@ -669,6 +675,38 @@ class HookScenario(Scenario):
         self._ctx = ctx
         self._seen = self._count_lines()
         self.estimated = False
+        if not self.managed:
+            return
+        self.prepared = True
+        ctx.t.note_hook(self.component)
+        ctx.scene({})
+        freeze_border(ctx)
+        self._call(ctx, "prepare", self.id)
+        if self.spec.get("scene") == "glass":
+            self._glass(ctx)
+
+    def _glass(self, ctx):
+        options = {"decoration.blur.enabled": True, "decoration.blur.new_optimizations": True,
+                   "decoration.blur.xray": False}
+        ok, out = ctx.t.set(options)
+        if not ok or any(ctx.t.getoption(k)[0] != v for k, v in options.items()):
+            raise Unavailable(f"cached blur did not enable ({out})")
+        monitor = next((m for m in ctx.t.monitors() if m["name"] == ctx.t.monitor), None)
+        if monitor is None:
+            raise Unavailable("target output went away")
+        ctx.scene({"lift-mouse-tile": 0})
+        tile = next((c for c in ctx.t.clients() if c["class"] == "lift-mouse-tile"), None)
+        if not tile or tile["monitor"] != monitor["id"] or tile["floating"]:
+            raise Unavailable("glass tile did not map tiled on the target output")
+        props = {"opacity": 0.68, "opacity_override": True, "no_blur": False, "opaque": False}
+        for prop, want in props.items():
+            value = ctx.t.hyprctl("getprop", f'address:{tile["address"]}', prop, js=True)
+            if not isinstance(value, dict) or value.get(prop) != want:
+                raise Unavailable(f"glass tile did not apply {prop}")
+        # The sweep dips to 80% of the output height. Put the test bar across that turn.
+        height = monitor["width"] if monitor.get("transform", 0) % 2 else monitor["height"]
+        margin = round(height / monitor["scale"] * 0.2) - 18
+        self.bar = ctx.t.spawn([ctx.helper, "glass-bar", "--monitor", ctx.t.monitor, "--margin", str(max(0, margin))])
 
     def _count_lines(self):
         try:
@@ -678,10 +716,54 @@ class HookScenario(Scenario):
             return None
 
     def apply(self, ctx, phase):
-        self._call(ctx, "stop", self.id)
-        self._call(ctx, "start", self.id, "baseline" if phase == "A" else "effect", phase="baseline" if phase == "A" else "effect")
+        phase = "baseline" if phase == "A" else "effect"
+        if not self.managed:
+            self._call(ctx, "stop", self.id)
+            self._call(ctx, "start", self.id, phase, phase=phase)
+            return
+        self._stop_driver(ctx, "proc")
+        spec = json.loads(self._call(ctx, "start", self.id, phase, phase=phase))
+        self.driver_started = time.monotonic()
+        with (ctx.state_dir / self.component / "driver.log").open("w") as logfile:
+            self.proc = ctx.t.spawn(spec["argv"], spec["env"], stdout=logfile,
+                                    stderr=subprocess.STDOUT, tied=True)
+
+    def readback(self, ctx, phase):
+        if not self.managed:
+            return None
+        self.check_driver()
+        phase = "baseline" if phase == "A" else "effect"
+        return json.loads(self._call(ctx, "verify", self.id, phase, phase=phase))
+
+    def check_driver(self):
+        if self.managed and (self.proc is None or self.proc.poll() is not None):
+            path = self._ctx.state_dir / self.component / "driver.log"
+            tail = path.read_text().strip().splitlines() if path.exists() else []
+            raise Unavailable(f"mouse effect daemon exited: {tail[-1] if tail else 'no diagnostic'}")
+        if self.bar is not None and self.bar.poll() is not None:
+            raise Unavailable("glass bar exited during the benchmark")
+        if self.managed and "max_window_s" in self.spec and time.monotonic() - self.driver_started >= 12:
+            raise Unavailable("parked window ran into the next tap")
+
+    def _stop_driver(self, ctx, attr):
+        p = getattr(self, attr)
+        if p is not None:
+            stop_proc(p)
+            ctx.t.children.remove(p)
+            setattr(self, attr, None)
 
     def cleanup(self, ctx):
+        if self.managed:
+            if not self.prepared:
+                return
+            self._stop_driver(ctx, "proc")
+            self._stop_driver(ctx, "bar")
+            if self.spec.get("scene") == "glass":
+                ctx.close_window("lift-mouse-tile")
+            self._call(ctx, "stop", self.id)
+            ctx.t.forget_hook(self.component)
+            self.prepared = False
+            return
         try:
             self._call(ctx, "stop", self.id)
         except Unavailable as e:
@@ -719,6 +801,28 @@ def hook_scenarios(log=print) -> tuple[list, list]:
             else:
                 problems.append(f"{d.name}: bad scenario entry {spec!r:.80}")
     return res, problems
+
+
+def groups(reg):
+    mouse = [sid for sid, fac in reg.items() if isinstance(s := fac(), HookScenario) and s.spec.get("group") == "mouse"]
+    return {"quick": QUICK, "full": FULL + mouse, "mouse": mouse}
+
+
+def timings(reg):
+    return {sid: (float(s.spec.get("settle_s", 0)), float(s.spec.get("max_window_s", float("inf"))))
+            for sid, fac in reg.items() if isinstance(s := fac(), HookScenario)}
+
+
+def restore_hooks(ctx):
+    problems = []
+    for name in list(ctx.t.pending_hooks):
+        hook = HookScenario(E.repo_root() / name, {"id": name})
+        try:
+            hook._call(ctx, "restore")
+            ctx.t.forget_hook(name)
+        except Unavailable as e:
+            problems.append(f"{name}: {e}")
+    return problems
 
 
 def periods(reg: dict) -> dict:

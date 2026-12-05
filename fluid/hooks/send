@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # fluid hooks/send LEVEL — Send's levers for the cursor plasma:
 #   full-send  your config as is (~/.config/cursor-fluid/config); config.level removed
-#   chill      config.level: fps 30, covered_fps 20, fade_fps 10, idle_seconds 5 (half the frames while
+#   chill      config.level: fps 30, covered_fps 20, fade_fps 10, idle_seconds 5, send_level chill (mouse
+#              effects do less: fluid/EFFECTS.md) (half the frames while
 #              you move, the fading tail ends sooner); the service restarts once to pick it up
 #   locked-in  service stopped (0 W while you game); restarted when you leave locked-in, but only if Send
 #              was the one who stopped it (your own SUPER+ALT+F wins)
@@ -19,7 +20,8 @@ set_level_conf() { # chill | none -> 0 if the file changed
 fps = 30
 covered_fps = 20
 fade_fps = 10
-idle_seconds = 5'
+idle_seconds = 5
+send_level = chill'
     if [ -z "$want" ]; then [ -e "$level_conf" ] || return 1; rm -f "$level_conf"; return 0; fi
     [ "$(cat "$level_conf" 2>/dev/null)" = "$want" ] && return 1
     mkdir -p "$(dirname "$level_conf")" && printf '%s\n' "$want" >"$level_conf"

@@ -1,0 +1,23 @@
+{
+  "_doc": "Which head each deck wears (round 4: the face is made of the effect, see fxheads.py). Decks not listed fall back on their motif. 'alternatives' are styles a deck can opt into (opts={'style': ...}); fire also takes opts {'eyes_style': 'hollow' | 'core'}.",
+  "decks": {
+    "golden-era": {"style": "glass_ring"},
+    "hellfire": {"style": "fx_fire", "eyes_style": "hollow"},
+    "hyperborea": {"style": "fx_fog"},
+    "hackerman": {"style": "fx_code"},
+    "vaporwave": {"style": "adhd_sun"},
+    "business": {"style": "mullet"},
+    "zalgo": {"style": "zalgo_prism"}
+  },
+  "alternatives": {
+    "hellfire": ["fx_fire (eyes_style core)"],
+    "business": ["mullet_glint", "tie"],
+    "zalgo": ["zalgo_blocks"]
+  },
+  "by_motif": {
+    "ring": {"style": "glass_ring"},
+    "flame": {"style": "fx_fire"},
+    "star": {"style": "fx_fog"},
+    "grid": {"style": "fx_code"}
+  }
+}

@@ -84,6 +84,9 @@ t_cli() {
     check "config --check ok without file" "$BS" config --check
     mkdir -p "$W/sysfs/ADP0" "$W/sysfs/BAT0"
     echo Mains >"$W/sysfs/ADP0/type"; echo 0 >"$W/sysfs/ADP0/online"; echo Battery >"$W/sysfs/BAT0/type"; echo Discharging >"$W/sysfs/BAT0/status"
+    HYPRBRO_SEND_SYSFS="$W/sysfs" "$BS" predict >"$W/prediction.json"
+    check "predict explains Auto with a pin in place" python3 -c         'import json,sys; assert json.load(open(sys.argv[1])) == {"level":"chill","reasons":["on battery"]}' "$W/prediction.json"
+    check "predict leaves the pin and active level in place"         [ "$(cat "$HOME/.local/state/hyprbro/send.pin")/$(st level)" = "locked-in/locked-in" ]
     HYPRBRO_SEND_SYSFS="$W/sysfs" "$BS" auto >/dev/null 2>&1
     check "auto without daemon decides once (battery -> chill)" [ "$(st level)" = chill ]
     check "auto removed the pin" [ ! -e "$HOME/.local/state/hyprbro/send.pin" ]

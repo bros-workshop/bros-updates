@@ -10,6 +10,7 @@ theme will live at (written into the .plymouth file; Plymouth needs absolute Ima
 import argparse
 import json
 import os
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,50 +31,10 @@ TEXTS = {
 }
 
 
-# The "Send Log" act's lines: (status tag, message). Decorative on purpose: no FAILED/ERROR wording, and the
-# script never colors a tag red. A few real-looking unit lines keep it plausible.
-SEND_LOG = [
-    ("OK", "Welcome to BrOS!"),
-    ("SENT", "Started Kernel Module Stoke Service (modprobe@rad.service)."),
-    ("OK", "Reached target Local File Systems."),
-    ("STOKED", "Mounted /home (the crib)."),
-    ("SENT", "Started systemd-udevd.service - Rule-based Manager for Device Events."),
-    ("DIALED", "Started Network Manager (wifi locked in)."),
-    ("CLEAN", "Finished Remount Root and Kernel File Systems."),
-    ("RAD", "Waxing the longboard (deck: golden era)..."),
-    ("OK", "Reached target Sound Card."),
-    ("SENT", "Started PipeWire Multimedia Service (bass boosted)."),
-    ("STOKED", "Started Kickflip Cube Engine."),
-    ("DIALED", "Started Power Profiles Daemon (full send armed)."),
-    ("LOCKED", "Started Bouncer (velvet rope check)."),
-    ("OK", "Activated swap /dev/zram0."),
-    ("RAD", "Polishing rainbow borders (7 stops)."),
-    ("SENT", "Started Bluetooth service (pairing vibes)."),
-    ("CLEAN", "Checking tire pressure on /dev/nvme0n1p2... 32 psi."),
-    ("STOKED", "Started Drip Daemon (burn-on-close: inferno)."),
-    ("OK", "Reached target Network is Online."),
-    ("DIALED", "Calibrating glow range to 14 px."),
-    ("SENT", "Started User Login Management."),
-    ("RAD", "Spawning plasma under the cursor (2 W budget)."),
-    ("OK", "Started Accounts Service."),
-    ("LOCKED", "Stashing your snacks in /var/cache/snacks."),
-    ("STOKED", "Started Top Shelf (meters warming up)."),
-    ("CLEAN", "Finished Load/Save OS Random Seed."),
-    ("SENT", "Started Spotter (rig: dialed in)."),
-    ("DIALED", "Tuning wobble springs (k = 0.42)."),
-    ("OK", "Reached target Multi-User System."),
-    ("RAD", "Charging the ring (100% stoke)."),
-    ("SENT", "Started Fit (icons, fonts, cursor drip)."),
-    ("STOKED", "Reached target BrOS Graphical Interface."),
-    ("SENT", "Starting the HyprBro desktop..."),
-    ("STOKED", "dropping in, BrOS."),
-]
-
-
 BOOT_FONT_MAX = 1_500_000   # bytes; the font file is copied into every initramfs image
 
 
-def boot_font(family):
+def boot_font(family, *, mono=False):
     """A font family whose file is small enough for the initramfs. mkinitcpio copies whatever
     plymouth-font-file (fc-match) resolves Font= to, and a deck font like Inter resolves to a 13 MB .ttc
     collection (+4 MB per compressed image, measured). Plymouth's freetype label uses one face anyway."""
@@ -85,11 +46,13 @@ def boot_font(family):
             return out.strip() if out.strip() and os.path.isfile(out.strip()) else None
         except (OSError, subprocess.SubprocessError):
             return None
-    for name in [family, "Noto Sans", "DejaVu Sans", "Cantarell", "Liberation Sans", "Sans"]:
+    fallbacks = (["JetBrains Mono", "DejaVu Sans Mono", "monospace"] if mono else
+                 ["Noto Sans", "DejaVu Sans", "Cantarell", "Liberation Sans", "Sans"])
+    for name in [family, *fallbacks]:
         f = resolve(name)
         if f and os.path.getsize(f) <= BOOT_FONT_MAX and not f.endswith((".ttc", ".otc")):
             return name, f
-    return "Sans", resolve("Sans")
+    return fallbacks[-1], resolve(fallbacks[-1])
 
 
 def scr_str(s):
@@ -125,19 +88,41 @@ def build(outdir, deck, size, install_dir, act=None):
         th = (h + 0.5) / ra.N_HUES * 2 * np.pi
         ra.save_png(ra.streak(0.035 * S, 0.0040 * S, th, rgb), os.path.join(outdir, "streak_s_%d.png" % h))
         ra.save_png(ra.streak(0.085 * S, 0.0060 * S, th, rgb), os.path.join(outdir, "streak_l_%d.png" % h))
-    # verbose act ("Send Log"): LED segments, color sweeps, scanline tile, block cursor
-    lh = max(14, int(0.0235 * S))
-    for h, rgb in enumerate(ra.hue_colors(pal)):
-        ra.save_png(ra.segment(0.0072 * S, 0.0135 * S, rgb), os.path.join(outdir, "seg_%d.png" % h))
-        ra.save_png(ra.sweep(0.20 * S, lh, rgb), os.path.join(outdir, "sweep_%d.png" % h))
-    ra.save_png(ra.segment(0.0072 * S, 0.0135 * S, hex_rgb(pal["muted"]), alpha=0.22, glow=0.0),
-                os.path.join(outdir, "seg_off.png"))
+    # The Phosphor field uses a soft edge mask. Keep the text layer clear.
+    xx, yy = np.meshgrid(np.linspace(-1, 1, 192), np.linspace(-1, 1, 108))
+    edge = np.clip((xx ** 4 + yy ** 4 - 0.36) * 0.32, 0, 0.48)
+    vignette = np.zeros((108, 192, 4), np.uint8)
+    accent = np.array(hex_rgb(pal["accent"]))
+    bg = np.array(hex_rgb(pal["bg"]))
+    glow = np.exp(-((xx * 1.1) ** 2 + (yy * 1.4) ** 2)) * 0.030
+    vignette[:, :, :3] = np.clip(np.rint((bg * (0.86 - edge[..., None]) +
+                                          glow[..., None] * accent) * 255), 0, 255)
+    vignette[:, :, 3] = 255
+    ra.save_png(vignette, os.path.join(outdir, "console_vignette.png"))
     scan = np.zeros((3, 1, 4), np.uint8)
-    scan[2, 0, 3] = 60
-    ra.save_png(scan, os.path.join(outdir, "scan.png"))
-    cur = np.zeros((max(4, int(0.017 * S)), max(2, int(0.0068 * S)), 4), np.uint8)
-    cur[...] = [int(v * 255) for v in hex_rgb(pal["fg"])] + [235]
-    ra.save_png(cur, os.path.join(outdir, "cursor.png"))
+    scan[2, 0, 3] = 41
+    ra.save_png(scan, os.path.join(outdir, "console_scan.png"))
+
+    # Console chrome and real progress arc.
+    ra.save_png(ra.glow_dot(0.22 * S, 0, 0.029 * S, hex_rgb(pal["accent"]),
+                            core_white=0, glow_amp=0.36),
+                os.path.join(outdir, "console_aura.png"))
+    for h, rgb in enumerate(ra.hue_colors(pal)):
+        ra.save_png(ra.glow_dot(0.014 * S, 0.0016 * S, 0.0035 * S, rgb, core_white=0.45),
+                    os.path.join(outdir, "progress_%d.png" % h))
+    for name, rgb, alpha in (("console_rule", hex_rgb(pal["muted"]), 80),
+                             ("console_edge", hex_rgb(pal["accent"]), 218),
+                             ("console_surface", hex_rgb(pal["surface"]), 145)):
+        pixel = np.array([[[round(v * 255) for v in rgb] + [alpha]]], dtype=np.uint8)
+        ra.save_png(pixel, os.path.join(outdir, name + ".png"))
+    for name, tint, alpha in (("track", hex_rgb(pal["muted"]), 68),
+                              ("fill", hex_rgb(pal["accent"]), 240)):
+        bar = np.zeros((7, 16, 4), np.uint8)
+        bar[:, :13, :3] = [round(v * 255) for v in tint]
+        bar[:, :13, 3] = alpha
+        bar[0, :13, 3] = round(alpha * 0.52)
+        bar[-1, :13, 3] = round(alpha * 0.72)
+        ra.save_png(bar, os.path.join(outdir, "console_meter_" + name + ".png"))
     ra.save_png(ra.hud_ring(S, pal, 0.135, 96, 0.006, 0.0, 0.55, accent_every=8),
                 os.path.join(outdir, "hud_outer.png"))
     ra.save_png(ra.hud_ring(S, pal, 0.078, 180, 0.0035, 0.0, 0.30),
@@ -157,6 +142,12 @@ def build(outdir, deck, size, install_dir, act=None):
     choice = act or d["plymouth"]
     if choice in ALL_ACTS:
         fixed = choice
+    target = os.path.join(outdir, "boot-metrics")
+    if any(name.startswith("verbose") for name in ([fixed] if fixed else rotation)):
+        shutil.copyfile(os.path.join(HERE, "boot-metrics"), target)
+        os.chmod(target, 0o755)
+    elif os.path.isfile(target):
+        os.unlink(target)
     hdr = ["# --- generated by gen_plymouth.py (deck %s, %dx%d) ---" % (deck["name"], W, H)]
     hdr.append("cfg.ref_S = %d;" % S)
     hdr.append("cfg.ring_r = %.6f;" % ra.RING_R)
@@ -166,7 +157,15 @@ def build(outdir, deck, size, install_dir, act=None):
     hdr.append("cfg.n_hues = %d;" % ra.N_HUES)
     font_name, font_file = boot_font(deck["font_family"])
     hdr.append("cfg.font = %s;" % scr_str(font_name))
-    for key in ("bg", "fg", "muted", "accent", "warn"):
+    mono_name, mono_file = boot_font(deck["mono_family"], mono=True)
+    hdr.append("cfg.mono = %s;" % scr_str(mono_name))
+    # Plymouth indexes raw bytes. The second bytes of these 64 valid UTF-8
+    # characters enumerate the continuation range, which the script uses to wrap.
+    hdr.append("cfg.utf8_pairs = %s;" % scr_str("".join(chr(0x400 + i) for i in range(64))))
+    label = " ".join(str(deck["name"]).replace("-", " ").split()).title()[:40]
+    hdr.append("cfg.deck_label = %s;" % scr_str(label))
+    hdr.append("cfg.console_crt = %d;" % (deck["name"] in ("hackerman", "root-access")))  # root-access: its id before the rename
+    for key in ("bg", "fg", "muted", "accent", "accent2", "good", "warn", "bad"):
         r, gg, b = hex_rgb(pal[key])
         hdr.append("cfg.%s_r = %.4f; cfg.%s_g = %.4f; cfg.%s_b = %.4f;" % (key, r, key, gg, key, b))
     for i, a in enumerate(rotation):
@@ -175,9 +174,6 @@ def build(outdir, deck, size, install_dir, act=None):
     hdr.append("cfg.fixed_act = %s;" % scr_str(fixed))
     for h, rgb in enumerate(ra.hue_colors(pal)):
         hdr.append("cfg.hue_r[%d] = %.3f; cfg.hue_g[%d] = %.3f; cfg.hue_b[%d] = %.3f;" % (h, rgb[0], h, rgb[1], h, rgb[2]))
-    for i, (tag, msg) in enumerate(SEND_LOG):
-        hdr.append("cfg.vb_tag[%d] = %s; cfg.vb_msg[%d] = %s;" % (i, scr_str(tag), i, scr_str(msg)))
-    hdr.append("cfg.vb_n = %d;" % len(SEND_LOG))
     for k, v in TEXTS.items():
         hdr.append("cfg.%s = %s;" % (k, scr_str(v)))
     for k, p in enumerate(pieces):
@@ -191,8 +187,9 @@ def build(outdir, deck, size, install_dir, act=None):
     with open(os.path.join(outdir, "hyprbro.plymouth"), "w") as f:
         f.write("[Plymouth Theme]\nName=HyprBro\nDescription=HyprBro Drop In: the ring draws itself, one of %d acts plays, "
                 "and it hands the ring to the greeter.\nModuleName=script\n\n[script]\nImageDir=%s\nScriptFile=%s/hyprbro.script\n"
-                "Font=%s 12\nMonospaceFont=monospace 12\n" % (len(rotation), install_dir, install_dir, font_name))
+                "Font=%s 12\nMonospaceFont=%s 12\n" % (len(rotation), install_dir, install_dir, font_name, mono_name))
     meta = {"deck": deck["name"], "size": [W, H], "rotation": rotation, "fixed_act": fixed,
+            "mono_font": [mono_name, mono_file, os.path.getsize(mono_file) if mono_file else None],
             "boot_font": [font_name, font_file, os.path.getsize(font_file) if font_file else None],
             "geometry": {k: float(v) for k, v in g.items()}}
     with open(os.path.join(outdir, "dropin-theme.json"), "w") as f:

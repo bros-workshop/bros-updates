@@ -35,7 +35,7 @@ for s in $scenes; do
         deck)
             ipc go deck; sleep 2.5
             rec_start 41-deck-ride-live
-            ipc pick deck '"hellfire"'; sleep 4.5; ipc pick deck '"brain-freeze"'; sleep 4.5
+            ipc pick deck '"hellfire"'; sleep 4.5; ipc pick deck '"hyperborea"'; sleep 4.5
             rec_stop; webp 41-deck-ride-live
             ipc pick deck '"golden-era"'; sleep 4 ;;
         glass)

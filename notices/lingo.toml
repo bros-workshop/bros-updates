@@ -1,0 +1,149 @@
+format = 1
+component = "notices"
+title = "System Notices"
+group = "system"
+summary = "see desktop problems and find the next step"
+status = "live"
+
+[[command]]
+path = "notices"
+summary = "read the current system notice preferences"
+body = "See whether system notice cards are enabled, where they appear, and how long they stay. Open System Notices in Customize or BrOS Studio to change these settings. The notice log keeps the original message on this device."
+safety = "read"
+default = "get"
+validate = {kind = "argparse", lib = "notices/bin", module = "notice_cli"}
+
+[[command]]
+path = "notices get"
+summary = "read a notice setting or all settings as JSON"
+safety = "read"
+args = [{name = "KEY", optional = true, values = ["enabled", "position", "duration", "click", "swipe"]}]
+
+[[command]]
+path = "notices set"
+summary = "change where notices show, how long, and what clicks and swipes do"
+safety = "changes"
+args = [{name = "KEY", values = ["enabled", "position", "duration", "click", "swipe"]}, {name = "VALUE"}]
+examples = [["bro notices set position bottom-right", "move notice cards to the bottom right"], ["bro notices set duration 125", "keep notice cards visible a quarter longer"]]
+
+[[command]]
+path = "notices unset"
+summary = "restore one or all notice settings to their defaults"
+safety = "changes"
+args = [{name = "KEY", optional = true, values = ["enabled", "position", "duration", "click", "swipe"]}]
+
+[[command]]
+path = "notices log"
+summary = "read recent local notice details"
+safety = "read"
+flags = [{name = "--dialog", summary = "open a read-only viewer"}]
+
+[[setting]]
+key = "notices.enabled"
+summary = "choose between BrOS cards and original notices"
+command = "notices set enabled"
+values = ["on", "off"]
+schema = {type = "boolean", default = true}
+
+[[setting]]
+key = "notices.position"
+summary = "choose the corner where notice cards appear"
+command = "notices set position"
+values = ["top-right", "top-left", "bottom-right", "bottom-left"]
+schema = {type = "string", default = "top-right"}
+
+[[setting]]
+key = "notices.duration"
+summary = "scale the time before a notice fades"
+command = "notices set duration"
+schema = {type = "integer", minimum = 25, maximum = 200, default = 100}
+
+[[phrase]]
+say = ["show my notice settings", "how are my system notices set up"]
+run = "notices"
+
+[[phrase]]
+say = ["read my notice setting {word}"]
+run = "notices get {word}"
+
+[[phrase]]
+say = ["use BrOS system notices", "turn on BrOS notice cards"]
+run = "notices set enabled on"
+
+[[phrase]]
+say = ["use original system notices", "restore original notice style"]
+run = "notices set enabled off"
+
+[[phrase]]
+say = ["show notices in the top right"]
+run = "notices set position top-right"
+
+[[phrase]]
+say = ["show notices in the top left"]
+run = "notices set position top-left"
+
+[[phrase]]
+say = ["show notices in the bottom right"]
+run = "notices set position bottom-right"
+
+[[phrase]]
+say = ["show notices in the bottom left"]
+run = "notices set position bottom-left"
+
+[[phrase]]
+say = ["set notice duration to {number} percent"]
+run = "notices set duration {number}"
+
+[[phrase]]
+say = ["restore my notice setting {word}"]
+run = "notices unset {word}"
+
+[[phrase]]
+say = ["restore all notice defaults", "reset my notice settings"]
+run = "notices unset"
+
+[[phrase]]
+say = ["show the notice log", "read recent notice details"]
+run = "notices log"
+
+[[phrase]]
+say = ["open the notice log"]
+run = "notices log --dialog"
+
+[[place]]
+id = "notices-local-log"
+thing = "local notice report details"
+names = ["notice log", "notices.jsonl"]
+path = "$HYPRBRO_STATE/notices.jsonl"
+owner = "notices"
+body = "Open the recent records with `bro notices log`."
+
+[[setting]]
+key = "notifications.click"
+summary = "choose what a primary click on a notification does"
+command = "notices set click"
+values = ["open", "dismiss"]
+schema = {type = "string", default = "open"}
+
+[[phrase]]
+say = ["open the app when I click a notification"]
+run = "notices set click open"
+
+[[phrase]]
+say = ["just dismiss notifications when I click them"]
+run = "notices set click dismiss"
+
+[[setting]]
+key = "notifications.swipe"
+summary = "dismiss notifications with a two-finger horizontal swipe"
+command = "notices set swipe"
+values = ["on", "off"]
+schema = {type = "boolean", default = true}
+
+[[phrase]]
+say = ["swipe notifications away", "dismiss notifications with a two-finger swipe"]
+run = "notices set swipe on"
+
+[[phrase]]
+say = ["turn off notification swipe dismissal"]
+run = "notices set swipe off"

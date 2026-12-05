@@ -1,0 +1,9 @@
+[Unit]
+Description=BrOS report outbox watcher
+
+[Path]
+PathExists=@STATE@/report/pending.json
+Unit=hyprbro-report-retry.timer
+
+[Install]
+WantedBy=paths.target

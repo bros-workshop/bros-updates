@@ -20,6 +20,10 @@ constexpr SKindInfo kInfo[] = {
     {Kind::BURN, "burn", false, false, 1.8f},       {Kind::SCATTER, "scatter", false, false, 1.1f},
     {Kind::GLITCH_OUT, "glitch-out", false, true, 0.55f}, {Kind::STARDUST, "stardust", true, false, 0.9f},
     {Kind::LIQUID, "liquid", true, false, 1.0f},     {Kind::PORTAL, "portal", true, false, 0.85f},
+    {Kind::SPIRAL, "spiral", true, false, .96f},
+    {Kind::SMOKE, "smoke", true, false, .86f},
+    {Kind::SLIME, "slime", false, false, .80f},
+    {Kind::SHATTER, "shatter", false, false, .89f},
     {Kind::GLITCH, "glitch", true, true, 0.5f},
 };
 const SKindInfo* info(Kind k) {
@@ -36,6 +40,8 @@ const char* kindName(Kind k) {
 Kind kindFromName(const std::string& name) {
     for (const auto& i : kInfo)
         if (name == i.name) return i.kind;
+    if (name == "pebbles") return Kind::SPIRAL;
+    if (name == "ink") return Kind::SMOKE;
     if (name == "glitchout" || name == "glitch_out") return Kind::GLITCH_OUT;
     return Kind::NONE;
 }
@@ -63,6 +69,21 @@ void effectMargins(Kind k, float w, float h, float s, float out[4]) {
             l = r = 0.20f * w + 60.f * s;
             t = 0.85f * h + 160.f * s;
             b = 0.08f * h + 30.f * s;
+            break;
+        case Kind::SHATTER:
+            l = r = .22f*w + 18.f*s;
+            t = .12f*h + 12.f*s;
+            b = .44f*h + 18.f*s;
+            break;
+        case Kind::SPIRAL:
+            l = r = .12f*w + 48.f*s;
+            t = .15f*h + 48.f*s;
+            b = 48.f*s;
+            break;
+        case Kind::SMOKE:
+            l = r = .045f * w + 32.f * s;
+            t = .19f * h + 32.f * s;
+            b = .06f * h + 32.f * s;
             break;
         case Kind::STARDUST: // stars start up to SD_REACH (1.34) box half-sizes from the center
             l = r = 0.17f * w + 34.f * s;

@@ -320,6 +320,24 @@ namespace kickflip::physics {
         return d;
     }
 
+    // Fast releases move one face from the workspace that was active at grab.
+    // Slow releases settle where the fingers left the cube, even after dragging across several faces.
+    inline SFlickDecision singleFlickDecide(double pos, double vel, int from, int lo, int hi) {
+        constexpr double MIN_VELOCITY = 1.5; // faces/s, the existing calmer speed gate
+        SFlickDecision d;
+        d.base = d.target = (int)std::lround(pos);
+        d.projected = pos;
+        d.why = "position (slow release)";
+        if (std::abs(vel) >= MIN_VELOCITY) {
+            d.target = from + (vel > 0 ? 1 : -1);
+            d.allowed = 1;
+            d.why = "one-face flick";
+        }
+        if (lo <= hi)
+            d.target = std::clamp(d.target, lo, hi);
+        return d;
+    }
+
     // round-1 API (tests): projection 0.16 s * flick, no speed gate
     inline int flickTarget(double pos, double vel, double flick, int maxFlick, int lo, int hi) {
         const SFlickParams P{.minVel = 0.0, .projection = 0.16 * std::max(flick, 0.0), .maxFlick = maxFlick};

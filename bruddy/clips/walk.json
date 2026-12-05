@@ -1,0 +1,32 @@
+{
+  "name": "walk",
+  "_doc": "Easy walk, in place: the engine moves him by 'travel' per loop. Feet are IK-planted (each stance foot slides back at exactly travel/duration, so planted feet never slip). A little bounce, loose arms.",
+  "duration": 1.0, "loop": true, "interp": "spline", "anchor": "ground",
+  "travel": [28.3333, 0],
+  "base": "stand",
+  "base_set": {"turn": 0.8, "spine": 5, "ik_foot_n_w": 1, "ik_foot_f_w": 1, "gaze_x": 0.4, "eyes": "open"},
+  "channel_interp": {"ik_foot_n_x": "ease", "ik_foot_n_y": "ease", "ik_foot_f_x": "ease", "ik_foot_f_y": "ease"},
+  "view": {"w": 140, "h": 130, "anchor": [65, 16], "follow": true, "deck": "hackerman", "wall": [0.55, 0.6],
+           "set": [{"kind": "floor", "x0": -100, "x1": 200, "y": 0}]},
+  "beats": [{"name": "action", "t0": 0.0, "t1": 1.0}],
+  "keys": [
+    {"t": 0.0, "set": {"ik_foot_n_x": 8.5}, "ease": "linear"},
+    {"t": 0.6, "set": {"ik_foot_n_x": -8.5}, "ease": "in"},
+    {"t": 0.8, "set": {"ik_foot_n_x": 0.3}, "ease": "out"},
+    {"t": 0.0, "set": {"ik_foot_n_y": 3.64}, "ease": "linear"},
+    {"t": 0.6, "set": {"ik_foot_n_y": 3.64}, "ease": "out"},
+    {"t": 0.78, "set": {"ik_foot_n_y": 8.4}, "ease": "in"},
+    {"t": 0.96, "set": {"ik_foot_n_y": 3.9}, "ease": "out"},
+    {"t": 0.5, "set": {"ik_foot_f_x": 8.5}, "ease": "linear"},
+    {"t": 0.1, "set": {"ik_foot_f_x": -8.5}, "ease": "in"},
+    {"t": 0.3, "set": {"ik_foot_f_x": 0.3}, "ease": "out"},
+    {"t": 0.5, "set": {"ik_foot_f_y": 3.64}, "ease": "linear"},
+    {"t": 0.1, "set": {"ik_foot_f_y": 3.64}, "ease": "out"},
+    {"t": 0.28, "set": {"ik_foot_f_y": 8.4}, "ease": "in"},
+    {"t": 0.46, "set": {"ik_foot_f_y": 3.9}, "ease": "out"},
+    {"t": 0.0, "set": {"foot_n": 10, "foot_f": -16, "root_y": 25.3, "arm_n": -24, "elbow_n": 12, "arm_f": 24, "elbow_f": 30, "head": -2, "torso_sq": 0.98}},
+    {"t": 0.25, "set": {"foot_n": 0, "foot_f": 0, "root_y": 26.5, "arm_n": 0, "elbow_n": 16, "arm_f": 0, "elbow_f": 18, "head": 1, "torso_sq": 1.01}},
+    {"t": 0.5, "set": {"foot_n": -16, "foot_f": 10, "root_y": 25.3, "arm_n": 24, "elbow_n": 30, "arm_f": -24, "elbow_f": 12, "head": -2, "torso_sq": 0.98}},
+    {"t": 0.75, "set": {"foot_n": 0, "foot_f": 0, "root_y": 26.5, "arm_n": 0, "elbow_n": 18, "arm_f": 0, "elbow_f": 16, "head": 1, "torso_sq": 1.01}}
+  ]
+}

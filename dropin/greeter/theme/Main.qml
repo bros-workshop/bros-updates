@@ -1,11 +1,15 @@
 // BrOS "Drop In" SDDM greeter (part of HyprBro, the BrOS desktop layer) (SDDM theme API 2.0, Qt 6, QtQuick only). MIT license.
 //
-// The first frame is the boot chain's shared keyframe: the lit rainbow ring at the center of the screen
-// with its bloom, exactly where Plymouth left it. The ring then glides up to frame the avatar and the form
-// fades in. Submitting reverses that (UI out, ring back to the keyframe) and only then calls sddm.login(),
-// so the desktop entrance starts from the same frame. Ambient motion stops after a minute without input.
-// Behind the form sits the deck's bundled public art (never a personal wallpaper: this is pre-login), blurred
-// and scrimmed by gen_greeter.py; it fades in with the form and out again before the keyframe returns.
+// The lock screen's sibling ("Twin"): the same scene, scanline bands, neon clock and neon field, taken from the
+// greeter kit Bouncer exports (bouncer/KIT.md; gen_greeter.py draws an equivalent one when Bouncer is absent),
+// with the user's ring at the center of the scene's ring and a dial around it that carries state.
+//
+// The first frame is the boot chain's shared keyframe: the lit rainbow ring at the center of the screen with
+// its bloom and the BrOS wordmark, exactly where Plymouth left it. The ring then glides into place as the
+// avatar frame and the page fades in around it. Submitting reverses that (the dial sweeps, the page fades,
+// the ring returns to the keyframe) and only then calls sddm.login(), so the desktop entrance starts from the
+// same frame. Ambient motion (the bloom's breath, the dial's glint, the caret) rests after a minute without
+// input; with motion off the page is complete as a still.
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Window
@@ -15,7 +19,7 @@ Rectangle {
     width: 1920; height: 1080
     color: cfg("bg", "#0b0d12")
 
-    // ---------------------------------------------------------------- config / geometry
+    // ---------------------------------------------------------------- config
     function cfg(key, fallback) {
         var v = (typeof config !== "undefined" && config[key] !== undefined && config[key] !== "") ? config[key] : fallback
         return v
@@ -23,57 +27,83 @@ Rectangle {
     function num(key, fallback) { var v = Number(cfg(key, fallback)); return isNaN(v) ? fallback : v }
     readonly property bool isPrimary: cfg("form_on_every_screen", "false") === "true" || (typeof primaryScreen === "undefined") || primaryScreen
     readonly property real dpr: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
-    readonly property real ss: Math.min(width, height)                     // logical short side
-    readonly property real us: Math.max(ss, 720)                           // UI type/control unit: legible on compact panels
-    readonly property real refs: num("ref_S", 1080)                       // asset reference (device px)
-    readonly property real assetScale: ss / refs                           // asset px -> logical px
+    readonly property real ss: Math.min(width, height)
+    readonly property real refs: num("ref_S", 1080)
+    readonly property real assetScale: ss / refs
     readonly property real ringR: num("ring_r", 0.10) * ss
     readonly property real keyBloom: num("key_bloom", 0.35)
     readonly property color fg: cfg("fg", "#e8ecf4")
     readonly property color muted: cfg("muted", "#8b93a7")
     readonly property color surface: cfg("surface", "#161a22")
     readonly property color accent: cfg("accent", "#38d9de")
+    readonly property color accent2: cfg("accent2", "#b669ff")
+    readonly property color warn: cfg("warn", "#ffdf44")
     readonly property color bad: cfg("bad", "#ff4545")
-    readonly property string fontFamily: cfg("font", "Noto Sans")
     readonly property var rainbow: String(cfg("rainbow", "#ff4545,#ff922b,#ffdf44,#45da72,#38d9de,#5185ff,#b669ff")).split(",")
-    readonly property int nHues: num("n_hues", 24)
+    readonly property int nStops: num("n_stops", rainbow.length)
 
-    // form layout (center of the ring while the form shows)
-    readonly property real formRingY: height * 0.42
-    readonly property real formRingScale: 0.80
+    // ---------------------------------------------------------------- the kit: pick the size, map its pixels
+    Kit { id: kit }
+    readonly property string fontUi: kit.fontUi.length ? kit.fontUi : cfg("font", "Inter")
+    readonly property bool upperLabels: kit.labelCase !== "as-written"
+    readonly property var kz: pickKit(Math.round(width * dpr), Math.round(height * dpr))
+    function pickKit(pw, ph) {
+        var list = kit.sizes, best = null, bs = 1e9
+        for (var i = 0; list && i < list.length; i++) {
+            var e = list[i]
+            var s = (e.w === pw && e.h === ph) ? Math.abs(e.scale - dpr) * 0.01
+                    : 10 + Math.abs(Math.log((e.w / e.h) / (pw / ph))) * 100 + Math.abs(Math.log(e.w / pw))
+            if (s < bs) { bs = s; best = e }
+        }
+        return best
+    }
+    // the plate covers the screen (an exact size maps 1:1 in device pixels); every kit rectangle goes through this
+    readonly property real kk: kz ? Math.max(width / kz.w, height / kz.h) : 1
+    readonly property real kox: kz ? (width - kz.w * kk) / 2 : 0
+    readonly property real koy: kz ? (height - kz.h * kk) / 2 : 0
+    function mx(x) { return kox + x * kk }
+    function my(y) { return koy + y * kk }
+    function ml(v) { return v * kk }
+    readonly property real u: kz ? kz.unit * kk : ss / 720                 // Bouncer's UI unit, in logical px
+    readonly property real labelPx: Math.max(13, u * 11)                // labels: never below 13 px
+    readonly property real focusX: kz ? mx(kz.focus[0]) : width / 2
+    readonly property real focusY: kz ? my(kz.focus[1]) : height * 0.47
+    readonly property real avatarR: ss * 0.085
+    readonly property real formRingScale: avatarR / ringR
+    readonly property real dialIn: avatarR * 1.20
+    readonly property real dialOut: avatarR * 1.38
+    readonly property var field: kz ? [mx(kz.field[0]), my(kz.field[1]), ml(kz.field[2]), ml(kz.field[3])] : [width * 0.3, height * 0.88, width * 0.4, ss * 0.05]
 
     // ---------------------------------------------------------------- state
     property string phase: "boot"            // boot -> form -> leaving (-> form on failure)
     property int userIndex: Math.max(0, userModel.lastIndex)
     property int sessionIndex: Math.max(0, sessionModel.lastIndex)
     property bool ambient: cfg("ambient", "true") === "true"
-    property bool awake: true                // ambient motion runs while awake
+    property bool awake: true
     property string errorText: ""
-
     Timer { id: idle; interval: 60000; running: root.ambient; onTriggered: root.awake = false }
+    function poke() { root.awake = root.ambient; if (root.ambient) idle.restart() }
 
-    // ---------------------------------------------------------------- password gem state
-    readonly property real gemR: ss * 0.0092
-    readonly property real gemStep: ss * 0.026
-    readonly property int nStops: num("n_stops", rainbow.length)
+    // ---------------------------------------------------------------- password gem state (bouncer/src/gems.h)
+    readonly property real gemStep: kz ? ml(kz.gems.step) : ss * 0.026
+    readonly property real gemScale: kz ? ml(kz.gems.radius) / num("gem_r", 10) : assetScale
     property real now: 0
     property real animUntil: 0
     property real fuseT0: 0
-    property bool pending: false
-    property real pendingT0: 0
     property int keyCount: 0
     property int prevLen: 0
     ListModel { id: gemModel }     // {color, born}
     ListModel { id: ghostModel }   // {slot, color, fx (1 burn, 2 scatter), t0, seed}
     function wall() { return Date.now() / 1000 }
-    function gemSpring(t) {        // bouncer gems_spring: w 30 rad/s, zeta 0.42
+    function gemSpring(t) {
         if (t <= 0) return 0
         var w = 30, z = 0.42, wd = w * Math.sqrt(1 - z * z)
         return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + z / Math.sqrt(1 - z * z) * Math.sin(wd * t))
     }
     function smoothstep(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
     function hash(x) { var v = Math.sin(x * 91.17 + 3.1) * 43758.5453; return v - Math.floor(v) }
-    function gemSlots() { return Math.max(1, Math.floor((capsule.width - capsule.height * 1.4 - gemR * 2.4) / gemStep) + 1) }
+    function gemX0() { return kz ? mx(kz.gems.x0) - root.field[0] : root.field[3] * 0.8 }
+    function gemSlots() { return Math.max(1, Math.floor((root.field[2] - gemX0() - root.field[3] * 0.6) / gemStep) + 1) }
     function kick(until) { now = wall(); animUntil = Math.max(animUntil, now + until) }
     function onPwChanged(len) {
         var t = wall(), slots = gemSlots(), i
@@ -102,7 +132,7 @@ Rectangle {
         prevLen = len
     }
     FrameAnimation {
-        running: root.animUntil > root.now || root.pending
+        running: root.animUntil > root.now
         onTriggered: {
             root.now = root.wall()
             for (var i = ghostModel.count - 1; i >= 0; i--) {
@@ -111,260 +141,277 @@ Rectangle {
             }
         }
     }
-    function poke() { root.awake = root.ambient; if (root.ambient) idle.restart() }
 
-    // ---------------------------------------------------------------- users / sessions (role access)
+    // keyboard-first: any printable key typed while a control has focus goes to the password
+    function typeThrough(e) {
+        if (root.phase !== "form" || !e.text || e.text.length !== 1 || e.text.charCodeAt(0) < 32 || (e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) return
+        pw.forceActiveFocus(); pw.insert(pw.cursorPosition, e.text); e.accepted = true
+    }
+
+    // ---------------------------------------------------------------- users / sessions
     Repeater { id: users; model: userModel; delegate: Item {
         property string uName: model.name; property string uReal: model.realName || ""
-        property string uIcon: model.icon || ""; property bool uNeedsPw: model.needsPassword === undefined ? true : model.needsPassword } }
-    Repeater { id: sessions; model: sessionModel; delegate: Item { property string sName: model.name || "" } }
+        property string uIcon: model.icon || "" } }
+    Repeater { id: sessions; model: sessionModel; delegate: Item { property string sName: model.name || "" }
+        onItemAdded: root.refreshChoices(); onItemRemoved: root.refreshChoices() }
     readonly property var curUser: users.count > 0 ? users.itemAt(Math.min(userIndex, users.count - 1)) : null
     readonly property string userName: curUser ? curUser.uName : ""
     readonly property string displayName: curUser ? (curUser.uReal.length ? curUser.uReal : curUser.uName) : ""
-    readonly property string sessionName: sessions.count > 0 && sessions.itemAt(sessionIndex) ? niceSession(sessions.itemAt(sessionIndex).sName) : ""
-    // the Hyprland sessions are the HyprBro desktop: say so, and keep variants apart with a short tag
-    // ("Hyprland (uwsm-managed)" -> HyprBro desktop / uwsm, plain "Hyprland" next to it -> HyprBro desktop / direct)
-    function sessionParts(n) {
-        n = String(n)
-        var m = n.match(/^(.*?)\s*\(([^)]*)\)\s*$/)
-        var title = m ? m[1] : n, tag = m ? m[2].replace(/-managed$/i, "") : ""
-        if (/^Hyprland$/i.test(title)) {
-            title = "HyprBro desktop"
-            if (!tag) for (var i = 0; i < sessions.count; i++)
-                if (sessions.itemAt(i) && /^Hyprland\s*\(/i.test(sessions.itemAt(i).sName)) { tag = "direct"; break }
-        }
-        return { "title": title, "tag": tag }
-    }
-    function niceSession(n) { var p = sessionParts(n); return p.title + (p.tag ? " \u00b7 " + p.tag : "") }
-    readonly property var sessionNow: sessions.count > 0 && sessions.itemAt(sessionIndex) ? sessionParts(sessions.itemAt(sessionIndex).sName) : ({ "title": "", "tag": "" })
-    // SDDM's stock silhouette is not a photo: show the initial instead; any other icon is the user's own picture
     function isStockFace(p) { p = String(p || ""); return p === "" || /\/sddm\/faces\/(\.face\.icon|[^/]*default[^/]*)$/.test(p) }
     readonly property bool hasPhoto: curUser !== null && !isStockFace(curUser.uIcon)
-
-    // ---------------------------------------------------------------- deck art (depth), hidden in the keyframe
-    Image {
-        id: backdrop
-        readonly property string src: cfg("backdrop", "")
-        source: src.length ? src : ""
-        visible: src.length > 0 && status === Image.Ready
-        anchors.centerIn: parent
-        width: parent.width; height: parent.height
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        smooth: true
-        opacity: 0
-        // a slow breath of depth while awake; it rests (and stops costing frames) with the rest of the ambient motion
-        scale: 1.0
-        SequentialAnimation on scale {
-            running: root.phase === "form" && root.awake && backdrop.visible
-            loops: Animation.Infinite
-            NumberAnimation { to: 1.035; duration: 14000; easing.type: Easing.InOutSine }
-            NumberAnimation { to: 1.0; duration: 14000; easing.type: Easing.InOutSine }
+    function nextUser(d) { if (users.count < 2) return; root.userIndex = (root.userIndex + d + users.count) % users.count; pw.text = ""; root.errorText = ""; root.poke() }
+    // the real choices: every Hyprland session is BrOS (the uwsm-managed one preferred); a parenthesized variant
+    // that only names the session manager is dropped, so the same desktop never shows up twice and the word
+    // never shows at all
+    property var choices: []
+    function cleanTitle(n) {
+        n = String(n)
+        if (/^Hyprland\b/i.test(n)) return "BrOS"
+        return n.replace(/\s*\([^)]*uwsm[^)]*\)\s*/ig, " ").replace(/\buwsm\b/ig, "").replace(/\s+/g, " ").trim()
+    }
+    function refreshChoices() {
+        var out = [], at = {}, last = Math.max(0, sessionModel.lastIndex)
+        for (var i = 0; i < sessions.count; i++) {
+            var it = sessions.itemAt(i)
+            if (!it) continue
+            var t = cleanTitle(it.sName)
+            if (at[t] === undefined) { at[t] = out.length; out.push({ "title": t, "index": i }); continue }
+            var c = out[at[t]]   // the same desktop twice: keep the one used last, else the uwsm-managed one
+            if (i === last || (c.index !== last && /uwsm/i.test(it.sName))) c.index = i
         }
+        out.sort(function (a, b) { return (a.title === "BrOS" ? 0 : 1) - (b.title === "BrOS" ? 0 : 1) })
+        root.choices = out
+        var cur = sessions.itemAt(root.sessionIndex)
+        if (!cur || at[cleanTitle(cur.sName)] === undefined) root.sessionIndex = out.length ? out[0].index : 0
+        else if (cleanTitle(cur.sName) === "BrOS") root.sessionIndex = out[0].title === "BrOS" ? out[0].index : root.sessionIndex
+    }
+    readonly property int choiceNow: { for (var k = 0; k < choices.length; k++) if (cleanTitle(sessions.itemAt(sessionIndex) ? sessions.itemAt(sessionIndex).sName : "") === choices[k].title) return k; return 0 }
+
+    // ---------------------------------------------------------------- the plate (scene + bands + field), hidden in the keyframe
+    Image {
+        id: plate
+        source: root.kz ? root.kz.plate : ""
+        visible: status === Image.Ready
+        x: root.kox; y: root.koy
+        width: root.kz ? root.ml(root.kz.w) : root.width; height: root.kz ? root.ml(root.kz.h) : root.height
+        smooth: true; asynchronous: false; cache: false
+        opacity: 0
     }
 
-    // ---------------------------------------------------------------- the ring (keyframe at start)
+    // ---------------------------------------------------------------- the ring (keyframe at start) + the dial
     Item {
         id: stage
         anchors.fill: parent
         property real ringY: root.height / 2
         property real ringScale: 1
-
+        readonly property real ringX: root.width / 2
         Image {
             id: bloom
             source: "assets/bloom.png"
             smooth: true
-            width: sourceSize.width * 2 * root.assetScale * stage.ringScale
-            height: width
-            x: root.width / 2 - width / 2
-            y: stage.ringY - height / 2
+            width: sourceSize.width * 2 * root.assetScale * stage.ringScale; height: width
+            x: stage.ringX - width / 2; y: stage.ringY - height / 2
             opacity: root.keyBloom
-            SequentialAnimation on opacity {
+            SequentialAnimation on opacity {   // the bloom breathes while the page waits
                 running: root.phase === "form" && root.awake
                 loops: Animation.Infinite
-                NumberAnimation { to: root.keyBloom + 0.12; duration: 2400; easing.type: Easing.InOutSine }
-                NumberAnimation { to: root.keyBloom - 0.04; duration: 2400; easing.type: Easing.InOutSine }
+                NumberAnimation { to: root.keyBloom + 0.14; duration: 2600; easing.type: Easing.InOutSine }
+                NumberAnimation { to: root.keyBloom - 0.05; duration: 2600; easing.type: Easing.InOutSine }
             }
         }
-        // the BrOS wordmark: part of the shared keyframe (the splash ends on it); it hands over to the avatar
-        // as the ring rises, and comes back when the ring returns to the keyframe on submit
-        Image {
+        Image {   // the BrOS wordmark: part of the keyframe; it hands over to the avatar and comes back on submit
             id: brand
             source: "assets/wordmark.png"
             smooth: true
-            width: sourceSize.width * root.assetScale * stage.ringScale
-            height: sourceSize.height * root.assetScale * stage.ringScale
-            x: root.width / 2 - width / 2
-            y: stage.ringY - height / 2
+            width: sourceSize.width * root.assetScale * stage.ringScale; height: sourceSize.height * root.assetScale * stage.ringScale
+            x: stage.ringX - width / 2; y: stage.ringY - height / 2
             opacity: 1
         }
-        // avatar inside the ring
         Item {
             id: avatar
-            width: (root.ringR - root.ss * 0.016) * 2 * stage.ringScale
-            height: width
-            x: root.width / 2 - width / 2
-            y: stage.ringY - height / 2
+            width: (root.ringR - root.ss * 0.016) * 2 * stage.ringScale; height: width
+            x: stage.ringX - width / 2; y: stage.ringY - height / 2
             opacity: 0
-            Rectangle { anchors.fill: parent; radius: width / 2; color: root.surface }
-            Image {
-                id: face
-                anchors.fill: parent
-                source: root.hasPhoto ? root.curUser.uIcon : ""
-                fillMode: Image.PreserveAspectCrop
-                visible: false
-                smooth: true
-            }
-            // circular crop
-            Item {
-                id: faceMask
-                anchors.fill: parent; visible: false; layer.enabled: true
-                Rectangle { anchors.fill: parent; radius: width / 2; color: "black" }
-            }
-            MultiEffect {
-                anchors.fill: parent
-                source: face
-                visible: face.status === Image.Ready
-                maskEnabled: true
-                maskSource: faceMask
-            }
+            Rectangle { anchors.fill: parent; radius: width / 2; color: Qt.rgba(0.01, 0.012, 0.02, 0.92) }
+            Image { id: face; anchors.fill: parent; source: root.hasPhoto ? root.curUser.uIcon : ""; fillMode: Image.PreserveAspectCrop; visible: false; smooth: true }
+            Item { id: faceMask; anchors.fill: parent; visible: false; layer.enabled: true
+                Rectangle { anchors.fill: parent; radius: width / 2; color: "black" } }
+            MultiEffect { anchors.fill: parent; source: face; visible: face.status === Image.Ready; maskEnabled: true; maskSource: faceMask }
             Text {
                 anchors.centerIn: parent
                 visible: face.status !== Image.Ready
                 text: root.displayName.length ? root.displayName.charAt(0).toUpperCase() : "?"
-                color: root.fg
-                font.family: root.fontFamily
-                font.pixelSize: parent.height * 0.46
-                font.weight: Font.ExtraLight
+                color: "white"
+                font.family: root.fontUi
+                font.pixelSize: parent.height * 0.48
+                font.weight: Font.DemiBold
+                style: Text.Outline; styleColor: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.35)
             }
         }
         Image {
             id: ring
             source: "assets/ring.png"
             smooth: true
-            width: sourceSize.width * root.assetScale * stage.ringScale
-            height: width
-            x: root.width / 2 - width / 2
-            y: stage.ringY - height / 2
+            width: sourceSize.width * root.assetScale * stage.ringScale; height: width
+            x: stage.ringX - width / 2; y: stage.ringY - height / 2
         }
-        // one spark running along the ring itself while the form waits (on the stroke, so it reads as light in
-        // the ring rather than a stray mark beside it)
+        // the dial: 60 ticks around the avatar ring (Peace Out's dial). Still: dim ticks. Awake: a glint walks
+        // round. Submit: the accent sweeps the full circle. A miss: the deck's red, fading back.
         Item {
-            id: comet
-            visible: root.phase === "form" && root.awake && root.isPrimary
-            property real a: 0
-            NumberAnimation on a { from: 0; to: Math.PI * 2; duration: 5200; loops: Animation.Infinite; running: comet.visible }
+            id: dial
+            visible: root.isPrimary
+            x: stage.ringX; y: stage.ringY
+            opacity: ui.opacity
+            property real sweep: 0
+            property real alarm: 0
+            property real glint: 0
+            readonly property real k: stage.ringScale / root.formRingScale
+            NumberAnimation on glint { from: 0; to: 60; duration: 9000; loops: Animation.Infinite; running: root.phase === "form" && root.awake }
             Repeater {
-                model: 10
-                Image {
-                    source: "assets/dot_m_" + (Math.floor(((comet.a - index * 0.045) / (Math.PI * 2) % 1 + 1) % 1 * root.nHues) % root.nHues) + ".png"
-                    readonly property real th: comet.a - index * 0.05
-                    readonly property real r: root.ringR * stage.ringScale
-                    width: sourceSize.width * root.assetScale; height: width
-                    x: root.width / 2 + r * Math.sin(th) - width / 2
-                    y: stage.ringY - r * Math.cos(th) - height / 2
-                    opacity: 0.85 * Math.pow(1 - index / 10, 2)
+                model: 60
+                Item {
+                    rotation: index * 6
+                    readonly property real gd: Math.min(Math.abs(index - dial.glint), 60 - Math.abs(index - dial.glint))
+                    readonly property real lit: index / 60 < dial.sweep ? 1 : 0
+                    readonly property real shine: root.awake && root.phase === "form" ? Math.exp(-gd * gd / 5) : 0
+                    Rectangle {
+                        readonly property real len: (root.dialOut - root.dialIn) * (index % 5 === 0 ? 1.0 : 0.62)
+                        width: Math.max(1.5, root.u * 1.5); height: len * dial.k
+                        x: -width / 2; y: -root.dialIn * dial.k - height
+                        radius: width / 2
+                        color: dial.alarm > 0.02 ? Qt.rgba(root.bad.r * dial.alarm + root.accent.r * (1 - dial.alarm), root.bad.g * dial.alarm + root.accent.g * (1 - dial.alarm), root.bad.b * dial.alarm + root.accent.b * (1 - dial.alarm), 1)
+                               : (parent.lit > 0 ? Qt.lighter(root.accent, 1.25) : root.accent)
+                        opacity: Math.min(1, (index % 5 === 0 ? 0.42 : 0.24) + 0.6 * parent.shine + 0.76 * parent.lit + 0.7 * dial.alarm)
+                    }
                 }
             }
         }
     }
 
-    // ---------------------------------------------------------------- form (primary screen only)
+    // ---------------------------------------------------------------- the page (primary screen only)
     Item {
         id: ui
         anchors.fill: parent
         visible: root.isPrimary
         opacity: 0
 
-        // clock
-        Column {
+        // the neon clock: Bouncer's glyphs, one pre-colored set per slot (the glow walks the deck rainbow)
+        Item {
+            id: clock
+            visible: root.kz !== null
+            property string t: Qt.formatTime(new Date(), cfg("clock_format", "HH:mm"))
+            readonly property var g: root.kz ? root.kz.glyphs : null
+            function adv(c) { return g && g.chars[c] ? g.chars[c].adv : 0 }
+            readonly property real total: { var s = 0; for (var i = 0; i < t.length; i++) s += adv(t.charAt(i)); return s }
+            readonly property var box: root.kz ? root.kz.clock : [0, 0, 0, 0]
+            function gx(i) { var x = box[0] + box[2] / 2 - total / 2; for (var j = 0; j < i; j++) x += adv(t.charAt(j)); return x }
+            Accessible.role: Accessible.StaticText
+            Accessible.name: t
+            Repeater {
+                model: clock.g ? clock.t.length : 0
+                Image {
+                    readonly property string ch: clock.t.charAt(index)
+                    readonly property var m: clock.g.chars[ch] || clock.g.chars["0"]
+                    source: root.kz ? root.kz.slots[Math.min(index, 4)] : ""
+                    sourceClipRect: Qt.rect(m.x, 0, m.w, clock.g.cellH)
+                    x: root.mx(clock.gx(index) - clock.g.pad); y: root.my(clock.box[1] + clock.box[3] / 2 - clock.g.cellH / 2)
+                    width: root.ml(m.w); height: root.ml(clock.g.cellH)
+                    smooth: true
+                }
+            }
+        }
+        Text {
+            id: date
             anchors.horizontalCenter: parent.horizontalCenter
-            y: root.height * 0.09
-            spacing: root.us * 0.006
-            Text {
-                id: clock
-                anchors.horizontalCenter: parent.horizontalCenter
-                color: root.fg
-                font.family: root.fontFamily
-                font.pixelSize: root.us * 0.092
-                font.weight: Font.ExtraLight
-                font.letterSpacing: root.us * 0.002
-                font.features: { "tnum": 1 }
-                text: Qt.formatTime(new Date(), cfg("clock_format", "HH:mm"))
-            }
-            Text {
-                id: date
-                anchors.horizontalCenter: parent.horizontalCenter
-                color: Qt.lighter(root.muted, 1.25)
-                font.family: root.fontFamily
-                font.pixelSize: Math.max(12, root.us * 0.0155)
-                font.weight: Font.DemiBold
-                font.letterSpacing: font.pixelSize * 0.28
-                font.capitalization: Font.AllUppercase
-                text: Qt.formatDate(new Date(), cfg("date_format", "dddd  \u00b7  MMMM d"))
-            }
+            y: root.kz ? root.my(root.kz.date[1] + root.kz.date[3] / 2) - height / 2 : root.height * 0.2
+            color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.9)
+            font.family: root.fontUi
+            font.pixelSize: root.labelPx
+            font.weight: Font.Medium
+            font.letterSpacing: root.labelPx * 0.24
+            font.capitalization: root.upperLabels ? Font.AllUppercase : Font.MixedCase
+            text: Qt.formatDate(new Date(), cfg("date_format", "dddd  ·  MMMM d"))
         }
         Timer {
             interval: 1000; repeat: true; running: root.phase !== "leaving"
-            onTriggered: { var d = new Date(); clock.text = Qt.formatTime(d, cfg("clock_format", "HH:mm")); date.text = Qt.formatDate(d, cfg("date_format", "dddd  \u00b7  MMMM d")) }
+            onTriggered: { var d = new Date(); clock.t = Qt.formatTime(d, cfg("clock_format", "HH:mm")); date.text = Qt.formatDate(d, cfg("date_format", "dddd  ·  MMMM d")) }
         }
 
-        // name (click to switch user when there are several)
-        Text {
-            id: nameText
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: root.formRingY + root.ringR * root.formRingScale + root.us * 0.036
-            color: root.fg
-            font.family: root.fontFamily
-            font.pixelSize: root.us * 0.027
-            font.weight: Font.Medium
-            font.letterSpacing: root.us * 0.0008
-            text: root.displayName + (users.count > 1 ? "  \u2039 \u203a" : "")
-            Accessible.role: users.count > 1 ? Accessible.Button : Accessible.StaticText
-            Accessible.name: users.count > 1 ? "User " + root.displayName + ", click for the next user" : "User " + root.displayName
-            MouseArea {
-                anchors.fill: parent; enabled: users.count > 1; cursorShape: Qt.PointingHandCursor
-                onClicked: { root.userIndex = (root.userIndex + 1) % users.count; pw.text = ""; root.poke() }
+        // the nameplate under the dial; with several users, chevrons either side (Left/Right on the plate too)
+        Item {
+            id: nameRow
+            readonly property real h: Math.max(root.labelPx * 2.1, root.u * 22)
+            x: 0; width: root.width; height: h
+            y: root.focusY + root.dialOut + root.u * 10
+            Glass {
+                id: plateName
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: nameText.implicitWidth + nameRow.h * 1.4; height: nameRow.h
+                cut: height * 0.3
+                edge: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55)
+                glow: 0.6
+                focused: activeFocus
+                activeFocusOnTab: users.count > 1
+                objectName: "userPlate"
+                Accessible.role: users.count > 1 ? Accessible.Button : Accessible.StaticText
+                Accessible.name: users.count > 1 ? "User " + root.displayName + ", Left and Right switch users" : "User " + root.displayName
+                Keys.onLeftPressed: root.nextUser(-1)
+                Keys.onRightPressed: root.nextUser(1)
+                Keys.onReturnPressed: pw.forceActiveFocus()
+                Keys.onPressed: function (e) { root.typeThrough(e) }
+                Text {
+                    id: nameText
+                    anchors.centerIn: parent
+                    text: root.displayName
+                    color: root.fg
+                    font.family: root.fontUi
+                    font.pixelSize: Math.max(15, root.u * 13)
+                    font.weight: Font.DemiBold
+                }
+                MouseArea { anchors.fill: parent; enabled: users.count > 1; cursorShape: Qt.PointingHandCursor; onClicked: root.nextUser(1) }
+            }
+            Repeater {
+                model: users.count > 1 ? 2 : 0
+                Glass {
+                    readonly property int dir: index === 0 ? -1 : 1
+                    width: nameRow.h; height: nameRow.h
+                    x: dir < 0 ? plateName.x - width - root.u * 6 : plateName.x + plateName.width + root.u * 6
+                    cut: height * 0.3
+                    edge: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.45)
+                    focused: activeFocus
+                    activeFocusOnTab: true
+                    objectName: dir < 0 ? "userPrev" : "userNext"
+                    Accessible.role: Accessible.Button
+                    Accessible.name: dir < 0 ? "Previous user" : "Next user"
+                    Keys.onReturnPressed: root.nextUser(dir)
+                    Keys.onSpacePressed: root.nextUser(dir)
+                    Keys.onPressed: function (e) { root.typeThrough(e) }
+                    Text { anchors.centerIn: parent; text: parent.dir < 0 ? "‹" : "›"; color: root.fg; font.pixelSize: nameRow.h * 0.7; font.family: root.fontUi }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.nextUser(parent.dir) }
+                }
             }
         }
 
-        // password capsule: same look as the Plymouth prompt (rainbow hairline, rainbow bullets)
+        // the password field: the plate draws the neon field; here the words, the gems, the caret and focus
         Item {
             id: capsule
-            width: root.us * 0.30
-            height: root.us * 0.048
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: nameText.y + nameText.height + root.us * 0.026
+            x: root.field[0]; y: root.field[1]; width: root.field[2]; height: root.field[3]
             property real shake: 0
             transform: Translate { x: capsule.shake }
-            Rectangle {
+            Glass {   // keyboard focus on the field: a lit edge just outside the plate's rainbow one
                 anchors.fill: parent
-                radius: height / 2
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: root.rainbow[0] }
-                    GradientStop { position: 0.33; color: root.rainbow[Math.min(2, root.rainbow.length - 1)] }
-                    GradientStop { position: 0.66; color: root.rainbow[Math.min(4, root.rainbow.length - 1)] }
-                    GradientStop { position: 1.0; color: root.rainbow[root.rainbow.length - 1] }
-                }
-                opacity: root.errorText.length ? 0 : (pw.activeFocus ? 1 : 0.6)
-                Behavior on opacity { NumberAnimation { duration: 180 } }
-            }
-            Rectangle {   // wrong password: the hairline goes the deck's "bad" color until the next key
-                anchors.fill: parent; radius: height / 2
-                color: root.bad
-                opacity: root.errorText.length ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 180 } }
-            }
-            Rectangle {
-                anchors.fill: parent; anchors.margins: Math.max(1.5, root.ss * 0.0014)
-                radius: height / 2
-                color: Qt.rgba(root.surface.r, root.surface.g, root.surface.b, 0.96)
+                anchors.margins: -Math.max(3, root.u * 3)
+                visible: pw.activeFocus
+                cut: height * 0.36
+                fill: "transparent"
+                edge: root.accent
+                edgeWidth: Math.max(1.5, root.u * 1.2)
+                focused: true
+                opacity: 0.55
             }
             TextInput {
                 id: pw
                 anchors.fill: parent
-                anchors.leftMargin: parent.height * 0.7; anchors.rightMargin: parent.height * 0.7
                 echoMode: TextInput.Password
                 color: "transparent"; selectionColor: "transparent"; selectedTextColor: "transparent"
                 cursorVisible: false
@@ -372,6 +419,7 @@ Rectangle {
                 font.pixelSize: parent.height * 0.4
                 verticalAlignment: TextInput.AlignVCenter
                 focus: true
+                activeFocusOnTab: true
                 enabled: root.phase === "form"
                 objectName: "password"
                 Accessible.role: Accessible.EditableText
@@ -386,19 +434,18 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 visible: pw.text.length === 0
-                text: root.errorText.length ? root.errorText : cfg("placeholder", "password")
-                color: root.errorText.length ? Qt.lighter(root.bad, 1.3) : root.muted
-                font.family: root.fontFamily
-                font.pixelSize: Math.max(12, capsule.height * 0.36)
-                font.weight: root.errorText.length ? Font.Medium : Font.Normal
-                font.letterSpacing: root.errorText.length ? 0 : font.pixelSize * 0.08
-                opacity: root.errorText.length ? 1 : 0.85
+                text: cfg("placeholder", "let yourself in")
+                color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, pw.activeFocus ? 0.82 : 0.6)
+                font.family: root.fontUi
+                font.pixelSize: Math.max(13, capsule.height * 0.27)
+                font.weight: Font.Medium
+                font.letterSpacing: Math.max(13, capsule.height * 0.27) * 0.24
+                font.capitalization: root.upperLabels ? Font.AllUppercase : Font.MixedCase
             }
-            // password gems: the same glyphs, timings and springs as bouncer's lock screen (bouncer/src/gems.h)
             Item {
                 id: gemRow
                 anchors.fill: parent
-                readonly property real x0: capsule.height * 0.7 + root.gemR * 1.2
+                readonly property real x0: root.gemX0()
                 readonly property real cy: capsule.height / 2
                 Repeater {
                     model: gemModel
@@ -413,67 +460,83 @@ Rectangle {
                             width: 1; height: 1
                             transform: Scale { xScale: gem.s * (1 + 1.7 * gem.fk); yScale: gem.s * Math.max(1 - 0.92 * gem.fk, 0.05) }
                             opacity: 1 - root.smoothstep(0.6, 1, gem.fk)
-                            Image {   // glow: rest 0.22, +0.85 decaying over 0.30 s, breathing while the login is pending
+                            Image {
                                 source: "assets/gemglow_" + model.color + ".png"
-                                width: sourceSize.width / 2 * root.assetScale; height: width
+                                width: sourceSize.width / 2 * root.gemScale; height: width
                                 x: -width / 2; y: -height / 2
-                                opacity: Math.min(1, 0.22 + 0.85 * Math.exp(-gem.t / 0.30)
-                                         + (root.pending ? 0.35 * (0.5 + 0.5 * Math.sin((root.now - root.pendingT0) * 6.5 - index * 0.7)) : 0)) * (1 - gem.fk)
+                                opacity: Math.min(1, 0.22 + 0.85 * Math.exp(-gem.t / 0.30)) * (1 - gem.fk)
                             }
                             Image {
                                 source: "assets/gem_" + model.color + ".png"
-                                width: sourceSize.width / 2 * root.assetScale; height: width
+                                width: sourceSize.width / 2 * root.gemScale; height: width
                                 x: -width / 2; y: -height / 2
                             }
-                            Image {   // birth flash (tau 0.07 s); the fuse turns the gem white
+                            Image {
                                 source: "assets/gem_flash.png"
-                                width: sourceSize.width / 2 * root.assetScale; height: width
+                                width: sourceSize.width / 2 * root.gemScale; height: width
                                 x: -width / 2; y: -height / 2
                                 opacity: Math.max(Math.exp(-gem.t / 0.07), Math.min(1, gem.fk * 2.2))
                             }
                         }
                     }
                 }
-                Repeater {   // leaving gems: backspace = shatter + burn (0.38 s), clear = scatter (0.42 s)
+                Repeater {
                     model: ghostModel
                     Item {
                         id: ghost
                         readonly property real len: model.fx === 1 ? 0.38 : 0.42
                         readonly property real k: Math.max(0, Math.min(1, (root.now - model.t0) / len))
+                        property real seedv: model.seed
+                        property int fxv: model.fx
+                        property int colorv: model.color
                         x: gemRow.x0 + model.slot * root.gemStep
                         y: gemRow.cy
                         Image {
                             visible: model.fx === 1
                             source: "assets/gem_ember.png"
-                            width: sourceSize.width / 2 * root.assetScale * (0.7 + 1.4 * ghost.k); height: width
+                            width: sourceSize.width / 2 * root.gemScale * (0.7 + 1.4 * ghost.k); height: width
                             x: -width / 2; y: -height / 2
                             opacity: (1 - ghost.k) * 0.95
                         }
-                        property real seedv: model.seed
                         Repeater {
                             model: 6
                             Image {
                                 readonly property real ac: (index + 0.5) * Math.PI / 3 - Math.PI
                                 readonly property real sp: (ghost.fxv === 2 ? 3.4 : 1.7) * (0.7 + 0.6 * root.hash(ghost.seedv * 13 + index))
                                 readonly property real ang: (root.hash(ghost.seedv * 7 + index) - 0.5) * (ghost.fxv === 2 ? 8 : 4.5) * ghost.k
-                                readonly property real ox: (Math.cos(ac) * sp * ghost.k) * root.gemR
-                                readonly property real oy: (Math.sin(ac) * sp * ghost.k + (ghost.fxv === 1 ? -ghost.k * ghost.k : 1.6 * ghost.k * ghost.k)) * root.gemR
+                                readonly property real gr: root.kz ? root.ml(root.kz.gems.radius) : 10
                                 source: "assets/shard_" + ghost.colorv + "_" + index + ".png"
-                                width: sourceSize.width / 2 * root.assetScale; height: width
-                                x: -width / 2 + ox; y: -height / 2 + oy
+                                width: sourceSize.width / 2 * root.gemScale; height: width
+                                x: -width / 2 + Math.cos(ac) * sp * ghost.k * gr
+                                y: -height / 2 + (Math.sin(ac) * sp * ghost.k + (ghost.fxv === 1 ? -ghost.k * ghost.k : 1.6 * ghost.k * ghost.k)) * gr
                                 rotation: ang * 180 / Math.PI
                                 scale: 1 - 0.35 * ghost.k
                                 opacity: 1 - root.smoothstep(0.4, 1, ghost.k)
                             }
                         }
-                        property int fxv: model.fx
-                        property int colorv: model.color
+                    }
+                }
+                Rectangle {   // the caret: after the last gem, breathing while the page is awake (solid when still)
+                    id: caret
+                    visible: pw.activeFocus && root.phase === "form" && pw.text.length > 0
+                    width: Math.max(2, root.u * 1.4); height: capsule.height * 0.42
+                    radius: width / 2
+                    x: gemRow.x0 + gemModel.count * root.gemStep - root.gemStep * 0.45 - width / 2
+                    y: gemRow.cy - height / 2
+                    color: Qt.lighter(root.accent, 1.4)
+                    opacity: 0.95
+                    SequentialAnimation on opacity {
+                        running: caret.visible && root.awake
+                        loops: Animation.Infinite
+                        onRunningChanged: if (!running) caret.opacity = 0.95
+                        NumberAnimation { to: 0.25; duration: 650; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 0.95; duration: 650; easing.type: Easing.InOutSine }
                     }
                 }
                 Rectangle {   // the fuse: a sweep of light across the row on submit
                     visible: root.fuseT0 > 0 && root.now - root.fuseT0 < 0.35
                     readonly property real k: Math.min(1, (root.now - root.fuseT0) / 0.30)
-                    height: root.gemR * 1.8; width: root.gemR * 7
+                    height: (root.kz ? root.ml(root.kz.gems.radius) : 10) * 1.8; width: height * 3.8
                     y: gemRow.cy - height / 2
                     x: gemRow.x0 - width / 2 + k * Math.max(1, gemModel.count) * root.gemStep
                     radius: height / 2
@@ -495,96 +558,148 @@ Rectangle {
             }
         }
 
-        // caps lock: the only hint worth giving before a password is typed
+        // the house tag above the field: a wrong password, no answer from SDDM (the words: README "Boot chain copy")
+        Glass {
+            id: tag
+            visible: root.errorText.length > 0
+            objectName: "messageTag"
+            readonly property real cy: root.kz ? root.my(root.kz.message[1] + root.kz.message[3] / 2) : capsule.y - root.u * 20
+            width: tagText.implicitWidth + root.labelPx * 2.0; height: Math.max(root.labelPx * 2.0, root.kz ? root.ml(root.kz.message[3]) * 0.85 : 30)
+            x: root.width / 2 - width / 2 + capsule.shake; y: cy - height / 2
+            cut: height * 0.28
+            edge: root.bad
+            glow: 0.9
+            Text {
+                id: tagText
+                anchors.centerIn: parent
+                text: root.errorText
+                color: root.fg
+                font.family: root.fontUi
+                font.pixelSize: root.labelPx
+                font.weight: Font.Medium
+            }
+        }
+        // caps lock, under the field (README copy)
         Text {
+            objectName: "capsLine"
             anchors.horizontalCenter: parent.horizontalCenter
-            y: capsule.y + capsule.height + root.us * 0.016
+            y: root.kz ? Math.min(root.my(root.kz.hint[1] + root.kz.hint[3] / 2) - height / 2, root.height - height - 2) : capsule.y + capsule.height + 8
             visible: typeof keyboard !== "undefined" && keyboard && keyboard.capsLock === true
             text: "caps lock is on"
-            color: root.accent
-            font.family: root.fontFamily
-            font.pixelSize: Math.max(12, root.us * 0.0145)
-            font.weight: Font.Medium
-            font.letterSpacing: font.pixelSize * 0.1
+            color: Qt.lighter(root.accent, 1.15)
+            font.family: root.fontUi
+            font.pixelSize: root.labelPx
+            font.weight: Font.DemiBold
+            font.letterSpacing: root.labelPx * 0.12
         }
 
-        // bottom bar: session (left), power (right)
+        // the bottom band's shoulders: BrOS (or the session chooser) on the left, power on the right
         Item {
-            id: bar
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            anchors.margins: root.us * 0.032
-            height: root.us * 0.042
+            id: shoulders
+            readonly property real side: root.kz ? root.ml(root.kz.bottom_band.side) : root.u * 82
+            readonly property real bandTop: root.height - side
+            readonly property real tabX0: root.kz ? root.mx(root.kz.bottom_band.x0) : root.width * 0.25
+            readonly property real tabX1: root.kz ? root.mx(root.kz.bottom_band.x1) : root.width * 0.75
+            readonly property real hexR: side * 0.28
+            readonly property real margin: root.u * 22
+            anchors.fill: parent
 
-            Rectangle {
-                id: sessionPill
-                anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                height: parent.height; width: sessionLabel.implicitWidth + height
-                radius: height / 2
-                color: Qt.rgba(root.surface.r, root.surface.g, root.surface.b, sessMouse.containsMouse ? 0.95 : 0.72)
-                border.color: sessMouse.containsMouse ? root.accent : Qt.rgba(root.muted.r, root.muted.g, root.muted.b, 0.35)
-                visible: sessions.count > 0
-                Accessible.role: Accessible.Button
-                Accessible.name: "Session: " + root.sessionName
-                Row {
-                    id: sessionLabel
-                    anchors.centerIn: parent
-                    spacing: root.us * 0.008
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.sessionNow.title
-                        color: root.fg; font.family: root.fontFamily; font.pixelSize: Math.max(12, sessionPill.height * 0.40)
-                        font.weight: Font.Medium
-                    }
-                    Text {   // the variant, small and tracked: uwsm / direct / x11 ...
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: root.sessionNow.tag.length > 0
-                        text: root.sessionNow.tag
-                        color: root.accent; font.family: root.fontFamily; font.pixelSize: Math.max(10, sessionPill.height * 0.30)
-                        font.weight: Font.DemiBold; font.capitalization: Font.AllUppercase; font.letterSpacing: font.pixelSize * 0.18
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: sessions.count > 1
-                        text: "\u25be"
-                        color: root.muted; font.pixelSize: Math.max(12, sessionPill.height * 0.40)
-                    }
-                }
-                MouseArea { id: sessMouse; anchors.fill: parent; hoverEnabled: true; enabled: sessions.count > 1
-                    onClicked: { sessionMenu.visible = !sessionMenu.visible; root.poke() } }
+            Image {   // one session: just the name of the OS, quietly
+                id: osMark
+                visible: root.choices.length < 2
+                source: "assets/wordmark.png"
+                smooth: true
+                height: root.labelPx * 2.2; width: sourceSize.width * height / Math.max(1, sourceSize.height)
+                x: shoulders.margin; y: shoulders.bandTop + shoulders.side * 0.48 - height / 2
+                opacity: 0.8
+                Accessible.role: Accessible.StaticText
+                Accessible.name: "BrOS"
             }
-            Rectangle {
+            Glass {   // more than one real choice: the chooser
+                id: sessionChip
+                visible: root.choices.length > 1
+                objectName: "sessionChip"
+                height: Math.max(root.labelPx * 2.3, root.u * 24)
+                width: chipRow.implicitWidth + height
+                x: shoulders.margin; y: shoulders.bandTop + shoulders.side * 0.48 - height / 2
+                cut: height * 0.3
+                edge: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.6)
+                glow: 0.4
+                focused: activeFocus || sessionMenu.visible
+                activeFocusOnTab: visible
+                Accessible.role: Accessible.ComboBox
+                Accessible.name: "Session: " + (root.choices[root.choiceNow] ? root.choices[root.choiceNow].title : "")
+                function open() { sessionMenu.sel = root.choiceNow; sessionMenu.visible = true; sessionMenu.forceActiveFocus(); root.poke() }
+                Keys.onReturnPressed: open()
+                Keys.onSpacePressed: open()
+                Keys.onUpPressed: open()
+                Keys.onPressed: function (e) { root.typeThrough(e) }
+                Row {
+                    id: chipRow
+                    anchors.centerIn: parent
+                    spacing: root.u * 6
+                    Text {
+                        text: root.choices[root.choiceNow] ? root.choices[root.choiceNow].title : ""
+                        color: root.fg; font.family: root.fontUi; font.pixelSize: root.labelPx * 1.05; font.weight: Font.DemiBold
+                    }
+                    Text { text: "▴"; color: root.accent; font.pixelSize: root.labelPx; anchors.verticalCenter: parent.verticalCenter }
+                }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sessionMenu.visible ? (sessionMenu.visible = false) : sessionChip.open() }
+            }
+            Glass {
                 id: sessionMenu
                 visible: false
                 objectName: "sessionMenu"
-                anchors.left: sessionPill.left; anchors.bottom: sessionPill.top; anchors.bottomMargin: root.ss * 0.01
-                width: Math.max(sessionPill.width, menuCol.implicitWidth + root.ss * 0.03)
-                height: menuCol.implicitHeight + root.ss * 0.016
-                radius: root.us * 0.012
-                color: Qt.rgba(root.surface.r, root.surface.g, root.surface.b, 0.94)
-                border.color: Qt.rgba(root.muted.r, root.muted.g, root.muted.b, 0.35)
+                property int sel: 0
+                x: sessionChip.x; y: sessionChip.y - height - root.u * 8
+                width: Math.max(sessionChip.width, menuCol.implicitWidth + root.u * 28)
+                height: menuCol.implicitHeight + root.u * 14
+                cut: root.u * 10
+                fill: Qt.rgba(0.02, 0.025, 0.04, 0.92)
+                edge: root.accent
+                glow: 0.7
+                Accessible.role: Accessible.PopupMenu
+                Keys.onUpPressed: sel = (sel + root.choices.length - 1) % root.choices.length
+                Keys.onDownPressed: sel = (sel + 1) % root.choices.length
+                Keys.onReturnPressed: pick(sel)
+                Keys.onSpacePressed: pick(sel)
+                Keys.onEscapePressed: { visible = false; sessionChip.forceActiveFocus() }
+                function pick(i) { root.sessionIndex = root.choices[i].index; visible = false; pw.forceActiveFocus() }
                 Column {
                     id: menuCol
                     anchors.centerIn: parent
                     Repeater {
-                        model: sessionModel
-                        Text {
-                            text: root.niceSession(model.name)
-                            color: index === root.sessionIndex ? root.accent : root.fg
-                            font.family: root.fontFamily; font.pixelSize: Math.max(12, root.us * 0.017)
-                            topPadding: root.us * 0.006; bottomPadding: root.us * 0.006
-                            Accessible.role: Accessible.MenuItem; Accessible.name: text
-                            MouseArea { anchors.fill: parent; onClicked: { root.sessionIndex = index; sessionMenu.visible = false; pw.forceActiveFocus() } }
+                        model: root.choices
+                        Rectangle {
+                            width: Math.max(menuCol.width, itemText.implicitWidth + root.u * 20); height: itemText.implicitHeight + root.u * 10
+                            color: index === sessionMenu.sel ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16) : "transparent"
+                            border.color: index === sessionMenu.sel ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.7) : "transparent"
+                            Text {
+                                id: itemText
+                                anchors.verticalCenter: parent.verticalCenter; x: root.u * 10
+                                text: modelData.title
+                                color: index === root.choiceNow ? root.accent : root.fg
+                                font.family: root.fontUi; font.pixelSize: root.labelPx * 1.05; font.weight: Font.Medium
+                            }
+                            Accessible.role: Accessible.MenuItem; Accessible.name: modelData.title
+                            MouseArea { anchors.fill: parent; hoverEnabled: true; onEntered: sessionMenu.sel = index; onClicked: sessionMenu.pick(index) }
                         }
                     }
                 }
             }
 
+            TextMetrics { id: longLabel; font.family: root.fontUi; font.pixelSize: root.labelPx; font.weight: Font.DemiBold; font.letterSpacing: root.labelPx * 0.16; text: "SHUT DOWN" }
             Row {
-                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                spacing: root.us * 0.012
-                PowerButton { kind: "suspend"; visible: sddm.canSuspend; onActivated: sddm.suspend() }
-                PowerButton { kind: "reboot"; visible: sddm.canReboot; onActivated: sddm.reboot() }
-                PowerButton { kind: "poweroff"; visible: sddm.canPowerOff; onActivated: sddm.powerOff() }
+                id: power
+                // the labels show when they fit under their hexes; on a tight shoulder only the focused one does
+                readonly property real room: root.width - shoulders.tabX1 - shoulders.hexR - shoulders.margin * 2
+                spacing: Math.max(shoulders.hexR * 0.6, Math.min(shoulders.hexR * 2.4, (room - shoulders.hexR * 6) / 2))
+                readonly property bool roomy: shoulders.hexR * 2 + spacing >= longLabel.width + root.u * 6
+                x: root.width - shoulders.margin - width
+                y: shoulders.bandTop + shoulders.side * 0.40 - shoulders.hexR * 0.866
+                HexButton { kind: "suspend"; label: "sleep"; tint: root.accent2; r: shoulders.hexR; visible: sddm.canSuspend; objectName: "sleep"; showLabel: power.roomy || hot; onActivated: sddm.suspend() }
+                HexButton { kind: "reboot"; label: "restart"; tint: root.warn; r: shoulders.hexR; visible: sddm.canReboot; objectName: "restart"; showLabel: power.roomy || hot; onActivated: sddm.reboot() }
+                HexButton { kind: "poweroff"; label: "shut down"; tint: root.bad; r: shoulders.hexR; visible: sddm.canPowerOff; objectName: "shutdown"; showLabel: power.roomy || hot; onActivated: sddm.powerOff() }
             }
         }
     }
@@ -592,7 +707,7 @@ Rectangle {
     // ---------------------------------------------------------------- choreography
     ParallelAnimation {
         id: toForm
-        NumberAnimation { target: stage; property: "ringY"; to: root.formRingY; duration: 820; easing.type: Easing.InOutCubic }
+        NumberAnimation { target: stage; property: "ringY"; to: root.focusY; duration: 820; easing.type: Easing.InOutCubic }
         NumberAnimation { target: stage; property: "ringScale"; to: root.formRingScale; duration: 820; easing.type: Easing.InOutCubic }
         SequentialAnimation {
             PauseAnimation { duration: 320 }
@@ -600,34 +715,39 @@ Rectangle {
                 NumberAnimation { target: ui; property: "opacity"; to: 1; duration: 520; easing.type: Easing.OutCubic }
                 NumberAnimation { target: avatar; property: "opacity"; to: 1; duration: 620; easing.type: Easing.OutCubic }
                 NumberAnimation { target: brand; property: "opacity"; to: 0; duration: 380; easing.type: Easing.OutCubic }
-                NumberAnimation { target: backdrop; property: "opacity"; to: 1; duration: 900; easing.type: Easing.OutCubic }
+                NumberAnimation { target: plate; property: "opacity"; to: 1; duration: 900; easing.type: Easing.OutCubic }
             }
         }
         onFinished: pw.forceActiveFocus()
     }
-    ParallelAnimation {
+    SequentialAnimation {
         id: toKeyframe
-        NumberAnimation { target: ui; property: "opacity"; to: 0; duration: 240; easing.type: Easing.OutCubic }
-        NumberAnimation { target: backdrop; property: "opacity"; to: 0; duration: 380; easing.type: Easing.InOutCubic }
-        NumberAnimation { target: avatar; property: "opacity"; to: 0; duration: 300; easing.type: Easing.OutCubic }
-        NumberAnimation { target: brand; property: "opacity"; to: 1; duration: 420; easing.type: Easing.InOutCubic }
-        NumberAnimation { target: stage; property: "ringY"; to: root.height / 2; duration: 460; easing.type: Easing.InOutCubic }
-        NumberAnimation { target: stage; property: "ringScale"; to: 1; duration: 460; easing.type: Easing.InOutCubic }
-        NumberAnimation { target: bloom; property: "opacity"; to: root.keyBloom; duration: 460 }
+        NumberAnimation { target: dial; property: "sweep"; from: 0; to: 1; duration: 360; easing.type: Easing.OutCubic }
+        ParallelAnimation {
+            NumberAnimation { target: ui; property: "opacity"; to: 0; duration: 240; easing.type: Easing.OutCubic }
+            NumberAnimation { target: plate; property: "opacity"; to: 0; duration: 380; easing.type: Easing.InOutCubic }
+            NumberAnimation { target: avatar; property: "opacity"; to: 0; duration: 300; easing.type: Easing.OutCubic }
+            NumberAnimation { target: brand; property: "opacity"; to: 1; duration: 420; easing.type: Easing.InOutCubic }
+            NumberAnimation { target: stage; property: "ringY"; to: root.height / 2; duration: 460; easing.type: Easing.InOutCubic }
+            NumberAnimation { target: stage; property: "ringScale"; to: 1; duration: 460; easing.type: Easing.InOutCubic }
+            NumberAnimation { target: bloom; property: "opacity"; to: root.keyBloom; duration: 460 }
+        }
         onFinished: loginTimer.start()
+    }
+    SequentialAnimation {
+        id: alarmAnim
+        PauseAnimation { duration: 500 }
+        NumberAnimation { target: dial; property: "alarm"; to: 0; duration: 1500; easing.type: Easing.InOutSine }
     }
     Timer {
         id: loginTimer; interval: 30
         onTriggered: { loginWatchdog.restart(); sddm.login(root.userName, pw.text, root.sessionIndex) }
     }
-    Timer {
-        // never strand the user on the bare ring: if SDDM gives no answer, bring the form back
-        id: loginWatchdog; interval: 12000
+    Timer {   // never strand the user on the bare ring: no answer from SDDM brings the page back
+        id: loginWatchdog; interval: num("login_timeout_ms", 12000)
         onTriggered: if (root.phase === "leaving") root.recover(cfg("timeout_text", "no answer. try again, BrOS."))
     }
-    Timer {
-        // hold the keyframe for a beat after the first frame is on screen, so the greeter visibly starts
-        // from the frame the retained splash left behind
+    Timer {   // hold the keyframe a beat after the first frame, so the greeter visibly starts from the splash's frame
         id: startTimer; interval: num("hold_ms", 260)
         onTriggered: { root.phase = "form"; toForm.start() }
     }
@@ -643,11 +763,13 @@ Rectangle {
         gemModel.clear(); ghostModel.clear(); root.prevLen = 0
         pw.text = ""
         root.errorText = msg
+        dial.sweep = 0
+        dial.alarm = 1
+        alarmAnim.restart()
         root.phase = "form"
         toForm.start()
         shakeAnim.start()
     }
-
     function submit() {
         if (root.phase !== "form") return
         sessionMenu.visible = false
@@ -655,14 +777,13 @@ Rectangle {
         root.fuseT0 = root.wall(); root.kick(0.4)
         toKeyframe.start()
     }
-
     Connections {
         target: sddm
         function onLoginFailed() { loginWatchdog.stop(); root.recover(cfg("error_text", "nope. try again, BrOS.")) }
         function onLoginSucceeded() { loginWatchdog.stop() }
     }
 
-    // any key or pointer motion wakes the ambient motion and focuses the field
     MouseArea { anchors.fill: parent; z: -1; hoverEnabled: true; onPositionChanged: root.poke(); onClicked: { sessionMenu.visible = false; pw.forceActiveFocus() } }
-    Component.onCompleted: { if (!root.isPrimary) { ui.visible = false } }
+    Keys.onPressed: function (e) { root.poke(); root.typeThrough(e) }
+    Component.onCompleted: { root.refreshChoices(); if (!root.isPrimary) ui.visible = false }
 }

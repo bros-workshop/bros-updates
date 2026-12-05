@@ -125,10 +125,19 @@ case "$worst" in
     1) bro_say "Doctor says: mostly good — a few things to look at:" ;;
     *) bro_say "Doctor says: something's broken. Details:" ;;
 esac
+desktop_issue=
 for r in "${results[@]}"; do
     IFS=$'\t' read -r s name text <<<"$r"
     case "$s" in 0) mark="${_bro_grn}  ✓${_bro_r}" ;; 1) mark="${_bro_yel}  ~${_bro_r}" ;; *) mark="${_bro_red}  ✗${_bro_r}" ;; esac
     printf '%s %-11s %s\n' "$mark" "$name" "$text"
+    if [ "${HYPRBRO_DESKTOP_NOTICE:-0}" = 1 ] && [ "$worst" -gt 0 ] && [ "$s" = "$worst" ]; then
+        desktop_issue+="${desktop_issue:+$'\n'}$name: $text"
+    fi
 done
+if [ -n "$desktop_issue" ]; then
+    severity=warning
+    if [ "$worst" -eq 2 ]; then severity=error; fi
+    bro_notice doctor "$severity" "$desktop_issue" || true
+fi
 [ "$worst" -gt 0 ] && bro_say "Panic key if the desktop misbehaves: SUPER+CTRL+ALT+B (or from a TTY: bro bail)."
 exit "$worst"

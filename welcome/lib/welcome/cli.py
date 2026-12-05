@@ -198,8 +198,24 @@ def cmd_open(a) -> int:
                    env=dict(e, HYPRBRO_ROOT=str(env.ROOT)))
     argv = [qs, "-p", str(env.UI / "shell.qml")]
     runner.log("open " + " ".join(argv) + f" at {st['chapter']}")
+    _quiet_shell(env.wstate() / "ui.log")
     os.execve(qs, argv, e)
     return 0
+
+
+def _quiet_shell(path) -> None:
+    """The window's own log goes to a file, not to the terminal `bro show me around` was typed in: Quickshell
+    prints its toolkit notes there (a Qt build-version notice on every start, on a frozen package set). The pid
+    stays the window's, so this is a redirect before the exec, not a wrapper."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    except OSError:
+        fd = os.open(os.devnull, os.O_WRONLY)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.dup2(fd, 1)
+    os.dup2(fd, 2)
+    os.close(fd)
 
 
 def cmd_autostart(a) -> int:

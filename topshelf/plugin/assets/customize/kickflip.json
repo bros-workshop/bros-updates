@@ -57,22 +57,27 @@
           "key": "flick",
           "label": "Flick",
           "type": "choice",
-          "default": "current",
+          "default": "one",
+          "tiles": {"size": "large"},
           "choices": [
             {
-              "value": "current",
-              "label": "Lively",
-              "help": "a fast flick carries over several faces"
+              "value": "one",
+              "label": "One Face",
+              "help": "A quick flick moves to the adjacent workspace.",
+              "pick": true,
+              "preview": {
+                "image": "assets/customize/examples/flick-one.jpg",
+                "loop": "assets/customize/examples/flick-one.webp"
+              }
             },
             {
-              "value": "calmer",
-              "label": "Calmer",
-              "help": "a flick carries one face"
-            },
-            {
-              "value": "calmest",
-              "label": "Calmest",
-              "help": "the cube goes where your finger lets go"
+              "value": "momentum",
+              "label": "Momentum",
+              "help": "A harder flick can carry across several workspaces.",
+              "preview": {
+                "image": "assets/customize/examples/flick-momentum.jpg",
+                "loop": "assets/customize/examples/flick-momentum.webp"
+              }
             }
           ]
         },

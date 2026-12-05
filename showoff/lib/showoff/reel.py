@@ -1,10 +1,10 @@
 """The reel: which acts play, for how long, and every cue in them, as one JSON plan the stage UI plays.
 
 Pure: no compositor, no files except the deck fragments `write_assets` puts in the show's run dir. Tests build
-plans for every motion/length/level/tier combination and check them (durations, no glitch, less motion = no cube,
+plans for every motion/length/level/tier combination and check them (durations, stage-only glitch, less motion = no cube,
 no Drip, no flashing saver).
 
-Cue vocabulary (the UI executes them; see ui/Reel.qml):
+Cue vocabulary (the UI executes them; see ui/shell.qml):
   {"t": s, "do": "deck", "deck": name}          re-skin the stage (fragment eval + palette + wallpaper crossfade)
   {"t": s, "do": "open", "win": id, "fx": open, "close": close}   map a sample window (Drip plays `fx`)
   {"t": s, "do": "close", "win": id}           unmap it (Drip plays the window's close effect)
@@ -26,15 +26,15 @@ from pathlib import Path
 
 from . import env
 
-# Decks the reel rides, in this order when they exist; the deck you ride goes first. Opt-in decks (glitch) never.
+# The regular rotation starts with the deck you ride and excludes opt-in decks.
 DECK_ORDER = ["golden-era", "hellfire", "brain-freeze", "sunset-cruise", "root-access", "business"]
-SAFE_OPEN = ("stardust", "liquid", "portal")     # glitch is opt-in only (HOUSE-STYLE 9): never in the reel
+SAFE_OPEN = ("stardust", "liquid", "portal")
 SAFE_CLOSE = ("burn", "scatter")
 FIRES = ("inferno", "hellfire", "spirit", "palette")
 WINDOWS = ("term", "tunes", "pics")
 
 LENGTHS = ("full", "short")
-ACT_IDS = ("open", "decks", "drip", "cube", "zone", "lock", "outro")
+ACT_IDS = ("open", "decks", "drip", "cube", "zone", "lock", "zalgo", "outro")
 
 
 def _lb():
@@ -46,20 +46,23 @@ def _lb():
     return deck, hypr, optin
 
 
-def deck_names(first: str | None = None, want: int = 4) -> list[str]:
-    """The decks to ride: the riding one first (if it is not opt-in), then the house order, never opt-in."""
+def deck_names(first: str | None = None, want: int = 4, *, showcase: bool = False) -> list[str]:
+    """Pick the regular rotation and optionally append the stage-only Zalgo showcase."""
     deck, _hypr, optin = _lb()
     have = {e["name"] for e in deck.all_decks()}
     names = []
     for n in ([first] if first else []) + DECK_ORDER + sorted(have):
-        if n and n in have and n not in names:
+        if n and n != "zalgo" and n in have and n not in names:
             try:
                 if optin.deck_classes(deck.resolve(n, use_overrides=False)):
                     continue
             except Exception:
                 continue
             names.append(n)
-    return names[:want]
+    names = names[:want]
+    if showcase and "zalgo" in have and "glitch" in optin.deck_classes(deck.resolve("zalgo", use_overrides=False)):
+        names.append("zalgo")
+    return names
 
 
 def riding_deck() -> str | None:
@@ -114,8 +117,9 @@ def build(*, motion: str = "full", length: str = "full", level: str = "full-send
         raise ValueError("motion is full or less")
     if length not in LENGTHS:
         raise ValueError("length is full or short")
-    if not decks:
-        raise ValueError("no decks to show")
+    regular = [d for d in decks if d["name"] != "zalgo"]
+    if not regular:
+        raise ValueError("no regular decks to show")
     has = has or {}
     runtimes = runtimes or {}
     assets = assets or (env.ROOT / "welcome" / "assets")
@@ -140,15 +144,15 @@ def build(*, motion: str = "full", length: str = "full", level: str = "full-send
         return not only or aid in only
 
     geom = f"{int(size[0])}x{int(size[1])}"     # shipped runtimes open at the stage's size (no rescale)
-    first = decks[0]
+    first = regular[0]
     # ------------------------------------------------------------------ the open: CRT line warms up into the wordmark
     s = act("open", 3.5 if short else 5.0, kicker="BrOS", title="the show off",
-            line="An automated tour of the desktop. Nothing you set is touched.",
+            line="An automated tour of the desktop.",
             say="any key ends the show")
     cue(s, "deck", deck=first["name"])
 
     # ------------------------------------------------------------------ decks: windows arrive, the deck changes under them
-    ride = decks[: (3 if short else 4)] if wanted("decks") else decks[:1]
+    ride = regular[: (3 if short else 4) if wanted("decks") else 1]
     drip_ok = has.get("drip", False) and not less
     open_fx = list(SAFE_OPEN)
     if wanted("decks"):
@@ -264,9 +268,32 @@ def build(*, motion: str = "full", length: str = "full", level: str = "full-send
                 cue(s + 0.4, "gallery", items=items, every=every)
                 cue(s + 1.0 + every * len(items) - 0.4, "gallery-off")
 
+    # ------------------------------------------------------------------ Zalgo: opt-in effects, previewed only on the stage
+    zalgo = next((d for d in decks if d["name"] == "zalgo"), None)
+    if wanted("zalgo") and zalgo:
+        if less:
+            act("zalgo", 3.0, kicker="LongBoard", title="Zalgo",
+                line="Less motion is on. Skipping the Zalgo glitch showcase.")
+        else:
+            lock = runtimes.get("bouncer")
+            dur = 11.0 if lock else 4.2
+            s = act("zalgo", dur, kicker="LongBoard", title=zalgo["title"],
+                    line="Glitch on purpose. Windows tear, the lock slider scrambles, and cyan cuts through magenta. Glitch stays opt-in.",
+                    say="bro ride the zalgo deck")
+            cue(s, "deck", deck="zalgo")
+            if drip_ok:
+                cue(s + 1.15, "close", win="term", close="glitch-out")
+                cue(s + 2.5, "open", win="term", fx="glitch", close="none")
+            if lock:
+                cue(s + 3.9, "spawn", id="zalgo-lock", argv=[lock, "preview", "--size", geom],
+                    cls="hyprbro-bouncer-preview", deckfile=True)
+                cue(s + 4.4, "caption-off")
+                cue(s + dur - 0.35, "kill", id="zalgo-lock")
+            cue(s + dur, "deck", deck=ride[-1]["name"])
+
     # ------------------------------------------------------------------ outro
     s = act("outro", 4.0 if short else 5.0, kicker="BrOS", title="That's BrOS.",
-            line="Everything here is yours to change. Nothing you set was touched.",
+            line="Everything here is yours to change.",
             say="bro show me around  ·  bro show off")
     if drip_ok:
         cue(s + 0.1, "fire", fire=ride[-1]["fire"])
@@ -279,7 +306,7 @@ def build(*, motion: str = "full", length: str = "full", level: str = "full-send
         "motion": motion, "length": length, "level": level, "tier": tier, "chill": chill,
         "total": round(t, 2),
         "size": [int(size[0]), int(size[1])],
-        "decks": {d["name"]: d for d in decks},
+        "decks": {d["name"]: d for d in regular + ([zalgo] if zalgo and wanted("zalgo") and not less else [])},
         "acts": acts,
         "cues": cues,
         "windows": list(WINDOWS),
@@ -292,6 +319,8 @@ def per_app_rules() -> str:
     for o in SAFE_OPEN + ("none",):
         for c in SAFE_CLOSE + ("none",):
             rules.append(f"title:^bro-showoff-[a-z]+-{o}-{c}$ => open={o} close={c}")
+    rules += ["title:^bro-showoff-term-.*-glitch-out$ => close=glitch-out",
+              "title:^bro-showoff-term-glitch-none$ => open=glitch close=none"]
     return " ; ".join(rules)
 
 
@@ -301,6 +330,8 @@ def write_assets(plan: dict, run_dir: Path) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     for name, card in plan["decks"].items():
         d = deck.resolve(name, use_overrides=False)
+        if name == "zalgo" and plan["motion"] == "full":
+            d.setdefault("bouncer", {})["slide_effect"] = "zalgo"
         frag = run_dir / f"deck-{name}.lua"
         frag.write_text(hypr.fragment(d))
         (run_dir / f"deck-{name}.json").write_text(json.dumps(d))

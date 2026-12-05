@@ -19,12 +19,13 @@ from . import report as RP
 from . import scenarios as SC
 from .meter import Abort, Meter
 from .runner import Config, Runner
-from .target import Live, instance_info, live_signature, stop_proc
+from .target import Live, instance_info, live_signature, lua_value, stop_proc
 
 USAGE = """bro lift — do you even lift? Watts per effect, measured honestly ("gains").
 
-  bro lift                    the full set on your live session (~25 min, hands off; asks first)
+  bro lift                    the full set on your live session (hands off; asks first)
   bro lift quick              the short set (~3 min) — what the installer offers
+  bro lift mouse              mouse effects and frosted glass
   bro lift SCENARIO...        just these (bro lift list shows them)
   bro lift --nested [quick|SCENARIO...]   in an invisible nested Hyprland (development; provisional)
   bro lift report [--json|--md] [last|ref|RUN|FILE]
@@ -109,6 +110,9 @@ class Watch:
     def abort(self):
         if self.reason:
             return self.reason
+        if (E.state_dir() / "bailed").exists():
+            self.reason = "Bail is active"
+            return self.reason
         try:
             ev = self.q.get_nowait()
             self.reason = {"input": "you touched something (input) — stopped and put everything back",
@@ -129,10 +133,15 @@ class Watch:
 
 
 # ------------------------------------------------------------------------------------------- runs
-def scenario_list(args, profile):
+def scenario_list(args, profile, reg):
+    groups = SC.groups(reg)
     if args.scenarios:
-        return list(dict.fromkeys(args.scenarios))
-    return list(SC.QUICK if profile == "quick" else SC.FULL)
+        return list(dict.fromkeys(s for word in args.scenarios for s in groups.get(word, [word])))
+    return list(groups["quick" if profile == "quick" else "full"])
+
+
+def estimate(cfg, ids, reg, max_rounds=False):
+    return cfg.estimate_s(ids, SC.periods(reg), SC.timings(reg), max_rounds=max_rounds)
 
 
 def make_config(args, profile, dev=False):
@@ -170,14 +179,16 @@ def run_nested(args):
     from .nested import NestedRun
     E.require_sane_env()
     profile = args.profile or ("quick" if args.quick else "dev")
-    ids = ensure_null(scenario_list(args, profile))
+    reg, problems = SC.registry(log)
+    ids = ensure_null(scenario_list(args, profile, reg))
     cfg = make_config(args, profile, dev=True)
     host = P.Host()
     rig = G.read_rig()
     ps = P.ProbeSet(host, rig)
     found = ps.detect()
-    log(f"lift: nested run ({profile}), {len(ids)} scenarios, about {cfg.estimate_s(ids, SC.periods(SC.registry(lambda m: None)[0])) / 60 + 0.5:.0f} min")
-    plugins = tuple(x for x in (args.plugins or "pacer").split(",") if x)
+    log(f"lift: nested run ({profile}), {len(ids)} scenarios, about {estimate(cfg, ids, reg) / 60 + 0.5:.0f} min")
+    default_plugins = "pacer,outline" if any(s in SC.groups(reg)["mouse"] for s in ids) else "pacer"
+    plugins = tuple(x for x in (args.plugins or default_plugins).split(",") if x)
     n = NestedRun(deck=args.deck, plugins=plugins, log=log)
     t = n.start()
     try:
@@ -185,7 +196,6 @@ def run_nested(args):
         bg = {int(instance_info(live).get("pid"))} if live and instance_info(live).get("pid") else set()
         log(f"lift: nested instance up ({t.sig[-12:]}), waiting out the start-up transient")
         time.sleep(float(os.environ.get("LIFT_NESTED_WARMUP", "20")))
-        reg, problems = SC.registry(log)
         for p in problems:
             log(f"lift: {p}")
         ctx = SC.Ctx(t, helper=helper_path(), deck=deck_json(), log=log, state_dir=n.dir / "scn", level=args.level, dev=True)
@@ -273,15 +283,21 @@ def run_live(args):
         log(f"bro lift: no Hyprland instance {args.instance}")
         return 1
     mons = json.loads(subprocess.run(["hyprctl", "--instance", sig, "monitors", "-j"], capture_output=True, text=True).stdout or "[]")
-    mon = args.monitor or next((m["name"] for m in mons if m.get("focused")), mons[0]["name"] if mons else None)
-    prev_ws = next((m.get("activeWorkspace", {}).get("name") for m in mons if m.get("name") == mon), None)
+    focused_mon = next((m["name"] for m in mons if m.get("focused")), None)
+    mon = args.monitor or focused_mon or (mons[0]["name"] if mons else None)
+    workspace = next((m.get("activeWorkspace") for m in mons if m.get("name") == mon), None)
+    prev_ws = None
+    if workspace:
+        prev_ws = f'name:{workspace["name"]}' if workspace["id"] < 0 else str(workspace["id"])
     wl = info.get("wl_socket") if args.instance else (os.environ.get("WAYLAND_DISPLAY") or info.get("wl_socket"))
     t = Live(sig, wl=wl, pid=int(info.get("pid") or 0) or None, monitor=mon)
     # --instance (tests: the live code path against a nested instance): never touch user services, they
     # belong to the real session
     t.manage_services = not args.instance
     profile = args.profile or ("quick" if args.quick else "full")
-    ids = ensure_null(scenario_list(args, profile))
+    reg, problems = SC.registry(log)
+    ids = ensure_null(scenario_list(args, profile, reg))
+    mouse = set(SC.groups(reg)["mouse"])
     cfg = make_config(args, profile)
     host = P.Host()
     rig = G.read_rig()
@@ -297,13 +313,12 @@ def run_live(args):
         log("bro lift: heads up: no watts source (" + "; ".join(f"{k}: {v.get('why')}" for k, v in found.items()
                                                        if k in ("rapl", "battery") and not v.get("available")) +
             ") — only GPU time and frames will be measured.")
-    reg, problems = SC.registry(log)
     for p in problems:
         log(f"lift: {p}")
     helper = helper_path()
     unattended = args.wait_idle is not None
     why = []
-    est = cfg.estimate_s(ids, SC.periods(reg)) + 20
+    est = estimate(cfg, ids, reg) + 20
     if unattended:
         if not helper:
             log("bro lift: --wait-idle needs lift-helper (make -C lift)")
@@ -351,7 +366,7 @@ def run_live(args):
                 why.append("deadline reached before every scenario ran")
                 rc = 3
                 break
-            left = cfg.estimate_s(remaining, SC.periods(reg)) + 20
+            left = estimate(cfg, remaining, reg) + 20
             until = time.strftime("%H:%M", time.localtime(time.time() + left))
             ov = None
             if helper:
@@ -372,13 +387,20 @@ def run_live(args):
                     break
             t.restore_path = str(E.restore_file())
             E.write_json(E.restore_file(), {"sig": sig, "options": {}, "workspace": prev_ws, "monitor": mon,
-                                            "time": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+                                            "focused_monitor": focused_mon if focused_mon != mon else None,
+                                            "wayland": wl, "test_instance": bool(args.instance), "time": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
             ctx = SC.Ctx(t, helper=helper, deck=deck_json(), log=log, state_dir=E.runs_dir() / "scn", level=args.level)
             rr = Runner(t, ps, cfg, reg, ctx, log=log, abort=watch.abort)
             rr.floor, rr.null_abs, rr.results = dict(floor), null_abs, dict(results)
             stopped = None
             try:
-                t.dispatch('hl.dsp.focus({ workspace = "name:lift" })')
+                if mon and mouse.intersection(remaining):
+                    # Move focus to the measured workspace without moving the real pointer.
+                    t.set({"cursor.no_warps": True})
+                    t.baseline["cursor.no_warps"] = True
+                    if focused_mon != mon and t.getoption("cursor.no_warps")[0]:
+                        t.dispatch(f'hl.dsp.focus({{ monitor = {lua_value(mon)} }})')
+                t.dispatch('hl.dsp.focus({ workspace = "name:lift", on_current_monitor = true })')
                 SC.run_setup(ctx, remaining)
                 rr.run(remaining)
             except Abort as e:
@@ -387,13 +409,14 @@ def run_live(args):
                 stopped = "Ctrl+C"
             finally:
                 ctx.clear()
-                probs = t.restore()
-                if prev_ws:
-                    t.dispatch(f'hl.dsp.focus({{ workspace = "{prev_ws}" }})')
+                probs = SC.restore_hooks(ctx)
+                restore_focus(t, prev_ws, focused_mon if focused_mon != mon else None)
+                probs += t.restore()
                 if ov:
                     stop_proc(ov)
                 if probs:
-                    log("bro lift: couldn't restore: " + "; ".join(probs) + " — `hyprctl reload` puts your config back")
+                    log("bro lift: couldn't restore: " + "; ".join(probs) + " — run: bro lift restore")
+                    rc = 1
                 else:
                     try:
                         E.restore_file().unlink()
@@ -402,10 +425,10 @@ def run_live(args):
             results, floor, null_abs = rr.results, rr.floor, rr.null_abs
             headline = headline or rr.headline_method
             remaining = [s for s in remaining if rr.key(s) not in results]
-            if stopped is None:
+            if stopped is None or probs:
                 break
             log(f"bro lift: stopped: {stopped}")
-            if stopped == "Ctrl+C" or not unattended:
+            if stopped in ("Ctrl+C", "Bail is active") or not unattended:
                 why.append(f"aborted: {stopped}")
                 rc = 3
                 break
@@ -428,6 +451,13 @@ def run_live(args):
     return rc
 
 
+def restore_focus(t, workspace, monitor):
+    if workspace:
+        t.dispatch(f'hl.dsp.focus({{ workspace = {lua_value(workspace)} }})')
+    if monitor:
+        t.dispatch(f'hl.dsp.focus({{ monitor = {lua_value(monitor)} }})')
+
+
 def cmd_restore(args):
     E.require_sane_env()
     js = E.read_json(E.restore_file())
@@ -435,23 +465,36 @@ def cmd_restore(args):
         log("bro lift: nothing to restore")
         return 0
     sig = js.get("sig")
-    if not sig or not (E.runtime_dir() / "hypr" / sig).is_dir():
-        log("bro lift: that Hyprland session is gone; a new login starts from your config anyway. Cleared.")
-        E.restore_file().unlink()
-        return 0
-    t = Live(sig)
-    t.saved = dict(js.get("options") or {})
-    t.services = list(js.get("services") or [])
-    if js.get("cursor"):
-        t.saved_cursor = js["cursor"]
-    probs = t.restore()
-    for cls in ("lift-load", "lift-static", "lift-static2", "lift-glass", "lift-fx"):
-        t.dispatch(f'hl.dsp.window.close({{ window = "class:^({cls})$" }})')
-    if js.get("workspace"):
-        t.dispatch(f'hl.dsp.focus({{ workspace = "{js["workspace"]}" }})')
-    if probs:
-        log("bro lift: some options didn't come back: " + "; ".join(probs) + " — run: hyprctl reload")
+    pidf = E.runs_dir() / "running.pid"
+    try:
+        pid = int(pidf.read_text())
+        running = b"lift.cli" in Path(f"/proc/{pid}/cmdline").read_bytes()
+    except (OSError, ValueError):
+        running = False
+    if running:
+        log("bro lift: a run is still in progress")
         return 1
+    gone = not sig or not (E.runtime_dir() / "hypr" / sig).is_dir()
+    if os.environ.get("HYPRBRO_NO_LIVE") == "1" and not gone and not js.get("test_instance"):
+        log("bro lift: live interaction is disabled")
+        return 1
+    t = Live(sig or "", wl=js.get("wayland"), monitor=js.get("monitor"))
+    t.pending_hooks = list(js.get("hooks") or [])
+    ctx = SC.Ctx(t, state_dir=E.runs_dir() / "scn")
+    probs = SC.restore_hooks(ctx)
+    if not gone:
+        t.saved = dict(js.get("options") or {})
+        t.services = list(js.get("services") or [])
+        t.saved_cursor = js.get("cursor")
+        for cls in ("lift-load", "lift-static", "lift-static2", "lift-glass", "lift-fx", "lift-mouse-tile"):
+            t.dispatch(f'hl.dsp.window.close({{ window = "class:^({cls})$" }})')
+        restore_focus(t, js.get("workspace"), js.get("focused_monitor"))
+        probs += t.restore()
+    if probs:
+        log("bro lift: some settings didn't come back: " + "; ".join(probs))
+        return 1
+    if gone:
+        log("bro lift: that Hyprland session is gone; cleared its restore state")
     try:
         E.restore_file().unlink()
     except OSError:
@@ -463,10 +506,11 @@ def cmd_restore(args):
 def cmd_list(args):
     reg, problems = SC.registry(log)
     rows = []
+    memberships = SC.groups(reg)
     for sid, fac in reg.items():
         s = fac()
         where = "nested+live" if s.nested_ok and s.live_ok else ("nested" if s.nested_ok else "live")
-        sets = ",".join(x for x, lst in (("quick", SC.QUICK), ("full", SC.FULL)) if sid in lst)
+        sets = ",".join(x for x, lst in memberships.items() if sid in lst)
         rows.append((sid, s.kind, s.component, s.source, where, sets, s.title))
     if args.json:
         print(json.dumps([dict(zip(("id", "kind", "component", "source", "where", "sets", "title"), r)) for r in rows], indent=1))
@@ -496,12 +540,15 @@ def cmd_probes(args):
 
 
 def cmd_estimate(args):
-    profile = args.profile or ("quick" if args.quick else "full")
-    ids = ensure_null(scenario_list(args, profile))
-    cfg = make_config(args, profile)
+    profile = args.profile or ("quick" if args.quick else ("dev" if args.nested else "full"))
     reg, _ = SC.registry(lambda m: None)
-    print(f"{profile}: {len(ids)} scenarios ({', '.join(ids)}), about {cfg.estimate_s(ids, SC.periods(reg)) / 60:.1f} min "
-          "of hands-off time (adaptive rounds can add a little)")
+    if bad := unknown_scenarios(args.scenarios, reg):
+        return bad
+    ids = ensure_null(scenario_list(args, profile, reg))
+    cfg = make_config(args, profile)
+    low, high = (estimate(cfg, ids, reg, max_rounds=more) / 60 for more in (False, True))
+    print(f"{profile}: {len(ids)} scenarios ({', '.join(ids)}), about {low:.1f} min "
+          f"of hands-off time (up to {high:.1f} min with adaptive rounds, plus any busy retries)")
     return 0
 
 
@@ -633,6 +680,15 @@ battery (while unplugged), NVIDIA/AMD GPU sensors and GPU time instead.""")
     return 0
 
 
+def unknown_scenarios(words, reg):
+    groups = SC.groups(reg)
+    bad = [s for s in words if s not in reg and not groups.get(s)]
+    if bad:
+        log(f"bro lift: unknown scenario(s): {', '.join(bad)} (bro lift list)")
+        return 64
+    return 0
+
+
 def main(argv):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE)
@@ -691,10 +747,8 @@ def main(argv):
         args.quick = True
     if args.scenarios:
         reg, _ = SC.registry(lambda m: None)
-        bad = [s for s in args.scenarios if s not in reg]
-        if bad:
-            log(f"bro lift: unknown scenario(s): {', '.join(bad)} (bro lift list)")
-            return 64
+        if bad := unknown_scenarios(args.scenarios, reg):
+            return bad
     if args.nested:
         return run_nested(args)
     return run_live(args)

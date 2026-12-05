@@ -291,7 +291,9 @@ class NeverAutomatic(Box):
         z = rows["zalgo"]
         self.assertEqual(z["opt_in"], ["glitch"])
         self.assertEqual(z["mark"], MARK)
-        self.assertIn(MARK, z["label"])
+        # the label is the plain title (owner, 2026-12-02: a longer one truncates on Studio's tile); the mark is
+        # its own field and opens the help text, and Studio adds an Opt-in chip
+        self.assertEqual(z["label"], z["title"])
         self.assertIn(MARK, z["help"].lower())
         self.assertFalse(z["auto_pick"])
         self.assertTrue(all(x["auto_pick"] and not x["mark"] for n, x in rows.items() if n != "zalgo"))

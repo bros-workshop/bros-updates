@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "name": "hyperborea",
+  "title": "Hyperborea",
+  "blurb": "Beyond the north wind: aurora skies over black ice. Frosted glass, slow-turning glacier border, windows vanish in spirit-blue fire. Stay frosty.",
+  "extends": "golden-era",
+  "author": "HyprBro",
+  "tags": ["cold", "aurora", "glass"],
+  "palette": {
+    "rainbow": ["#e6fbff", "#8fe3ff", "#4ab8ff", "#6f7dff", "#b2a4ff"],
+    "accent": "#6fd6ff", "accent2": "#b2a4ff",
+    "bg": "#070d16", "surface": "#0f1a2a", "fg": "#eaf6ff", "muted": "#8199b3",
+    "good": "#63ffd1", "warn": "#ffe28a", "bad": "#ff6f91"
+  },
+  "motif": "star",
+  "window": {
+    "rounding": 20, "rounding_power": 4, "border": 2, "gaps_in": 4, "gaps_out": 12,
+    "border_angle": 135, "border_inactive": "#2a3a52", "border_period": 16.0,
+    "glow": true, "glow_range": 20, "glow_power": 3,
+    "shadow": true, "shadow_range": 10, "shadow_power": 3, "shadow_color": "#000814aa",
+    "opacity_active": 0.76, "opacity_inactive": 0.56,
+    "blur": true, "blur_size": 6, "blur_passes": 3, "blur_variant": "frost", "blur_vibrancy": 0.2,
+    "blur_tuning": { "glass": { "refraction": 8, "roughness": 0.55, "size": 64 } },
+    "wobble": true, "wobble_intensity": 0.12, "wobble_stiffness": 280,
+    "motion_blur": true,
+    "groupbar": null
+  },
+  "animations": { "preset": "silk", "speed": 1.15 },
+  "drip": { "close": "burn", "fire": "spirit", "open": "liquid" },
+  "kickflip": { "enabled": true, "backdrop": "aurora" },
+  "cursor": { "theme": "HyprBro-Rainbow", "look": "ice", "size": 48 },
+  "lingo": { "welcome": "motif" },
+  "plasma": { "enabled": true },
+  "wallpaper": "wallpaper.jpg",
+  "wallpapers": { "continuation": ["wallpaper.jpg", "wallpaper-2.jpg", "wallpaper-3.jpg"] },
+  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["fade", "honeycomb"] }
+}

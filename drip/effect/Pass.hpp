@@ -28,6 +28,7 @@ void drawRect(GLuint prog, const float rect[4]);
 // Shared VAO with 4 vertices (0,0),(1,0),(0,1),(1,1) at attribute location 0 for TRIANGLE_STRIP.
 // Also usable for instanced particles (glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, n)).
 GLuint quadVAO();
+GLuint noiseTexture();  // tiled FBM shared with Smoke
 
 // Fire color variants are compile-time (DRIP_FIRE, see common.glsl): every pass keeps one program per
 // variant, built on first use. Variant 0 (inferno) is the approved look and is always built by init().

@@ -46,7 +46,7 @@ write_fragment() {
         bro_warn "kickflip: no build in $lib yet, fragment not written (run: bro install --only kickflip)"
         return 0
     fi
-    local enabled backdrop bar palette accent accent2 bg level faces reflection tier zoom glow spin wrap prism flick holo rays wallpapers fill fit wait walls settle why profile deckname
+    local enabled backdrop bar palette accent accent2 bg level faces reflection tier zoom glow spin wrap prism flick flick_mode flick_preset holo rays wallpapers fill fit wait walls settle why profile deckname edge_flip edge_flip_delay
     enabled=$(deck_bool '["kickflip","enabled"]' true)
     backdrop=$(bro_deck '.kickflip.backdrop' starfield)
     case "$backdrop" in
@@ -56,8 +56,18 @@ write_fragment() {
     esac
     wrap=$(deck_bool '["kickflip","wrap"]' false)
     prism=$(deck_bool '["kickflip","prism"]' false)
-    flick=$(bro_deck '.kickflip.flick' calmer)
-    case "$flick" in current | calmer | calmest) ;; *) flick=calmer ;; esac
+    flick=$(bro_deck '.kickflip.flick' one)
+    flick_mode=one
+    flick_preset=calmer
+    case "$flick" in
+        one) ;;
+        momentum) flick_mode=momentum ;;
+        current | calmer | calmest) flick_mode=momentum; flick_preset=$flick ;;
+        *) flick=one ;;
+    esac
+    edge_flip=$(deck_bool '["kickflip","edge_flip"]' true)
+    edge_flip_delay=$(bro_deck '.kickflip.edge_flip_delay' 450)
+    [[ $edge_flip_delay =~ ^[1-9][0-9]{2,3}$ ]] && (( edge_flip_delay >= 150 && edge_flip_delay <= 1500 )) || edge_flip_delay=450
     walls=$(deck_bool '["kickflip","walls"]' true)
     settle=$(bro_deck '.kickflip.settle' tight)
     case "$settle" in tight | soft | pop) ;; *) settle=tight ;; esac
@@ -177,7 +187,10 @@ if hl.get_config("plugin.kickflip.enabled") ~= nil then
     local r2 = {
         wrap = $wrap,
         prism = $prism,
-        flick_preset = $(lua_str "$flick"),
+        edge_flip = $edge_flip,
+        edge_flip_delay = $edge_flip_delay,
+        flick_mode = $(lua_str "$flick_mode"),
+        flick_preset = $(lua_str "$flick_preset"),
         holo = $holo,
         rays = $rays,
         rays_ambient = $rays_ambient,
@@ -198,6 +211,7 @@ if hl.get_config("plugin.kickflip.enabled") ~= nil then
     end
     hl.config({ plugin = { kickflip = kf } })
 end
+$(cat "$here/lua/window-binds.lua")
 EOF
 }
 

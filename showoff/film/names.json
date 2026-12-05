@@ -1,0 +1,42 @@
+{
+ "_comment": "The one table of display names the film reads. Deck ids, titles and track titles are data: never bake one into a rendered clip or a filename the cut depends on. LongBoard resolves retired ids (root-access, sunset-cruise) through longboard/aliases.json.",
+ "decks": [
+  {
+   "id": "golden-era",
+   "title": "Golden Era",
+   "track": "Golden Era (Original Mix)"
+  },
+  {
+   "id": "hackerman",
+   "title": "Hackerman",
+   "track": "Hackerman (Sudo Remix)"
+  },
+  {
+   "id": "hellfire",
+   "title": "Hellfire",
+   "track": "Hellfire (Final Boss Remix)"
+  },
+  {
+   "id": "hyperborea",
+   "title": "Hyperborea",
+   "track": "Hyperborea (Brainfreeze Remix)"
+  },
+  {
+   "id": "vaporwave",
+   "title": "Vaporwave",
+   "track": "Vaporwave (ADHD Remix)"
+  },
+  {
+   "id": "zalgo",
+   "title": "Zalgo",
+   "track": "Zalgo (glitch Remix)",
+   "track_glitch": "glitch",
+   "note": "the remix word is drawn glitched to the point of being unreadable, in Zalgo's own visual language"
+  },
+  {
+   "id": "business",
+   "title": "Business",
+   "track": "Business in the Front (Hold Music Mix)"
+  }
+ ]
+}

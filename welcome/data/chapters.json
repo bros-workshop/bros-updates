@@ -1201,6 +1201,15 @@
      "ab": "swipe past the last desktop"
     },
     {
+     "id": "edge_flip",
+     "source": {"page": "kickflip", "key": "edge_flip"},
+     "set": ["bro", "deck", "set", "kickflip.edge_flip", "{json}"],
+     "label": "Drag across workspaces",
+     "journal": "deck",
+     "scope": "all",
+     "ab": "hold a window against an outer left or right edge"
+    },
+    {
      "id": "flick",
      "source": {
       "page": "kickflip",
@@ -1209,7 +1218,7 @@
      "set": ["bro", "deck", "set", "kickflip.flick", "{json}"],
      "label": {
       "bro": "Flick",
-      "plain": "Flick sensitivity"
+      "plain": "Flick behavior"
      },
      "journal": "deck",
      "scope": "all",
@@ -2586,7 +2595,7 @@
     "bro": "Learn the moves.",
     "plain": "Gestures and shortcuts"
    },
-   "sub": "Ten moves and you're a local. Do each one for real — I'll know.",
+   "sub": "Try the ten shortcuts below. To move a window between workspaces, use SUPER + SHIFT + Left/Right on one screen or hold the window at an outer edge.",
    "lilbro": "you're a local now.",
    "options": []
   },

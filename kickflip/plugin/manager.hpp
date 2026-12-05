@@ -64,6 +64,7 @@ namespace kickflip KF_LOCAL {
         bool                      dragging   = false;
         bool                      hold       = false;   // this swipe holds the cube (hold_fingers)
         double                    holdAmt = 0, holdVel = 0; // smoothed 0..1 extra pull-back of a hold
+        int                       dragWorkspace = 0; // active face when the gesture began
         double                    dragOrigin = 0, dragUnits = 0;
         physics::CVelocityTracker tracker;
         double                    lastSampleT = 0;      // event clock (libinput ms / 1000)
@@ -90,6 +91,9 @@ namespace kickflip KF_LOCAL {
         std::optional<Time::steady_tp> wakeAt;    // paced: damage the monitor at this time
         uint64_t                  frame = 0, stepsSinceDraw = 0;
         bool                      wasDrawn = false;
+        // Before a keyboard carry, keep the departing face through the first part of the turn.
+        SP<Render::IFramebuffer> carryBefore;
+        int                      carryFrom = 0;
         // shared resources
         SP<Render::IFramebuffer>    bgFb; // wallpaper-only face (empty / destroyed / new workspaces, wallpaper backdrop)
         uint64_t                    bgFrame = 0;
@@ -132,6 +136,8 @@ namespace kickflip KF_LOCAL {
         void onMonitorGone(PHLMONITOR mon);
         void onConfigReloaded();
         void onTimer();
+        bool moveFocusedWindow(int direction);
+        void renderEdgeDwell(Render::CRenderContext& ctx, const PHLMONITOR& mon, const Time::steady_tp& now) const;
 
         // gestures (from CKickflipGesture). gestureBegin returns false -> the stock gesture handles this swipe
         bool gestureBegin(uint32_t timeMs, uint32_t fingers);
@@ -175,6 +181,24 @@ namespace kickflip KF_LOCAL {
         std::unordered_map<const void*, Vector2D>                      m_wpSizes;         // monitor -> size decoded ahead for
         SP<CEventLoopTimer>                                            m_timer;
         PHLMONITORREF                                                  m_dragMonitor;
+
+        struct SEdgeDwell {
+            PHLMONITORREF    monitor;
+            PHLWINDOWREF     window;
+            PHLWORKSPACEREF  next;
+            Time::steady_tp start;
+            int             direction = 0;
+        } m_edgeDwell;
+        SP<CEventLoopTimer> m_edgeTimer;
+        CHyprSignalListener m_dragMotion, m_dragEnded;
+
+        void onWindowDragMotion();
+        void cancelEdgeDwell();
+        void initWindowDrag();
+        void shutdownWindowDrag();
+        void tickEdgeDwell();
+        void damageEdge(const PHLMONITOR& mon, int direction) const;
+        void carryWindow(const PHLMONITOR& mon, const PHLWORKSPACE& from, const PHLWORKSPACE& to, int direction);
         Time::steady_tp                                                m_backdropUsed{};
         uint64_t                                                       m_frameCounter = 0;
         double                                                         m_testPaceHz   = 0; // test only: pace at this rate instead of the refresh
@@ -204,7 +228,7 @@ namespace kickflip KF_LOCAL {
         void                    releaseResources(STransition& t);
         void                    armTimer(double seconds);
 
-        void                    onWorkspaceSwitch(const PHLMONITOR& mon, const PHLWORKSPACE& from, const PHLWORKSPACE& to);
+        void                    onWorkspaceSwitch(const PHLMONITOR& mon, const PHLWORKSPACE& from, const PHLWORKSPACE& to, int direction = 0);
         bool                    canTurn(const PHLMONITOR& mon, std::string& why);
         bool                    ensureGL();
         bool                    m_glFailed = false;

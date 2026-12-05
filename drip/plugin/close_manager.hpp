@@ -45,6 +45,11 @@ DRIP_NS_BEGIN
         drip::Kind                            kind     = drip::Kind::BURN;
         float                                 seed     = 0.F;
         float                                 duration = 1.8F;
+        float                                 slashAngle = .4F;
+        int                                   combo = 1;
+        Vector2D                              impact = {.47,.46};
+        float                                 force = .5F;
+        bool                                  shatterReducedMotion = false;
         std::chrono::steady_clock::time_point start;
 
         CBox        lastDrawnBounds; // px bounds of what we actually drew last (offset/modifs applied)
@@ -65,6 +70,11 @@ DRIP_NS_BEGIN
         float                time     = 0.F;
         float                seed     = 0.F;
         float                scale    = 1.F;
+        float                slashAngle = .4F;
+        int                  combo = 1;
+        Vector2D             impact = {.47,.46};
+        float                force = .5F;
+        bool                 shatterReducedMotion = false;
         CBox                 boundsLogical; // monitor-local logical box for IPassElement::boundingBox
     };
 
@@ -79,6 +89,8 @@ DRIP_NS_BEGIN
         void drawBurn(Render::CRenderContext& ctx, const SBurnDrawData& data);
 
         // events
+        void onPointerMove(const Vector2D& position);
+        void onWindowClose(const PHLWINDOW& window);
         void onRenderPre(const PHLMONITOR& monitor); // neighbor-hold tick + sweep (outside the render pass)
         bool visibleOn(const PHLMONITOR& monitor) const;
         void damageOn(const PHLMONITOR& monitor); // a paced step: damage the burns drawn on that monitor
@@ -97,9 +109,20 @@ DRIP_NS_BEGIN
 
       private:
         float progressOf(const SBurn& b, std::chrono::steady_clock::time_point now) const;
-        CBox  boundsFor(drip::Kind kind, const CBox& boxPx, const Vector2D& fbSize, float scale) const;
+        CBox  boundsFor(drip::Kind kind, const CBox& boxPx, const Vector2D& fbSize, float scale, float force, bool reduced) const;
         void  damageBurn(SBurn& b);
         void  armTimer(bool soon = false);
+
+        struct {
+            std::chrono::steady_clock::time_point time;
+            Vector2D position;
+            Vector2D recentDelta;
+        } m_pointer;
+
+        struct {
+            PHLWINDOWREF window;
+            Vector2D delta, position, size;
+        } m_closeInput;
 
         std::vector<SBurn>   m_burns;
         uint64_t             m_nextId = 1;

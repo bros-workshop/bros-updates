@@ -163,6 +163,8 @@ DRIP_NS_BEGIN
 
             drip::FrameInput fi;
             fx::fillCommon(fi);
+            if (m_kind == drip::Kind::SMOKE)
+                fi.smokeTheme = config::smokeTheme();
             fi.windowTex = INTEX->m_texID;
             // window uv (0..1, top-left) -> canvas texture coords (Hyprland FB textures: row 0 = top)
             const float TEXUV[9] = {(float)(WIN.w / TS.x), 0.F, 0.F, 0.F, (float)(WIN.h / TS.y), 0.F, (float)((WIN.x - in.box.x) / TS.x),
@@ -186,10 +188,11 @@ DRIP_NS_BEGIN
             fi.seed       = m_seed;
             fi.alpha      = 1.F;
             fi.matte      = MATTE ? 1 : 0;
-            // liquid: the meniscus lenses what is behind the window. During drawTransformedWindow the frame's main
+            // Liquid and Spiral refract what is behind the window. During drawTransformedWindow the frame's main
             // work buffer (ctx.m_data.mainFB) holds everything drawn below this window (our extents are damaged
             // every frame, so that area is fresh). Normal monitor transform only; any doubt -> no refraction.
-            if (m_kind == drip::Kind::LIQUID && !MATTE && config::refraction()) {
+            const bool refracts = m_kind == drip::Kind::LIQUID || m_kind == drip::Kind::SPIRAL;
+            if (refracts && !MATTE && config::refraction()) {
                 const auto MAIN = ctx.m_data.mainFB;
                 const auto MT   = MAIN ? MAIN->getTexture() : nullptr;
                 if (MT && MT->m_texID && MAIN != OUT && MAIN != in.framebuffer && MON->m_transform == WL_OUTPUT_TRANSFORM_NORMAL &&

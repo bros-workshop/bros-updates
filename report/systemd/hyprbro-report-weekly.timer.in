@@ -1,0 +1,11 @@
+[Unit]
+Description=BrOS weekly report schedule
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=30m
+Unit=hyprbro-report@weekly.service
+
+[Install]
+WantedBy=timers.target

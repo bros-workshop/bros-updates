@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_live_ok || exit 0
+receiver="$HYPRBRO_LIB/notices/start"
+sig=${HYPRBRO_HYPR_SIG:-${HYPRLAND_INSTANCE_SIGNATURE:-}}
+if [[ -n $sig && -x "$receiver" ]]; then
+    HYPRLAND_INSTANCE_SIGNATURE=$sig "$receiver" --stop
+fi

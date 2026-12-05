@@ -80,6 +80,33 @@ done
 for l in off subtle medium full; do rt --only hud --name crt-$l --crt $l || bad "crt $l"; done
 same "$O/crt-subtle.png" "$O/crt-medium.png" && bad "crt medium = subtle" || ok "crt: medium differs from subtle"
 same "$O/crt-medium.png" "$O/crt-full.png" && bad "crt medium = full" || ok "crt: medium differs from full"
+# tube curvature overscans: the scene and the bands run past the frame, so no flat black at the glass's edge
+# (count the pure-black pixels in the outer 2 px; before the overscan the corners and sides were black)
+blackrim() { magick "$1" -alpha off -fill white -draw "rectangle 2,2 $(($2 - 3)),$(($3 - 3))" -threshold 0 -negate -format '%[fx:round(mean*w*h)]' info:; }
+for bands in scanlines classic glass; do
+    for cv in 0.45 1; do
+        rt --only hud --size 1366x768 --scale 1 --name rim-$bands-$cv --crt full --crt_curvature $cv --bands $bands || { bad "crt rim $bands $cv"; continue; }
+        n=$(blackrim "$O/rim-$bands-$cv.png" 1366 768)
+        [ "$n" = 0 ] && ok "crt: curvature $cv with $bands bands reaches the screen edges" || bad "crt: $n black px at the edge (curvature $cv, $bands bands)"
+    done
+done
+# ... and the items on the top edge (the padlock, the battery) stay on the glass where the flat layout puts
+# them: bright-pixel box top within 2 px of the flat frame's, and the padlock keeps its full height
+bbox() { magick "$1" -crop "$2" +repage -colorspace gray -threshold 30% -format '%@' info:; }
+geo() { local b=${1%%+*} r=${1#*+}; echo "${b#*x} ${r#*+}"; }   # WxH+X+Y -> "H Y"
+rt --only hud --size 1366x768 --scale 1 --name rim-flat --crt off || bad "crt rim flat"
+read -r lh0 ly0 < <(geo "$(bbox "$O/rim-flat.png" 80x34+643+0)")
+read -r _ by0 < <(geo "$(bbox "$O/rim-flat.png" 200x40+1166+0)")
+for cv in 0.45 1; do
+    read -r lh ly < <(geo "$(bbox "$O/rim-scanlines-$cv.png" 80x34+643+0)")
+    read -r _ by < <(geo "$(bbox "$O/rim-scanlines-$cv.png" 200x40+1166+0)")
+    if [ "$ly" -ge 1 ] && [ $((ly - ly0)) -le 2 ] && [ $((ly0 - ly)) -le 2 ] && [ "$lh" -ge $((lh0 - 1)) ] &&
+        [ $((by - by0)) -le 2 ] && [ $((by0 - by)) -le 2 ]; then
+        ok "crt: curvature $cv keeps the padlock and battery on the glass (lock y $ly vs $ly0, battery y $by vs $by0)"
+    else
+        bad "crt: curvature $cv moves the top-edge items (lock ${lh}px at y $ly vs ${lh0}px at $ly0, battery y $by vs $by0)"
+    fi
+done
 rt --only hud --name crt-default && same "$O/crt-default.png" "$O/crt-medium.png" && ok "crt: medium is the default" || bad "crt default is not medium"
 # the field + its tags are protected: the medium CRT leaves the battery corner's pixels like the off level
 # (no aberration there), give or take the scanlines
@@ -220,5 +247,25 @@ scene_frame market-amb nightmarket --ambient &&
     same "$O/market-amb/bg-nightmarket-q1-amb-t23000.png" "$O/market-amb-opt/bg-nightmarket-q1-amb-t23000.png" &&
     ok "Night Market options preserve the ambient companion" || bad "Night Market ambient companion"
 
+# --- the greeter kit (KIT.md): a manifest Drop In accepts, a plate per size, never the user's own picture
+magick -size 64x36 xc:'#ff00ff' "$SB/secret.png"
+printf '[background]\nscene = "%s"\n' "$SB/secret.png" > "$SB/kit.toml"
+if CFG="$SB/kit.toml" run "$B" greeter-kit --out "$O/kit" --size 1280x800 --size 2560x1600@2 >/dev/null 2>"$SB/kit.err"; then
+    python3 -I - "$O/kit" "$COMP/../dropin/greeter" <<'PY' && ok "greeter kit: valid for Drop In, a plate per size, a procedural scene (not the user's picture)" || bad "greeter kit check"
+import sys
+sys.path.insert(0, sys.argv[2])
+import kit
+from PIL import Image, ImageStat
+k = kit.load_kit(sys.argv[1])
+assert [e["tag"] for e in k["sizes"]] == ["1280x800@1", "2560x1600@2"], k["sizes"]
+assert k["meta"]["scene"] == "monolith", k["meta"]
+im = Image.open(k["sizes"][0]["plate"]).convert("RGB")
+r, g, b = ImageStat.Stat(im).mean
+assert not (r > 120 and b > 120 and g < 60), ("the plate looks like the magenta test picture", r, g, b)
+PY
+else
+    bad "greeter-kit export failed: $(tail -2 "$SB/kit.err")"
+fi
+run "$B" greeter-kit --size 10x10 --out "$O/k2" >/dev/null 2>&1; [ $? = 64 ] && ok "greeter kit: a bad size is a usage error" || bad "greeter kit accepted 10x10"
 echo "render: $pass passed, $fail failed"
 [ $fail = 0 ]

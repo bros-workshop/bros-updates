@@ -80,10 +80,10 @@
           "label": "Splash act",
           "type": "choice",
           "default": "torus",
-          "help": "Pick the animation that plays as BrOS starts.",
+          "help": "Pick the animation or boot log that BrOS displays at startup.",
           "layout": "tiles",
           "tiles": {
-            "per_view": 9
+            "per_view": 6
           },
           "choices": [
             {
@@ -137,10 +137,26 @@
             },
             {
               "value": "verbose",
-              "label": "Verbose",
+              "label": "Terminal",
               "preview": {
                 "image": "{root}/dropin/customize/previews/verbose.webp",
                 "loop": "{root}/dropin/customize/previews/verbose.mp4"
+              }
+            },
+            {
+              "value": "verbose-phosphor",
+              "label": "Phosphor",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/verbose-phosphor.webp",
+                "loop": "{root}/dropin/customize/previews/verbose-phosphor.mp4"
+              }
+            },
+            {
+              "value": "verbose-ledger",
+              "label": "Ledger",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/verbose-ledger.webp",
+                "loop": "{root}/dropin/customize/previews/verbose-ledger.mp4"
               }
             },
             {
@@ -166,8 +182,8 @@
             "warp",
             "verbose"
           ],
-          "help": "Choose which acts Shuffle can play.",
-          "layout": "tiles",
+          "help": "Only used when Splash act is Shuffle: the acts it picks from. To always get one act, pick its tile above.",
+          "layout": "chips",
           "min": 1,
           "choices": [
             {
@@ -212,10 +228,26 @@
             },
             {
               "value": "verbose",
-              "label": "Verbose",
+              "label": "Terminal",
               "preview": {
                 "image": "{root}/dropin/customize/previews/verbose.webp",
                 "loop": "{root}/dropin/customize/previews/verbose.mp4"
+              }
+            },
+            {
+              "value": "verbose-phosphor",
+              "label": "Phosphor",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/verbose-phosphor.webp",
+                "loop": "{root}/dropin/customize/previews/verbose-phosphor.mp4"
+              }
+            },
+            {
+              "value": "verbose-ledger",
+              "label": "Ledger",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/verbose-ledger.webp",
+                "loop": "{root}/dropin/customize/previews/verbose-ledger.mp4"
               }
             }
           ],

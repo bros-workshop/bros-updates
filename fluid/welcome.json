@@ -1,0 +1,23 @@
+{
+  "contract": 1,
+  "extend": {
+    "plasma": {
+      "options": [
+        {
+          "id": "mouse-effect",
+          "source": {
+            "page": "mouse",
+            "key": "effect"
+          },
+          "label": {
+            "bro": "What follows you",
+            "plain": "Mouse effect"
+          },
+          "layout": "tiles",
+          "cols": 3,
+          "ratio": 1.78
+        }
+      ]
+    }
+  }
+}

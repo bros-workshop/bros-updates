@@ -28,6 +28,12 @@ def main():
                 rescue.offer(argv)
             return out.getvalue()
 
+        moves = [(["dropin", "apply"], "put the deck on the boot screens"),
+                 (["dolpinx", "apply"], "another move")]
+        assert rescue.exact_suffix_repair(["dolphin", "apply"], moves[:1]) == moves[:1]
+        assert rescue.exact_suffix_repair(["dolphin", "apply"], moves) == []
+        assert rescue.exact_suffix_repair(["dolphin", "aply"], moves) == []
+
         argv = ['deck', 'hellfire']
         expected = run(argv)
         assert any(command_words(command) == ['deck', 'ride', 'hellfire']

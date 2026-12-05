@@ -1163,11 +1163,15 @@ void lk_touch(struct locker *L, struct output *o, int kind, int32_t id, double x
 // ------------------------------------------------------------------------------------------ rendering
 static void ensure_background(struct locker *L, struct output *o) {
     bool dark = stage_dark(L, o);
-    if (o->bg_surf && o->bg_w == o->pw && o->bg_h == o->ph && o->bg_dark == dark) return;
+    int mx, my;   // with CRT curvature the wallpaper runs on past the frame (gl.c draws it there)
+    crt_overscan(&L->cfg, o->pw, o->ph, &mx, &my);
+    if (o->bg_surf && o->bg_w == o->pw && o->bg_h == o->ph && o->bg_mx == mx && o->bg_my == my && o->bg_dark == dark) return;
     if (o->pw <= 0) return;
     if (o->bg_surf) cairo_surface_destroy(o->bg_surf);
     double t0 = now_s();
-    o->bg_surf = ui_render_background(&L->cfg, L->wp_loaded && !dark ? &L->wallpaper : NULL, o->pw, o->ph, L->use_gl);
+    o->bg_surf = ui_render_background(&L->cfg, L->wp_loaded && !dark ? &L->wallpaper : NULL, o->pw + 2 * mx, o->ph + 2 * my, L->use_gl);
+    o->bg_mx = mx;
+    o->bg_my = my;
     o->bg_dark = dark;
     o->bg_w = o->pw;
     o->bg_h = o->ph;

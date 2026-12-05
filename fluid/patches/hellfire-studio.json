@@ -1,0 +1,836 @@
+{
+ "_comment": "Hellfire on the Mouse effects page (fluid/customize/mouse.json): add `effect_choice` to the Effect section's choices (before Nothing) and the `sections` after Hackerman's. Generated from fluid/effects/hellfire.toml by tools/hellfire-previews.py.",
+ "effect_choice": {
+  "value": "hellfire",
+  "label": "Hellfire",
+  "help": "your pointer is on fire: a warm blaze wraps the arrow and streams back off it as you move; a fast swipe drags a burning scorch that chars, smolders and blows away as ash",
+  "preview": {
+   "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+   "loop": "{root}/fluid/previews/mouse-hellfire.webp"
+  }
+ },
+ "sections": [
+  {
+   "title": "Hellfire",
+   "subtitle": "used when Hellfire follows the mouse",
+   "options": [
+    {
+     "key": "hellfire.preset",
+     "label": "Presets",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "hellfire",
+     "help": "a starting point: sets the sliders below in one go (needs `bro mouse set preset NAME`, see fluid/REQUESTS.md)",
+     "choices": [
+      {
+       "value": "hearth",
+       "label": "Hearth",
+       "help": "a cozy torch only: warm, slow, a big soft glow; no scorch",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-preset-hearth.jpg"
+       }
+      },
+      {
+       "value": "hellfire",
+       "label": "Hellfire",
+       "help": "the BrOS pick: a warm torch and a powerful scorch on fast swipes",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-preset-hellfire.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "inferno",
+       "label": "Inferno",
+       "help": "everything up: a bigger flame, a low scorch threshold, tall flames, more sparks, a long smolder",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-preset-inferno.jpg"
+       }
+      },
+      {
+       "value": "ember",
+       "label": "Ember",
+       "help": "a tiny flame and a thin burn that smolders a long time",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-preset-ember.jpg"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Hellfire · Torch",
+   "subtitle": "the flame on your cursor at rest",
+   "options": [
+    {
+     "key": "hellfire.torch",
+     "label": "Fire on the pointer",
+     "help": "your arrow burns: a fire wraps it, streams back as you move",
+     "default": "on",
+     "type": "choice",
+     "layout": "tiles",
+     "choices": [
+      {
+       "value": "on",
+       "label": "On",
+       "help": "a flame rides your cursor, and keeps burning while you rest: a small, steady cost",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-torch-on.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "off",
+       "label": "Off",
+       "help": "no torch: only the scorch on fast moves, and nothing to pay at rest",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-torch-off.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "hellfire.torch_size",
+     "label": "Fire size",
+     "help": "how tall the fire around your pointer burns at rest",
+     "default": 104,
+     "type": "slider",
+     "min": 20,
+     "max": 240,
+     "step": 2,
+     "unit": "px",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.torch_size",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.pointer_size",
+     "label": "Cursor size",
+     "help": "your cursor size, so the fire wraps the whole pointer (48 is the BrOS default)",
+     "default": 48,
+     "type": "slider",
+     "min": 16,
+     "max": 128,
+     "step": 2,
+     "unit": "px",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.pointer_size",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.warmth",
+     "label": "Warmth",
+     "help": "pale candle gold (low) to deep ember orange (high)",
+     "default": 0.45,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.warmth",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.flicker",
+     "label": "Flicker",
+     "help": "how much and how fast the flame wavers; low is a candle in still air",
+     "default": 0.35,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.flicker",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.front",
+     "label": "Flames in front",
+     "help": "how much of the fire passes in front of your cursor, engulfing it (0 = behind only); your cursor always stays readable",
+     "default": 0.6,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.front",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.glow_radius",
+     "label": "Glow reach",
+     "help": "how far that light falls off",
+     "default": 200,
+     "type": "slider",
+     "min": 0,
+     "max": 400,
+     "step": 10,
+     "unit": "px",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.glow_radius",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.glow",
+     "label": "Glow",
+     "help": "the warm light the flame pools on your wallpaper",
+     "default": 0.55,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.glow",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.embers",
+     "label": "Embers",
+     "help": "embers drifting up from the fire, and sparks thrown as you move",
+     "default": 6,
+     "type": "slider",
+     "min": 0,
+     "max": 16,
+     "step": 1,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.embers",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.pilot",
+     "label": "Pilot light",
+     "help": "seconds of stillness before the torch sinks to a glowing ember (0 = never). The ember is about a third less work than the resting torch, and it never goes out; for nothing at rest, turn Fire on the pointer off",
+     "default": 45,
+     "type": "slider",
+     "min": 0,
+     "max": 600,
+     "step": 5,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.pilot",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Hellfire · Plume",
+   "subtitle": "the flame while you move (below the scorch speed)",
+   "options": [
+    {
+     "key": "hellfire.plume",
+     "label": "Trail body",
+     "help": "the body of fire left along your path as you move: how full it is and how long it burns",
+     "default": 0.7,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.plume",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.feathers",
+     "label": "Feather fineness",
+     "help": "how fine the feathery barbs along the moving flame are",
+     "default": 0.55,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.feathers",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.ruffle",
+     "label": "Ruffle",
+     "help": "how much the feathers ruffle as you move and flare when you turn",
+     "default": 0.6,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.ruffle",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.lag",
+     "label": "Lean",
+     "help": "how far the fire leans and streams back behind a moving pointer",
+     "default": 1.6,
+     "type": "slider",
+     "min": 0.3,
+     "max": 3,
+     "step": 0.1,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.lag",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.wake",
+     "label": "Wisps",
+     "help": "small soft tufts of flame that peel off the fire as you move",
+     "default": 0.6,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.wake",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Hellfire · Scorch",
+   "subtitle": "the burning trail a fast swipe leaves",
+   "options": [
+    {
+     "key": "hellfire.scorch",
+     "label": "Scorch trail",
+     "help": "fast moves drag a burning line that chars, smolders and heals",
+     "default": "on",
+     "type": "choice",
+     "layout": "tiles",
+     "choices": [
+      {
+       "value": "on",
+       "label": "On",
+       "help": "fast moves leave a burning, charring trail",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-scorch-on.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "off",
+       "label": "Off",
+       "help": "the torch only, never a scorch",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-scorch-off.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "hellfire.threshold",
+     "label": "Scorch speed",
+     "help": "how fast you have to move to light the trail",
+     "default": 1400,
+     "type": "slider",
+     "min": 300,
+     "max": 6000,
+     "step": 50,
+     "unit": "px/s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.threshold",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.flame_height",
+     "label": "Flame height",
+     "help": "how tall the trail flames reach",
+     "default": 72,
+     "type": "slider",
+     "min": 10,
+     "max": 200,
+     "step": 2,
+     "unit": "px",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.flame_height",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.flame_intensity",
+     "label": "Flame intensity",
+     "help": "how hard the trail flames roar, and how long the white-hot front behind the cursor is",
+     "default": 1,
+     "type": "slider",
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.flame_intensity",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.sparks",
+     "label": "Sparks",
+     "help": "sparks thrown per 100 px of blazing trail",
+     "default": 10,
+     "type": "slider",
+     "min": 0,
+     "max": 40,
+     "step": 1,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.sparks",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.spark_life",
+     "label": "Spark life",
+     "help": "seconds a spark glows",
+     "default": 0.7,
+     "type": "slider",
+     "min": 0.1,
+     "max": 3,
+     "step": 0.1,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.spark_life",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.char_darkness",
+     "label": "Char darkness",
+     "help": "how black the burn mark is",
+     "default": 0.8,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.char_darkness",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.char_width",
+     "label": "Scorch width",
+     "help": "width of the burn mark at full blaze (wider on the fastest stretch)",
+     "default": 20,
+     "type": "slider",
+     "min": 2,
+     "max": 60,
+     "step": 1,
+     "unit": "px",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.char_width",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.smolder",
+     "label": "Smolder time",
+     "help": "seconds the cracks glow, cooling from orange to dull red",
+     "default": 2.4,
+     "type": "slider",
+     "min": 0.2,
+     "max": 8,
+     "step": 0.1,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.smolder",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.heal",
+     "label": "Heal time",
+     "help": "seconds the crust takes to blow away as ash",
+     "default": 1.6,
+     "type": "slider",
+     "min": 0.2,
+     "max": 10,
+     "step": 0.1,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.heal",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.cracks",
+     "label": "Crack detail",
+     "help": "how finely the crust cracks into glowing plates",
+     "default": 0.6,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.cracks",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Hellfire · Fire",
+   "subtitle": "color and strength of the whole fire",
+   "options": [
+    {
+     "key": "hellfire.heat",
+     "label": "Heat haze",
+     "help": "how strongly the hot air bends what is around the fire (0 = off; 1 is deliberately too much; needs the Outline plugin)",
+     "default": 0.4,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/hellfire-heat.jpg"
+     }
+    },
+    {
+     "key": "hellfire.heat_radius",
+     "label": "Heat radius",
+     "help": "how far the shimmer of hot air reaches around your pointer in every direction (0 = only the column above the fire)",
+     "default": 140,
+     "type": "slider",
+     "min": 0,
+     "max": 320,
+     "step": 10,
+     "unit": "px",
+     "preview": {
+      "image": "{root}/fluid/previews/hellfire-heat_radius.jpg"
+     }
+    },
+    {
+     "key": "hellfire.heat_redraw",
+     "label": "Heat redraw",
+     "help": "how far around your pointer the screen is redrawn while heat shows; raise it if you see a faint flicker by the cursor (0 = only what changed, 1000 = the whole screen, the most work)",
+     "default": 0,
+     "type": "slider",
+     "min": 0,
+     "max": 1000,
+     "step": 20,
+     "unit": "px",
+     "preview": "none: This trades work for steadiness; a still picture looks the same at every value."
+    },
+    {
+     "key": "hellfire.fire",
+     "label": "Fire color",
+     "help": "the color of the whole fire",
+     "default": "deck",
+     "type": "choice",
+     "layout": "tiles",
+     "choices": [
+      {
+       "value": "deck",
+       "label": "Deck pick",
+       "help": "BrOS pick per deck: warm inferno on Hellfire, your deck's colors elsewhere",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-fire-deck.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "match",
+       "label": "Match window fire",
+       "help": "the same color as your window-close fire",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-fire-match.jpg"
+       }
+      },
+      {
+       "value": "inferno",
+       "label": "Inferno",
+       "help": "classic amber, orange and white-hot",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-fire-inferno.jpg"
+       }
+      },
+      {
+       "value": "spirit",
+       "label": "Spirit",
+       "help": "blue spirit fire",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-fire-spirit.jpg"
+       }
+      },
+      {
+       "value": "hellfire",
+       "label": "Hellfire",
+       "help": "acid green hellfire",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-fire-hellfire.jpg"
+       }
+      },
+      {
+       "value": "palette",
+       "label": "Deck colors",
+       "help": "your deck's rainbow with white-hot cores",
+       "preview": {
+        "image": "{root}/fluid/previews/hellfire-fire-palette.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "hellfire.intensity",
+     "label": "Intensity",
+     "help": "everything at once",
+     "default": 1,
+     "type": "slider",
+     "min": 0,
+     "max": 2,
+     "step": 0.05,
+     "unit": "x",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.intensity",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.smoke",
+     "label": "Smoke",
+     "help": "thin smoke off the smoldering trail",
+     "default": 0.3,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "hellfire.smoke",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "hellfire.heat_windows",
+     "label": "Heat over windows",
+     "help": "how much of the heat also bends your windows and the bar (0 = only the desktop behind them; 1 = everything equally); your cursor always stays crisp",
+     "default": 0.7,
+     "type": "slider",
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/hellfire-heat_windows.jpg"
+     }
+    }
+   ]
+  }
+ ]
+}

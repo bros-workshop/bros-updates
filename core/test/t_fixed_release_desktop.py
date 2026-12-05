@@ -150,6 +150,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
             "FIXED_RECOVERY": scratch / "recover",
             "ready": lambda: (current, current), "available": available, "run": runner,
             "installed_components": lambda: ["core"], "pending_packages": lambda _: [],
+            "component_defaults": lambda _: {"core": "BrOS Core"},
             "managed_paths": lambda _: [], "check_tree": lambda *a, **k: None,
             "stage": stage, "checkout": lambda *_: None, "install": install,
             "snapshot": snapshot, "flip": lambda *_: None, "refresh": lambda **_: events.append("refresh"),
@@ -178,7 +179,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
             try:
                 apply(selected["tag"])
             except update.UpdateError as error:
-                assert diagnostic in str(error), str(error)
+                assert diagnostic in str(error), (selected["tag"], diagnostic, str(error))
             else:
                 raise AssertionError("Frozen updater accepted an unsupported candidate")
             assert events == ["clear-ticket", "installed-verifier"]

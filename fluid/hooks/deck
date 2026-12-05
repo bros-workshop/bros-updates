@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # fluid hooks/deck FILE: plasma.enabled = false turns the service off (and out of autostart); true brings it back.
-# A deck-following plasma look (neon) is re-colored with the deck's rainbow.
+# A deck-following plasma look (neon) is re-colored with the deck's rainbow; the mouse effect follows the deck's
+# pairing (mouse.effect, or the effect whose manifest lists the deck) unless you picked one (fluid/lib/mouse.py).
 [ -n "${HYPRBRO_ROOT:-}" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh" && { bro_installed fluid || exit 0; }  # installed only
 set -uo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
@@ -8,6 +9,8 @@ set -uo pipefail
 # a look that follows the deck (neon: palette = deck) takes the new deck's colors, live; nothing for other looks.
 # Before the adopt guard: you picked that look yourself, so it follows the deck on an adopted machine too.
 python3 -I "$HYPRBRO_ROOT/fluid/lib/plasma.py" deck-sync || bro_warn "fluid: couldn't re-color the plasma for this deck"
+# the mouse effect: this deck's pairing (unless you picked one) in this deck's colors, live
+python3 -I "$HYPRBRO_ROOT/fluid/lib/mouse.py" deck-sync || bro_warn "fluid: couldn't apply this deck's mouse effect"
 grep -q '^adopted=1' "$HYPRBRO_CONFIG/env" 2>/dev/null && [ -z "${HYPRBRO_FORCE_DECK:-}" ] && exit 0  # adopt: your setup rules
 if [ "$(bro_deck '.plasma.enabled' true)" = false ]; then
     if systemctl --user is-enabled --quiet cursor-fluid.service || systemctl --user is-active --quiet cursor-fluid.service; then

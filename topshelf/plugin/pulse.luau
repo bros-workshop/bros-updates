@@ -14,6 +14,7 @@
 -- that are switched on - three long-lived, blocking helpers: `pactl subscribe` (volume), `udevadm monitor`
 -- (backlight + power_supply uevents), `dbus-monitor` (MPRIS PropertiesChanged + Notify calls).
 local core = require("./lib/core.luau")
+local control = require("./lib/send_control.luau")
 
 local ISLAND = noctalia.getConfig("island") ~= false
 local EVENTS = noctalia.getConfig("island_events") or {}
@@ -243,13 +244,84 @@ end
 
 -- Send keeps the global level in <state>/send and per-component levels in <state>/send.json
 -- ("components": {"topshelf": "chill"}); prefer ours.
+local sendChoice, sendLevel
+local function syncSendChoice(j)
+  local level = if type(j) == "table" and core.LEVELS[j.level] then j.level else send
+  local choice = if type(j) == "table" and j.mode == "pinned" then level else "auto"
+  if sendChoice == choice and sendLevel == level then return end
+  sendChoice, sendLevel = choice, level
+  noctalia.state.set("send-control-status", { choice = choice, level = level })
+end
+
+local function shelfSendLevel(j)
+  return type(j) == "table" and ((type(j.components) == "table" and j.components.topshelf) or j.level)
+end
+
+local function acceptSendSnapshot(j, announce, ticking, fallback)
+  local level = shelfSendLevel(j)
+  if not core.LEVELS[level] then level = fallback end
+  if core.LEVELS[level] and send ~= level then setSend(level, announce, ticking) end
+  syncSendChoice(j)
+end
+
 readSendFile = function(announce, ticking)
   local data = noctalia.readFile(STATE_DIR .. "/send.json")
   local j = data and noctalia.json.decode(data)
-  local level = type(j) == "table" and ((type(j.components) == "table" and j.components.topshelf) or j.level)
-  if not core.LEVELS[level] then level = noctalia.string.trim(noctalia.readFile(STATE_DIR .. "/send") or "") end
-  if core.LEVELS[level] and send ~= level then setSend(level, announce, ticking) end
+  local fallback
+  if not core.LEVELS[shelfSendLevel(j)] then
+    fallback = noctalia.string.trim(noctalia.readFile(STATE_DIR .. "/send") or "")
+  end
+  acceptSendSnapshot(j, announce, ticking, fallback)
 end
+
+-- Serialize actions across every bar and open panel. Wheel bursts while a command runs
+-- are ignored, so they cannot queue surprise profile switches after the user stops.
+local applyingSend = false
+noctalia.state.set("send-control-busy", false)
+local function applySendRequest(request)
+  if applyingSend or type(request) ~= "table" then return end
+  local choice = request.choice
+  if request.step == 1 or request.step == -1 then
+    choice = control.cycle(sendChoice, request.step)
+  end
+  if not control.LEVELS[choice] or choice == sendChoice then return end
+  applyingSend = true
+  noctalia.state.set("send-control-busy", choice)
+  noctalia.state.set("send-control-error", false)
+  local function done(result, raw)
+    applyingSend = false
+    local ok, err = pcall(function()
+      if raw then acceptSendSnapshot(noctalia.json.decode(raw), false) end
+    end)
+    if not ok then noctalia.log("topshelf send status: " .. tostring(err)) end
+    noctalia.state.set("send-control-busy", false)
+    if not result or result.exitCode ~= 0 or not raw or not ok or sendChoice ~= choice then
+      local msg = "Send could not finish. Run bro send for status."
+      noctalia.state.set("send-control-error", msg)
+      noctalia.notify("Send", msg)
+    elseif request.step then
+      local mode = control.LEVELS[choice].label
+      local actual = control.LEVELS[sendLevel]
+      noctalia.notify("Send · " .. mode,
+        if choice == "auto" then "Automatic: " .. actual.label else "Pinned until you choose Auto.")
+    end
+  end
+  local function readResult(result)
+    if not noctalia.readFileAsync(STATE_DIR .. "/send.json", function(raw) done(result, raw) end) then
+      done(result, nil)
+    end
+  end
+  if not noctalia.runAsync(control.command(choice), readResult) then done(nil, nil) end
+end
+
+noctalia.state.watch("send-control-request", function(request)
+  local ok, err = pcall(applySendRequest, request)
+  if not ok then
+    applyingSend = false
+    noctalia.state.set("send-control-busy", false)
+    noctalia.log("topshelf send action: " .. tostring(err))
+  end
+end)
 
 -- ------------------------------------------------------------------------------------------ covered outputs
 -- Query only the active workspace of each monitor. Named workspaces have no numeric
@@ -667,7 +739,9 @@ function onIpc(event, payload)
   elseif TESTBED and event == "ping-customize" then
     pingCustomize()
   elseif event == "send" then
-    setSend(payload, true)
+    setSend(payload, not applyingSend)
+    local raw = noctalia.readFile(STATE_DIR .. "/send.json")
+    syncSendChoice(raw and noctalia.json.decode(raw))
   elseif event == "reload-send" then
     readSendFile(true)
   elseif event == "bail" then

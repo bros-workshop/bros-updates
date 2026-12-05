@@ -18,6 +18,19 @@ an anchor moved upstream, so a re-sync never silently drops a change).
    damage/scaling machinery keep their start values). Near the idle_seconds bound the plasma fades out over the
    last second instead of being cut (a lingering look, or chill's 5 s bound, would pop). Both report full damage
    while every pixel changes.
+5. mouse effects: `effect = plasma|none|<name>` picks what follows the pointer (fluid/EFFECTS.md). A fourth file,
+   config.effect (written by `bro set mouse ...`), is read after config.look and before config.level. Effects live in
+   fluid/effects/ (included into this file: one translation unit) and reuse the layer surface, pointer tracking,
+   pacing, coverage levels, pause rules and damage path. `effect = plasma` (the default) uses the original simulation,
+   display shader, and frame pacing. `none` maps no surface at all.
+6. windows for effects: refresh_clients() hands its list of visible windows to the slot (fx_note_windows), so an
+   effect can know whether the pointer is over a window (fx_input.over_window).
+7. over fullscreen: an effect with a part in front of the cursor (or a distortion) keeps running over a fullscreen
+   window, where the plasma pauses and hides (fx_over_fullscreen() in effects/slot.c). Games still pause it.
+8. effect presentation: keep the layer-shell parent static and put the EGL surface on a desynchronized
+   subsurface. Hyprland can use the effect child's buffer damage without redrawing the parent's whole box.
+9. cached blur pacing: with a compatible Outline, use covered_fps for cached blur and keep the effect at its own rate.
+10. plasma presentation: use the static layer parent when Outline can refresh tiled-window and xray blur.
 """
 import sys
 
@@ -388,5 +401,183 @@ if "static void init_egl(bool headless)" not in s:
         '        return selftest(profile ? "/dev/null" : argv[2], profile ? 0 : (argc > 3 ? atoi(argv[3]) : 20), profile);\n'
         '    }\n\n' + anchor, "headless diagnostic startup")
 
+
+# 5. mouse effects (fluid/EFFECTS.md)
+if "effects/fx.h" not in s:
+    rep("static void trim(char *s) {\n", '#include "effects/fx.h"  // HyprBro mouse effects (fluid/EFFECTS.md)\n\nstatic void trim(char *s) {\n',
+        "effects header")
+    rep("static void load_config(void) {\n    char path[512];\n",
+        "static void load_config(void) {\n    fx_config_reset();  // HyprBro effects\n    char path[512];\n", "effects config reset")
+    rep('    char level_path[600], look_path[600];\n'
+        '    snprintf(level_path, sizeof level_path, "%s.level", path);\n'
+        '    snprintf(look_path, sizeof look_path, "%s.look", path);\n'
+        '    const char *paths[3] = {path, look_path, level_path};\n'
+        '    for (int pi = 0; pi < 3; pi++) {\n',
+        '    char level_path[600], look_path[600], effect_path[600];\n'
+        '    snprintf(level_path, sizeof level_path, "%s.level", path);\n'
+        '    snprintf(look_path, sizeof look_path, "%s.look", path);\n'
+        '    snprintf(effect_path, sizeof effect_path, "%s.effect", path);  // HyprBro effects: bro set mouse ...\n'
+        '    const char *paths[4] = {path, look_path, effect_path, level_path};\n'
+        '    for (int pi = 0; pi < 4; pi++) {\n', "effects config file")
+    rep('        else fprintf(stderr, "cursor-fluid: unknown config key \'%s\'\\n", k);\n',
+        '        else if (fx_config_key(k, v)) {}  // HyprBro effects: effect, send_level, <effect>.<param>\n'
+        '        else fprintf(stderr, "cursor-fluid: unknown config key \'%s\'\\n", k);\n', "effects config keys")
+    rep('    int look_full;        // HyprBro: frames that still report full damage (look reloaded, soft end)\n',
+        '    int look_full;        // HyprBro: frames that still report full damage (look reloaded, soft end)\n'
+        '    double hb_scale;      // HyprBro effects: the monitor\'s scale (effects draw at native resolution)\n'
+        '    void *fx_state;       // HyprBro effects: the effect\'s per-output state (NULL: none yet)\n'
+        '    const void *fx_owner; // HyprBro effects: the effect that owns fx_state\n'
+        '    double fx_t;          // HyprBro effects: time of the previous effect frame\n', "effects output fields")
+    rep('                        o->mon_id = (int)id;\n',
+        '                        o->mon_id = (int)id;\n                        o->hb_scale = scale;  // HyprBro effects\n', "effects scale")
+    rep('        if ((o->sim.ready || o->rb.ready) && eglMakeCurrent(egl_display, o->egl_surface, o->egl_surface, egl_context)) {\n'
+        '            sim_free(&o->sim);\n',
+        '        if ((o->sim.ready || o->rb.ready || o->fx_state) && eglMakeCurrent(egl_display, o->egl_surface, o->egl_surface, egl_context)) {\n'
+        '            fx_release(o);  // HyprBro effects\n'
+        '            sim_free(&o->sim);\n', "effects release")
+    rep('    display_size(o->width, o->height, o->covered, output_dye(o), &bw, &bh);\n    if (!o->egl_window) {\n',
+        '    if (fx_on()) fx_buffer_size(o, &bw, &bh);  // HyprBro effects: native resolution\n'
+        '    else display_size(o->width, o->height, o->covered, output_dye(o), &bw, &bh);\n    if (!o->egl_window) {\n',
+        "effects buffer size")
+    rep('    sim_init_dye(&o->sim, o->width, o->height, output_dye(o));\n    readback_init(&o->rb, &o->sim);\n',
+        '    if (!fx_on()) {  // HyprBro effects: an effect has no simulation grids\n'
+        '        sim_init_dye(&o->sim, o->width, o->height, output_dye(o));\n'
+        '        readback_init(&o->rb, &o->sim);\n    }\n', "effects skip sim")
+    rep('static void render_output(struct output *o, double t) {\n',
+        '#include "effects/slot.c"  // HyprBro mouse effects\n\n'
+        'static void render_output(struct output *o, double t) {\n'
+        '    if (fx_on()) {  // HyprBro effects: another effect follows the pointer\n'
+        '        fx_render_output(o, t);\n'
+        '        return;\n'
+        '    }\n', "effects dispatch")
+    rep('    look_epoch++;\n', '    look_epoch++;\n    fx_reloaded();  // HyprBro effects\n', "effects reload")
+    rep('    cfg_boot = cfg;  // HyprBro: the compiled-in defaults, the base of every reload\n    load_config();\n',
+        '    cfg_boot = cfg;  // HyprBro: the compiled-in defaults, the base of every reload\n    load_config();\n'
+        '    fx_boot();  // HyprBro effects\n', "effects boot")
+    rep('                                  (cfg.follow_send && send_locked_in);\n',
+        '                                  (cfg.follow_send && send_locked_in) || fx_disabled();  // HyprBro effects: none\n',
+        "effects none")
+
+rep("    if (cfg.opacity_scaling) window_alphas(wins, nw);\n",
+    "    if (cfg.opacity_scaling) window_alphas(wins, nw);\n"
+    "    fx_note_windows(wins, nw);  // HyprBro effects: is the pointer over a window? (effects/slot.c)\n",
+    "windows for effects") if "fx_note_windows(wins, nw)" not in s else None
+if "fx_over_fullscreen()" not in s:  # 7. effects with a front part keep running over a fullscreen window
+    rep('                bool suppressed = (cfg.pause_in_fullscreen && fullscreen_now) || (cfg.pause_for_games && game_open) ||\n',
+        '                bool suppressed = (cfg.pause_in_fullscreen && fullscreen_now && !fx_over_fullscreen()) || (cfg.pause_for_games && game_open) ||\n',
+        "over fullscreen 1")
+    rep('                    if (o->hidden && o->active) {  // v5: an opaque fullscreen window hides all of it\n',
+        '                    if (o->hidden && o->active && !fx_over_fullscreen()) {  // v5: an opaque fullscreen window hides all of it\n',
+        "over fullscreen 2")
+    rep('                    if (!inside || o->hidden) {\n',
+        '                    if (!inside || (o->hidden && !fx_over_fullscreen())) {\n',
+        "over fullscreen 3")
+if "static void create_effect_child(" not in s:  # 8. effect presentation
+    rep('#include <sys/socket.h>\n', '#include <sys/socket.h>\n#include <sys/mman.h>\n', "subsurface shm")
+    rep('static struct wp_viewporter *viewporter;\n',
+        'static struct wp_viewporter *viewporter;\n'
+        'static struct wl_subcompositor *subcompositor;\n'
+        'static struct wl_shm *shm;\n', "subsurface globals")
+    rep('    struct wl_surface *surface;\n',
+        """    struct wl_surface *surface;  // EGL, frame callbacks and damage
+    struct wl_surface *layer_parent;
+    struct wl_subsurface *subsurface;
+    struct wp_viewport *parent_viewport;
+    struct wl_buffer *parent_buffer;
+    int parent_width, parent_height;
+""", "output subsurface")
+    rep('    o->surface = NULL;\n    o->configured',
+        """    o->surface = NULL;
+    if (o->parent_viewport) wp_viewport_destroy(o->parent_viewport);
+    if (o->layer_parent) wl_surface_destroy(o->layer_parent);
+    if (o->parent_buffer) wl_buffer_destroy(o->parent_buffer);
+    o->parent_viewport = NULL;
+    o->layer_parent = NULL;
+    o->parent_buffer = NULL;
+    o->parent_width = o->parent_height = 0;
+    o->configured""", "destroy static parent")
+    rep('    if (o->surface) wl_surface_destroy(o->surface);\n',
+        '    if (o->subsurface) wl_subsurface_destroy(o->subsurface);\n'
+        '    o->subsurface = NULL;\n'
+        '    if (o->surface) wl_surface_destroy(o->surface);\n', "destroy subsurface role")
+    rep('static void create_surface(struct output *o) {\n',
+        """// A zero-filled, 1×1 SHM buffer keeps the layer mapped. Only the child commits animated pixels.
+static void create_effect_child(struct output *o, struct wl_region *empty) {
+    if (!fx_on() || !subcompositor || !shm || !viewporter || !fx_subsurface_supported()) return;
+    int fd = memfd_create("cursor-fluid-parent", MFD_CLOEXEC);
+    if (fd < 0) return;
+    if (ftruncate(fd, 4) < 0) {
+        close(fd);
+        return;
+    }
+    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, 4);
+    close(fd);
+    if (!pool) return;
+    struct wl_buffer *pixel = wl_shm_pool_create_buffer(pool, 0, 1, 1, 4, WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    if (!pixel) return;
+
+    struct wl_surface *child = wl_compositor_create_surface(compositor);
+    if (!child) {
+        wl_buffer_destroy(pixel);
+        return;
+    }
+    struct wp_viewport *parent_viewport = wp_viewporter_get_viewport(viewporter, o->surface);
+    if (!parent_viewport) {
+        wl_surface_destroy(child);
+        wl_buffer_destroy(pixel);
+        return;
+    }
+    struct wl_subsurface *role = wl_subcompositor_get_subsurface(subcompositor, child, o->surface);
+    if (!role) {
+        wp_viewport_destroy(parent_viewport);
+        wl_surface_destroy(child);
+        wl_buffer_destroy(pixel);
+        return;
+    }
+    wl_subsurface_set_desync(role);
+    wl_surface_set_input_region(child, empty);
+    o->layer_parent = o->surface;
+    o->parent_viewport = parent_viewport;
+    o->parent_buffer = pixel;
+    o->surface = child;
+    o->subsurface = role;
+}
+
+static void create_surface(struct output *o) {
+""", "create desynchronized effect child")
+    rep('    wl_region_destroy(empty);\n    uint32_t layer',
+        '    struct wl_surface *parent = o->surface;\n'
+        '    create_effect_child(o, empty);\n'
+        '    wl_region_destroy(empty);\n    uint32_t layer', "effect child role")
+    rep('get_layer_surface(layer_shell, o->surface, o->wl_output', 'get_layer_surface(layer_shell, parent, o->wl_output', "static layer role")
+    rep('    wl_surface_commit(o->surface);\n    o->surface_dead',
+        '    wl_surface_commit(parent);\n    o->surface_dead', "initial layer configure")
+    rep('    if (o->width <= 0 || o->height <= 0) return false;\n    int bw, bh;',
+        """    if (o->width <= 0 || o->height <= 0) return false;
+    if (o->layer_parent && (o->parent_width != o->width || o->parent_height != o->height)) {
+        wp_viewport_set_destination(o->parent_viewport, o->width, o->height);
+        if (!o->parent_width) wl_surface_attach(o->layer_parent, o->parent_buffer, 0, 0);
+        wl_surface_commit(o->layer_parent);
+        o->parent_width = o->width;
+        o->parent_height = o->height;
+    }
+    int bw, bh;""", "map static parent after configure")
+    rep('    } else if (!strcmp(iface, wp_viewporter_interface.name)) {\n',
+        '    } else if (!strcmp(iface, wl_subcompositor_interface.name)) {\n'
+        '        subcompositor = wl_registry_bind(r, name, &wl_subcompositor_interface, 1);\n'
+        '    } else if (!strcmp(iface, wl_shm_interface.name)) {\n'
+        '        shm = wl_registry_bind(r, name, &wl_shm_interface, 1);\n'
+        '    } else if (!strcmp(iface, wp_viewporter_interface.name)) {\n', "bind subsurface protocols")
+if "o->subsurface && fx_on() && fx_blur_pacing_supported()" not in s:  # 9. cached blur pacing
+    rep('    if (!o->covered) return cfg.fps;\n',
+        '    if (!o->covered || (o->subsurface && fx_on() && fx_blur_pacing_supported())) return cfg.fps;\n',
+        "pace cached blur separately from effects")
+if "if (!fx_on() && !fx_blur_pacing_supported()) return;" not in s:  # 10. plasma presentation
+    rep('    if (!fx_on() || !subcompositor || !shm || !viewporter || !fx_subsurface_supported()) return;\n',
+        '    if (!subcompositor || !shm || !viewporter || !fx_subsurface_supported()) return;\n'
+        '    if (!fx_on() && !fx_blur_pacing_supported()) return;\n', "plasma subsurface capability")
+    rep('    o->subsurface = role;\n', '    o->subsurface = role;\n'
+        '    if (!fx_on()) fx_pass_write();  // the plasma does its own pacing\n', "plasma blur policy")
 open(path, "w").write(s)
-print("apply-hyprbro-patches: follow_send, level overlay, looks, reload in place")
+print("apply-hyprbro-patches: follow_send, level overlay, looks, reload in place, mouse effects")

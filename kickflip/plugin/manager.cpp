@@ -120,10 +120,12 @@ namespace kickflip {
             },
             nullptr);
         g_pEventLoopManager->addTimer(m_timer);
+        initWindowDrag();
         return true;
     }
 
     void CKickflip::shutdown() {
+        shutdownWindowDrag();
         makeCurrent();
         while (!m_transitions.empty())
             endAt(m_transitions.size() - 1, "plugin unloading", true);
@@ -329,6 +331,7 @@ namespace kickflip {
         if (t.bgFb)
             t.bgFb->release();
         t.bgFb.reset();
+        t.carryBefore.reset();
         t.blurSlots.clear();
     }
 
@@ -369,6 +372,7 @@ namespace kickflip {
     }
 
     void CKickflip::dropAll(const std::string& why) {
+        cancelEdgeDwell();
         while (!m_transitions.empty())
             endAt(m_transitions.size() - 1, why, true);
         // inert: walls stops too (flag file away, the wallpaper client draws again); the cube merely disabled: walls
@@ -378,6 +382,8 @@ namespace kickflip {
     }
 
     void CKickflip::onMonitorGone(PHLMONITOR mon) {
+        if (m_edgeDwell.monitor == mon)
+            cancelEdgeDwell();
         m_walls.monitorGone(mon);
         m_wpSizes.erase(mon.get());
         for (size_t i = 0; i < m_transitions.size();) {
@@ -392,6 +398,7 @@ namespace kickflip {
     }
 
     void CKickflip::onConfigReloaded() {
+        cancelEdgeDwell();
         if (!config::enabled())
             dropAll("disabled by config");
         for (auto& t : m_transitions)
@@ -461,7 +468,7 @@ namespace kickflip {
 
     // --------------------------------------------------------------------------- workspace switches
 
-    void CKickflip::onWorkspaceSwitch(const PHLMONITOR& mon, const PHLWORKSPACE& from, const PHLWORKSPACE& to) {
+    void CKickflip::onWorkspaceSwitch(const PHLMONITOR& mon, const PHLWORKSPACE& from, const PHLWORKSPACE& to, int direction) {
         if (!to || isSpecial(to))
             return;
 
@@ -475,6 +482,9 @@ namespace kickflip {
             return;
         }
 
+        if (t)
+            t->carryBefore.reset();
+
         // the stock slide tells us whether this switch animates and in which direction (Hyprland's own
         // wraparound rules included): the new workspace starts at +-XDISTANCE and slides to 0
         const auto& RO       = to->m_renderOffset;
@@ -482,7 +492,9 @@ namespace kickflip {
         const auto  STYLE    = RO ? RO->getStyle() : std::string{};
         const bool  VERTICAL = STYLE.starts_with("slidevert") || STYLE.starts_with("slidefadevert");
         const double BEGUN   = RO ? RO->begun().x : 0.0;
-        int          dir     = BEGUN > 1.0 ? 1 : BEGUN < -1.0 ? -1 : 0;
+        int          dir     = direction;
+        if (!dir)
+            dir = BEGUN > 1.0 ? 1 : BEGUN < -1.0 ? -1 : 0;
 
         std::string why;
         if (!canTurn(mon, why) || mon->m_activeSpecialWorkspace) {
@@ -586,7 +598,7 @@ namespace kickflip {
             return;
         }
 
-        if (!ANIMATED || VERTICAL || dir == 0)
+        if (!direction && (!ANIMATED || VERTICAL || dir == 0))
             return; // Hyprland does not slide this one horizontally either
 
         auto ORDER = order(mon);
@@ -1027,10 +1039,8 @@ namespace kickflip {
     // ------------------------------------------------------------------------------------- per frame
 
     void CKickflip::onPreChecks(PHLMONITOR mon) {
-        if (!isActive() || m_transitions.empty())
-            return;
-        if (find(mon))
-            mon->m_solitaryClient.reset(); // no direct scanout / solitary fast path while the cube turns
+        if (mon && isActive() && (find(mon) || m_edgeDwell.monitor == mon))
+            mon->m_solitaryClient.reset(); // no direct scanout while the cube or edge cue is visible
     }
 
     void CKickflip::onRenderPre(PHLMONITOR mon) {
@@ -1191,7 +1201,18 @@ namespace kickflip {
             const unsigned TEX  = texOf(face);
             if (!TEX)
                 continue;
-            f.faces.push_back(SFaceDraw{TEX, (i - t->visualPos) * STEP, face.seed});
+            SFaceDraw draw{TEX, (i - t->visualPos) * STEP, face.seed};
+            if (t->carryBefore && i == t->carryFrom) {
+                const double PROGRESS = (t->visualPos - t->carryFrom) * (t->target - t->carryFrom);
+                // Fade the departing copy after perspective reveals the arriving face.
+                const double MIX = std::clamp((PROGRESS - 0.32) / 0.26, 0.0, 1.0);
+                if (MIX < 1.0) {
+                    draw.before = faceTexture(t->carryBefore);
+                    draw.beforeMix = 1.0 - MIX * MIX * (3.0 - 2.0 * MIX);
+                    keep.push_back(t->carryBefore);
+                }
+            }
+            f.faces.push_back(draw);
         }
         if (f.faces.empty())
             return false; // nothing captured yet: Hyprland renders this frame normally
@@ -1328,6 +1349,7 @@ namespace kickflip {
             t->faces = std::move(faces);
         }
         m_stats.gestures++;
+        t->dragWorkspace = ACTIVEIDX;
         t->chained    = CHAINED;
         t->wrap       = WRAP;
         t->keyboard   = false;
@@ -1385,13 +1407,15 @@ namespace kickflip {
         // a flick never creates a workspace: the "new" face is only a target if the fingers dragged onto it
         else if (!t->faces.empty() && t->faces.back().isNew && t->pos < HI - 0.5)
             HI--;
-        const auto              P = config::flickParams();
+        const bool              MOMENTUM = config::momentumFlick();
         physics::SFlickDecision D;
         if (canceled) {
             D.base = D.target = t->wrap ? (int)std::lround(t->dragOrigin) : std::clamp((int)std::lround(t->dragOrigin), LO, HI);
             D.why             = "canceled";
-        } else
-            D = physics::flickDecide(t->pos, V, P, LO, HI);
+        } else if (MOMENTUM)
+            D = physics::flickDecide(t->pos, V, config::flickParams(), LO, HI);
+        else
+            D = physics::singleFlickDecide(t->pos, V, t->dragWorkspace, LO, HI);
         // the spring starts with the release velocity, softly limited so a hard flick lands without ringing (the
         // flick decision above used the real one)
         const auto ST = config::settle();
@@ -1417,8 +1441,8 @@ namespace kickflip {
         L.releasePos = t->pos;
         L.rel        = REL;
         L.dec        = D;
-        L.from       = (int)std::lround(t->dragOrigin);
-        L.preset     = config::flickPresetName();
+        L.from       = MOMENTUM || canceled ? (int)std::lround(t->dragOrigin) : t->dragWorkspace;
+        L.preset     = MOMENTUM ? config::flickPresetName() : "one";
         L.canceled   = canceled;
         L.wrap       = t->wrap;
         L.carried    = t->vel;
@@ -1548,10 +1572,11 @@ namespace kickflip {
             escapeJSONStrings(m_stats.lastEnd), escapeJSONStrings(status()));
         return std::format("{{{},\"version\": \"{}\", \"active\": {}, \"enabled\": {}, \"wrap\": {}, \"prism\": {}, \"walls\": {}, \"settle\": {{\"name\": \"{}\", "
                            "\"stiffness\": {:.1f}, \"damping\": {:.2f}, \"mass\": {:.2f}, \"damping_ratio\": {:.2f}}}, \"spring\": {{\"stiffness\": {:.1f}, \"damping\": {:.2f}, "
-                           "\"mass\": {:.2f}}}, \"flick\": {{\"preset\": \"{}\", \"velocity\": {:.2f}, \"projection\": {:.3f}}}, \"spinning\": {}}}\n",
+                           "\"mass\": {:.2f}}}, \"flick\": {{\"mode\": \"{}\", \"preset\": \"{}\", \"velocity\": {:.2f}, \"projection\": {:.3f}}}, \"spinning\": {}}}\n",
                            diagnostics, KICKFLIP_VERSION, isActive() ? "true" : "false", config::enabled() ? "true" : "false", config::wrap() ? "true" : "false",
                            config::prism() ? "true" : "false", m_wallsAvailable && m_walls.wanted() ? "true" : "false", ST.name, ST.spring.stiffness, ST.spring.damping,
-                           ST.spring.mass, physics::dampingRatio(ST.spring), ST.spring.stiffness, ST.spring.damping, ST.spring.mass, config::flickPresetName(), FP.minVel,
+                           ST.spring.mass, physics::dampingRatio(ST.spring), ST.spring.stiffness, ST.spring.damping, ST.spring.mass,
+                           config::momentumFlick() ? "momentum" : "one", config::flickPresetName(), FP.minVel,
                            FP.projection, m_transitions.empty() ? "false" : "true");
     }
 
@@ -1576,8 +1601,8 @@ namespace kickflip {
         }
         {
             const auto FP = config::flickParams();
-            o << std::format("flick: {} (flick_velocity {:.2f} faces/s, flick_projection {:.3f}s, max_flick {}) | wrap: {}{} | holo {:.2f} rays {:.2f} | swipe distance {:.0f}\n",
-                             config::flickPresetName(), FP.minVel, FP.projection, FP.maxFlick, config::wrap() ? "on" : "off", config::wrap() && config::prism() ? " (prism)" : "",
+            o << std::format("flick: {} / {} (flick_velocity {:.2f} faces/s, flick_projection {:.3f}s, max_flick {}) | wrap: {}{} | holo {:.2f} rays {:.2f} | swipe distance {:.0f}\n",
+                             config::momentumFlick() ? "momentum" : "one", config::flickPresetName(), FP.minVel, FP.projection, FP.maxFlick, config::wrap() ? "on" : "off", config::wrap() && config::prism() ? " (prism)" : "",
                              config::holo(), config::rays(), config::swipeDistance());
         }
         if (!config::wallpapers().empty())

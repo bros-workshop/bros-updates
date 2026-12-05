@@ -1,21 +1,115 @@
 """Apply the first freeze and retain the recovery handoff under root ownership."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+import base64
+import ctypes
 import fcntl
 import json
 import os
 from pathlib import Path
+from urllib import error as urlerror, parse, request
 import platform
+import pwd
 import re
+import secrets
 import shutil
 import stat
 import subprocess
+import tarfile
 import tempfile
 
-from fixed_release import (ANCHOR, LEXAR, PUBLIC_PREDECESSORS, REVISION, authenticate, check_desktop_candidate, closure, desktop_projection, digest, directory, inspect_payload,
-                           make_generation, profile_name, read_manifest, require, select_manifest)
-from fixed_release_adopter import (check_transaction, expected, inventory, load_json, match,
-                                   package_differences, SHA, shape)
-from fixed_release_alpm import Transaction
+from fixed_release import (ANCHOR, LEXAR, PROFILE_FORMAT, PUBLIC_PREDECESSORS, REVISION, ahead_inventory,
+                           authenticate, check_desktop_candidate, closure, desktop_projection, digest, directory,
+                           generation_delta, inspect_payload, make_generation, profile_db_path, profile_differences,
+                           profile_name, read_manifest, require, restore_catalog, select_manifest, validate_successor,
+                           write_blob)
+from fixed_release_adopter import expected, inventory, load_json, match, SHA, shape
+from fixed_release_alpm import BlockedDependencies, Transaction, compare_versions
+from fixed_release_trust import git
+
+
+# Providers for the shipped Qoopa and plugin binaries and their compositor ABI.
+# A generation that changes those binaries carries its own requirements.
+DESKTOP_PROVIDERS = {
+    "aquamarine": ("libaquamarine.so.15",),
+    "hyprcursor": ("libhyprcursor.so.0",),
+    "hyprgraphics": ("libhyprgraphics.so.6",),
+    "hyprlang": ("libhyprlang.so.2",),
+    "hyprutils": ("libhyprutils.so.13",),
+    "hyprwire": ("libhyprwire.so.3",),
+    "libffi": ("libffi.so.8",),
+    "libinput": ("libinput.so.10",),
+    "openssl": ("libcrypto.so.4", "libssl.so.4"),
+    "zlib": ("libz.so.1",),
+    'glibc': ('ld-linux-x86-64.so.2', 'libc.so.6', 'libm.so.6'),
+    'libglvnd': ('libEGL.so.1', 'libGLESv2.so.2'),
+    'cairo': ('libcairo.so.2',),
+    'curl': ('libcurl.so.4',),
+    'fontconfig': ('libfontconfig.so.1',),
+    'freetype2': ('libfreetype.so.6',),
+    'libgcc': ('libgcc_s.so.1',),
+    'glib2': ('libgio-2.0.so.0', 'libglib-2.0.so.0', 'libgobject-2.0.so.0'),
+    'harfbuzz': ('libharfbuzz.so.0',),
+    'libical': ('libical.so.4.0',),
+    'jemalloc': ('libjemalloc.so.2',),
+    'libjxl': ('libjxl.so.0.13', 'libjxl_threads.so.0.13'),
+    'md4c': ('libmd4c.so.0',),
+    'pam': ('libpam.so.0',),
+    'pango': ('libpango-1.0.so.0', 'libpangocairo-1.0.so.0', 'libpangoft2-1.0.so.0'),
+    'libpipewire': ('libpipewire-0.3.so.0',),
+    'polkit': ('libpolkit-agent-1.so.0', 'libpolkit-gobject-1.so.0'),
+    'libqalculate': ('libqalculate.so.23',),
+    'librsvg': ('librsvg-2.so.2',),
+    'sdbus-cpp': ('libsdbus-c++.so.2',),
+    'libsecret': ('libsecret-1.so.0',),
+    'libsndfile': ('libsndfile.so.1',),
+    'libsodium': ('libsodium.so.26',),
+    'libstdc++': ('libstdc++.so.6',),
+    'tomlplusplus': ('libtomlplusplus.so.3',),
+    'wayland': ('libwayland-client.so.0', 'libwayland-egl.so.1', 'libwayland-server.so.0'),
+    'libwebp': ('libwebp.so.7', 'libwebpdemux.so.2'),
+    'libwireplumber': ('libwireplumber-0.5.so.0',),
+    'libxkbcommon': ('libxkbcommon.so.0',),
+    'libxml2': ('libxml2.so.16',),
+}
+DESKTOP_VERSION_NODES = {
+    "ld-linux-x86-64.so.2": ("GLIBC_2.3",),
+    "libc.so.6": """
+    GLIBC_2.10 GLIBC_2.14 GLIBC_2.15 GLIBC_2.16 GLIBC_2.17 GLIBC_2.2.5 GLIBC_2.27 GLIBC_2.28
+    GLIBC_2.3 GLIBC_2.3.2 GLIBC_2.3.4 GLIBC_2.32 GLIBC_2.33 GLIBC_2.34 GLIBC_2.38 GLIBC_2.4
+    GLIBC_2.7 GLIBC_2.9 GLIBC_ABI_DT_RELR
+    """.split(),
+    "libcurl.so.4": ("CURL_OPENSSL_4",),
+    "libcrypto.so.4": ("OPENSSL_4.0.0",),
+    "libffi.so.8": ("LIBFFI_BASE_8.0",),
+    "libinput.so.10": """
+    LIBINPUT_0.12.0 LIBINPUT_0.14.0 LIBINPUT_0.19.0 LIBINPUT_0.20.0 LIBINPUT_0.21.0
+    LIBINPUT_1.1 LIBINPUT_1.2 LIBINPUT_1.3 LIBINPUT_1.4 LIBINPUT_1.5 LIBINPUT_1.7
+    LIBINPUT_1.15 LIBINPUT_1.19 LIBINPUT_1.23 LIBINPUT_1.26 LIBINPUT_1.28 LIBINPUT_1.29 LIBINPUT_1.30
+    """.split(),
+    "libssl.so.4": ("OPENSSL_4.0.0",),
+    "libz.so.1": ("ZLIB_1.2.0",),
+    "libgcc_s.so.1": """
+    GCC_12.0.0 GCC_13.0.0 GCC_3.0 GCC_4.0.0 GCC_4.3.0
+    """.split(),
+    "libjxl.so.0.13": ("JXL_0",),
+    "libjxl_threads.so.0.13": ("JXL_0",),
+    "libm.so.6": """
+    GLIBC_2.2.5 GLIBC_2.27 GLIBC_2.29 GLIBC_2.35 GLIBC_2.38 GLIBC_2.43 GLIBC_2.44
+    """.split(),
+    "libpam.so.0": ("LIBPAM_1.0",),
+    "libsndfile.so.1": ("libsndfile.so.1.0",),
+    "libstdc++.so.6": """
+    CXXABI_1.3 CXXABI_1.3.11 CXXABI_1.3.13 CXXABI_1.3.15 CXXABI_1.3.2 CXXABI_1.3.3
+    CXXABI_1.3.5 CXXABI_1.3.7 CXXABI_1.3.8 CXXABI_1.3.9 GLIBCXX_3.4 GLIBCXX_3.4.11
+    GLIBCXX_3.4.14 GLIBCXX_3.4.15 GLIBCXX_3.4.17 GLIBCXX_3.4.18 GLIBCXX_3.4.19
+    GLIBCXX_3.4.20 GLIBCXX_3.4.21 GLIBCXX_3.4.22 GLIBCXX_3.4.26 GLIBCXX_3.4.29
+    GLIBCXX_3.4.30 GLIBCXX_3.4.31 GLIBCXX_3.4.32 GLIBCXX_3.4.34 GLIBCXX_3.4.35
+    GLIBCXX_3.4.36 GLIBCXX_3.4.9
+    """.split(),
+    "libxkbcommon.so.0": """
+    V_0.5.0 V_0.8.0
+    """.split(),
+}
 
 
 def owned(path, *, private=False, file=False):
@@ -163,7 +257,89 @@ def verify_generation(generation, files, config, sync):
         require(digest(owned(active, file=True)) == sha256, f"Active generation changed: {active}")
 
 
-def preview_frozen_upgrade(work, source, frozen, payload, qoopa, after, repository_rows):
+def desktop_library_issues(root):
+    directory = owned_tree(root / "usr/lib")
+    issues = {}
+    for package, libraries in DESKTOP_PROVIDERS.items():
+        for name in libraries:
+            try:
+                library = (directory / name).resolve(strict=True)
+            except (OSError, RuntimeError):
+                issues[package] = name
+                break
+            require(library.is_relative_to(directory), f"Unsafe library path for {name}.")
+            owned(library, file=True)
+            result = subprocess.run(["/usr/bin/readelf", "--wide", "--dynamic", "--version-info", library],
+                                    env={"PATH": "/usr/bin", "LC_ALL": "C"}, text=True, capture_output=True, timeout=10)
+            sonames = re.findall(r"\(SONAME\).*?\[([^]]+)\]", result.stdout)
+            definitions = result.stdout.partition("Version definition section")[2].partition("Version needs section")[0]
+            provided = set(re.findall(r"\bName: (\S+)", definitions))
+            if result.returncode or sonames != [name] or not set(DESKTOP_VERSION_NODES.get(name, ())) <= provided:
+                issues[package] = name
+                break
+    return issues
+
+
+def require_desktop_libraries(root):
+    issues = desktop_library_issues(root)
+    require(not issues, "BrOS could not restore compatible libraries for " + ", ".join(sorted(issues)) + ".")
+
+
+def copy_frozen_databases(frozen, sync, repository_rows):
+    repos = []
+    for db in sorted(frozen.glob("*.db")):
+        shutil.copyfile(db, sync / db.name)
+        origin = db.stem.rsplit("-", 1)[1]
+        expected = {row["name"]: (row["version"], row["arch"])
+                    for row in repository_rows.values() if row["origin"] == origin}
+        repos.append((db.stem, expected))
+    return repos
+
+
+def resolve_compatibility(work, source, frozen, before, after, signed, repairs, extra, repository_rows):
+    """Use the verified sync metadata to close a repair over installed dependencies."""
+    root = work / "compatibility-plan"
+    database = root / "db"
+    (database / "sync").mkdir(parents=True)
+    shutil.copytree(owned(source / "local"), database / "local", symlinks=True)
+    repos = copy_frozen_databases(frozen, database / "sync", repository_rows)
+    while True:
+        after.update((name, signed[name]) for name in repairs)
+        changes, expected_removals = generation_delta(before, after, repairs=repairs)
+        proposed = set(expected_removals)
+        while True:
+            try:
+                with Transaction(root, database, work / "compatibility.log", db_only=True, frozen_repos=repos) as preview:
+                    additions, removals = preview.prepare_repository_batch(changes, sorted(proposed), eligible_extras=extra)
+                break
+            except BlockedDependencies as problem:
+                aside = {name for name, cause in problem.targets if name in extra and cause in problem.removals}
+                if aside - proposed:
+                    proposed.update(aside)
+                    continue
+                # A restored package can make a newer locked dependent
+                # inconsistent. Retest that dependent at the signed version.
+                dependent = {name for name, cause in problem.targets
+                             if name in signed and name in before and before[name] != signed[name]
+                             and (cause in changes or (cause in signed and before.get(cause) != signed[cause]))}
+                if not dependent - repairs:
+                    raise
+                repairs.update(dependent)
+                additions = None
+                break
+        if additions is None:
+            continue
+        actual = inventory(additions)
+        require(actual == changes | {name: signed[name] for name in actual.keys() - changes.keys() if name in signed}
+                and set(expected_removals) <= set(removals) <= set(expected_removals) | extra.keys(),
+                "BrOS could not prepare a consistent compatibility repair. The system was left unchanged.")
+        after.update(actual)
+        repairs.update(actual.keys() - changes.keys())
+        generation_delta(before, after, repairs=repairs)
+        return repairs
+
+
+def preview_frozen_upgrade(work, source, frozen, payloads, removals, after, repository_rows):
     # Simulate only the local DB write, then ask libalpm for a standard -Su
     # proposal over those projected records and the exact frozen DB bytes.
     root = work / "preview-root"
@@ -171,18 +347,59 @@ def preview_frozen_upgrade(work, source, frozen, payload, qoopa, after, reposito
     (database / "sync").mkdir(parents=True)
     shutil.copytree(owned(source / "local"), database / "local", symlinks=True)
     with Transaction(root, database, work / "preview.log", db_only=True) as preview:
-        preview.prepare(payload, qoopa)
+        preview.prepare_batch(payloads, removals)
         preview.apply()
         require(inventory(preview.installed_from_disk()) == after, "Simulated local DB differs from the solver plan.")
-    repos = []
-    for db in sorted(frozen.glob("*.db")):
-        shutil.copyfile(db, database / "sync" / db.name)
-        origin = db.stem.rsplit("-", 1)[1]
-        expected = {row["name"]: (row["version"], row["arch"])
-                    for row in repository_rows.values() if row["origin"] == origin}
-        repos.append((db.stem, expected))
+    repos = copy_frozen_databases(frozen, database / "sync", repository_rows)
     with Transaction(root, database, work / "preview.log", frozen_repos=repos) as preview:
         preview.check_frozen_upgrade()
+
+
+def prepare_packages(transaction, work, database, payloads, removals, extras, before, restore):
+    if not extras and not restore:
+        return transaction.prepare_batch(payloads, removals), payloads, {}
+
+    # Keep the real DB lock while trying a fresh solve over its exact local
+    # records. Only libalpm's own conflict and dependency data nominates extras.
+    root = work / "package-plan"
+    local = root / "db"
+    local.mkdir(parents=True)
+    shutil.copytree(owned(database / "local"), local / "local", symlinks=True)
+
+    def solve(archives, eligible):
+        proposed = set(removals)
+        while True:
+            with Transaction(root, local, work / "package-plan.log", db_only=True) as preview:
+                try:
+                    return preview.prepare_batch(archives, sorted(proposed), eligible_extras=eligible)
+                except BlockedDependencies as problem:
+                    names = {name for name, cause in problem.targets
+                             if name in eligible and cause in problem.removals and name not in proposed}
+                    if not names or names != {name for name, _ in problem.targets}:
+                        raise
+                    proposed.update(names)
+
+    changes, removed = solve(payloads, extras)
+    restored = {}
+    for path, artifact in restore:
+        name, value = artifact["name"], (artifact["version"], artifact["arch"])
+        if name in before and (name not in removed or before[name] == value):
+            continue
+        expected_add = inventory(changes) | {name: value}
+        trial = [*payloads, (path, artifact)]
+        try:
+            generation_delta(before, before | {name: value})
+            new, out = solve(trial, extras.keys() - expected_add.keys())
+        except ValueError:
+            continue
+        if inventory(new) == expected_add and set(out) <= set(removed) - {name}:
+            changes, removed = new, out
+            payloads = trial
+            restored[name] = value
+    actual = transaction.prepare_batch(payloads, sorted(removed))
+    require(inventory(changes) == inventory(actual[0]) and set(removed) == set(actual[1]),
+            "BrOS could not reproduce its verified package plan. The system was left unchanged.")
+    return actual, payloads, restored
 
 
 def flush_packages(root, database):
@@ -196,7 +413,7 @@ DESKTOP_SNAPSHOT = re.compile(r"[1-9][0-9]{0,9}")
 DESKTOP_MARKER = {"bros-update": "fixed-desktop"}
 
 
-def desktop_snapshot(tag, previous, *, runner=subprocess.run):
+def desktop_snapshot(tag, previous, *, runner=subprocess.run, generation=False):
     command = ("/usr/bin/snapper", "--no-dbus", "-c", "root")
 
     def snapper(*args):
@@ -204,9 +421,13 @@ def desktop_snapshot(tag, previous, *, runner=subprocess.run):
                       check=True, capture_output=True, text=True).stdout.strip()
 
     require(previous == "-" or DESKTOP_SNAPSHOT.fullmatch(previous), "Invalid previous desktop checkpoint.")
-    number = snapper("create", "--print-number", "--read-only", "--userdata", "bros-update=fixed-desktop",
-                     "--description", f"BrOS before desktop update to {tag}")
+    marker = "fixed-release" if generation else "fixed-desktop"
+    description = f"BrOS before update ({tag})" if generation else f"BrOS before desktop update to {tag}"
+    number = snapper("create", "--print-number", "--read-only", "--userdata", f"bros-update={marker}",
+                     "--description", description)
     require(DESKTOP_SNAPSHOT.fullmatch(number), "Snapper did not return a desktop checkpoint number.")
+    if generation:
+        return number
 
     # The old freeze checkpoint has its own marker and stays protected.
     # Keep three desktop checkpoints including the last successful one,
@@ -243,8 +464,291 @@ def authorize_desktop(stage, tag, commit, previous, *, state=Path("/var/lib/bros
         return desktop_snapshot(tag, previous)
 
 
+def admit_generation(state, authorization):
+    path = state / "highest-generation.json"
+    seen = load_json(owned(path, private=True, file=True).read_bytes()) if path.exists() else {}
+    number = str(authorization["sequence"])
+    identity = {key: authorization[key] for key in ("tag", "commit")}
+    require(number not in seen or seen[number] == identity,
+            "BrOS already installed a different release at this system generation.")
+    require(number in seen or not seen or int(number) > max(map(int, seen)),
+            "This signed system release is older than one BrOS already installed.")
+    return seen | {number: identity}
+
+
+def checkpoint_dir(state, authorization, *, create=False):
+    token = authorization["recovery"]
+    require(re.fullmatch(r"[0-9a-f]{64}", token), "Invalid BrOS recovery checkpoint identity.")
+    parent = state / "generations"
+    checkpoint = parent / token
+    if create:
+        parent.mkdir(mode=0o700, exist_ok=True)
+        owned(parent, private=True)
+        checkpoint.mkdir(mode=0o700)
+        sync_dir(parent)
+    return owned(checkpoint, private=True)
+
+
+def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/lib/bros-fixed-release"),
+                      anchor=ANCHOR):
+    """Prepare the same transition format from an independently verified later tag."""
+    require(uid > 0 and re.fullmatch(r"[0-9a-f]{40}", predecessor), "Invalid BrOS update request.")
+    state = owned(owned_tree(state), private=True)
+    previous = load_json(owned(state / "journal.json", private=True, file=True).read_bytes())
+    base = previous["authorization"]
+    with (directory(stage) as fd, tempfile.TemporaryDirectory(dir=state) as scratch):
+        work = Path(scratch)
+        candidate = {"tag": tag, "commit": commit}
+        manifest, _ = authenticate(work, fd, candidate, anchor)
+        pending = {key: base[key] for key in ("channel", "selected", "factory") if key in base}
+        pending.update(candidate, sequence=manifest["sequence"], recovery=secrets.token_hex(32),
+                       pacman_conf_sha256=digest(Path("/etc/pacman.conf")), predecessor=predecessor)
+        validate_successor(previous, pending, manifest)
+        require(manifest.get("root_hooks") is True, "The signed update lacks a complete system generation.")
+        variant = select_manifest(manifest, pending["selected"], pending.get("factory"))
+        prepared = work / "stage"
+        prepared.mkdir(mode=0o700)
+        (work / "release.bundle").rename(prepared / "release.bundle")
+        data = "core/update/fixed-release-data"
+        for name, limit in (("lock.json", 8 * 1024**2), ("bros-qoopa.pkg.tar.zst", 128 * 1024**2)):
+            write_blob(work, commit, f"{data}/{name}", prepared / name, limit)
+        for origin in variant["databases"]:
+            source = profile_db_path(variant, origin)
+            write_blob(work, commit, f"{data}/{source}", prepared / f"{origin}.db", 16 * 1024**2)
+        number = desktop_snapshot(tag, "-", generation=True)
+        plan = {"recovery": pending["recovery"], "snapshot": number, "uid": uid, "predecessor": predecessor}
+        from fixed_release_recovery import protect, recover
+        try:
+            message = apply(prepared, state=state, anchor=anchor, protect=protect,
+                            successor={"authorization": pending, "base": base, "plan": plan})
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, tarfile.TarError, KeyboardInterrupt):
+            try:
+                recover(number, uid, state=state, predecessor=predecessor, transition=(commit, tag))
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+                raise RuntimeError("BrOS could not restore the previous system generation.") from error
+            raise
+        print(message, flush=True)
+        return number
+
+
+def install_signed_root(private, commit, uid, *, repair_enrollment=False):
+    """Run the selected root hooks against the private tree authenticated by apply()."""
+    account = pwd.getpwuid(uid)
+    home = Path(account.pw_dir)
+    signed = private / "root-hooks"
+    signed.mkdir(mode=0o700)
+    command = ["/usr/bin/git", "-C", private, "-c", "core.hooksPath=/dev/null",
+               "archive", "--format=tar", commit]
+    env = {"PATH": "/usr/bin", "LC_ALL": "C", "HOME": str(private),
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+    with tempfile.TemporaryFile(dir=private) as archive:
+        subprocess.run(command, stdout=archive, env=env, check=True)
+        archive.seek(0)
+        with tarfile.open(fileobj=archive) as stream:
+            stream.extractall(signed, filter="data")
+
+    registered = home / ".local/state/hyprbro/installed"
+    selected = {path.name for path in registered.iterdir() if path.is_file() and not path.is_symlink()
+                and re.fullmatch(r"[a-z0-9][a-z0-9-]*", path.name)}
+    context = env | {"HOME": "/root", "BROS_VERIFIED_SYSTEM_INSTALL": "1", "HYPRBRO_ROOT": str(signed),
+                     "BROS_REPAIR_LIMINE_ENROLLMENT": "1" if repair_enrollment else "0",
+                     "HYPRBRO_USER": account.pw_name, "HYPRBRO_USER_HOME": str(home),
+                     "HYPRBRO_STATE": str(home / ".local/state/hyprbro"),
+                     "HYPRBRO_CONFIG": str(home / ".config/hyprbro"),
+                     "HYPRBRO_LIB": str(home / ".local/lib/hyprbro"),
+                     "HYPRBRO_BOOT_ENTRY": "keep", "PYTHONDONTWRITEBYTECODE": "1",
+                     "HYPRBRO_LIFT_RAPL": "1" if Path("/etc/udev/rules.d/99-hyprbro-rapl.rules").is_file() else "0"}
+    defaults = subprocess.check_output(
+        ["/usr/bin/bash", "-c", '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_install_components'],
+        env=context | {"HYPRBRO_SEND": "full-send"}, text=True)
+    selected |= {Path(path).name for path in defaults.splitlines() if Path(path).parent == signed}
+    hooks = []
+    for path in sorted(signed.glob("*/hooks/install-root")):
+        require(path.is_file() and not path.is_symlink() and os.access(path, os.X_OK),
+                "A signed system hook is missing or unsupported.")
+        if path.parent.parent.name in selected:
+            hooks.append(path.parent.parent.name)
+    require("core" in hooks and ("dropin" not in selected or "dropin" in hooks),
+            "The signed update lacks its system hooks.")
+    subprocess.run(["/usr/bin/bash", signed / "core/lib/root-hooks.sh", *hooks], env=context, check=True)
+    return signed
+
+
+def install_signed_runtime(signed):
+    env = {"PATH": "/usr/bin", "LC_ALL": "C", "HOME": "/"}
+    install = Path("/usr/lib/bros/fixed-release")
+    owned_tree(install)
+    # Publish the verified helper set together. A concurrent invocation gets
+    # either complete directory; the installed recovery entry stays available.
+    with tempfile.TemporaryDirectory(prefix=".fixed-runtime-", dir=install.parent) as swap:
+        replacement = Path(swap) / "runtime"
+        replacement.mkdir(mode=0o755)
+        for name in ("fixed_release", "fixed_release_adopter", "fixed_release_alpm", "fixed_release_trust",
+                     "fixed_release_apply", "fixed_release_recovery"):
+            shutil.copy2(signed / "core/lib" / (name + ".py"), replacement / (name + ".py"), follow_symlinks=False)
+        for name in ("bro-fixed-release.py", "bro-fixed-release-bootstrap.py", "bro-fixed-release-recover.py"):
+            shutil.copy2(signed / "core/libexec" / name, replacement / name, follow_symlinks=False)
+        for path in replacement.iterdir():
+            owned(path, file=True)
+        subprocess.run(["/usr/bin/sync", "-f", replacement], env=env, check=True)
+        exchange_runtime(replacement, install)
+
+
+def exchange_runtime(replacement, install):
+    libc = ctypes.CDLL(None, use_errno=True)
+    require(libc.renameat2(-100, os.fsencode(replacement), -100, os.fsencode(install), 2) == 0,
+            "BrOS could not safely replace its installed verifier.")
+    sync_dir(install.parent)
+
+
+def official_archive_url(url, filename):
+    address = parse.urlsplit(url)
+    return (address.scheme == "https" and address.netloc in {
+        "archive.archlinux.org", "cdn77.cachyos.org", "archive.cachyos.org"
+    } and not (address.query or address.fragment)
+            and parse.unquote(address.path.rsplit("/", 1)[-1]) == filename)
+
+
+def locate_repair_archive(artifact, destination):
+    filename = artifact["filename"]
+    cached = Path("/var/cache/pacman/pkg") / filename
+    with suppress(OSError, ValueError):
+        owned_tree(cached.parent)
+        owned(cached, file=True)
+        if cached.stat().st_size == artifact["size"] and digest(cached) == artifact["sha256"]:
+            shutil.copyfile(cached, destination)
+            return destination
+    class ArchiveRedirect(request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            require(official_archive_url(newurl, filename), "Unexpected repair archive redirect.")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    opener = request.build_opener(ArchiveRedirect())
+    for url in artifact.get("locators", ()):
+        if not official_archive_url(url, filename):
+            continue
+        try:
+            with opener.open(url, timeout=45) as response:
+                require(official_archive_url(response.geturl(), filename), "Unexpected repair archive source.")
+                with destination.open("xb") as archive:
+                    remaining = artifact["size"] + 1
+                    while remaining and (data := response.read(min(remaining, 1024**2))):
+                        archive.write(data)
+                        remaining -= len(data)
+            if destination.stat().st_size == artifact["size"] and digest(destination) == artifact["sha256"]:
+                return destination
+        except (OSError, ValueError, urlerror.URLError):
+            pass
+        destination.unlink(missing_ok=True)
+    raise ValueError(f"BrOS could not get the signed repair archive for {artifact['name']}. Nothing was changed.")
+
+
+FLATPAK_PACKAGES = {"flatpak", "ostree", "libmalcontent", "composefs", "xdg-dbus-proxy"}
+
+
+def flatpak_boot_skip(root, runner=subprocess.run):
+    try:
+        cmdline = (root / "proc/cmdline").read_text().split()
+    except OSError:
+        return "BrOS skipped Flatpak because it could not verify this machine’s boot setup."
+    if any(arg == "ostree" or arg.startswith("ostree=") for arg in cmdline):
+        return "BrOS skipped Flatpak because this machine boots with OSTree."
+    # Resolve the effective HOOKS and preset options in a read-only root,
+    # without exposing the active user session or allowing network access.
+    isolated = ("/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--ro-bind", str(root), "/",
+                "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/run", "--tmpfs", "/tmp",
+                "--tmpfs", "/root", "--tmpfs", "/home", "--clearenv", "--setenv", "PATH", "/usr/bin")
+    probe = r"""
+        shopt -s nullglob
+        . /etc/mkinitcpio.conf || exit 2
+        for config in /etc/mkinitcpio.conf.d/*.conf; do . "$config" || exit 2; done
+        check_hooks() {
+            [[ -n ${HOOKS[*]} ]] || exit 2
+            [[ ${HOOKS[*]} =~ (^|[[:space:]])ostree($|[[:space:]]) ]] && exit 10
+            return 0
+        }
+        check_hooks
+        for preset in /etc/mkinitcpio.d/*.preset; do (
+            . "$preset" || exit 2
+            for variable in $(compgen -A variable); do
+                case $variable in
+                    *_config)
+                        path=${!variable}
+                        [[ -n $path ]] || continue
+                        unset HOOKS
+                        . "$path" || exit 2
+                        check_hooks ;;
+                    *_options) [[ -z ${!variable} ]] ||
+                        case ${!variable} in
+                            *ostree*) exit 10 ;;
+                            *--config*|*-c*) exit 2 ;;
+                        esac ;;
+                esac
+            done
+        ) || exit "$?"; done
+    """
+    try:
+        result = runner([*isolated, "/usr/bin/bash", "--noprofile", "--norc", "-c", probe],
+                        stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        result = None
+    if result is not None and result.returncode == 0:
+        return ""
+    if result is not None and result.returncode == 10:
+        return "BrOS skipped Flatpak because this machine boots with OSTree."
+    return "BrOS skipped Flatpak because it could not verify this machine’s boot setup."
+
+
+def package_archives(work, private, pending, target, changes, qoopa, *, repairs=()):
+    batches = []
+    for name in changes:
+        artifact = target[name]
+        if name == "bros-qoopa":
+            archive = qoopa
+        else:
+            filename = artifact["filename"]
+            source = f"core/update/fixed-release-data/packages/{filename}"
+            if name in repairs and not git(private, "ls-tree", pending["commit"], "--", source):
+                archive = locate_repair_archive(artifact, work / filename)
+            else:
+                archive = write_blob(private, pending["commit"], source, work / filename, artifact["size"])
+            signature = artifact["signature"]
+            adjacent = archive.with_name(filename + ".sig")
+            adjacent.write_bytes(base64.b64decode(signature["base64"], validate=True))
+            require(digest(adjacent) == signature["sha256"], "A signed package signature differs from the lock.")
+            if artifact["origin"] == "cachyos":
+                verify_arch_package(work, adjacent, archive, distro="cachyos")
+            else:
+                verify_arch_package(work, adjacent, archive)
+        require(digest(archive) == artifact["sha256"] and archive.stat().st_size == artifact["size"],
+                "A package archive differs from the signed lock.")
+        links = name in repairs or name in FLATPAK_PACKAGES
+        batches.append((archive, artifact | {"compatibility_archive": True} if links else artifact))
+    return batches
+
+
+def verify_arch_package(work, signature, archive, *, distro="archlinux"):
+    public = Path("/usr/share/pacman/keyrings")
+    keyring = owned(public / f"{distro}.gpg", file=True)
+    trust = work / "arch-trust"
+    trust.mkdir(mode=0o700, exist_ok=True)
+    decoded = trust / f"{distro}.gpg"
+    env = {"PATH": "/usr/bin", "LC_ALL": "C", "HOME": str(trust)}
+    if not decoded.exists():
+        subprocess.run(["/usr/bin/gpg", "--batch", "--no-options", "--homedir", trust,
+                        "--dearmor", "--output", decoded, keyring], check=True, env=env, capture_output=True)
+    result = subprocess.run(["/usr/bin/gpgv", "--homedir", trust, "--status-fd", "1",
+                             "--keyring", decoded, signature, archive],
+                            check=True, env=env, capture_output=True, text=True)
+    revoked_file = public / f"{distro}-revoked"
+    revoked = set(owned(revoked_file, file=True).read_text().split())
+    fingerprints = [line.split() for line in result.stdout.splitlines() if line.startswith("[GNUPG:] VALIDSIG ")]
+    require(len(fingerprints) == 1 and not revoked.intersection({fingerprints[0][2], fingerprints[0][-1]}),
+            "The signed package does not have a current Arch signature.")
+
+
 def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
-          repos=Path("/var/lib/bros-fixed-repos"), anchor=ANCHOR, protect=None):
+          repos=Path("/var/lib/bros-fixed-repos"), anchor=ANCHOR, protect=None, successor=None):
     """Production CLI supplies only stage. Other parameters isolate test worlds."""
     require(os.geteuid() == 0 and platform.machine() == "x86_64", "Run as root on x86_64.")
     state = owned(owned_tree(state), private=True)
@@ -256,24 +760,42 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
     if protect is not None:
         from fixed_release_recovery import active_evidence, verify_boot
     with exclusive(state):
-        pending = state_policy(state)
-        if journal.exists():
-            previous = load_json(owned(journal, private=True, file=True).read_bytes())
-            require(previous["phase"] == "active",
-                    "Fixed release was interrupted. Restore the recorded snapshot, database and config.")
-            require(previous["authorization"] == pending, "A different fixed-release sequence already ran.")
-            with Transaction(root, database, state / "alpm.log") as current:
-                require(inventory(current.installed()) == inventory(previous["after"]),
-                        "Active installed packages differ from the fixed-release journal.")
-                if protect is not None:
-                    verify_boot(root, state)
-                verify_generation(repos / previous["generation"], previous["files"], config, sync)
-            return "Your BrOS system packages are already locked in."
-
+        previous = load_json(owned(journal, private=True, file=True).read_bytes()) if journal.exists() else None
+        if successor is None:
+            pending = state_policy(state)
+            if previous is not None:
+                require(previous["phase"] == "active",
+                        "Fixed release was interrupted. Restore the recorded snapshot, database and config.")
+                require(previous["authorization"] == pending, "A different fixed-release sequence already ran.")
+                with Transaction(root, database, state / "alpm.log") as current:
+                    require(inventory(current.installed()) == inventory(previous["after"]),
+                            "Active installed packages differ from the fixed-release journal.")
+                    if protect is not None:
+                        if previous.get("root_hooks"):
+                            from fixed_release_recovery import boot_evidence, boot_evidence_matches
+                            require(boot_evidence_matches(boot_evidence(root), previous["post_boot"]),
+                                    "Boot files changed after BrOS installed the system generation.")
+                        else:
+                            verify_boot(root, state)
+                    verify_generation(repos / previous["generation"], previous["files"], config, sync)
+                return "Your BrOS system packages are already locked in."
+        else:
+            pending = successor["authorization"]
+            require(previous is not None and previous["authorization"] == successor["base"],
+                    "Your installed BrOS release changed before applying this update.")
+            verify_generation(repos / previous["generation"], previous["files"], config, sync)
         with (directory(stage) as inputs, tempfile.TemporaryDirectory(dir=state) as temporary,
               tempfile.TemporaryDirectory(dir=repos) as staging):
             work = Path(temporary)
-            manifest, manifest_hash = authenticate(work, inputs, pending, anchor)
+            manifest, manifest_hash = authenticate(work, inputs, pending, anchor, first=successor is None)
+            if successor is not None:
+                validate_successor(previous, pending, manifest)
+                seen = admit_generation(state, pending)
+            else:
+                if "minimum_base" in manifest:
+                    require(manifest["format"] == PROFILE_FORMAT and manifest.get("root_hooks") is True,
+                            "This release needs a BrOS system generation first.")
+                seen = admit_generation(state, pending)
             manifest = select_manifest(manifest, pending["selected"], pending.get("factory"))
             lock, payload = read_manifest(manifest, pending, inputs, work)
             profile = profile_name(pending["selected"]).replace("+", "-")
@@ -285,43 +807,147 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
             inspect_payload(payload, manifest["qoopa"], frozen.parent / f"{generation}-bros.db")
 
             with Transaction(root, database, state / "alpm.log") as transaction:
-                old = original_policy(config, pending["pacman_conf_sha256"], work)
+                old = (config.read_bytes() if successor is not None else
+                       original_policy(config, pending["pacman_conf_sha256"], work))
                 before = inventory(transaction.installed())
-                wanted = expected(lock, pending["selected"])
-                if before != wanted:
-                    raise ValueError(mismatch_report(state, package_differences(wanted, before)))
-                qoopa = {key: value for key, value in manifest["qoopa"].items() if key != "size"}
-                additions, removals = transaction.prepare(payload, qoopa)
-                after = before.copy()
-                for name in removals:
-                    del after[name]
-                after.update(inventory(additions))
-                identity = {key: qoopa[key] for key in ("name", "version", "arch")}
-                require(additions == [identity], "Solver added packages outside the authorized transaction.")
-                concrete = [qoopa]
-                errors = check_transaction(lock, pending["selected"], rows(before), qoopa,
-                                           rows(after), concrete, removals)
-                require(not errors, "\n".join(errors))
-                preview_frozen_upgrade(work, database, frozen.parent, payload, qoopa, after, closure(lock, manifest))
-                require(not destination.exists() and
-                        all(not (sync / db.name).exists() for db in frozen.parent.glob("*.db")),
-                        "Fixed generation paths are occupied.")
+                wanted = inventory(previous["after"]) if successor is not None else expected(lock, pending["selected"])
+                repository_rows = closure(lock, manifest)
+                signed = {name: (item["version"], item["arch"]) for name, item in repository_rows.items()}
+                after = dict(signed)
+                flatpak_skip = ""
+                if root == Path("/") and FLATPAK_PACKAGES <= signed.keys():
+                    flatpak_skip = flatpak_boot_skip(root)
+                    if flatpak_skip:
+                        for name in FLATPAK_PACKAGES:
+                            if name in before:
+                                after[name] = before[name]
+                            else:
+                                del after[name]
+                replacements = transaction.zlib_replacements() if manifest.get("root_hooks") else {}
+                differences = profile_differences(wanted, before, replacements=replacements,
+                                                  allow_ahead=manifest.get("root_hooks") is True)
+                repairs = set()
+                carried = {}
+                if manifest.get("root_hooks"):
+                    extras = {name: before[name] for name in before.keys() - wanted.keys()}
+                    inherited = previous.get("carried_packages", ()) if successor is not None else ()
+                    carried = {name: before[name] for name in inherited if name in before}
+                    carried.update(extras)
+                    differences = [item for item in differences if item[0] not in extras and item[0] not in inherited]
+                    replacements = {name: provider for name, provider in replacements.items() if name in signed}
+                    for name in replacements:
+                        del after[name]
+                    carried = {name: value for name, value in carried.items() if name not in after}
+                    after.update(carried)
+                    compositor = before.get("hyprland")
+                    if (successor is not None and compositor and "hyprland" in signed
+                            and compositor[1] == signed["hyprland"][1] and compositor != wanted.get("hyprland")):
+                        differences = [item for item in differences if item[0] != "hyprland"]
+                        if compositor != signed["hyprland"]:
+                            repairs.add("hyprland")
+                if differences:
+                    raise ValueError(mismatch_report(state, differences))
+                ahead = ahead_inventory(before, after) if manifest.get("root_hooks") else {}
+                after.update(ahead)
+                check_libraries = root == Path("/") and bool(ahead or repairs)
+                if check_libraries:
+                    issues = desktop_library_issues(root)
+                    incompatible_replacements = issues.keys() & replacements.keys()
+                    repairs.update(incompatible_replacements)
+                    for name in incompatible_replacements:
+                        del replacements[name]
+                        after[name] = signed[name]
+                    pending_providers = {name for name in signed if signed[name] != before.get(name)}
+                    missing = issues.keys() - pending_providers
+                    require(not missing,
+                            "BrOS could not find compatible libraries for " + ", ".join(sorted(missing)) + ".")
+                    repairs.update(issues.keys() & ahead.keys())
+                if repairs:
+                    resolve_compatibility(work, database, frozen.parent, before, after, signed,
+                                          repairs, carried, repository_rows)
+                ahead_rows = [{"name": name, "installed_version": value[0], "locked_version": signed[name][0]}
+                              for name, value in ahead.items() if after[name] == value]
+                changes, expected_removals = generation_delta(before, after, repairs=repairs)
+                payloads = package_archives(work, work, pending, repository_rows, changes, payload, repairs=repairs)
+                deferred = set(previous.get("set_aside_packages", ())) if successor is not None else set()
+                catalog = restore_catalog(manifest, repository_rows)
+                requests = sorted((deferred | carried.keys()) & catalog.keys())
+                available = package_archives(work, work, pending, catalog, requests, payload)
+                plan, payloads, restored = prepare_packages(transaction, work, database, payloads, expected_removals,
+                                                            carried, before, available)
+                additions, removals = plan
+                after.update(restored)
+                carried.update(restored)
+                aside = set(removals) - set(expected_removals)
+                require(inventory(additions) == changes | restored and set(expected_removals) <= set(removals)
+                        and aside <= carried.keys(),
+                        "BrOS could not prepare the signed package plan. Nothing was changed.")
+                if aside:
+                    for name in aside:
+                        del after[name]
+                        del carried[name]
+                    generation_delta(before, after, repairs=repairs)
+                concrete = [{key: item[key] for key in ("name", "version", "arch", "sha256")}
+                            for _, item in payloads]
+                preview_frozen_upgrade(work, database, frozen.parent, payloads, removals, after, repository_rows)
+                require(all(not (sync / db.name).exists() for db in frozen.parent.glob("*.db")),
+                        "Fixed generation database paths are occupied.")
                 files = {path.name: digest(path) for path in frozen.parent.iterdir()}
+                existing = destination.exists()
+                if existing:
+                    require({path.name: digest(owned(path, file=True)) for path in owned(destination).iterdir()} == files,
+                            "An existing BrOS package generation differs from the signed release.")
                 data = {"phase": "prepared", "authorization": pending, "generation": generation,
                         "manifest_sha256": manifest_hash, "desktop_projection": desktop_projection(work, pending["commit"]),
                         "files": files, "before": rows(before),
                         "after": rows(after), "additions": concrete, "removals": removals}
+                if flatpak_skip:
+                    data["flatpak_skipped"] = True
+                if replacements:
+                    data["compatible_replacements"] = replacements
+                if carried:
+                    data["carried_packages"] = sorted(carried)
+                if ahead_rows:
+                    data["ahead_packages"] = ahead_rows
+                if repairs:
+                    data["compatibility_repairs"] = sorted(repairs)
+                deferred = (deferred | aside) - after.keys()
+                if deferred:
+                    data["set_aside_packages"] = sorted(deferred)
+                recovery_state = state
+                if successor is not None:
+                    recovery_state = checkpoint_dir(state, pending, create=True)
+                    data["previous"] = previous
+                    record(recovery_state / "recovery-plan.json", successor["plan"])
                 if protect is not None:
-                    protect(root, state, data, transaction.outgoing_paths, transaction.incoming_paths)
-                atomic(state / "pacman.conf.before", old)
+                    if root == Path("/") and manifest.get("root_hooks"):
+                        data["root_hooks"] = True
+                    protect(root, recovery_state, data, transaction.outgoing_paths, transaction.incoming_paths)
+                atomic(recovery_state / "pacman.conf.before", old)
                 record(journal, data)
+                if flatpak_skip:
+                    print(flatpak_skip, flush=True)
+                if ahead_rows:
+                    print(f"Keeping {len(ahead_rows)} packages that are newer than this release.", flush=True)
+                replaced_shell = ("noctalia" in before and "noctalia" in removals and
+                                  compare_versions(before["noctalia"][0], after["bros-qoopa"][0]) > 0)
+                repair_count = len(repairs) + int(replaced_shell)
+                if repair_count:
+                    label = "package" if repair_count == 1 else "packages"
+                    print(f"Putting back {repair_count} {label} this release needs at its own version.", flush=True)
+                if aside:
+                    print("BrOS is setting aside " + ", ".join(sorted(aside))
+                          + ". Undo restores them.", flush=True)
                 print("Locking in the tested BrOS package set…", flush=True)
 
-                require(digest(payload) == qoopa["sha256"] and
-                        payload.stat().st_size == manifest["qoopa"]["size"],
-                        "Private Qoopa archive changed after preparation.")
+                require(all(digest(path) == item["sha256"] and path.stat().st_size == item["size"]
+                            for path, item in payloads), "A private package archive changed after preparation.")
                 transaction.apply()
                 require(inventory(transaction.installed_from_disk()) == after, "Installed set differs from the solver plan.")
+                if check_libraries:
+                    require_desktop_libraries(root)
+                if restored:
+                    print("BrOS restored " + ", ".join(sorted(restored)) + " from the frozen package set.", flush=True)
                 flush_packages(root, database)
                 data["phase"] = "packages-applied"
                 record(journal, data)
@@ -334,19 +960,38 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 sync_dir(frozen.parent)
                 # Rename across directories requires write permission on the
                 # moved directory. All ancestors remain root-controlled.
-                frozen.parent.chmod(0o755)
-                frozen.parent.rename(destination)
-                destination.chmod(0o555)
-                sync_dir(destination)
-                sync_dir(repos)
+                if not existing:
+                    frozen.parent.chmod(0o755)
+                    frozen.parent.rename(destination)
+                    destination.chmod(0o555)
+                    sync_dir(destination)
+                    sync_dir(repos)
                 for db in destination.glob("*.db"):
                     atomic(sync / db.name, db.read_bytes(), 0o644)
                 atomic(config, (destination / "pacman.conf").read_bytes(), 0o644)
                 verify_generation(destination, files, config, sync)
                 if protect is not None:
-                    verify_boot(root, state)
+                    if data.get("root_hooks"):
+                        from fixed_release_recovery import boot_evidence, prune_boot_backups, read, verify_root_hook_boot
+                        saved = read(recovery_state / "recovery.json")
+                        # Import all helpers before exchanging the on-disk runtime.
+                        enrollment = saved["loader_enrollment"]
+                        signed = install_signed_root(work, pending["commit"], saved["uid"],
+                                                     repair_enrollment=enrollment["stale_raw"])
+                        verify_root_hook_boot(root, saved["boot"],
+                                              verifier=owned(Path("/usr/bin/sbverify"), file=True),
+                                              loader_enrollment=enrollment)
+                        data["post_boot"] = boot_evidence(root)
+                    else:
+                        verify_boot(root, recovery_state)
                     data["active_evidence"] = active_evidence(root)
+                record(state / "highest-generation.json", seen)
                 data["phase"] = "active"
                 record(journal, data)
+                if data.get("root_hooks"):
+                    install_signed_runtime(signed)
+                    # The committed generation remains usable if reclamation fails.
+                    with suppress(OSError, ValueError):
+                        prune_boot_backups(state, data)
                 return ("Locked in. Your system packages now stay on the set BrOS tested, until the next BrOS release. "
                         "Changed your mind? bro update undo")

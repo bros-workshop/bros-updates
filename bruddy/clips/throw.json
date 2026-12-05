@@ -1,0 +1,58 @@
+{
+  "name": "throw",
+  "_doc": "The graceful throw. 'Oh, okay.' He tucks his whole body into his head; the head sails a parabola, effect streaming behind it like a comet, eyes closed, enjoying it; limbs sprout just before touchdown with a little overshoot; a small flourish and a sparkle; he dusts off his shoulder like he meant it.",
+  "duration": 3.7, "loop": false, "interp": "ease", "anchor": "ground",
+  "base": "stand",
+  "base_set": {"turn": 0.6},
+  "view": {"w": 390, "h": 270, "anchor": [44, 16], "deck": "hellfire", "wall": [0.45, 0.45],
+           "set": [{"kind": "floor", "x0": -100, "x1": 400, "y": 0}]},
+  "beats": [
+    {"name": "anticipation", "t0": 0.0, "t1": 0.5},
+    {"name": "action", "t0": 0.5, "t1": 1.8},
+    {"name": "reaction", "t0": 1.8, "t1": 2.55, "hold": true},
+    {"name": "recovery", "t0": 2.55, "t1": 3.7}
+  ],
+  "events": [{"t": 1.82, "fx": "sparkle", "len": 0.65}, {"t": 1.8, "fx": "ring", "len": 0.5, "at": [0, 0]}],
+  "keys": [
+    {"t": 0.0, "pose": "stand", "set": {"turn": 0.6, "squash": 1.0, "sprout": 1.0, "gaze_x": 0.3}},
+    {"t": 0.22, "set": {"root_y": 25.0, "knee_n": -18, "knee_f": -14, "leg_n": 12, "leg_f": -2, "arm_n": 30, "arm_f": -30, "elbow_n": 20, "elbow_f": 22, "spine": 6, "gaze_x": 0.5, "gaze_y": 0.35, "torso_sq": 0.95}, "ease": "in3"},
+    {"t": 0.32, "set": {"sprout": 1.0, "squash": 1.0, "torso_sq": 0.95}, "ease": "in3"},
+    {"t": 0.52, "set": {"sprout": 0.0, "squash": 1.16, "torso_sq": 1.0}, "ease": "out"},
+    {"t": 0.64, "set": {"squash": 1.0}},
+
+    {"t": 0.0, "set": {"root_x": 0}, "ease": "hold"},
+    {"t": 0.5, "set": {"root_x": 0}, "ease": "linear"},
+    {"t": 1.78, "set": {"root_x": 236}, "ease": "hold"},
+    {"t": 0.5, "set": {"root_y": 25.0}, "ease": "out"},
+    {"t": 1.14, "set": {"root_y": 120}, "ease": "in"},
+    {"t": 1.78, "set": {"root_y": 27.0}},
+    {"t": 0.55, "set": {"head": -18, "fx_excite": 0.7}},
+    {"t": 1.14, "set": {"head": 0}},
+    {"t": 1.6, "set": {"head": 16, "fx_excite": 0.6}},
+    {"t": 1.8, "set": {"head": 0, "fx_excite": 0.3}},
+
+    {"t": 1.66, "set": {"sprout": 0.0, "squash": 1.0}, "ease": "back"},
+    {"t": 1.8, "set": {"squash": 0.84, "fx_impact": 1.0}},
+    {"t": 1.95, "set": {"squash": 1.07, "fx_impact": 0.2}},
+    {"t": 2.08, "set": {"sprout": 1.0, "squash": 1.0, "fx_impact": 0.0}},
+
+    {"t": 1.7, "set": {"leg_n": 18, "knee_n": -22, "leg_f": -16, "knee_f": -10, "arm_n": 75, "arm_f": -80, "elbow_n": 10, "elbow_f": -6, "spine": 3, "turn": 0.4}},
+    {"t": 2.1, "set": {"root_y": 24.6, "leg_n": 20, "knee_n": -34, "leg_f": -18, "knee_f": -12, "arm_n": 84, "arm_f": -88, "elbow_n": 6, "elbow_f": -4, "spine": -2, "gaze_x": 0.1, "gaze_y": 0.1}},
+    {"t": 2.25, "set": {"root_y": 25.2, "arm_n": 70, "elbow_n": 40, "arm_f": -86, "spine": -1}},
+    {"t": 2.5, "set": {"root_y": 27.0, "leg_n": 5, "knee_n": -6, "leg_f": -5, "knee_f": -4, "arm_n": 16, "elbow_n": 12, "arm_f": -16, "elbow_f": 12, "spine": 2, "ik_hand_n_w": 0}},
+    {"t": 2.85, "set": {"ik_hand_n_w": 1, "ik_hand_n": [-2.0, 15.5], "ik_hand_n_bend": 1, "head": -6, "gaze_x": -0.4, "gaze_y": -0.2}},
+    {"t": 2.97, "set": {"ik_hand_n": [1.5, 13.5]}},
+    {"t": 3.09, "set": {"ik_hand_n": [-2.0, 15.5]}},
+    {"t": 3.21, "set": {"ik_hand_n": [1.5, 13.5], "ik_hand_n_w": 1, "head": -6}},
+    {"t": 3.45, "set": {"ik_hand_n_w": 0, "head": 0, "gaze_x": 0.2, "gaze_y": 0.0}},
+    {"t": 3.7, "set": {"turn": 0.4}},
+
+    {"t": 0.0, "set": {"eyes": "open"}, "ease": "hold"},
+    {"t": 0.1, "set": {"eyes": "half"}, "ease": "hold"},
+    {"t": 0.36, "set": {"eyes": "squint"}, "ease": "hold"},
+    {"t": 0.62, "set": {"eyes": "closed"}, "ease": "hold"},
+    {"t": 1.62, "set": {"eyes": "wide"}, "ease": "hold"},
+    {"t": 1.98, "set": {"eyes": "half", "mouth": "smile"}, "ease": "hold"},
+    {"t": 2.5, "set": {"eyes": "half", "mouth": "none"}, "ease": "hold"}
+  ]
+}

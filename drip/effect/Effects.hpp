@@ -2,7 +2,7 @@
 //
 //   close effects (window snapshot, after it closed): burn (the approved hypr-burn fire), scatter, glitch-out
 //   open effects ("drop-ins", the LIVE window from Hyprland's window-transformer canvas):
-//       stardust (default), liquid, portal, glitch
+//       stardust (default), liquid, portal, glitch, spiral, smoke
 // glitch and glitch-out look like breakage: they are opt-in only (never default, never picked by `random`
 // unless glitch_opt_in is set) - the plugin enforces that, this library just draws.
 //
@@ -28,6 +28,10 @@ enum class Kind : int {
     LIQUID,      // open: liquid glass condenses into the window
     PORTAL,      // open: a spark tears open a ring portal the window appears through
     GLITCH,      // open: RGB split, block displacement, tears, smear, snap clean (opt-in)
+    SPIRAL,
+    SMOKE,
+    SLIME,
+    SHATTER,
     COUNT
 };
 constexpr int kKinds = (int)Kind::COUNT;
@@ -37,6 +41,7 @@ Kind        kindFromName(const std::string& name);  // Kind::NONE if unknown
 bool        isOpenKind(Kind k);                     // drop-ins (live window)
 bool        isCloseKind(Kind k);                    // closing window snapshot
 bool        isGlitchKind(Kind k);                   // opt-in only
+constexpr float shatterReducedDuration = .14f;
 float       defaultDuration(Kind k);                // seconds, full-send
 
 // How far effect k draws beyond the window box, in fb px: left, top, right, bottom.
@@ -48,6 +53,8 @@ class StardustFx;
 class PortalFx;
 class LiquidFx;
 class GlitchFx;
+class PebbleMesh;
+class ShatterMesh;
 
 class EffectLibrary {
   public:
@@ -60,7 +67,7 @@ class EffectLibrary {
     // effect that fails to build is disabled on its own and listed in `warnings` (one line each).
     bool init(std::string& err, std::string& warnings);
     void destroy();  // same context
-    bool ready(Kind k) const;
+    bool ready(Kind k, bool shatterReducedMotion = false) const;
     bool prepareFire(int fire, std::string& err);  // build a burn color variant (lazy otherwise)
 
     // Draw one frame of effect k into the bound framebuffer (viewport = the whole framebuffer, premultiplied
@@ -72,11 +79,19 @@ class EffectLibrary {
     bool benchParticles = true; // harness --bench only: false skips the stars / sparks pass (per-part timing)
 
   private:
+    void captureSlimeBackdrop(FrameInput& in);
+
+    PebbleMesh*       m_grains = nullptr;
+    GLuint            m_fade = 0, m_spiral = 0, m_smoke = 0;
     burn::BurnEffect* m_burn     = nullptr;
     StardustFx*       m_stardust = nullptr;
     PortalFx*         m_portal   = nullptr;
     LiquidFx*         m_liquid   = nullptr;
     GlitchFx*         m_glitch   = nullptr;
+    ShatterMesh*      m_shards = nullptr;
+    GLuint            m_shatter = 0, m_slime = 0;
+    GLuint            m_slimeBackdropFbo = 0, m_slimeBackdrop = 0;
+    int               m_slimeBackdropSize[2] = {};
     bool              m_ok[kKinds] = {};
     bool              m_ready      = false;
 };

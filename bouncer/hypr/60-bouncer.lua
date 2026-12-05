@@ -12,7 +12,7 @@ hl.layer_rule({ name = "hyprbro-bouncer", match = { namespace = "^hyprbro-bounce
 
 -- SUPER + L: lock with Bouncer (replaces the Noctalia lock bind from binds.lua).
 hl.unbind("SUPER + L")
-hl.bind("SUPER + L", hl.dsp.exec_cmd(bro .. " lock"))
+hl.bind("SUPER + L", hl.dsp.exec_cmd("HYPRBRO_DESKTOP_NOTICE=1 " .. bro .. " lock"))
 
 -- `bro lock preview` (and the one HyprBro Customize opens when you pick a lock screen option) floats in the
 -- middle of the screen instead of tiling into your layout.

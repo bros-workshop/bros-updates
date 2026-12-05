@@ -17,7 +17,7 @@ DRIP_NS_BEGIN namespace config {
     namespace {
         struct SValues {
             SP<Config::Values::CBoolValue>   enabled;
-            SP<Config::Values::CStringValue> open, close, fire, randomOpen, randomClose, perApp, palette;
+            SP<Config::Values::CStringValue> open, close, fire, randomOpen, randomClose, perApp, palette, smokeTheme;
             SP<Config::Values::CFloatValue>  openDuration, closeDuration;
             SP<Config::Values::CBoolValue>   glitchOptIn;
             SP<Config::Values::CStringValue> excludeClass, excludeTitle;
@@ -28,8 +28,9 @@ DRIP_NS_BEGIN namespace config {
             SP<Config::Values::CFloatValue>  soundVolume;
             SP<Config::Values::CStringValue> soundFile;
             SP<Config::Values::CBoolValue>   keepPopin, openFullscreen, refraction;
-            SP<Config::Values::CFloatValue>  quality;
-            SP<Config::Values::CIntValue>    maxFps, debugPaceHz;
+            SP<Config::Values::CFloatValue>  quality, shatterForce;
+            SP<Config::Values::CBoolValue>   shatterReducedMotion;
+            SP<Config::Values::CIntValue>    maxFps, debugPaceHz, combo;
             SP<Config::Values::CIntValue>    blurXray;
             SP<Config::Values::CBoolValue>   scanlines;
             SP<Config::Values::CFloatValue>  debugHold, debugSeed;
@@ -63,6 +64,11 @@ DRIP_NS_BEGIN namespace config {
             std::string source = "\x01<unset>";
             SPalette    pal;
         } g_palette;
+
+        struct SSmokeThemeCache {
+            std::string source;
+            drip::SmokeTheme theme;
+        } g_smokeTheme;
 
         constexpr const char* DEFAULT_RANDOM_OPEN  = "stardust:3 liquid:2 portal:2 glitch:1";
         constexpr const char* DEFAULT_RANDOM_CLOSE = "burn:3 scatter:2 glitch-out:1";
@@ -113,8 +119,8 @@ DRIP_NS_BEGIN namespace config {
         using namespace Config::Values;
         auto& v        = g_values;
         v.enabled      = makeShared<CBoolValue>("plugin:drip:enabled", "window effects on/off (open and close)", true);
-        v.open         = makeShared<CStringValue>("plugin:drip:open", "open effect: stardust liquid portal glitch shuffle random none or a pipe-delimited set", "stardust");
-        v.close        = makeShared<CStringValue>("plugin:drip:close", "close effect: burn scatter glitch-out shuffle random none or a pipe-delimited set", "burn");
+        v.open         = makeShared<CStringValue>("plugin:drip:open", "open effect: stardust liquid portal glitch spiral smoke shuffle random none or a pipe-delimited set", "stardust");
+        v.close        = makeShared<CStringValue>("plugin:drip:close", "close effect: burn scatter glitch-out slime shatter shuffle random none or a pipe-delimited set", "burn");
         v.fire         = makeShared<CStringValue>("plugin:drip:fire", "burn colors: inferno spirit hellfire palette", "inferno");
         v.openDuration = makeShared<CFloatValue>("plugin:drip:open_duration", "open effect length in seconds (0 = the effect's own)", 0.F,
                                                  SFloatValueOptions{.min = 0.F, .max = 10.F});
@@ -128,6 +134,7 @@ DRIP_NS_BEGIN namespace config {
         v.perApp      = makeShared<CStringValue>("plugin:drip:per_app", "per-app rules: \"<class regex | class:re | title:re> => open=<fx> close=<fx> duration=<s> | none ; ...\"",
                                                  "");
         v.palette      = makeShared<CStringValue>("plugin:drip:palette", "deck colors for stardust/portal/palette fire: 2-8 hex colors", DEFAULT_PALETTE);
+        v.smokeTheme   = makeShared<CStringValue>("plugin:drip:smoke_theme", "Smoke deck colors: muted, surface, accent (#rrggbb)", "");
         v.excludeClass = makeShared<CStringValue>("plugin:drip:exclude_class", "regex: windows whose class matches get no effects (games, launcher...)",
                                                   DEFAULT_EXCLUDE_CLASS);
         v.excludeTitle = makeShared<CStringValue>("plugin:drip:exclude_title", "regex: windows whose title matches get no effects (empty = off)", "");
@@ -143,7 +150,7 @@ DRIP_NS_BEGIN namespace config {
         v.keepPopin   = makeShared<CBoolValue>("plugin:drip:keep_popin", "open effects play on top of Hyprland's windowsIn animation instead of replacing it", false);
         v.openFullscreen = makeShared<CBoolValue>("plugin:drip:open_fullscreen", "also play open effects for windows that open fullscreen", false);
         v.quality        = makeShared<CFloatValue>("plugin:drip:quality", "1 = full-send, 0.5 = chill (fewer particles, shorter)", 1.F, SFloatValueOptions{.min = 0.25F, .max = 1.F});
-        v.refraction     = makeShared<CBoolValue>("plugin:drip:refraction", "liquid refracts what is behind the window", true);
+        v.refraction     = makeShared<CBoolValue>("plugin:drip:refraction", "liquid, spiral, and slime refract what is behind the window", true);
         v.maxFps         = makeShared<CIntValue>("plugin:drip:max_fps", "effects never step faster than this (0 = each monitor's refresh rate; chill = 30)", 0,
                                                  SIntValueOptions{.min = 0, .max = 500});
         v.blurXray       = makeShared<CIntValue>("plugin:drip:blur_xray",
@@ -156,14 +163,18 @@ DRIP_NS_BEGIN namespace config {
                                                  SIntValueOptions{.min = 0, .max = 1000});
         v.debugHold      = makeShared<CFloatValue>("plugin:drip:debug_hold", "test only: freeze every effect at this progress, 0..1 (-1 = off)", -1.F,
                                                    SFloatValueOptions{.min = -1.F, .max = 1.F});
+        v.shatterForce = makeShared<CFloatValue>("plugin:drip:shatter_force", "Shatter force from calm (0) to violent (1)", .5F,
+                                               SFloatValueOptions{.min = 0.F, .max = 1.F});
+        v.shatterReducedMotion = makeShared<CBoolValue>("plugin:drip:shatter_reduced_motion", "Shatter-only reduced-motion crossfade", false);
+        v.combo          = makeShared<CIntValue>("plugin:drip:combo", "slime: number of cuts", 1, SIntValueOptions{.min = 1, .max = 3});
         v.debugSeed      = makeShared<CFloatValue>("plugin:drip:debug_seed", "test only: seed of new effects, 0..1 (-1 = random)", -1.F,
                                                    SFloatValueOptions{.min = -1.F, .max = 1.F});
 
         const SP<IValue> all[] = {v.enabled,      v.open,          v.close,         v.fire,        v.openDuration, v.closeDuration, v.randomOpen,
-                                  v.randomClose,  v.glitchOptIn,   v.perApp,        v.palette,     v.excludeClass, v.excludeTitle,  v.minSize,
+                                  v.randomClose,  v.glitchOptIn,   v.perApp,        v.palette,     v.smokeTheme,     v.excludeClass, v.excludeTitle,  v.minSize,
                                   v.maxConcurrent, v.blur,         v.neighborDelay, v.sound,       v.soundVolume,  v.soundFile,     v.keepPopin,
                                   v.openFullscreen, v.quality,     v.refraction,    v.maxFps,      v.blurXray,     v.debugPaceHz,   v.debugHold,
-                                  v.debugSeed,     v.scanlines};
+                                  v.debugSeed,     v.scanlines, v.combo, v.shatterForce, v.shatterReducedMotion};
         for (const auto& val : all) {
             if (!HyprlandAPI::addConfigValueV2(PHANDLE, val)) {
                 err = std::string("could not register config value ") + val->name();
@@ -181,6 +192,7 @@ DRIP_NS_BEGIN namespace config {
         g_wOpen   = {};
         g_wClose  = {};
         g_palette = {};
+        g_smokeTheme = {};
         g_openSelection = {};
         g_closeSelection = {};
     }
@@ -278,6 +290,10 @@ DRIP_NS_BEGIN namespace config {
         return floatValue(g_values.quality, 1.F, 0.25F, 1.F);
     }
 
+    int combo() {
+        return g_values.combo ? std::clamp<int>(g_values.combo->value(), 1, 3) : 1;
+    }
+
     bool refraction() {
         return !g_values.refraction || g_values.refraction->value();
     }
@@ -294,6 +310,14 @@ DRIP_NS_BEGIN namespace config {
     int blurXray() {
         const auto v = g_values.blurXray ? g_values.blurXray->value() : 1;
         return (int)std::clamp<int64_t>(v, 0, 2);
+    }
+
+    float shatterForce() {
+        return floatValue(g_values.shatterForce, .5F, 0.F, 1.F);
+    }
+
+    bool shatterReducedMotion() {
+        return g_values.shatterReducedMotion && g_values.shatterReducedMotion->value();
     }
 
     int debugPaceHz() {
@@ -321,6 +345,16 @@ DRIP_NS_BEGIN namespace config {
             }
         }
         return g_palette.pal;
+    }
+
+    const drip::SmokeTheme& smokeTheme() {
+        const std::string source = strValue(g_values.smokeTheme, "");
+        if (source != g_smokeTheme.source) {
+            g_smokeTheme = {source, {}};
+            if (!source.empty() && !drip::SmokeTheme::parse(source, g_smokeTheme.theme))
+                LOG(Log::ERR, "[hypr-drip] invalid plugin:drip:smoke_theme, using Golden Era colors");
+        }
+        return g_smokeTheme.theme;
     }
 
     bool excluded(const std::string& windowClass, const std::string& windowTitle) {

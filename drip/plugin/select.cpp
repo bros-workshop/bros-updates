@@ -32,8 +32,8 @@ DRIP_NS_BEGIN
         }
 
         // Shared exclusions for both directions. Empty string = allowed.
-        std::string commonExclusion(const PHLWINDOW& w) {
-            if (!config::enabled())
+        std::string commonExclusion(const PHLWINDOW& w, bool shatterReducedMotion = false) {
+            if (!config::enabled() && !shatterReducedMotion)
                 return "plugin:drip:enabled is off";
             if (w->backend().traits().overrideRedirect)
                 return "X11 override-redirect (menu/tooltip)";
@@ -99,7 +99,8 @@ DRIP_NS_BEGIN
     SChoice chooseClose(const PHLWINDOW& w, bool probe) {
         if (!w)
             return no("no window");
-        if (auto why = commonExclusion(w); !why.empty())
+        const bool reduced = config::shatterReducedMotion();
+        if (auto why = commonExclusion(w, reduced); !why.empty())
             return no(why);
 
         const auto& META = w->metadata();
@@ -111,7 +112,10 @@ DRIP_NS_BEGIN
         const float dur = rule ? rule->closeDuration : 0.F;
         if (kind == drip::Kind::NONE)
             return no("close effect is none");
-        return SChoice{.kind = kind, .duration = durationFor(kind, dur), .why = {}};
+        if (reduced && kind != drip::Kind::SHATTER)
+            return no("reduced motion uses the compositor for other effects");
+        return SChoice{.kind = kind, .duration = reduced ? drip::shatterReducedDuration : durationFor(kind, dur),
+                       .shatterReducedMotion = reduced, .why = {}};
     }
 
 DRIP_NS_END

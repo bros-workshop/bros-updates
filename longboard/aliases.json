@@ -1,0 +1,9 @@
+{
+  "about": "Decks that were renamed. An old id keeps working everywhere, forever: LongBoard resolves it to the new one (deck.canonical), and so do the components that key on a deck's id. Add a line here when a deck is renamed; never remove one. A name a deck was only ever called (brainfreeze) may be listed too, so it stays typeable.",
+  "decks": {
+    "sunset-cruise": "vaporwave",
+    "root-access": "hackerman",
+    "brain-freeze": "hyperborea",
+    "brainfreeze": "hyperborea"
+  }
+}

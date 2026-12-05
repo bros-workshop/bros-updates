@@ -142,7 +142,7 @@ def kitty_conf(lvl: str | None = None) -> str:
          f"mark2_foreground {fallback[1]}",
          f"mark3_foreground {fallback[2]}",
          f"mark1_background {bg}", f"mark2_background {bg}", f"mark3_background {bg}",
-         f"watcher {env.LINGO / 'term' / 'kitty_watcher.py'}",
+         f"watcher {env.STABLE_LINGO / 'term' / 'kitty_watcher.py'}",
          ""]
     for i, n in enumerate(ORDER):
         L.append(f"color{i:<2} {a['normal'][n]}")
@@ -165,10 +165,10 @@ def kitty_conf(lvl: str | None = None) -> str:
           "",
           "# the HyprBro shell setup keys off this (prompt segment, CTRL+Space palette, MOTD)",
           "env HYPRBRO_TERM=1",
-          f"env HYPRBRO_ROOT={env.ROOT}",
+          f"env HYPRBRO_ROOT={env.STABLE_ROOT}",
           "",
           "# CTRL+SHIFT+/ — the map of everything, in a pager over this window",
-          f"map ctrl+shift+slash launch --type=overlay --title 'bro what' sh -c 'FORCE_COLOR=3 \"{env.LINGO}/bin/bro-what\" | less -R'",
+          f"map ctrl+shift+slash launch --type=overlay --title 'bro what' sh -c 'FORCE_COLOR=3 \"{env.STABLE_LINGO}/bin/bro-what\" | less -R'",
           ""]
     local = env.lingo_config() / "kitty-local.conf"
     L.append(f"include {local}")
@@ -283,7 +283,7 @@ def user_shell() -> str:
 
 def shell_argv(shell: str) -> tuple[list[str], dict]:
     name = os.path.basename(shell)
-    sh = env.LINGO / "shell"
+    sh = env.STABLE_LINGO / "shell"
     extra = {}
     if name == "fish":
         # __bro_term_shell (not exported): this shell, and only this one, gets the cosmetics

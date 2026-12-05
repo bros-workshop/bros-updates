@@ -14,16 +14,18 @@
         {"value": "liquid", "label": "Liquid", "help": "beads of liquid glass flow together into the window", "preview": {"glyph": "droplet"}},
         {"value": "portal", "label": "Portal", "help": "a ring of deck-colored energy tears open", "preview": {"glyph": "circle-dashed"}},
         {"value": "glitch", "label": "Glitch", "help": "opt-in: it looks like breakage on purpose", "preview": {"glyph": "bolt"}, "opt_in": true},
-        {"value": "pebbles", "label": "Pebbles", "help": "smooth stones drop into place to reveal the window", "preview": {"glyph": "circle"}},
-        {"value": "ink", "label": "Ink", "help": "ink blooms across the window as it comes into view", "preview": {"glyph": "droplet"}}
+        {"value": "spiral", "label": "Spiral", "help": "clear glass beads spiral outward to reveal the window", "preview": {"image": "{root}/drip/customize/previews/fx-spiral.jpg", "loop": "{root}/drip/customize/previews/fx-spiral.webp"}},
+        {"value": "smoke", "label": "Smoke", "help": "layered smoke curls upward as the window comes into view", "preview": {"image": "{root}/drip/customize/previews/fx-smoke.jpg", "loop": "{root}/drip/customize/previews/fx-smoke.webp"}}
       ] },
       {"key": "close_pool", "label": "Closing", "type": "pool", "default": ["burn"], "help": "Select one effect to use it every time, several to shuffle, or clear them all for Hyprland’s animation.", "min": 0, "choices": [
         {"value": "burn", "label": "Burn", "help": "a roaring front sweeps the window into embers and ash", "preview": {"glyph": "flame"}},
         {"value": "scatter", "label": "Scatter", "help": "glowing grains become stars and spiral away", "preview": {"glyph": "stars"}},
         {"value": "glitch-out", "label": "Glitch out", "help": "opt-in: a CRT power-off", "preview": {"glyph": "device-tv-off"}, "opt_in": true},
-        {"value": "shatter", "label": "Shatter", "help": "the window breaks into glass shards that tumble away", "preview": {"glyph": "diamond"}},
-        {"value": "slime", "label": "Slime", "help": "the window melts into dripping slime", "preview": {"glyph": "droplet"}}
+        {"value": "shatter", "label": "Shatter", "help": "Prism light strikes the window and sends faceted glass flying.", "preview": {"image": "{root}/drip/customize/previews/fx-shatter.jpg", "loop": "{root}/drip/customize/previews/fx-shatter.webp"}},
+        {"value": "slime", "label": "Slime", "help": "The window turns to glass jelly and breaks along one to three cuts.", "preview": {"image": "{root}/drip/customize/previews/fx-slime.jpg", "loop": "{root}/drip/customize/previews/fx-slime.webp"}}
       ] },
+      {"key": "shatter_force", "label": "Shatter force", "type": "choice", "default": 0.5, "help": "Set how hard the glass is thrown when a window closes. For a custom value from 0 to 1, use bro fx set shatter_force.", "choices": [{"value": 0.0, "label": "Calm", "help": "Glass plates fall gently away.", "preview": {"image": "{root}/drip/customize/previews/fx-shatter-force-calm.jpg", "loop": "{root}/drip/customize/previews/fx-shatter-force-calm.webp"}}, {"value": 0.5, "label": "Punchy", "help": "The strike sends glass outward and toward you.", "preview": {"image": "{root}/drip/customize/previews/fx-shatter-force-punchy.jpg", "loop": "{root}/drip/customize/previews/fx-shatter-force-punchy.webp"}, "pick": true}, {"value": 1.0, "label": "Violent", "help": "Glass flies faster and spins farther.", "preview": {"image": "{root}/drip/customize/previews/fx-shatter-force-violent.jpg", "loop": "{root}/drip/customize/previews/fx-shatter-force-violent.webp"}}]},
+      {"key": "combo", "label": "Slime cuts", "type": "choice", "default": 1, "help": "Set how many cuts split the window before it falls.", "choices": [{"value": 1, "label": "One", "preview": {"image": "{root}/drip/customize/previews/fx-slime.jpg", "loop": "{root}/drip/customize/previews/fx-slime.webp"}}, {"value": 2, "label": "Two", "preview": {"image": "{root}/drip/customize/previews/fx-combo-2.jpg", "loop": "{root}/drip/customize/previews/fx-combo-2.webp"}}, {"value": 3, "label": "Three", "preview": {"image": "{root}/drip/customize/previews/fx-combo-3.jpg", "loop": "{root}/drip/customize/previews/fx-combo-3.webp"}}]},
       {"key": "fire", "label": "Fire color", "type": "choice", "default": "inferno", "choices": [
         {"value": "inferno", "label": "Inferno", "preview": {"swatch": "heat"}},
         {"value": "spirit", "label": "Spirit (blue)", "preview": {"glyph": "flame"}},
@@ -33,7 +35,7 @@
     ] },
     { "title": "Per app", "options": [
       {"key": "per_app", "label": "Apps with their own effects", "help": "first match wins; tap a field to cycle it, x removes the app", "type": "map", "placeholder": "app class, e.g. kitty", "default": {}, "fields": [
-        {"name": "open", "short": "in", "label": "Opening", "choices": ["stardust", "liquid", "portal", "glitch", "pebbles", "ink", "none"]},
+        {"name": "open", "short": "in", "label": "Opening", "choices": ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "none"]},
         {"name": "close", "short": "out", "label": "Closing", "choices": ["burn", "scatter", "glitch-out", "shatter", "slime", "none"]}
       ] },
       {"key": "glitch_opt_in", "label": "Let 'surprise me' pick glitch", "type": "toggle", "default": false}

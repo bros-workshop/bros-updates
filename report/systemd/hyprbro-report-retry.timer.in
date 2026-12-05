@@ -1,0 +1,7 @@
+[Unit]
+Description=BrOS report retry schedule
+ConditionPathExists=@STATE@/report/pending.json
+
+[Timer]
+OnCalendar=hourly
+Unit=hyprbro-report@retry.service

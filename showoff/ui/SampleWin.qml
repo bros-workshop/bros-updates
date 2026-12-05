@@ -10,6 +10,14 @@ FloatingWindow {
     property string openFx: "none"
     property string closeFx: "burn"
     property var deck: ({})
+    // The film drives the bars from its score's spectrum (showoff/film/score.py): one level per column, 0..1,
+    // for the frame on screen. Empty = the procedural wave below.
+    property var specLevels: []
+    property var specPeaks: []
+    property int specCols: 16
+    property int specRows: 8
+    property string track: ""               // the player's track title (the film names it after the deck's mix)
+    property string termHtml: ""            // the terminal's page as rich text: real sentences and their captured output
     title: "bro-showoff-" + kind + "-" + openFx + "-" + closeFx
     color: Theme.alpha(Theme.surface, 1.0)
     implicitWidth: 720
@@ -22,8 +30,19 @@ FloatingWindow {
         Behavior on color { ColorAnimation { duration: 700 } }
 
         // ---------------------------------------------------------------- term: the bro sentences in deck colors
+        Text {
+            visible: w.kind === "term" && w.termHtml !== ""
+            anchors.fill: parent
+            anchors.margins: 14
+            clip: true
+            textFormat: Text.RichText
+            text: w.termHtml
+            color: Theme.fg
+            font.family: Theme.fontMono
+            font.pixelSize: 13
+        }
         Column {
-            visible: w.kind === "term"
+            visible: w.kind === "term" && w.termHtml === ""
             anchors.fill: parent
             anchors.margins: Math.max(18, parent.width * 0.035)
             spacing: Math.max(6, parent.height * 0.018)
@@ -59,12 +78,14 @@ FloatingWindow {
 
         // ---------------------------------------------------------------- tunes: now playing with an LED spectrum
         Item {
+            id: tunes
             visible: w.kind === "tunes"
             anchors.fill: parent
             anchors.margins: Math.max(18, parent.width * 0.04)
+            readonly property bool wide: w.specLevels.length > 0      // scored: the bars get the lower half, full width
             Image {
                 id: art
-                width: Math.min(parent.height * 0.62, parent.width * 0.42); height: width
+                width: tunes.wide ? Math.min(parent.height * 0.34, parent.width * 0.30) : Math.min(parent.height * 0.62, parent.width * 0.42); height: width
                 source: Theme.url(w.deck.wallpaper || "")
                 fillMode: Image.PreserveAspectCrop
                 sourceSize.width: 512
@@ -76,32 +97,48 @@ FloatingWindow {
                 anchors.right: parent.right; anchors.top: art.top
                 spacing: 6
                 Text { text: "NOW PLAYING"; color: Theme.accent; font.family: Theme.fontHud; font.pixelSize: 13; font.letterSpacing: 3 }
-                Text { width: parent.width; elide: Text.ElideRight; text: (w.deck.title || "Golden Era") + " (night mix)"
+                // "Golden Era (Original Mix)": the deck's name, and its mix on a line of its own
+                readonly property int cutAt: w.track.indexOf(" (")
+                Text { width: parent.width; elide: Text.ElideRight
+                       text: w.track ? (parent.cutAt > 0 ? w.track.slice(0, parent.cutAt) : w.track) : (w.deck.title || "Golden Era") + " (night mix)"
                        color: Theme.fg; font.family: Theme.fontUi; font.weight: Font.Bold; font.pixelSize: Math.max(18, w.height * 0.05) }
+                Text { visible: w.track !== "" && parent.cutAt > 0; width: parent.width; elide: Text.ElideRight
+                       text: w.track.slice(parent.cutAt + 1)
+                       color: Theme.mix(Theme.accent, Theme.fg, 0.45); font.family: Theme.fontUi; font.weight: Font.DemiBold
+                       font.pixelSize: Math.max(14, w.height * 0.036) }
                 Text { text: "BrOS radio"; color: Theme.label; font.family: Theme.fontUi; font.pixelSize: Math.max(13, w.height * 0.032) }
             }
             Row {
                 id: spec
-                anchors.left: art.right; anchors.leftMargin: parent.width * 0.05
-                anchors.right: parent.right; anchors.bottom: art.bottom
-                height: art.height * 0.42
-                spacing: 3
+                x: tunes.wide ? 0 : art.width + parent.width * 0.05
+                width: parent.width - x
+                height: tunes.wide ? parent.height - art.height - parent.height * 0.06 : art.height * 0.42
+                y: tunes.wide ? parent.height - height : art.height - height
+                spacing: 4
                 property real phase: 0
-                NumberAnimation on phase { from: 0; to: 6.283; duration: 2400; loops: Animation.Infinite; running: w.kind === "tunes" && !Theme.less }
+                NumberAnimation on phase { from: 0; to: 6.283; duration: 2400; loops: Animation.Infinite; running: w.kind === "tunes" && !Theme.less && w.specLevels.length === 0 }
                 Repeater {
-                    model: 16
+                    model: w.specCols
                     Column {
-                        width: (spec.width - 15 * 3) / 16
+                        id: bar
+                        width: (spec.width - (w.specCols - 1) * 4) / w.specCols
                         anchors.bottom: parent.bottom
                         spacing: 2
-                        readonly property real lvl: Theme.less ? 0.35 + 0.3 * Math.sin(index * 0.9)
+                        // the deck's rainbow runs left to right across the columns
+                        readonly property real along: w.specCols > 1 ? index / (w.specCols - 1) * (Theme.rainbow.length - 1) : 0
+                        readonly property color tint: Theme.mix(Theme.rb(Math.floor(along)), Theme.rb(Math.min(Theme.rainbow.length - 1, Math.floor(along) + 1)), along - Math.floor(along))
+                        readonly property bool scored: w.specLevels.length > index
+                        readonly property real lvl: scored ? w.specLevels[index]
+                            : Theme.less ? 0.35 + 0.3 * Math.sin(index * 0.9)
                             : 0.5 + 0.45 * Math.sin(spec.phase * (1 + index % 3) + index * 0.8) * Math.cos(spec.phase * 0.5 + index * 0.3)
+                        readonly property int cap: scored && w.specPeaks.length > index ? Math.min(w.specRows - 1, Math.floor(w.specPeaks[index] * w.specRows)) : -1
                         Repeater {
-                            model: 8
+                            model: w.specRows
                             Rectangle {
-                                width: parent.width; height: (spec.height - 14) / 8
-                                color: Theme.rb(Math.floor((7 - index) / 2))
-                                opacity: (7 - index) / 8 < parent.lvl ? 0.95 : 0.10
+                                readonly property int row: w.specRows - 1 - index          // 0 = the bottom LED
+                                width: bar.width; height: (spec.height - (w.specRows - 1) * 2) / w.specRows
+                                color: row === bar.cap && row / w.specRows >= bar.lvl ? Theme.hot : bar.tint
+                                opacity: row / w.specRows < bar.lvl ? 0.95 : row === bar.cap ? 0.8 : 0.10
                             }
                         }
                     }

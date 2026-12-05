@@ -330,3 +330,1961 @@ names = ["plasma style", "plasma look", "cursor trail look", "change the plasma"
 body = "Five looks, four knobs on top. Everything applies live; `bro plasma set look classic` is the original."
 steps = [["bro plasma looks", "see the looks"], ["bro make the plasma silk", "pick one"], ["bro make the plasma swirl more", "turn a knob on top"], ["bro plasma get", "what you ride now"], ["bro make the plasma classic", "the original again"]]
 see = ["concept:plasma", "plasma set"]
+
+# ======================================================================================= mouse effects (fluid/EFFECTS.md)
+[[command]]
+path = "mouse"
+exe = "mouse"
+default = "get"
+summary = "what follows your mouse (plasma, hackerman, ...) and its settings"
+safety = "read"
+body = """
+The mouse effect is what follows your pointer on the desktop, behind your windows. Every deck pairs one (Root
+Access: **Hackerman**, code rain that falls out of your cursor along its path and drizzles when you rest; the
+rest: the **plasma**). `bro set mouse effect hackerman` picks one for every deck until
+`bro set mouse effect default`. Hyperborea pairs **Dry Ice** in aurora colors. Each effect has its own settings: `bro set mouse density 0.8`.
+Applies live, nothing restarts. Off in games and fullscreen, cheaper on chill, nothing at all when it has settled.
+"""
+examples = [["bro mouse", "the effect in use and its settings"], ["bro mouse effects", "every effect"],
+            ["bro set mouse effect hackerman", "code rain on every deck"], ["bro set mouse effect default", "each deck's own pick"]]
+see = ["concept:mouse-effect", "bro plasma"]
+validate = { kind = "source", files = ["fluid/bin/bro-mouse", "fluid/lib/mouse.py"], subs = "case", ignore = ["--json", "--output", "--close", "--replay", "--bg", "--every", "--frames", "--from", "--path", "--scale", "--set", "--size", "--pass-auto", "--passes"] }
+
+[[command]]
+path = "mouse effects"
+summary = "the mouse effects, one line each (* = in use)"
+safety = "read"
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "mouse get"
+summary = "the effect in use and every setting, or one bare value"
+safety = "read"
+args = [{ name = "WHAT", optional = true, values = [["effect", "what follows the mouse: plasma, hackerman, dryice, hellfire, adhd, zalgo, none (default = each deck's pick)"], ["glass", "how often what moves behind frosted glass (your bar, windows you can see through) catches up: every, paced or held"], ["hackerman.density", "how many columns rain when you sweep (a slow drag only drips)"], ["hackerman.length", "how many glyphs trail behind each falling head"], ["hackerman.speed", "glyphs per second each stream falls"], ["hackerman.size", "glyph height in logical pixels (always drawn crisp, pixel for pixel)"], ["hackerman.glow", "phosphor bloom around each glyph, strongest on the heads"], ["hackerman.drizzle", "when the cursor rests, how often a thin stream drips from it (0 = none)"], ["hackerman.brightness", "overall strength of the rain"], ["hackerman.smoke", "a dark glass strip behind each stream so the code reads over busy wallpapers (0 = none)"], ["hackerman.palette", "Colors"], ["hackerman.glyphs", "Glyphs"], ["dryice.amount", "how much fog comes off the cursor"], ["dryice.reach", "how far the fog radiates out from the cursor before it thins away"], ["dryice.weight", "how heavy the fog is: 0 floats, 1 sinks and banks along the bottom"], ["dryice.linger", "how long the fog hangs in the air before it thins away"], ["dryice.density", "how opaque the fog is (the wallpaper always shows through)"], ["dryice.curl", "how much the fog rolls and curls as it spreads"], ["dryice.glow", "the colored light glowing inside the fog"], ["dryice.strength", "how strongly the colored light tints the white fog (0 = plain white)"], ["dryice.drift", "how fast the colors drift and turn through the fog"], ["dryice.spill", "the breathing halo around a cursor at rest (0 = none: fog only while you move)"], ["dryice.color", "Colors"], ["hellfire.torch", "your arrow burns: a fire wraps it, streams back as you move"], ["hellfire.torch_size", "how tall the fire around your pointer burns at rest"], ["hellfire.pointer_size", "your cursor size, so the fire wraps the whole pointer (48 is the BrOS default)"], ["hellfire.warmth", "pale candle gold (low) to deep ember orange (high)"], ["hellfire.flicker", "how much and how fast the flame wavers; low is a candle in still air"], ["hellfire.front", "how much of the fire passes in front of your cursor, engulfing it (0 = behind only); your cursor always stays readable"], ["hellfire.glow_radius", "how far that light falls off"], ["hellfire.glow", "the warm light the flame pools on your wallpaper"], ["hellfire.embers", "embers drifting up from the fire, and sparks thrown as you move"], ["hellfire.pilot", "seconds of stillness before the torch sinks to a glowing ember (0 = never). The ember is about a third less work than the resting torch, and it never goes out; for nothing at rest, turn Fire on the pointer off"], ["hellfire.plume", "the body of fire left along your path as you move: how full it is and how long it burns"], ["hellfire.feathers", "how fine the feathery barbs along the moving flame are"], ["hellfire.ruffle", "how much the feathers ruffle as you move and flare when you turn"], ["hellfire.lag", "how far the fire leans and streams back behind a moving pointer"], ["hellfire.wake", "small soft tufts of flame that peel off the fire as you move"], ["hellfire.scorch", "fast moves drag a burning line that chars, smolders and heals"], ["hellfire.threshold", "how fast you have to move to light the trail"], ["hellfire.flame_height", "how tall the trail flames reach"], ["hellfire.flame_intensity", "how hard the trail flames roar, and how long the white-hot front behind the cursor is"], ["hellfire.heat", "how strongly the hot air bends what is around the fire (0 = off; 1 is deliberately too much; needs the Outline plugin)"], ["hellfire.sparks", "sparks thrown per 100 px of blazing trail"], ["hellfire.spark_life", "seconds a spark glows"], ["hellfire.heat_radius", "how far the shimmer of hot air reaches around your pointer in every direction (0 = only the column above the fire)"], ["hellfire.heat_redraw", "how far around your pointer the screen is redrawn while heat shows; raise it if you see a faint flicker by the cursor (0 = only what changed, 1000 = the whole screen, the most work)"], ["hellfire.char_darkness", "how black the burn mark is"], ["hellfire.char_width", "width of the burn mark at full blaze (wider on the fastest stretch)"], ["hellfire.smolder", "seconds the cracks glow, cooling from orange to dull red"], ["hellfire.heal", "seconds the crust takes to blow away as ash"], ["hellfire.cracks", "how finely the crust cracks into glowing plates"], ["hellfire.fire", "the color of the whole fire"], ["hellfire.intensity", "everything at once"], ["hellfire.smoke", "thin smoke off the smoldering trail"], ["hellfire.heat_windows", "how much of the heat also bends your windows and the bar (0 = only the desktop behind them; 1 = everything equally); your cursor always stays crisp"], ["adhd.style", "how the sun's slices stretch behind you"], ["adhd.sun_size", "how wide the resting sun is behind your pointer"], ["adhd.stretch", "the longest the sun stretches behind a fast move, in sun widths (0 = it never stretches)"], ["adhd.lag", "how much of your recent path the stretched sun covers, in seconds of movement"], ["adhd.step_size", "ribbon: how long each step of the staircase is, in sun radii (short steps look smooth, long steps look bold)"], ["adhd.slab_height", "how tall the stretched bars are"], ["adhd.ghost", "slices: the thin lines of light that join the four slabs into one staircase (0 = none)"], ["adhd.cap", "what the solid top half of the sun does while it stretches"], ["adhd.taper", "how much the stretched top half narrows toward its end (0 = full height all the way)"], ["adhd.glint", "how bright the chrome glint is"], ["adhd.shift", "how far the screen slips sideways in rows between the stretched bars (0 = off)"], ["adhd.shift_windows", "how much of the slip also bends your windows and the bar (0 = only the desktop behind them); your cursor always stays crisp"], ["adhd.halo", "the warm light around the resting sun"], ["adhd.glow", "the glow off the sun and its bars"], ["adhd.sink", "how far the sun dips toward its horizon while you move fast, in sun radii (0 = it stays up)"], ["adhd.fold_back", "seconds each bar takes to slide home after you stop (the far end goes first)"], ["adhd.rise", "seconds the sun takes to rise back up once everything is home"], ["adhd.sunset", "seconds the sun takes to set before the effect goes idle (0 = it just goes)"], ["adhd.front", "how strongly the sun shows in front of a window while your pointer is over one (0 = never; your cursor stays on top)"], ["adhd.palette", "the sun's colors"], ["zalgo.glitch", "how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back"], ["zalgo.split", "how far the colors split apart around your pointer (chromatic aberration)"], ["zalgo.planes", "the two colors the split separates into"], ["zalgo.bend", "the digital heat haze that bends what is around your pointer"], ["zalgo.steps", "how readily the haze breaks into hard steps when you move"], ["zalgo.tears", "thin tears flicking through the glitch (0 = none)"], ["zalgo.drag", "a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)"], ["zalgo.wake_heal", "how long the smear takes to heal"], ["zalgo.bursts", "how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)"], ["zalgo.burst_size", "how hard a burst shoves the picture sideways"], ["zalgo.blocks", "broken video blocks riding in the bursts"], ["zalgo.dust", "stuck pixels shed by your pointer as it moves (0 = none)"], ["zalgo.shards", "little corrupted pieces of the screen that break off and drift away (0 = none)"], ["zalgo.ghosts", "stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)"], ["zalgo.ring", "while you rest, a cyan and magenta ring turns around your cursor"], ["zalgo.orbit", "while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it"], ["zalgo.rim", "while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns"], ["zalgo.turn", "seconds for one full turn of the ring, orbit and rim"], ["zalgo.spin", "how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work"], ["zalgo.wind_down", "how long the turning takes to slow to a stop"], ["zalgo.idle", "how alive the glitch stays around your pointer after the turning stops"], ["zalgo.shimmer", "how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing"], ["zalgo.reduce_flashing", "accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears"], ["zalgo.glitch_cursor", "the cursor bends and splits with everything around it; off keeps the cursor itself crisp"], ["zalgo.cursor_size", "your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)"]], summary = "one value, printed bare (`get effect` -> hackerman)" }]
+flags = [{ name = "--json", summary = "everything as JSON (Studio reads it)" }]
+
+[[command]]
+path = "mouse set"
+summary = "pick the mouse effect, or change one of its settings"
+safety = "changes"
+usage = "bro mouse set effect NAME|default | bro mouse set SETTING VALUE|more|less"
+args = [{ name = "KEY", values = [["effect", "what follows the mouse: plasma, hackerman, dryice, hellfire, adhd, zalgo, none (default = each deck's pick)"], ["glass", "how often what moves behind frosted glass (your bar, windows you can see through) catches up: every, paced or held"], ["hackerman.density", "how many columns rain when you sweep (a slow drag only drips)"], ["hackerman.length", "how many glyphs trail behind each falling head"], ["hackerman.speed", "glyphs per second each stream falls"], ["hackerman.size", "glyph height in logical pixels (always drawn crisp, pixel for pixel)"], ["hackerman.glow", "phosphor bloom around each glyph, strongest on the heads"], ["hackerman.drizzle", "when the cursor rests, how often a thin stream drips from it (0 = none)"], ["hackerman.brightness", "overall strength of the rain"], ["hackerman.smoke", "a dark glass strip behind each stream so the code reads over busy wallpapers (0 = none)"], ["hackerman.palette", "Colors"], ["hackerman.glyphs", "Glyphs"], ["dryice.amount", "how much fog comes off the cursor"], ["dryice.reach", "how far the fog radiates out from the cursor before it thins away"], ["dryice.weight", "how heavy the fog is: 0 floats, 1 sinks and banks along the bottom"], ["dryice.linger", "how long the fog hangs in the air before it thins away"], ["dryice.density", "how opaque the fog is (the wallpaper always shows through)"], ["dryice.curl", "how much the fog rolls and curls as it spreads"], ["dryice.glow", "the colored light glowing inside the fog"], ["dryice.strength", "how strongly the colored light tints the white fog (0 = plain white)"], ["dryice.drift", "how fast the colors drift and turn through the fog"], ["dryice.spill", "the breathing halo around a cursor at rest (0 = none: fog only while you move)"], ["dryice.color", "Colors"], ["hellfire.torch", "your arrow burns: a fire wraps it, streams back as you move"], ["hellfire.torch_size", "how tall the fire around your pointer burns at rest"], ["hellfire.pointer_size", "your cursor size, so the fire wraps the whole pointer (48 is the BrOS default)"], ["hellfire.warmth", "pale candle gold (low) to deep ember orange (high)"], ["hellfire.flicker", "how much and how fast the flame wavers; low is a candle in still air"], ["hellfire.front", "how much of the fire passes in front of your cursor, engulfing it (0 = behind only); your cursor always stays readable"], ["hellfire.glow_radius", "how far that light falls off"], ["hellfire.glow", "the warm light the flame pools on your wallpaper"], ["hellfire.embers", "embers drifting up from the fire, and sparks thrown as you move"], ["hellfire.pilot", "seconds of stillness before the torch sinks to a glowing ember (0 = never). The ember is about a third less work than the resting torch, and it never goes out; for nothing at rest, turn Fire on the pointer off"], ["hellfire.plume", "the body of fire left along your path as you move: how full it is and how long it burns"], ["hellfire.feathers", "how fine the feathery barbs along the moving flame are"], ["hellfire.ruffle", "how much the feathers ruffle as you move and flare when you turn"], ["hellfire.lag", "how far the fire leans and streams back behind a moving pointer"], ["hellfire.wake", "small soft tufts of flame that peel off the fire as you move"], ["hellfire.scorch", "fast moves drag a burning line that chars, smolders and heals"], ["hellfire.threshold", "how fast you have to move to light the trail"], ["hellfire.flame_height", "how tall the trail flames reach"], ["hellfire.flame_intensity", "how hard the trail flames roar, and how long the white-hot front behind the cursor is"], ["hellfire.heat", "how strongly the hot air bends what is around the fire (0 = off; 1 is deliberately too much; needs the Outline plugin)"], ["hellfire.sparks", "sparks thrown per 100 px of blazing trail"], ["hellfire.spark_life", "seconds a spark glows"], ["hellfire.heat_radius", "how far the shimmer of hot air reaches around your pointer in every direction (0 = only the column above the fire)"], ["hellfire.heat_redraw", "how far around your pointer the screen is redrawn while heat shows; raise it if you see a faint flicker by the cursor (0 = only what changed, 1000 = the whole screen, the most work)"], ["hellfire.char_darkness", "how black the burn mark is"], ["hellfire.char_width", "width of the burn mark at full blaze (wider on the fastest stretch)"], ["hellfire.smolder", "seconds the cracks glow, cooling from orange to dull red"], ["hellfire.heal", "seconds the crust takes to blow away as ash"], ["hellfire.cracks", "how finely the crust cracks into glowing plates"], ["hellfire.fire", "the color of the whole fire"], ["hellfire.intensity", "everything at once"], ["hellfire.smoke", "thin smoke off the smoldering trail"], ["hellfire.heat_windows", "how much of the heat also bends your windows and the bar (0 = only the desktop behind them; 1 = everything equally); your cursor always stays crisp"], ["adhd.style", "how the sun's slices stretch behind you"], ["adhd.sun_size", "how wide the resting sun is behind your pointer"], ["adhd.stretch", "the longest the sun stretches behind a fast move, in sun widths (0 = it never stretches)"], ["adhd.lag", "how much of your recent path the stretched sun covers, in seconds of movement"], ["adhd.step_size", "ribbon: how long each step of the staircase is, in sun radii (short steps look smooth, long steps look bold)"], ["adhd.slab_height", "how tall the stretched bars are"], ["adhd.ghost", "slices: the thin lines of light that join the four slabs into one staircase (0 = none)"], ["adhd.cap", "what the solid top half of the sun does while it stretches"], ["adhd.taper", "how much the stretched top half narrows toward its end (0 = full height all the way)"], ["adhd.glint", "how bright the chrome glint is"], ["adhd.shift", "how far the screen slips sideways in rows between the stretched bars (0 = off)"], ["adhd.shift_windows", "how much of the slip also bends your windows and the bar (0 = only the desktop behind them); your cursor always stays crisp"], ["adhd.halo", "the warm light around the resting sun"], ["adhd.glow", "the glow off the sun and its bars"], ["adhd.sink", "how far the sun dips toward its horizon while you move fast, in sun radii (0 = it stays up)"], ["adhd.fold_back", "seconds each bar takes to slide home after you stop (the far end goes first)"], ["adhd.rise", "seconds the sun takes to rise back up once everything is home"], ["adhd.sunset", "seconds the sun takes to set before the effect goes idle (0 = it just goes)"], ["adhd.front", "how strongly the sun shows in front of a window while your pointer is over one (0 = never; your cursor stays on top)"], ["adhd.palette", "the sun's colors"], ["zalgo.glitch", "how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back"], ["zalgo.split", "how far the colors split apart around your pointer (chromatic aberration)"], ["zalgo.planes", "the two colors the split separates into"], ["zalgo.bend", "the digital heat haze that bends what is around your pointer"], ["zalgo.steps", "how readily the haze breaks into hard steps when you move"], ["zalgo.tears", "thin tears flicking through the glitch (0 = none)"], ["zalgo.drag", "a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)"], ["zalgo.wake_heal", "how long the smear takes to heal"], ["zalgo.bursts", "how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)"], ["zalgo.burst_size", "how hard a burst shoves the picture sideways"], ["zalgo.blocks", "broken video blocks riding in the bursts"], ["zalgo.dust", "stuck pixels shed by your pointer as it moves (0 = none)"], ["zalgo.shards", "little corrupted pieces of the screen that break off and drift away (0 = none)"], ["zalgo.ghosts", "stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)"], ["zalgo.ring", "while you rest, a cyan and magenta ring turns around your cursor"], ["zalgo.orbit", "while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it"], ["zalgo.rim", "while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns"], ["zalgo.turn", "seconds for one full turn of the ring, orbit and rim"], ["zalgo.spin", "how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work"], ["zalgo.wind_down", "how long the turning takes to slow to a stop"], ["zalgo.idle", "how alive the glitch stays around your pointer after the turning stops"], ["zalgo.shimmer", "how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing"], ["zalgo.reduce_flashing", "accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears"], ["zalgo.glitch_cursor", "the cursor bends and splits with everything around it; off keeps the cursor itself crisp"], ["zalgo.cursor_size", "your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)"]], summary = "effect, or EFFECT.SETTING" },
+        { name = "VALUE", summary = "an effect's name; for a setting a number, a choice, or more/less" }]
+body = """
+Your pick and settings live in `~/.local/state/hyprbro/fluid/mouse.json`; cursor-fluid reads the result from
+`~/.config/cursor-fluid/config.effect`. A bare setting name (`bro mouse set glow 1`) means the effect in use.
+"""
+examples = [["bro mouse set effect hackerman", "code rain from the cursor"], ["bro mouse set hackerman.speed faster", "faster rain"],
+            ["bro mouse set hackerman.palette amber", "an amber terminal"]]
+
+[[command]]
+path = "mouse reset"
+summary = "a setting back to its default; `effect` back to the deck's pick"
+safety = "changes"
+usage = "bro mouse reset [SETTING|effect|all]"
+
+[[command]]
+path = "mouse preview"
+summary = "render a small still of a candidate setting (nothing live)"
+safety = "read"
+usage = "bro mouse preview SETTING VALUE --output PNG"
+flags = [{ name = "--output", summary = "write the still to this PNG" }]
+no_sentence = "Studio supplies the candidate and the output file."
+
+[[command]]
+path = "mouse live"
+summary = "Studio's disposable live preview (nothing reaches your desktop)"
+safety = "read"
+usage = "bro mouse live SESSION KEY JSON [--replay] | bro mouse live SESSION --close"
+flags = [{ name = "--replay", summary = "also return the frames of a short loop" }, { name = "--close", summary = "end the session and delete its frames" }]
+no_sentence = "Studio's page-level live-preview protocol drives it."
+
+[[command]]
+path = "mouse colors"
+summary = "an effect's colors resolved for a deck (tests, previews)"
+safety = "read"
+usage = "bro mouse colors EFFECT PALETTE [DECK]"
+no_sentence = "a developer tool for fxbook and the preview renderer"
+
+[[concept]]
+id = "mouse-effect"
+title = "Mouse effects"
+names = ["mouse effect", "cursor effect", "cursor trail", "hackerman", "code rain cursor", "matrix cursor", "dry ice", "dryice", "hellfire", "burning cursor", "adhd", "sunset cursor", "zalgo cursor", "glitch cursor"]
+summary = "what follows your pointer: each deck pairs one, your pick wins everywhere"
+headline = "Your mouse leaves something behind."
+body = """
+Plasma (the fluid), Hackerman (the Hackerman deck: code rain falls out of the cursor along its path; at rest, a quiet
+drizzle), **Dry Ice** (cold fog radiates from the cursor, lit by the deck's colors), **Hellfire** (the pointer burns in
+a cradling hand of flame, and a fast swipe drags a scorch), **ADHD** (a striped sun rides the pointer and
+stretches into stepped bars of sunset when you swipe), **Zalgo** (the screen around the pointer comes apart in
+cyan and magenta, tears when you land, smears behind a swipe and heals), or nothing. Studio's **Mouse effects** page shows them with previews and every setting live.
+"""
+try = [["bro set mouse effect hackerman", "code rain"], ["bro make the mouse rain amber", "an amber terminal"],
+       ["bro set mouse effect default", "follow each deck"]]
+see = ["bro mouse", "concept:plasma"]
+
+[[place]]
+id = "fluid-effect"
+thing = "the mouse effect you picked (and the deck's)"
+names = ["config.effect", "mouse effect file", "mouse.json"]
+path = "$XDG_CONFIG_HOME/cursor-fluid/config.effect"
+owner = "fluid (`bro mouse set` writes it from ~/.local/state/hyprbro/fluid/mouse.json; read between config.look and Send's config.level)"
+edit = "no — `bro set mouse effect NAME` / `bro set mouse SETTING VALUE`"
+
+[[setting]]
+key = "mouse.glass"
+values = ["every", "paced", "held"]
+command = "mouse set glass"
+summary = "how often what the plasma or a mouse effect paints behind frosted glass (your bar, windows you can see through) catches up while you move: every (every frame: the smoothest, the most work), paced (thirty a second, the default), held (frozen under glass until you stop: the least work); one setting for every effect"
+
+[[setting]]
+key = "mouse.effect"
+values = ["plasma", "hackerman", "dryice", "hellfire", "none", "default"]
+command = "mouse set effect"
+summary = "what follows the mouse (each deck pairs one; your pick wins on every deck)"
+first_run = true
+
+[[setting]]
+key = "mouse.hackerman.density"
+command = "mouse set hackerman.density"
+summary = "Hackerman: how many columns rain when you sweep (a slow drag only drips)"
+schema = { type = "number", minimum = 0.1, maximum = 1.0, default = 0.6 }
+
+[[setting]]
+key = "mouse.hackerman.length"
+command = "mouse set hackerman.length"
+summary = "Hackerman: how many glyphs trail behind each falling head"
+schema = { type = "number", minimum = 4, maximum = 40, default = 14 }
+
+[[setting]]
+key = "mouse.hackerman.speed"
+command = "mouse set hackerman.speed"
+summary = "Hackerman: glyphs per second each stream falls"
+schema = { type = "number", minimum = 4, maximum = 40, default = 16 }
+
+[[setting]]
+key = "mouse.hackerman.size"
+command = "mouse set hackerman.size"
+summary = "Hackerman: glyph height in logical pixels (always drawn crisp, pixel for pixel)"
+schema = { type = "number", minimum = 10, maximum = 40, default = 26 }
+
+[[setting]]
+key = "mouse.hackerman.glow"
+command = "mouse set hackerman.glow"
+summary = "Hackerman: phosphor bloom around each glyph, strongest on the heads"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.5 }
+
+[[setting]]
+key = "mouse.hackerman.drizzle"
+command = "mouse set hackerman.drizzle"
+summary = "Hackerman: when the cursor rests, how often a thin stream drips from it (0 = none)"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.5 }
+
+[[setting]]
+key = "mouse.hackerman.brightness"
+command = "mouse set hackerman.brightness"
+summary = "Hackerman: overall strength of the rain"
+schema = { type = "number", minimum = 0.2, maximum = 1.0, default = 1.0 }
+
+[[setting]]
+key = "mouse.hackerman.smoke"
+command = "mouse set hackerman.smoke"
+summary = "Hackerman: a dark glass strip behind each stream so the code reads over busy wallpapers (0 = none)"
+schema = { type = "number", minimum = 0.0, maximum = 0.7, default = 0.45 }
+
+[[setting]]
+key = "mouse.hackerman.palette"
+command = "mouse set hackerman.palette"
+summary = "Hackerman: Colors"
+values = ["deck", "classic", "amber", "rainbow"]
+
+[[setting]]
+key = "mouse.hackerman.glyphs"
+command = "mouse set hackerman.glyphs"
+summary = "Hackerman: Glyphs"
+values = ["katakana", "hex", "binary", "bro"]
+
+[[slot]]
+name = "mouseeffect"
+values = [["plasma", "the fluid"], ["hackerman", "code rain"], ["dryice", "radiating fog"], ["hellfire", "a burning pointer"], ["none", "nothing"], ["default", "each deck's own pick"]]
+synonyms = { "code rain" = "hackerman", "matrix" = "hackerman", "the matrix" = "hackerman", "rain" = "hackerman", "hacker" = "hackerman", "fluid" = "plasma", "nothing" = "none", "off" = "none", "dry ice" = "dryice", "fog" = "dryice", "fire" = "hellfire", "flames" = "hellfire", "hell fire" = "hellfire", "deck default" = "default", "deck-default" = "default", "deck" = "default", "normal" = "default", "the usual" = "default", "usual" = "default" }
+sample = "hackerman"
+
+[[slot]]
+name = "rainpalette"
+values = [["deck", "your deck's colors"], ["classic", "classic green"], ["amber", "amber terminal"], ["rainbow", "deck rainbow"]]
+synonyms = { "green" = "classic", "matrix green" = "classic", "orange" = "amber", "gold" = "amber", "rainbow colors" = "rainbow", "deck colors" = "deck" }
+sample = "amber"
+
+[[slot]]
+name = "rainglyphs"
+values = [["katakana", "like the wallpaper"], ["hex", "0-9 A-F"], ["binary", "ones and zeros"], ["bro", "bro words"]]
+synonyms = { "kana" = "katakana", "japanese" = "katakana", "hexadecimal" = "hex", "ones and zeros" = "binary", "bits" = "binary", "words" = "bro", "bro words" = "bro" }
+sample = "binary"
+
+[[phrase]]
+say = ["make the mouse {mouseeffect}", "use {mouseeffect} on the mouse", "{mouseeffect} mouse effect", "set the mouse effect to {mouseeffect}", "switch the mouse to {mouseeffect}"]
+run = "mouse set effect {mouseeffect}"
+theme = "the look"
+summary = "what follows the mouse, on every deck"
+
+[[phrase]]
+say = ["hackerman mode", "make the mouse rain code", "rain code from the mouse", "matrix mouse", "i'm in"]
+run = "mouse set effect hackerman"
+theme = "the look"
+summary = "code rain falls out of your cursor"
+
+[[phrase]]
+say = ["let each deck pick the mouse effect", "mouse effect from the deck", "put the mouse effect back", "deck default mouse effect", "set (the) default mouse effect", "set (the) normal mouse effect", "default mouse effect", "normal mouse effect", "set (the) mouse effect to (the) deck default", "set (the) mouse effect to default|normal", "mouse effect back to default|normal", "use the deck's mouse effect"]
+run = "mouse set effect default"
+theme = "the look"
+
+[[slot]]
+name = "glassmode"
+values = [["every", "every frame: the smoothest, the most work"], ["paced", "thirty a second, the default"], ["held", "frozen under glass until you stop: the least work"]]
+synonyms = { "auto" = "paced", "automatic" = "paced", "default" = "paced", "normal" = "paced", "smooth" = "every", "smoothest" = "every", "always smooth" = "every", "every frame" = "every", "steady" = "paced", "smooth enough" = "paced", "thirty a second" = "paced", "still" = "held", "lazy" = "held", "battery" = "held", "battery saver" = "held", "frozen" = "held", "catch up" = "held" }
+sample = "held"
+
+[[phrase]]
+say = ["make the glass {glassmode}", "set the glass to {glassmode}", "{glassmode} glass", "glass behind the mouse {glassmode}", "mouse glass {glassmode}"]
+run = "mouse set glass {glassmode}"
+theme = "power"
+summary = "how often what moves behind frosted glass catches up: every, paced, held"
+
+[[phrase]]
+say = ["keep the glass smooth", "update the glass every frame", "make the glass as smooth as it gets"]
+run = "mouse set glass every"
+theme = "power"
+summary = "what moves behind frosted glass follows every frame: the smoothest, the most work"
+
+[[phrase]]
+say = ["keep the glass steady", "update the glass thirty times a second", "put the glass back to normal"]
+run = "mouse set glass paced"
+theme = "power"
+summary = "what moves behind frosted glass catches up thirty times a second: the default"
+
+[[phrase]]
+say = ["hold the glass still while i move", "let the glass catch up when i stop", "make the glass wait until i stop", "save work behind the glass"]
+run = "mouse set glass held"
+theme = "power"
+summary = "frosted glass holds still while you move and catches up when you pause: the least work, and the effect looks frozen under glass until you stop"
+
+[[phrase]]
+say = ["how is the glass set", "what is the glass on", "show me the glass setting"]
+run = "mouse get glass"
+theme = "power"
+summary = "how often what moves behind frosted glass catches up"
+
+[[phrase]]
+say = ["turn off the mouse effect", "nothing follows the mouse", "no mouse effect", "stop the mouse trail"]
+run = "mouse set effect none"
+theme = "the look"
+
+[[phrase]]
+say = ["make the mouse rain {rainpalette}", "{rainpalette} code rain", "make the code rain {rainpalette}"]
+run = "mouse set hackerman.palette {rainpalette}"
+theme = "the look"
+
+[[phrase]]
+say = ["rain {rainglyphs} from the mouse", "make the code rain {rainglyphs}", "{rainglyphs} code rain"]
+run = "mouse set hackerman.glyphs {rainglyphs}"
+theme = "the look"
+
+[[phrase]]
+say = ["more code rain", "make the code rain denser", "pour more code"]
+run = "mouse set hackerman.density more"
+theme = "the look"
+
+[[phrase]]
+say = ["less code rain", "make the code rain sparser"]
+run = "mouse set hackerman.density less"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain faster", "faster code rain"]
+run = "mouse set hackerman.speed faster"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain slower", "slower code rain"]
+run = "mouse set hackerman.speed slower"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain bigger", "bigger code rain", "bigger glyphs"]
+run = "mouse set hackerman.size bigger"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain smaller", "smaller code rain", "smaller glyphs"]
+run = "mouse set hackerman.size smaller"
+theme = "the look"
+
+[[phrase]]
+say = ["stop the drizzle", "no drizzle when the mouse rests", "no resting drizzle"]
+run = "mouse set hackerman.drizzle 0"
+theme = "the look"
+
+[[phrase]]
+say = ["code rain density {number}", "set the code rain density to {number}"]
+run = "mouse set hackerman.density {number}"
+theme = "the look"
+
+[[phrase]]
+say = ["what mouse effects are there", "list the mouse effects", "show me the mouse effects"]
+run = "mouse effects"
+theme = "the look"
+
+[[phrase]]
+say = ["what follows my mouse", "which mouse effect is on", "show the mouse effect settings"]
+run = "mouse get"
+theme = "the look"
+
+[[phrase]]
+say = ["reset the mouse effect settings", "put the code rain back to default"]
+run = "mouse reset all"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain longer", "longer code rain", "longer streams"]
+run = "mouse set hackerman.length longer"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain shorter", "shorter code rain", "shorter streams"]
+run = "mouse set hackerman.length shorter"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain glow more", "more glow on the code rain"]
+run = "mouse set hackerman.glow more"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain glow less", "less glow on the code rain"]
+run = "mouse set hackerman.glow less"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain brighter", "brighter code rain"]
+run = "mouse set hackerman.brightness brighter"
+theme = "the look"
+
+[[phrase]]
+say = ["make the code rain dimmer", "dimmer code rain", "tone down the code rain"]
+run = "mouse set hackerman.brightness dimmer"
+theme = "the look"
+
+[[phrase]]
+say = ["darker glass behind the code rain", "more smoke behind the code rain"]
+run = "mouse set hackerman.smoke darker"
+theme = "the look"
+
+[[phrase]]
+say = ["no glass behind the code rain", "lighter glass behind the code rain", "less smoke behind the code rain"]
+run = "mouse set hackerman.smoke lighter"
+theme = "the look"
+
+# ---- Dry Ice and Hellfire (generated by fluid/tools/wire-effects.py from fluid/effects/*.toml; edit there)
+[[setting]]
+key = "mouse.dryice.amount"
+command = "mouse set dryice.amount"
+summary = "Dry Ice: how much fog comes off the cursor"
+schema = { type = "number", minimum = 0.1, maximum = 1.0, default = 0.6 }
+
+[[setting]]
+key = "mouse.dryice.reach"
+command = "mouse set dryice.reach"
+summary = "Dry Ice: how far the fog radiates out from the cursor before it thins away"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.6 }
+
+[[setting]]
+key = "mouse.dryice.weight"
+command = "mouse set dryice.weight"
+summary = "Dry Ice: how heavy the fog is: 0 floats, 1 sinks and banks along the bottom"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.2 }
+
+[[setting]]
+key = "mouse.dryice.linger"
+command = "mouse set dryice.linger"
+summary = "Dry Ice: how long the fog hangs in the air before it thins away"
+schema = { type = "number", minimum = 1.0, maximum = 8.0, default = 3.5 }
+
+[[setting]]
+key = "mouse.dryice.density"
+command = "mouse set dryice.density"
+summary = "Dry Ice: how opaque the fog is (the wallpaper always shows through)"
+schema = { type = "number", minimum = 0.2, maximum = 1.0, default = 0.7 }
+
+[[setting]]
+key = "mouse.dryice.curl"
+command = "mouse set dryice.curl"
+summary = "Dry Ice: how much the fog rolls and curls as it spreads"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.55 }
+
+[[setting]]
+key = "mouse.dryice.glow"
+command = "mouse set dryice.glow"
+summary = "Dry Ice: the colored light glowing inside the fog"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.5 }
+
+[[setting]]
+key = "mouse.dryice.strength"
+command = "mouse set dryice.strength"
+summary = "Dry Ice: how strongly the colored light tints the white fog (0 = plain white)"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.8 }
+
+[[setting]]
+key = "mouse.dryice.drift"
+command = "mouse set dryice.drift"
+summary = "Dry Ice: how fast the colors drift and turn through the fog"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.35 }
+
+[[setting]]
+key = "mouse.dryice.spill"
+command = "mouse set dryice.spill"
+summary = "Dry Ice: the breathing halo around a cursor at rest (0 = none: fog only while you move)"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.35 }
+
+[[setting]]
+key = "mouse.dryice.color"
+command = "mouse set dryice.color"
+summary = "Dry Ice: Colors"
+values = ["rainbow", "aurora", "palette", "white"]
+
+[[setting]]
+key = "mouse.dryice.preset"
+command = "mouse set dryice.preset"
+summary = "Dry Ice: a named starting point that sets every slider in one go"
+values = ["stage", "whisper", "cauldron", "aurora"]
+
+[[setting]]
+key = "mouse.hellfire.torch"
+command = "mouse set hellfire.torch"
+summary = "Hellfire: your arrow burns: a fire wraps it, streams back as you move"
+values = ["on", "off"]
+
+[[setting]]
+key = "mouse.hellfire.torch_size"
+command = "mouse set hellfire.torch_size"
+summary = "Hellfire: how tall the fire around your pointer burns at rest"
+schema = { type = "number", minimum = 20, maximum = 240, default = 104 }
+
+[[setting]]
+key = "mouse.hellfire.pointer_size"
+command = "mouse set hellfire.pointer_size"
+summary = "Hellfire: your cursor size, so the fire wraps the whole pointer (48 is the BrOS default)"
+schema = { type = "number", minimum = 16, maximum = 128, default = 48 }
+
+[[setting]]
+key = "mouse.hellfire.warmth"
+command = "mouse set hellfire.warmth"
+summary = "Hellfire: pale candle gold (low) to deep ember orange (high)"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.45 }
+
+[[setting]]
+key = "mouse.hellfire.flicker"
+command = "mouse set hellfire.flicker"
+summary = "Hellfire: how much and how fast the flame wavers; low is a candle in still air"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.35 }
+
+[[setting]]
+key = "mouse.hellfire.front"
+command = "mouse set hellfire.front"
+summary = "Hellfire: how much of the fire passes in front of your cursor, engulfing it (0 = behind only); your cursor always stays readable"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.6 }
+
+[[setting]]
+key = "mouse.hellfire.glow_radius"
+command = "mouse set hellfire.glow_radius"
+summary = "Hellfire: how far that light falls off"
+schema = { type = "number", minimum = 0, maximum = 400, default = 200 }
+
+[[setting]]
+key = "mouse.hellfire.glow"
+command = "mouse set hellfire.glow"
+summary = "Hellfire: the warm light the flame pools on your wallpaper"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.55 }
+
+[[setting]]
+key = "mouse.hellfire.embers"
+command = "mouse set hellfire.embers"
+summary = "Hellfire: embers drifting up from the fire, and sparks thrown as you move"
+schema = { type = "number", minimum = 0, maximum = 16, default = 6 }
+
+[[setting]]
+key = "mouse.hellfire.pilot"
+command = "mouse set hellfire.pilot"
+summary = "Hellfire: seconds of stillness before the torch sinks to a glowing ember (0 = never). The ember is about a third less work than the resting torch, and it never goes out; for nothing at rest, turn Fire on the pointer off"
+schema = { type = "number", minimum = 0, maximum = 600, default = 45 }
+
+[[setting]]
+key = "mouse.hellfire.plume"
+command = "mouse set hellfire.plume"
+summary = "Hellfire: the body of fire left along your path as you move: how full it is and how long it burns"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.7 }
+
+[[setting]]
+key = "mouse.hellfire.feathers"
+command = "mouse set hellfire.feathers"
+summary = "Hellfire: how fine the feathery barbs along the moving flame are"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.55 }
+
+[[setting]]
+key = "mouse.hellfire.ruffle"
+command = "mouse set hellfire.ruffle"
+summary = "Hellfire: how much the feathers ruffle as you move and flare when you turn"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.6 }
+
+[[setting]]
+key = "mouse.hellfire.lag"
+command = "mouse set hellfire.lag"
+summary = "Hellfire: how far the fire leans and streams back behind a moving pointer"
+schema = { type = "number", minimum = 0.3, maximum = 3, default = 1.6 }
+
+[[setting]]
+key = "mouse.hellfire.wake"
+command = "mouse set hellfire.wake"
+summary = "Hellfire: small soft tufts of flame that peel off the fire as you move"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.6 }
+
+[[setting]]
+key = "mouse.hellfire.scorch"
+command = "mouse set hellfire.scorch"
+summary = "Hellfire: fast moves drag a burning line that chars, smolders and heals"
+values = ["on", "off"]
+
+[[setting]]
+key = "mouse.hellfire.threshold"
+command = "mouse set hellfire.threshold"
+summary = "Hellfire: how fast you have to move to light the trail"
+schema = { type = "number", minimum = 300, maximum = 6000, default = 1400 }
+
+[[setting]]
+key = "mouse.hellfire.flame_height"
+command = "mouse set hellfire.flame_height"
+summary = "Hellfire: how tall the trail flames reach"
+schema = { type = "number", minimum = 10, maximum = 200, default = 72 }
+
+[[setting]]
+key = "mouse.hellfire.flame_intensity"
+command = "mouse set hellfire.flame_intensity"
+summary = "Hellfire: how hard the trail flames roar, and how long the white-hot front behind the cursor is"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.hellfire.heat"
+command = "mouse set hellfire.heat"
+summary = "Hellfire: how strongly the hot air bends what is around the fire (0 = off; 1 is deliberately too much; needs the Outline plugin)"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.4 }
+
+[[setting]]
+key = "mouse.hellfire.sparks"
+command = "mouse set hellfire.sparks"
+summary = "Hellfire: sparks thrown per 100 px of blazing trail"
+schema = { type = "number", minimum = 0, maximum = 40, default = 10 }
+
+[[setting]]
+key = "mouse.hellfire.spark_life"
+command = "mouse set hellfire.spark_life"
+summary = "Hellfire: seconds a spark glows"
+schema = { type = "number", minimum = 0.1, maximum = 3, default = 0.7 }
+
+[[setting]]
+key = "mouse.hellfire.heat_radius"
+command = "mouse set hellfire.heat_radius"
+summary = "Hellfire: how far the shimmer of hot air reaches around your pointer in every direction (0 = only the column above the fire)"
+schema = { type = "number", minimum = 0, maximum = 320, default = 140 }
+
+[[setting]]
+key = "mouse.hellfire.heat_redraw"
+command = "mouse set hellfire.heat_redraw"
+summary = "Hellfire: how far around your pointer the screen is redrawn while heat shows; raise it if you see a faint flicker by the cursor (0 = only what changed, 1000 = the whole screen, the most work)"
+schema = { type = "number", minimum = 0, maximum = 1000, default = 0 }
+
+[[setting]]
+key = "mouse.hellfire.char_darkness"
+command = "mouse set hellfire.char_darkness"
+summary = "Hellfire: how black the burn mark is"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.8 }
+
+[[setting]]
+key = "mouse.hellfire.char_width"
+command = "mouse set hellfire.char_width"
+summary = "Hellfire: width of the burn mark at full blaze (wider on the fastest stretch)"
+schema = { type = "number", minimum = 2, maximum = 60, default = 20 }
+
+[[setting]]
+key = "mouse.hellfire.smolder"
+command = "mouse set hellfire.smolder"
+summary = "Hellfire: seconds the cracks glow, cooling from orange to dull red"
+schema = { type = "number", minimum = 0.2, maximum = 8, default = 2.4 }
+
+[[setting]]
+key = "mouse.hellfire.heal"
+command = "mouse set hellfire.heal"
+summary = "Hellfire: seconds the crust takes to blow away as ash"
+schema = { type = "number", minimum = 0.2, maximum = 10, default = 1.6 }
+
+[[setting]]
+key = "mouse.hellfire.cracks"
+command = "mouse set hellfire.cracks"
+summary = "Hellfire: how finely the crust cracks into glowing plates"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.6 }
+
+[[setting]]
+key = "mouse.hellfire.fire"
+command = "mouse set hellfire.fire"
+summary = "Hellfire: the color of the whole fire"
+values = ["deck", "match", "inferno", "spirit", "hellfire", "palette"]
+
+[[setting]]
+key = "mouse.hellfire.intensity"
+command = "mouse set hellfire.intensity"
+summary = "Hellfire: everything at once"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.hellfire.smoke"
+command = "mouse set hellfire.smoke"
+summary = "Hellfire: thin smoke off the smoldering trail"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.3 }
+
+[[setting]]
+key = "mouse.hellfire.heat_windows"
+command = "mouse set hellfire.heat_windows"
+summary = "Hellfire: how much of the heat also bends your windows and the bar (0 = only the desktop behind them; 1 = everything equally); your cursor always stays crisp"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.7 }
+
+[[setting]]
+key = "mouse.hellfire.preset"
+command = "mouse set hellfire.preset"
+summary = "Hellfire: a named starting point that sets every slider in one go"
+values = ["hearth", "hellfire", "inferno", "ember"]
+
+[[setting]]
+key = "mouse.adhd.style"
+command = "mouse set adhd.style"
+summary = "ADHD: how the sun's slices stretch behind you"
+values = ["ribbon", "slices"]
+
+[[setting]]
+key = "mouse.adhd.sun_size"
+command = "mouse set adhd.sun_size"
+summary = "ADHD: how wide the resting sun is behind your pointer"
+schema = { type = "number", minimum = 60, maximum = 400, default = 170 }
+
+[[setting]]
+key = "mouse.adhd.stretch"
+command = "mouse set adhd.stretch"
+summary = "ADHD: the longest the sun stretches behind a fast move, in sun widths (0 = it never stretches)"
+schema = { type = "number", minimum = 0, maximum = 10, default = 4 }
+
+[[setting]]
+key = "mouse.adhd.lag"
+command = "mouse set adhd.lag"
+summary = "ADHD: how much of your recent path the stretched sun covers, in seconds of movement"
+schema = { type = "number", minimum = 0.05, maximum = 1, default = 0.34 }
+
+[[setting]]
+key = "mouse.adhd.step_size"
+command = "mouse set adhd.step_size"
+summary = "ADHD: ribbon: how long each step of the staircase is, in sun radii (short steps look smooth, long steps look bold)"
+schema = { type = "number", minimum = 0.2, maximum = 2, default = 0.55 }
+
+[[setting]]
+key = "mouse.adhd.slab_height"
+command = "mouse set adhd.slab_height"
+summary = "ADHD: how tall the stretched bars are"
+schema = { type = "number", minimum = 0.5, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.adhd.ghost"
+command = "mouse set adhd.ghost"
+summary = "ADHD: slices: the thin lines of light that join the four slabs into one staircase (0 = none)"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.6 }
+
+[[setting]]
+key = "mouse.adhd.cap"
+command = "mouse set adhd.cap"
+summary = "ADHD: what the solid top half of the sun does while it stretches"
+values = ["glint", "scanlines", "plain"]
+
+[[setting]]
+key = "mouse.adhd.taper"
+command = "mouse set adhd.taper"
+summary = "ADHD: how much the stretched top half narrows toward its end (0 = full height all the way)"
+schema = { type = "number", minimum = 0, maximum = 0.6, default = 0.15 }
+
+[[setting]]
+key = "mouse.adhd.glint"
+command = "mouse set adhd.glint"
+summary = "ADHD: how bright the chrome glint is"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.8 }
+
+[[setting]]
+key = "mouse.adhd.shift"
+command = "mouse set adhd.shift"
+summary = "ADHD: how far the screen slips sideways in rows between the stretched bars (0 = off)"
+schema = { type = "number", minimum = 0, maximum = 20, default = 6.5 }
+
+[[setting]]
+key = "mouse.adhd.shift_windows"
+command = "mouse set adhd.shift_windows"
+summary = "ADHD: how much of the slip also bends your windows and the bar (0 = only the desktop behind them); your cursor always stays crisp"
+schema = { type = "number", minimum = 0, maximum = 1, default = 1 }
+
+[[setting]]
+key = "mouse.adhd.halo"
+command = "mouse set adhd.halo"
+summary = "ADHD: the warm light around the resting sun"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.3 }
+
+[[setting]]
+key = "mouse.adhd.glow"
+command = "mouse set adhd.glow"
+summary = "ADHD: the glow off the sun and its bars"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.32 }
+
+[[setting]]
+key = "mouse.adhd.sink"
+command = "mouse set adhd.sink"
+summary = "ADHD: how far the sun dips toward its horizon while you move fast, in sun radii (0 = it stays up)"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.4 }
+
+[[setting]]
+key = "mouse.adhd.fold_back"
+command = "mouse set adhd.fold_back"
+summary = "ADHD: seconds each bar takes to slide home after you stop (the far end goes first)"
+schema = { type = "number", minimum = 0.05, maximum = 1.5, default = 0.3 }
+
+[[setting]]
+key = "mouse.adhd.rise"
+command = "mouse set adhd.rise"
+summary = "ADHD: seconds the sun takes to rise back up once everything is home"
+schema = { type = "number", minimum = 0.1, maximum = 3, default = 0.6 }
+
+[[setting]]
+key = "mouse.adhd.sunset"
+command = "mouse set adhd.sunset"
+summary = "ADHD: seconds the sun takes to set before the effect goes idle (0 = it just goes)"
+schema = { type = "number", minimum = 0, maximum = 3, default = 1 }
+
+[[setting]]
+key = "mouse.adhd.front"
+command = "mouse set adhd.front"
+summary = "ADHD: how strongly the sun shows in front of a window while your pointer is over one (0 = never; your cursor stays on top)"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.42 }
+
+[[setting]]
+key = "mouse.adhd.palette"
+command = "mouse set adhd.palette"
+summary = "ADHD: the sun's colors"
+values = ["deck", "rainbow"]
+
+[[setting]]
+key = "mouse.adhd.preset"
+command = "mouse set adhd.preset"
+summary = "ADHD: a named starting point that sets every slider in one go"
+values = ["cruise", "presenter", "slices", "afterglow"]
+
+[[setting]]
+key = "mouse.zalgo.glitch"
+command = "mouse set zalgo.glitch"
+summary = "Zalgo: how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back"
+schema = { type = "number", minimum = 0, maximum = 1, default = 0.55 }
+
+[[setting]]
+key = "mouse.zalgo.split"
+command = "mouse set zalgo.split"
+summary = "Zalgo: how far the colors split apart around your pointer (chromatic aberration)"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.planes"
+command = "mouse set zalgo.planes"
+summary = "Zalgo: the two colors the split separates into"
+values = ["deck", "rgb"]
+
+[[setting]]
+key = "mouse.zalgo.bend"
+command = "mouse set zalgo.bend"
+summary = "Zalgo: the digital heat haze that bends what is around your pointer"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.steps"
+command = "mouse set zalgo.steps"
+summary = "Zalgo: how readily the haze breaks into hard steps when you move"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.tears"
+command = "mouse set zalgo.tears"
+summary = "Zalgo: thin tears flicking through the glitch (0 = none)"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.drag"
+command = "mouse set zalgo.drag"
+summary = "Zalgo: a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.wake_heal"
+command = "mouse set zalgo.wake_heal"
+summary = "Zalgo: how long the smear takes to heal"
+schema = { type = "number", minimum = 0.25, maximum = 3, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.bursts"
+command = "mouse set zalgo.bursts"
+summary = "Zalgo: how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.burst_size"
+command = "mouse set zalgo.burst_size"
+summary = "Zalgo: how hard a burst shoves the picture sideways"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.blocks"
+command = "mouse set zalgo.blocks"
+summary = "Zalgo: broken video blocks riding in the bursts"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.dust"
+command = "mouse set zalgo.dust"
+summary = "Zalgo: stuck pixels shed by your pointer as it moves (0 = none)"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.shards"
+command = "mouse set zalgo.shards"
+summary = "Zalgo: little corrupted pieces of the screen that break off and drift away (0 = none)"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.ghosts"
+command = "mouse set zalgo.ghosts"
+summary = "Zalgo: stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)"
+schema = { type = "number", minimum = 0, maximum = 2, default = 1 }
+
+[[setting]]
+key = "mouse.zalgo.ring"
+command = "mouse set zalgo.ring"
+summary = "Zalgo: while you rest, a cyan and magenta ring turns around your cursor"
+values = ["on", "off"]
+
+[[setting]]
+key = "mouse.zalgo.orbit"
+command = "mouse set zalgo.orbit"
+summary = "Zalgo: while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it"
+values = ["on", "off"]
+
+[[setting]]
+key = "mouse.zalgo.rim"
+command = "mouse set zalgo.rim"
+summary = "Zalgo: while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns"
+values = ["on", "off"]
+
+[[setting]]
+key = "mouse.zalgo.turn"
+command = "mouse set zalgo.turn"
+summary = "Zalgo: seconds for one full turn of the ring, orbit and rim"
+schema = { type = "number", minimum = 2, maximum = 20, default = 6 }
+
+[[setting]]
+key = "mouse.zalgo.spin"
+command = "mouse set zalgo.spin"
+summary = "Zalgo: how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work"
+schema = { type = "number", minimum = 0, maximum = 300, default = 60 }
+
+[[setting]]
+key = "mouse.zalgo.wind_down"
+command = "mouse set zalgo.wind_down"
+summary = "Zalgo: how long the turning takes to slow to a stop"
+schema = { type = "number", minimum = 0, maximum = 30, default = 8 }
+
+[[setting]]
+key = "mouse.zalgo.idle"
+command = "mouse set zalgo.idle"
+summary = "Zalgo: how alive the glitch stays around your pointer after the turning stops"
+values = ["barely", "alive", "restless"]
+
+[[setting]]
+key = "mouse.zalgo.shimmer"
+command = "mouse set zalgo.shimmer"
+summary = "Zalgo: how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing"
+values = ["one", "two", "five", "fifteen", "lock"]
+
+[[setting]]
+key = "mouse.zalgo.reduce_flashing"
+command = "mouse set zalgo.reduce_flashing"
+summary = "Zalgo: accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears"
+values = ["on", "off"]
+
+[[setting]]
+key = "mouse.zalgo.glitch_cursor"
+command = "mouse set zalgo.glitch_cursor"
+summary = "Zalgo: the cursor bends and splits with everything around it; off keeps the cursor itself crisp"
+values = ["on", "off"]
+
+[[setting]]
+key = "mouse.zalgo.cursor_size"
+command = "mouse set zalgo.cursor_size"
+summary = "Zalgo: your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)"
+schema = { type = "number", minimum = 16, maximum = 128, default = 48 }
+
+[[setting]]
+key = "mouse.zalgo.preset"
+command = "mouse set zalgo.preset"
+summary = "Zalgo: a named starting point that sets every slider in one go"
+values = ["elegant", "zalgo", "max", "steady"]
+
+[[phrase]]
+say = ["dry ice mode", "make the mouse smoke", "fog from the mouse", "make the mouse foggy"]
+run = "mouse set effect dryice"
+theme = "the look"
+
+[[phrase]]
+say = ["hellfire mode", "set the mouse on fire", "light the mouse on fire", "burn the pointer"]
+run = "mouse set effect hellfire"
+theme = "the look"
+
+[[phrase]]
+say = ["adhd mode", "put a sunset on the mouse", "make the mouse a sunset", "give the mouse a sun"]
+run = "mouse set effect adhd"
+theme = "the look"
+
+[[phrase]]
+say = ["zalgo mode", "glitch the mouse", "make the mouse glitch", "break the screen around the mouse"]
+run = "mouse set effect zalgo"
+theme = "the look"
+
+[[phrase]]
+say = ["more amount on the fog", "turn up the fog's amount", "raise the dry ice amount"]
+run = "mouse set dryice.amount more"
+theme = "the look"
+
+[[phrase]]
+say = ["less amount on the fog", "turn down the fog's amount", "lower the dry ice amount"]
+run = "mouse set dryice.amount less"
+theme = "the look"
+
+[[phrase]]
+say = ["more reach on the fog", "turn up the fog's reach", "raise the dry ice reach"]
+run = "mouse set dryice.reach more"
+theme = "the look"
+
+[[phrase]]
+say = ["less reach on the fog", "turn down the fog's reach", "lower the dry ice reach"]
+run = "mouse set dryice.reach less"
+theme = "the look"
+
+[[phrase]]
+say = ["more weight on the fog", "turn up the fog's weight", "raise the dry ice weight"]
+run = "mouse set dryice.weight more"
+theme = "the look"
+
+[[phrase]]
+say = ["less weight on the fog", "turn down the fog's weight", "lower the dry ice weight"]
+run = "mouse set dryice.weight less"
+theme = "the look"
+
+[[phrase]]
+say = ["more linger on the fog", "turn up the fog's linger", "raise the dry ice linger"]
+run = "mouse set dryice.linger more"
+theme = "the look"
+
+[[phrase]]
+say = ["less linger on the fog", "turn down the fog's linger", "lower the dry ice linger"]
+run = "mouse set dryice.linger less"
+theme = "the look"
+
+[[phrase]]
+say = ["more density on the fog", "turn up the fog's density", "raise the dry ice density"]
+run = "mouse set dryice.density more"
+theme = "the look"
+
+[[phrase]]
+say = ["less density on the fog", "turn down the fog's density", "lower the dry ice density"]
+run = "mouse set dryice.density less"
+theme = "the look"
+
+[[phrase]]
+say = ["more curl on the fog", "turn up the fog's curl", "raise the dry ice curl"]
+run = "mouse set dryice.curl more"
+theme = "the look"
+
+[[phrase]]
+say = ["less curl on the fog", "turn down the fog's curl", "lower the dry ice curl"]
+run = "mouse set dryice.curl less"
+theme = "the look"
+
+[[phrase]]
+say = ["more glow on the fog", "turn up the fog's glow", "raise the dry ice glow"]
+run = "mouse set dryice.glow more"
+theme = "the look"
+
+[[phrase]]
+say = ["less glow on the fog", "turn down the fog's glow", "lower the dry ice glow"]
+run = "mouse set dryice.glow less"
+theme = "the look"
+
+[[phrase]]
+say = ["more color strength on the fog", "turn up the fog's color strength", "raise the dry ice color strength"]
+run = "mouse set dryice.strength more"
+theme = "the look"
+
+[[phrase]]
+say = ["less color strength on the fog", "turn down the fog's color strength", "lower the dry ice color strength"]
+run = "mouse set dryice.strength less"
+theme = "the look"
+
+[[phrase]]
+say = ["more color drift on the fog", "turn up the fog's color drift", "raise the dry ice color drift"]
+run = "mouse set dryice.drift more"
+theme = "the look"
+
+[[phrase]]
+say = ["less color drift on the fog", "turn down the fog's color drift", "lower the dry ice color drift"]
+run = "mouse set dryice.drift less"
+theme = "the look"
+
+[[phrase]]
+say = ["more resting halo on the fog", "turn up the fog's resting halo", "raise the dry ice resting halo"]
+run = "mouse set dryice.spill more"
+theme = "the look"
+
+[[phrase]]
+say = ["less resting halo on the fog", "turn down the fog's resting halo", "lower the dry ice resting halo"]
+run = "mouse set dryice.spill less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fog's colors to rainbow", "dry ice colors rainbow"]
+run = "mouse set dryice.color rainbow"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fog's colors to aurora", "dry ice colors aurora"]
+run = "mouse set dryice.color aurora"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fog's colors to palette", "dry ice colors palette"]
+run = "mouse set dryice.color palette"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fog's colors to white", "dry ice colors white"]
+run = "mouse set dryice.color white"
+theme = "the look"
+
+[[phrase]]
+say = ["dry ice preset stage", "use the stage fog", "give me the stage fog"]
+run = "mouse set dryice.preset stage"
+theme = "the look"
+
+[[phrase]]
+say = ["dry ice preset whisper", "use the whisper fog", "give me the whisper fog"]
+run = "mouse set dryice.preset whisper"
+theme = "the look"
+
+[[phrase]]
+say = ["dry ice preset cauldron", "use the cauldron fog", "give me the cauldron fog"]
+run = "mouse set dryice.preset cauldron"
+theme = "the look"
+
+[[phrase]]
+say = ["dry ice preset aurora", "use the aurora fog", "give me the aurora fog"]
+run = "mouse set dryice.preset aurora"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's fire on the pointer to on", "hellfire fire on the pointer on"]
+run = "mouse set hellfire.torch on"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's fire on the pointer to off", "hellfire fire on the pointer off"]
+run = "mouse set hellfire.torch off"
+theme = "the look"
+
+[[phrase]]
+say = ["more fire size on the fire", "turn up the fire's fire size", "raise the hellfire fire size"]
+run = "mouse set hellfire.torch_size more"
+theme = "the look"
+
+[[phrase]]
+say = ["less fire size on the fire", "turn down the fire's fire size", "lower the hellfire fire size"]
+run = "mouse set hellfire.torch_size less"
+theme = "the look"
+
+[[phrase]]
+say = ["more cursor size on the fire", "turn up the fire's cursor size", "raise the hellfire cursor size"]
+run = "mouse set hellfire.pointer_size more"
+theme = "the look"
+
+[[phrase]]
+say = ["less cursor size on the fire", "turn down the fire's cursor size", "lower the hellfire cursor size"]
+run = "mouse set hellfire.pointer_size less"
+theme = "the look"
+
+[[phrase]]
+say = ["more warmth on the fire", "turn up the fire's warmth", "raise the hellfire warmth"]
+run = "mouse set hellfire.warmth more"
+theme = "the look"
+
+[[phrase]]
+say = ["less warmth on the fire", "turn down the fire's warmth", "lower the hellfire warmth"]
+run = "mouse set hellfire.warmth less"
+theme = "the look"
+
+[[phrase]]
+say = ["more flicker on the fire", "turn up the fire's flicker", "raise the hellfire flicker"]
+run = "mouse set hellfire.flicker more"
+theme = "the look"
+
+[[phrase]]
+say = ["less flicker on the fire", "turn down the fire's flicker", "lower the hellfire flicker"]
+run = "mouse set hellfire.flicker less"
+theme = "the look"
+
+[[phrase]]
+say = ["more flames in front on the fire", "turn up the fire's flames in front", "raise the hellfire flames in front"]
+run = "mouse set hellfire.front more"
+theme = "the look"
+
+[[phrase]]
+say = ["less flames in front on the fire", "turn down the fire's flames in front", "lower the hellfire flames in front"]
+run = "mouse set hellfire.front less"
+theme = "the look"
+
+[[phrase]]
+say = ["more glow reach on the fire", "turn up the fire's glow reach", "raise the hellfire glow reach"]
+run = "mouse set hellfire.glow_radius more"
+theme = "the look"
+
+[[phrase]]
+say = ["less glow reach on the fire", "turn down the fire's glow reach", "lower the hellfire glow reach"]
+run = "mouse set hellfire.glow_radius less"
+theme = "the look"
+
+[[phrase]]
+say = ["more glow on the fire", "turn up the fire's glow", "raise the hellfire glow"]
+run = "mouse set hellfire.glow more"
+theme = "the look"
+
+[[phrase]]
+say = ["less glow on the fire", "turn down the fire's glow", "lower the hellfire glow"]
+run = "mouse set hellfire.glow less"
+theme = "the look"
+
+[[phrase]]
+say = ["more embers on the fire", "turn up the fire's embers", "raise the hellfire embers"]
+run = "mouse set hellfire.embers more"
+theme = "the look"
+
+[[phrase]]
+say = ["less embers on the fire", "turn down the fire's embers", "lower the hellfire embers"]
+run = "mouse set hellfire.embers less"
+theme = "the look"
+
+[[phrase]]
+say = ["more pilot light on the fire", "turn up the fire's pilot light", "raise the hellfire pilot light"]
+run = "mouse set hellfire.pilot more"
+theme = "the look"
+
+[[phrase]]
+say = ["less pilot light on the fire", "turn down the fire's pilot light", "lower the hellfire pilot light"]
+run = "mouse set hellfire.pilot less"
+theme = "the look"
+
+[[phrase]]
+say = ["more trail body on the fire", "turn up the fire's trail body", "raise the hellfire trail body"]
+run = "mouse set hellfire.plume more"
+theme = "the look"
+
+[[phrase]]
+say = ["less trail body on the fire", "turn down the fire's trail body", "lower the hellfire trail body"]
+run = "mouse set hellfire.plume less"
+theme = "the look"
+
+[[phrase]]
+say = ["more feather fineness on the fire", "turn up the fire's feather fineness", "raise the hellfire feather fineness"]
+run = "mouse set hellfire.feathers more"
+theme = "the look"
+
+[[phrase]]
+say = ["less feather fineness on the fire", "turn down the fire's feather fineness", "lower the hellfire feather fineness"]
+run = "mouse set hellfire.feathers less"
+theme = "the look"
+
+[[phrase]]
+say = ["more ruffle on the fire", "turn up the fire's ruffle", "raise the hellfire ruffle"]
+run = "mouse set hellfire.ruffle more"
+theme = "the look"
+
+[[phrase]]
+say = ["less ruffle on the fire", "turn down the fire's ruffle", "lower the hellfire ruffle"]
+run = "mouse set hellfire.ruffle less"
+theme = "the look"
+
+[[phrase]]
+say = ["more lean on the fire", "turn up the fire's lean", "raise the hellfire lean"]
+run = "mouse set hellfire.lag more"
+theme = "the look"
+
+[[phrase]]
+say = ["less lean on the fire", "turn down the fire's lean", "lower the hellfire lean"]
+run = "mouse set hellfire.lag less"
+theme = "the look"
+
+[[phrase]]
+say = ["more wisps on the fire", "turn up the fire's wisps", "raise the hellfire wisps"]
+run = "mouse set hellfire.wake more"
+theme = "the look"
+
+[[phrase]]
+say = ["less wisps on the fire", "turn down the fire's wisps", "lower the hellfire wisps"]
+run = "mouse set hellfire.wake less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's scorch trail to on", "hellfire scorch trail on"]
+run = "mouse set hellfire.scorch on"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's scorch trail to off", "hellfire scorch trail off"]
+run = "mouse set hellfire.scorch off"
+theme = "the look"
+
+[[phrase]]
+say = ["more scorch speed on the fire", "turn up the fire's scorch speed", "raise the hellfire scorch speed"]
+run = "mouse set hellfire.threshold more"
+theme = "the look"
+
+[[phrase]]
+say = ["less scorch speed on the fire", "turn down the fire's scorch speed", "lower the hellfire scorch speed"]
+run = "mouse set hellfire.threshold less"
+theme = "the look"
+
+[[phrase]]
+say = ["more flame height on the fire", "turn up the fire's flame height", "raise the hellfire flame height"]
+run = "mouse set hellfire.flame_height more"
+theme = "the look"
+
+[[phrase]]
+say = ["less flame height on the fire", "turn down the fire's flame height", "lower the hellfire flame height"]
+run = "mouse set hellfire.flame_height less"
+theme = "the look"
+
+[[phrase]]
+say = ["more flame intensity on the fire", "turn up the fire's flame intensity", "raise the hellfire flame intensity"]
+run = "mouse set hellfire.flame_intensity more"
+theme = "the look"
+
+[[phrase]]
+say = ["less flame intensity on the fire", "turn down the fire's flame intensity", "lower the hellfire flame intensity"]
+run = "mouse set hellfire.flame_intensity less"
+theme = "the look"
+
+[[phrase]]
+say = ["more heat haze on the fire", "turn up the fire's heat haze", "raise the hellfire heat haze"]
+run = "mouse set hellfire.heat more"
+theme = "the look"
+
+[[phrase]]
+say = ["less heat haze on the fire", "turn down the fire's heat haze", "lower the hellfire heat haze"]
+run = "mouse set hellfire.heat less"
+theme = "the look"
+
+[[phrase]]
+say = ["more sparks on the fire", "turn up the fire's sparks", "raise the hellfire sparks"]
+run = "mouse set hellfire.sparks more"
+theme = "the look"
+
+[[phrase]]
+say = ["less sparks on the fire", "turn down the fire's sparks", "lower the hellfire sparks"]
+run = "mouse set hellfire.sparks less"
+theme = "the look"
+
+[[phrase]]
+say = ["more spark life on the fire", "turn up the fire's spark life", "raise the hellfire spark life"]
+run = "mouse set hellfire.spark_life more"
+theme = "the look"
+
+[[phrase]]
+say = ["less spark life on the fire", "turn down the fire's spark life", "lower the hellfire spark life"]
+run = "mouse set hellfire.spark_life less"
+theme = "the look"
+
+[[phrase]]
+say = ["more heat radius on the fire", "turn up the fire's heat radius", "raise the hellfire heat radius"]
+run = "mouse set hellfire.heat_radius more"
+theme = "the look"
+
+[[phrase]]
+say = ["less heat radius on the fire", "turn down the fire's heat radius", "lower the hellfire heat radius"]
+run = "mouse set hellfire.heat_radius less"
+theme = "the look"
+
+[[phrase]]
+say = ["more heat redraw on the fire", "turn up the fire's heat redraw", "raise the hellfire heat redraw"]
+run = "mouse set hellfire.heat_redraw more"
+theme = "the look"
+
+[[phrase]]
+say = ["less heat redraw on the fire", "turn down the fire's heat redraw", "lower the hellfire heat redraw"]
+run = "mouse set hellfire.heat_redraw less"
+theme = "the look"
+
+[[phrase]]
+say = ["more char darkness on the fire", "turn up the fire's char darkness", "raise the hellfire char darkness"]
+run = "mouse set hellfire.char_darkness more"
+theme = "the look"
+
+[[phrase]]
+say = ["less char darkness on the fire", "turn down the fire's char darkness", "lower the hellfire char darkness"]
+run = "mouse set hellfire.char_darkness less"
+theme = "the look"
+
+[[phrase]]
+say = ["more scorch width on the fire", "turn up the fire's scorch width", "raise the hellfire scorch width"]
+run = "mouse set hellfire.char_width more"
+theme = "the look"
+
+[[phrase]]
+say = ["less scorch width on the fire", "turn down the fire's scorch width", "lower the hellfire scorch width"]
+run = "mouse set hellfire.char_width less"
+theme = "the look"
+
+[[phrase]]
+say = ["more smolder time on the fire", "turn up the fire's smolder time", "raise the hellfire smolder time"]
+run = "mouse set hellfire.smolder more"
+theme = "the look"
+
+[[phrase]]
+say = ["less smolder time on the fire", "turn down the fire's smolder time", "lower the hellfire smolder time"]
+run = "mouse set hellfire.smolder less"
+theme = "the look"
+
+[[phrase]]
+say = ["more heal time on the fire", "turn up the fire's heal time", "raise the hellfire heal time"]
+run = "mouse set hellfire.heal more"
+theme = "the look"
+
+[[phrase]]
+say = ["less heal time on the fire", "turn down the fire's heal time", "lower the hellfire heal time"]
+run = "mouse set hellfire.heal less"
+theme = "the look"
+
+[[phrase]]
+say = ["more crack detail on the fire", "turn up the fire's crack detail", "raise the hellfire crack detail"]
+run = "mouse set hellfire.cracks more"
+theme = "the look"
+
+[[phrase]]
+say = ["less crack detail on the fire", "turn down the fire's crack detail", "lower the hellfire crack detail"]
+run = "mouse set hellfire.cracks less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's fire color to deck", "hellfire fire color deck"]
+run = "mouse set hellfire.fire deck"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's fire color to match", "hellfire fire color match"]
+run = "mouse set hellfire.fire match"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's fire color to inferno", "hellfire fire color inferno"]
+run = "mouse set hellfire.fire inferno"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's fire color to spirit", "hellfire fire color spirit"]
+run = "mouse set hellfire.fire spirit"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's fire color to hellfire", "hellfire fire color hellfire"]
+run = "mouse set hellfire.fire hellfire"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fire's fire color to palette", "hellfire fire color palette"]
+run = "mouse set hellfire.fire palette"
+theme = "the look"
+
+[[phrase]]
+say = ["more intensity on the fire", "turn up the fire's intensity", "raise the hellfire intensity"]
+run = "mouse set hellfire.intensity more"
+theme = "the look"
+
+[[phrase]]
+say = ["less intensity on the fire", "turn down the fire's intensity", "lower the hellfire intensity"]
+run = "mouse set hellfire.intensity less"
+theme = "the look"
+
+[[phrase]]
+say = ["more smoke on the fire", "turn up the fire's smoke", "raise the hellfire smoke"]
+run = "mouse set hellfire.smoke more"
+theme = "the look"
+
+[[phrase]]
+say = ["less smoke on the fire", "turn down the fire's smoke", "lower the hellfire smoke"]
+run = "mouse set hellfire.smoke less"
+theme = "the look"
+
+[[phrase]]
+say = ["more heat over windows on the fire", "turn up the fire's heat over windows", "raise the hellfire heat over windows"]
+run = "mouse set hellfire.heat_windows more"
+theme = "the look"
+
+[[phrase]]
+say = ["less heat over windows on the fire", "turn down the fire's heat over windows", "lower the hellfire heat over windows"]
+run = "mouse set hellfire.heat_windows less"
+theme = "the look"
+
+[[phrase]]
+say = ["hellfire preset hearth", "use the hearth fire", "give me the hearth fire"]
+run = "mouse set hellfire.preset hearth"
+theme = "the look"
+
+[[phrase]]
+say = ["hellfire preset hellfire", "use the hellfire fire", "give me the hellfire fire"]
+run = "mouse set hellfire.preset hellfire"
+theme = "the look"
+
+[[phrase]]
+say = ["hellfire preset inferno", "use the inferno fire", "give me the inferno fire"]
+run = "mouse set hellfire.preset inferno"
+theme = "the look"
+
+[[phrase]]
+say = ["hellfire preset ember", "use the ember fire", "give me the ember fire"]
+run = "mouse set hellfire.preset ember"
+theme = "the look"
+
+[[phrase]]
+say = ["set the sun's style to ribbon", "adhd style ribbon"]
+run = "mouse set adhd.style ribbon"
+theme = "the look"
+
+[[phrase]]
+say = ["set the sun's style to slices", "adhd style slices"]
+run = "mouse set adhd.style slices"
+theme = "the look"
+
+[[phrase]]
+say = ["more sun size on the sun", "turn up the sun's sun size", "raise the adhd sun size"]
+run = "mouse set adhd.sun_size more"
+theme = "the look"
+
+[[phrase]]
+say = ["less sun size on the sun", "turn down the sun's sun size", "lower the adhd sun size"]
+run = "mouse set adhd.sun_size less"
+theme = "the look"
+
+[[phrase]]
+say = ["more stretch on the sun", "turn up the sun's stretch", "raise the adhd stretch"]
+run = "mouse set adhd.stretch more"
+theme = "the look"
+
+[[phrase]]
+say = ["less stretch on the sun", "turn down the sun's stretch", "lower the adhd stretch"]
+run = "mouse set adhd.stretch less"
+theme = "the look"
+
+[[phrase]]
+say = ["more trail on the sun", "turn up the sun's trail", "raise the adhd trail"]
+run = "mouse set adhd.lag more"
+theme = "the look"
+
+[[phrase]]
+say = ["less trail on the sun", "turn down the sun's trail", "lower the adhd trail"]
+run = "mouse set adhd.lag less"
+theme = "the look"
+
+[[phrase]]
+say = ["more step length on the sun", "turn up the sun's step length", "raise the adhd step length"]
+run = "mouse set adhd.step_size more"
+theme = "the look"
+
+[[phrase]]
+say = ["less step length on the sun", "turn down the sun's step length", "lower the adhd step length"]
+run = "mouse set adhd.step_size less"
+theme = "the look"
+
+[[phrase]]
+say = ["more bar height on the sun", "turn up the sun's bar height", "raise the adhd bar height"]
+run = "mouse set adhd.slab_height more"
+theme = "the look"
+
+[[phrase]]
+say = ["less bar height on the sun", "turn down the sun's bar height", "lower the adhd bar height"]
+run = "mouse set adhd.slab_height less"
+theme = "the look"
+
+[[phrase]]
+say = ["more linking light on the sun", "turn up the sun's linking light", "raise the adhd linking light"]
+run = "mouse set adhd.ghost more"
+theme = "the look"
+
+[[phrase]]
+say = ["less linking light on the sun", "turn down the sun's linking light", "lower the adhd linking light"]
+run = "mouse set adhd.ghost less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the sun's top half to glint", "adhd top half glint"]
+run = "mouse set adhd.cap glint"
+theme = "the look"
+
+[[phrase]]
+say = ["set the sun's top half to scanlines", "adhd top half scanlines"]
+run = "mouse set adhd.cap scanlines"
+theme = "the look"
+
+[[phrase]]
+say = ["set the sun's top half to plain", "adhd top half plain"]
+run = "mouse set adhd.cap plain"
+theme = "the look"
+
+[[phrase]]
+say = ["more taper on the sun", "turn up the sun's taper", "raise the adhd taper"]
+run = "mouse set adhd.taper more"
+theme = "the look"
+
+[[phrase]]
+say = ["less taper on the sun", "turn down the sun's taper", "lower the adhd taper"]
+run = "mouse set adhd.taper less"
+theme = "the look"
+
+[[phrase]]
+say = ["more glint on the sun", "turn up the sun's glint", "raise the adhd glint"]
+run = "mouse set adhd.glint more"
+theme = "the look"
+
+[[phrase]]
+say = ["less glint on the sun", "turn down the sun's glint", "lower the adhd glint"]
+run = "mouse set adhd.glint less"
+theme = "the look"
+
+[[phrase]]
+say = ["more screen slip on the sun", "turn up the sun's screen slip", "raise the adhd screen slip"]
+run = "mouse set adhd.shift more"
+theme = "the look"
+
+[[phrase]]
+say = ["less screen slip on the sun", "turn down the sun's screen slip", "lower the adhd screen slip"]
+run = "mouse set adhd.shift less"
+theme = "the look"
+
+[[phrase]]
+say = ["more slip over windows on the sun", "turn up the sun's slip over windows", "raise the adhd slip over windows"]
+run = "mouse set adhd.shift_windows more"
+theme = "the look"
+
+[[phrase]]
+say = ["less slip over windows on the sun", "turn down the sun's slip over windows", "lower the adhd slip over windows"]
+run = "mouse set adhd.shift_windows less"
+theme = "the look"
+
+[[phrase]]
+say = ["more halo on the sun", "turn up the sun's halo", "raise the adhd halo"]
+run = "mouse set adhd.halo more"
+theme = "the look"
+
+[[phrase]]
+say = ["less halo on the sun", "turn down the sun's halo", "lower the adhd halo"]
+run = "mouse set adhd.halo less"
+theme = "the look"
+
+[[phrase]]
+say = ["more glow on the sun", "turn up the sun's glow", "raise the adhd glow"]
+run = "mouse set adhd.glow more"
+theme = "the look"
+
+[[phrase]]
+say = ["less glow on the sun", "turn down the sun's glow", "lower the adhd glow"]
+run = "mouse set adhd.glow less"
+theme = "the look"
+
+[[phrase]]
+say = ["more sink on the sun", "turn up the sun's sink", "raise the adhd sink"]
+run = "mouse set adhd.sink more"
+theme = "the look"
+
+[[phrase]]
+say = ["less sink on the sun", "turn down the sun's sink", "lower the adhd sink"]
+run = "mouse set adhd.sink less"
+theme = "the look"
+
+[[phrase]]
+say = ["more fold back on the sun", "turn up the sun's fold back", "raise the adhd fold back"]
+run = "mouse set adhd.fold_back more"
+theme = "the look"
+
+[[phrase]]
+say = ["less fold back on the sun", "turn down the sun's fold back", "lower the adhd fold back"]
+run = "mouse set adhd.fold_back less"
+theme = "the look"
+
+[[phrase]]
+say = ["more rise on the sun", "turn up the sun's rise", "raise the adhd rise"]
+run = "mouse set adhd.rise more"
+theme = "the look"
+
+[[phrase]]
+say = ["less rise on the sun", "turn down the sun's rise", "lower the adhd rise"]
+run = "mouse set adhd.rise less"
+theme = "the look"
+
+[[phrase]]
+say = ["more sunset on the sun", "turn up the sun's sunset", "raise the adhd sunset"]
+run = "mouse set adhd.sunset more"
+theme = "the look"
+
+[[phrase]]
+say = ["less sunset on the sun", "turn down the sun's sunset", "lower the adhd sunset"]
+run = "mouse set adhd.sunset less"
+theme = "the look"
+
+[[phrase]]
+say = ["more over windows on the sun", "turn up the sun's over windows", "raise the adhd over windows"]
+run = "mouse set adhd.front more"
+theme = "the look"
+
+[[phrase]]
+say = ["less over windows on the sun", "turn down the sun's over windows", "lower the adhd over windows"]
+run = "mouse set adhd.front less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the sun's colors to deck", "adhd colors deck"]
+run = "mouse set adhd.palette deck"
+theme = "the look"
+
+[[phrase]]
+say = ["set the sun's colors to rainbow", "adhd colors rainbow"]
+run = "mouse set adhd.palette rainbow"
+theme = "the look"
+
+[[phrase]]
+say = ["adhd preset cruise", "use the cruise sun", "give me the cruise sun"]
+run = "mouse set adhd.preset cruise"
+theme = "the look"
+
+[[phrase]]
+say = ["adhd preset presenter", "use the presenter sun", "give me the presenter sun"]
+run = "mouse set adhd.preset presenter"
+theme = "the look"
+
+[[phrase]]
+say = ["adhd preset slices", "use the slices sun", "give me the slices sun"]
+run = "mouse set adhd.preset slices"
+theme = "the look"
+
+[[phrase]]
+say = ["adhd preset afterglow", "use the afterglow sun", "give me the afterglow sun"]
+run = "mouse set adhd.preset afterglow"
+theme = "the look"
+
+[[phrase]]
+say = ["more glitch on the glitch", "turn up the glitch's glitch", "raise the zalgo glitch"]
+run = "mouse set zalgo.glitch more"
+theme = "the look"
+
+[[phrase]]
+say = ["less glitch on the glitch", "turn down the glitch's glitch", "lower the zalgo glitch"]
+run = "mouse set zalgo.glitch less"
+theme = "the look"
+
+[[phrase]]
+say = ["more color split on the glitch", "turn up the glitch's color split", "raise the zalgo color split"]
+run = "mouse set zalgo.split more"
+theme = "the look"
+
+[[phrase]]
+say = ["less color split on the glitch", "turn down the glitch's color split", "lower the zalgo color split"]
+run = "mouse set zalgo.split less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's split colors to deck", "zalgo split colors deck"]
+run = "mouse set zalgo.planes deck"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's split colors to rgb", "zalgo split colors rgb"]
+run = "mouse set zalgo.planes rgb"
+theme = "the look"
+
+[[phrase]]
+say = ["more bend on the glitch", "turn up the glitch's bend", "raise the zalgo bend"]
+run = "mouse set zalgo.bend more"
+theme = "the look"
+
+[[phrase]]
+say = ["less bend on the glitch", "turn down the glitch's bend", "lower the zalgo bend"]
+run = "mouse set zalgo.bend less"
+theme = "the look"
+
+[[phrase]]
+say = ["more breaks into steps on the glitch", "turn up the glitch's breaks into steps", "raise the zalgo breaks into steps"]
+run = "mouse set zalgo.steps more"
+theme = "the look"
+
+[[phrase]]
+say = ["less breaks into steps on the glitch", "turn down the glitch's breaks into steps", "lower the zalgo breaks into steps"]
+run = "mouse set zalgo.steps less"
+theme = "the look"
+
+[[phrase]]
+say = ["more tears on the glitch", "turn up the glitch's tears", "raise the zalgo tears"]
+run = "mouse set zalgo.tears more"
+theme = "the look"
+
+[[phrase]]
+say = ["less tears on the glitch", "turn down the glitch's tears", "lower the zalgo tears"]
+run = "mouse set zalgo.tears less"
+theme = "the look"
+
+[[phrase]]
+say = ["more smear on the glitch", "turn up the glitch's smear", "raise the zalgo smear"]
+run = "mouse set zalgo.drag more"
+theme = "the look"
+
+[[phrase]]
+say = ["less smear on the glitch", "turn down the glitch's smear", "lower the zalgo smear"]
+run = "mouse set zalgo.drag less"
+theme = "the look"
+
+[[phrase]]
+say = ["more smear heals in on the glitch", "turn up the glitch's smear heals in", "raise the zalgo smear heals in"]
+run = "mouse set zalgo.wake_heal more"
+theme = "the look"
+
+[[phrase]]
+say = ["less smear heals in on the glitch", "turn down the glitch's smear heals in", "lower the zalgo smear heals in"]
+run = "mouse set zalgo.wake_heal less"
+theme = "the look"
+
+[[phrase]]
+say = ["more bursts on the glitch", "turn up the glitch's bursts", "raise the zalgo bursts"]
+run = "mouse set zalgo.bursts more"
+theme = "the look"
+
+[[phrase]]
+say = ["less bursts on the glitch", "turn down the glitch's bursts", "lower the zalgo bursts"]
+run = "mouse set zalgo.bursts less"
+theme = "the look"
+
+[[phrase]]
+say = ["more burst strength on the glitch", "turn up the glitch's burst strength", "raise the zalgo burst strength"]
+run = "mouse set zalgo.burst_size more"
+theme = "the look"
+
+[[phrase]]
+say = ["less burst strength on the glitch", "turn down the glitch's burst strength", "lower the zalgo burst strength"]
+run = "mouse set zalgo.burst_size less"
+theme = "the look"
+
+[[phrase]]
+say = ["more rotten blocks on the glitch", "turn up the glitch's rotten blocks", "raise the zalgo rotten blocks"]
+run = "mouse set zalgo.blocks more"
+theme = "the look"
+
+[[phrase]]
+say = ["less rotten blocks on the glitch", "turn down the glitch's rotten blocks", "lower the zalgo rotten blocks"]
+run = "mouse set zalgo.blocks less"
+theme = "the look"
+
+[[phrase]]
+say = ["more glitch dust on the glitch", "turn up the glitch's glitch dust", "raise the zalgo glitch dust"]
+run = "mouse set zalgo.dust more"
+theme = "the look"
+
+[[phrase]]
+say = ["less glitch dust on the glitch", "turn down the glitch's glitch dust", "lower the zalgo glitch dust"]
+run = "mouse set zalgo.dust less"
+theme = "the look"
+
+[[phrase]]
+say = ["more shards on the glitch", "turn up the glitch's shards", "raise the zalgo shards"]
+run = "mouse set zalgo.shards more"
+theme = "the look"
+
+[[phrase]]
+say = ["less shards on the glitch", "turn down the glitch's shards", "lower the zalgo shards"]
+run = "mouse set zalgo.shards less"
+theme = "the look"
+
+[[phrase]]
+say = ["more ghost cursors on the glitch", "turn up the glitch's ghost cursors", "raise the zalgo ghost cursors"]
+run = "mouse set zalgo.ghosts more"
+theme = "the look"
+
+[[phrase]]
+say = ["less ghost cursors on the glitch", "turn down the glitch's ghost cursors", "lower the zalgo ghost cursors"]
+run = "mouse set zalgo.ghosts less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's ring to on", "zalgo ring on"]
+run = "mouse set zalgo.ring on"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's ring to off", "zalgo ring off"]
+run = "mouse set zalgo.ring off"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's orbit to on", "zalgo orbit on"]
+run = "mouse set zalgo.orbit on"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's orbit to off", "zalgo orbit off"]
+run = "mouse set zalgo.orbit off"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's rim to on", "zalgo rim on"]
+run = "mouse set zalgo.rim on"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's rim to off", "zalgo rim off"]
+run = "mouse set zalgo.rim off"
+theme = "the look"
+
+[[phrase]]
+say = ["more turn time on the glitch", "turn up the glitch's turn time", "raise the zalgo turn time"]
+run = "mouse set zalgo.turn more"
+theme = "the look"
+
+[[phrase]]
+say = ["less turn time on the glitch", "turn down the glitch's turn time", "lower the zalgo turn time"]
+run = "mouse set zalgo.turn less"
+theme = "the look"
+
+[[phrase]]
+say = ["more turns for on the glitch", "turn up the glitch's turns for", "raise the zalgo turns for"]
+run = "mouse set zalgo.spin more"
+theme = "the look"
+
+[[phrase]]
+say = ["less turns for on the glitch", "turn down the glitch's turns for", "lower the zalgo turns for"]
+run = "mouse set zalgo.spin less"
+theme = "the look"
+
+[[phrase]]
+say = ["more winds down over on the glitch", "turn up the glitch's winds down over", "raise the zalgo winds down over"]
+run = "mouse set zalgo.wind_down more"
+theme = "the look"
+
+[[phrase]]
+say = ["less winds down over on the glitch", "turn down the glitch's winds down over", "lower the zalgo winds down over"]
+run = "mouse set zalgo.wind_down less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's resting shimmer to barely", "zalgo resting shimmer barely"]
+run = "mouse set zalgo.idle barely"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's resting shimmer to alive", "zalgo resting shimmer alive"]
+run = "mouse set zalgo.idle alive"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's resting shimmer to restless", "zalgo resting shimmer restless"]
+run = "mouse set zalgo.idle restless"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's shimmer lasts to one", "zalgo shimmer lasts one"]
+run = "mouse set zalgo.shimmer one"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's shimmer lasts to two", "zalgo shimmer lasts two"]
+run = "mouse set zalgo.shimmer two"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's shimmer lasts to five", "zalgo shimmer lasts five"]
+run = "mouse set zalgo.shimmer five"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's shimmer lasts to fifteen", "zalgo shimmer lasts fifteen"]
+run = "mouse set zalgo.shimmer fifteen"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's shimmer lasts to lock", "zalgo shimmer lasts lock"]
+run = "mouse set zalgo.shimmer lock"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's reduce flashing to on", "zalgo reduce flashing on"]
+run = "mouse set zalgo.reduce_flashing on"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's reduce flashing to off", "zalgo reduce flashing off"]
+run = "mouse set zalgo.reduce_flashing off"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's glitch the cursor too to on", "zalgo glitch the cursor too on"]
+run = "mouse set zalgo.glitch_cursor on"
+theme = "the look"
+
+[[phrase]]
+say = ["set the glitch's glitch the cursor too to off", "zalgo glitch the cursor too off"]
+run = "mouse set zalgo.glitch_cursor off"
+theme = "the look"
+
+[[phrase]]
+say = ["more cursor size on the glitch", "turn up the glitch's cursor size", "raise the zalgo cursor size"]
+run = "mouse set zalgo.cursor_size more"
+theme = "the look"
+
+[[phrase]]
+say = ["less cursor size on the glitch", "turn down the glitch's cursor size", "lower the zalgo cursor size"]
+run = "mouse set zalgo.cursor_size less"
+theme = "the look"
+
+[[phrase]]
+say = ["zalgo preset elegant", "use the elegant glitch", "give me the elegant glitch"]
+run = "mouse set zalgo.preset elegant"
+theme = "the look"
+
+[[phrase]]
+say = ["zalgo preset zalgo", "use the zalgo glitch", "give me the zalgo glitch"]
+run = "mouse set zalgo.preset zalgo"
+theme = "the look"
+
+[[phrase]]
+say = ["zalgo preset max", "use the max glitch", "give me the max glitch"]
+run = "mouse set zalgo.preset max"
+theme = "the look"
+
+[[phrase]]
+say = ["zalgo preset steady", "use the steady glitch", "give me the steady glitch"]
+run = "mouse set zalgo.preset steady"
+theme = "the look"

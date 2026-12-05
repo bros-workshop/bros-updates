@@ -38,6 +38,8 @@ void main() {
 in vec2 vUV;
 in vec3 vCam;
 uniform sampler2D uTex;
+uniform sampler2D uBefore;
+uniform float uBeforeMix;
 uniform int   uPass;
 uniform vec3  uNormal;    // outward face normal, camera space
 uniform float uK;         // presence 0..1
@@ -143,7 +145,10 @@ void main() {
     if (dOut > 0.0)
         discard;
 
-    vec3  c      = texture(uTex, clamp(vUV, vec2(0.0), vec2(1.0))).rgb;
+    vec2  uv     = clamp(vUV, vec2(0.0), vec2(1.0));
+    vec3  c      = texture(uTex, uv).rgb;
+    if (uBeforeMix > 0.0)
+        c = mix(c, texture(uBefore, uv).rgb, uBeforeMix);
     vec3  V      = normalize(-vCam);
     float facing = clamp(dot(uNormal, V), 0.0, 1.0);
     // turning away darkens (view-facing term); a key light from the upper left adds a soft highlight

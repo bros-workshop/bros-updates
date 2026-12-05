@@ -1,0 +1,363 @@
+# Zalgo: the user-facing manifest (fluid/EFFECTS.md). The C side (zalgo.c) declares the same params with the same
+# defaults and ranges; fluid/test/zalgo.sh and fluid/test/run.sh effects compare them (fxbook --params).
+# Glitch is opt-in: this effect comes with the Zalgo deck, which itself is opt-in. Design: fluid/shots/zalgo-sketches/.
+name = "zalgo"
+title = "Zalgo"
+blurb = "glitch on purpose around your pointer: a cyan and magenta split in a rising digital haze that breaks into steps as you move, bursts that lose hold for a moment, a smear of stale pixels behind a fast swipe, and a turning border while you rest"
+decks = ["zalgo"]
+cost = "the pass is one shader over the area around your pointer (Outline's plugin); at rest 20 fps while the border turns, then 12 fps for the shimmer, then nothing at all once it fades"
+preview = "mouse-zalgo"
+groups = ["Glitch", "Rest", "Bursts", "Particles", "Comfort"]
+
+[[param]]
+name = "glitch"
+group = "Glitch"
+label = "Glitch"
+help = "how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back"
+type = "num"
+default = 0.55
+min = 0
+max = 1
+step = 0.05
+more = ["more", "harder", "up"]
+less = ["less", "softer", "down"]
+
+[[param]]
+name = "split"
+group = "Glitch"
+label = "Color split"
+help = "how far the colors split apart around your pointer (chromatic aberration)"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+more = ["more", "wider"]
+less = ["less", "narrower"]
+
+[[param]]
+name = "planes"
+group = "Glitch"
+label = "Split colors"
+help = "the two colors the split separates into"
+type = "choice"
+default = "deck"
+choices = [
+  ["deck", "Deck cyan and magenta", "your deck's own two colors"],
+  ["rgb", "Classic RGB", "red, green and blue, like an old monitor"],
+]
+
+[[param]]
+name = "bend"
+group = "Glitch"
+label = "Bend"
+help = "the digital heat haze that bends what is around your pointer"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "steps"
+group = "Glitch"
+label = "Breaks into steps"
+help = "how readily the haze breaks into hard steps when you move"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "tears"
+group = "Glitch"
+label = "Tears"
+help = "thin tears flicking through the glitch (0 = none)"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "drag"
+group = "Glitch"
+label = "Smear"
+help = "a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "wake_heal"
+group = "Glitch"
+label = "Smear heals in"
+help = "how long the smear takes to heal"
+type = "num"
+default = 1
+min = 0.25
+max = 3
+step = 0.05
+unit = "x"
+more = ["longer", "slower"]
+less = ["shorter", "faster"]
+
+[[param]]
+name = "bursts"
+group = "Bursts"
+label = "Bursts"
+help = "how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "burst_size"
+group = "Bursts"
+label = "Burst strength"
+help = "how hard a burst shoves the picture sideways"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "blocks"
+group = "Bursts"
+label = "Rotten blocks"
+help = "broken video blocks riding in the bursts"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "dust"
+group = "Particles"
+label = "Glitch dust"
+help = "stuck pixels shed by your pointer as it moves (0 = none)"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "shards"
+group = "Particles"
+label = "Shards"
+help = "little corrupted pieces of the screen that break off and drift away (0 = none)"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "ghosts"
+group = "Particles"
+label = "Ghost cursors"
+help = "stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)"
+type = "num"
+default = 1
+min = 0
+max = 2
+step = 0.05
+unit = "x"
+
+[[param]]
+name = "ring"
+group = "Rest"
+label = "Ring"
+help = "while you rest, a cyan and magenta ring turns around your cursor"
+type = "choice"
+default = "on"
+choices = [
+  ["on", "On", "a turning ring around the cursor"],
+  ["off", "Off", "no ring"],
+]
+
+[[param]]
+name = "orbit"
+group = "Rest"
+label = "Orbit"
+help = "while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it"
+type = "choice"
+default = "on"
+choices = [
+  ["on", "On", "the fringes orbit"],
+  ["off", "Off", "the fringes stay put"],
+]
+
+[[param]]
+name = "rim"
+group = "Rest"
+label = "Rim"
+help = "while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns"
+type = "choice"
+default = "off"
+choices = [
+  ["on", "On", "a turning rim on the edge"],
+  ["off", "Off", "no rim"],
+]
+
+[[param]]
+name = "turn"
+group = "Rest"
+label = "Turn time"
+help = "seconds for one full turn of the ring, orbit and rim"
+type = "num"
+default = 6
+min = 2
+max = 20
+step = 0.5
+unit = "s"
+more = ["slower"]
+less = ["faster"]
+
+[[param]]
+name = "spin"
+group = "Rest"
+label = "Turns for"
+help = "how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work"
+type = "num"
+default = 60
+min = 0
+max = 300
+step = 5
+unit = "s"
+
+[[param]]
+name = "wind_down"
+group = "Rest"
+label = "Winds down over"
+help = "how long the turning takes to slow to a stop"
+type = "num"
+default = 8
+min = 0
+max = 30
+step = 1
+unit = "s"
+
+[[param]]
+name = "idle"
+group = "Rest"
+label = "Resting shimmer"
+help = "how alive the glitch stays around your pointer after the turning stops"
+type = "choice"
+default = "restless"
+choices = [
+  ["barely", "Barely there", "a faint bend and split, a tiny tear now and then"],
+  ["alive", "Clearly alive", "breathing around the pointer; text stays easy to read"],
+  ["restless", "Restless", "the BrOS pick: a bigger field, more split, small slips"],
+]
+
+[[param]]
+name = "shimmer"
+group = "Rest"
+label = "Shimmer lasts"
+help = "how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing"
+type = "choice"
+default = "five"
+choices = [
+  ["one", "1 minute", ""],
+  ["two", "2 minutes", ""],
+  ["five", "5 minutes", "the BrOS pick"],
+  ["fifteen", "15 minutes", ""],
+  ["lock", "Until the screen locks", ""],
+]
+
+[[param]]
+name = "reduce_flashing"
+group = "Comfort"
+label = "Reduce flashing"
+help = "accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears"
+type = "choice"
+default = "off"
+choices = [
+  ["on", "On", "holds and fades instead of flicker"],
+  ["off", "Off", "the full glitch"],
+]
+
+[[param]]
+name = "glitch_cursor"
+group = "Comfort"
+label = "Glitch the cursor too"
+help = "the cursor bends and splits with everything around it; off keeps the cursor itself crisp"
+type = "choice"
+default = "on"
+choices = [
+  ["on", "On", "the cursor glitches too"],
+  ["off", "Off", "the cursor stays crisp"],
+]
+
+[[param]]
+name = "cursor_size"
+group = "Comfort"
+label = "Cursor size"
+help = "your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)"
+type = "num"
+default = 48
+min = 16
+max = 128
+step = 2
+unit = "px"
+
+[[param]]
+name = "colors"
+group = "Glitch"
+type = "colors"
+hidden = true
+help = "cyan, magenta, indigo, fg, red and bg from the deck (bro writes it from [palettes])"
+
+# The deck's colors: the ring and particles use cyan and magenta; the palette-fault shards ramp through indigo,
+# magenta, cyan and fg; sync lines add fg, cyan and magenta. (The split itself takes its colors from the screen.)
+[palettes.deck]
+colors = ["accent", "accent2", "rainbow.1", "fg", "bad", "bg"]
+
+# Looks people pick before numbers: each preset sets these keys and leaves the rest at their defaults.
+
+[[preset]]
+name = "elegant"
+label = "Elegant"
+help = "a living cyan and magenta shimmer you could work with all day; rare, tiny bursts"
+pick = false
+settings = { glitch = 0.2, idle = "alive" }
+
+[[preset]]
+name = "zalgo"
+label = "Zalgo"
+help = "the BrOS pick: obviously glitched, your cursor still easy to follow, a turning ring while you rest"
+pick = true
+settings = {  }
+
+[[preset]]
+name = "max"
+label = "Max"
+help = "nothing held back: pure color planes, shearing slabs, a smear that holds and blooms, lost hold, multiplying ghosts"
+pick = false
+settings = { glitch = 1.0 }
+
+[[preset]]
+name = "steady"
+label = "Steady"
+help = "the glitch without flicker: reduced flashing, a crisp cursor, a quiet resting shimmer"
+pick = false
+settings = { reduce_flashing = "on", glitch_cursor = "off", idle = "barely", tears = 0 }

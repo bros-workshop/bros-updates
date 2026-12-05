@@ -25,11 +25,17 @@ check_not "status after unbail" "$R/bin/bro" bail --status
 
 # --- 2. a (fake) running Hyprland, found the TTY way (no HYPRLAND_INSTANCE_SIGNATURE), effect units active
 t_world bail2
+# Let the fake session look live only inside this fixture. Host commands stay stubbed.
+cat >"$W/stubs/getent" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = passwd ] && printf 'bail-fixture:x:1000:1000::%s:/usr/bin/bash\n' "$HOME"
+EOF
+chmod +x "$W/stubs/getent"
 t_fake_component alpha 20
 t_fake_hyprland
 printf 'cursor-fluid.service loaded active running x\nhyprbro-fx-sparkle.service loaded active running y\nsshd.service loaded active running z\n' >"$W/active-units"
 mkdir -p "$HOME/.local/lib/hyprbro/drip" && : >"$HOME/.local/lib/hyprbro/drip/hypr-drip-abc.so"
-"$R/bin/bro" bail >/dev/null 2>&1
+HYPRBRO_NO_LIVE=0 "$R/bin/bro" bail >/dev/null 2>&1
 check "shader cleared via eval" contains "$CALLS" "hyprctl --instance $HSIG eval hl.config"
 check "reload issued" contains "$CALLS" "hyprctl --instance $HSIG reload"
 check "leftover .so unloaded" contains "$CALLS" "plugin unload $HOME/.local/lib/hyprbro/drip/hypr-drip-abc.so"
@@ -40,14 +46,14 @@ check "notified" contains "$CALLS" "notify 1 8000"
 # reload order: marker must exist before the reload
 check "marker before reload" test -f "$XDG_STATE_HOME/hyprbro/bailed"
 : >"$CALLS"
-"$R/bin/bro" unbail >/dev/null 2>&1
+HYPRBRO_NO_LIVE=0 "$R/bin/bro" unbail >/dev/null 2>&1
 check "units restarted" contains "$CALLS" "systemctl --user start cursor-fluid.service"
 check "unbail reload" contains "$CALLS" "hyprctl --instance $HSIG reload"
 # a benched/bailed decision of the running session is cleared
 mkdir -p "$XDG_STATE_HOME/hyprbro"
 echo "boot $HPID 1 2 $HSIG bench" >"$XDG_STATE_HOME/hyprbro/sessions"
 echo "boot 999999 1 2 old bail" >>"$XDG_STATE_HOME/hyprbro/sessions"
-"$R/bin/bro" unbail >/dev/null 2>&1
+HYPRBRO_NO_LIVE=0 "$R/bin/bro" unbail >/dev/null 2>&1
 check "live session un-benched" grep -q "^boot $HPID 1 2 $HSIG ok$" "$XDG_STATE_HOME/hyprbro/sessions"
 check "crash history forgotten on unbail" bash -c "! grep -q '^boot 999999' '$XDG_STATE_HOME/hyprbro/sessions'"
 t_kill_hyprland

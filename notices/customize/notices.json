@@ -1,0 +1,121 @@
+{
+  "contract": 1,
+  "id": "notices",
+  "title": "System Notices",
+  "icon": "bell",
+  "order": 82,
+  "store": {"get": ["bro", "notices", "get"]},
+  "reset": ["bro", "notices", "unset"],
+  "sections": [
+    {
+      "title": "Notice cards",
+      "options": [
+        {
+          "key": "notices.enabled",
+          "read_key": "enabled",
+          "type": "choice",
+          "label": "Notice style",
+          "help": "Choose BrOS cards with a plain-language next step, or keep the desktop’s original messages.",
+          "default": true,
+          "set": ["bro", "notices", "set", "enabled", "{json}"],
+          "unset": ["bro", "notices", "unset", "enabled"],
+          "choices": [
+            {"value": true, "label": "BrOS cards", "pick": true, "preview": {"image": "{root}/notices/customize/previews/top-right.webp"}},
+            {"value": false, "label": "Original style", "preview": {"image": "{root}/notices/customize/previews/original.webp"}}
+          ]
+        },
+        {
+          "key": "notices.position",
+          "read_key": "position",
+          "type": "choice",
+          "label": "Where notices appear",
+          "help": "Pick the screen corner where new notices appear.",
+          "default": "top-right",
+          "set": ["bro", "notices", "set", "position", "{value}"],
+          "unset": ["bro", "notices", "unset", "position"],
+          "choices": [
+            {"value": "top-right", "label": "Top right", "pick": true, "preview": {"image": "{root}/notices/customize/previews/top-right.webp"}},
+            {"value": "top-left", "label": "Top left", "preview": {"image": "{root}/notices/customize/previews/top-left.webp"}},
+            {"value": "bottom-right", "label": "Bottom right", "preview": {"image": "{root}/notices/customize/previews/bottom-right.webp"}},
+            {"value": "bottom-left", "label": "Bottom left", "preview": {"image": "{root}/notices/customize/previews/bottom-left.webp"}}
+          ]
+        },
+        {
+          "key": "notices.duration",
+          "read_key": "duration",
+          "type": "slider",
+          "label": "How long notices stay",
+          "help": "At 100%, Info stays for 6 seconds and Heads-up and Problem stay for 10 seconds.",
+          "default": 100,
+          "min": 25,
+          "max": 200,
+          "step": 1,
+          "unit": "%",
+          "set": ["bro", "notices", "set", "duration", "{json}"],
+          "unset": ["bro", "notices", "unset", "duration"],
+          "preview": {
+            "image": "{root}/notices/customize/previews/duration.webp",
+            "large": true,
+            "schematic": "time",
+            "argv": ["python3", "-I", "-B", "{root}/notices/bin/duration_preview.py", "{value}", "{output}"]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Notification gestures",
+      "options": [
+        {
+          "key": "notifications.click",
+          "read_key": "click",
+          "type": "choice",
+          "label": "When I click a notification",
+          "help": "Open its app or system notice details, or dismiss the card. Middle-click and the close button always dismiss.",
+          "default": "open",
+          "set": ["bro", "notices", "set", "click", "{value}"],
+          "unset": ["bro", "notices", "unset", "click"],
+          "choices": [
+            {"value": "open", "label": "Open the app or details", "pick": true, "preview": {"image": "{root}/notices/customize/previews/top-right.webp"}},
+            {"value": "dismiss", "label": "Dismiss the card", "preview": "none: The card disappears when clicked."}
+          ]
+        },
+        {
+          "key": "notifications.swipe",
+          "read_key": "swipe",
+          "type": "choice",
+          "label": "Swipe notifications away",
+          "help": "Swipe left or right with two fingers over a notification toast or a Top Shelf history card.",
+          "default": true,
+          "set": ["bro", "notices", "set", "swipe", "{json}"],
+          "unset": ["bro", "notices", "unset", "swipe"],
+          "choices": [
+            {"value": true, "label": "Swipe to dismiss", "pick": true, "preview": {"image": "{root}/notices/customize/previews/swipe-on.webp"}},
+            {"value": false, "label": "Keep the card in place", "preview": {"image": "{root}/notices/customize/previews/swipe-off.webp"}}
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Notice details",
+      "options": [
+        {
+          "key": "doctor",
+          "type": "action",
+          "label": "Check desktop health",
+          "help": "Run BrOS Doctor. Desktop problems appear as notices with a next step.",
+          "argv": ["env", "HYPRBRO_DESKTOP_NOTICE=1", "{root}/bin/bro", "doctor"],
+          "preview": {"image": "{root}/notices/customize/previews/doctor.webp"}
+        },
+        {
+          "key": "log",
+          "type": "action",
+          "label": "Open the notice log",
+          "help": "Read the original messages recorded on this device.",
+          "argv": ["bro", "notices", "log", "--dialog"],
+          "close_panel": true,
+          "preview": "none: The viewer shows the messages recorded on this device."
+        }
+      ]
+    }
+  ]
+}

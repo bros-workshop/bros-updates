@@ -1,0 +1,49 @@
+{
+  "name": "sit_phone",
+  "_doc": "Variation on the edge: the phone is simply in his hand (no pocket, no sparkle). He scrolls; one almost imperceptible chuckle (two tiny shoulder bounces, happy eyes, a small smile); scrolls on; the phone is simply gone and his hand goes back to the ledge. Starts and ends in sit_idle's pose.",
+  "duration": 7.6, "loop": false, "interp": "ease", "anchor": "ledge",
+  "base": "sit_edge",
+  "base_set": {"spine": -16, "bend": -7, "neck": -8, "head": -8, "gaze_x": 0.15, "gaze_y": 0.75, "ik_hand_n": [-12.5, -1.4], "ik_hand_f": [-16.0, -1.4], "knee_n": -84, "knee_f": -86},
+  "view": {"w": 160, "h": 150, "anchor": [70, 46], "deck": "vaporwave", "wall": [0.15, 0.2],
+           "set": [{"kind": "window", "x0": -60, "x1": 100, "y": 0, "h": 200}]},
+  "beats": [
+    {"name": "anticipation", "t0": 0.0, "t1": 0.9},
+    {"name": "action", "t0": 0.9, "t1": 3.3},
+    {"name": "reaction", "t0": 3.3, "t1": 4.3, "hold": true},
+    {"name": "recovery", "t0": 4.3, "t1": 7.6}
+  ],
+  "props": [
+    {"prop": "phone", "attach": "hand_n", "from": 0.55, "to": 6.1, "layer": "front",
+     "params": {"tilt": -10, "light_face": true},
+     "params_keys": {"_pop": [[0.55, 0.0], [0.6, 1.0], [6.05, 1.0], [6.1, 0.0]],
+                     "_scroll": [[1.2, 0], [1.5, 1.3], [2.3, 1.4], [2.6, 2.9], [3.9, 3.0], [4.3, 4.4], [5.1, 4.5], [5.4, 5.8]]}}
+  ],
+  "keys": [
+    {"t": 0.0, "set": {"ik_hand_n_w": 1, "ik_hand_n": [-12.5, -1.4], "neck": -8, "head": -8, "gaze_x": 0.15, "gaze_y": 0.75, "spine": -16}},
+    {"t": 0.45, "set": {"ik_hand_n_w": 1, "ik_hand_n": [-12.5, -1.4], "neck": -4, "head": -2, "gaze_x": 0.3, "gaze_y": 0.1, "spine": -15}},
+    {"t": 0.9, "set": {"ik_hand_n": [7.0, 15.0], "ik_hand_n_bend": -1, "neck": 10, "head": 12, "gaze_x": 0.35, "gaze_y": -0.75, "spine": -9}},
+    {"t": 1.25, "set": {"ik_hand_n": [7.0, 14.5]}},
+    {"t": 1.5, "set": {"ik_hand_n": [7.0, 15.0]}},
+    {"t": 2.35, "set": {"ik_hand_n": [7.0, 14.5]}},
+    {"t": 2.6, "set": {"ik_hand_n": [7.0, 15.0]}},
+    {"t": 3.3, "set": {"ik_hand_n": [7.0, 15.0], "torso_sq": 1.0, "head": 12, "spine": -9}},
+    {"t": 3.42, "set": {"torso_sq": 0.95, "head": 15, "spine": -7}, "ease": "out"},
+    {"t": 3.56, "set": {"torso_sq": 1.01, "head": 11, "spine": -9}},
+    {"t": 3.68, "set": {"torso_sq": 0.96, "head": 14, "spine": -7}, "ease": "out"},
+    {"t": 3.85, "set": {"torso_sq": 1.0, "head": 12, "spine": -9}},
+    {"t": 4.3, "set": {"ik_hand_n": [7.0, 15.0], "head": 12}},
+    {"t": 4.55, "set": {"ik_hand_n": [7.0, 14.5]}},
+    {"t": 4.8, "set": {"ik_hand_n": [7.0, 15.0]}},
+    {"t": 5.4, "set": {"ik_hand_n": [7.0, 14.5]}},
+    {"t": 5.75, "set": {"ik_hand_n": [7.0, 15.0], "neck": 10, "head": 12, "gaze_y": -0.75, "spine": -9}},
+    {"t": 6.1, "set": {"ik_hand_n": [4.0, 11.0], "neck": 2, "head": 2, "gaze_x": 0.3, "gaze_y": 0.0, "spine": -12}},
+    {"t": 6.6, "set": {"ik_hand_n": [-12.5, -1.4], "neck": -4, "head": -4, "gaze_x": 0.2, "gaze_y": 0.4, "spine": -15}},
+    {"t": 7.6, "set": {"ik_hand_n": [-12.5, -1.4], "neck": -8, "head": -8, "gaze_x": 0.15, "gaze_y": 0.75, "spine": -16}},
+
+    {"t": 0.0, "set": {"eyes": "half", "mouth": "none"}, "ease": "hold"},
+    {"t": 0.85, "set": {"eyes": "focus"}, "ease": "hold"},
+    {"t": 3.36, "set": {"eyes": "happy", "mouth": "smile"}, "ease": "hold"},
+    {"t": 3.95, "set": {"eyes": "focus", "mouth": "none"}, "ease": "hold"},
+    {"t": 6.1, "set": {"eyes": "half"}, "ease": "hold"}
+  ]
+}

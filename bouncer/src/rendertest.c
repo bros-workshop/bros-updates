@@ -17,6 +17,7 @@
 
 static GLuint fbo, fbo_tex;
 static int FW, FH;
+static bool g_kit_plate;   // rendertest_greeter_kit: preview_frame draws the plate (no text, no personal wallpaper)
 
 static void make_fbo(int w, int h) {
     glGenTextures(1, &fbo_tex);
@@ -237,10 +238,11 @@ static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const 
     char path[PATH_MAX];
     lk_wallpaper_path(cfg, path);
     struct image wall = {0};
-    if (path[0]) image_load(path, FW, FH, false, &wall, 4000);
+    if (path[0] && !g_kit_plate) image_load(path, FW, FH, false, &wall, 4000);
     bool dark = stage_dark(L, o);
     if (o->bg_surf) cairo_surface_destroy(o->bg_surf);
-    o->bg_surf = ui_render_background(cfg, dark ? NULL : &wall, FW, FH, true);
+    crt_overscan(cfg, FW, FH, &o->bg_mx, &o->bg_my);
+    o->bg_surf = ui_render_background(cfg, dark ? NULL : &wall, FW + 2 * o->bg_mx, FH + 2 * o->bg_my, true);
     o->bg_valid = false;
     if (o->spr) {
         o->spr->built_static = false;
@@ -333,6 +335,7 @@ static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const 
     }
     if (!strcmp(selected, "look.transition")) ui->lock_t0 = now - 0.58;
     lk_frame_params(L, o, now, success, &frame);
+    frame.plate = g_kit_plate;
     if (!strcmp(selected, "crt.flicker") || !strcmp(selected, "crt.humbar"))
         frame.now = gl_crt_preview_time(L, now, !strcmp(selected, "crt.humbar"));
     if (!success && o->main && cfg->no_anim) frame.scene_alpha = 1;
@@ -638,7 +641,8 @@ int rendertest_main(int argc, char **argv) {
         snprintf(ui->media.artist, sizeof ui->media.artist, "%s", f[1] ? f[1] : "");
         if (f[2]) image_decode_file(f[2], 512, 512, &ui->media.art);
     }
-    o->bg_surf = ui_render_background(&L->cfg, L->wp_loaded ? &L->wallpaper : NULL, o->pw, o->ph, true);
+    crt_overscan(&L->cfg, o->pw, o->ph, &o->bg_mx, &o->bg_my);
+    o->bg_surf = ui_render_background(&L->cfg, L->wp_loaded ? &L->wallpaper : NULL, o->pw + 2 * o->bg_mx, o->ph + 2 * o->bg_my, true);
     o->bg_w = o->pw;
     o->bg_h = o->ph;
     char name[64];
@@ -1246,4 +1250,184 @@ int rendertest_main(int argc, char **argv) {
     }
     printf("render-test: frames in %s (%dx%d px)\n", out, o->pw, o->ph);
     return 0;
+}
+
+// ------------------------------------------------------------------------------------------ the greeter kit
+// What Drop In's SDDM theme reuses from the lock screen (the interface is documented in KIT.md): per output
+// size a plate (the scene + the bands + the empty password field, through the CRT stack: no text, no status,
+// never a personal picture), the neon clock's glyphs pre-colored per clock slot, and the layout in pixels.
+static double kit_scan(double y, double s) { return 0.5 + 0.5 * cos(y * 6.28318 / (3.0 * s)); }
+
+static bool kit_clock_slots(const struct output *o, const struct config *cfg, const char *dir, const char *tag) {
+    const struct output_sprites *sp = o->spr;
+    const struct clock_atlas *at = &sp->atlas;
+    cairo_surface_t *src = sp->s[SPR_ATLAS].surf;
+    if (!at->ok || !src) return false;
+    cairo_surface_flush(src);
+    int W = cairo_image_surface_get_width(src), H = cairo_image_surface_get_height(src), st = cairo_image_surface_get_stride(src);
+    const uint8_t *d = cairo_image_surface_get_data(src);
+    const struct layout *ly = &sp->lay;
+    double ytop = ly->clock[1] + ly->clock[3] / 2 - at->cell_h / 2;
+    const struct palette *pal = &cfg->pal;
+    int nrb = pal->n_rainbow > 0 ? pal->n_rainbow : 1;
+    for (int slot = 0; slot < 5; slot++) {   // HH:MM - gl.c draw_clock's color walk for clk_n = 5
+        float hue = slot / 4.f * (nrb - 1);
+        int k = (int)floorf(hue);
+        float fr = hue - k;
+        const rgba *c0 = &pal->rainbow[k < nrb ? k : nrb - 1], *c1 = &pal->rainbow[k + 1 < nrb ? k + 1 : nrb - 1];
+        double cr = c0->r + (c1->r - c0->r) * fr, cg = c0->g + (c1->g - c0->g) * fr, cb = c0->b + (c1->b - c0->b) * fr;
+        cairo_surface_t *out = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, W, H);
+        cairo_surface_flush(out);
+        uint8_t *q = cairo_image_surface_get_data(out);
+        int qs = cairo_image_surface_get_stride(out);
+        for (int y = 0; y < H; y++) {
+            double tint = 1.0 + (0.70 + 0.30 * kit_scan(ytop + y + 0.5, ly->s) - 1.0) * 0.55;   // hb_scan_tint(sl, 0.55)
+            for (int x = 0; x < W; x++) {
+                const uint8_t *px = d + (size_t)y * st + x * 4;
+                double core = px[0] / 255.0, glow = (px[1] / 255.0 * 0.55 + px[2] / 255.0 * 0.42) * tint;   // FS_CLOCK
+                double r = core + cr * glow, g = core + cg * glow, b = core + cb * glow;
+                double a = fmax(r, fmax(g, b));
+                if (a > 1) { r /= a; g /= a; b /= a; a = 1; }   // white-hot cores saturate
+                uint32_t *o32 = (uint32_t *)(q + (size_t)y * qs + x * 4);
+                *o32 = (uint32_t)lround(a * 255) << 24 | (uint32_t)lround(r * 255) << 16 | (uint32_t)lround(g * 255) << 8 | (uint32_t)lround(b * 255);
+            }
+        }
+        cairo_surface_mark_dirty(out);
+        char path[PATH_MAX + 96];
+        snprintf(path, sizeof path, "%s/clock-%s-%d.png", dir, tag, slot);
+        cairo_status_t ok = cairo_surface_write_to_png(out, path);
+        cairo_surface_destroy(out);
+        if (ok != CAIRO_STATUS_SUCCESS) return false;
+    }
+    return true;
+}
+
+static void kit_rect(FILE *f, const char *name, const float *r) {
+    fprintf(f, "      \"%s\": [%.1f, %.1f, %.1f, %.1f],\n", name, r[0], r[1], r[2], r[3]);
+}
+
+static void kit_str(FILE *f, const char *name, const char *v, bool last) {
+    fprintf(f, "  \"%s\": \"", name);
+    for (const char *c = v; *c; c++) {
+        if (*c == '"' || *c == '\\') fputc('\\', f);
+        if ((unsigned char)*c >= 0x20) fputc(*c, f);
+    }
+    fprintf(f, "\"%s\n", last ? "" : ",");
+}
+
+static void kit_color(FILE *f, const char *name, const rgba *c) {
+    fprintf(f, "\"%s\": \"#%02x%02x%02x\"", name, (int)lround(c->r * 255), (int)lround(c->g * 255), (int)lround(c->b * 255));
+}
+
+int rendertest_greeter_kit(const char *dir, int n, const int *ws, const int *hs, const float *scales) {
+    static struct locker Ls;
+    struct locker *L = &Ls;
+    config_defaults(&L->cfg);
+    config_load(&L->cfg);
+    struct config *c = &L->cfg;
+    // the greeter runs before anyone logs in: only procedural scenes, never a picture; the neon HUD look
+    if (c->bg != BG_SCENE || !scene_find(c->bg_scene)) {
+        c->bg = BG_SCENE;
+        snprintf(c->bg_scene, sizeof c->bg_scene, "monolith");
+    }
+    config_apply_cli(c, "background_quality", "high");
+    config_apply_cli(c, "emblem", "none");
+    config_apply_cli(c, "notifications", "off");
+    config_apply_cli(c, "battery", "off");
+    config_apply_cli(c, "media", "off");
+    if (c->clock_style != CLK_NEON) config_apply_cli(c, "clock_style", "neon");
+    c->send = SEND_FULL;
+    c->bailed = false;
+    c->wallpaper[0] = 0;
+    c->bg_image[0] = 0;
+    config_finish(c);
+    if (strlen(dir) > PATH_MAX - 128) return 1;
+    char tmp[PATH_MAX];
+    snprintf(tmp, sizeof tmp, "%s.new", dir);
+    char cmd[PATH_MAX * 2 + 32];
+    snprintf(cmd, sizeof cmd, "rm -rf -- '%s'", tmp);
+    if (strchr(tmp, '\'') || system(cmd) != 0) return 1;
+    if (mkdir(tmp, 0755) != 0) {
+        fprintf(stderr, "greeter-kit: cannot create %s\n", tmp);
+        return 1;
+    }
+    struct output o = {0};
+    if (!preview_setup(L, &o, ws[0], hs[0])) return 1;
+    g_kit_plate = true;
+    char mp[PATH_MAX + 32];
+    snprintf(mp, sizeof mp, "%s/manifest.json", tmp);
+    FILE *f = fopen(mp, "w");
+    if (!f) return 1;
+    fprintf(f, "{\n  \"schema\": 1,\n  \"generator\": \"bouncer greeter-kit\",\n");
+    kit_str(f, "scene", c->bg_scene, false);
+    kit_str(f, "font_clock", c->font_clock, false);
+    kit_str(f, "font_ui", c->font, false);
+    kit_str(f, "label_case", c->label_case == CASE_UPPER ? "upper" : "as-written", false);
+    fprintf(f, "  \"palette\": {");
+    kit_color(f, "fg", &c->pal.fg); fprintf(f, ", ");
+    kit_color(f, "muted", &c->pal.muted); fprintf(f, ", ");
+    kit_color(f, "accent", &c->pal.accent); fprintf(f, ", ");
+    kit_color(f, "accent2", &c->pal.accent2); fprintf(f, ", ");
+    kit_color(f, "bad", &c->pal.bad); fprintf(f, ", ");
+    kit_color(f, "bg", &c->pal.bg);
+    fprintf(f, "},\n  \"sizes\": [\n");
+    int made = 0;
+    for (int i = 0; i < n; i++) {
+        int w = ws[i], h = hs[i];
+        float sc = scales[i] > 0 ? scales[i] : 1;
+        if (i > 0) make_fbo(w, h);
+        o.scale = sc;
+        o.pw = w;
+        o.ph = h;
+        o.lw = (int)lroundf(w / sc);
+        o.lh = (int)lroundf(h / sc);
+        if (o.spr) o.spr->built_static = false;
+        cairo_surface_t *plate = preview_frame(L, &o, "text.prompt", POSE_PASSWORD);
+        bool scene_ok = o.scn.def && o.scn.have_frame && !o.scn.failed;
+        char tag[48], path[PATH_MAX + 96];
+        snprintf(tag, sizeof tag, "%dx%d@%g", w, h, sc);
+        snprintf(path, sizeof path, "%s/plate-%s.png", tmp, tag);
+        bool ok = scene_ok && cairo_surface_write_to_png(plate, path) == CAIRO_STATUS_SUCCESS &&
+                  kit_clock_slots(&o, c, tmp, tag);
+        cairo_surface_destroy(plate);
+        if (!ok) {
+            fprintf(stderr, "greeter-kit: %s not exported (%s)\n", tag, scene_ok ? "write failed" : "the scene did not render");
+            continue;
+        }
+        const struct layout *ly = &o.spr->lay;
+        const struct clock_atlas *at = &o.spr->atlas;
+        float gx0, gstep, gr;
+        ui_gem_geometry(ly, c, &gx0, &gstep, &gr);
+        float tab_top = ly->top_ht, tab_bot = ly->ph - ly->bot_ht;
+        // where the avatar goes: the monolith ring's center (its camera puts it at 0.47 of the height), else
+        // the middle between the two tabs
+        float fy = !strcmp(c->bg_scene, "monolith") ? ly->ph * 0.47f : (tab_top + tab_bot) / 2;
+        fprintf(f, "%s    {\n      \"size\": [%d, %d], \"scale\": %g, \"unit\": %.3f,\n", made ? ",\n" : "", w, h, sc, ly->u * ly->s);
+        fprintf(f, "      \"plate\": \"plate-%s.png\",\n", tag);
+        fprintf(f, "      \"clock_slots\": [\"clock-%s-0.png\", \"clock-%s-1.png\", \"clock-%s-2.png\", \"clock-%s-3.png\", \"clock-%s-4.png\"],\n",
+                tag, tag, tag, tag, tag);
+        kit_rect(f, "clock", ly->clock);
+        kit_rect(f, "date", ly->date);
+        kit_rect(f, "field", ly->field);
+        kit_rect(f, "message", ly->message);
+        kit_rect(f, "hint", ly->hint);
+        fprintf(f, "      \"top_band\": {\"side\": %.1f, \"tab\": %.1f, \"x0\": %.1f, \"x1\": %.1f},\n", ly->top_hs, ly->top_ht, ly->top_x0, ly->top_x1);
+        fprintf(f, "      \"bottom_band\": {\"side\": %.1f, \"tab\": %.1f, \"x0\": %.1f, \"x1\": %.1f},\n", ly->bot_hs, ly->bot_ht, ly->bot_x0, ly->bot_x1);
+        fprintf(f, "      \"gems\": {\"x0\": %.1f, \"step\": %.1f, \"radius\": %.1f},\n", gx0, gstep, gr);
+        fprintf(f, "      \"focus\": [%.1f, %.1f],\n", ly->pw / 2.f, fy);
+        fprintf(f, "      \"glyphs\": {\"size\": %.1f, \"cell_h\": %.1f, \"pad\": %.1f, \"atlas_w\": %d, \"chars\": {", at->size, at->cell_h, at->pad,
+                cairo_image_surface_get_width(o.spr->s[SPR_ATLAS].surf));
+        for (int g = 0; g < at->n && g < 11; g++)   // 0-9 and ':'
+            fprintf(f, "%s\"%c\": [%.5f, %.5f, %.2f, %.1f]", g ? ", " : "", at->ch[g], at->u0[g], at->u1[g], at->adv[g], at->cell_w[g]);
+        fprintf(f, "}}\n    }");
+        made++;
+    }
+    fprintf(f, "\n  ]\n}\n");
+    fclose(f);
+    g_kit_plate = false;
+    if (!made) return 1;
+    snprintf(cmd, sizeof cmd, "rm -rf -- '%s' && mv -- '%s' '%s'", dir, tmp, dir);
+    if (strchr(dir, '\'') || system(cmd) != 0) return 1;
+    printf("greeter-kit: %d of %d sizes in %s\n", made, n, dir);
+    return made == n ? 0 : 2;
 }

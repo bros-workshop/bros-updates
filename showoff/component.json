@@ -1,9 +1,28 @@
 {
   "name": "showoff",
   "title": "Show Off",
-  "description": "bro show off: an automated demo reel of the desktop on a stage compositor of its own (decks, Drip, Kickflip, Zone, Bouncer, with their real renderers). Any key ends it; honors less motion and Send; never writes a setting.",
+  "description": "bro show off: the BrOS show, played live on stage compositors of its own with the real renderers (decks, mouse effects, the bar, Drip, Kickflip, Zone, Bouncer) and a score. Any key ends it; never writes a setting.",
   "order": 92,
-  "pacman": ["hyprland", "quickshell"],
+  "plugin": true,
+  "pacman": [
+    "hyprland",
+    "quickshell",
+    "gcc",
+    "make",
+    "pkgconf",
+    "binutils",
+    "wayland",
+    "lua",
+    "pipewire",
+    "pipewire-audio",
+    "wireplumber",
+    "dbus",
+    "util-linux",
+    "python-gobject"
+  ],
+  "optional_pacman": [
+    "libpulse"
+  ],
   "aur": [],
   "optional": true
 }

@@ -54,6 +54,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/mman.h>
 #include <sys/time.h>
 #include <sys/un.h>
 #include <time.h>
@@ -143,6 +144,8 @@ static struct {
     .deep = 0.0f,
 };
 
+#include "effects/fx.h"  // HyprBro mouse effects (fluid/EFFECTS.md)
+
 static void trim(char *s) {
     char *e = s + strlen(s);
     while (e > s && isspace((unsigned char)e[-1])) *--e = 0;
@@ -156,6 +159,7 @@ static bool parse_bool(const char *v) {
 }
 
 static void load_config(void) {
+    fx_config_reset();  // HyprBro effects
     char path[512];
     const char *xdg = getenv("XDG_CONFIG_HOME");
     if (xdg && *xdg)
@@ -164,11 +168,12 @@ static void load_config(void) {
         snprintf(path, sizeof path, "%s/.config/cursor-fluid/config", getenv("HOME") ? getenv("HOME") : ".");
     // HyprBro: then the Send level overlay next to it (config.level, written by fluid/hooks/send for chill)
     // HyprBro looks: between the two, the look `bro plasma set` writes (config.look)
-    char level_path[600], look_path[600];
+    char level_path[600], look_path[600], effect_path[600];
     snprintf(level_path, sizeof level_path, "%s.level", path);
     snprintf(look_path, sizeof look_path, "%s.look", path);
-    const char *paths[3] = {path, look_path, level_path};
-    for (int pi = 0; pi < 3; pi++) {
+    snprintf(effect_path, sizeof effect_path, "%s.effect", path);  // HyprBro effects: bro set mouse ...
+    const char *paths[4] = {path, look_path, effect_path, level_path};
+    for (int pi = 0; pi < 4; pi++) {
     FILE *f = fopen(paths[pi], "r");
     if (!f) continue;
     char line[256];
@@ -199,6 +204,7 @@ static void load_config(void) {
         else if (!strcmp(k, "tone")) cfg.tone_hue = !strcasecmp(v, "hue");
         else if (!strcmp(k, "color_every")) cfg.color_every = strtod(v, NULL);
         F(color_walk); F(contrast); F(core); F(body); F(sheen); F(deep);
+        else if (fx_config_key(k, v)) {}  // HyprBro effects: effect, send_level, <effect>.<param>
         else fprintf(stderr, "cursor-fluid: unknown config key '%s'\n", k);
 #undef F
 #undef I
@@ -1347,6 +1353,8 @@ static struct wl_registry *registry;
 static struct wl_compositor *compositor;
 static struct zwlr_layer_shell_v1 *layer_shell;
 static struct wp_viewporter *viewporter;
+static struct wl_subcompositor *subcompositor;
+static struct wl_shm *shm;
 static EGLDisplay egl_display = EGL_NO_DISPLAY;
 static EGLContext egl_context = EGL_NO_CONTEXT;
 static EGLConfig egl_config;
@@ -1367,7 +1375,12 @@ struct output {
     double hide_seen;     // when that window was first seen (0: not seen)
     int level;            // quality level in use (index into QLEVELS)
     // surface
-    struct wl_surface *surface;
+    struct wl_surface *surface;  // EGL, frame callbacks and damage
+    struct wl_surface *layer_parent;
+    struct wl_subsurface *subsurface;
+    struct wp_viewport *parent_viewport;
+    struct wl_buffer *parent_buffer;
+    int parent_width, parent_height;
     struct zwlr_layer_surface_v1 *layer;
     struct wp_viewport *viewport;
     struct wl_egl_window *egl_window;
@@ -1398,6 +1411,10 @@ struct output {
     float end_fade, prev_end_fade; // HyprBro: display fade over the last second before idle_seconds (1 = none)
     long look_seen;       // HyprBro: the look_epoch this output last drew with
     int look_full;        // HyprBro: frames that still report full damage (look reloaded, soft end)
+    double hb_scale;      // HyprBro effects: the monitor's scale (effects draw at native resolution)
+    void *fx_state;       // HyprBro effects: the effect's per-output state (NULL: none yet)
+    const void *fx_owner; // HyprBro effects: the effect that owns fx_state
+    double fx_t;          // HyprBro effects: time of the previous effect frame
 #define SPLAT_HIST 64
     struct { long step; float x, y, speed; } splats[SPLAT_HIST];  // ring, newest at splat_n - 1
     long splat_n;
@@ -1412,7 +1429,8 @@ static void destroy_surface(struct output *o) {
         o->frame_cb = NULL;
     }
     if (o->egl_surface != EGL_NO_SURFACE && o->egl_surface) {
-        if ((o->sim.ready || o->rb.ready) && eglMakeCurrent(egl_display, o->egl_surface, o->egl_surface, egl_context)) {
+        if ((o->sim.ready || o->rb.ready || o->fx_state) && eglMakeCurrent(egl_display, o->egl_surface, o->egl_surface, egl_context)) {
+            fx_release(o);  // HyprBro effects
             sim_free(&o->sim);
             readback_free(&o->rb);
         }
@@ -1428,8 +1446,17 @@ static void destroy_surface(struct output *o) {
     o->viewport = NULL;
     if (o->layer) zwlr_layer_surface_v1_destroy(o->layer);
     o->layer = NULL;
+    if (o->subsurface) wl_subsurface_destroy(o->subsurface);
+    o->subsurface = NULL;
     if (o->surface) wl_surface_destroy(o->surface);
     o->surface = NULL;
+    if (o->parent_viewport) wp_viewport_destroy(o->parent_viewport);
+    if (o->layer_parent) wl_surface_destroy(o->layer_parent);
+    if (o->parent_buffer) wl_buffer_destroy(o->parent_buffer);
+    o->parent_viewport = NULL;
+    o->layer_parent = NULL;
+    o->parent_buffer = NULL;
+    o->parent_width = o->parent_height = 0;
     o->configured = o->frame_pending = false;
     o->active = false;
     o->steps_done = o->frame_no = o->splat_n = 0;
@@ -1462,15 +1489,62 @@ static void layer_closed(void *data, struct zwlr_layer_surface_v1 *l) {
 }
 static const struct zwlr_layer_surface_v1_listener layer_listener = {.configure = layer_configure, .closed = layer_closed};
 
+// A zero-filled, 1×1 SHM buffer keeps the layer mapped. Only the child commits animated pixels.
+static void create_effect_child(struct output *o, struct wl_region *empty) {
+    if (!subcompositor || !shm || !viewporter || !fx_subsurface_supported()) return;
+    if (!fx_on() && !fx_blur_pacing_supported()) return;
+    int fd = memfd_create("cursor-fluid-parent", MFD_CLOEXEC);
+    if (fd < 0) return;
+    if (ftruncate(fd, 4) < 0) {
+        close(fd);
+        return;
+    }
+    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, 4);
+    close(fd);
+    if (!pool) return;
+    struct wl_buffer *pixel = wl_shm_pool_create_buffer(pool, 0, 1, 1, 4, WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    if (!pixel) return;
+
+    struct wl_surface *child = wl_compositor_create_surface(compositor);
+    if (!child) {
+        wl_buffer_destroy(pixel);
+        return;
+    }
+    struct wp_viewport *parent_viewport = wp_viewporter_get_viewport(viewporter, o->surface);
+    if (!parent_viewport) {
+        wl_surface_destroy(child);
+        wl_buffer_destroy(pixel);
+        return;
+    }
+    struct wl_subsurface *role = wl_subcompositor_get_subsurface(subcompositor, child, o->surface);
+    if (!role) {
+        wp_viewport_destroy(parent_viewport);
+        wl_surface_destroy(child);
+        wl_buffer_destroy(pixel);
+        return;
+    }
+    wl_subsurface_set_desync(role);
+    wl_surface_set_input_region(child, empty);
+    o->layer_parent = o->surface;
+    o->parent_viewport = parent_viewport;
+    o->parent_buffer = pixel;
+    o->surface = child;
+    o->subsurface = role;
+    if (!fx_on()) fx_pass_write();  // the plasma does its own pacing
+}
+
 static void create_surface(struct output *o) {
     o->surface = wl_compositor_create_surface(compositor);
     // Empty input region: clicks and hover go straight through to whatever is below/above.
     struct wl_region *empty = wl_compositor_create_region(compositor);
     wl_surface_set_input_region(o->surface, empty);
+    struct wl_surface *parent = o->surface;
+    create_effect_child(o, empty);
     wl_region_destroy(empty);
     uint32_t layer = !strcmp(cfg.layer, "background") ? ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND
                                                       : ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM;
-    o->layer = zwlr_layer_shell_v1_get_layer_surface(layer_shell, o->surface, o->wl_output, layer, "cursor-fluid");
+    o->layer = zwlr_layer_shell_v1_get_layer_surface(layer_shell, parent, o->wl_output, layer, "cursor-fluid");
     zwlr_layer_surface_v1_add_listener(o->layer, &layer_listener, o);
     zwlr_layer_surface_v1_set_anchor(o->layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
                                                    ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
@@ -1478,7 +1552,7 @@ static void create_surface(struct output *o) {
     zwlr_layer_surface_v1_set_exclusive_zone(o->layer, -1);
     zwlr_layer_surface_v1_set_keyboard_interactivity(o->layer, 0);
     if (viewporter) o->viewport = wp_viewporter_get_viewport(viewporter, o->surface);
-    wl_surface_commit(o->surface);
+    wl_surface_commit(parent);
     o->surface_dead = false;
 }
 
@@ -1486,9 +1560,17 @@ static void create_surface(struct output *o) {
 static bool ensure_egl(struct output *o) {
     if (!o->needs_resize && o->egl_surface != EGL_NO_SURFACE && o->egl_surface) return true;
     if (o->width <= 0 || o->height <= 0) return false;
+    if (o->layer_parent && (o->parent_width != o->width || o->parent_height != o->height)) {
+        wp_viewport_set_destination(o->parent_viewport, o->width, o->height);
+        if (!o->parent_width) wl_surface_attach(o->layer_parent, o->parent_buffer, 0, 0);
+        wl_surface_commit(o->layer_parent);
+        o->parent_width = o->width;
+        o->parent_height = o->height;
+    }
     int bw, bh;
     o->level = output_level(o);
-    display_size(o->width, o->height, o->covered, output_dye(o), &bw, &bh);
+    if (fx_on()) fx_buffer_size(o, &bw, &bh);  // HyprBro effects: native resolution
+    else display_size(o->width, o->height, o->covered, output_dye(o), &bw, &bh);
     if (!o->egl_window) {
         o->egl_window = wl_egl_window_create(o->surface, bw, bh);
         o->egl_surface = eglCreateWindowSurface(egl_display, egl_config, (EGLNativeWindowType)o->egl_window, NULL);
@@ -1505,8 +1587,10 @@ static bool ensure_egl(struct output *o) {
     if (!eglMakeCurrent(egl_display, o->egl_surface, o->egl_surface, egl_context)) return false;
     eglSwapInterval(egl_display, 0);
     if (!gl_ready) init_gl();
-    sim_init_dye(&o->sim, o->width, o->height, output_dye(o));
-    readback_init(&o->rb, &o->sim);
+    if (!fx_on()) {  // HyprBro effects: an effect has no simulation grids
+        sim_init_dye(&o->sim, o->width, o->height, output_dye(o));
+        readback_init(&o->rb, &o->sim);
+    }
     o->prev_step = -1;  // new simulation: the next frame reports full damage
     o->needs_resize = false;
     return true;
@@ -1540,6 +1624,10 @@ static void registry_global(void *data, struct wl_registry *r, uint32_t name, co
         compositor = wl_registry_bind(r, name, &wl_compositor_interface, version < 4 ? version : 4);
     } else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) {
         layer_shell = wl_registry_bind(r, name, &zwlr_layer_shell_v1_interface, 1);
+    } else if (!strcmp(iface, wl_subcompositor_interface.name)) {
+        subcompositor = wl_registry_bind(r, name, &wl_subcompositor_interface, 1);
+    } else if (!strcmp(iface, wl_shm_interface.name)) {
+        shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
     } else if (!strcmp(iface, wp_viewporter_interface.name)) {
         viewporter = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
     } else if (!strcmp(iface, wl_output_interface.name)) {
@@ -1628,6 +1716,7 @@ static void refresh_geometry(void) {
                         o->gw = w / scale;
                         o->gh = h / scale;
                         o->mon_id = (int)id;
+                        o->hb_scale = scale;  // HyprBro effects
                     }
                 }
                 start = NULL;
@@ -1890,6 +1979,7 @@ static void refresh_clients(void) {
     }
     game_open = found;
     if (cfg.opacity_scaling) window_alphas(wins, nw);
+    fx_note_windows(wins, nw);  // HyprBro effects: is the pointer over a window? (effects/slot.c)
     for (int m = 0; m < 16; m++)
         for (int cy = 0; cy < COVER_H; cy++)
             for (int cx = 0; cx < COVER_W; cx++) cells[m][cy][cx] = 2.0f;
@@ -2380,7 +2470,7 @@ static const double STEP = 1.0 / 60.0;  // simulation step (the original runs st
 // redraw the whole monitor, which costs several times more than the plasma itself.
 // v5: with opacity_scaling the level of the covering windows' opacity lowers it further.
 static int top_fps(const struct output *o) {
-    if (!o->covered) return cfg.fps;
+    if (!o->covered || (o->subsurface && fx_on() && fx_blur_pacing_supported())) return cfg.fps;
     int f = QLEVELS[output_level(o)].fps;
     return f < cfg.covered_fps ? f : cfg.covered_fps;
 }
@@ -2398,7 +2488,13 @@ static int pick_fps(const struct output *o, double still) {
     return best;
 }
 
+#include "effects/slot.c"  // HyprBro mouse effects
+
 static void render_output(struct output *o, double t) {
+    if (fx_on()) {  // HyprBro effects: another effect follows the pointer
+        fx_render_output(o, t);
+        return;
+    }
     if (!ensure_egl(o)) return;
     if (!eglMakeCurrent(egl_display, o->egl_surface, o->egl_surface, egl_context)) return;
     int want_w, want_h;
@@ -2696,12 +2792,14 @@ static void reload_config(void) {
     if (bench_mode) cfg.pause_for_games = cfg.pause_in_fullscreen = cfg.follow_send = false;
     pal_n = -1;
     look_epoch++;
+    fx_reloaded();  // HyprBro effects
     fprintf(stderr, "cursor-fluid: config reloaded (looks and knobs apply now; grid sizes and layer at the next start)\n");
 }
 
 int main(int argc, char **argv) {
     cfg_boot = cfg;  // HyprBro: the compiled-in defaults, the base of every reload
     load_config();
+    fx_boot();  // HyprBro effects
     srand((unsigned)time(NULL) ^ (unsigned)getpid());
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
@@ -2813,18 +2911,18 @@ int main(int argc, char **argv) {
                 else if (!moved && any_active && cfg.opacity_scaling && t - last_game_query > every)
                     refresh_clients();
                 if (moved && cfg.follow_send && t - last_level_check > 2.0) refresh_level();
-                bool suppressed = (cfg.pause_in_fullscreen && fullscreen_now) || (cfg.pause_for_games && game_open) ||
-                                  (cfg.follow_send && send_locked_in);
+                bool suppressed = (cfg.pause_in_fullscreen && fullscreen_now && !fx_over_fullscreen()) || (cfg.pause_for_games && game_open) ||
+                                  (cfg.follow_send && send_locked_in) || fx_disabled();  // HyprBro effects: none
                 wl_list_for_each(o, &outputs, link) {
                     bool inside = o->have_geom && gx >= o->gx && gy >= o->gy && gx < o->gx + o->gw && gy < o->gy + o->gh;
-                    if (o->hidden && o->active) {  // v5: an opaque fullscreen window hides all of it
+                    if (o->hidden && o->active && !fx_over_fullscreen()) {  // v5: an opaque fullscreen window hides all of it
                         destroy_surface(o);
                         o->active = false;
                         o->has_last = false;
                         o->cur_fps = cfg.fps;
                         if (getenv("CF_DEBUG")) fprintf(stderr, "[%s] hidden by an opaque fullscreen window: surface removed\n", o->name);
                     }
-                    if (!inside || o->hidden) {
+                    if (!inside || (o->hidden && !fx_over_fullscreen())) {
                         o->has_last = false;  // re-entering must not create a jump splat
                         o->pending = false;
                         continue;

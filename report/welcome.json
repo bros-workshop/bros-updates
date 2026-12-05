@@ -1,0 +1,35 @@
+{
+  "contract": 1,
+  "chapters": [
+    {
+      "id": "report",
+      "place": {"after": "power", "routes": ["full", "quick", "mike"]},
+      "title": {"bro": "Bro Signal", "plain": "Bro Signal"},
+      "sub": "Delivery is off by default. See what Bro Signal would share.",
+      "lilbro": "Preview it now. Change your choice anytime in Studio.",
+      "demo_note": "This preview stays on this device. Close it to return to the permission choice.",
+      "options": [
+        {
+          "id": "preview",
+          "type": "action",
+          "label": {"bro": "Read the local preview", "plain": "Read the local preview"},
+          "help": "See the version, hardware, installed components, command misses, health checks, and crash summaries. Reports use a random machine ID and omit your username by default. If enabled and connected, reports go to this device’s private bros-workshop GitHub issues repository weekly, plus at most one crash report per day.",
+          "needs": {"command": "signal preview"},
+          "run": ["bro", "signal", "preview", "--dialog"],
+          "demo": true
+        },
+        {
+          "id": "consent",
+          "source": {"page": "report", "key": "report.enabled"},
+          "layout": "cards",
+          "journal": "value",
+          "opt_in": true,
+          "get": ["bro", "signal", "status", "--field=enabled"],
+          "label": {"bro": "Report permission", "plain": "Report permission"},
+          "help": "You can connect delivery, share your username, or turn off reports in Studio.",
+          "confirm": "Allow BrOS to send limited check-ins to this device’s private bros-workshop GitHub issues repository once you connect delivery?"
+        }
+      ]
+    }
+  ]
+}

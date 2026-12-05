@@ -279,7 +279,7 @@ def golden_panel(cv: Canvas, k: int, N: int) -> Image.Image:
     return finish(cv, tonemap(img, 1.15), grain=0.012, vignette=0.5)
 
 
-# ------------------------------------------------------------------------------------- sunset-cruise
+# ------------------------------------------------------------------------------------- vaporwave
 SC_STOPS = [(0.0, "#0c0420"), (0.35, "#2a0c4e"), (0.62, "#7a1a7c"), (0.82, "#e0407a"), (1.0, "#ff9a5a")]
 SC_NIGHT = [(0.0, "#05021a"), (0.35, "#160a3e"), (0.62, "#3a1a72"), (0.82, "#8a2c84"), (1.0, "#d24a86")]
 
@@ -438,7 +438,7 @@ def _skyline(cv, rng, img, hz, A):
     return img
 
 
-# ------------------------------------------------------------------------------------- brain-freeze
+# ------------------------------------------------------------------------------------- hyperborea
 _BF = {}
 
 
@@ -950,7 +950,7 @@ def hellfire_panel(cv: Canvas, k: int, N: int) -> Image.Image:
     return finish(cv, tonemap(img.astype(F32), 1.1), grain=0.014, vignette=0.55)
 
 
-# ------------------------------------------------------------------------------------- root-access (variants)
+# ------------------------------------------------------------------------------------- hackerman (variants)
 GLYPHS = [chr(c) for c in range(0xFF66, 0xFF9D)] + list("0123456789Z:・.=*+-<>|")
 
 
@@ -1100,10 +1100,10 @@ ACTS = {"hellfire": hellfire_panel}   # variants sets kept next to a continuatio
 
 SETS = {
     "golden-era": ("continuation", golden_panel),
-    "sunset-cruise": ("continuation", sunset_panel),
-    "brain-freeze": ("continuation", brain_panel),
+    "vaporwave": ("continuation", sunset_panel),
+    "hyperborea": ("continuation", brain_panel),
     "hellfire": ("continuation", hellfire_cont_panel),     # the triptych (round 5)
-    "root-access": ("variants", root_panel),
+    "hackerman": ("variants", root_panel),
     "business": ("variants", business_panel),
 }
 

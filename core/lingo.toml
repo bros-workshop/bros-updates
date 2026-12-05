@@ -101,10 +101,10 @@ flags = [
 
 [[command]]
 path = "update"
-summary = "install a signed BrOS release"
+summary = "install a BrOS update"
 headline = "Fresh wax."
 safety = "careful"
-body = "Stable checks the release maintainer’s signature, saves a Snapper snapshot, and installs the verified version. Use `bro update check` to read the notes first."
+body = "Stable installs signed releases. Edge installs the latest commit from your local checkout without downloading a release. Both save a Snapper snapshot before installing."
 usage = "bro update [--to TAG]"
 see = ["bro install", "bro update check", "bro update undo", "concept:pin"]
 validate = { kind = "argparse", lib = "core/lib", module = "update" }
@@ -127,7 +127,7 @@ safety = "careful"
 [[command]]
 path = "update status"
 no_sentence = "The update badge reads this cached JSON."
-summary = "read the saved update check"
+summary = "show the update channel and status"
 safety = "read"
 flags = [{ name = "--json", summary = "machine-readable status" }]
 
@@ -144,9 +144,15 @@ safety = "careful"
 args = [{ name = "CHANNEL", values = ["stable", "edge"], optional = true }]
 
 [[command]]
+path = "update set-channel"
+summary = "choose signed Stable releases or local Edge commits"
+safety = "changes"
+args = [{ name = "CHANNEL", values = ["stable", "edge"] }]
+
+[[command]]
 path = "update trust"
 no_sentence = "Accepting a signing key requires the public key file."
-summary = "trust the maintainer’s independently obtained public signing key"
+summary = "trust Mike's independently obtained public signing key"
 safety = "careful"
 args = [{ name = "PUBKEY" }]
 
@@ -173,6 +179,13 @@ hidden = true
 path = "update me"
 summary = "install the latest release"
 safety = "careful"
+hidden = true
+
+[[command]]
+path = "update activate-legacy-components"
+summary = "activate default desktop components after a legacy update"
+safety = "changes"
+no_sentence = "The legacy update handoff runs this check."
 hidden = true
 
 [[command]]
@@ -229,7 +242,7 @@ args = [{ name = "SETTING", values = ["on", "off"] }]
 path = "ship"
 no_sentence = "Publishing is a maintainer command that needs an explicit destination."
 summary = "cut and publish a signed BrOS release"
-body = "The release maintainer runs this after committing the release version and notes. It tests the checkout and signs a release tag. Use `--local` to sign before publishing."
+body = "Mike runs this after committing the release version and notes. It tests the checkout and signs a release tag. Use `--local` to sign before publishing."
 safety = "careful"
 usage = "bro ship keygen | bro ship --local [--notes FILE] | bro ship [--push] REMOTE"
 validate = { kind = "argparse", lib = "core/lib", module = "ship" }
@@ -1156,9 +1169,9 @@ summary = "the public HTTPS address used for BrOS updates"
 
 [[setting]]
 key = "update.channel"
-command = "update channel"
+command = "update set-channel"
 values = ["stable", "edge"]
-summary = "choose signed releases or the latest development builds"
+summary = "choose signed Stable releases or local Edge commits"
 
 [[setting]]
 key = "update.trust"
@@ -1177,14 +1190,19 @@ run = "update auto off"
 theme = "system"
 
 [[phrase]]
-say = ["use the stable update channel"]
-run = "update channel stable"
+say = ["which update channel am I on"]
+run = "update channel"
+theme = "system"
+
+[[phrase]]
+say = ["use the stable update channel", "put me on the stable channel"]
+run = "update set-channel stable"
 theme = "system"
 risk = "changes"
 
 [[phrase]]
-say = ["use the edge update channel"]
-run = "update channel edge"
+say = ["use the edge update channel", "put me on the edge channel"]
+run = "update set-channel edge"
 theme = "system"
 risk = "careful"
 
@@ -1196,7 +1214,7 @@ theme = "system"
 [[command]]
 path = "fixed-release-bootstrap.py"
 summary = "provision the authenticated fixed-release transition"
-validate = { kind = "source", subs = "none", ignore = ["--activate-legacy", "--bare", "--columns", "--jsonout", "--monitor-legacy", "--mount", "--mountpoint", "--no-block", "--no-dbus", "--no-legend", "--no-object-names", "--no-tags", "--no-walk", "--noheadings", "--objects", "--output", "--plain", "--prepare-legacy", "--propagation", "--quiet", "--raw", "--recover-legacy", "--stdout", "--type", "--userdata", "--verify"] }
+validate = { kind = "source", subs = "none", ignore = ["--activate-legacy", "--all", "--authenticated-prepare", "--bare", "--columns", "--full", "--jsonout", "--monitor-legacy", "--mount", "--mountpoint", "--no-block", "--no-dbus", "--no-legend", "--no-object-names", "--no-pager", "--no-tags", "--no-walk", "--noheadings", "--objects", "--output", "--plain", "--prepare-legacy", "--propagation", "--quiet", "--raw", "--recover-legacy", "--stdout", "--type", "--userdata", "--verify"] }
 no_sentence = "The existing updater invokes this privileged helper."
 safety = "changes"
 hidden = true
@@ -1204,7 +1222,7 @@ hidden = true
 [[command]]
 path = "fixed-release.py"
 summary = "apply the authorized fixed-release package generation"
-validate = { kind = "source", subs = "none", ignore = ["--authorize-desktop"] }
+validate = { kind = "source", subs = "none", ignore = ["--authorize-desktop", "--apply-generation", "--apply-legacy"] }
 no_sentence = "The installed transition supervisor invokes this privileged helper."
 safety = "changes"
 hidden = true

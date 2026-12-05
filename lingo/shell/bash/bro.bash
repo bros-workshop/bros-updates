@@ -4,11 +4,12 @@
 # ~/.local/share/bash-completion/completions/bro (bash-completion loads it by itself).
 [[ $- == *i* ]] || return 0
 [[ -n ${__bro_lingo_loaded:-} ]] && return 0
+__bro_dispatch=$(type -P bro) || __bro_dispatch=${HYPRBRO_ROOT:-}/bin/bro
+__bro_root=$("$__bro_dispatch" --root-path 2>/dev/null) || return 0
+[[ -d $__bro_root/lingo ]] || return 0
+export HYPRBRO_ROOT=$__bro_root
+unset __bro_dispatch __bro_root
 __bro_lingo_loaded=1
-if [[ -z ${HYPRBRO_ROOT:-} || ! -d $HYPRBRO_ROOT/lingo ]]; then
-  __b=$(type -P bro) || return 0
-  __b=$(readlink -f "$__b"); export HYPRBRO_ROOT=${__b%/bin/bro}; unset __b
-fi
 __bro_lingo=$HYPRBRO_ROOT/lingo
 __bro_state=${HYPRBRO_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/hyprbro}
 # completions if bash-completion didn't load them

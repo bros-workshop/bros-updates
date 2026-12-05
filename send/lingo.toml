@@ -535,3 +535,13 @@ summary = "effects that remain active while gaming"
 say = ["keep only {comp} in locked in"]
 run = 'send set locked-in.keep ["{comp}"]'
 theme = "power"
+
+[[command]]
+path = "send predict"
+summary = "predict the automatic level and explain it without the pin, as JSON"
+safety = "read"
+
+[[phrase]]
+say = ["what would auto pick", "predict my automatic power level"]
+run = "send predict"
+theme = "power"

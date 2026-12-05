@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=notices
+
+comp="$HYPRBRO_ROOT/notices"
+lib="$HYPRBRO_LIB/notices"
+ui="$HYPRBRO_ROOT/core/lib/notices"
+
+if bro_dry_run; then
+    bro_say "  notices: would build the compositor bridge and notification surface"
+    exit 0
+fi
+
+if [[ ${1:-} == --uninstall ]]; then
+    "$(dirname "$0")/bail"
+    bro_unput_all
+    make -s -C "$comp" uninstall PREFIX="$lib"
+    exit 0
+fi
+
+write_fragment() {
+    if [[ -s "$lib/current" ]]; then
+        bro_fragment 65 notices <"$comp/hyprland/notices.lua"
+    else
+        bro_remove_fragment notices
+    fi
+}
+
+if [[ ${1:-} == --fragment ]]; then
+    write_fragment
+    exit 0
+fi
+
+tmp=${TMPDIR:-"${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp"}
+mkdir -p -- "$tmp"
+work=$(mktemp -d -- "$tmp/notices.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+make -s -C "$comp" BUILD="$work/plugin" -j2 test
+make -s -C "$comp" BUILD="$work/plugin" PREFIX="$lib" install
+make -s -C "$ui" BUILD="$work/surface"
+bro_put "$work/surface/bros-notices-surface" "$lib/bros-notices-surface" 0755
+
+# Resolve the receiver through the stable release path on staged installations.
+root=$(bro_release_root)
+quote() {
+    local arg=${1//\'/\'\\\'\'}
+    printf "'%s'" "$arg"
+}
+{
+    printf '#!/bin/sh\nexec '
+    quote "$root/core/libexec/bros-notices"
+    printf ' --surface '
+    quote "$lib/bros-notices-surface"
+    printf ' "$@"\n'
+} | bro_put_text "$lib/start" 0755
+
+data="${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro"
+jq --arg root "$root" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' \
+    "$comp/customize/notices.json" | bro_put_text "$data/customize/notices.json"
+write_fragment

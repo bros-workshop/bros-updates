@@ -6,7 +6,9 @@
 #     --only surface|flames|particles   render a single pass (default: all)
 #     --seed S        per-window randomness (default 0.37)
 #     --frames N      frames in the contact sheet (default 12)
-#     --effect E      burn (default) scatter glitch-out stardust liquid portal glitch
+#     --effect E      burn (default) scatter glitch-out stardust liquid portal glitch spiral smoke slime shatter
+#     --force F       Shatter force 0..1 (0 calm, 0.5 punchy, 1 violent)
+#     --combo N       Slime cut count, 1–3
 #     --fire F        burn colors: inferno (default) spirit hellfire palette
 #     --quality Q     1 = full-send, 0.5 = chill;  --opacity/--radius/--power: window look for drop-ins
 #     --noglass       drop-ins: skip the blurred-glass background emulation
@@ -26,10 +28,11 @@ while [ $# -gt 0 ]; do
         --frames) FRAMES=$2; shift 2;; --name) NAME=$2; shift 2;; --video) VIDEO=1; shift;;
         --bench) BENCH=1; shift;; --progress) PROG=$2; shift 2;;
         --effect) EFFECT=$2; shift 2;; --fire) FIRE=$2; shift 2;;
-        --quality|--opacity|--radius|--power|--duration) EXTRA+=("$1" "$2"); shift 2;; --noglass) EXTRA+=(--noglass); shift;;
+        --quality|--opacity|--radius|--power|--duration|--smoke-theme|--combo|--force|--impact|--camera-angle) EXTRA+=("$1" "$2"); shift 2;; --noglass|--less-motion) EXTRA+=("$1"); shift;;
         *) echo "unknown option $1"; exit 1;;
     esac
 done
+case "$EFFECT" in pebbles) EFFECT=spiral ;; ink) EFFECT=smoke ;; esac
 make -s harness >&2
 mkdir -p build/assets
 case "$WIN" in
@@ -64,7 +67,7 @@ done
 magick montage "${LABELS[@]}" -tile 4x -geometry 480x270+4+4 -background '#222' -fill white -font DejaVu-Sans -pointsize 16 "$OUT/sheet.png"
 if [ "$VIDEO" = 1 ]; then
     rm -f "$OUT"/raw/*
-    case "$EFFECT" in burn) VF=54 ;; scatter) VF=33 ;; glitch-out) VF=17 ;; stardust) VF=27 ;; liquid) VF=30 ;; portal) VF=26 ;; glitch) VF=15 ;; *) VF=30 ;; esac
+    case "$EFFECT" in burn) VF=54 ;; scatter) VF=33 ;; glitch-out) VF=17 ;; stardust) VF=27 ;; liquid) VF=30 ;; portal) VF=26 ;; glitch) VF=15 ;; spiral) VF=29 ;; smoke) VF=26 ;; slime) VF=24 ;; shatter) VF=27 ;; *) VF=30 ;; esac
     build/harness "${ARGS[@]}" --out "$OUT/raw" --frames ${VFRAMES:-$VF}   # 30 fps, real time
     for f in "$OUT"/raw/frame_*.rgba; do magick -size 1920x1080 -depth 8 "rgba:$f" -resize 960x540 "${f%.rgba}.png"; done
     ffmpeg -loglevel error -y -framerate 30 -i "$OUT/raw/frame_%03d.png" -c:v libx264 -pix_fmt yuv420p -crf 18 "$OUT/$EFFECT.mp4"

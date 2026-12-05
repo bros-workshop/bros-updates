@@ -1,4 +1,5 @@
 """Fixture for the legacy controller's disposable shallow Git handoff."""
+from contextlib import ExitStack
 import importlib.util
 from pathlib import Path
 import pwd
@@ -66,8 +67,10 @@ active_image.parent.mkdir(parents=True)
 active_image.write_bytes(b"fixture image")
 history = esp / machine / "limine_history/snapshots.json"
 history.parent.mkdir()
-history.write_text(boot.json.dumps({"lastSnapshotID": 4,
-                                    "snapshotEntries": [{"snapperID": {"snapshotID": 4}}]}))
+history.write_text(boot.json.dumps({"lastSnapshotID": 5, "snapshotEntries": [
+    {"snapperID": {"snapshotID": 5}}, {"snapperID": {"snapshotID": 4}},
+]}))
+(esp / "limine.conf").write_text("fixture menu\n")
 mutex = base / "stock-boot.lock"
 mutex.touch(mode=0o600)
 minimum_blocks = 121 * 1024**2 // 4096
@@ -84,29 +87,105 @@ with patch.object(boot, "command", return_value=f"{esp} btrfs".encode()):
     rejected(lambda: boot.check_esp_space(esp, active_image), ValueError, "partition must be mounted")
 
 clock = 0
-samples = iter((b"limine-snapper-add-4.service loaded active running", b"", b""))
 
 def clock_sleep(seconds):
     global clock
     clock += seconds
 
-with (patch.object(boot, "command", side_effect=lambda *args: next(samples)),
-      patch.object(boot, "check_esp_space") as space,
-      patch.object(boot.time, "monotonic", side_effect=lambda: clock),
-      patch.object(boot.time, "sleep", side_effect=clock_sleep)):
-    boot.stock_checkpoint_ready("4", esp=esp, machine_identity=machine_identity, mutex=mutex)
-    assert space.call_count == 2 and clock == 2
 
-with (patch.object(boot, "stock_checkpoint_ready") as ready,
+def capture_checkpoint():
+    with mutex.open() as other:
+        rejected(lambda: boot.fcntl.flock(other, boot.fcntl.LOCK_EX | boot.fcntl.LOCK_NB),
+                 BlockingIOError, "temporarily unavailable")
+    return "stable"
+
+
+def wait_for_checkpoint(capture, lock=mutex):
+    global clock
+    clock = 0
+    with (patch.object(boot, "check_esp_space") as space,
+          patch.object(boot.time, "monotonic", side_effect=lambda: clock),
+          patch.object(boot.time, "sleep", side_effect=clock_sleep)):
+        result = boot.stock_checkpoint_ready("4", esp=esp, machine_identity=machine_identity,
+                                             mutex=lock, capture=capture)
+        assert space.call_count == 2
+    return result, clock
+
+
+samples = ("limine-snapper-add-4.service is still running", None, None, None, None)
+with patch.object(boot, "stock_checkpoint_work", side_effect=samples):
+    assert wait_for_checkpoint(capture_checkpoint) == ("stable", 1.5)
+
+
+def capture_locked_reason(unsettled=None):
+    capture_checkpoint()
+    return unsettled
+
+
+def watcher_systemctl(_until, command, *_args):
+    return {
+        "list-jobs": "",
+        "list-units": "limine-snapper-sync.service loaded active running\n",
+        "show": "ActiveState=active\nControlGroup=/system.slice/limine-snapper-sync.service\nMainPID=12\n",
+    }[command]
+
+
+# An unfamiliar watcher process count stays advisory, even with the expected row present.
+with (patch.object(boot, "stock_systemctl", side_effect=watcher_systemctl),
+      patch.object(boot, "stock_watcher_idle", return_value=False) as watcher):
+    assert wait_for_checkpoint(capture_locked_reason) == (
+        "limine-snapper-sync.service has work in its watcher cgroup or is changing state", 120,
+    )
+    watcher.assert_called_with("/system.slice/limine-snapper-sync.service", "12")
+
+# A failed service probe leaves work uncertain until the deadline.
+with patch.object(boot.subprocess, "check_output", side_effect=FileNotFoundError):
+    assert wait_for_checkpoint(capture_locked_reason) == ("stock service jobs could not be read", 120)
+
+# With no sync tooling, neither the manifest nor the mutex may exist.
+history.unlink()
+missing_lock = base / "missing-boot.lock"
+with patch.object(boot, "stock_systemctl", return_value=""):
+    assert wait_for_checkpoint(lambda unsettled=None: unsettled, missing_lock) == (
+        "the snapshot manifest is missing", 3,
+    )
+    assert not missing_lock.exists()
+
+history.write_text(boot.json.dumps({"lastSnapshotID": 5, "snapshotEntries": [
+    {"snapperID": {"snapshotID": 5}},
+]}))
+with (patch.object(boot, "stock_systemctl", side_effect=watcher_systemctl),
+      patch.object(boot, "stock_watcher_idle", return_value=True)):
+    assert wait_for_checkpoint(capture_locked_reason) == (
+        "snapshot 4 has 0 matching history rows with lastSnapshotID 5", 3,
+    )
+
+# A symlink is never locked, even during the final capture.
+unsafe_lock = base / "unsafe-boot.lock"
+unsafe_lock.symlink_to(mutex)
+
+
+def capture_unlocked_reason(unsettled=None):
+    with mutex.open() as other:
+        boot.fcntl.flock(other, boot.fcntl.LOCK_EX | boot.fcntl.LOCK_NB)
+    return unsettled
+
+
+assert wait_for_checkpoint(capture_unlocked_reason, unsafe_lock) == ("the boot partition lock is unsafe", 120)
+
+def settled(_number, *, capture):
+    return capture()
+
+
+with (patch.object(boot, "stock_checkpoint_ready", side_effect=settled) as ready,
       patch.object(boot, "mark_stock_checkpoint") as metadata):
-    assert boot.protect_stock_checkpoint(None, "4", lambda _: {}) == {}
+    assert boot.protect_stock_checkpoint(None, "4", lambda _: {}) == ({}, None)
     metadata.assert_not_called()
-    ready.assert_called_once_with("4")
-    before_and_after = iter(({"boot": "original"}, {"boot": "unexpected change"}))
-    rejected(lambda: boot.protect_stock_checkpoint({"bros-update": "pending"},
-                                                    "4", lambda _: next(before_and_after)),
-             ValueError, "Marking the checkpoint unexpectedly changed boot files.")
-    assert ready.call_count == 3
+    assert ready.call_args.args == ("4",)
+    assert boot.protect_stock_checkpoint({"bros-update": "pending"}, "4", lambda _: {"boot": "after"}) == (
+        {"boot": "after"}, None)
+    metadata.assert_called_once_with("4")
+    assert ready.call_count == 2
 
 plugin_dir = base / "snapper-plugins"
 plugin_dir.mkdir()
@@ -304,15 +383,261 @@ with (patch.dict(boot.os.environ, {"SUDO_UID": "0"}),
       patch.object(boot, "mark_stock_checkpoint") as metadata,
       patch.object(fixed_release_recovery, "boot_evidence", return_value={}),
       patch.object(fixed_release_recovery, "snapshot_tree"),
-      patch.object(boot, "stock_checkpoint_ready") as ready,
+      patch.object(boot, "stock_checkpoint_ready", side_effect=settled) as ready,
       patch.object(boot, "enable_boot_recovery") as enable,
       patch.object(boot, "command", side_effect=command)):
     rejected(lambda: boot.legacy_action("--prepare-legacy"), ValueError, "recorded recovery procedure")
     journal.unlink()
     boot.legacy_action("--prepare-legacy")
-    assert ready.call_count == 2
+    assert ready.call_count == 1
     metadata.assert_called_once_with("18")
     enable.assert_called_once()
 assert boot.json.loads(plan.read_bytes())["snapshot"] == "18"
 assert boot.json.loads(controller.read_bytes())["controller"] == [124, "458"]
 print("fixed release bootstrap: pre-transaction retry reuses authenticated inputs and a fresh checkpoint")
+
+# The installed bootstrap may accept a newly authenticated request after the
+# first freeze was undone. The fixture runs the actual signed Git handoff and
+# record updates. Package solving and the stock checkpoint are stubbed here.
+import fixed_release
+import fixed_release_alpm
+
+refreeze = base / "refreeze"
+refreeze.mkdir(mode=0o700)
+refreeze_config = refreeze / "pacman.conf"
+refreeze_config.write_text("[options]\n")
+refreeze_db = refreeze / "db"
+refreeze_db.mkdir()
+refreeze_tree = refreeze / "installed"
+refreeze_tree.mkdir(mode=0o700)
+desktop = refreeze / "desktop"
+desktop_updates = desktop / "updates"
+desktop_updates.mkdir(parents=True)
+desktop_release = desktop / "lib"
+release_tree = desktop_release / "release"
+release_tree.mkdir(parents=True)
+(release_tree / "current").symlink_to(previous)
+(desktop_updates / "config.json").write_text('{"channel": "stable"}')
+(desktop_updates / "releases.json").write_text(boot.json.dumps({
+    "pending": {"snapshot": "19", "old": {"commit": previous, "id": previous, "tag": "v2026.11.3"}},
+}))
+data_dir = source / boot.DATA
+data_dir.mkdir()
+(data_dir / "lock.json").write_text("{}")
+(data_dir / "bros-qoopa.pkg.tar.zst").write_bytes(b"fixture")
+pin = {"sha256": boot.hashlib.sha256(b"{}").hexdigest(), "size": 2}
+(source / boot.PREDECESSORS).write_text(boot.json.dumps(policy))
+candidate_bootstrap = source / "core/libexec/bro-fixed-release-bootstrap.py"
+candidate_bootstrap.parent.mkdir(parents=True)
+candidate_hook = source / "core/hooks/install-root"
+candidate_hook.parent.mkdir(parents=True)
+candidate_hook.write_bytes(b"#!/bin/sh\nexit 0\n")
+candidate_hook.chmod(0o755)
+
+
+def signed_refreeze(sequence, tag):
+    (source / "VERSION").write_text(tag[1:] + " Fixture\n")
+    candidate_bootstrap.write_text(
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "_, action, workspace = sys.argv\n"
+        "work = Path(workspace)\n"
+        "assert action == '--authenticated-prepare' and Path(__file__) == work / 'apply-legacy.py'\n"
+        "handoff = json.loads((work / 'handoff.json').read_bytes())\n"
+        f"assert handoff['tag'] == {tag!r}\n"
+        "(work / 'candidate-ran').write_text(handoff['tag'])\n"
+    )
+    candidate_bootstrap.chmod(0o755)
+    (source / boot.MANIFEST).write_text(boot.json.dumps({
+        "format": fixed_release.PROFILE_FORMAT, "sequence": sequence, "lock": pin,
+    }))
+    git(source, "add", "--", "VERSION", boot.PREDECESSORS, boot.MANIFEST, boot.DATA,
+        candidate_bootstrap, candidate_hook)
+    git(source, "commit", "-qm", f"Signed refreeze sequence {sequence}")
+    git(source, "tag", "-s", "-m", "Fixture refreeze", tag)
+    return {"sequence": sequence, "tag": tag, "commit": git(source, "rev-parse", "HEAD")}
+
+
+def refreeze_inputs(release):
+    tag = f"refs/tags/{release['tag']}"
+    git(shallow, "fetch", "--depth=1", source.as_uri(), f"{tag}:{tag}")
+    git(shallow, "update-ref", boot.REF, git(shallow, "rev-parse", tag))
+    tree = release_tree / release["commit"]
+    tree.mkdir(exist_ok=True)
+    (tree / ".hyprbro-release").write_text(f"commit={release['commit']}\nfrom={shallow}\n")
+    return str(tree), str(desktop), str(desktop), str(desktop_release)
+
+
+refreeze_original = signed_refreeze(4, "v2026.12.13")
+refreeze_conflict = signed_refreeze(4, "v2026.12.14")
+refreeze_lower = signed_refreeze(3, "v2026.12.12")
+refreeze_gap = signed_refreeze(5, "v2026.12.15")
+refreeze_newer = signed_refreeze(6, "v2026.12.16")
+original_auth = refreeze_original | {"recovery": "original-fixture"}
+original_journal = {"phase": "restored", "authorization": original_auth}
+stage_at = refreeze / "state"
+stage_at.mkdir(mode=0o700)
+retry_journal = stage_at / "journal.json"
+setup_result = {"selected": [], "databases": {}, "qoopa": {}}
+executed_candidates = []
+original_run = subprocess.run
+
+
+def run_candidate(args, **kwargs):
+    result = original_run(args, **kwargs)
+    if len(args) != 5 or args[3] != "--authenticated-prepare" or result.returncode:
+        return result
+    work = args[4]
+    marker = (work / "candidate-ran").read_text()
+    handoff = boot.json.loads((work / "handoff.json").read_bytes())
+    assert marker == handoff["tag"]
+    executed_candidates.append((marker, handoff["installed"]))
+    # The signed fixture emits the marker in a real subprocess. Run the
+    # transactional half in this process to keep its system adapters mocked.
+    with patch.object(boot, "__file__", str(args[2])):
+        boot.prepare_authenticated(work)
+    return result
+
+
+def preview(_inputs, _manifest, _lock, folder, _destination):
+    folder.mkdir(mode=0o700)
+    return folder / "pacman.conf"
+
+
+real_root_path = boot.root_path
+
+
+def root_path_for_retry(path, **kwargs):
+    fixture_paths = {Path("/etc/pacman.conf"): refreeze_config, Path("/var/lib/pacman"): refreeze_db}
+    return real_root_path(fixture_paths.get(path, path), **kwargs)
+
+
+def remember_later_generation():
+    remembered = {
+        str(release["sequence"]): {key: release[key] for key in ("tag", "commit")}
+        for release in (refreeze_original, refreeze_newer)
+    }
+    path = stage_at / "highest-generation.json"
+    path.write_text(boot.json.dumps(remembered))
+    path.chmod(0o600)
+
+
+def reset_refreeze():
+    for path in stage_at.glob("*"):
+        if path.is_dir():
+            boot.shutil.rmtree(path)
+        else:
+            path.unlink()
+    retry_journal.write_text(boot.json.dumps(original_journal))
+    retry_journal.chmod(0o600)
+
+
+with ExitStack() as mocks:
+    for adapter in (
+        patch.object(boot, "INSTALL", refreeze_tree),
+        patch.object(boot, "STATE", stage_at),
+        patch.object(boot, "ANCHOR", trust),
+        patch.object(boot, "FINGERPRINT", fingerprint),
+        patch.dict(boot.RUNTIME, {"core/libexec/bro-fixed-release-bootstrap.py": 0o755}, clear=True),
+        patch.dict(boot.os.environ, {"SUDO_UID": "1000"}),
+        patch.object(boot.pwd, "getpwuid", return_value=account),
+        patch.object(boot, "legacy_controller", return_value=[129, "460"]),
+        patch.object(boot, "snapshot_identity", return_value=None),
+        patch.object(boot, "root_path", side_effect=root_path_for_retry),
+        patch.object(boot, "provision_directories"),
+        patch.object(fixed_release_alpm.Transaction, "installed_from_disk", return_value=[]),
+        patch.object(fixed_release_recovery, "snapshot_tree"),
+        patch.object(fixed_release, "match_profile", return_value=setup_result),
+        patch.object(fixed_release, "read_manifest", return_value=({}, Path("fixture"))),
+        patch.object(fixed_release, "make_generation", side_effect=preview),
+        patch.object(fixed_release, "inspect_payload"),
+        patch.object(boot.subprocess, "run", side_effect=run_candidate),
+    ):
+        mocks.enter_context(adapter)
+    protection = mocks.enter_context(patch.object(boot, "protect_stock_checkpoint", return_value=({}, None)))
+    enabled = mocks.enter_context(patch.object(boot, "enable_boot_recovery"))
+    first_install = refreeze / "first-install"
+    first_work = refreeze / "first-work"
+    first_work.mkdir(mode=0o700)
+    staged = refreeze_inputs(refreeze_original)
+    hook = first_work / candidate_hook.name
+    original_bootstrap = first_work / candidate_bootstrap.name
+    bootstrap_blob = git(source, "show", f"{refreeze_original['commit']}:core/libexec/{candidate_bootstrap.name}")
+    original_bootstrap.write_text(bootstrap_blob + "\n")
+    hook.write_bytes(b"not the signed hook\n")
+    with patch.object(boot, "INSTALL", first_install):
+        rejected(lambda: boot.transition([first_work, *staged]), ValueError, "differs from the signed release")
+        assert executed_candidates == [] and not (stage_at / "pending.json").exists()
+        for path in first_work.iterdir():
+            if path.is_dir():
+                boot.shutil.rmtree(path)
+            elif path not in (hook, original_bootstrap):
+                path.unlink()
+        hook.write_bytes(candidate_hook.read_bytes())
+        boot.transition([first_work, *staged])
+    assert executed_candidates == [(refreeze_original["tag"], False)]
+    assert (first_install / candidate_bootstrap.name).read_bytes() == original_bootstrap.read_bytes()
+    assert (stage_at / "legacy-stage/release.bundle").is_file()
+    protection.reset_mock()
+    enabled.reset_mock()
+
+    installed_bootstrap = refreeze_tree / candidate_bootstrap.name
+    installed_bootstrap.write_text("Retain this installed bootstrap.\n")
+    for denied in (refreeze_lower, refreeze_conflict):
+        reset_refreeze()
+        staged = refreeze_inputs(denied)
+        rejected(lambda: boot.legacy_action("--prepare-legacy", staged), ValueError,
+                 "older than one BrOS already installed")
+        assert boot.json.loads(retry_journal.read_bytes()) == original_journal
+        assert not (stage_at / "pending.json").exists()
+    reset_refreeze()
+    remember_later_generation()
+    staged = refreeze_inputs(refreeze_gap)
+    rejected(lambda: boot.legacy_action("--prepare-legacy", staged), ValueError,
+             "older than one BrOS already installed")
+    assert boot.json.loads(retry_journal.read_bytes()) == original_journal
+    assert not (stage_at / "pending.json").exists()
+    protection.assert_not_called()
+    enabled.assert_not_called()
+
+    for allowed in (refreeze_original, refreeze_newer):
+        reset_refreeze()
+        if allowed is refreeze_original:
+            remember_later_generation()
+        staged = refreeze_inputs(allowed)
+        boot.legacy_action("--prepare-legacy", staged)
+        assert not retry_journal.exists()
+        renewed = boot.json.loads((stage_at / "pending.json").read_bytes())
+        assert all(renewed[name] == allowed[name] for name in allowed)
+        assert renewed["recovery"] != original_auth["recovery"]
+        renewed_plan = boot.json.loads((stage_at / "recovery-plan.json").read_bytes())
+        assert renewed_plan == {"recovery": renewed["recovery"], "snapshot": "19",
+                                "uid": 1000, "predecessor": previous}
+        archived = stage_at / f"restored-{original_auth['recovery']}" / "journal.json"
+        assert boot.json.loads(archived.read_bytes()) == original_journal
+        assert (stage_at / "legacy-stage/release.bundle").is_file()
+    assert enabled.call_count == 2 and protection.call_count == 2
+
+    def interrupt_stage(_source, destination):
+        assert destination == stage_at / "legacy-stage"
+        destination.mkdir()
+        (destination / "incomplete").touch()
+        raise OSError("interrupted after protecting the new checkpoint")
+
+    reset_refreeze()
+    staged = refreeze_inputs(refreeze_original)
+    with patch.object(boot.shutil, "copytree", side_effect=interrupt_stage):
+        rejected(lambda: boot.legacy_action("--prepare-legacy", staged), OSError,
+                 "interrupted after protecting the new checkpoint")
+    assert boot.json.loads(retry_journal.read_bytes()) == original_journal
+    assert enabled.call_count == 2
+    boot.legacy_action("--prepare-legacy", staged)
+    assert not retry_journal.exists() and not (stage_at / "legacy-stage/incomplete").exists()
+    assert (stage_at / "legacy-stage/release.bundle").is_file()
+    assert enabled.call_count == 3
+    assert [tag for tag, installed in executed_candidates if installed] == [
+        release["tag"] for release in (refreeze_lower, refreeze_conflict, refreeze_gap,
+                                       refreeze_original, refreeze_newer, refreeze_original, refreeze_original)
+    ]
+    assert installed_bootstrap.read_text() == "Retain this installed bootstrap.\n"
+print("fixed release bootstrap: signed candidate runs for first migration and retry; retry admits the restored or a newer identity")

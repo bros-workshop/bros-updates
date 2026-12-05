@@ -1,5 +1,5 @@
 #!/bin/bash
-# bro-help: rain [status|still|auto] — let Root Access rain fall, or keep the picture still
+# bro-help: rain [status|still|auto] — let Hackerman rain fall, or keep the picture still
 set -euo pipefail
 source "$HYPRBRO_ROOT/core/lib/hooks.sh"
 bro_env_sane

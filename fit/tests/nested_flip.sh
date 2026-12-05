@@ -2,7 +2,7 @@
 # fit/tests/nested_flip.sh — prove the lefty flip (and the looks) live, in a HIDDEN nested Hyprland.
 #
 # What it does, all against a throwaway HOME (env -i, every XDG_* inside it):
-#   1. setup (no compositor): ride sunset-cruise, `bro cursor regular` builds the animated rainbow set.
+#   1. setup (no compositor): ride vaporwave, `bro cursor regular` builds the animated rainbow set.
 #   2. login: a nested Hyprland whose environment comes from the sandbox's uwsm drop-in (like a real login),
 #      on a special workspace of the live session, silent and without focus (the one live call: exec_cmd);
 #      it renders to a headless output FIT (1920x1080 @ 1.5). The nested pointer is moved, never the real one.
@@ -43,7 +43,7 @@ gs_cursor() { "${BASE[@]}" gsettings get org.gnome.desktop.interface cursor-them
 
 # ---- 1. setup
 log "setup: sandbox $H"
-"${OFF[@]}" "$ROOT/longboard/bin/bro-longboard" ride sunset-cruise --no-hooks >/dev/null
+"${OFF[@]}" "$ROOT/longboard/bin/bro-longboard" ride vaporwave --no-hooks >/dev/null
 s=$(date +%s)
 "${OFF[@]}" "$ROOT/fit/lib/cursorcli" regular >"$OUT/setup.log" 2>&1 || { log "setup failed"; cat "$OUT/setup.log"; exit 1; }
 log "setup: built the rainbow regular set in $(( $(date +%s) - s )) s ($(tail -1 "$OUT/setup.log"))"

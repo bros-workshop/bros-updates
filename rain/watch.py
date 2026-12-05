@@ -106,7 +106,7 @@ def main():
     ipc = Path(os.environ["XDG_RUNTIME_DIR"])/"hypr"/os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
     if os.getenv("HYPRBRO_NO_LIVE") == "1" and not ipc.resolve().is_relative_to(Path.home().parent):
         raise RuntimeError("sandbox requires private runtime directory")
-    art = root/"longboard/decks/root-access/wallpaper.jpg"
+    art = root/"longboard/decks/hackerman/wallpaper.jpg"
     digest = hashlib.sha256(art.read_bytes()).hexdigest()[:16]
     store = Path(os.getenv("XDG_DATA_HOME", Path.home()/".local/share"))/"hyprbro/wallpapers/files"
     rain = {str(art), str(store/(digest+".jpg")), str(art.resolve())}

@@ -3,6 +3,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,15 +33,40 @@ def keygen():
 
 
 def test_release():
-    with tempfile.TemporaryDirectory(prefix="bros-ship-") as home:
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    if not cache.is_absolute() or cache.resolve().is_relative_to("/tmp"):
+        cache = Path.home() / ".cache"
+    directory = (cache / "hyprbro/ship").resolve()
+    if directory.is_relative_to("/tmp"):
+        raise UpdateError("BrOS release checks need a cache directory outside /tmp. Set XDG_CACHE_HOME.")
+    directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if shutil.disk_usage(directory).free < 3 * 1024**3:
+        raise UpdateError(f"BrOS release checks need at least 3 GiB free on the filesystem for {directory}.")
+
+    with tempfile.TemporaryDirectory(prefix="bros-ship-", dir=directory) as home:
         env = {key: str(Path(home) / name) for key, name in
                (("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state"),
                 ("XDG_CACHE_HOME", "cache"), ("XDG_DATA_HOME", "data"), ("XDG_RUNTIME_DIR", "run"))}
         env |= {"HOME": home, "PATH": "/usr/bin:/bin", "HYPRBRO_NO_LIVE": "1", "LC_ALL": "C.UTF-8"}
         Path(env["XDG_RUNTIME_DIR"]).mkdir(mode=0o700)
-        subprocess.run(["nice", "-n", "10", "bash", REPO / "core/test/run.sh"], env=env, check=True)
-        if (REPO / "lingo/bin/bro-lingo").is_file():
-            subprocess.run([REPO / "bin/bro", "lingo", "check"], env=env, check=True)
+        failures = []
+        with tempfile.NamedTemporaryFile(prefix="release-", suffix=".log", dir=directory, delete=False) as log:
+            core = subprocess.run(["nice", "-n", "10", "bash", REPO / "core/test/run.sh"],
+                                  env=env, stdout=log, stderr=subprocess.STDOUT)
+            if core.returncode:
+                prefix = "core tests: failed suites: "
+                with open(log.name, encoding="utf-8", errors="replace") as output:
+                    suites = next((line.removeprefix(prefix).strip() for line in output
+                                   if line.startswith(prefix)), "")
+                failures.append(f"core ({suites})" if suites else "core")
+            if (REPO / "lingo/bin/bro-lingo").is_file():
+                lingo = subprocess.run([REPO / "bin/bro", "lingo", "check"],
+                                       env=env, stdout=log, stderr=subprocess.STDOUT)
+                if lingo.returncode:
+                    failures.append("lingo")
+        if failures:
+            raise UpdateError(f"Release checks failed in {', '.join(failures)}. See {log.name}")
+        Path(log.name).unlink()
 
 
 def clean_head():

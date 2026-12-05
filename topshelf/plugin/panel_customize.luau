@@ -8,7 +8,8 @@
 -- pool (a set of toggle chips, "shuffle among the selected", opt-in choices), order, number, text, map (per-app
 -- rules). Option extras: `choices_from` (choices from a command's JSON), `set` (an argv of its own), `try = false`,
 -- `tiles = { size = "large", per_view = N }`, dotted keys. Choice extras: `pick` (BrOS's pick: the rainbow star),
--- `opt_in` (pool: off unless chosen, marked). Page extras: `try` (argv; a play button per choice tries it: the panel
+-- `opt_in` (pool: off unless chosen, marked). Actions may set `close_panel` when they open a separate window.
+-- Page extras: `try` (argv; a play button per choice tries it: the panel
 -- hides while the preview runs and comes back where it was), `try_peek_ms`.
 --
 -- Robustness (Noctalia gives each callback 25 ms of CPU and disables an entry after 3 overruns in a row or 5 errors
@@ -589,7 +590,7 @@ local function chip(key, label, on, onClick, pv, help, pick, optIn, maxW)
 end
 
 local function loopHover(key, source)
-  return H.guarded("tile loop", function(state)
+  return H.guarded("preview loop", function(state)
     if state ~= "true" then
       if st.tileLoop and st.tileLoop.key == key then st.tileLoop = nil; render() end
       return
@@ -1015,7 +1016,8 @@ local function control(opt)
         onChange = H.guarded("slider change", function(x)
           if st.drag ~= drag then return end
           local val = round(tonumber(x) or cur)
-          if val == drag[dk] then return end
+          -- The widget can echo a new saved value while its props update.
+          if val == (drag[dk] or cur) then return end
           st.activeOption = opt._idx
           drag[dk] = val
           st.dragDraft = { key = opt.key, value = val }
@@ -1039,7 +1041,8 @@ local function control(opt)
       if #argv == 0 or st.confirm or st.busy > 0 then return end
       requireConfirmation(opt, argv, function()
         st.note = nil
-        table.insert(queue, { argv = fill(argv, opt.key, "", ""), key = opt.label or opt.key, action = true, file = pg.file })
+        table.insert(queue, { argv = fill(argv, opt.key, "", ""), key = opt.label or opt.key, action = true, file = pg.file,
+          done = if opt.close_panel == true then function() panel.close() end else nil })
         runNext()
         render()
       end)
@@ -1290,6 +1293,13 @@ local function control(opt)
   return H.label("needs a newer Top Shelf" .. (if how then " - meanwhile: " .. how else ""), 9, "on_surface_variant", "medium", OW)
 end
 
+local function optionPreviewSize(opt, page)
+  if type(opt.preview) ~= "table" or type(opt.preview.image) ~= "string" or st.lean or #choicesOf(opt) > 0 then return end
+  if opt.preview.large == true then return OW, 140 end
+  if page and page.id == "topshelf" then return OW, 22 end
+  return 160, 90
+end
+
 -- an option: its title (+ where the value comes from), its help line, its control. `i` keys it ("opt-i") so the
 -- keyboard cursor can bring it into view; the cursor shows as a glowing accent rail on its left once the keys are used
 local function optionRow(opt, i, last)
@@ -1308,10 +1318,22 @@ local function optionRow(opt, i, last)
       fontWeight = "medium", maxWidth = OW, maxLines = if mapHelp then 3 else 1 }))
   end
   table.insert(kids, control(opt))
-  if type(opt.preview) == "table" and type(opt.preview.image) == "string" and not st.lean and #choicesOf(opt) == 0 then
-    local isStrip = pg and pg.id == "topshelf"
-    table.insert(kids, ui.image({ path = opt.preview.image,
-      width = if isStrip then OW else 160, height = if isStrip then 22 else 90, fit = "contain", radius = 2 }))
+  local previewWidth, previewHeight = optionPreviewSize(opt, pg)
+  if previewHeight then
+    local pv = opt.preview
+    local source = pv.loop or pv.anim or pv.animation
+    local key = opt.key .. ":preview"
+    local loop = st.tileLoop
+    local image = ui.image({
+      path = if loop and loop.key == key and loop.image then loop.image else pv.image,
+      width = previewWidth, height = previewHeight, fit = "contain", radius = 2,
+    })
+    if type(source) == "string" then
+      local hover = loopHover(key, source)
+      if H.TEST then H.hovers[key] = hover end
+      image = ui.row({ key = key, width = previewWidth, height = previewHeight, onHover = hover }, { image })
+    end
+    table.insert(kids, image)
   end
   if H.PROBE and last then
     -- scroll test (test/scroll-test.sh): green at the last option's top, cyan at its bottom; both on screen = the
@@ -1388,10 +1410,10 @@ local function estControl(opt, m)
   return 14
 end
 local function estOption(opt, m)
-  local preview = type(opt.preview) == "table" and opt.preview.image and #choicesOf(opt) == 0 and not st.lean
+  local _, previewHeight = optionPreviewSize(opt, curPage())
   local helpH = if opt.type == "map" and type(opt.fields) == "table" then 36 else 12
   return 15 + (if opt.help then helpH + 5 else 0) + 5 + estControl(opt, m) +
-    (if preview then (if curPage().id == "topshelf" then 22 else 90) + 5 else 0)
+    (if previewHeight then previewHeight + 5 else 0)
 end
 local NAV_H = 30 + 10 + 30          -- the page rail and the section rail
 local function estBody(m, withNav)

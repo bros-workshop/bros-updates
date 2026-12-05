@@ -1,0 +1,314 @@
+# ADHD: the user-facing manifest (fluid/EFFECTS.md). The C side (adhd.c) declares the same params with the same
+# defaults and ranges; fluid/test/adhd.sh compares them (fxbook --params). Design: fluid/shots/sunset-cruise-sketches/.
+name = "adhd"
+title = "ADHD"
+blurb = "a sliced sunset sits behind your pointer like a presenter's highlight; move and it stretches into level bars of sunset that slide home when you stop, and it sets before it goes idle"
+decks = ["vaporwave"]
+cost = "≈0.4 ms GPU per frame at 1920x1080 while it moves (p95 under 0.8 ms on a fast swipe); nothing at rest (a still frame) and nothing once the sun has set"
+preview = "mouse-adhd"           # fluid/previews/<preview>.webp (loop) and .jpg (still)
+groups = ["Sun", "Stretch", "Top half", "Screen", "Timing", "Colors"]
+
+[[param]]
+name = "style"
+group = "Stretch"
+label = "Style"
+help = "how the sun's slices stretch behind you"
+type = "choice"
+default = "ribbon"
+choices = [
+  ["ribbon", "Ribbon", "each slice becomes a level staircase of steps: one stretched sun at any length"],
+  ["slices", "Slices", "the four slices as four long level slabs, joined by thin lines of light into one staircase"],
+]
+
+[[param]]
+name = "sun_size"
+group = "Sun"
+label = "Sun size"
+help = "how wide the resting sun is behind your pointer"
+type = "num"
+default = 170
+min = 60
+max = 400
+step = 5
+unit = "px"
+more = ["bigger", "larger", "up"]
+less = ["smaller", "down"]
+
+[[param]]
+name = "stretch"
+group = "Stretch"
+label = "Stretch"
+help = "the longest the sun stretches behind a fast move, in sun widths (0 = it never stretches)"
+type = "num"
+default = 4
+min = 0
+max = 10
+step = 0.5
+unit = "x"
+more = ["longer", "more", "up"]
+less = ["shorter", "less", "down"]
+
+[[param]]
+name = "lag"
+group = "Stretch"
+label = "Trail"
+help = "how much of your recent path the stretched sun covers, in seconds of movement"
+type = "num"
+default = 0.34
+min = 0.05
+max = 1
+step = 0.01
+unit = "s"
+more = ["longer", "more", "up"]
+less = ["shorter", "less", "down"]
+
+[[param]]
+name = "step_size"
+group = "Stretch"
+label = "Step length"
+help = "ribbon: how long each step of the staircase is, in sun radii (short steps look smooth, long steps look bold)"
+type = "num"
+default = 0.55
+min = 0.2
+max = 2
+step = 0.05
+more = ["longer", "bolder", "up"]
+less = ["shorter", "finer", "down"]
+
+[[param]]
+name = "slab_height"
+group = "Stretch"
+label = "Bar height"
+help = "how tall the stretched bars are"
+type = "num"
+default = 1
+min = 0.5
+max = 2
+step = 0.05
+unit = "x"
+more = ["taller", "thicker", "up"]
+less = ["thinner", "down"]
+
+[[param]]
+name = "ghost"
+group = "Stretch"
+label = "Linking light"
+help = "slices: the thin lines of light that join the four slabs into one staircase (0 = none)"
+type = "num"
+default = 0.6
+min = 0
+max = 1
+step = 0.05
+more = ["more", "stronger", "up"]
+less = ["less", "fainter", "down"]
+
+[[param]]
+name = "cap"
+group = "Top half"
+label = "Top half"
+help = "what the solid top half of the sun does while it stretches"
+type = "choice"
+default = "glint"
+choices = [
+  ["glint", "Chrome glint", "a glint slides across it as you move, with a bright rim on its edge"],
+  ["scanlines", "Scanlines", "fine scanlines inside it"],
+  ["plain", "Plain", "solid sunset color only"],
+]
+
+[[param]]
+name = "taper"
+group = "Top half"
+label = "Taper"
+help = "how much the stretched top half narrows toward its end (0 = full height all the way)"
+type = "num"
+default = 0.15
+min = 0
+max = 0.6
+step = 0.05
+more = ["more", "narrower", "up"]
+less = ["less", "fuller", "down"]
+
+[[param]]
+name = "glint"
+group = "Top half"
+label = "Glint"
+help = "how bright the chrome glint is"
+type = "num"
+default = 0.8
+min = 0
+max = 1
+step = 0.05
+more = ["brighter", "more", "up"]
+less = ["dimmer", "less", "down"]
+
+[[param]]
+name = "shift"
+group = "Screen"
+label = "Screen slip"
+help = "how far the screen slips sideways in rows between the stretched bars (0 = off)"
+type = "num"
+default = 6.5
+min = 0
+max = 20
+step = 0.5
+unit = "px"
+more = ["more", "stronger", "up"]
+less = ["less", "gentler", "down"]
+
+[[param]]
+name = "shift_windows"
+group = "Screen"
+label = "Slip over windows"
+help = "how much of the slip also bends your windows and the bar (0 = only the desktop behind them); your cursor always stays crisp"
+type = "num"
+default = 1
+min = 0
+max = 1
+step = 0.05
+more = ["more", "up"]
+less = ["less", "down"]
+
+[[param]]
+name = "halo"
+group = "Sun"
+label = "Halo"
+help = "the warm light around the resting sun"
+type = "num"
+default = 0.3
+min = 0
+max = 1
+step = 0.05
+more = ["more", "brighter", "up"]
+less = ["less", "dimmer", "down"]
+
+[[param]]
+name = "glow"
+group = "Sun"
+label = "Glow"
+help = "the glow off the sun and its bars"
+type = "num"
+default = 0.32
+min = 0
+max = 1
+step = 0.02
+more = ["more", "brighter", "up"]
+less = ["less", "dimmer", "down"]
+
+[[param]]
+name = "sink"
+group = "Sun"
+label = "Sink"
+help = "how far the sun dips toward its horizon while you move fast, in sun radii (0 = it stays up)"
+type = "num"
+default = 0.4
+min = 0
+max = 1
+step = 0.05
+more = ["more", "deeper", "up"]
+less = ["less", "down"]
+
+[[param]]
+name = "fold_back"
+group = "Timing"
+label = "Fold back"
+help = "seconds each bar takes to slide home after you stop (the far end goes first)"
+type = "num"
+default = 0.3
+min = 0.05
+max = 1.5
+step = 0.05
+unit = "s"
+more = ["slower", "longer", "up"]
+less = ["faster", "quicker", "down"]
+
+[[param]]
+name = "rise"
+group = "Timing"
+label = "Rise"
+help = "seconds the sun takes to rise back up once everything is home"
+type = "num"
+default = 0.6
+min = 0.1
+max = 3
+step = 0.1
+unit = "s"
+more = ["slower", "longer", "up"]
+less = ["faster", "quicker", "down"]
+
+[[param]]
+name = "sunset"
+group = "Timing"
+label = "Sunset"
+help = "seconds the sun takes to set before the effect goes idle (0 = it just goes)"
+type = "num"
+default = 1
+min = 0
+max = 3
+step = 0.1
+unit = "s"
+more = ["slower", "longer", "up"]
+less = ["faster", "shorter", "down"]
+
+[[param]]
+name = "front"
+group = "Sun"
+label = "Over windows"
+help = "how strongly the sun shows in front of a window while your pointer is over one (0 = never; your cursor stays on top)"
+type = "num"
+default = 0.42
+min = 0
+max = 1
+step = 0.02
+more = ["more", "stronger", "up"]
+less = ["less", "fainter", "down"]
+
+[[param]]
+name = "palette"
+group = "Colors"
+label = "Colors"
+help = "the sun's colors"
+type = "choice"
+default = "deck"
+choices = [
+  ["deck", "Sunset", "the Vaporwave sun: yellow at the top through orange and pink to violet"],
+  ["rainbow", "Deck rainbow", "the rainbow of the deck you ride"],
+]
+
+[[param]]
+name = "colors"
+group = "Colors"
+type = "colors"
+hidden = true
+help = "the sun's and the wake's colors (bro writes them from [palettes])"
+
+# deck: the sun's ramp (top to bottom) then the wake's (near to far), as in the design; rainbow: the deck's rainbow
+[palettes.deck]
+colors = ["ffec8c", "ffbc60", "ff8a76", "ff58b0", "b44ef0", "ffec8c", "ffaa5a", "ff60aa", "c454ec", "7846dc"]
+[palettes.rainbow]
+colors = "rainbow"
+
+# Named presets for Studio and `bro set mouse preset NAME`. Cruise = the defaults.
+[[preset]]
+name = "cruise"
+label = "Cruise"
+help = "the BrOS pick: a big sunset that stretches into level steps, a chrome glint, a gentle screen slip"
+pick = true
+settings = {}
+
+[[preset]]
+name = "presenter"
+label = "Presenter"
+help = "a calm highlight: the sun barely stretches, no screen slip, no glint"
+settings = { stretch = 1.5, shift = 0, cap = "plain", sink = 0.2, glow = 0.24, halo = 0.36 }
+
+[[preset]]
+name = "slices"
+label = "Slices"
+help = "four long level slabs joined by lines of light instead of the stepped ribbon, with fine scanlines in the top half"
+settings = { style = "slices", cap = "scanlines" }
+
+[[preset]]
+name = "afterglow"
+label = "Afterglow"
+help = "everything up: a bigger sun, a long stretch, bold steps, more slip"
+settings = { sun_size = 220, stretch = 6.5, step_size = 1.0, shift = 11, glow = 0.45, halo = 0.4, fold_back = 0.45 }

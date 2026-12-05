@@ -25,6 +25,7 @@ if [ "${1:-}" = --uninstall ]; then
     [ "$adopted" = 1 ] || sysu disable --now cursor-fluid.service
     level_conf="$(dirname "$conf")/config.level"   # Send's chill overlay (hooks/send), not in the manifest
     rm -f "$level_conf" "$(dirname "$conf")/config.look"   # and the look `bro plasma set` wrote
+    rm -f "$(dirname "$conf")/config.effect"               # and the mouse effect `bro mouse set` wrote
     bro_unput_all
     rmdir "$(dirname "$conf")" 2>/dev/null || true   # only if nothing of yours is left in it
     sysu daemon-reload
@@ -38,12 +39,15 @@ render_unit() { # %h (systemd's home) when the lib dir is under $HOME, else the 
     sed "s|%h/.local/lib/hyprbro/fluid|$path|" "$here/systemd/cursor-fluid.service"
 }
 
-customize_page() { # Install the Plasma page and the native candidate renderer.
+customize_page() { # Install the Plasma and Mouse effects pages, their headless renderers, Hackerman's atlas.
     if ! bro_dry_run; then
-        make -s -C "$here" lookbook
+        make -s -C "$here" lookbook fxbook hackerman-glyphs.bin
         bro_put "$here/tools/lookbook" "$lib/lookbook" 0755
+        bro_put "$here/tools/fxbook" "$lib/fxbook" 0755
+        bro_put "$here/hackerman-glyphs.bin" "$lib/hackerman-glyphs.bin" 0644   # next to cursor-fluid (adopted too)
     fi
     bro_put "$here/customize/fluid.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/fluid.json"
+    bro_put "$here/customize/mouse.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/mouse.json"
 }
 
 if [ "${HYPRBRO_ADOPT:-0}" = 1 ] && [ -x "$legacy" ]; then

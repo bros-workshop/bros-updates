@@ -46,6 +46,7 @@ def value_for(row, value, verb="set"):
         alias = row["value_aliases"].get(value, value)
         return next((v for v in sc.choices(row, verb) if norm(v) == norm(alias)), None)
     if row["type"] in ("integer", "number"):
+        value = row["value_aliases"].get(value, value)
         try:
             number = int(value, 10) if row["type"] == "integer" else float(value)
             if math.isfinite(number) and row.get("minimum", -math.inf) <= number <= row.get("maximum", math.inf):
@@ -109,8 +110,9 @@ def menu(verb, name=None, row=None):
     vals = sc.choices(row, verb)
     if vals:
         current = value_text(currents.get(row["key"]))
-        current = row["value_aliases"].get(current, current)
-        return title, [(v, v + ("  ·  current" if v.casefold() == current.casefold() else "")) for v in vals]
+        aliases = row["value_aliases"]
+        current = aliases.get(current, current).casefold()
+        return title, [(v, v + ("  ·  current" if aliases.get(v, v).casefold() == current else "")) for v in vals]
     shape = {"integer": "a whole number", "number": "a number", "string": "text", "json": "a value"}.get(row["type"], "a choice")
     if "minimum" in row and "maximum" in row:
         shape += f" from {row['minimum']} to {row['maximum']}"
@@ -241,6 +243,17 @@ def resolve(verb, argv):
     if hits:
         row = hits[0]
         operands = rest[used:]
+        if verb in WRITES_VALUE and len(operands) > 1:
+            # Natural forms: "set mouse effect to deck default" = "set mouse effect deck-default". Skip a linking
+            # word, then read the remaining words as one value (multi-word names and synonyms are value aliases).
+            spoken = operands[1:] if operands[0] in ("to", "as", "at", "=") else operands
+            for joined in (" ".join(spoken), "-".join(spoken), "".join(spoken)):
+                if value_for(row, joined, verb) is not None:
+                    operands = [joined]
+                    break
+            else:
+                if len(spoken) < len(operands):
+                    operands = spoken
         if not operands:
             if verb in ("list", "set", "try"):
                 return teach(verb, name, row)

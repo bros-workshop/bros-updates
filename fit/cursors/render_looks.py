@@ -9,9 +9,9 @@ hyprcursor writers) and only swaps the color treatment:
   pink       solid hot pink, faceted, white-hot rim
   chrome     white chrome with a dark horizon band, gray facets, faint cool halo (calm)
   phosphor   green-screen phosphor: a P1-green tube on black-green glass, drawn on an exact pixel grid with hard
-             edges (no antialiasing), faint scanlines and a smooth CRT bloom (root-access)
+             edges (no antialiasing), faint scanlines and a smooth CRT bloom (hackerman)
   brimstone  a molten tube, white-hot at the top through orange to deep red, on charred obsidian (hellfire)
-  ice        black ice: a pale frosted body, cold white facets, a cyan chill around it (brain-freeze)
+  ice        black ice: a pale frosted body, cold white facets, a cyan chill around it (hyperborea)
 
 Every shape of the set is covered (the same 38 shapes and ~150 names as the rainbow). The arrow and pointing hand have a look-specific loop. The busy cursors
 keep their LED ring. Still themes preserve the original artwork.

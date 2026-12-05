@@ -217,8 +217,8 @@ can't show), **motif** (the deck's ring, star, flame or grid), **sunset** (a str
 (Kickflip's cube in a starfield). **random** rotates them, **daily** shows one a day, **off** just the prompt.
 Tiny windows get a one-line rainbow wordmark. At full-send one band of light runs down it after the prompt.
 
-Decks bring their own: sunset-cruise opens on the sunset, root-access on the BrOS mark, hellfire and
-brain-freeze on their motif (flame, star); the rest on the wordmark. A piece you pick wins on every deck
+Decks bring their own: vaporwave opens on the sunset, hackerman on the BrOS mark, hellfire and
+hyperborea on their motif (flame, star); the rest on the wordmark. A piece you pick wins on every deck
 until `bro term art deck-default`.
 """
 usage = "bro term art [NAME|random|daily|off|deck-default]"

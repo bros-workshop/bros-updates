@@ -158,7 +158,7 @@ class Show:
     def plan(self, has: dict[str, bool] | None = None, *, level: str = "full-send", tier: str = "solid",
              size: tuple[int, int] | None = None) -> dict:
         os.environ["HYPRBRO_MOTION"] = self.motion          # LongBoard's less_motion deck variants follow the show
-        names = reel.deck_names(reel.riding_deck())
+        names = reel.deck_names(reel.riding_deck(), showcase=not self.only or "zalgo" in self.only)
         decks = [reel.deck_card(n) for n in names]
         lib = env.lib_dir()
         runtimes = {}
@@ -217,7 +217,7 @@ class Show:
             plan = self.plan(has, level=facts["level"], tier=facts["tier"], size=size)
             reel.write_assets(plan, self.run_dir)
             self._prepare_stage(plan)
-            env.run_file().write_text(json.dumps({"pid": os.getpid(), "stage_pid": self.stage.proc.pid,
+            env.run_file().write_text(json.dumps({"pid": os.getpid(), "stage_pid": self.stage.proc.pid, "show": "classic",
                                                   "started": time.time(), "total": plan["total"]}))
             if not self.headless:
                 self._place_host_window()
@@ -257,11 +257,11 @@ class Show:
                 signal.signal(s, h)
         r = self.result.get("reason", "")
         if r == "done":
-            self.say("That's BrOS. Nothing you set was touched. (bro show me around for the guided tour)")
+            self.say("That's BrOS. (bro show me around for the guided tour)")
         elif r.startswith("interrupt") or r in ("signal", "focus", "stop"):
-            self.say("Show's over. Your desktop is just how you left it.")
+            self.say("Show's over.")
         else:
-            self.say(f"The show ended early ({r}). Your desktop is just how you left it. Log: {self.run_dir}/show.log")
+            self.say(f"The show ended early ({r}). Log: {self.run_dir}/show.log")
         return 0 if (r == "done" or r.startswith("interrupt") or r in ("signal", "focus", "stop")) else 1
 
     def _on_signal(self, signum, _frame):

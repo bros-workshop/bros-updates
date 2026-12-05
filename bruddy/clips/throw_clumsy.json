@@ -1,0 +1,76 @@
+{
+  "name": "throw_clumsy",
+  "_doc": "The clumsy twin (keyed stand-in for the engine's ragdoll): flung, tumbling, flailing; lands in a heap; lies there; one dry line in the RPG bubble; sits up, dusts off, stands, turns, and walks back to his spot. speech.alternatives lists the other lines the engine may pick.",
+  "duration": 8.6, "loop": false, "interp": "ease", "anchor": "ground",
+  "base": "stand",
+  "base_set": {"turn": 0.6},
+  "view": {"w": 300, "h": 200, "anchor": [50, 26], "deck": "hellfire", "wall": [0.6, 0.45],
+           "set": [{"kind": "floor", "x0": -100, "x1": 400, "y": 0}]},
+  "beats": [
+    {"name": "action", "t0": 0.0, "t1": 1.05},
+    {"name": "reaction", "t0": 1.05, "t1": 4.6, "hold": true},
+    {"name": "recovery", "t0": 4.6, "t1": 8.6}
+  ],
+  "marks": [
+    {"t": 0.05, "len": 0.35, "kind": "swish", "at": "head", "dx": -0.8, "dy": 0.0},
+    {"t": 1.04, "len": 0.6, "kind": "stars", "at": "head", "dx": 0.2, "dy": 0.6, "n": 3},
+    {"t": 1.06, "len": 0.55, "kind": "puff", "at": "feet", "dx": -0.4, "dy": 0.3, "n": 3},
+    {"t": 5.3, "len": 0.45, "kind": "puff", "at": "pelvis", "dx": 0.5, "dy": -0.2, "n": 2},
+    {"t": 5.6, "len": 0.45, "kind": "puff", "at": "pelvis", "dx": 0.6, "dy": -0.3, "n": 2}
+  ],
+  "speech": [
+    {"t": 2.45, "len": 1.9, "text": "...Rude.", "alternatives": ["So, there's that."]}
+  ],
+  "keys": [
+    {"t": 0.0, "set": {"facing": 1}, "ease": "hold"},
+    {"t": 0.0, "pose": "stand", "set": {"turn": 0.6, "root_x": 0, "root_y": 27.0, "root_rot": 360, "gaze_x": 0.3}},
+    {"t": 0.0, "set": {"root_x": 0}, "ease": "out"},
+    {"t": 1.02, "set": {"root_x": 150}, "ease": "out"},
+    {"t": 1.3, "set": {"root_x": 158}},
+    {"t": 0.0, "set": {"root_y": 27.0}, "ease": "out"},
+    {"t": 0.45, "set": {"root_y": 78.0}, "ease": "in"},
+    {"t": 1.02, "set": {"root_y": 12.0}},
+    {"t": 0.02, "set": {"root_rot": 360}, "ease": "linear"},
+    {"t": 1.0, "set": {"root_rot": 30}, "ease": "out"},
+    {"t": 1.05, "set": {"root_rot": 0}},
+
+    {"t": 0.1, "set": {"arm_n": 160, "elbow_n": 10, "arm_f": -150, "elbow_f": 10, "leg_n": 50, "knee_n": -20, "leg_f": -40, "knee_f": -60, "head": -10, "spine": -8, "turn": 0.4}},
+    {"t": 0.25, "set": {"arm_n": 100, "elbow_n": 60, "arm_f": -170, "elbow_f": 30, "leg_n": 10, "knee_n": -70, "leg_f": 40, "knee_f": -10}},
+    {"t": 0.4, "set": {"arm_n": 170, "elbow_n": 20, "arm_f": -110, "elbow_f": 60, "leg_n": 60, "knee_n": -10, "leg_f": -30, "knee_f": -70}},
+    {"t": 0.55, "set": {"arm_n": 110, "elbow_n": 50, "arm_f": -160, "elbow_f": 20, "leg_n": 0, "knee_n": -80, "leg_f": 50, "knee_f": -20}},
+    {"t": 0.7, "set": {"arm_n": 165, "elbow_n": 20, "arm_f": -120, "elbow_f": 50, "leg_n": 55, "knee_n": -20, "leg_f": -35, "knee_f": -60}},
+    {"t": 0.85, "set": {"arm_n": 120, "elbow_n": 40, "arm_f": -150, "elbow_f": 30, "leg_n": 20, "knee_n": -60, "leg_f": 30, "knee_f": -30, "turn": 0.5}},
+
+    {"t": 1.05, "pose": "heap", "set": {"root_y": 9.5, "squash": 0.82, "torso_sq": 0.85, "fx_impact": 1.0, "head": -14, "gaze_y": -0.1}, "ease": "out"},
+    {"t": 1.2, "set": {"squash": 1.05, "torso_sq": 1.03, "fx_impact": 0.3}},
+    {"t": 1.4, "set": {"squash": 1.0, "torso_sq": 1.0, "fx_impact": 0.0}},
+    {"t": 2.2, "set": {"head": -14, "spine": 48}},
+    {"t": 2.45, "set": {"head": -20, "spine": 44, "gaze_x": 0.35, "gaze_y": 0.0}},
+    {"t": 4.3, "set": {"head": -20, "spine": 44, "gaze_x": 0.35, "gaze_y": 0.0}},
+    {"t": 4.5, "set": {"head": -18, "spine": 44, "torso_sq": 1.05}},
+    {"t": 4.6, "set": {"torso_sq": 1.0}},
+    {"t": 5.05, "pose": "floor_sit", "set": {"root_y": 4.0, "root_x": 158, "gaze_x": 0.2, "gaze_y": 0.0}},
+    {"t": 5.25, "set": {"ik_hand_n_w": 1, "ik_hand_n": [7.0, 2.0], "ik_hand_n_bend": 1, "spine": 4, "head": 8, "gaze_y": -0.5}},
+    {"t": 5.4, "set": {"ik_hand_n": [11.0, 1.0]}},
+    {"t": 5.55, "set": {"ik_hand_n": [7.0, 2.0]}},
+    {"t": 5.7, "set": {"ik_hand_n": [11.0, 1.0], "ik_hand_n_w": 1}},
+    {"t": 5.95, "set": {"root_y": 16.0, "root_x": 158, "spine": 24, "bend": 6, "leg_n": 40, "knee_n": -80, "leg_f": 20, "knee_f": -80, "thigh_n": 1, "thigh_f": 1, "ik_hand_n_w": 0, "ik_hand_f_w": 0, "arm_n": 30, "elbow_n": 30, "arm_f": -10, "elbow_f": 20, "head": 4, "gaze_y": -0.2}, "ease": "out"},
+    {"t": 6.3, "pose": "stand", "set": {"root_x": 158, "turn": 0.5, "gaze_x": 0.2, "gaze_y": 0.0}},
+    {"t": 6.6, "set": {"turn": 0.02, "gaze_x": -0.6}, "ease": "hold"},
+    {"t": 6.61, "set": {"facing": -1, "turn": 0.02, "gaze_x": 0.6}},
+    {"t": 6.85, "set": {"facing": -1, "turn": 0.8, "gaze_x": 0.4, "root_x": 158, "root_y": 27.0, "leg_n": 4, "leg_f": -4, "knee_n": -5, "knee_f": -4, "arm_n": 14, "arm_f": -14}},
+    {"t": 7.1, "set": {"root_x": 152, "root_y": 26.4, "leg_n": 20, "knee_n": -4, "leg_f": -18, "knee_f": -12, "foot_f": 12, "arm_n": -22, "arm_f": 22, "elbow_f": 26, "spine": 5}, "ease": "linear"},
+    {"t": 7.35, "set": {"root_x": 146, "root_y": 27.3, "leg_n": 0, "knee_n": -3, "leg_f": 4, "knee_f": -34, "foot_f": 0, "arm_n": 0, "arm_f": 0}, "ease": "linear"},
+    {"t": 7.6, "set": {"root_x": 140, "root_y": 26.4, "leg_n": -14, "knee_n": -10, "leg_f": 18, "knee_f": -4, "arm_n": 22, "arm_f": -22, "elbow_n": 26}, "ease": "linear"},
+    {"t": 7.85, "set": {"root_x": 134, "root_y": 27.3, "leg_n": 4, "knee_n": -34, "leg_f": 0, "knee_f": -3, "arm_n": 0, "arm_f": 0}, "ease": "linear"},
+    {"t": 8.1, "set": {"root_x": 128, "root_y": 26.4, "leg_n": 20, "knee_n": -4, "leg_f": -18, "knee_f": -12, "foot_f": 12, "arm_n": -22, "arm_f": 22, "elbow_f": 26}, "ease": "linear"},
+    {"t": 8.35, "set": {"root_x": 122, "root_y": 27.3, "leg_n": 0, "knee_n": -3, "leg_f": 4, "knee_f": -34, "foot_f": 0, "arm_n": 0, "arm_f": 0}, "ease": "linear"},
+    {"t": 8.6, "set": {"root_x": 116, "root_y": 26.4, "leg_n": -14, "knee_n": -10, "leg_f": 18, "knee_f": -4, "arm_n": 22, "arm_f": -22, "elbow_n": 26}},
+
+    {"t": 0.0, "set": {"eyes": "wide", "mouth": "o"}, "ease": "hold"},
+    {"t": 1.04, "set": {"eyes": "squint", "mouth": "none"}, "ease": "hold"},
+    {"t": 2.05, "set": {"eyes": "flat"}, "ease": "hold"},
+    {"t": 5.05, "set": {"eyes": "half"}, "ease": "hold"},
+    {"t": 6.3, "set": {"eyes": "open"}, "ease": "hold"}
+  ]
+}

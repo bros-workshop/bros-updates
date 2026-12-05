@@ -150,7 +150,7 @@ def phrasebook(p, theme: str | None = None) -> list[str]:
                 out.append(" " * (3 + lw) + r)
             else:
                 out.append("   " + _style_sentence(p, l) + " " * (lw - term.swidth(l)) + r)
-    out += ["", "   " + p.dim("<deck> <level> <app> … are slots: ") + p.accent("bro ride the brain-freeze deck") +
+    out += ["", "   " + p.dim("<deck> <level> <app> … are slots: ") + p.accent("bro ride the hyperborea deck") +
             p.dim(" · TAB completes sentences too"), ""]
     return out
 

@@ -23,7 +23,7 @@ struct prog {
     GLint c, r, col, scale, flash, shape, fx, seed, dark;
     GLint box, ch, mode, knob, fill, headpx, bandpx, snap, spark, acc;
     GLint fxv, kick, glitch, flick, hum, humpos, field, field2;
-    GLint geo, top;
+    GLint geo, top, os, src_os;
 };
 
 struct gl_ctx {
@@ -78,7 +78,7 @@ static bool link(struct prog *p, GLuint vs, const char *fs_src) {
     LOC(nrb, "u_nrb"); LOC(t, "u_t"); LOC(px, "u_px"); LOC(glow, "u_glow"); LOC(motif, "u_motif"); LOC(bgra, "u_bgra");
     LOC(yinv, "u_yinv"); LOC(k, "u_k"); LOC(color, "u_color"); LOC(tex2, "u_tex2"); LOC(half, "u_half");
     LOC(c, "u_c"); LOC(r, "u_r"); LOC(col, "u_col"); LOC(scale, "u_scale"); LOC(flash, "u_flash"); LOC(shape, "u_shape");
-    LOC(fx, "u_fx"); LOC(seed, "u_seed"); LOC(dark, "u_dark");
+    LOC(fx, "u_fx"); LOC(seed, "u_seed"); LOC(dark, "u_dark"); LOC(os, "u_os"); LOC(src_os, "u_src_os");
     LOC(box, "u_box"); LOC(ch, "u_ch"); LOC(mode, "u_mode"); LOC(knob, "u_knob"); LOC(fill, "u_fill"); LOC(headpx, "u_headpx");
     LOC(bandpx, "u_bandpx"); LOC(snap, "u_snap"); LOC(spark, "u_spark"); LOC(acc, "u_acc");
     LOC(fxv, "u_fx"); LOC(kick, "u_kick"); LOC(glitch, "u_glitch"); LOC(flick, "u_flick"); LOC(hum, "u_hum"); LOC(humpos, "u_humpos");
@@ -353,12 +353,14 @@ struct dctx {
     struct gl_ctx *g;
     float vw, vh;
     float zx, zy, zs;
+    float ox, oy;   // CRT overscan: the frame is drawn at (ox, oy) in a target (vw + 2 ox) x (vh + 2 oy)
 };
 
 static void use(struct dctx *d, struct prog *p) {
     glUseProgram(p->id);
     if (p->view >= 0) glUniform2f(p->view, d->vw, d->vh);
     if (p->zoom >= 0) glUniform3f(p->zoom, d->zx, d->zy, d->zs);
+    if (p->os >= 0) glUniform2f(p->os, d->ox, d->oy);
     if (p->tex >= 0) glUniform1i(p->tex, 0);
 }
 
@@ -375,6 +377,27 @@ static void draw_sprite(struct dctx *d, const struct sprite *s, float dx, float 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, s->tex);
     quad(p, s->x + dx, s->y + dy, (float)s->w, (float)s->h);
+}
+
+// CRT curvature: the barrel shows the frame's point FS_POST(c) at screen point c, pulling things near the
+// edges outward (a top-edge item could leave the glass). For the items that sit on the edge (the padlock,
+// the status row), draw them where the barrel will bring them back to their flat place: the offset from c
+// to the point the tube shows there. Zero without curvature (d->ox == 0: no overscanned target).
+static void tube_shift(const struct locker *L, const struct dctx *d, float x, float y, float w, float h, float *dx, float *dy) {
+    *dx = *dy = 0.f;
+    float curv = L->cfg.crt_fx[CRT_CURVATURE];
+    if ((d->ox <= 0.f && d->oy <= 0.f) || curv <= 0.f) return;
+    float k = curv * 0.10f, asp = d->vw / d->vh;
+    float cx = (x + w / 2) / d->vw - 0.5f, cy = (y + h / 2) / d->vh - 0.5f;
+    float r2 = cx * cx * asp * asp + cy * cy, g = (1.f + k * r2) / (1.f + k * 0.45f);
+    *dx = cx * (g - 1.f) * d->vw;
+    *dy = cy * (g - 1.f) * d->vh;
+}
+
+static void draw_edge_sprite(const struct locker *L, struct dctx *d, const struct sprite *s, float alpha) {
+    float dx, dy;
+    tube_shift(L, d, s->x, s->y, (float)s->w, (float)s->h, &dx, &dy);
+    draw_sprite(d, s, dx, dy, alpha);
 }
 
 static void glow_color(const struct config *cfg, float out[3]) {
@@ -533,20 +556,23 @@ static void draw_bands(struct locker *L, struct output *o, const struct frame *f
     glUniform3f(p->acc, c->pal.accent.r, c->pal.accent.g, c->pal.accent.b);
     set_rainbow(p, &c->pal);
     float m = 90 * ly->u * ly->s;  // room for the edge glow (it is below 1/255 there)
+    float ox = d->ox, oy = d->oy;  // CRT overscan: the bands and their neon lines run on past the frame
     glUniform1f(p->top, 1.f);
     glUniform4f(p->geo, ly->top_hs, ly->top_ht, ly->top_x0, ly->top_x1);
-    quad(p, 0, 0, d->vw, ly->top_ht + m);
+    quad(p, -ox, -oy, d->vw + 2 * ox, ly->top_ht + m + oy);
     glUniform1f(p->top, 0.f);
     glUniform4f(p->geo, ly->bot_hs, ly->bot_ht, ly->bot_x0, ly->bot_x1);
-    quad(p, 0, d->vh - ly->bot_ht - m, d->vw, ly->bot_ht + m);
+    quad(p, -ox, d->vh - ly->bot_ht - m, d->vw + 2 * ox, ly->bot_ht + m + oy);
 }
 
 static void draw_emblem(struct locker *L, struct output *o, const struct frame *f, struct dctx *d, float a) {
     struct output_sprites *sp = o->spr;
     const struct sprite *s = &sp->s[SPR_EMBLEM];
     if (!s->tex || a <= 0.002f) return;
+    float dx, dy;   // the padlock sits on the top edge: keep it on the glass under curvature
+    tube_shift(L, d, s->x, s->y, (float)s->w, (float)s->h, &dx, &dy);
     if (!sp->emblem_holo) {
-        draw_sprite(d, s, 0, 0, a);
+        draw_sprite(d, s, dx, dy, a);
         return;
     }
     struct prog *p = &d->g->p[P_EMBLEM];
@@ -557,7 +583,7 @@ static void draw_emblem(struct locker *L, struct output *o, const struct frame *
     set_rainbow(p, &L->cfg.pal);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, s->tex);
-    quad(p, s->x, s->y, (float)s->w, (float)s->h);
+    quad(p, s->x + dx, s->y + dy, (float)s->w, (float)s->h);
 }
 
 // The arrival glint's light over its facet (ui.c build_glint drew the facet itself): only while it runs.
@@ -568,9 +594,11 @@ static void draw_glint(struct locker *L, struct output *o, const struct frame *f
     float u = ly->u * ly->s;
     bool urgent = c->notify_glint == NG_URGENT && L->ui.glint.urgent;
     float second = urgent ? ly->glint[3] + 4 * u : 0.f;
+    float gx, gy;   // beside the count on the top edge: follows it under curvature
+    tube_shift(L, d, ly->glint[0], ly->glint[1], ly->glint[2] + second, ly->glint[2], &gx, &gy);
     struct prog *p = &d->g->p[P_GLINT];
     use(d, p);
-    glUniform4f(p->geo, ly->glint[0], ly->glint[1], ly->glint[2], ly->glint[3]);
+    glUniform4f(p->geo, ly->glint[0] + gx, ly->glint[1] + gy, ly->glint[2], ly->glint[3]);
     glUniform1f(p->t, f->glint_k);
     glUniform1i(p->mode, f->glint_discrete ? 1 : 0);
     glUniform1f(p->px, ly->s);
@@ -579,7 +607,7 @@ static void draw_glint(struct locker *L, struct output *o, const struct frame *f
     glUniform1f(p->k, second);
     glUniform3f(p->col, c->pal.bad.r, c->pal.bad.g, c->pal.bad.b);
     float m = 9 * 4.5f * ly->s;   // room for the glow: 9 decay lengths (FS_GLINT), exp(-9) is far below 1/255
-    quad(p, ly->glint[0] - m, ly->glint[1] - m, ly->glint[2] + ly->glint[3] + second + 2 * m, ly->glint[2] + 2 * m);
+    quad(p, ly->glint[0] + gx - m, ly->glint[1] + gy - m, ly->glint[2] + ly->glint[3] + second + 2 * m, ly->glint[2] + 2 * m);
 }
 
 // The neon / glitch clock: the glyphs the locker picked for this frame, from the atlas, laid out by
@@ -660,31 +688,35 @@ static void draw_scene(struct locker *L, struct output *o, const struct frame *f
         struct prog *p = &d->g->p[P_SCENEBG];
         use(d, p);
         glUniform1f(p->alpha, a);
-        float sc = o->scn.w > 0 ? (float)o->scn.w / d->vw : 1.f;
+        int mx, my;   // the scene was rendered with the CRT overscan margin (scene_render)
+        crt_overscan(&L->cfg, o->pw, o->ph, &mx, &my);
+        float sc = o->scn.w > 0 ? (float)o->scn.w / (o->pw + 2 * mx) : 1.f;
         glUniform1f(p->k, (1.6f + 5.0f * fmaxf(0.f, 1.f - sc)) / 255.f);
         glUniform1f(p->seed, o->scn.frozen ? 0.f : (float)fmod(f->now * 61.0, 997.0));
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, o->scn.tex);
-        quad(p, 0, 0, d->vw, d->vh);
+        quad(p, (float)-mx, (float)-my, d->vw + 2 * mx, d->vh + 2 * my);
     } else if (o->bg_tex) {
         struct prog *p = &d->g->p[P_SPRITE];
         use(d, p);
         glUniform1f(p->alpha, a);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, o->bg_tex);
-        quad(p, 0, 0, d->vw, d->vh);
+        quad(p, (float)-o->bg_mx, (float)-o->bg_my, d->vw + 2 * o->bg_mx, d->vh + 2 * o->bg_my);
     }
     struct sprite *s = sp->s;
     if (!sp->clock_only) {
         draw_sprite(d, &s[SPR_TOP_BAND], 0, 0, a);
         draw_sprite(d, &s[SPR_BOT_BAND], 0, 0, a);
         draw_bands(L, o, f, d, a);
+    }
+    if (!sp->clock_only && !f->plate) {
         draw_emblem(L, o, f, d, a);
-        draw_sprite(d, &s[SPR_STATUS_L], 0, 0, a);
-        draw_sprite(d, &s[SPR_STATUS_C], 0, 0, a);
-        draw_sprite(d, &s[SPR_STATUS_R], 0, 0, a);
-        draw_sprite(d, &s[SPR_NOTIF], 0, 0, a);
-        draw_sprite(d, &s[SPR_GLINT], 0, 0, a);
+        draw_edge_sprite(L, d, &s[SPR_STATUS_L], a);
+        draw_edge_sprite(L, d, &s[SPR_STATUS_C], a);
+        draw_edge_sprite(L, d, &s[SPR_STATUS_R], a);
+        draw_edge_sprite(L, d, &s[SPR_NOTIF], a);
+        draw_edge_sprite(L, d, &s[SPR_GLINT], a);
         draw_glint(L, o, f, d, a);
         float ma = a * f->media_alpha;
         draw_sprite(d, &s[SPR_ART], 0, 0, ma);
@@ -697,9 +729,11 @@ static void draw_scene(struct locker *L, struct output *o, const struct frame *f
         }
         for (int i = 0; i < 3; i++) draw_sprite(d, &s[SPR_BTN_PREV + i], 0, 0, ma * f->btn_alpha[i]);
     }
-    draw_sprite(d, &s[SPR_CLOCK], 0, 0, a);
-    draw_clock(L, o, f, d, a);
-    draw_sprite(d, &s[SPR_DATE], 0, 0, a);
+    if (!f->plate) {
+        draw_sprite(d, &s[SPR_CLOCK], 0, 0, a);
+        draw_clock(L, o, f, d, a);
+        draw_sprite(d, &s[SPR_DATE], 0, 0, a);
+    }
     if (!sp->clock_only) {
         float sa = a * f->slider_alpha;
         bool word = f->word_time >= 0 && s[SPR_WORD_CLEAN].tex;
@@ -762,19 +796,22 @@ static void draw_scene(struct locker *L, struct output *o, const struct frame *f
         if (pa > 0.002f) {
             if (neon) draw_neon(L, o, f, d, 1, pa, f->shake_dx, f->pw_dy);
             else draw_sprite(d, &s[SPR_FIELD], f->shake_dx, f->pw_dy, pa);
+        }
+        if (pa > 0.002f && !f->plate) {
             draw_sprite(d, &s[SPR_DOTS], f->shake_dx, f->pw_dy, pa * f->dots_alpha);
             draw_gems(L, o, f, d, pa);
             draw_sprite(d, &s[SPR_LAYOUT], 0, f->pw_dy, pa);
             if (f->caps_line) draw_sprite(d, &s[SPR_CAPS], 0, f->pw_dy, pa);
             else draw_sprite(d, &s[SPR_HINT], 0, f->pw_dy, pa);
         }
-        draw_sprite(d, &s[SPR_MESSAGE], 0, 0, a * f->msg_alpha);
+        if (!f->plate) draw_sprite(d, &s[SPR_MESSAGE], 0, 0, a * f->msg_alpha);
     }
     draw_sprite(d, &s[SPR_BANNER], 0, 0, a);
     d->zs = 1.f;
 }
 
 static const int *g_scissor;  // set by gl_draw_scissored for the duration of one gl_draw
+static int g_os[2];           // set by gl_draw_final: draw into an overscanned target (CRT curvature)
 
 void gl_draw_scissored(struct locker *L, struct output *o, const struct frame *f, int fbw, int fbh, const int sc[4]) {
     g_scissor = sc;
@@ -786,7 +823,7 @@ void gl_draw_scissored(struct locker *L, struct output *o, const struct frame *f
 // Just the background scene, composited at output size into the bound framebuffer (render-test, previews).
 void gl_draw_scene_only(struct locker *L, struct output *o, double now, int fbw, int fbh) {
     struct gl_ctx *g = L->gl;
-    struct dctx d = {g, (float)fbw, (float)fbh, fbw / 2.f, fbh / 2.f, 1.f};
+    struct dctx d = {g, (float)fbw, (float)fbh, fbw / 2.f, fbh / 2.f, 1.f, 0.f, 0.f};
     glViewport(0, 0, fbw, fbh);
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
@@ -797,21 +834,23 @@ void gl_draw_scene_only(struct locker *L, struct output *o, double now, int fbw,
     struct prog *p = &g->p[P_SCENEBG];
     use(&d, p);
     glUniform1f(p->alpha, 1.f);
-    float sc = o->scn.w > 0 ? (float)o->scn.w / fbw : 1.f;
+    int mx, my;
+    crt_overscan(&L->cfg, o->pw, o->ph, &mx, &my);
+    float sc = o->scn.w > 0 ? (float)o->scn.w / (fbw + 2 * mx) : 1.f;
     glUniform1f(p->k, (1.6f + 5.0f * fmaxf(0.f, 1.f - sc)) / 255.f);
     glUniform1f(p->seed, (float)fmod(now * 61.0, 997.0));
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, o->scn.tex);
-    quad(p, 0, 0, d.vw, d.vh);
+    quad(p, (float)-mx, (float)-my, d.vw + 2 * mx, d.vh + 2 * my);
 }
 
 void gl_draw(struct locker *L, struct output *o, const struct frame *f, int fbw, int fbh) {
     struct gl_ctx *g = L->gl;
-    struct dctx d = {g, (float)fbw, (float)fbh, fbw / 2.f, fbh / 2.f, 1.f};
-    glViewport(0, 0, fbw, fbh);
+    struct dctx d = {g, (float)fbw, (float)fbh, fbw / 2.f, fbh / 2.f, 1.f, (float)g_os[0], (float)g_os[1]};
+    glViewport(0, 0, fbw + 2 * g_os[0], fbh + 2 * g_os[1]);
     if (g_scissor) {
         glEnable(GL_SCISSOR_TEST);
-        glScissor(g_scissor[0], fbh - g_scissor[1] - g_scissor[3], g_scissor[2], g_scissor[3]);  // GL: bottom-left origin
+        glScissor(g_scissor[0] + g_os[0], fbh + g_os[1] - g_scissor[1] - g_scissor[3], g_scissor[2], g_scissor[3]);  // GL: bottom-left origin
     } else glDisable(GL_SCISSOR_TEST);
     glBindVertexArray(g->vao);
     bool overlay = f->kind == FK_CRT_ON || f->kind == FK_GLASS_OUT;
@@ -988,14 +1027,20 @@ static bool post_active(const struct locker *L, const struct output *o, const st
            o->main && (!L->hero_hint || L->hero_hint == o || L->preview);
 }
 
-static bool ensure_post(struct output *o) {
-    if (o->post_fbo && o->post_w == o->pw && o->post_h == o->ph) return true;
+static bool ensure_post(struct output *o, int pw, int ph) {
+    if (o->post_fbo && o->post_w == pw && o->post_h == ph) return true;
     if (!o->post_tex) glGenTextures(1, &o->post_tex);
     glBindTexture(GL_TEXTURE_2D, o->post_tex);
     int levels = 1;
-    for (int m = o->pw > o->ph ? o->pw : o->ph; m > 1; m >>= 1) levels++;
+    for (int m = pw > ph ? pw : ph; m > 1; m >>= 1) levels++;
     if (levels > 7) levels = 7;  // bloom reads levels 4-6
-    glTexStorage2D(GL_TEXTURE_2D, levels, GL_RGBA8, o->pw, o->ph);
+    if (o->post_fbo) {   // immutable storage: a new size needs a new texture
+        GLuint t = o->post_tex;
+        glDeleteTextures(1, &t);
+        glGenTextures(1, &o->post_tex);
+        glBindTexture(GL_TEXTURE_2D, o->post_tex);
+    }
+    glTexStorage2D(GL_TEXTURE_2D, levels, GL_RGBA8, pw, ph);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
@@ -1007,15 +1052,22 @@ static bool ensure_post(struct output *o) {
     bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (!ok) {
-        LOGW("crt post: render target %dx%d incomplete; post stack off", o->pw, o->ph);
+        LOGW("crt post: render target %dx%d incomplete; post stack off", pw, ph);
         glDeleteFramebuffers(1, &o->post_fbo);
         glDeleteTextures(1, &o->post_tex);
         o->post_fbo = o->post_tex = 0;
         return false;
     }
-    o->post_w = o->pw;
-    o->post_h = o->ph;
+    o->post_w = pw;
+    o->post_h = ph;
     return true;
+}
+
+// the post target for this output: the frame plus the CRT overscan margin on every side
+static bool ensure_post_os(const struct locker *L, struct output *o) {
+    int mx, my;
+    crt_overscan(&L->cfg, o->pw, o->ph, &mx, &my);
+    return ensure_post(o, o->pw + 2 * mx, o->ph + 2 * my);
 }
 
 // a rare event: within every `slot` seconds one event of `len` seconds at a seeded random offset
@@ -1038,7 +1090,7 @@ static float rare_event(double t, double slot, double len, float seed, float *ph
 
 void gl_draw_post(struct locker *L, struct output *o, const struct frame *f, unsigned tex, int fbw, int fbh) {
     struct gl_ctx *g = L->gl;
-    struct dctx d = {g, (float)fbw, (float)fbh, fbw / 2.f, fbh / 2.f, 1.f};
+    struct dctx d = {g, (float)fbw, (float)fbh, fbw / 2.f, fbh / 2.f, 1.f, 0.f, 0.f};
     const struct config *c = &L->cfg;
     glViewport(0, 0, fbw, fbh);
     glDisable(GL_SCISSOR_TEST);
@@ -1067,9 +1119,21 @@ void gl_draw_post(struct locker *L, struct output *o, const struct frame *f, uns
         float y0 = ly->message[1] - 4 * u, y1 = ly->hint[1] + ly->hint[3];
         glUniform4f(p->field, x0 + f->shake_dx, y0 + f->pw_dy, x1 - x0, y1 - y0);
     } else glUniform4f(p->field, 0, 0, 0, 0);
-    if (ly) glUniform4f(p->field2, 0, 0, (float)ly->pw, ly->status[3]);
+    if (ly) {   // the status row, as far down as the curvature shift moves it (tube_shift; its corners most)
+        struct dctx od = d;
+        int mx, my;
+        crt_overscan(c, o->pw, o->ph, &mx, &my);
+        od.ox = (float)mx;
+        od.oy = (float)my;
+        float sx, sy;
+        tube_shift(L, &od, 0, 0, 0, ly->status[3], &sx, &sy);
+        glUniform4f(p->field2, 0, 0, (float)ly->pw, ly->status[3] + fabsf(sy));
+    }
     else glUniform4f(p->field2, 0, 0, 0, 0);
     glUniform1f(p->px, (float)(o->scale > 0 ? o->scale : 1.0));
+    int mx, my;
+    crt_overscan(c, o->pw, o->ph, &mx, &my);
+    glUniform2f(p->src_os, (float)mx, (float)my);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex);
     quad(p, 0, 0, d.vw, d.vh);
@@ -1078,12 +1142,17 @@ void gl_draw_post(struct locker *L, struct output *o, const struct frame *f, uns
 // The finished frame into `target`: through the CRT post stack when it is on (then always whole).
 // Returns true if the post stack drew it.
 bool gl_draw_final(struct locker *L, struct output *o, const struct frame *f, unsigned target, int fbw, int fbh) {
-    if (post_active(L, o, f) && ensure_post(o)) {
+    int mx, my;
+    crt_overscan(&L->cfg, o->pw, o->ph, &mx, &my);
+    if (post_active(L, o, f) && ensure_post_os(L, o)) {
         glBindFramebuffer(GL_FRAMEBUFFER, o->post_fbo);
         struct frame hud = *f;
         hud.defer_word = f->word_time >= 0 && f->kind == FK_SCENE && f->slider_alpha > .002f &&
                          f->slider_text_alpha > .002f && o->spr && o->spr->s[SPR_WORD_CLEAN].tex;
+        g_os[0] = mx;
+        g_os[1] = my;
         gl_draw(L, o, &hud, o->pw, o->ph);
+        g_os[0] = g_os[1] = 0;
         if (L->cfg.crt_fx[CRT_BLOOM] > 0) {
             glBindTexture(GL_TEXTURE_2D, o->post_tex);
             glGenerateMipmap(GL_TEXTURE_2D);
@@ -1091,7 +1160,7 @@ bool gl_draw_final(struct locker *L, struct output *o, const struct frame *f, un
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         gl_draw_post(L, o, f, o->post_tex, fbw, fbh);
         if (hud.defer_word) {
-            struct dctx d = {L->gl, fbw, fbh, fbw / 2.f, fbh / 2.f, f->scene_zoom};
+            struct dctx d = {L->gl, fbw, fbh, fbw / 2.f, fbh / 2.f, f->scene_zoom, 0.f, 0.f};
             glEnable(GL_BLEND);
             glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             draw_slide_word(&d, o->spr, &L->cfg, true, f->word_time,
@@ -1112,7 +1181,7 @@ bool gl_render_output(struct locker *L, struct output *o, const struct frame *f)
     gl_upload_sprites(g, o);
     gl_upload_background(g, o);
     stage_render(L, o, f->now, f->scene_alpha);  // the background scene's frame, if one is due
-    if (post_active(L, o, f) && ensure_post(o)) {
+    if (post_active(L, o, f) && ensure_post_os(L, o)) {
         // the CRT post stack: the frame is drawn offscreen (always whole), then through the tube
         gl_draw_final(L, o, f, 0, o->pw, o->ph);
         memmove(&o->dmg[1], &o->dmg[0], sizeof o->dmg[0] * 3);

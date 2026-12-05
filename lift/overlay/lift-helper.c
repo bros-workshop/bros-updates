@@ -10,6 +10,8 @@
 //       prints "idle" once no input arrived for MS, then "input" and exits 3 at the next input.
 //   lift-helper idle-watch [--idle-ms MS]
 //       The same input watch without a surface.
+//   lift-helper glass-bar --monitor NAME --margin PX
+//       Static translucent xray bar for the mouse benchmark.
 //   lift-helper poke [--count N]
 //       Moves a virtual pointer by 1 px N times (tests in a nested compositor only).
 //
@@ -49,6 +51,22 @@ static struct ext_idle_notifier_v1*          idle_notifier;
 static uint32_t                              idle_notifier_version;
 static struct zwlr_virtual_pointer_manager_v1* vptr_mgr;
 static uint32_t                              compositor_version;
+static const char*                           bar_monitor;
+static struct wl_output*                     bar_output;
+
+static void output_geometry(void* d, struct wl_output* o, int32_t x, int32_t y, int32_t w, int32_t h,
+                            int32_t subpixel, const char* make, const char* model, int32_t transform) {}
+static void output_mode(void* d, struct wl_output* o, uint32_t flags, int32_t w, int32_t h, int32_t hz) {}
+static void output_done(void* d, struct wl_output* o) {}
+static void output_scale(void* d, struct wl_output* o, int32_t scale) {}
+static void output_name(void* d, struct wl_output* o, const char* name) {
+    if (!strcmp(name, bar_monitor))
+        bar_output = o;
+}
+static void output_description(void* d, struct wl_output* o, const char* name) {}
+static const struct wl_output_listener output_listener = {
+    output_geometry, output_mode, output_done, output_scale, output_name, output_description,
+};
 
 static volatile sig_atomic_t quit;
 static int                   exit_code;
@@ -86,6 +104,10 @@ static void reg_global(void* data, struct wl_registry* reg, uint32_t name, const
         idle_notifier         = wl_registry_bind(reg, name, &ext_idle_notifier_v1_interface, idle_notifier_version);
     } else if (!strcmp(iface, zwlr_virtual_pointer_manager_v1_interface.name))
         vptr_mgr = wl_registry_bind(reg, name, &zwlr_virtual_pointer_manager_v1_interface, 1);
+    else if (bar_monitor && ver >= 4 && !strcmp(iface, wl_output_interface.name)) {
+        struct wl_output* output = wl_registry_bind(reg, name, &wl_output_interface, 4);
+        wl_output_add_listener(output, &output_listener, NULL);
+    }
 }
 static void reg_remove(void* d, struct wl_registry* r, uint32_t n) {
     (void)d, (void)r, (void)n;
@@ -521,6 +543,53 @@ static int run_overlay(double notice_s, uint32_t idle_ms) {
     return rc;
 }
 
+static struct buf bar_buffer;
+
+static void bar_configure(void* data, struct zwlr_layer_surface_v1* ls, uint32_t serial, uint32_t w, uint32_t h) {
+    struct wl_surface* surface = data;
+    zwlr_layer_surface_v1_ack_configure(ls, serial);
+    if (bar_buffer.wl)
+        return;
+    if (!w || !h || !buf_create(&bar_buffer, w, h)) {
+        quit = 1;
+        exit_code = 1;
+        return;
+    }
+    uint32_t* pixels = bar_buffer.data;
+    for (size_t i = 0; i < (size_t)w * h; i++)
+        pixels[i] = 0xb0171922; // premultiplied smoked glass
+    wl_surface_attach(surface, bar_buffer.wl, 0, 0);
+    wl_surface_damage(surface, 0, 0, w, h);
+    wl_surface_commit(surface);
+    say("ready");
+}
+
+static const struct zwlr_layer_surface_v1_listener bar_listener = {bar_configure, ls_closed};
+
+static int run_glass_bar(int margin) {
+    wl_display_roundtrip(dpy); // the output names follow the registry globals
+    if (!bar_output || !layer_shell || !shm) {
+        say("error no target output or layer shell");
+        return 1;
+    }
+    struct wl_surface* surface = wl_compositor_create_surface(compositor);
+    struct wl_region* empty = wl_compositor_create_region(compositor);
+    wl_surface_set_input_region(surface, empty);
+    wl_region_destroy(empty);
+    struct zwlr_layer_surface_v1* layer = zwlr_layer_shell_v1_get_layer_surface(
+        layer_shell, surface, bar_output, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "hyprbro-lift-mouse-bar");
+    zwlr_layer_surface_v1_add_listener(layer, &bar_listener, surface);
+    zwlr_layer_surface_v1_set_anchor(layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
+                                           ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
+    zwlr_layer_surface_v1_set_size(layer, 0, 36);
+    zwlr_layer_surface_v1_set_margin(layer, 0, 0, margin, 0);
+    zwlr_layer_surface_v1_set_exclusive_zone(layer, -1);
+    wl_surface_commit(surface);
+    int rc = loop(-1, NULL, true);
+    buf_destroy(&bar_buffer);
+    return rc;
+}
+
 static int run_idle_watch(uint32_t idle_ms) {
     if (!idle_watch_start(idle_ms))
         return 1;
@@ -555,6 +624,7 @@ static void usage(void) {
     fprintf(stderr, "usage: lift-helper load [--fps N] [--app-id ID] [--title T] [--colors N]\n"
                     "       lift-helper overlay [--until HH:MM] [--notice-seconds S] [--idle-ms MS] [--no-abort] [--text T]\n"
                     "       lift-helper idle-watch [--idle-ms MS] [--no-abort]\n"
+                    "       lift-helper glass-bar --monitor NAME --margin PX\n"
                     "       lift-helper poke [--count N]\n");
 }
 
@@ -566,7 +636,7 @@ int main(int argc, char** argv) {
     const char* mode   = argv[1];
     double      fps    = 30, notice = 5;
     uint32_t    idle   = 1500;
-    int         count  = 5, ncol = NCOL;
+    int         count  = 5, ncol = NCOL, margin = 0;
     const char *app_id = "lift-load", *title = "lift load";
     for (int i = 2; i < argc; i++) {
         const char* a = argv[i];
@@ -592,6 +662,10 @@ int main(int argc, char** argv) {
             snprintf(ov_until, sizeof ov_until, "%s", v), i++;
         else if (!strcmp(a, "--text"))
             snprintf(ov_text, sizeof ov_text, "%s", v), i++;
+        else if (!strcmp(a, "--monitor"))
+            bar_monitor = v, i++;
+        else if (!strcmp(a, "--margin"))
+            margin = atoi(v), i++;
         else if (!strcmp(a, "--count"))
             count = atoi(v), i++;
         else {
@@ -624,6 +698,8 @@ int main(int argc, char** argv) {
         rc = run_overlay(notice, idle);
     else if (!strcmp(mode, "idle-watch"))
         rc = run_idle_watch(idle);
+    else if (!strcmp(mode, "glass-bar"))
+        rc = run_glass_bar(margin);
     else if (!strcmp(mode, "poke"))
         rc = run_poke(count);
     else {

@@ -1038,3 +1038,14 @@ sample = "calm"
 name = "prismfuse"
 values = [["true", ""], ["false", ""]]
 sample = "true"
+
+[[command]]
+path = "bar send-panel"
+summary = "open the battery's Send level controls"
+safety = "read"
+see = ["bro send", "bro send why"]
+
+[[phrase]]
+say = ["open the battery power menu", "show send controls"]
+run = "bar send-panel"
+theme = "power"

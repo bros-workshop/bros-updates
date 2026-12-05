@@ -62,6 +62,12 @@ class Thermal(unittest.TestCase):
         self.assertIn("93", d["reasons"][0])
         self.assertEqual(levels.decide(cfg(), {"on_ac": True, "hot": True})["level"], "full-send")   # opt-in
 
+    def test_hot_state_with_temporarily_unavailable_sensor(self):
+        c = cfg(thermal={"enabled": True})
+        d = levels.decide(c, {"on_ac": True, "hot": True, "temp_c": None})
+        self.assertEqual(d["level"], "chill")
+        self.assertIn("temperature unavailable", d["reasons"][0])
+
     def test_never_raises_and_games_win(self):
         c = cfg(thermal={"enabled": True})
         self.assertEqual(levels.decide(c, {"on_ac": False, "hot": True})["level"], "chill")

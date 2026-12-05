@@ -473,6 +473,58 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(ch["decoration.motion_blur.enabled"])
 
 
+class MouseHookTests(unittest.TestCase):
+    def test_group_and_parked_estimate(self):
+        reg, problems = SC.registry()
+        self.assertFalse(problems)
+        groups = SC.groups(reg)
+        self.assertEqual(len(groups["mouse"]), 13)
+        self.assertTrue(set(groups["mouse"]) <= set(groups["full"]))
+        self.assertFalse(set(groups["mouse"]) & set(groups["quick"]))
+        cfg = RU.Config("full")
+        # Five pairs at 3 seconds measured, 7.5 seconds to settle, plus both warm-ups.
+        self.assertEqual(cfg.estimate_s(["fluid.hellfire.pilot"], timings=SC.timings(reg)), 121)
+
+    def test_stop_restores_policy_and_defers_service_during_bail(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as root:
+            home = Path(root)
+            rt, sd, bin_dir = (home / name for name in ("run", "hook", "bin"))
+            for path in (rt / "hypr/test", rt / "hyprbro", sd, bin_dir):
+                path.mkdir(parents=True)
+            systemctl = bin_dir / "systemctl"
+            systemctl.write_text('#!/bin/sh\nprintf "%s\\n" "$2" >> "$HOME/service.log"\n')
+            systemctl.chmod(0o755)
+            hyprctl = bin_dir / "hyprctl"
+            hyprctl.write_text("#!/bin/sh\necho '{}'\n")
+            hyprctl.chmod(0o755)
+            env = {"HOME": root, "PATH": f"{bin_dir}:/usr/bin:/bin", "XDG_RUNTIME_DIR": str(rt),
+                   "LIFT_STATE_DIR": str(sd), "LIFT_TARGET": "live", "LIFT_MANAGE_SERVICES": "1",
+                   "LIFT_MONITOR": "TEST", "HYPRLAND_INSTANCE_SIGNATURE": "test"}
+            hook = HERE.parents[1] / "fluid/hooks/lift"
+            stamp = rt / "hyprbro/fx-pass.test"
+            for originally_present, bail in ((True, False), (False, True)):
+                with self.subTest(present=originally_present, bail=bail):
+                    if originally_present:
+                        stamp.write_text("blur_hold 1\n")
+                    else:
+                        stamp.unlink()
+                    subprocess.run([hook, "prepare", "fluid.hellfire"], env=env, check=True)
+                    stamp.write_text("blur_hold 0\n")
+                    marker = home / ".local/state/hyprbro/bailed"
+                    if bail:
+                        marker.parent.mkdir(parents=True)
+                        marker.touch()
+                    for verb in ("stop", "restore"):
+                        subprocess.run([hook, verb], env=env, check=True)
+                    if originally_present:
+                        self.assertEqual(stamp.read_text(), "blur_hold 1\n")
+                    else:
+                        self.assertFalse(stamp.exists())
+            self.assertEqual((home / "service.log").read_text().splitlines(),
+                             ["is-active", "stop", "start", "is-active", "stop"])
+            self.assertEqual(marker.with_name("bail-stopped-units").read_text(), "cursor-fluid.service\n")
+
+
 # ------------------------------------------------------------------------------------------- hooks/lift
 HOOK = r"""#!/usr/bin/env bash
 echo "$* phase=${LIFT_PHASE:-} target=${LIFT_TARGET:-} wl=${WAYLAND_DISPLAY:-} level=${LIFT_LEVEL:-}" >>"$FAKE_LOG"

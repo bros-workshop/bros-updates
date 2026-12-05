@@ -5,7 +5,7 @@
 #   --fragment  only rewrite the fragment (deck/send hooks use this; Hyprland auto-reloads on it)
 #   --uninstall remove the fragment and $HYPRBRO_LIB/drip
 # Settings baked into the fragment (plugin:drip:*): selections and tuning from Drip’s LongBoard keys,
-# the palette from the deck (palette.rainbow), quality + frame cap limited by the Send level
+# the rainbow and Smoke colors from the deck, quality + frame cap limited by the Send level
 # (full-send: 1, each monitor's refresh; chill: 0.5, 30 fps; locked-in: effects off) and the rig tier (potato:
 # quality at most 0.4).
 # HYPRBRO_NO_LIVE=1 (tests): never talk to a running Hyprland. Env HYPRBRO_DRIP_SKIP_TESTS=1 skips `make test`.
@@ -45,7 +45,7 @@ optional_lines() {
 }
 
 write_fragment() {
-    local settings open close fire perapp ropen rclose optin palette level quality enabled tier nd maxfps scanlines sound sound_file blur_xray
+    local settings open close fire perapp ropen rclose optin palette smoke_theme level quality enabled tier nd maxfps scanlines sound sound_file blur_xray less_motion combo shatter_force shatter_reduced_motion
     settings=$(python3 -B "$here/settings.py" fragment)
     open=$(jq -r .open <<<"$settings")
     close=$(jq -r .close <<<"$settings")
@@ -66,13 +66,20 @@ write_fragment() {
     fi
     blur_xray=$(jq -r .blur_xray <<<"$settings")
     palette=""
+    smoke_theme=""
     if [ -f "$HYPRBRO_DECK" ]; then
         palette=$(jq -r '(.palette.rainbow // []) | map(select(type == "string")) | .[0:8] | join(" ")' "$HYPRBRO_DECK" 2>/dev/null || true)
+        smoke_theme=$(jq -r '[.palette.muted,.palette.surface,.palette.accent] |
+            if all(.[]; type == "string" and test("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")) then map(.[0:7]) | join(" ") else "" end' "$HYPRBRO_DECK" 2>/dev/null || true)
     fi
     [ -n "$palette" ] || palette="#ff4545 #ff922b #ffdf44 #45da72 #38d9de #5185ff #b669ff"
 
     level="${HYPRBRO_SEND_NOW:-}"   # set by hooks/send (the level being applied right now)
     [ -n "$level" ] || level=$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$HYPRBRO_SEND")
+    combo=$(jq -r 'if .combo == 2 or .combo == 3 then .combo else 1 end' <<<"$settings")
+    shatter_force=$(jq -r '(.shatter_force // 0.5) | if type == "number" then (tostring | if test("^[0-9]+$") then . + ".0" else . end) else ({"calm":"0.0", "punchy":"0.5", "violent":"1.0"}[.] // "0.5") end' <<<"$settings")
+    less_motion=$(jq -r .less_motion <<<"$settings")
+    shatter_reduced_motion=$(jq -r '.less_motion and .enabled' <<<"$settings")
     enabled=$(jq -r 'if .less_motion then false else .enabled end' <<<"$settings")
     maxfps=$(jq -r .max_fps <<<"$settings")
     quality=$(jq -r '.quality | if . == 1 then "1.0" else tostring end' <<<"$settings")
@@ -81,6 +88,7 @@ write_fragment() {
             quality=$(awk -v q="$quality" 'BEGIN { print (q > 0.5 ? 0.5 : q) }')
             if [ "$level" = locked-in ]; then
                 enabled=false
+                shatter_reduced_motion=false
             elif [ "$maxfps" = 0 ] || [ "$maxfps" -gt 30 ]; then
                 maxfps=30
             fi
@@ -116,6 +124,11 @@ if so then
             neighbor_delay = $nd,
         } } })
         -- keys newer builds added: guarded, so this fragment also loads with an older hypr-drip
+        if hl.get_config("plugin.drip.smoke_theme") ~= nil then hl.config({ plugin = { drip = { smoke_theme = $(lua_str "$smoke_theme") } } }) end
+        if hl.get_config("plugin.drip.combo") ~= nil then hl.config({ plugin = { drip = { combo = $combo } } }) end
+        if hl.get_config("plugin.drip.shatter_force") ~= nil then hl.config({ plugin = { drip = { shatter_force = $shatter_force } } }) end
+        if hl.get_config("plugin.drip.shatter_reduced_motion") ~= nil then hl.config({ plugin = { drip = { shatter_reduced_motion = $shatter_reduced_motion } } }) end
+        if hl.get_config("plugin.drip.less_motion") ~= nil then hl.config({ plugin = { drip = { less_motion = $less_motion } } }) end
         if hl.get_config("plugin.drip.max_fps") ~= nil then hl.config({ plugin = { drip = { max_fps = $maxfps } } }) end
         if hl.get_config("plugin.drip.blur_xray") ~= nil then hl.config({ plugin = { drip = { blur_xray = $blur_xray } } }) end
         if hl.get_config("plugin.drip.scanlines") ~= nil then hl.config({ plugin = { drip = { scanlines = $scanlines } } }) end

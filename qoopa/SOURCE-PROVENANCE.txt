@@ -1,0 +1,32 @@
+BrOS Qoopa 5.6.0-1.8 source
+
+The retained binary package's .BUILDINFO records the original recipe
+checksum.
+
+Original binary SHA-256        0d39f02835a3b56fe321aa64f52b78407eccd833c4e8a5ef9bdceb69b1f27f10
+Original build tar SHA-256     bc9b5708daf48966e849b37144fa60c65a3d4c2a9475092a97b575ba422d0c89
+Original build recipe SHA-256  8a4a171848d59bba77016f860ef107bc5f23333c42c650251644cbf49ee1cdeb
+Sanitized source tar SHA-256   345c8decb9b409a99798e489ecc4644bc5702462e59751a6d0d72c79e8b3b4d2
+Sanitized recipe SHA-256       2af616340f955f09b8b266c1399d837314674cf76770beeb7c0278f7cd994eba
+
+The source distribution keeps the original paths, modes, and file bytes,
+and omits only the review material listed below. The accompanying recipe
+differs by the sanitized archive checksum. The original binary was built
+with the original recipe and archive. A rebuilt binary from this sanitized
+source has not been compared with it.
+
+Noctalia, the BrOS changes, and the original Qoopa artwork are MIT.
+The archive includes the original LICENSE, CREDITS.md, LICENSES.md, and all
+third-party notices required by the package recipe.
+
+Omitted review material
+bros-qoopa-5.6.0/brand/README.md
+bros-qoopa-5.6.0/brand/RENAMED-STRINGS.md
+bros-qoopa-5.6.0/brand/shots
+bros-qoopa-5.6.0/brand/shots/r1-A.png
+bros-qoopa-5.6.0/brand/shots/r1-B.png
+bros-qoopa-5.6.0/brand/shots/r1-C.png
+bros-qoopa-5.6.0/brand/shots/r1-compare.png
+bros-qoopa-5.6.0/brand/shots/r2-qoopa.png
+bros-qoopa-5.6.0/brand/shots/r3-real-bar.png
+bros-qoopa-5.6.0/brand/shots/r3-real-first-run.png

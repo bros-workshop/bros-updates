@@ -57,7 +57,7 @@ deck-name-typo	added	deck ride hlelfire	next	deck ride hellfire
 deck-alias-typo	added	longboard lsti	next	deck list
 deck-action-typo	added	deck cuurrent	next	deck current
 deck-order	added	deck golden-era ride	next	deck ride golden-era
-deck-missing-deck	added	deck ride	match	deck ride (?:brain-freeze|business|golden-era|hellfire|root-access|zalgo)
+deck-missing-deck	added	deck ride	match	deck ride (?:hyperborea|business|golden-era|hellfire|hackerman|zalgo)
 drip-open-order	added	drip set stardust open	next	drip set open stardust
 drip-close-order	added	fx set burn close	next	drip set close burn
 drip-open-typo	added	fx set open starduts	next	drip set open stardust
@@ -88,3 +88,7 @@ phrase-slot-typo	added	ride the hlelfire deck	next	deck ride hellfire
 phrase-lock-extra	added	lock the screen banana	next	lock
 unknown-gibberish	added	qwzxv jjqppw	abstain	Lost me at
 short-sound-pack	added	sound set pack arca	next	boombox set pack arcade
+move-wide-boot-typo	added	dolphin apply	next	dropin apply|boot apply
+move-wide-boot-suffix-typo	added	dolphin aply	abstain	Lost me at
+move-wide-boot-extra	added	dolphin apply force	abstain	Lost me at
+move-wide-unrelated	added	danger apply	abstain	Lost me at

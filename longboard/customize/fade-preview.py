@@ -23,13 +23,13 @@ def render(duration, output):
 
     label(24, 24, "Workspace wallpaper fade", title)
     if duration == 0:
-        for x, deck, caption in [(24, "sunset-cruise", "Before switch"), (327, "brain-freeze", "After switch")]:
+        for x, deck, caption in [(24, "vaporwave", "Before switch"), (327, "hyperborea", "After switch")]:
             image.paste(wallpaper(deck, (289, 163)), (x, 83))
             label(x, 258, caption)
         label(24, 305, "Instant switch · 0 ms")
     else:
-        before = wallpaper("sunset-cruise", (187, 105))
-        after = wallpaper("brain-freeze", (187, 105))
+        before = wallpaper("vaporwave", (187, 105))
+        after = wallpaper("hyperborea", (187, 105))
         frames = [before, Image.blend(before, after, 0.5), after]
         for index, frame in enumerate(frames):
             x = 24 + index * 202

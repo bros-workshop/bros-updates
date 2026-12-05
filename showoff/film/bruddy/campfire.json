@@ -1,0 +1,22 @@
+{
+ "_comment": "Bruddy's campfire overlay: frame 0 = show bar 23 beat 1; 60 fps; premultiplied RGBA. Times in beats from frame 0. Written by campfire_clip.py.",
+ "clip": "bruddy-campfire.mov",
+ "frames": 600,
+ "fps": 60,
+ "show_bar_at_frame_0": 23,
+ "timing_beats": {
+  "burn": 8.0,
+  "burn_len": 3.6,
+  "portal": 14.0,
+  "portal_len": 1.7
+ },
+ "sits_px": [
+  1620.0,
+  774.0
+ ],
+ "sits_logical": [
+  1080.0,
+  516.0
+ ],
+ "music": "nothing needed: the Hellfire mix as it is (bars 23-24 are its half bars, for the reading)"
+}

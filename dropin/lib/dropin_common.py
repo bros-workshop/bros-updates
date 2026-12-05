@@ -14,11 +14,12 @@ DEFAULT_PALETTE = {
 }
 
 # Original procedural acts shipped in the hyprbro Plymouth theme (see plymouth/README.md).
-ALL_ACTS = ["orbit", "ripple", "spectrum", "torus", "warp", "verbose"]
+ALL_ACTS = ["orbit", "ripple", "spectrum", "torus", "warp", "verbose", "verbose-ledger", "verbose-phosphor"]
+DEFAULT_ROTATION = ALL_ACTS[:-2]
 
 DEFAULT_DROPIN = {
     "plymouth": "torus",          # shuffle | <act name> | off (leave the system's splash alone)
-    "rotation": list(ALL_ACTS),   # acts the shuffle picks from
+    "rotation": list(DEFAULT_ROTATION),   # acts the shuffle picks from
     "entrance": "iris",           # iris | crt-warmup | none
     "entrance_wordmark": True,    # "BrOS" inside the ring for the entrance's keyframe (the greeter ends on it)
     "greeter": True,              # install/use the HyprBro SDDM theme
@@ -66,17 +67,20 @@ def load_deck(path=None):
     if isinstance(user, dict):
         dropin = _merge(dropin, user)
     rot = [a for a in dropin.get("rotation") or [] if a in ALL_ACTS]
-    dropin["rotation"] = rot or list(ALL_ACTS)
+    dropin["rotation"] = rot or list(DEFAULT_ROTATION)
     if dropin.get("plymouth") not in (["shuffle", "off"] + ALL_ACTS):
         dropin["plymouth"] = DEFAULT_DROPIN["plymouth"]
     if dropin.get("entrance") not in ("iris", "crt-warmup", "none"):
         dropin["entrance"] = "iris"
-    font = ((deck.get("fit") or {}).get("font_ui") if isinstance(deck.get("fit"), dict) else None) or "Noto Sans 11"
+    fit = deck.get("fit") if isinstance(deck.get("fit"), dict) else {}
+    font = fit.get("font_ui") or "Noto Sans 11"
+    mono = fit.get("font_mono") or "JetBrains Mono 11"
     return {
         "name": deck.get("name", "default"),
         "palette": pal,
         "motif": deck.get("motif", "ring") if deck.get("motif") in ("ring", "star", "flame", "grid") else "ring",
         "dropin": dropin,
+        "mono_family": re.sub(r"\s+\d+(\.\d+)?$", "", str(mono)).strip() or "monospace",
         "font_family": re.sub(r"\s+\d+(\.\d+)?$", "", str(font)).strip() or "Noto Sans",
     }
 
@@ -227,9 +231,10 @@ def boot_hash(deck_path=None, rig_path=None):
     here = os.path.dirname(os.path.abspath(__file__))
     h = hashlib.sha256()
     h.update(json.dumps({"palette": d["palette"], "motif": d["motif"], "dropin": d["dropin"],
-                         "font": d["font_family"], "panel": panel_size(rig_path)}, sort_keys=True).encode())
+                         "font": d["font_family"], "mono": d["mono_family"], "panel": panel_size(rig_path)}, sort_keys=True).encode())
     for rel in ("ringart.py", "dropin_common.py", "brandart.py", "../plymouth/gen_plymouth.py",
-                "../plymouth/hyprbro.script.in", "../limine/gen_limine.py", "../limine/limlayout.py",
+                "../plymouth/hyprbro.script.in", "../plymouth/boot-metrics",
+                "../plymouth/hyprbro-boot-metrics.service", "../limine/gen_limine.py", "../limine/limlayout.py",
                 "../limine/limfont.py", "../limine/limscene.py", "../greeter/gen_greeter.py",
                 "../greeter/theme/Main.qml", "../greeter/theme/PowerButton.qml"):
         p = os.path.join(here, rel)

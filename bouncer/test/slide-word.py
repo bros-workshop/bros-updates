@@ -85,11 +85,11 @@ def main(home):
     # four words from the disabled label's actual ink so a bad split cannot pass
     # by reporting a matching (but incorrect) effect rectangle.
     del env["HYPRBRO_DECK"]
-    night_deck = home / "sunset-cruise.json"
+    night_deck = home / "vaporwave.json"
 
     def select_night_deck():
         # LongBoard hands Bouncer a resolved snapshot when a deck is active.
-        night_deck.write_text(run(ROOT / "bin/bro", "deck", "show", "sunset-cruise"))
+        night_deck.write_text(run(ROOT / "bin/bro", "deck", "show", "vaporwave"))
         env["HYPRBRO_DECK"] = str(night_deck)
 
     run(cli, "set", "slide_text", "third eye to unlock")

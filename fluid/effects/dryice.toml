@@ -1,0 +1,180 @@
+# Dry Ice: the user-facing manifest (fluid/EFFECTS.md). The C side (dryice.c) declares the same params with the
+# same defaults and ranges; fluid/test/run.sh effects compares them (fxbook --params).
+name = "dryice"
+title = "Dry Ice"
+blurb = "cold, milky fog radiates from your cursor, lit by your deck's colors; a moving cursor leaves a soft wake"
+# Decks that pair it. Hyperborea, by the owner's decision on 2026-12-02 (with the aurora colors, see
+# [deck_settings.hyperborea] below). Golden Era stays on the plasma.
+decks = ["hyperborea"]
+cost = "≈0.4-0.6 ms GPU per frame at 1920x1080 while fog is on screen (normal GPU clock), half that on chill; nothing once it has thinned away"
+preview = "mouse-dryice"          # fluid/previews/<preview>.webp (loop) and .jpg (still)
+preview_frame = 160              # Studio stills: the showcase path's frame to show (2.7 s: the fog needs a moment to bloom)
+
+[[param]]
+name = "amount"
+label = "Amount"
+help = "how much fog comes off the cursor"
+type = "num"
+default = 0.6
+min = 0.1
+max = 1.0
+step = 0.05
+more = ["more", "thicker", "up"]
+less = ["less", "thinner", "down"]
+
+[[param]]
+name = "reach"
+label = "Reach"
+help = "how far the fog radiates out from the cursor before it thins away"
+type = "num"
+default = 0.6
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "further", "wider", "up"]
+less = ["less", "closer", "tighter", "down"]
+
+[[param]]
+name = "weight"
+label = "Weight"
+help = "how heavy the fog is: 0 floats, 1 sinks and banks along the bottom"
+type = "num"
+default = 0.2
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "heavier", "up"]
+less = ["less", "lighter", "down"]
+
+[[param]]
+name = "linger"
+label = "Linger"
+help = "how long the fog hangs in the air before it thins away"
+type = "num"
+default = 3.5
+min = 1.0
+max = 8.0
+step = 0.5
+unit = "s"
+more = ["more", "longer", "up"]
+less = ["less", "shorter", "down"]
+
+[[param]]
+name = "density"
+label = "Density"
+help = "how opaque the fog is (the wallpaper always shows through)"
+type = "num"
+default = 0.7
+min = 0.2
+max = 1.0
+step = 0.05
+more = ["more", "denser", "thicker", "up"]
+less = ["less", "sheerer", "thinner", "down"]
+
+[[param]]
+name = "curl"
+label = "Curl"
+help = "how much the fog rolls and curls as it spreads"
+type = "num"
+default = 0.55
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "curlier", "wilder", "up"]
+less = ["less", "calmer", "smoother", "down"]
+
+[[param]]
+name = "glow"
+label = "Glow"
+help = "the colored light glowing inside the fog"
+type = "num"
+default = 0.5
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "brighter", "up"]
+less = ["less", "dimmer", "down"]
+
+[[param]]
+name = "strength"
+label = "Color strength"
+help = "how strongly the colored light tints the white fog (0 = plain white)"
+type = "num"
+default = 0.8
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "stronger", "richer", "up"]
+less = ["less", "paler", "softer", "down"]
+
+[[param]]
+name = "drift"
+label = "Color drift"
+help = "how fast the colors drift and turn through the fog"
+type = "num"
+default = 0.35
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "faster", "up"]
+less = ["less", "slower", "down"]
+
+[[param]]
+name = "spill"
+label = "Resting halo"
+help = "the breathing halo around a cursor at rest (0 = none: fog only while you move)"
+type = "num"
+default = 0.35
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "bigger", "up"]
+less = ["less", "smaller", "down"]
+
+[[param]]
+name = "color"
+label = "Colors"
+type = "choice"
+default = "rainbow"
+choices = [
+  ["rainbow", "Deck rainbow", "a ring of your deck's rainbow lights shining into the fog, swirling slowly"],
+  ["aurora", "Aurora", "soft curtains of green, teal and violet drifting through it, like the Hyperborea sky"],
+  ["palette", "Deck colors", "lit by your deck's accent colors"],
+  ["white", "White", "plain dry-ice white, cool blue in the shadows"],
+]
+
+# Colors -> the C side's FX_COLORS params: `rainbow` (the deck's rainbow, for the rainbow mode) and `accents` (the
+# deck's accent colors, for the palette mode). The aurora's colors are built in (dryice.c).
+[palettes.deck]
+rainbow = "rainbow"
+accents = ["accent", "accent2", "fg", "good", "warn"]
+
+# Per-deck starting values (the user's own setting always wins). Needs mouse.py support: fluid/REQUESTS.md.
+[deck_settings.hyperborea]
+color = "aurora"
+
+# Named presets for Studio and `bro set mouse preset NAME` (fluid/REQUESTS.md). Stage = the defaults.
+[[preset]]
+name = "stage"
+label = "Stage"
+help = "the house look: a rainbow halo, a soft hanging wake"
+pick = true
+settings = {}
+
+[[preset]]
+name = "whisper"
+label = "Whisper"
+help = "a thin breath of fog that clears quickly"
+settings = { amount = 0.45, density = 0.5, linger = 2.0, reach = 0.45, spill = 0.3, glow = 0.4 }
+
+[[preset]]
+name = "cauldron"
+label = "Cauldron"
+help = "heavy, slow fog that sinks and banks along the bottom of the screen"
+settings = { amount = 0.9, density = 0.85, weight = 0.65, linger = 6.5, reach = 0.8, curl = 0.7, spill = 0.6 }
+
+[[preset]]
+name = "aurora"
+label = "Aurora"
+help = "northern-lights curtains drifting through the fog"
+settings = { color = "aurora", drift = 0.5, glow = 0.65, strength = 0.9, linger = 4.5 }

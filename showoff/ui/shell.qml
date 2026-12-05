@@ -117,7 +117,8 @@ ShellRoot {
         var rainbow = (d.palette.rainbow || []).join(" ");
         // one eval, in order: the deck's own fragment first, then the stage's adjustments on top of it
         var lua = (d.fragment ? 'dofile([==[' + d.fragment + ']==]) ' : '') + 'if hl.get_config("plugin.drip.enabled") ~= nil then hl.config({ plugin = { drip = { fire = "' + d.fire
-            + '", palette = "' + rainbow + '" } } }) end '
+            + '", palette = "' + rainbow + '", glitch_opt_in = ' + (!Theme.less && d.name === "zalgo")
+            + ' } } }) end '
             + 'if hl.get_config("plugin.kickflip.enabled") ~= nil then hl.config({ plugin = { kickflip = { palette = "' + rainbow
             + '", accent = "' + (d.palette.accent || "") + '", accent2 = "' + (d.palette.accent2 || "") + '", bg = "' + (d.palette.bg || "")
             + '", backdrop = "' + d.backdrop + '" } } }) '

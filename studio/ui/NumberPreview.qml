@@ -96,7 +96,18 @@ Item {
             source: frames.image || studio.localUrl(option.preview?.image)
             asynchronous: true
             fillMode: Image.PreserveAspectFit
-            visible: status === Image.Ready && visual.status !== Loader.Ready
+            visible: status === Image.Ready && visual.status !== Loader.Ready && !reference.ready
+        }
+
+        MotionPreview {
+            id: reference
+            anchors.fill: sketch
+            movie: {
+                const media = preview.option.preview;
+                return preview.studio.localUrl(media?.loop || media?.anim || media?.animation);
+            }
+            requested: preview.visible && !!movie
+                && (!!preview.studio.spin?.local || (!preview.studio.calm && !frames.image && visual.status !== Loader.Ready))
         }
 
         Text {
@@ -105,7 +116,8 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 13
             color: studio.dim
-            text: frames.error || (visual.status === Loader.Error ? "Interactive preview unavailable" : image.visible && !frames.image ? "Reference sample" : "")
+            text: frames.error || (visual.status === Loader.Error ? "Interactive preview unavailable"
+                : reference.ready || (image.visible && !frames.image) ? "Reference sample" : "")
             width: parent.width * .7
             elide: Text.ElideRight
             font.family: studio.face

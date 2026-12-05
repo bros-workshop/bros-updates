@@ -3,21 +3,21 @@ component = "showoff"
 title = "Show Off"
 group = "screens"
 summary = "an automated demo reel of the BrOS desktop"
-headline = "Flex the desktop. Touch nothing."
+headline = "Flex the desktop."
 body = """
 `bro show off` plays a one-minute demo of BrOS on the monitor you're looking at: decks re-skin the desktop, windows
-drop in and burn out, the cube spins, the screensaver drifts off and the lock screen warms up. It runs on a stage of
-its own, so **nothing you set changes**, and any key, click or scroll ends it right away.
+drop in and burn out, the cube spins, the screensaver drifts off and the lock screen warms up. Zalgo closes the
+tour with an opt-in glitch showcase on the stage. Any key, click or scroll ends the show.
 
-- Less motion (Welcome's Motion setting) gets a calm cut: no cube, no window effects, stills instead of the saver.
+- Less motion (Welcome's Motion setting) skips the cube, window effects and Zalgo, and shows saver stills.
 - On battery the effects are lighter; while a game runs (locked in) or after `bro bail`, the show waits.
-- `bro show off --short` is the 30-second cut, `bro show off --plan` lists what this machine would show.
+- `bro show off --short` is the quick cut, `bro show off --plan` lists what this machine would show.
 """
 names = ["demo", "demo mode", "showcase", "show off", "showroom", "attract mode"]
 status = "live"
 see = ["bro welcome", "component:longboard", "component:drip"]
-tips = ["`bro show off` runs the whole desktop demo; any key ends it and nothing you set changes.",
-        "Showing BrOS to a friend? `bro show off --short` is the 30-second cut."]
+tips = ["`bro show off` runs the whole desktop demo; any key ends it.",
+        "Showing BrOS to a friend? `bro show off --short` is the quick cut."]
 
 [[command]]
 path = "show"
@@ -30,23 +30,25 @@ no_sentence = "The bare move only prints the three show commands."
 [[command]]
 path = "show off"
 summary = "play the BrOS demo reel (any key ends it)"
-headline = "Flex the desktop. Touch nothing."
+headline = "Flex the desktop."
 body = """
 Plays about a minute of BrOS on the focused monitor: decks, window effects, the cube, the screensaver and the lock
-screen, each with the sentence that does it. It runs on a stage of its own, so nothing you set changes. Any key,
-click or scroll ends it, so does switching away from it, `bro show stop` or the panic key.
+screen, each with the sentence that does it. Zalgo previews the opt-in glitch deck on the stage. Any key, click or
+scroll ends the show. Switching away, `bro show stop` and the panic key also end it.
 
-Less motion gets a calm cut (no cube, no window effects, stills instead of the saver); `--motion full|less` overrides
-it for one show.
+Less motion skips the cube, window effects and Zalgo, and shows saver stills. Use `--motion full|less` to override
+the motion setting for one show.
 """
 safety = "read"
-usage = "bro show off [--short] [--motion full|less] [--only ACTS] [--plan [--json]]"
-examples = [["bro show off", "the whole reel, about a minute"], ["bro show off --short", "the 30-second cut"],
-            ["bro show off --only decks,cube", "just those acts"], ["bro show off --plan", "what this machine would show"]]
+usage = "bro show off [check] [--short] [--motion full|less] [--only ACTS] [--plan [--json]]"
+examples = [["bro show off", "the whole show"], ["bro show off check", "only the new show's first eight seconds, to try it on this screen"],
+            ["bro show off --short", "the classic reel's quick cut"],
+            ["bro show off --only decks,cube", "just those acts of the classic reel"], ["bro show off --plan", "what this machine would show, and why"]]
+args = [{ name = "WHAT", values = ["check"], optional = true }]
 flags = [
-    { name = "--short", summary = "the 30-second cut (decks, effects, cube)" },
+    { name = "--short", summary = "the quick cut (decks, effects, cube, Zalgo)" },
     { name = "--motion", arg = "MOTION", values = ["full", "less"], summary = "full or less motion for this show" },
-    { name = "--only", arg = "ACTS", values = ["decks", "drip", "cube", "zone", "lock"], summary = "just these acts, comma-separated" },
+    { name = "--only", arg = "ACTS", values = ["decks", "drip", "cube", "zone", "lock", "zalgo"], summary = "just these acts, comma-separated" },
     { name = "--plan", summary = "list the acts this machine would get, play nothing" },
     { name = "--json", summary = "with --plan: the whole plan as JSON" },
     { name = "--headless", arg = "WxH", summary = "tests: a private output of this size, no window", hidden = true },
@@ -58,7 +60,7 @@ flags = [
 
 [[command]]
 path = "show stop"
-summary = "end a show that's on (the desktop comes back as it was)"
+summary = "end a show that's on"
 safety = "read"
 
 [[command]]
@@ -77,7 +79,7 @@ summary = "the whole desktop demo, about a minute"
 say = ["show off quick|quickly", "(the) short demo", "quick demo"]
 run = "show off --short"
 theme = "screens"
-summary = "the 30-second cut"
+summary = "the quick cut"
 
 [[phrase]]
 say = ["show off calmly", "calm demo", "(the) demo with less motion"]

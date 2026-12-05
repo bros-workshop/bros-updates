@@ -60,8 +60,8 @@ body = """
 Eight looks, every one sharp, big and in both stances: **rainbow** (the spinning deck rainbow), **deck** (your
 deck's two accent colors), **neon** (cyan edges on dark smoked glass), **pink** (solid hot pink), **chrome**
 (calm white), **phosphor** (green-screen phosphor, pixel-sharp, scanlines), **brimstone** (a molten edge on
-charred obsidian) and **ice** (black ice). Every deck pairs one — golden-era rainbow, sunset-cruise deck,
-root-access phosphor, hellfire brimstone, brain-freeze ice, business chrome — so riding a deck brings its
+charred obsidian) and **ice** (black ice). Every deck pairs one — golden-era rainbow, vaporwave deck,
+hackerman phosphor, hellfire brimstone, hyperborea ice, business chrome — so riding a deck brings its
 cursor along. A look you pick yourself wins on every deck until `bro cursor set deck-default`.
 `bro cursor goofy` gives you the mirrored left-handed set. Sizes: 32, 48
 (the house size) or 64 — any size from 16 to 128 works.
@@ -202,8 +202,8 @@ arrows…), faceted, with a crisp outline and a glow, 48 px by default. Eight lo
 - **phosphor**: green-screen phosphor, pixel-sharp, with scanlines
 - **brimstone**: a molten edge on charred obsidian
 - **ice** (Black Ice): frosted, cold white facets
-Every deck pairs one (golden-era rainbow, sunset-cruise deck, root-access phosphor, hellfire brimstone,
-brain-freeze ice, business chrome), so riding a deck brings its cursor along. A look you pick yourself wins on
+Every deck pairs one (golden-era rainbow, vaporwave deck, hackerman phosphor, hellfire brimstone,
+hyperborea ice, business chrome), so riding a deck brings its cursor along. A look you pick yourself wins on
 every deck until `bro cursor set deck-default`. Every look has the `goofy` stance, a mirrored left-handed set.
 Each look has its own motion. Send can lower Full to Chill on battery or Still in games.
 Customize: SUPER+X → Customize → Cursor. Deck keys: `cursor.look`, `cursor.size`, `cursor.stance`,
@@ -593,7 +593,7 @@ theme = "the look"
 say = ["make the cursor|pointer|mouse green|phosphor|matrix", "phosphor cursor|pointer", "green screen cursor", "matrix cursor", "terminal green cursor"]
 run = "cursor set phosphor"
 theme = "the look"
-summary = "green-screen phosphor, pixel-sharp, scanlines (root-access)"
+summary = "green-screen phosphor, pixel-sharp, scanlines (hackerman)"
 
 [[phrase]]
 say = ["make the cursor|pointer|mouse molten|lava|brimstone|fiery", "brimstone cursor|pointer", "lava cursor", "molten cursor", "fire cursor"]
@@ -605,7 +605,7 @@ summary = "a molten edge on charred obsidian (hellfire)"
 say = ["make the cursor|pointer|mouse icy|frosty|ice", "ice cursor|pointer", "black ice cursor", "frost cursor", "frozen cursor"]
 run = "cursor set ice"
 theme = "the look"
-summary = "black ice: frosted, cold white facets (brain-freeze)"
+summary = "black ice: frosted, cold white facets (hyperborea)"
 
 [[phrase]]
 say = ["let the deck pick the cursor", "make the cursor|pointer match the deck", "cursor follows the deck", "each deck its own cursor", "go back to the deck's cursor", "match the cursor to the deck", "deck default cursor"]

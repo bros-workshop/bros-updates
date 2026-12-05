@@ -3,8 +3,11 @@ T_NAME=update
 . "$(dirname "$0")/lib.sh"
 set -euo pipefail
 python3 -IB "$(dirname "$0")/test_update_snapshots.py"
+python3 -IB "$(dirname "$0")/test_update_edge.py"
 python3 -IB "$(dirname "$0")/test_fixed_release_update.py"
+python3 -IB "$(dirname "$0")/test_fixed_generation_protocol.py"
 python3 -IB "$(dirname "$0")/t_fixed_release_desktop.py"
+python3 -IB "$(dirname "$0")/test_update_transport.py"
 t_world update
 # The synthetic publisher below cuts ordinary Stable releases, even when its
 # source checkout already contains the first-freeze overlay.
@@ -211,12 +214,15 @@ read -r _type forged_pub _comment <"$HOME/.ssh/forged.pub"
 printf 'bros namespaces="git" ssh-ed25519 %s\n' "$forged_pub" >"$publisher/core/update/allowed_signers"
 p add core/pin/versions.lock core/update/allowed_signers
 p commit -qm 'Prepare an edge-only fix'
-p push -q origin main
-edge=$(p rev-parse HEAD)
-u channel edge
+g -c protocol.file.allow=always fetch -q "$publisher" HEAD
+g switch -q -c local-edge FETCH_HEAD
+edge=$(g rev-parse HEAD)
+export HYPRBRO_REPO="$R"
+u set-channel edge
 u >"$W/edge.log" 2>&1 || { cat "$W/edge.log"; exit 1; }
-check 'edge follows the default branch, including untagged commits' test "$(g rev-parse HEAD)" = "$edge"
-u channel stable
+check 'edge applies the committed checkout' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$edge:$edge"
+check 'edge leaves the checkout branch attached' test "$(g symbolic-ref --short HEAD)" = local-edge
+u set-channel stable
 trust_file="$XDG_CONFIG_HOME/hyprbro/updates/allowed_signers"
 mv "$trust_file" "$trust_file.saved"
 check_not 'stable cannot check after the pinned key is lost' u check
@@ -266,9 +272,6 @@ packaged=$(p rev-parse HEAD)
 u check >"$W/packaged-check.log"
 check 'signed package appears in the planned release' contains "$W/packaged-check.log" 'System package: bros-test-package 1.0-1'
 check 'package info appears in status' jq -e '.packages == ["bros-test-package 1.0-1"]' "$status"
-u channel edge
-check_not 'Edge cannot install a package declaration' u
-u channel stable
 : >"$CALLS"
 touch "$HOME/package-fails"
 u >"$W/packaged-fail.log" 2>&1 && no 'package failure must stop the release'

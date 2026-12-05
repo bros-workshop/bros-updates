@@ -129,7 +129,7 @@ assert_status 'total=16 matches=0 unread=16 view=list page=1'
 search 'CAFE ROUTE'
 assert_status 'total=16 matches=1 unread=16 view=list page=1'
 "$bed" shot history-search
-press "Open notification $trail"
+press "Details for notification $trail"
 assert_status 'total=16 matches=1 unread=15 view=detail page=1'
 "$bed" shot history-detail
 press 'Open map'
@@ -145,7 +145,7 @@ assert_status 'total=16 matches=1 unread=15 view=detail page=1'
 press 'Back to history'
 search 'pack ready'
 assert_status 'total=16 matches=1 unread=15 view=list page=1'
-press "Open notification $replacement"
+press "Details for notification $replacement"
 assert_status 'total=16 matches=1 unread=14 view=detail page=1'
 press 'Remove notification'
 assert_status 'total=15 matches=0 unread=14 view=list page=1'

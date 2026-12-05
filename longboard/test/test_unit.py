@@ -17,7 +17,7 @@ sys.path.insert(0, str(LIB))
 
 from longboard import archive, colors, deck as deckmod, env, hypr, noctalia, schema  # noqa: E402
 
-BUILTIN = ["golden-era", "sunset-cruise", "hellfire", "brain-freeze", "root-access", "business"]
+BUILTIN = ["golden-era", "vaporwave", "hellfire", "hyperborea", "hackerman", "business"]
 LUAC = shutil.which("luac5.5") or shutil.which("luac")
 
 
@@ -137,6 +137,34 @@ class Resolve(Sandbox):
             deckmod.resolve("nope")
         with self.assertRaises(deckmod.DeckError):
             deckmod.find("../etc")
+
+    def test_renamed_decks_answer_to_their_old_ids(self):
+        # longboard/aliases.json: sunset-cruise is vaporwave, root-access is hackerman
+        for old, new in deckmod.aliases().items():
+            d = deckmod.resolve(old, use_overrides=False)
+            self.assertEqual(d["name"], new)
+            self.assertEqual(d, deckmod.resolve(new, use_overrides=False))
+            self.assertNotIn(old, [x["name"] for x in deckmod.all_decks()])
+        self.assertEqual(deckmod.canonical("sunset-cruise"), "vaporwave")
+        self.assertEqual(deckmod.canonical("golden-era"), "golden-era")
+        self.assertEqual(deckmod.canonical("nope"), "nope")
+        # a deck of your own that extends a retired id still finds its base
+        self.user_deck("mine", {"extends": "root-access", "window": {"rounding": 3}})
+        d = deckmod.resolve("mine")
+        self.assertEqual(d["_resolved"]["chain"], ["golden-era", "hackerman", "mine"])
+        # what you changed on a deck before the rename still applies, and what is saved under the new id wins
+        ov = {"version": 1, "all": {}, "decks": {"sunset-cruise": {"window": {"rounding": 7, "border": 6}},
+                                                 "vaporwave": {"window": {"border": 2}}}}
+        env.overrides_file().parent.mkdir(parents=True, exist_ok=True)
+        env.overrides_file().write_text(json.dumps(ov))
+        self.assertEqual(sorted(deckmod.read_overrides()["decks"]), ["vaporwave"])
+        d = deckmod.resolve("sunset-cruise")
+        self.assertEqual((d["name"], d["window"]["rounding"], d["window"]["border"]), ("vaporwave", 7, 2))
+
+    def test_your_own_deck_keeps_a_retired_id(self):
+        self.user_deck("root-access", {"name": "root-access", "extends": "golden-era", "window": {"rounding": 1}})
+        d = deckmod.resolve("root-access")
+        self.assertEqual((d["name"], d["_resolved"]["origin"], d["window"]["rounding"]), ("root-access", "user", 1))
 
     def test_overrides_precedence(self):
         ov = {"version": 1, "all": {"window": {"rounding": 5, "border": 4}},

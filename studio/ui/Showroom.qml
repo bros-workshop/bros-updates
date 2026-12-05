@@ -2,11 +2,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Glyphs.js" as G
+import "Nav.js" as Nav
 
 Flickable {
     id: showroom
     required property var studio
-    signal browse(var page, var option)
+    signal browse(string pageId)
 
     clip: true
     contentWidth: width
@@ -18,21 +19,18 @@ Flickable {
         {
             page: "longboard",
             icon: "palette",
-            key: "name",
             title: "Decks",
             hint: "Ride a different look"
         },
         {
             page: "wallpapers",
             icon: "wallpaper",
-            key: "wallpaper.deck",
             title: "Wallpapers",
             hint: "Set the view behind your windows"
         },
         {
             page: "drip",
             icon: "flame",
-            key: "open_pool",
             choice: "stardust",
             title: "Effects",
             hint: "Give windows an entrance"
@@ -40,7 +38,6 @@ Flickable {
         {
             page: "bouncer",
             icon: "lock",
-            key: "background",
             choice: "monolith",
             title: "Lock screen",
             hint: "Choose what waits behind the glass"
@@ -48,7 +45,6 @@ Flickable {
         {
             page: "boombox",
             icon: "wave-sine",
-            key: "pack",
             choice: "glass",
             title: "Sounds",
             hint: "Hear a pack before riding it"
@@ -56,7 +52,6 @@ Flickable {
         {
             page: "fit",
             icon: "cursor",
-            key: "look",
             choice: "deck",
             title: "Cursor",
             hint: "Set your pointer’s look"
@@ -78,7 +73,7 @@ Flickable {
     function resolve(card) {
         studio.revision;
         const page = studio.pages.find(p => p.id === card.page) || {};
-        const option = studio.options(page).find(o => o.key === card.key) || {};
+        const option = studio.options(page).find(o => o.key === Nav.featuredOptions[card.page]) || {};
         const choices = option.choices || [];
         const choice = choices.find(c => c.value === card.choice) || choices.find(c => c.value === option.current) || choices[0] || {};
         return {
@@ -238,7 +233,7 @@ Flickable {
             tagline: showroom.deck.choice.help || studio.ridingDeck.blurb || ""
             caption: "Current deck"
             sample: studio.localUrl(showroom.deck.choice.preview?.image || studio.ridingDeck.image) || showroom.wallpaper
-            onClicked: showroom.browse(showroom.deck.page, showroom.deck.option)
+            onClicked: showroom.browse(showroom.deck.page.id)
         }
 
         GridLayout {
@@ -262,7 +257,7 @@ Flickable {
                     symbol: G.g(modelData.icon)
                     sample: modelData.page === "wallpapers" ? showroom.wallpaper : studio.localUrl(route.choice.preview?.image)
                     movie: route.choice.opt_in ? "" : studio.localUrl(route.choice.preview?.loop || route.choice.preview?.anim || route.choice.preview?.animation)
-                    onClicked: showroom.browse(route.page, route.option)
+                    onClicked: showroom.browse(route.page.id)
                 }
             }
         }

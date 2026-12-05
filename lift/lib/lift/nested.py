@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from . import env as E
-from .target import Nested, live_signature
+from .target import Nested, live_signature, tied_command
 
 SCENE = "scene.lua"
 
@@ -65,6 +65,14 @@ def find_so(comp: str, name: str) -> str | None:
     for p in (E.repo_root() / comp / "build" / name, E.repo_root() / comp / "build/dev" / name):
         if p.is_file():
             return str(p)
+    if comp == "outline":
+        lib = E.lib_dir() / comp
+        try:
+            current = Path((lib / "current").read_text().strip()).name
+        except OSError:
+            return None
+        if current and (lib / current).is_file():
+            return str(lib / current)
     return None
 
 
@@ -132,9 +140,10 @@ class NestedRun:
         scene = E.lift_dir() / "nested" / SCENE
         before = {i.get("instance") for i in _instances()}
         e["WAYLAND_DISPLAY"] = os.environ["WAYLAND_DISPLAY"]
-        logf = open(self.dir / "hyprland.out", "w")
-        self.proc = subprocess.Popen(["nice", "-n", "10", "Hyprland", "-c", str(scene)], env=e, stdin=subprocess.DEVNULL,
-                                     stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
+        with (self.dir / "hyprland.out").open("w") as logf:
+            command = tied_command(["nice", "-n", "10", "Hyprland", "-c", str(scene)])
+            self.proc = subprocess.Popen(command, env=e, stdin=subprocess.DEVNULL, stdout=logf,
+                                         stderr=subprocess.STDOUT, start_new_session=True)
         sig = wl = None
         end = time.monotonic() + timeout
         while time.monotonic() < end:
@@ -157,6 +166,11 @@ class NestedRun:
                 break
             time.sleep(0.1)
         time.sleep(1.0)  # plugin loads trigger a second parse
+        if e.get("LIFT_OUTLINE_SO"):
+            # Outline needs PointerManager and the renderer, both ready after startup.
+            out = self.target.hyprctl("plugin", "load", e["LIFT_OUTLINE_SO"])
+            if out != "ok":
+                self.log(f"lift: could not load Outline: {out}")
         return self.target
 
     def _hypr_pid(self):

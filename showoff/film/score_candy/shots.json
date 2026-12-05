@@ -1,0 +1,323 @@
+{
+ "_comment": "The show's beat sheet as data. 120 BPM, 4/4: a bar is 2.000 s, bars count from 1. 'deck' is a deck id (names.json has titles and track titles). kind: clip = a pre-rendered clip (film/clips), desk = the live desktop on that deck. 'in': how the shot arrives (cut, prism = the Prism diagonal wipe, crt). Scenes and cues inside a desk shot are in the scene files; this table is the spine the score, the director and the cut all read. Shots may start and end on any beat (bars are fractional: a beat is 0.25); sections are whole bars.",
+ "bpm": 120,
+ "bars": 79,
+ "sections": [
+  {
+   "id": "intro",
+   "bar": 1,
+   "bars": 6,
+   "mix": "intro",
+   "note": "cold open: no deck yet. Drone and boot ticks that become hats; a riser through the torus; the lock's beam is a held shimmer. The full Original Mix lands on the next bar."
+  },
+  {
+   "id": "golden-era",
+   "bar": 7,
+   "bars": 12,
+   "mix": "golden-era"
+  },
+  {
+   "id": "hellfire",
+   "bar": 19,
+   "bars": 10,
+   "mix": "hellfire"
+  },
+  {
+   "id": "hackerman",
+   "bar": 29,
+   "bars": 6,
+   "mix": "hackerman"
+  },
+  {
+   "id": "arcade",
+   "bar": 35,
+   "bars": 5,
+   "mix": "hackerman",
+   "note": "the arcade break: the Sudo Remix at full chiptune tilt, a new game every 5 beats (launcher, Shatter, Grind), Night Session on the last bar"
+  },
+  {
+   "id": "hyperborea",
+   "bar": 40,
+   "bars": 14,
+   "mix": "hyperborea",
+   "note": "the slow, wide stretch: fog, the saver, the Night Market dolly, then the same alley in four decks. Room to breathe. The last two bars: four Prism cuts, one every two beats."
+  },
+  {
+   "id": "vaporwave",
+   "bar": 54,
+   "bars": 6,
+   "mix": "vaporwave",
+   "note": "four more bars belong here for the Bruddy clip once it exists"
+  },
+  {
+   "id": "zalgo",
+   "bar": 60,
+   "bars": 6,
+   "mix": "zalgo"
+  },
+  {
+   "id": "business",
+   "bar": 66,
+   "bars": 2,
+   "mix": "business",
+   "note": "the gag: a hard cut to hold music, played completely straight, and a hard cut out"
+  },
+  {
+   "id": "roulette",
+   "bar": 68,
+   "bars": 6,
+   "mix": "roulette",
+   "note": "a deck every bar, the same action running through all of them, in the product's own order (the three H decks together): hackerman, hellfire, hyperborea, vaporwave, zalgo, golden-era. Each bar is that deck's mix of the same bar."
+  },
+  {
+   "id": "outro",
+   "bar": 74,
+   "bars": 6,
+   "mix": "golden-era",
+   "note": "the Original Mix home stretch. The power menu arrives on beat 4 of the second bar; the final hit is beat 1 of the fifth bar (the picture collapses to the ring); the last two bars ring out."
+  }
+ ],
+ "shots": [
+  {
+   "bar": 1.0,
+   "bars": 2.0,
+   "kind": "clip",
+   "clip": "boot-terminal",
+   "in": "cut"
+  },
+  {
+   "bar": 3.0,
+   "bars": 2.0,
+   "kind": "clip",
+   "clip": "boot-torus",
+   "in": "cut"
+  },
+  {
+   "bar": 5.0,
+   "bars": 2.0,
+   "kind": "clip",
+   "clip": "lock-prism-ignite",
+   "in": "cut"
+  },
+  {
+   "bar": 7.0,
+   "bars": 10.0,
+   "kind": "desk",
+   "deck": "golden-era",
+   "in": "prism",
+   "beats": "the player, the terminal, Plasma; a Prism toast forms on the third bar; the cube turns on bars 5 to 8 and the gems follow"
+  },
+  {
+   "bar": 17.0,
+   "bars": 2.0,
+   "kind": "clip",
+   "clip": "saver-burnout",
+   "in": "cut",
+   "note": "the saver eats the Golden Era desktop; Hellfire arrives through what is left"
+  },
+  {
+   "bar": 19.0,
+   "bars": 10.0,
+   "kind": "desk",
+   "deck": "hellfire",
+   "in": "prism",
+   "beats": "flames in front of the cursor, heat bending the terminal; on the seventh bar the terminal burns and comes back through a portal"
+  },
+  {
+   "bar": 29.0,
+   "bars": 6.0,
+   "kind": "desk",
+   "deck": "hackerman",
+   "in": "prism",
+   "beats": "code rain from the cursor; the terminal asks: bro you got any games on your phone"
+  },
+  {
+   "bar": 35.0,
+   "bars": 1.25,
+   "kind": "clip",
+   "clip": "arcade-launcher",
+   "in": "cut"
+  },
+  {
+   "bar": 36.25,
+   "bars": 1.25,
+   "kind": "clip",
+   "clip": "arcade-shatter",
+   "in": "cut"
+  },
+  {
+   "bar": 37.5,
+   "bars": 1.25,
+   "kind": "clip",
+   "clip": "arcade-grind",
+   "in": "cut"
+  },
+  {
+   "bar": 38.75,
+   "bars": 1.25,
+   "kind": "clip",
+   "clip": "arcade-night",
+   "in": "cut"
+  },
+  {
+   "bar": 40.0,
+   "bars": 5.0,
+   "kind": "desk",
+   "deck": "hyperborea",
+   "in": "prism",
+   "beats": "Dry Ice fog rolls off the pointer"
+  },
+  {
+   "bar": 45.0,
+   "bars": 2.5,
+   "kind": "clip",
+   "clip": "saver-starfield",
+   "in": "cut"
+  },
+  {
+   "bar": 47.5,
+   "bars": 2.5,
+   "kind": "clip",
+   "clip": "lock-nightmarket-walk",
+   "in": "cut"
+  },
+  {
+   "bar": 50.0,
+   "bars": 2.0,
+   "kind": "clip",
+   "clip": "lock-nightmarket-decks",
+   "in": "cut"
+  },
+  {
+   "bar": 52.0,
+   "bars": 2.0,
+   "kind": "clip",
+   "clip": "lock-prism-cuts",
+   "in": "cut"
+  },
+  {
+   "bar": 54.0,
+   "bars": 6.0,
+   "kind": "desk",
+   "deck": "vaporwave",
+   "in": "prism",
+   "beats": "ADHD ribbons trail the pointer"
+  },
+  {
+   "bar": 60.0,
+   "bars": 4.75,
+   "kind": "desk",
+   "deck": "zalgo",
+   "in": "prism",
+   "beats": "the Zalgo field and bursts; the terminal glitches its own words"
+  },
+  {
+   "bar": 64.75,
+   "bars": 1.25,
+   "kind": "clip",
+   "clip": "lock-zalgo-slider",
+   "in": "cut"
+  },
+  {
+   "bar": 66.0,
+   "bars": 2.0,
+   "kind": "desk",
+   "deck": "business",
+   "in": "cut",
+   "as_clip": "desk-business",
+   "note": "shot once on a stage of its own and played as a clip: a seventh live deck stage does not fit in this laptop's memory"
+  },
+  {
+   "bar": 68.0,
+   "bars": 1.0,
+   "kind": "desk",
+   "deck": "hackerman",
+   "in": "cut"
+  },
+  {
+   "bar": 69.0,
+   "bars": 1.0,
+   "kind": "desk",
+   "deck": "hellfire",
+   "in": "prism"
+  },
+  {
+   "bar": 70.0,
+   "bars": 1.0,
+   "kind": "desk",
+   "deck": "hyperborea",
+   "in": "prism"
+  },
+  {
+   "bar": 71.0,
+   "bars": 1.0,
+   "kind": "desk",
+   "deck": "vaporwave",
+   "in": "prism"
+  },
+  {
+   "bar": 72.0,
+   "bars": 1.0,
+   "kind": "desk",
+   "deck": "zalgo",
+   "in": "prism"
+  },
+  {
+   "bar": 73.0,
+   "bars": 1.0,
+   "kind": "desk",
+   "deck": "golden-era",
+   "in": "prism"
+  },
+  {
+   "bar": 74.0,
+   "bars": 1.75,
+   "kind": "desk",
+   "deck": "golden-era",
+   "in": "cut",
+   "beats": "the terminal says bro good night"
+  },
+  {
+   "bar": 75.75,
+   "bars": 4.25,
+   "kind": "clip",
+   "clip": "peace-menu",
+   "in": "cut",
+   "note": "its send-off lands on the score's final hit; the ring holds through the ring-out"
+  }
+ ],
+ "cues": [
+  {
+   "bar": 9.0,
+   "do": "toast",
+   "deck": "golden-era",
+   "app": "Discord",
+   "title": "skate crew",
+   "body": "session at 9, bring the long board"
+  },
+  {
+   "bar": 11.0,
+   "do": "workspace",
+   "deck": "golden-era",
+   "ws": 2
+  },
+  {
+   "bar": 12.5,
+   "do": "workspace",
+   "deck": "golden-era",
+   "ws": 3
+  },
+  {
+   "bar": 14.0,
+   "do": "workspace",
+   "deck": "golden-era",
+   "ws": 1
+  },
+  {
+   "bar": 25.0,
+   "do": "burn",
+   "deck": "hellfire",
+   "reopen_bar": 26.5
+  }
+ ]
+}

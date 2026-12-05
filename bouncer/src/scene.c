@@ -291,6 +291,10 @@ bool scene_render(struct scene_rt *rt, int out_w, int out_h, double now, const s
         rt->failed = true;
         return false;
     }
+    int mx, my;   // CRT curvature: render past the frame so the curved picture still covers the glass (gl.c)
+    crt_overscan(cfg, out_w, out_h, &mx, &my);
+    out_w += 2 * mx;
+    out_h += 2 * my;
     int q = rt->quality < 0 ? 0 : rt->quality > 2 ? 2 : rt->quality;
     float s = rt->def->scale[q];
     int w = (int)lroundf(out_w * s), h = (int)lroundf(out_h * s);

@@ -332,8 +332,8 @@ class Paint:
     def style(self, kind: str, s: str) -> str:
         if kind == "code":
             return self.accent(s)
-        if kind == "strong":
-            return self.bold(self.fg(self.fgc, s)) if self.color else s
+        if kind == "strong":  # a defined term (**Drop In**, **the ring**): its own color, like a keyword in a game
+            return self.bold(self.fg(self.accent2c, s)) if self.color else s
         if kind == "muted":
             return self.dim(s)
         return s

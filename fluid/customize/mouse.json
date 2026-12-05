@@ -1,0 +1,2830 @@
+{
+  "contract": 1,
+  "id": "mouse",
+  "title": "Mouse effects",
+  "subtitle": "what follows your mouse: each deck pairs one, your pick wins on every deck",
+  "icon": "mouse-pointer-2",
+  "order": 34,
+  "store": {
+    "local": "~/.local/state/hyprbro/fluid/mouse.json",
+    "deck_key": "mouse",
+    "get": [
+      "bro",
+      "mouse",
+      "get",
+      "--json"
+    ],
+    "set": [
+      "bro",
+      "mouse",
+      "set",
+      "{key}",
+      "{value}"
+    ],
+    "unset": [
+      "bro",
+      "mouse",
+      "reset",
+      "{key}"
+    ]
+  },
+  "live_preview": [
+    "python3",
+    "-I",
+    "{root}/fluid/lib/mouse.py",
+    "live"
+  ],
+  "sections": [
+    {
+      "title": "Effect",
+      "options": [
+        {
+          "key": "effect",
+          "label": "What follows the mouse",
+          "help": "applies live: move the mouse to see it. Reset goes back to each deck's own pick (the Hackerman deck: Hackerman)",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "plasma",
+          "choices": [
+            {
+              "value": "plasma",
+              "label": "Plasma",
+              "help": "the glowing fluid that trails your cursor; its looks live on the Plasma page",
+              "preview": {
+                "image": "{root}/fluid/previews/classic.jpg",
+                "loop": "{root}/fluid/previews/mouse-plasma.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "hackerman",
+              "label": "Hackerman",
+              "help": "code rain falls out of your cursor along its path; when you rest, a quiet drizzle (the Hackerman deck's pick)",
+              "preview": {
+                "image": "{root}/fluid/previews/mouse-hackerman.jpg",
+                "loop": "{root}/fluid/previews/mouse-hackerman.webp"
+              }
+            },
+            {
+              "value": "dryice",
+              "label": "Dry Ice",
+              "help": "cold, milky fog radiates from your cursor, lit by your deck's colors; a moving cursor leaves a soft wake",
+              "preview": {
+                "image": "{root}/fluid/previews/mouse-dryice.jpg",
+                "loop": "{root}/fluid/previews/mouse-dryice.webp"
+              }
+            },
+            {
+              "value": "hellfire",
+              "label": "Hellfire",
+              "help": "your pointer is on fire: a warm blaze wraps the arrow and streams back off it as you move; a fast swipe drags a burning scorch that chars, smolders and blows away as ash",
+              "preview": {
+                "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+                "loop": "{root}/fluid/previews/mouse-hellfire.webp"
+              }
+            },
+            {
+              "value": "adhd",
+              "label": "ADHD",
+              "help": "a sliced sunset sits behind your pointer like a presenter's highlight; move and it stretches into level bars of sunset that slide home when you stop, and it sets before it goes idle",
+              "preview": {
+                "image": "{root}/fluid/previews/mouse-adhd.jpg",
+                "loop": "{root}/fluid/previews/mouse-adhd.webp"
+              }
+            },
+            {
+              "value": "zalgo",
+              "label": "Zalgo",
+              "help": "glitch on purpose around your pointer: a cyan and magenta split in a rising digital haze that breaks into steps as you move, bursts that lose hold for a moment, a smear of stale pixels behind a fast swipe, and a turning border while you rest",
+              "preview": {
+                "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+                "loop": "{root}/fluid/previews/mouse-zalgo.webp"
+              }
+            },
+            {
+              "value": "none",
+              "label": "Nothing",
+              "help": "nothing follows the mouse (0 W)",
+              "preview": {
+                "image": "{root}/fluid/previews/off.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "glass",
+          "label": "Through frosted glass",
+          "help": "how often the soft blur behind your bar and the windows you can see through keeps up with a mouse effect moving under it. Redrawing that blur is most of what an effect costs under glass. Anything in front of your windows never waits. One setting for every mouse effect.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "paced",
+          "choices": [
+            {
+              "value": "every",
+              "label": "Always smooth",
+              "help": "the blur follows every frame. Smoothest; the most work for your graphics",
+              "preview": {
+                "image": "{root}/fluid/previews/glass-every.jpg",
+                "loop": "{root}/fluid/previews/glass-every.webp"
+              }
+            },
+            {
+              "value": "paced",
+              "label": "Smooth enough",
+              "help": "the blur catches up thirty times a second. Hard to tell from always smooth, for half the redraws or fewer",
+              "preview": {
+                "image": "{root}/fluid/previews/glass-paced.jpg",
+                "loop": "{root}/fluid/previews/glass-paced.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "held",
+              "label": "Catch up when I stop",
+              "help": "the blur holds still while you move, so the effect looks frozen under glass until you pause. The least work: up to a third less than smooth enough",
+              "preview": {
+                "image": "{root}/fluid/previews/glass-held.jpg",
+                "loop": "{root}/fluid/previews/glass-held.webp"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Hackerman",
+      "subtitle": "used when Hackerman follows the mouse",
+      "options": [
+        {
+          "key": "hackerman.density",
+          "label": "Density",
+          "help": "how many columns rain when you sweep (a slow drag only drips)",
+          "type": "slider",
+          "default": 0.6,
+          "min": 0.1,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hackerman.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hackerman.density",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hackerman.length",
+          "label": "Stream length",
+          "help": "how many glyphs trail behind each falling head",
+          "type": "slider",
+          "default": 14,
+          "min": 4,
+          "max": 40,
+          "step": 1,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hackerman.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hackerman.length",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hackerman.speed",
+          "label": "Fall speed",
+          "help": "glyphs per second each stream falls",
+          "type": "slider",
+          "default": 16,
+          "min": 4,
+          "max": 40,
+          "step": 1,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hackerman.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hackerman.speed",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "unit": "/s"
+        },
+        {
+          "key": "hackerman.size",
+          "label": "Glyph size",
+          "help": "glyph height in logical pixels (always drawn crisp, pixel for pixel)",
+          "type": "slider",
+          "default": 26,
+          "min": 10,
+          "max": 40,
+          "step": 1,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hackerman.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hackerman.size",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "unit": "px"
+        },
+        {
+          "key": "hackerman.glow",
+          "label": "Glow",
+          "help": "phosphor bloom around each glyph, strongest on the heads",
+          "type": "slider",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hackerman.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hackerman.glow",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hackerman.drizzle",
+          "label": "Resting drizzle",
+          "help": "when the cursor rests, how often a thin stream drips from it (0 = none)",
+          "type": "slider",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.1,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hackerman.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hackerman.drizzle",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hackerman.brightness",
+          "label": "Brightness",
+          "help": "overall strength of the rain",
+          "type": "slider",
+          "default": 1.0,
+          "min": 0.2,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hackerman.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hackerman.brightness",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hackerman.smoke",
+          "label": "Smoked glass",
+          "help": "a dark glass strip behind each stream so the code reads over busy wallpapers (0 = none)",
+          "type": "slider",
+          "default": 0.45,
+          "min": 0.0,
+          "max": 0.7,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hackerman.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hackerman.smoke",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hackerman.palette",
+          "label": "Colors",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "deck",
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Deck",
+              "help": "your deck's colors: on the Hackerman deck, the wallpaper rain's own greens",
+              "preview": {
+                "image": "{root}/fluid/previews/hackerman-palette-deck.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "classic",
+              "label": "Classic green",
+              "help": "white-hot heads, phosphor-green tails",
+              "preview": {
+                "image": "{root}/fluid/previews/hackerman-palette-classic.jpg"
+              }
+            },
+            {
+              "value": "amber",
+              "label": "Amber",
+              "help": "an old amber terminal",
+              "preview": {
+                "image": "{root}/fluid/previews/hackerman-palette-amber.jpg"
+              }
+            },
+            {
+              "value": "rainbow",
+              "label": "Deck rainbow",
+              "help": "every stream takes one of your deck's rainbow colors",
+              "preview": {
+                "image": "{root}/fluid/previews/hackerman-palette-rainbow.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "hackerman.glyphs",
+          "label": "Glyphs",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "katakana",
+          "choices": [
+            {
+              "value": "katakana",
+              "label": "Katakana",
+              "help": "half-width katakana and digits, like the Rain Check wallpaper",
+              "preview": {
+                "image": "{root}/fluid/previews/hackerman-glyphs-katakana.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "hex",
+              "label": "Hex",
+              "help": "0-9 and A-F",
+              "preview": {
+                "image": "{root}/fluid/previews/hackerman-glyphs-hex.jpg"
+              }
+            },
+            {
+              "value": "binary",
+              "label": "Binary",
+              "help": "ones and zeros",
+              "preview": {
+                "image": "{root}/fluid/previews/hackerman-glyphs-binary.jpg"
+              }
+            },
+            {
+              "value": "bro",
+              "label": "Bro words",
+              "help": "streams spell BRO, SEND IT, SUDO, ROOT, GAINS, HACK THE PLANET top to bottom",
+              "preview": {
+                "image": "{root}/fluid/previews/hackerman-glyphs-bro.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Dry Ice",
+      "subtitle": "used when Dry Ice follows the mouse",
+      "options": [
+        {
+          "key": "dryice.preset",
+          "label": "Presets",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "stage",
+          "help": "a starting point: sets the sliders below in one go",
+          "choices": [
+            {
+              "value": "stage",
+              "label": "Stage",
+              "help": "the house look: a rainbow halo, a soft hanging wake",
+              "preview": {
+                "image": "{root}/fluid/previews/dryice-preset-stage.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "whisper",
+              "label": "Whisper",
+              "help": "a thin breath of fog that clears quickly",
+              "preview": {
+                "image": "{root}/fluid/previews/dryice-preset-whisper.jpg"
+              }
+            },
+            {
+              "value": "cauldron",
+              "label": "Cauldron",
+              "help": "heavy, slow fog that sinks and banks along the bottom of the screen",
+              "preview": {
+                "image": "{root}/fluid/previews/dryice-preset-cauldron.jpg"
+              }
+            },
+            {
+              "value": "aurora",
+              "label": "Aurora",
+              "help": "northern-lights curtains drifting through the fog",
+              "preview": {
+                "image": "{root}/fluid/previews/dryice-preset-aurora.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "dryice.amount",
+          "label": "Amount",
+          "help": "how much fog comes off the cursor",
+          "type": "slider",
+          "default": 0.6,
+          "min": 0.1,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.amount",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.reach",
+          "label": "Reach",
+          "help": "how far the fog radiates out from the cursor before it thins away",
+          "type": "slider",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.reach",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.weight",
+          "label": "Weight",
+          "help": "how heavy the fog is: 0 floats, 1 sinks and banks along the bottom",
+          "type": "slider",
+          "default": 0.2,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.weight",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.linger",
+          "label": "Linger",
+          "help": "how long the fog hangs in the air before it thins away",
+          "type": "slider",
+          "default": 3.5,
+          "min": 1.0,
+          "max": 8.0,
+          "step": 0.5,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.linger",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.density",
+          "label": "Density",
+          "help": "how opaque the fog is (the wallpaper always shows through)",
+          "type": "slider",
+          "default": 0.7,
+          "min": 0.2,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.density",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.curl",
+          "label": "Curl",
+          "help": "how much the fog rolls and curls as it spreads",
+          "type": "slider",
+          "default": 0.55,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.curl",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.glow",
+          "label": "Glow",
+          "help": "the colored light glowing inside the fog",
+          "type": "slider",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.glow",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.strength",
+          "label": "Color strength",
+          "help": "how strongly the colored light tints the white fog (0 = plain white)",
+          "type": "slider",
+          "default": 0.8,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.strength",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.drift",
+          "label": "Color drift",
+          "help": "how fast the colors drift and turn through the fog",
+          "type": "slider",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.drift",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.spill",
+          "label": "Resting halo",
+          "help": "the breathing halo around a cursor at rest (0 = none: fog only while you move)",
+          "type": "slider",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-dryice.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "dryice.spill",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "dryice.color",
+          "label": "Colors",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "rainbow",
+          "choices": [
+            {
+              "value": "rainbow",
+              "label": "Deck rainbow",
+              "help": "a ring of your deck's rainbow lights shining into the fog, swirling slowly",
+              "preview": {
+                "image": "{root}/fluid/previews/dryice-color-rainbow.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "aurora",
+              "label": "Aurora",
+              "help": "soft curtains of green, teal and violet drifting through it, like the Hyperborea sky",
+              "preview": {
+                "image": "{root}/fluid/previews/dryice-color-aurora.jpg"
+              }
+            },
+            {
+              "value": "palette",
+              "label": "Deck colors",
+              "help": "lit by your deck's accent colors",
+              "preview": {
+                "image": "{root}/fluid/previews/dryice-color-palette.jpg"
+              }
+            },
+            {
+              "value": "white",
+              "label": "White",
+              "help": "plain dry-ice white, cool blue in the shadows",
+              "preview": {
+                "image": "{root}/fluid/previews/dryice-color-white.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Hellfire",
+      "subtitle": "used when Hellfire follows the mouse",
+      "options": [
+        {
+          "key": "hellfire.preset",
+          "label": "Presets",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "hellfire",
+          "help": "a starting point: sets the sliders below in one go",
+          "choices": [
+            {
+              "value": "hearth",
+              "label": "Hearth",
+              "help": "a cozy torch only: warm, slow, a big soft glow; no scorch",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-preset-hearth.jpg"
+              }
+            },
+            {
+              "value": "hellfire",
+              "label": "Hellfire",
+              "help": "the BrOS pick: a warm torch and a powerful scorch on fast swipes",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-preset-hellfire.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "inferno",
+              "label": "Inferno",
+              "help": "everything up: a bigger flame, a low scorch threshold, tall flames, more sparks, a long smolder",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-preset-inferno.jpg"
+              }
+            },
+            {
+              "value": "ember",
+              "label": "Ember",
+              "help": "a tiny flame and a thin burn that smolders a long time",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-preset-ember.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Hellfire · Torch",
+      "subtitle": "the flame on your cursor at rest",
+      "options": [
+        {
+          "key": "hellfire.torch",
+          "label": "Fire on the pointer",
+          "help": "your arrow burns: a fire wraps it, streams back as you move",
+          "default": "on",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "help": "a flame rides your cursor, and keeps burning while you rest: a small, steady cost",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-torch-on.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "help": "no torch: only the scorch on fast moves, and nothing to pay at rest",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-torch-off.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "hellfire.torch_size",
+          "label": "Fire size",
+          "help": "how tall the fire around your pointer burns at rest",
+          "default": 104,
+          "type": "slider",
+          "min": 20,
+          "max": 240,
+          "step": 2,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.torch_size",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.pointer_size",
+          "label": "Cursor size",
+          "help": "your cursor size, so the fire wraps the whole pointer (48 is the BrOS default)",
+          "default": 48,
+          "type": "slider",
+          "min": 16,
+          "max": 128,
+          "step": 2,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.pointer_size",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.warmth",
+          "label": "Warmth",
+          "help": "pale candle gold (low) to deep ember orange (high)",
+          "default": 0.45,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.warmth",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.flicker",
+          "label": "Flicker",
+          "help": "how much and how fast the flame wavers; low is a candle in still air",
+          "default": 0.35,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.flicker",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.front",
+          "label": "Flames in front",
+          "help": "how much of the fire passes in front of your cursor, engulfing it (0 = behind only); your cursor always stays readable",
+          "default": 0.6,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.front",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.glow_radius",
+          "label": "Glow reach",
+          "help": "how far that light falls off",
+          "default": 200,
+          "type": "slider",
+          "min": 0,
+          "max": 400,
+          "step": 10,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.glow_radius",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.glow",
+          "label": "Glow",
+          "help": "the warm light the flame pools on your wallpaper",
+          "default": 0.55,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.glow",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.embers",
+          "label": "Embers",
+          "help": "embers drifting up from the fire, and sparks thrown as you move",
+          "default": 6,
+          "type": "slider",
+          "min": 0,
+          "max": 16,
+          "step": 1,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.embers",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.pilot",
+          "label": "Pilot light",
+          "help": "seconds of stillness before the torch sinks to a glowing ember (0 = never). The ember is about a third less work than the resting torch, and it never goes out; for nothing at rest, turn Fire on the pointer off",
+          "default": 45,
+          "type": "slider",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.pilot",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Hellfire · Plume",
+      "subtitle": "the flame while you move (below the scorch speed)",
+      "options": [
+        {
+          "key": "hellfire.plume",
+          "label": "Trail body",
+          "help": "the body of fire left along your path as you move: how full it is and how long it burns",
+          "default": 0.7,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.plume",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.feathers",
+          "label": "Feather fineness",
+          "help": "how fine the feathery barbs along the moving flame are",
+          "default": 0.55,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.feathers",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.ruffle",
+          "label": "Ruffle",
+          "help": "how much the feathers ruffle as you move and flare when you turn",
+          "default": 0.6,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.ruffle",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.lag",
+          "label": "Lean",
+          "help": "how far the fire leans and streams back behind a moving pointer",
+          "default": 1.6,
+          "type": "slider",
+          "min": 0.3,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.lag",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.wake",
+          "label": "Wisps",
+          "help": "small soft tufts of flame that peel off the fire as you move",
+          "default": 0.6,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.wake",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Hellfire · Scorch",
+      "subtitle": "the burning trail a fast swipe leaves",
+      "options": [
+        {
+          "key": "hellfire.scorch",
+          "label": "Scorch trail",
+          "help": "fast moves drag a burning line that chars, smolders and heals",
+          "default": "on",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "help": "fast moves leave a burning, charring trail",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-scorch-on.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "help": "the torch only, never a scorch",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-scorch-off.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "hellfire.threshold",
+          "label": "Scorch speed",
+          "help": "how fast you have to move to light the trail",
+          "default": 1400,
+          "type": "slider",
+          "min": 300,
+          "max": 6000,
+          "step": 50,
+          "unit": "px/s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.threshold",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.flame_height",
+          "label": "Flame height",
+          "help": "how tall the trail flames reach",
+          "default": 72,
+          "type": "slider",
+          "min": 10,
+          "max": 200,
+          "step": 2,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.flame_height",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.flame_intensity",
+          "label": "Flame intensity",
+          "help": "how hard the trail flames roar, and how long the white-hot front behind the cursor is",
+          "default": 1,
+          "type": "slider",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.flame_intensity",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.sparks",
+          "label": "Sparks",
+          "help": "sparks thrown per 100 px of blazing trail",
+          "default": 10,
+          "type": "slider",
+          "min": 0,
+          "max": 40,
+          "step": 1,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.sparks",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.spark_life",
+          "label": "Spark life",
+          "help": "seconds a spark glows",
+          "default": 0.7,
+          "type": "slider",
+          "min": 0.1,
+          "max": 3,
+          "step": 0.1,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.spark_life",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.char_darkness",
+          "label": "Char darkness",
+          "help": "how black the burn mark is",
+          "default": 0.8,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.char_darkness",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.char_width",
+          "label": "Scorch width",
+          "help": "width of the burn mark at full blaze (wider on the fastest stretch)",
+          "default": 20,
+          "type": "slider",
+          "min": 2,
+          "max": 60,
+          "step": 1,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.char_width",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.smolder",
+          "label": "Smolder time",
+          "help": "seconds the cracks glow, cooling from orange to dull red",
+          "default": 2.4,
+          "type": "slider",
+          "min": 0.2,
+          "max": 8,
+          "step": 0.1,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.smolder",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.heal",
+          "label": "Heal time",
+          "help": "seconds the crust takes to blow away as ash",
+          "default": 1.6,
+          "type": "slider",
+          "min": 0.2,
+          "max": 10,
+          "step": 0.1,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.heal",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.cracks",
+          "label": "Crack detail",
+          "help": "how finely the crust cracks into glowing plates",
+          "default": 0.6,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.cracks",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Hellfire · Fire",
+      "subtitle": "color and strength of the whole fire",
+      "options": [
+        {
+          "key": "hellfire.heat",
+          "label": "Heat haze",
+          "help": "how strongly the hot air bends what is around the fire (0 = off; 1 is deliberately too much; needs the Outline plugin)",
+          "default": 0.4,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/hellfire-heat.jpg"
+          }
+        },
+        {
+          "key": "hellfire.heat_radius",
+          "label": "Heat radius",
+          "help": "how far the shimmer of hot air reaches around your pointer in every direction (0 = only the column above the fire)",
+          "default": 140,
+          "type": "slider",
+          "min": 0,
+          "max": 320,
+          "step": 10,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/fluid/previews/hellfire-heat_radius.jpg"
+          }
+        },
+        {
+          "key": "hellfire.heat_redraw",
+          "label": "Heat redraw",
+          "help": "how far around your pointer the screen is redrawn while heat shows; raise it if you see a faint flicker by the cursor (0 = only what changed, 1000 = the whole screen, the most work)",
+          "default": 0,
+          "type": "slider",
+          "min": 0,
+          "max": 1000,
+          "step": 20,
+          "unit": "px",
+          "preview": "none: This trades work for steadiness; a still picture looks the same at every value."
+        },
+        {
+          "key": "hellfire.fire",
+          "label": "Fire color",
+          "help": "the color of the whole fire",
+          "default": "deck",
+          "type": "choice",
+          "layout": "tiles",
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Deck pick",
+              "help": "BrOS pick per deck: warm inferno on Hellfire, your deck's colors elsewhere",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-fire-deck.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "match",
+              "label": "Match window fire",
+              "help": "the same color as your window-close fire",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-fire-match.jpg"
+              }
+            },
+            {
+              "value": "inferno",
+              "label": "Inferno",
+              "help": "classic amber, orange and white-hot",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-fire-inferno.jpg"
+              }
+            },
+            {
+              "value": "spirit",
+              "label": "Spirit",
+              "help": "blue spirit fire",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-fire-spirit.jpg"
+              }
+            },
+            {
+              "value": "hellfire",
+              "label": "Hellfire",
+              "help": "acid green hellfire",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-fire-hellfire.jpg"
+              }
+            },
+            {
+              "value": "palette",
+              "label": "Deck colors",
+              "help": "your deck's rainbow with white-hot cores",
+              "preview": {
+                "image": "{root}/fluid/previews/hellfire-fire-palette.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "hellfire.intensity",
+          "label": "Intensity",
+          "help": "everything at once",
+          "default": 1,
+          "type": "slider",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.intensity",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.smoke",
+          "label": "Smoke",
+          "help": "thin smoke off the smoldering trail",
+          "default": 0.3,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-hellfire.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "hellfire.smoke",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "hellfire.heat_windows",
+          "label": "Heat over windows",
+          "help": "how much of the heat also bends your windows and the bar (0 = only the desktop behind them; 1 = everything equally); your cursor always stays crisp",
+          "default": 0.7,
+          "type": "slider",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/hellfire-heat_windows.jpg"
+          }
+        }
+      ]
+    },
+    {
+      "title": "ADHD",
+      "subtitle": "used when ADHD follows the mouse",
+      "options": [
+        {
+          "key": "adhd.preset",
+          "label": "Presets",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "cruise",
+          "help": "a starting point: sets the sliders below in one go",
+          "choices": [
+            {
+              "value": "cruise",
+              "label": "Cruise",
+              "help": "the BrOS pick: a big sunset that stretches into level steps, a chrome glint, a gentle screen slip",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-preset-cruise.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "presenter",
+              "label": "Presenter",
+              "help": "a calm highlight: the sun barely stretches, no screen slip, no glint",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-preset-presenter.jpg"
+              }
+            },
+            {
+              "value": "slices",
+              "label": "Slices",
+              "help": "four long level slabs joined by lines of light instead of the stepped ribbon, with fine scanlines in the top half",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-preset-slices.jpg"
+              }
+            },
+            {
+              "value": "afterglow",
+              "label": "Afterglow",
+              "help": "everything up: a bigger sun, a long stretch, bold steps, more slip",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-preset-afterglow.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "ADHD: sun",
+      "subtitle": "used when ADHD follows the mouse",
+      "options": [
+        {
+          "key": "adhd.sun_size",
+          "label": "Sun size",
+          "help": "how wide the resting sun is behind your pointer",
+          "type": "slider",
+          "default": 170,
+          "min": 60,
+          "max": 400,
+          "step": 5,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.sun_size",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.halo",
+          "label": "Halo",
+          "help": "the warm light around the resting sun",
+          "type": "slider",
+          "default": 0.3,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.halo",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.glow",
+          "label": "Glow",
+          "help": "the glow off the sun and its bars",
+          "type": "slider",
+          "default": 0.32,
+          "min": 0,
+          "max": 1,
+          "step": 0.02,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.glow",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.sink",
+          "label": "Sink",
+          "help": "how far the sun dips toward its horizon while you move fast, in sun radii (0 = it stays up)",
+          "type": "slider",
+          "default": 0.4,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.sink",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.front",
+          "label": "Over windows",
+          "help": "how strongly the sun shows in front of a window while your pointer is over one (0 = never; your cursor stays on top)",
+          "type": "slider",
+          "default": 0.42,
+          "min": 0,
+          "max": 1,
+          "step": 0.02,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.front",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "ADHD: stretch",
+      "subtitle": "used when ADHD follows the mouse",
+      "options": [
+        {
+          "key": "adhd.style",
+          "label": "Style",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "ribbon",
+          "help": "how the sun's slices stretch behind you",
+          "choices": [
+            {
+              "value": "ribbon",
+              "label": "Ribbon",
+              "help": "each slice becomes a level staircase of steps: one stretched sun at any length",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-style-ribbon.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "slices",
+              "label": "Slices",
+              "help": "the four slices as four long level slabs, joined by thin lines of light into one staircase",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-style-slices.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "adhd.stretch",
+          "label": "Stretch",
+          "help": "the longest the sun stretches behind a fast move, in sun widths (0 = it never stretches)",
+          "type": "slider",
+          "default": 4,
+          "min": 0,
+          "max": 10,
+          "step": 0.5,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.stretch",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.lag",
+          "label": "Trail",
+          "help": "how much of your recent path the stretched sun covers, in seconds of movement",
+          "type": "slider",
+          "default": 0.34,
+          "min": 0.05,
+          "max": 1,
+          "step": 0.01,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.lag",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.step_size",
+          "label": "Step length",
+          "help": "ribbon: how long each step of the staircase is, in sun radii (short steps look smooth, long steps look bold)",
+          "type": "slider",
+          "default": 0.55,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.step_size",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.slab_height",
+          "label": "Bar height",
+          "help": "how tall the stretched bars are",
+          "type": "slider",
+          "default": 1,
+          "min": 0.5,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.slab_height",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.ghost",
+          "label": "Linking light",
+          "help": "slices: the thin lines of light that join the four slabs into one staircase (0 = none)",
+          "type": "slider",
+          "default": 0.6,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.ghost",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "ADHD: top half",
+      "subtitle": "used when ADHD follows the mouse",
+      "options": [
+        {
+          "key": "adhd.cap",
+          "label": "Top half",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "glint",
+          "help": "what the solid top half of the sun does while it stretches",
+          "choices": [
+            {
+              "value": "glint",
+              "label": "Chrome glint",
+              "help": "a glint slides across it as you move, with a bright rim on its edge",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-cap-glint.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "scanlines",
+              "label": "Scanlines",
+              "help": "fine scanlines inside it",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-cap-scanlines.jpg"
+              }
+            },
+            {
+              "value": "plain",
+              "label": "Plain",
+              "help": "solid sunset color only",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-cap-plain.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "adhd.taper",
+          "label": "Taper",
+          "help": "how much the stretched top half narrows toward its end (0 = full height all the way)",
+          "type": "slider",
+          "default": 0.15,
+          "min": 0,
+          "max": 0.6,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.taper",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.glint",
+          "label": "Glint",
+          "help": "how bright the chrome glint is",
+          "type": "slider",
+          "default": 0.8,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.glint",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "ADHD: screen",
+      "subtitle": "used when ADHD follows the mouse",
+      "options": [
+        {
+          "key": "adhd.shift",
+          "label": "Screen slip",
+          "help": "how far the screen slips sideways in rows between the stretched bars (0 = off)",
+          "type": "slider",
+          "default": 6.5,
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.shift",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.shift_windows",
+          "label": "Slip over windows",
+          "help": "how much of the slip also bends your windows and the bar (0 = only the desktop behind them); your cursor always stays crisp",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.shift_windows",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "ADHD: timing",
+      "subtitle": "used when ADHD follows the mouse",
+      "options": [
+        {
+          "key": "adhd.fold_back",
+          "label": "Fold back",
+          "help": "seconds each bar takes to slide home after you stop (the far end goes first)",
+          "type": "slider",
+          "default": 0.3,
+          "min": 0.05,
+          "max": 1.5,
+          "step": 0.05,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.fold_back",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.rise",
+          "label": "Rise",
+          "help": "seconds the sun takes to rise back up once everything is home",
+          "type": "slider",
+          "default": 0.6,
+          "min": 0.1,
+          "max": 3,
+          "step": 0.1,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.rise",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "adhd.sunset",
+          "label": "Sunset",
+          "help": "seconds the sun takes to set before the effect goes idle (0 = it just goes)",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.1,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-adhd.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "adhd.sunset",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "ADHD: colors",
+      "subtitle": "used when ADHD follows the mouse",
+      "options": [
+        {
+          "key": "adhd.palette",
+          "label": "Colors",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "deck",
+          "help": "the sun's colors",
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Sunset",
+              "help": "the Vaporwave sun: yellow at the top through orange and pink to violet",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-palette-deck.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "rainbow",
+              "label": "Deck rainbow",
+              "help": "the rainbow of the deck you ride",
+              "preview": {
+                "image": "{root}/fluid/previews/adhd-palette-rainbow.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Zalgo",
+      "subtitle": "used when Zalgo follows the mouse",
+      "options": [
+        {
+          "key": "zalgo.preset",
+          "label": "Presets",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "zalgo",
+          "help": "a starting point: sets the sliders below in one go",
+          "choices": [
+            {
+              "value": "elegant",
+              "label": "Elegant",
+              "help": "a living cyan and magenta shimmer you could work with all day; rare, tiny bursts",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-preset-elegant.jpg"
+              }
+            },
+            {
+              "value": "zalgo",
+              "label": "Zalgo",
+              "help": "the BrOS pick: obviously glitched, your cursor still easy to follow, a turning ring while you rest",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-preset-zalgo.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "max",
+              "label": "Max",
+              "help": "nothing held back: pure color planes, shearing slabs, a smear that holds and blooms, lost hold, multiplying ghosts",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-preset-max.jpg"
+              }
+            },
+            {
+              "value": "steady",
+              "label": "Steady",
+              "help": "the glitch without flicker: reduced flashing, a crisp cursor, a quiet resting shimmer",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-preset-steady.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Zalgo: glitch",
+      "subtitle": "used when Zalgo follows the mouse",
+      "options": [
+        {
+          "key": "zalgo.glitch",
+          "label": "Glitch",
+          "help": "how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back",
+          "type": "slider",
+          "default": 0.55,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.glitch",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.split",
+          "label": "Color split",
+          "help": "how far the colors split apart around your pointer (chromatic aberration)",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.split",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.planes",
+          "label": "Split colors",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "deck",
+          "help": "the two colors the split separates into",
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Deck cyan and magenta",
+              "help": "your deck's own two colors",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-planes-deck.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "rgb",
+              "label": "Classic RGB",
+              "help": "red, green and blue, like an old monitor",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-planes-rgb.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "zalgo.bend",
+          "label": "Bend",
+          "help": "the digital heat haze that bends what is around your pointer",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.bend",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.steps",
+          "label": "Breaks into steps",
+          "help": "how readily the haze breaks into hard steps when you move",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.steps",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.tears",
+          "label": "Tears",
+          "help": "thin tears flicking through the glitch (0 = none)",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.tears",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.drag",
+          "label": "Smear",
+          "help": "a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.drag",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.wake_heal",
+          "label": "Smear heals in",
+          "help": "how long the smear takes to heal",
+          "type": "slider",
+          "default": 1,
+          "min": 0.25,
+          "max": 3,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.wake_heal",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Zalgo: rest",
+      "subtitle": "used when Zalgo follows the mouse",
+      "options": [
+        {
+          "key": "zalgo.ring",
+          "label": "Ring",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "on",
+          "help": "while you rest, a cyan and magenta ring turns around your cursor",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "help": "a turning ring around the cursor",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-ring-on.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "help": "no ring",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-ring-off.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "zalgo.orbit",
+          "label": "Orbit",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "on",
+          "help": "while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "help": "the fringes orbit",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-orbit-on.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "help": "the fringes stay put",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-orbit-off.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "zalgo.rim",
+          "label": "Rim",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "off",
+          "help": "while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "help": "a turning rim on the edge",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-rim-on.jpg"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "help": "no rim",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-rim-off.jpg"
+              },
+              "pick": true
+            }
+          ]
+        },
+        {
+          "key": "zalgo.turn",
+          "label": "Turn time",
+          "help": "seconds for one full turn of the ring, orbit and rim",
+          "type": "slider",
+          "default": 6,
+          "min": 2,
+          "max": 20,
+          "step": 0.5,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.turn",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.spin",
+          "label": "Turns for",
+          "help": "how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work",
+          "type": "slider",
+          "default": 60,
+          "min": 0,
+          "max": 300,
+          "step": 5,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.spin",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.wind_down",
+          "label": "Winds down over",
+          "help": "how long the turning takes to slow to a stop",
+          "type": "slider",
+          "default": 8,
+          "min": 0,
+          "max": 30,
+          "step": 1,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.wind_down",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.idle",
+          "label": "Resting shimmer",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "restless",
+          "help": "how alive the glitch stays around your pointer after the turning stops",
+          "choices": [
+            {
+              "value": "barely",
+              "label": "Barely there",
+              "help": "a faint bend and split, a tiny tear now and then",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-idle-barely.jpg"
+              }
+            },
+            {
+              "value": "alive",
+              "label": "Clearly alive",
+              "help": "breathing around the pointer; text stays easy to read",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-idle-alive.jpg"
+              }
+            },
+            {
+              "value": "restless",
+              "label": "Restless",
+              "help": "the BrOS pick: a bigger field, more split, small slips",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-idle-restless.jpg"
+              },
+              "pick": true
+            }
+          ]
+        },
+        {
+          "key": "zalgo.shimmer",
+          "label": "Shimmer lasts",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "five",
+          "help": "how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing",
+          "choices": [
+            {
+              "value": "one",
+              "label": "1 minute",
+              "help": "",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-shimmer-one.jpg"
+              }
+            },
+            {
+              "value": "two",
+              "label": "2 minutes",
+              "help": "",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-shimmer-two.jpg"
+              }
+            },
+            {
+              "value": "five",
+              "label": "5 minutes",
+              "help": "the BrOS pick",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-shimmer-five.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "fifteen",
+              "label": "15 minutes",
+              "help": "",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-shimmer-fifteen.jpg"
+              }
+            },
+            {
+              "value": "lock",
+              "label": "Until the screen locks",
+              "help": "",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-shimmer-lock.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Zalgo: bursts",
+      "subtitle": "used when Zalgo follows the mouse",
+      "options": [
+        {
+          "key": "zalgo.bursts",
+          "label": "Bursts",
+          "help": "how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.bursts",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.burst_size",
+          "label": "Burst strength",
+          "help": "how hard a burst shoves the picture sideways",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.burst_size",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.blocks",
+          "label": "Rotten blocks",
+          "help": "broken video blocks riding in the bursts",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.blocks",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Zalgo: particles",
+      "subtitle": "used when Zalgo follows the mouse",
+      "options": [
+        {
+          "key": "zalgo.dust",
+          "label": "Glitch dust",
+          "help": "stuck pixels shed by your pointer as it moves (0 = none)",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.dust",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.shards",
+          "label": "Shards",
+          "help": "little corrupted pieces of the screen that break off and drift away (0 = none)",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.shards",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "zalgo.ghosts",
+          "label": "Ghost cursors",
+          "help": "stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)",
+          "type": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "unit": "x",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.ghosts",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Zalgo: comfort",
+      "subtitle": "used when Zalgo follows the mouse",
+      "options": [
+        {
+          "key": "zalgo.reduce_flashing",
+          "label": "Reduce flashing",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "off",
+          "help": "accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "help": "holds and fades instead of flicker",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-reduce_flashing-on.jpg"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "help": "the full glitch",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-reduce_flashing-off.jpg"
+              },
+              "pick": true
+            }
+          ]
+        },
+        {
+          "key": "zalgo.glitch_cursor",
+          "label": "Glitch the cursor too",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "on",
+          "help": "the cursor bends and splits with everything around it; off keeps the cursor itself crisp",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "help": "the cursor glitches too",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-glitch_cursor-on.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "help": "the cursor stays crisp",
+              "preview": {
+                "image": "{root}/fluid/previews/zalgo-glitch_cursor-off.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "zalgo.cursor_size",
+          "label": "Cursor size",
+          "help": "your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)",
+          "type": "slider",
+          "default": 48,
+          "min": 16,
+          "max": 128,
+          "step": 2,
+          "unit": "px",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-zalgo.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "zalgo.cursor_size",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

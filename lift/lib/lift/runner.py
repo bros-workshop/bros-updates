@@ -51,19 +51,22 @@ class Config:
     def as_dict(self):
         return {k: v for k, v in self.__dict__.items()}
 
-    def estimate_s(self, scenarios, periods=None) -> float:
+    def estimate_s(self, scenarios, periods=None, timings=None, max_rounds=False) -> float:
         """Minimum hands-off time (adaptive rounds can add to it). periods: {id: event period}."""
         periods = periods or {}
+        timings = timings or {}
+        rounds = self.max_rounds if max_rounds else self.min_rounds
         per_window = self.window_s + self.settle_s
         t = 0.0
         for s in scenarios:
             if s == "null":
-                t += self.null_rounds * 2 * per_window
+                t += self.warm_s + self.null_rounds * 2 * per_window
             elif s == "idle":
-                t += self.idle_windows * per_window
+                t += self.warm_s + self.idle_windows * per_window
             else:
                 w = max(self.window_s, 4 * periods[s]) if periods.get(s) else self.window_s
-                t += 2 * self.warm_s + self.min_rounds * 2 * (w + self.settle_s) + 1
+                settle, cap = timings.get(s, (0, math.inf))
+                t += 2 * max(self.warm_s, settle) + rounds * 2 * (min(w, cap) + max(self.settle_s, settle)) + 1
         return t + self.startup_s
 
 
@@ -111,7 +114,10 @@ class Runner:
         """Event loops need several events per window, or the count quantizes the energy."""
         if scn.kind == "event" and scn.period_s:
             return max(self.cfg.window_s, 4 * float(scn.period_s))
-        return self.cfg.window_s
+        return min(self.cfg.window_s, getattr(scn, "spec", {}).get("max_window_s", math.inf))
+
+    def settle_len(self, scn, base):
+        return max(base, getattr(scn, "spec", {}).get("settle_s", 0))
 
     def window(self, scn):
         r = self.meter.window(self.window_len(scn), groups=self._groups, abort=self._check_abort)
@@ -147,10 +153,15 @@ class Runner:
         scn.apply(self.ctx, phase)
         if scn.kind == "event":
             scn.events()  # don't count events from the settle period
-        self._settle(self.cfg.settle_s)
+        self._settle(self.settle_len(scn, self.cfg.settle_s))
         if scn.kind == "event":
             scn.events()
-        return self.window(scn)
+        applied = scn.readback(self.ctx, phase)
+        result = self.window(scn)
+        if applied is not None:
+            scn.check_driver()
+            result["applied"] = applied
+        return result
 
     # -------------------------------------------------------------------------------------- scenarios
     def run_one(self, sid):
@@ -244,10 +255,10 @@ class Runner:
     def _ab(self, scn):
         cfg = self.cfg
         # warm-up: both states once, discarded (clocks, caches, first-frame costs)
-        scn.apply(self.ctx, "B")
-        self._settle(cfg.warm_s)
-        scn.apply(self.ctx, "A")
-        self._settle(cfg.warm_s)
+        for phase in ("B", "A"):
+            scn.apply(self.ctx, phase)
+            self._settle(self.settle_len(scn, cfg.warm_s))
+            scn.readback(self.ctx, phase)
         a_vals, b_vals, wins, flags = {}, {}, [], []
         events_b = []
         rounds = redo = 0
@@ -295,7 +306,7 @@ class Runner:
             events_b = [self.window_len(scn) / float(scn.period_s)] * max(1, rounds)
             flags.append("events-estimated-from-period")
         res = {"rounds": rounds, "redone": redo, "metrics": metrics, "flags": flags, "windows": wins,
-               "method": f"ABBA x{rounds}, {self.window_len(scn):g} s windows, {cfg.settle_s:g} s settle, {cfg.warm_s:g} s warm-up"}
+               "method": f"ABBA x{rounds}, {self.window_len(scn):g} s windows, {self.settle_len(scn, cfg.settle_s):g} s settle, {self.settle_len(scn, cfg.warm_s):g} s warm-up"}
         if scn.kind == "event":
             res["period_s"] = scn.period_s
             ev = S.mean(events_b) if events_b else 0
@@ -317,6 +328,8 @@ class Runner:
             out["flags"] = sorted(set(r["flags"]))
         if busy and (r["top_cpu"] or r["top_gpu"]):
             out["top"] = {"cpu": r["top_cpu"][:3], "gpu": r["top_gpu"][:3]}
+        if r.get("applied") is not None:
+            out["applied"] = r["applied"]
         if r.get("events"):
             out["events"] = r["events"]
         return out

@@ -336,13 +336,16 @@ root_components() { # [--uninstall | --planned]: components whose install-root s
 
 ROOT_LIST=()  # uninstall: decided before the components unregister themselves
 root_step() { # [--uninstall]
-    local comps=() cmd c fingerprint
-    if [ "$FIXED_INSTALLED" = 1 ]; then
-        if [ "$LEGACY_RESUME" = 1 ]; then
-            bro_sudo "$FIXED_RUNTIME/bro-fixed-release-bootstrap.py" --prepare-legacy || return
-        fi
+    local comps=() cmd c fingerprint sudo_runner=bro_sudo
+    if [ "$FIXED_INSTALLED" = 1 ] && [ "$LEGACY_RESUME" = 0 ]; then
         return
     fi
+    if [ "$LEGACY_RESUME" = 1 ] && [ -x "$FIXED_RUNTIME/bro-fixed-release-bootstrap.py" ]; then
+        bro_legacy_sudo "$FIXED_RUNTIME/bro-fixed-release-bootstrap.py" --prepare-legacy \
+            "$HYPRBRO_ROOT" "$HYPRBRO_STATE" "$HYPRBRO_CONFIG" "$HYPRBRO_LIB"
+        return
+    fi
+    # A previous preflight can leave a diagnostics directory before installing the bootstrap.
     if [ ${#ROOT_LIST[@]} -gt 0 ]; then comps=("${ROOT_LIST[@]}"); else mapfile -t comps < <(root_components "$@"); fi
     if [ ${#comps[@]} -eq 0 ]; then
         if [ "${1:-}" = --uninstall ]; then bro_ok "no root parts to take out"; else bro_ok "root parts unchanged since the last install (no sudo needed; --force-root to redo)"; fi
@@ -364,7 +367,11 @@ root_step() { # [--uninstall]
         return 0
     fi
     bro_say "  one sudo for: ${comps[*]}"
-    if bro_sudo "${cmd[@]}"; then
+    if [ "${1:-}" != --uninstall ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
+        [ "${HYPRBRO_UPDATE_SUDO:-}" = 1 ] && [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ]; then
+        sudo_runner=bro_legacy_sudo
+    fi
+    if "$sudo_runner" "${cmd[@]}"; then
         if [ "${1:-}" != --uninstall ]; then
             for c in "${comps[@]}"; do
                 if fingerprint=$(root_fingerprint "$c"); then
@@ -515,7 +522,14 @@ if [ "$mode" = uninstall ]; then
         [ -x "$d/hooks/install" ] || continue
         c="${d##*/}"
         if [ "$partial" = 0 ] && ! bro_installed "$c" && [ ! -e "$HYPRBRO_STATE/manifest/$c.tsv" ]; then continue; fi
-        if user_hook "$d" --uninstall; then bro_ok "$c"; else FAILED+=("$c"); fi
+        if user_hook "$d" --uninstall; then
+            if [ "$partial" = 1 ] && [ "${HYPRBRO_UPDATE_COMPONENT_UNDO:-0}" = 0 ]; then
+                bro_record_removal "$c"
+            fi
+            bro_ok "$c"
+        else
+            FAILED+=("$c")
+        fi
     done
     bro_step "Root parts"
     root_step --uninstall || true
@@ -564,6 +578,14 @@ fi
 if [ "$NO_ROOT" = 0 ] && [ "$NO_PKG" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
    [ "${HYPRBRO_INSTALL_LOCKED:-}" = 1 ] && [ "${HYPRBRO_UPDATE_SUDO:-}" = 1 ] &&
    [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ]; then
+    # The old controller can stop renewing a valid ticket. Keep its terminal's
+    # ticket alive even while one component is still building.
+    legacy_install_pid=$$
+    (
+        while kill -0 "$legacy_install_pid" && sudo -n true; do sleep 30; done
+    ) <&0 >/dev/null 2>&1 &
+    legacy_ticket_pid=$!
+    trap 'kill "$legacy_ticket_pid" 2>/dev/null || true' EXIT
     python3 -IB "$HYPRBRO_ROOT/core/lib/fixed_desktop_outputs.py" capture "$HYPRBRO_ROOT" "$HOME" \
         "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
 fi
@@ -573,7 +595,9 @@ step spot "Spotting the rig" spot || bro_warn "Spotter failed; components use th
 if [ "$NO_PKG" = 0 ]; then step packages "Packages" packages; else bro_say "  · packages skipped"; fi
 # the release services run (committed code; docs/COMPONENTS.md §10) — before the components write their units
 rel_before=$(readlink "$HYPRBRO_LIB/release/current" 2>/dev/null || true)
-if [ -z "${HYPRBRO_STAGED_UPDATE:-}" ]; then
+# Reinstalling from current consumes the published snapshot. Advancing it here
+# would swap templates halfway through the same install if the checkout is ahead.
+if [ -z "${HYPRBRO_STAGED_UPDATE:-}" ] && [[ "$HYPRBRO_ROOT" != */release/current || ! -f "$HYPRBRO_ROOT/.hyprbro-release" ]]; then
     "$HYPRBRO_ROOT/core/libexec/bro-release" make --quiet || bro_warn "couldn't make a release; services run from the repo for now"
 fi
 while IFS= read -r d; do
@@ -589,7 +613,7 @@ while IFS= read -r d; do
             bro_die "$name failed (above). Fix it and run bro install again — it picks up right here."
         fi
     fi
-done < <(bro_components)
+done < <(bro_install_components)
 step activate "Switching Hyprland over" activate
 if ! step root "Root parts (pacman hook, boot bits)" root_step && [ -n "${HYPRBRO_STAGED_UPDATE:-}" ]; then
     bro_die "root hooks failed"

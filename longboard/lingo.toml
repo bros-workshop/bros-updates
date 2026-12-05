@@ -11,7 +11,7 @@ body = """
 tells every other component what to look like: the fire color, the window drop-ins, the cube's backdrop,
 the cursor, the plasma, the lock screen, even the boot screens.
 
-Six decks ship: `golden-era` (the default), `sunset-cruise`, `hellfire`, `brain-freeze`, `root-access`
+Six decks ship: `golden-era` (the default), `vaporwave`, `hellfire`, `hyperborea`, `hackerman`
 and `business` (color-true grays for color-sensitive work). Make your own with `bro deck new`.
 """
 see = ["concept:deck", "bro deck", "concept:house-style"]
@@ -43,7 +43,7 @@ usage = "bro deck COMMAND …"
 examples = [
     ["bro deck list", "every deck, ▶ = riding"],
     ["bro deck ride hellfire", "switch the whole look"],
-    ["bro deck preview brain-freeze", "palette + look in the terminal"],
+    ["bro deck preview hyperborea", "palette + look in the terminal"],
     ["bro deck set window.rounding 20", "rounder corners on the riding deck"],
 ]
 see = ["concept:deck", "concept:overrides", "recipe:change-look", "recipe:make-a-deck"]
@@ -78,7 +78,7 @@ flags = [
     { name = "--no-hooks", summary = "only write the resolved deck" },
     { name = "--only", arg = "COMP", values = "@components", summary = "run only these components' deck hooks" },
 ]
-examples = [["bro deck ride sunset-cruise", "vaporwave"], ["bro deck ride golden-era", "back to the default"]]
+examples = [["bro deck ride vaporwave", "neon grid and an endless sunset"], ["bro deck ride golden-era", "back to the default"]]
 see = ["bro oops", "concept:send-levels"]
 
 [[command]]
@@ -207,7 +207,7 @@ safety = "read"
 [[concept]]
 id = "deck"
 title = "Deck"
-names = ["decks", "theme", "themes", "preset", "skin", "look", "golden-era", "hellfire", "sunset-cruise", "brain-freeze", "root-access", "business"]
+names = ["decks", "theme", "themes", "preset", "skin", "look", "golden-era", "hellfire", "vaporwave", "hyperborea", "hackerman", "business", "sunset-cruise", "root-access", "brain-freeze", "brainfreeze"]
 summary = "a whole look in one word"
 headline = "A deck is a whole look in one word."
 body = """
@@ -217,10 +217,10 @@ plasma, lock screen and boot screens look like. One `bro deck ride NAME` changes
 
 The built-in decks:
 - `golden-era` — the default: rainbow everything, glass, wobble, springs
-- `sunset-cruise` — vaporwave peach → pink → violet, pearl glass
+- `vaporwave` — peach → pink → violet, neon grid, pearl glass
 - `hellfire` — molten red border, green glow, sharp corners, slam animations
-- `brain-freeze` — aurora ice, frosted glass, slow glacier border
-- `root-access` — phosphor green terminal vibes, square and snappy
+- `hyperborea` — aurora ice, frosted glass, slow glacier border
+- `hackerman` — phosphor green terminal vibes, square and snappy
 - `business` — color-true: grays, opaque, nothing glowing (for photo/color work)
 
 The deck is the look at full power; a power level (Send) only ever scales it down.
@@ -292,7 +292,7 @@ id = "make-a-deck"
 task = "make my own deck"
 names = ["own theme", "custom deck", "new deck", "my deck"]
 steps = [
-    ["bro deck new my-deck --from sunset-cruise", "a deck that extends another"],
+    ["bro deck new my-deck --from vaporwave", "a deck that extends another"],
     ["bro deck set --deck my-deck window.rounding 20", "change what you want (TAB lists the keys)"],
     ["cp ~/Pictures/wall.jpg ~/.config/hyprbro/decks/my-deck/wallpaper.jpg", "your wallpaper"],
     ["bro deck lint my-deck", "check it"],

@@ -21,6 +21,13 @@ t_done() {
     [ "$T_FAIL" -eq 0 ]
 }
 
+t_require_dry_run_world() {
+    if [[ "$W" == /tmp/* || "$(realpath -- "$W")" == /tmp/* ]]; then
+        echo "FAIL [$T_NAME]: The dry-run jail hides $W under its private /tmp. Run the tests with HOME outside /tmp." >&2
+        exit 1
+    fi
+}
+
 # t_world NAME: sets W (world root), HOME, XDG_*, PATH with stubs, R (repo copy) and exports HYPRBRO_ROOT=$R.
 t_world() {
     W=$(mktemp -d "$TMPDIR/world-$1-XXXX")

@@ -1,0 +1,80 @@
+{
+ "_doc": "Bruddy's bodies in rig units. 'stick' (chubby 0) and 'chubby' (chubby 1) are the ends of the user-facing `chubby` slider; every length and width interpolates. Clips are authored at author_chubby and adapted to any body by rig.adapt(). widths are full stroke widths of the white limb; outline is per side.",
+ "variants": {
+  "stick": {
+   "lengths": {
+    "spine": 24.0,
+    "neck": 4.0,
+    "head_r": 22.5,
+    "upper_arm": 12.5,
+    "forearm": 12.0,
+    "thigh": 16.0,
+    "shin": 15.5,
+    "foot": 4.2
+   },
+   "widths": {
+    "torso": 3.6,
+    "upper_arm": 3.3,
+    "forearm": 3.3,
+    "thigh": 3.3,
+    "shin": 3.3,
+    "hand_r": 2.7,
+    "foot_w": 4.0,
+    "outline": 1.35
+   },
+   "stand_height": 32.6,
+   "head_sink": 0.8,
+   "shoulder_spread": 2.6,
+   "shoulder_drop": 2.0,
+   "hip_spread": 2.4
+  },
+  "chubby": {
+   "lengths": {
+    "spine": 19.0,
+    "neck": 0.0,
+    "head_r": 23.5,
+    "upper_arm": 9.5,
+    "forearm": 8.5,
+    "thigh": 10.5,
+    "shin": 9.5,
+    "foot": 4.5
+   },
+   "widths": {
+    "torso": 19.0,
+    "upper_arm": 7.5,
+    "forearm": 6.8,
+    "thigh": 9.5,
+    "shin": 8.5,
+    "hand_r": 4.4,
+    "foot_w": 7.0,
+    "outline": 1.55
+   },
+   "stand_height": 24.4,
+   "head_sink": 0.66,
+   "shoulder_spread": 7.0,
+   "shoulder_drop": 6.5,
+   "hip_spread": 4.4
+  }
+ },
+ "limits": {
+  "_doc": "relative joint angles in degrees, applied when he is turned past 0.45 (facing us, image-plane 'backward' bends are legitimate foreshortening)",
+  "knee": [
+   -160,
+   6
+  ],
+  "elbow": [
+   -6,
+   165
+  ]
+ },
+ "colors": {
+  "body": "#ffffff",
+  "shade": "#d4cdee",
+  "far_body": "#e6e2f4",
+  "far_shade": "#bdb5de",
+  "outline": "#0b0912"
+ },
+ "ground_contact": "ankle height for a planted foot = foot_w/2 + outline (computed by rig.foot_y())",
+ "chubby": 0.2,
+ "author_chubby": 0.6
+}

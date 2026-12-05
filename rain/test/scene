@@ -11,7 +11,7 @@ mkdir -p "$HYPRBRO_STATE/installed"
 touch "$HYPRBRO_STATE/installed/"{longboard,rain}
 "$comp/hooks/install" >"$HOME/install.log"
 ride() { "$bro" deck ride "$1" >"$HOME/ride.log"; }
-ride root-access
+ride hackerman
 hyprctl eval "dofile([[$HYPRBRO_HYPR/hyprbro/48-rain.lua]])" >/dev/null
 python3 -I "$comp/test/lid.py" >"$HOME/lid.log" 2>&1 &
 lid_pid=$!
@@ -82,7 +82,7 @@ if [[ ${1:-} == --measure ]]; then
 fi
 ride business
 expect 0 business
-ride root-access
+ride hackerman
 expect 1 return
 "$bro" deck set wallpapers.mode variants >"$HOME/set.log"
 hyprctl dispatch 'hl.dsp.focus({workspace=2})' >/dev/null
@@ -153,7 +153,7 @@ rm "$HYPRBRO_RIG"
 expect 1 solid
 "$bro" wallpaper set "$HYPRBRO_ROOT/longboard/decks/business/wallpaper.jpg" >"$HOME/pick.log"
 expect 0 custom-picture
-ride root-access
+ride hackerman
 "$comp/bin/bro-rain" still
 expect 0 lift-preflight
 "$comp/hooks/lift" check rain

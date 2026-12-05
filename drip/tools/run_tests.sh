@@ -26,6 +26,7 @@ jail() { # HOME_DIR cmd...
     local h=$1; shift
     mkdir -p "$h/run"; chmod 700 "$h/run"
     env -i HOME="$h" PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="$h/run" HYPRBRO_ROOT="$root" HYPRBRO_NO_LIVE=1 \
+        HYPRBRO_STAGED_UPDATE="${HYPRBRO_STAGED_UPDATE:-}" HYPRBRO_INSTALL_LOCKED="${HYPRBRO_INSTALL_LOCKED:-}" \
         TMPDIR="$TMPDIR" LANG=C.UTF-8 "$@"
 }
 
@@ -138,7 +139,7 @@ if make -s harness >"$T/harness.build.log" 2>&1; then
     [ build/assets/window-terminal.rgba -nt assets/window-terminal.png ] || magick assets/window-terminal.png -depth 8 rgba:build/assets/window-terminal.rgba
     [ build/assets/bg.rgba -nt assets/bg.png ] || magick assets/bg.png -depth 8 rgba:build/assets/bg.rgba
     WS=$(magick assets/window-terminal.png -format '%wx%h' info:)
-    for fx in burn scatter glitch-out stardust liquid portal glitch; do
+    for fx in burn scatter glitch-out stardust liquid portal glitch spiral smoke shatter slime; do
         out=$(build/harness --window build/assets/window-terminal.rgba --wsize "$WS" --bg build/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
               --scale 1 --effect "$fx" --progress 0.4 --out "$T/frames" 2>&1); rc=$?
         out=$(sed -E '/^MESA-EGL: warning: (egl: failed to create dri2 screen|DRI2: failed to create screen)$/d' <<<"$out")
@@ -291,17 +292,75 @@ deck_state=$P/.local/state/hyprbro/deck.json
 deck_overrides=$P/.config/hyprbro/deck-overrides.json
 cp "$deck_state" "$T/original-state.json"
 cp "$deck_overrides" "$T/original-overrides.json"
-jq '.drip.open = "pebbles|portal|ink" | .drip.close = "slime" | .drip.per_app.retired = "slime" | .drip.random_open = "ink:2 portal:3"' "$T/original-state.json" > "$deck_state"
-jq '.decks["golden-era"].drip += {"open":"pebbles|portal|ink","close":"slime","combo":3,"random_open":"ink:2 portal:3","per_app":{"retired":"slime"}}' "$T/original-overrides.json" > "$deck_overrides"
+jq '.drip.open = "pebbles|portal|ink" | .drip.close = "shatter" | .drip.shatter_force = "violent" | .drip.per_app.retired = "shatter" | .drip.random_open = "ink:2 portal:3"' "$T/original-state.json" > "$deck_state"
+jq '.decks["golden-era"].drip += {"open":"pebbles|portal|ink","close":"shatter","shatter_force":"violent","combo":3,"random_open":"ink:2 portal:3","per_app":{"retired":"shatter"}}' "$T/original-overrides.json" > "$deck_overrides"
 cp "$deck_overrides" "$T/legacy-overrides.json"
-t "a saved mixed pool uses the supported members" test "$(pool drip get open_pool | jq -c .)" = '["portal"]'
-t "a shelved-only selection yields stock closing" test "$(pool drip get close | jq -r .)" = 'none'
-t "a shelved app rule uses stock motion for its direction" test "$(pool drip get app_rules | jq -r .retired.close)" = none
-t "saved weights pass only rig effects to the plugin" test "$(pool drip get random_open | jq -r .)" = 'portal:3'
-if pool drip set close slime >/dev/null 2>&1; then bad "new selections reject shelved effects"; else ok "new selections reject shelved effects"; fi
-t "reading a shelved choice preserves all saved overrides" cmp "$T/legacy-overrides.json" "$deck_overrides"
+t "a saved mixed pool canonicalizes legacy openings" test "$(pool drip get open_pool | jq -c .)" = '["spiral","portal","smoke"]'
+t "a saved Shatter selection is restored" test "$(pool drip get close | jq -r .)" = shatter
+t "a saved app rule retains Shatter" test "$(pool drip get app_rules | jq -r .retired.close)" = shatter
+t "a saved force preset resolves to a float" test "$(pool drip get shatter_force)" = 1.0
+t "saved weights canonicalize legacy openings" test "$(pool drip get random_open | jq -r .)" = 'smoke:2 portal:3'
+t "reading restored choices preserves all saved overrides" cmp "$T/legacy-overrides.json" "$deck_overrides"
 mv "$T/original-state.json" "$deck_state"
 mv "$T/original-overrides.json" "$deck_overrides"
+for descriptor in "$repo/customize/drip.json" "$root/topshelf/plugin/assets/customize/drip.json"; do
+    t "public opening choices in $(basename "$(dirname "$descriptor")")" jq -e '
+        ([.sections[0].options[] | select(.key == "open_pool").choices[].value] |
+          contains(["spiral", "smoke"]) and (index("pebbles") | not) and (index("ink") | not)) and
+        ([.sections[0].options[] | select(.key == "close_pool").choices[].value] |
+          contains(["shatter", "slime"]))
+    ' "$descriptor"
+done
+t "Shatter starts with Punchy force" test "$(pool fx get shatter_force)" = 0.5
+for preset in calm punchy violent; do
+    case "$preset" in calm) expected=0.0 ;; punchy) expected=0.5 ;; violent) expected=1.0 ;; esac
+    pool fx set shatter_force "$preset" >/dev/null
+    t "Shatter accepts force preset $preset" test "$(pool fx get shatter_force)" = "$expected"
+    t "Shatter force preset $preset emits a Lua float" grep -Fq "shatter_force = $expected " "$P/.config/hypr/hyprbro/60-drip.lua"
+done
+pool set fx shatter-force calm >/dev/null
+t "Lingo accepts a force preset by friendly key" test "$(pool fx get shatter_force)" = 0.0
+pool fx set shatter_force 0.37 >/dev/null
+t "Shatter accepts a custom force" test "$(pool fx get shatter_force)" = 0.37
+t "Shatter emits the custom force in Lua" grep -Fq 'shatter_force = 0.37 ' "$P/.config/hypr/hyprbro/60-drip.lua"
+for invalid in true false '[]' '{"force":0.37}' NaN Infinity -Infinity 1e999 -0.01 1.01 unknown; do
+    if jail "$P" bash "$repo/bin/bro-drip" set shatter_force "$invalid" >"$T/invalid-force.log" 2>&1; then
+        bad "owner setter rejects invalid Shatter force $invalid"
+    else
+        t "invalid Shatter force $invalid is rejected cleanly" grep -Fq 'shatter_force expects calm, punchy, violent or a number from 0 to 1' "$T/invalid-force.log"
+        t "rejected Shatter force $invalid preserves the saved force" test "$(pool fx get shatter_force)" = 0.37
+    fi
+done
+pool fx unset shatter_force >/dev/null
+t "unsetting Shatter force restores Punchy" test "$(pool fx get shatter_force)" = 0.5
+pool fx set close only shatter >/dev/null
+t "Shatter can be the sole close effect" test "$(pool fx get close_pool | jq -c .)" = '["shatter"]'
+pool fx set close shuffle >/dev/null
+t "Shatter stays out of the default close rotation" test "$(pool fx get close_pool | jq -c .)" = '["burn","scatter"]'
+t "Slime starts with one cut" test "$(pool fx get combo)" = 1
+pool fx set combo 3 >/dev/null
+t "Slime cut count reaches the Lua fragment" grep -Fq 'combo = 3' "$P/.config/hypr/hyprbro/60-drip.lua"
+for invalid in 0 4 1.5 true; do
+    if pool fx set combo "$invalid" >"$T/combo-invalid.log" 2>&1; then
+        bad "reject invalid Slime cut count $invalid"
+    else
+        t "rejected Slime cut count $invalid preserves the saved count" test "$(pool fx get combo)" = 3
+    fi
+done
+pool fx unset combo >/dev/null
+t "unsetting Slime cuts restores one" test "$(pool fx get combo)" = 1
+pool fx set close only slime >/dev/null
+t "Slime can be the sole close effect" test "$(pool fx get close_pool | jq -c .)" = '["slime"]'
+pool fx set close shuffle >/dev/null
+t "Slime stays out of the default close rotation" test "$(pool fx get close_pool | jq -c .)" = '["burn","scatter"]'
+pool fx set open only pebbles >/dev/null
+t "the public only route accepts the hidden Pebbles alias" test "$(pool fx get open | jq -r .)" = spiral
+pool fx set open only ink >/dev/null
+t "the public only route accepts the hidden Ink alias" test "$(pool fx get open | jq -r .)" = smoke
+pool fx set random_open 'pebbles:2 ink:1 portal:3' >/dev/null
+t "legacy weight setters use canonical names" test "$(pool fx get random_open | jq -r .)" = 'spiral:2 smoke:1 portal:3'
+pool fx set open shuffle >/dev/null
+t "Smoke colors reach a guarded plugin fragment option" grep -Eq 'smoke_theme = .*#[0-9a-f]{6} #[0-9a-f]{6} #[0-9a-f]{6}' "$P/.config/hypr/hyprbro/60-drip.lua"
 pool drip add open glitch >/dev/null
 pool drip add open glitch >/dev/null
 t "adding glitch twice only adds one member" test "$(pool drip get open_pool | jq -c .)" = '["stardust","liquid","portal","glitch"]'
@@ -327,8 +386,12 @@ mkdir -p "$P/.local/state/hyprbro/welcome"
 printf '%s\n' '{"motion":"less"}' >"$P/.local/state/hyprbro/welcome/state.json"
 jail "$P" bash hooks/install --fragment
 t "the Welcome preference activates reduced motion" grep -Fq 'enabled = false' "$P/.config/hypr/hyprbro/60-drip.lua"
+t "the fragment permits the Shatter reduced-motion fallback" grep -Fq 'shatter_reduced_motion = true' "$P/.config/hypr/hyprbro/60-drip.lua"
+jail "$P" HYPRBRO_SEND_NOW=locked-in bash hooks/install --fragment
+t "Locked In suppresses the Shatter fallback" grep -Fq 'shatter_reduced_motion = false' "$P/.config/hypr/hyprbro/60-drip.lua"
 jail "$P" HYPRBRO_MOTION=full bash hooks/install --fragment
 t "an explicit full-motion ride takes precedence for that run" grep -Fq 'enabled = true' "$P/.config/hypr/hyprbro/60-drip.lua"
+t "a full-motion ride clears the Shatter fallback flag" grep -Fq 'shatter_reduced_motion = false' "$P/.config/hypr/hyprbro/60-drip.lua"
 rm "$P/.local/state/hyprbro/welcome/state.json"
 pool drip set sound true >/dev/null
 pool drip set scanlines false >/dev/null

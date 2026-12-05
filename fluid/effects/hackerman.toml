@@ -1,0 +1,143 @@
+# Hackerman: the user-facing manifest (fluid/EFFECTS.md). The C side (hackerman.c) declares the same params with the
+# same defaults and ranges; fluid/test/run.sh effects compares them (fxbook --params).
+name = "hackerman"
+title = "Hackerman"
+blurb = "code rain falls out of your cursor along its path; when you rest, a quiet drizzle"
+decks = ["hackerman"]          # decks that pair it (a deck's own mouse.effect key wins; your pick wins over both)
+cost = "≈0.3 ms GPU per frame while you move, frames only when a glyph steps, nothing once it has fallen out"
+preview = "mouse-hackerman"      # fluid/previews/<preview>.webp (loop) and .jpg (still)
+
+[[param]]
+name = "density"
+label = "Density"
+help = "how many columns rain when you sweep (a slow drag only drips)"
+type = "num"
+default = 0.6
+min = 0.1
+max = 1.0
+step = 0.05
+more = ["more", "denser", "thicker", "up"]
+less = ["less", "sparser", "thinner", "down"]
+
+[[param]]
+name = "length"
+label = "Stream length"
+help = "how many glyphs trail behind each falling head"
+type = "num"
+default = 14
+min = 4
+max = 40
+step = 1
+more = ["more", "longer", "up"]
+less = ["less", "shorter", "down"]
+
+[[param]]
+name = "speed"
+label = "Fall speed"
+help = "glyphs per second each stream falls"
+type = "num"
+default = 16
+min = 4
+max = 40
+step = 1
+unit = "/s"
+more = ["more", "faster", "up"]
+less = ["less", "slower", "down"]
+
+[[param]]
+name = "size"
+label = "Glyph size"
+help = "glyph height in logical pixels (always drawn crisp, pixel for pixel)"
+type = "num"
+default = 26
+min = 10
+max = 40
+step = 1
+unit = "px"
+more = ["more", "bigger", "larger", "up"]
+less = ["less", "smaller", "tinier", "down"]
+
+[[param]]
+name = "glow"
+label = "Glow"
+help = "phosphor bloom around each glyph, strongest on the heads"
+type = "num"
+default = 0.5
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "brighter", "up"]
+less = ["less", "dimmer", "down"]
+
+[[param]]
+name = "drizzle"
+label = "Resting drizzle"
+help = "when the cursor rests, how often a thin stream drips from it (0 = none)"
+type = "num"
+default = 0.5
+min = 0.0
+max = 1.0
+step = 0.1
+more = ["more", "heavier", "up"]
+less = ["less", "lighter", "down"]
+
+[[param]]
+name = "brightness"
+label = "Brightness"
+help = "overall strength of the rain"
+type = "num"
+default = 1.0
+min = 0.2
+max = 1.0
+step = 0.05
+more = ["more", "brighter", "up"]
+less = ["less", "dimmer", "down"]
+
+[[param]]
+name = "smoke"
+label = "Smoked glass"
+help = "a dark glass strip behind each stream so the code reads over busy wallpapers (0 = none)"
+type = "num"
+default = 0.45
+min = 0.0
+max = 0.7
+step = 0.05
+more = ["more", "darker", "up"]
+less = ["less", "lighter", "down"]
+
+[[param]]
+name = "palette"
+label = "Colors"
+type = "choice"
+default = "deck"
+choices = [
+  ["deck", "Deck", "your deck's colors: on the Hackerman deck, the wallpaper rain's own greens"],
+  ["classic", "Classic green", "white-hot heads, phosphor-green tails"],
+  ["amber", "Amber", "an old amber terminal"],
+  ["rainbow", "Deck rainbow", "every stream takes one of your deck's rainbow colors"],
+]
+
+[[param]]
+name = "glyphs"
+label = "Glyphs"
+type = "choice"
+default = "katakana"
+choices = [
+  ["katakana", "Katakana", "half-width katakana and digits, like the Rain Check wallpaper"],
+  ["hex", "Hex", "0-9 and A-F"],
+  ["binary", "Binary", "ones and zeros"],
+  ["bro", "Bro words", "streams spell BRO, SEND IT, SUDO, ROOT, GAINS, HACK THE PLANET top to bottom"],
+]
+
+# Palettes -> the C side's `colors` (head, just behind the head, body, tail) and `tints` (rainbow: one per stream).
+# Entries: a deck palette key (fg, accent, accent2, bg, ...), rainbow.N, mix:A:B (the average), dim:A (half as
+# bright), or rrggbb. On the Hackerman deck the deck palette is fg c9ffd9, 64ffa0, accent 00ff66, 008033.
+[palettes.deck]
+colors = ["fg", "mix:fg:accent", "accent", "dim:accent"]
+[palettes.classic]
+colors = ["e6ffeb", "8cffa0", "00ff41", "006b1a"]
+[palettes.amber]
+colors = ["fff1d0", "ffc562", "ffb000", "6b3a00"]
+[palettes.rainbow]
+colors = ["fg", "mix:fg:accent", "accent", "dim:accent"]
+tints = "rainbow"

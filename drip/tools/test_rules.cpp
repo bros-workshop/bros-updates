@@ -31,6 +31,18 @@ int main() {
     // ---- kinds
     CHECK(drip::kindFromName("stardust") == Kind::STARDUST, "kind stardust");
     CHECK(drip::kindFromName("glitch-out") == Kind::GLITCH_OUT && drip::kindFromName("glitch_out") == Kind::GLITCH_OUT, "kind glitch-out aliases");
+    CHECK(drip::kindFromName("spiral") == Kind::SPIRAL && drip::kindFromName("pebbles") == Kind::SPIRAL,
+          "Spiral and the old Pebbles selector resolve to Spiral");
+    CHECK(drip::kindFromName("smoke") == Kind::SMOKE && drip::kindFromName("ink") == Kind::SMOKE,
+          "Smoke and the old Ink selector resolve to Smoke");
+    CHECK(drip::kindFromName("shatter") == Kind::SHATTER && drip::kindFromName("slime") == Kind::SLIME,
+          "Shatter and Slime are both available closing effects");
+    drip::SmokeTheme smokeTheme;
+    CHECK(drip::SmokeTheme::parse("#ff0000 #001100 #0000ff", smokeTheme)
+              && smokeTheme.muted[0] == 1.f && smokeTheme.surface[1] == 17.f / 255.f && smokeTheme.accent[2] == 1.f,
+          "Smoke theme parses the deck's muted, surface and accent colors");
+    CHECK(!drip::SmokeTheme::parse("#ffffff #000000 #beige0", smokeTheme) && smokeTheme.muted[0] == 1.f,
+          "an invalid Smoke theme preserves the prior colors");
     CHECK(drip::kindFromName("nope") == Kind::NONE, "unknown kind");
     CHECK(drip::isOpenKind(Kind::PORTAL) && !drip::isOpenKind(Kind::BURN), "open/close split");
     CHECK(drip::isGlitchKind(Kind::GLITCH) && drip::isGlitchKind(Kind::GLITCH_OUT) && !drip::isGlitchKind(Kind::STARDUST), "glitch kinds");

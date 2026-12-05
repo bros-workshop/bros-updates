@@ -1,0 +1,210 @@
+{
+ "_comment": "Bruddy's roulette overlay. Frame 0 = show bar 71 beat 1 (the 82-bar sheet); 60 fps; 840 frames (bars 71-77). Premultiplied RGBA. His head and the sack change deck exactly where each Prism wipe's front passes over them (prism_wipe.py: q = (x + y) / (w + h), the front crosses q = 0.5 on the bar line, stretch 1.25). Written by showoff/film/bruddy/roulette_clip.py.",
+ "clip": "bruddy-roulette.mov",
+ "frames": 840,
+ "fps": 60,
+ "show_bar_at_frame_0": 71,
+ "stands": {
+  "px": [
+   960.0,
+   1068.0
+  ],
+  "logical": [
+   640.0,
+   712.0
+  ],
+  "why": "the open strip under the windows, on the screen's bottom edge, centered: clear of the player and terminal content and of the deck name at the lower left; about 260 px tall"
+ },
+ "decks_by_bar": {
+  "71": "hackerman",
+  "72": "hellfire",
+  "73": "hyperborea",
+  "74": "vaporwave",
+  "75": "zalgo",
+  "76": "golden-era",
+  "77": "golden-era"
+ },
+ "wipes": [
+  {
+   "show_bar": 72,
+   "from": "hackerman",
+   "to": "hellfire",
+   "bar_line_s": 2.0,
+   "front_reaches_his_head_s": 2.0349,
+   "front_reaches_his_feet_s": 2.059
+  },
+  {
+   "show_bar": 73,
+   "from": "hellfire",
+   "to": "hyperborea",
+   "bar_line_s": 4.0,
+   "front_reaches_his_head_s": 4.0349,
+   "front_reaches_his_feet_s": 4.059
+  },
+  {
+   "show_bar": 74,
+   "from": "hyperborea",
+   "to": "vaporwave",
+   "bar_line_s": 6.0,
+   "front_reaches_his_head_s": 6.0349,
+   "front_reaches_his_feet_s": 6.059
+  },
+  {
+   "show_bar": 75,
+   "from": "vaporwave",
+   "to": "zalgo",
+   "bar_line_s": 8.0,
+   "front_reaches_his_head_s": 8.0349,
+   "front_reaches_his_feet_s": 8.059
+  },
+  {
+   "show_bar": 76,
+   "from": "zalgo",
+   "to": "golden-era",
+   "bar_line_s": 10.0,
+   "front_reaches_his_head_s": 10.0349,
+   "front_reaches_his_feet_s": 10.059
+  }
+ ],
+ "beats": [
+  {
+   "beat": 0,
+   "show_bar": 71,
+   "beat_in_bar": 1,
+   "touch": "knee"
+  },
+  {
+   "beat": 1,
+   "show_bar": 71,
+   "beat_in_bar": 2,
+   "touch": "knee"
+  },
+  {
+   "beat": 2,
+   "show_bar": 71,
+   "beat_in_bar": 3,
+   "touch": "knee"
+  },
+  {
+   "beat": 3,
+   "show_bar": 71,
+   "beat_in_bar": 4,
+   "touch": "instep"
+  },
+  {
+   "beat": 4,
+   "show_bar": 72,
+   "beat_in_bar": 1,
+   "touch": "instep"
+  },
+  {
+   "beat": 5,
+   "show_bar": 72,
+   "beat_in_bar": 2,
+   "touch": "instep"
+  },
+  {
+   "beat": 6,
+   "show_bar": 72,
+   "beat_in_bar": 3,
+   "touch": "knee"
+  },
+  {
+   "beat": 7,
+   "show_bar": 72,
+   "beat_in_bar": 4,
+   "touch": "instep"
+  },
+  {
+   "beat": 8,
+   "show_bar": 73,
+   "beat_in_bar": 1,
+   "touch": "header"
+  },
+  {
+   "beat": 9,
+   "show_bar": 73,
+   "beat_in_bar": 2,
+   "touch": "knee"
+  },
+  {
+   "beat": 10,
+   "show_bar": 73,
+   "beat_in_bar": 3,
+   "touch": "instep"
+  },
+  {
+   "beat": 11,
+   "show_bar": 73,
+   "beat_in_bar": 4,
+   "touch": "knee"
+  },
+  {
+   "beat": 12,
+   "show_bar": 74,
+   "beat_in_bar": 1,
+   "touch": "heel"
+  },
+  {
+   "beat": 13,
+   "show_bar": 74,
+   "beat_in_bar": 2,
+   "touch": "instep"
+  },
+  {
+   "beat": 14,
+   "show_bar": 74,
+   "beat_in_bar": 3,
+   "touch": "knee"
+  },
+  {
+   "beat": 15,
+   "show_bar": 74,
+   "beat_in_bar": 4,
+   "touch": "instep"
+  },
+  {
+   "beat": 16,
+   "show_bar": 75,
+   "beat_in_bar": 1,
+   "touch": "header"
+  },
+  {
+   "beat": 17,
+   "show_bar": 75,
+   "beat_in_bar": 2,
+   "touch": "instep"
+  },
+  {
+   "beat": 18,
+   "show_bar": 75,
+   "beat_in_bar": 3,
+   "touch": "instep"
+  },
+  {
+   "beat": 19,
+   "show_bar": 75,
+   "beat_in_bar": 4,
+   "touch": "knee"
+  },
+  {
+   "beat": 20,
+   "show_bar": 76,
+   "beat_in_bar": 1,
+   "touch": "big"
+  },
+  {
+   "beat": 22.0,
+   "show_bar": 76,
+   "beat_in_bar": 3.0,
+   "touch": "the sack lands on his ring head and stays"
+  },
+  {
+   "beat": 24.0,
+   "show_bar": 77,
+   "beat_in_bar": 1.0,
+   "touch": "he tips it into his hand; it pops out of existence"
+  }
+ ],
+ "music": "nothing needed: the roulette's own per-bar mixes; touches are on the beats"
+}

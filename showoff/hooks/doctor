@@ -10,11 +10,19 @@ missing=()
 [ -s "$lib/kickflip/current" ] || missing+=("kickflip (no cube act)")
 [ -x "$lib/zone/hyprbro-zone" ] || missing+=("zone (saver stills)")
 [ -x "$lib/bouncer/bouncer" ] || missing+=("bouncer (lock stills)")
+# the new show's files (clips, score, spectrum data): present and matching showoff/assets.manifest, or the classic reel plays
+comp="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+new=$(python3 -I -S -c 'import sys; sys.path.insert(0, sys.argv[1]); from showoff import live; b = live.problems(); print(("not installed" if not live.installed() else "%d of them missing or wrong, first: %s" % (len(b), b[0])) if b else "")' "$comp/lib" 2>/dev/null) \
+    || new="could not be checked"
 on=""
 [ -e "${XDG_RUNTIME_DIR:-/nonexistent}/hyprbro-showoff.json" ] && on=" (a show is on right now)"
 if [ ${#missing[@]} -gt 0 ]; then
-    echo "showoff: ready, without ${missing[*]}$on"
+    echo "showoff: ready, without ${missing[*]}${new:+; new show files: $new}$on"
     exit 1
 fi
-echo "showoff: ready: decks, drip, cube, saver and lock acts$on"
+if [ -n "$new" ]; then
+    echo "showoff: the classic reel is ready; new show files: $new$on"
+    exit 1
+fi
+echo "showoff: ready: the new show, and the classic reel's decks, drip, cube, saver and lock acts$on"
 exit 0

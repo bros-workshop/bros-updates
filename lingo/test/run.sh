@@ -218,7 +218,7 @@ bash -n "$W/gen.bash" && ok || no "generated bash completions don't parse"
 mkdir -p "$H/.local/share/fish/vendor_completions.d"; cp "$W/gen.fish" "$H/.local/share/fish/vendor_completions.d/bro.fish"
 J "$H" fish -c "complete -C 'bro '" >"$W/fish1" 2>&1; grep -q $'^deck\t' "$W/fish1" && grep -q $'^what\t' "$W/fish1" && ok || no "fish: bro <TAB>"
 J "$H" fish -c "complete -C 'bro send '" >"$W/fish2" 2>&1; grep -q $'^why\t' "$W/fish2" && ok || no "fish: bro send <TAB> (dynamic)"
-J "$H" fish -c "complete -C 'bro deck ride b'" >"$W/fish3" 2>&1; grep -q '^brain-freeze' "$W/fish3" && grep -q '^business' "$W/fish3" && ok || no "fish: bro deck ride b<TAB>"
+J "$H" fish -c "complete -C 'bro deck ride h'" >"$W/fish3" 2>&1; grep -q '^hackerman' "$W/fish3" && grep -q '^hellfire' "$W/fish3" && grep -q '^hyperborea' "$W/fish3" && ok || no "fish: bro deck ride h<TAB>"
 # bash, for real: the _bro function with COMP_WORDS
 cat >"$W/bt.sh" <<EOF
 source "$W/gen.bash"
@@ -320,7 +320,7 @@ grep -q "^bro send why" "$W/pal.txt" && ok || no "--print: se TAB wh ENTER -> 'b
 P "se|TAB|wh|ENTER"
 grep -q "STUB-BRO send why" "$W/pal.txt" && ok || no "standalone: Enter runs the move"
 P "de|TAB|ri|TAB|DOWN"
-grep -q "brain-freeze\|business" "$W/pal.txt" && ok || no "deck ride TAB -> decks"
+grep -q "hyperborea\|business" "$W/pal.txt" && ok || no "deck ride TAB -> decks"
 P "inst|ENTER"
 grep -q "again to run" "$W/pal.txt" && ok || no "careful move asks before running"
 grep -q "STUB-BRO" "$W/pal.txt" && no "careful move ran without confirmation" || ok
@@ -745,6 +745,7 @@ grep -rIn 'b''rOS' "$lingo" --exclude-dir=shots --exclude-dir=snap >/dev/null &&
 
 # =========================================================================================== shells (round 5)
 suite shells
+check "managed release roots in shell setup, completions and Lingo output" python3 -I "$here/stable_root.py"
 SH=$(world shells)
 mkdir -p "$SH/.local/state/hyprbro"; echo full-send >"$SH/.local/state/hyprbro/send"
 { [ -r /usr/share/cachyos-zsh-config/cachyos-config.zsh ] && echo 'source /usr/share/cachyos-zsh-config/cachyos-config.zsh'

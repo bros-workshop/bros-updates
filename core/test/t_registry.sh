@@ -107,6 +107,7 @@ check "--sudo-stdin: install ok ($(tail -n1 "$W/out"))" test "$rc" -eq 0
 check "--sudo-stdin: root step via sudo -S" grep -q "^sudo -S -p  env .*root-hooks.sh core alpha" "$CALLS"
 check_not "credential stays out of stdout, install logs and sudo argv" grep -rFq SYNTHETIC-STDIN-ONLY "$W/out" "$(st)/install" "$CALLS"
 if unshare --user --map-root-user true 2>/dev/null; then
+    t_require_dry_run_world
     cat >"$R/alpha/hooks/install-root" <<'HOOK'
 #!/bin/bash
 [[ -z ${_BRO_SUDO_PW+x} ]] && ! IFS= read -r line || exit 8

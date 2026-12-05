@@ -1,0 +1,9 @@
+[Unit]
+Description=BrOS Hyprland crash marker watcher
+
+[Path]
+PathChanged=@CACHE@/hyprland
+Unit=hyprbro-report@crash.service
+
+[Install]
+WantedBy=paths.target

@@ -1,0 +1,32 @@
+{
+  "name": "turn",
+  "_doc": "Walking, he slows over two steps, stops, glances back first (eyes lead), turns through facing-us (where the facing channel flips), and walks back the other way. Ends mid-stride, handing off to walk with facing -1.",
+  "duration": 2.6, "loop": false, "interp": "ease", "anchor": "ground",
+  "base": "stand",
+  "base_set": {"turn": 0.8, "spine": 5},
+  "view": {"w": 150, "h": 130, "anchor": [60, 16], "deck": "hackerman", "wall": [0.45, 0.6],
+           "set": [{"kind": "floor", "x0": -100, "x1": 200, "y": 0}]},
+  "beats": [
+    {"name": "action", "t0": 0.0, "t1": 0.75},
+    {"name": "anticipation", "t0": 0.75, "t1": 1.1, "hold": true},
+    {"name": "action", "t0": 1.1, "t1": 1.6},
+    {"name": "recovery", "t0": 1.6, "t1": 2.6}
+  ],
+  "keys": [
+    {"t": 0.0, "set": {"facing": 1}, "ease": "hold"},
+    {"t": 0.0, "set": {"root_x": 0.0, "root_y": 26.4, "leg_n": 20, "knee_n": -4, "leg_f": -18, "knee_f": -12, "foot_f": 12, "arm_n": -22, "arm_f": 22, "elbow_f": 26, "spine": 5, "gaze_x": 0.4}, "ease": "linear"},
+    {"t": 0.25, "set": {"root_x": 6.0, "root_y": 27.3, "leg_n": 0, "knee_n": -3, "leg_f": 4, "knee_f": -34, "foot_f": 0, "arm_n": 0, "arm_f": 0}, "ease": "linear"},
+    {"t": 0.5, "set": {"root_x": 11.0, "root_y": 26.6, "leg_n": -12, "knee_n": -8, "leg_f": 14, "knee_f": -4, "arm_n": 16, "arm_f": -16, "spine": 4}, "ease": "out"},
+    {"t": 0.75, "set": {"root_x": 13.0, "root_y": 27.0, "leg_n": -4, "knee_n": -5, "leg_f": 5, "knee_f": -4, "arm_n": 14, "elbow_n": 14, "arm_f": -14, "spine": 0, "gaze_x": 0.4}},
+    {"t": 0.95, "set": {"gaze_x": -0.85, "gaze_y": 0.05, "head": -4, "spine": 1}, "ease": "out"},
+    {"t": 1.1, "set": {"gaze_x": -0.85, "head": -4, "turn": 0.6, "leg_n": -2, "leg_f": 8, "knee_f": -10}},
+    {"t": 1.25, "set": {"turn": 0.02, "gaze_x": -0.7, "leg_n": 6, "knee_n": -14, "leg_f": -2, "knee_f": -4, "root_y": 26.6, "arm_n": 10, "arm_f": -10}, "ease": "hold"},
+    {"t": 1.26, "set": {"facing": -1, "turn": 0.02, "gaze_x": 0.7, "leg_n": -2, "knee_n": -4, "leg_f": 6, "knee_f": -14}},
+    {"t": 1.55, "set": {"facing": -1, "turn": 0.8, "gaze_x": 0.4, "head": 0, "leg_n": 4, "knee_n": -5, "leg_f": -4, "knee_f": -4, "root_y": 27.0, "arm_n": 14, "arm_f": -14, "spine": 3}},
+    {"t": 1.8, "set": {"root_x": 9.0, "root_y": 26.4, "leg_n": 20, "knee_n": -4, "leg_f": -18, "knee_f": -12, "foot_f": 12, "arm_n": -22, "arm_f": 22, "elbow_f": 26, "spine": 5}, "ease": "linear"},
+    {"t": 2.05, "set": {"root_x": 4.0, "root_y": 27.3, "leg_n": 0, "knee_n": -3, "leg_f": 4, "knee_f": -34, "foot_f": 0, "arm_n": 0, "arm_f": 0}, "ease": "linear"},
+    {"t": 2.3, "set": {"root_x": -1.5, "root_y": 26.4, "leg_n": -14, "knee_n": -10, "leg_f": 18, "knee_f": -4, "arm_n": 22, "arm_f": -22, "elbow_n": 26}, "ease": "linear"},
+    {"t": 2.6, "set": {"root_x": -7.0, "root_y": 27.3, "leg_n": 4, "knee_n": -34, "leg_f": 0, "knee_f": -3, "arm_n": 0, "arm_f": 0}},
+    {"t": 0.0, "set": {"eyes": "open"}, "ease": "hold"}
+  ]
+}

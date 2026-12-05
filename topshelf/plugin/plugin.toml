@@ -413,6 +413,16 @@ hover_highlight = false
 # ---------------------------------------------------------------- house-style panels (replace stock ones by binding)
 # volume widget -> audio, network widget -> wifi, SUPER+X -> shelf (see gen-noctalia.py / REPORT.md)
 [[panel]]
+id = "send"
+entry = "panel_send.luau"
+width = 412
+height = "content"
+max_height = 420
+placement = "attached"
+open_near_click = true
+dismiss_on_outside_click = true
+
+[[panel]]
 id = "audio"
 entry = "panel_audio.luau"
 width = 404

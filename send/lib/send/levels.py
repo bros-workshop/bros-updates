@@ -44,9 +44,11 @@ def decide(cfg: dict, inputs: dict, pin: str | None = None) -> dict:
     hot = inputs.get("hot")
     th = cfg.get("thermal") or {}
     if hot and th.get("enabled") and LEVELS.index(th.get("step", "chill")) > LEVELS.index(plevel):
-        return {"level": th["step"], "power_level": plevel, "mode": "auto",
-                "reasons": [f"CPU {inputs.get('temp_c', 0):.0f} °C (hot: ≥ {th['hot_c']:.0f} °C for {th['hold_s']:.0f} s, "
-                            f"back below {th['cool_c']:.0f} °C)"] + why}
+        temp = inputs.get("temp_c")
+        current = f"CPU {temp:.0f} °C" if temp is not None else "CPU temperature unavailable"
+        reason = (f"{current} (heat rule active: ≥ {th['hot_c']:.0f} °C for {th['hold_s']:.0f} s, "
+                  f"back below {th['cool_c']:.0f} °C)")
+        return {"level": th["step"], "power_level": plevel, "mode": "auto", "reasons": [reason] + why}
     return {"level": plevel, "power_level": plevel, "mode": "auto", "reasons": why}
 
 

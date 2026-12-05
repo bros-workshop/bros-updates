@@ -48,6 +48,13 @@ aliases = ["fluid"]
 backend = "plasma"
 profile = "get-set"
 
+[areas.mouse]
+prefixes = ["mouse"]
+aliases = ["mouse-effect", "mouse-effects"]
+backend = "mouse"
+profile = "get-set"
+keys = { "hackerman.density" = ["density"], "hackerman.length" = ["length"], "hackerman.speed" = ["speed"], "hackerman.size" = ["size"], "hackerman.drizzle" = ["drizzle"], "hackerman.glyphs" = ["glyphs"] }
+
 [areas.deck]
 prefixes = ["palette"]
 aliases = ["longboard"]
@@ -92,4 +99,9 @@ aliases = ["update"]
 [areas.welcome]
 prefixes = ["welcome"]
 backend = "welcome"
+profile = "get-set-unset"
+
+[areas.notices]
+prefixes = ["notices"]
+backend = "notices"
 profile = "get-set-unset"

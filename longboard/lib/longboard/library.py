@@ -189,7 +189,7 @@ def yours(c: dict | None = None) -> list[dict]:
 def current_deck() -> str | None:
     f = env.state_dir() / "longboard" / "current"
     try:
-        return f.read_text().strip() or None
+        return deckmod.canonical(f.read_text().strip()) or None
     except OSError:
         pass
     try:
