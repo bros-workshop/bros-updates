@@ -90,6 +90,13 @@ if [ -n "$SANDBOX" ]; then
     unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 fi
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
+# v12.0 delegates interrupted additions to the candidate's installer.
+if [ "$mode" = uninstall ] && [ -n "$ONLY" ] && [ "$NO_PKG" = 1 ] && [ "$NO_ROOT" = 1 ] &&
+   [ "${HYPRBRO_UPDATE_COMPONENT_UNDO:-}" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
+   [ "${HYPRBRO_INSTALL_LOCKED:-}" = 1 ]; then
+    bro_env_sane || exit 78
+    exec /usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/update.py" rollback-legacy-components "$ONLY"
+fi
 # A frozen installation keeps privileged setup with the installed verifier.
 # A staged first-freeze resume can hand off to its installed bootstrap.
 FIXED_RUNTIME=/usr/lib/bros/fixed-release
@@ -223,7 +230,7 @@ PY
 }
 
 user_hook() { # COMPDIR [--uninstall]
-    local d="$1" rc=0
+    local d="$1" c="${1##*/}" rc=0
     shift
     bro_env_sane || return 78
     HYPRBRO_COMPONENT="${d##*/}" HYPRBRO_COMPONENT_DIR="$d" bro_timeout "$HYPRBRO_HOOK_TIMEOUT" "$d/hooks/install" "$@" || rc=$?
@@ -232,14 +239,17 @@ user_hook() { # COMPDIR [--uninstall]
         return "$rc"
     fi
     if [ $# -gt 0 ]; then # --uninstall
-        bro_unregister "${d##*/}"
-        rm -f "$HYPRBRO_STATE/installed/${d##*/}.root"
+        if [ -n "$ONLY" ] && [ "${HYPRBRO_UPDATE_COMPONENT_UNDO:-0}" = 0 ]; then
+            bro_record_removal "$c" || return 1
+        fi
+        bro_unregister "$c" || return 1
+        rm -f "$HYPRBRO_STATE/installed/$c.root"
         # safety net: whatever the component's manifest still lists (files it bro_put, dirs it created) goes
         # too — edited files are kept — so nothing is left behind and a later full uninstall needn't rerun it
         if [ -f "$HYPRBRO_STATE/manifest/${d##*/}.tsv" ]; then HYPRBRO_COMPONENT="${d##*/}" bro_unput_all || true; fi
         return 0
     fi
-    bro_register "${d##*/}" "commit=$(install_revision)" "adopt=$ADOPT"
+    bro_register "$c" "commit=$(install_revision)" "adopt=$ADOPT" || return 1
     if plugin_component "$d" && [ -f "$HYPRBRO_LIB/${d##*/}/current" ]; then
         "$HYPRBRO_ROOT/bin/bro" pin record "${d##*/}" >/dev/null 2>&1 || true
     fi
@@ -523,9 +533,6 @@ if [ "$mode" = uninstall ]; then
         c="${d##*/}"
         if [ "$partial" = 0 ] && ! bro_installed "$c" && [ ! -e "$HYPRBRO_STATE/manifest/$c.tsv" ]; then continue; fi
         if user_hook "$d" --uninstall; then
-            if [ "$partial" = 1 ] && [ "${HYPRBRO_UPDATE_COMPONENT_UNDO:-0}" = 0 ]; then
-                bro_record_removal "$c"
-            fi
             bro_ok "$c"
         else
             FAILED+=("$c")
@@ -559,7 +566,7 @@ if [ "$mode" = uninstall ]; then
         echo "Purged HyprBro's state and generated config."
     else
         rm -f "$PROGRESS" "$HYPRBRO_STATE/installed.json"
-        rm -rf "$HYPRBRO_STATE/installed"
+        rm -rf "$HYPRBRO_STATE/installed" "$HYPRBRO_STATE/dormant-components"
         bro_say "Logs kept in ${HYPRBRO_STATE/#$HOME/\~} (bro uninstall --purge removes them)."
     fi
     # HyprBro's own dirs go when empty, with parents that are empty too (a fresh home gets back to nothing)
@@ -587,6 +594,10 @@ if [ "$NO_ROOT" = 0 ] && [ "$NO_PKG" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1
     legacy_ticket_pid=$!
     trap 'kill "$legacy_ticket_pid" 2>/dev/null || true' EXIT
     python3 -IB "$HYPRBRO_ROOT/core/lib/fixed_desktop_outputs.py" capture "$HYPRBRO_ROOT" "$HOME" \
+        "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
+elif [ "$NO_ROOT" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
+     [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ]; then
+    python3 -IB "$HYPRBRO_ROOT/core/lib/fixed_desktop_outputs.py" record-registrations "$HYPRBRO_ROOT" "$HOME" \
         "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
 fi
 bro_say "Sending it. Installing BrOS $(read -r v _ 2>/dev/null <"$HYPRBRO_ROOT/VERSION" && echo "$v" || echo '?') (the HyprBro desktop)$([ "$ADOPT" = 1 ] && echo ' (adopt)')$([ -n "$SANDBOX" ] && echo " into sandbox $HOME")$(bro_dry_run && echo ' — DRY RUN')"

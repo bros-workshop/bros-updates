@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Update from a USB drive"
+lines = ["Starting with BrOS 12.1, you can install a signed update without an internet connection.", "Open the drive in Files so BrOS can see the update."]
+reach = "bro update"

@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "scene.hpp"
+#include <cairo.h>
+
+struct BlossomScene {
+    struct Petal {
+        double x, y, speed, size, phase, spin, sway, depth, launch, landing;
+    };
+
+    int w, h;
+    double elapsed = 0;
+    std::vector<Petal> petals;
+    std::vector<Rect> current;
+
+    BlossomScene(int width, int height, unsigned seed, bool garden) : w(width), h(height) {
+        std::mt19937 rng(seed);
+        auto unit = [&] { return std::generate_canonical<double, 24>(rng); };
+        const int count = std::clamp(int(double(w) / h * 14), 12, 42);
+        for (int i = 0; i < count; ++i) {
+            double depth = i % 7 == 0 ? .84 + .16 * unit() : .10 + .52 * unit();
+            double x = i % 6 == 0 ? .08 + .54 * unit() : .50 + .46 * unit();
+            double launch = -.02, landing = 0.0;
+            if (garden) {
+                // Positions follow the blossom banks above the pond and the right shore.
+                constexpr double banks[][4] = {
+                    {.51, .63, .27, .36}, {.55, .65, .34, .39}, {.57, .75, .07, .12},
+                    {.79, .91, .16, .26}, {.88, 1.02, .38, .46},
+                };
+                const auto &bank = banks[i % 5];
+                x = bank[0] + (bank[1] - bank[0]) * unit();
+                launch = bank[2] + (bank[3] - bank[2]) * unit();
+                if (i % 5 == 1)
+                    landing = .81 + .13 * unit();  // Only the low bank above the pond.
+            }
+            double speed = .024 + .039 * depth + .021 * unit();
+            petals.push_back({x, unit(), speed, .0033 + (.014 + .009 * unit()) * depth,
+                              6.2831853 * unit(), 1.08 + 2.95 * unit(), .43 + 1.31 * unit(), depth, launch, landing});
+        }
+    }
+
+    void step(double dt) { elapsed += std::clamp(dt, 0.0, 0.16); }
+
+    std::vector<Rect> paint(uint32_t *pixels, std::vector<Rect> &bufferRects,
+                            const std::vector<Rect> &presented, bool fresh, int alpha) {
+        if (fresh)
+            std::fill_n(pixels, size_t(w) * h, 0);
+        else
+            for (const auto &rect : bufferRects)
+                for (int y = rect.y; y < rect.y + rect.h; ++y)
+                    std::fill_n(pixels + y*w + rect.x, rect.w, 0);
+        auto surface = cairo_image_surface_create_for_data(reinterpret_cast<unsigned char *>(pixels),
+                                                          CAIRO_FORMAT_ARGB32, w, h, w * 4);
+        auto ctx = cairo_create(surface);
+        current.clear();
+        for (const auto &p : petals) {
+            const double flight = std::fmod(p.y + elapsed * p.speed, 1.0);
+            constexpr double landing_phase = .87;
+            const bool lands = p.landing > 0;
+            const double descent = lands ? std::min(1.0, flight / landing_phase) : flight;
+            const double float_age = lands ? std::max(0.0, (flight - landing_phase) / p.speed) : 0.0;
+            const double air_time = elapsed - float_age;
+            const double turn = air_time * p.spin + p.phase;
+            const double floor = lands ? p.landing : p.depth > .85 ? 1.02 : .86;
+            const double y = (p.launch + descent * (floor - p.launch)) * h;
+            const double gust = (.025 + .042 * p.depth) * sin(air_time * .85) + .011 * sin(air_time * 1.73);
+            const double drift = (.023 + .038 * p.depth) * sin(air_time * p.sway + p.phase);
+            const double flutter = .011 * sin(turn) * (.4 + p.depth);
+            const double x = p.x * w + h * (gust + drift + flutter - (p.launch > 0.0 ? .124 : .050) * descent
+                                            + .002 * float_age);
+            const double r = std::max(2.0, p.size * h);
+            int x0 = std::max(0, int(std::floor(x - 2*r))), y0 = std::max(0, int(std::floor(y - 2*r)));
+            int x1 = std::min(w, int(std::ceil(x + 2*r))), y1 = std::min(h, int(std::ceil(y + 2*r)));
+            if (x1 <= x0 || y1 <= y0)
+                continue;
+            current.push_back({x0, y0, x1-x0, y1-y0});
+            cairo_save(ctx);
+            cairo_translate(ctx, x, y);
+            constexpr double ripple_seconds = .64;
+            if (float_age > 0 && float_age < ripple_seconds) {
+                const double progress = float_age / ripple_seconds;
+                cairo_save(ctx);
+                cairo_scale(ctx, r * (.38 + 1.40 * progress), r * (.11 + .28 * progress));
+                cairo_arc(ctx, 0, 0, 1, 0, 2 * std::acos(-1.0));
+                cairo_set_line_width(ctx, .085);
+                cairo_set_source_rgba(ctx, 1, .72, .84, .45 * sin(progress * std::acos(-1.0)) * alpha / 255.0);
+                cairo_stroke(ctx);
+                cairo_restore(ctx);
+            }
+            const double settling = std::clamp(float_age * 6.0, 0.0, 1.0);
+            cairo_rotate(ctx, (.84 * sin(turn*.67+p.phase) - .66 + .28 * sin(p.phase)) * (1-settling));
+
+            const double facing = cos(turn);
+            const double face_width = .065 + .935 * std::pow(std::abs(facing), 1.12);
+            cairo_scale(ctx, r * .83 * (face_width + (1-face_width)*settling), r * (1.08 - .82*settling));
+            const double nick = r * face_width >= 9 ? .020 * face_width : 0.0;
+            // A broad oval tapering to its attachment. The wide end has one shallow nick.
+            cairo_move_to(ctx, -.18, 1.15);
+            cairo_curve_to(ctx, -.45, .78, -.65, .38, -.65, -.12);
+            cairo_curve_to(ctx, -.66, -.74, -.48, -1.14, -.10, -1.16);
+            if (nick > 0) {
+                cairo_curve_to(ctx, -.02, -1.166, .03, -1.178, .086, -1.171);
+                cairo_line_to(ctx, .124, -1.169 + nick);
+                cairo_curve_to(ctx, .145, -1.164, .18, -1.168, .220, -1.161);
+            }
+            cairo_curve_to(ctx, .52, -1.12, .75, -.62, .66, -.18);
+            cairo_curve_to(ctx, .60, .28, .25, .84, -.18, 1.15);
+            cairo_close_path(ctx);
+            double opacity = alpha / 255.0 * (.48 + .39 * p.depth);
+            opacity *= std::clamp(flight * 14.0,0.0,1.0) * std::clamp((1-flight) * (lands ? 17.0 : 7.0),0.0,1.0);
+            double rose = .5 + .5 * sin(p.phase * 3.11);
+            auto shading = cairo_pattern_create_linear(-.16,1.02,.08,-.95);
+            cairo_pattern_add_color_stop_rgba(shading,0,.88 + .09*rose,.37 + .25*rose,.60 + .18*rose,opacity);
+            cairo_pattern_add_color_stop_rgba(shading,.83,.97 + .02*rose,.61 + .25*rose,.75 + .14*rose,opacity);
+            cairo_set_source(ctx,shading);
+            cairo_fill(ctx);
+            cairo_pattern_destroy(shading);
+            cairo_restore(ctx);
+        }
+        cairo_destroy(ctx);
+        cairo_surface_flush(surface);
+        cairo_surface_destroy(surface);
+        bufferRects = current;
+        auto damage = presented;
+        damage.insert(damage.end(), current.begin(), current.end());
+        return damage;
+    }
+};

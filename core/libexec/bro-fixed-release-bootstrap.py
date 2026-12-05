@@ -838,15 +838,14 @@ def prepare_authenticated(work):
           "The copied package lock differs from the signed release.")
     lock = load_json(lock_path.read_bytes())
     db = root_path(Path("/var/lib/pacman"))
-    with Transaction(Path("/"), db, work / "inventory.log") as transaction:
-        actual = inventory(transaction.installed())
-        replacements = transaction.zlib_replacements() if manifest.get("root_hooks") else {}
     factory = None
     if old["commit"] in PUBLIC_PREDECESSORS:
         check(old_version == PUBLIC_PREDECESSORS[old["commit"]], "Signed public predecessor version differs.")
         factory = retained_factory(FACTORY_MEDIA)
     try:
-        variant = match_profile(manifest, lock, factory, actual, replacements)
+        with Transaction(Path("/"), db, work / "inventory.log") as transaction:
+            actual = inventory(transaction.installed())
+            variant = match_profile(manifest, lock, factory, actual, transaction=transaction)
     except ProfileMismatch as error:
         raise ValueError(mismatch_report(STATE, error.differences)) from error
     selected = variant["selected"]

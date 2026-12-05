@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Validate, assemble, and read BrOS release notes."""
+import argparse
+from pathlib import Path
+import re
+import sys
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def version_id(value):
+    match = re.fullmatch(r"v?([0-9]{4}\.[0-9]{2}\.[0-9]+)", value)
+    if not match:
+        raise ValueError(f"Invalid BrOS release version {value!r}")
+    return match[1]
+
+
+def plain_line(value):
+    return (isinstance(value, str) and bool(value) and value == value.strip()
+            and value.isprintable())
+
+
+def read_entry(path):
+    try:
+        entry = tomllib.loads(path.read_text(encoding="utf-8"))
+        kind = entry.get("type")
+        if kind == "small":
+            if set(entry) != {"type", "text"} or not plain_line(entry["text"]):
+                raise ValueError("a small entry needs one plain text line")
+        elif kind == "feature":
+            if (set(entry) != {"type", "heading", "lines", "reach"}
+                    or not plain_line(entry["heading"]) or not plain_line(entry["reach"])
+                    or not isinstance(entry["lines"], list) or not 2 <= len(entry["lines"]) <= 3
+                    or not all(map(plain_line, entry["lines"]))):
+                raise ValueError("a feature needs a heading, two or three plain lines, and one reach line")
+        else:
+            raise ValueError('type must be "feature" or "small"')
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{path}: {error}") from error
+    return entry
+
+
+def load_pending(directory):
+    entries = [read_entry(path) for path in sorted(directory.glob("*.toml"))]
+    headings = [entry["heading"].casefold() for entry in entries if entry["type"] == "feature"]
+    if len(headings) != len(set(headings)):
+        raise ValueError(f"{directory}: feature headings must be unique")
+    return entries
+
+
+def assemble(version, entries):
+    sections = [f"BrOS {version_id(version)}"]
+    small = []
+    for entry in entries:
+        if entry["type"] == "feature":
+            lines = [entry["heading"], *("  " + line for line in entry["lines"]), "    " + entry["reach"]]
+            sections.append("\n".join(lines))
+        else:
+            small.append("  - " + entry["text"])
+    if small:
+        sections.append("Smaller changes and fixes\n" + "\n".join(small))
+    return "\n\n".join(sections) + "\n"
+
+
+def release_text(root, version):
+    version = version_id(version)
+    path = root / "core/whats-new/releases" / f"{version}.txt"
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise ValueError(f"No what's-new notes are available for BrOS {version}.") from None
+
+
+def installed(argv, root=ROOT):
+    if argv in (["-h"], ["--help"]):
+        print("bro whats new — show the notes for this BrOS release")
+        return 0
+    if argv:
+        print("Usage: bro whats new", file=sys.stderr)
+        return 64
+    try:
+        words = (root / "VERSION").read_text(encoding="utf-8").split()
+        if not words:
+            raise ValueError("The installed BrOS release version is missing.")
+        sys.stdout.write(release_text(root, words[0]))
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("check", help="check the pending entries")
+    sub.add_parser("assemble", help="write release notes for the tag message").add_argument("version")
+    sub.add_parser("print", help="write stored release notes in the supplied order").add_argument("versions", nargs="+")
+    args = parser.parse_args()
+    try:
+        if args.command == "print":
+            print("\n".join(release_text(ROOT, version) for version in args.versions), end="")
+        else:
+            entries = load_pending(ROOT / "core/whats-new/pending")
+            if args.command == "assemble":
+                if not entries:
+                    raise ValueError("No pending what's-new entries to assemble.")
+                sys.stdout.write(assemble(args.version, entries))
+            else:
+                print(f"What's-new entries: {len(entries)} valid")
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()

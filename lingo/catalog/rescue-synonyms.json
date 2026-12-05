@@ -45,8 +45,10 @@
 ["content", ["longboard", "set", "noctalia.wallpaper_scheme", "m3-content"]],
 ["cropped", ["deck", "set", "noctalia.wallpaper_fill", "crop"]],
 ["cropped", ["longboard", "set", "noctalia.wallpaper_fill", "crop"]],
+["cross talk", ["cursor", "set", "crosstalk"]],
 ["crt", ["deck", "set", "dropin.entrance", "crt-warmup"]],
 ["crt", ["longboard", "set", "dropin.entrance", "crt-warmup"]],
+["cyan and magenta", ["cursor", "set", "crosstalk"]],
 ["dark", ["kickflip", "set", "backdrop", "solid"]],
 ["deck colors", ["bar", "colors", "deck"]],
 ["deck colors", ["bar", "set", "battery_colors", "deck"]],
@@ -360,6 +362,7 @@
 ["whole picture", ["longboard", "set", "noctalia.wallpaper_fill", "fit"]],
 ["wild", ["kickflip", "set", "flick", "current"]],
 ["wordmark", ["term", "art", "neon"]],
+["zalgo", ["cursor", "set", "crosstalk"]],
 ["zoomed", ["deck", "set", "noctalia.wallpaper_fill", "crop"]],
 ["zoomed", ["longboard", "set", "noctalia.wallpaper_fill", "crop"]]
 ]

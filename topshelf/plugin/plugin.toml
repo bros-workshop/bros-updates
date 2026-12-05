@@ -132,6 +132,12 @@ label_key = "settings.island.label"
 default = true
 
 [[setting]]
+key = "tint_app_icons"
+type = "bool"
+label_key = "settings.tint_app_icons.label"
+default = true
+
+[[setting]]
 key = "island_events"
 type = "string_list"
 label_key = "settings.island_events.label"
@@ -516,3 +522,11 @@ exclusive_zone = -1
 keyboard = "none"
 click_through = true
 output = "focused"
+
+[[launcher_provider]]
+id                       = "apps"
+entry                    = "launcher_apps.luau"
+name                     = "Apps"
+prefix                   = "apps"
+glyph                    = "apps"
+include_in_global_search = true

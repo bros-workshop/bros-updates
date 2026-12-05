@@ -4,6 +4,12 @@ set -uo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 bin="$HYPRBRO_LIB/zone/hyprbro-zone"
 [ -x "$bin" ] || { echo "zone: not installed ($bin missing)"; exit 2; }
+if [ "${HYPRBRO_DOCTOR_READ_ONLY:-0}" = 1 ] &&
+    { ! bro_live_ok || [ "${HYPRBRO_NO_SYSTEMCTL:-0}" = 1 ] || bro_dry_run ||
+        ! bro_timeout 3 systemctl --user is-active --quiet graphical-session.target; }; then
+    echo "zone: idle watcher installed"
+    exit 0
+fi
 st=$("$bin" status 2>/dev/null) || { echo "zone: idle watcher not running (systemctl --user start hyprbro-zone): no saver, no auto-lock"; exit 1; }
 field() { printf '%s' "$st" | sed -n "s/.*\"$1\":\"\\{0,1\\}\\([^\",}]*\\).*/\\1/p" | head -n1; }
 others=""

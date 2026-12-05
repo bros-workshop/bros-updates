@@ -24,7 +24,7 @@ COMPONENTS = frozenset("""
     lingo longboard pacer peaceout rain report roam send showoff studio topshelf
     welcome zone
 """.split())
-DECKS = frozenset("hyperborea business golden-era hackerman hellfire vaporwave zalgo".split()) | frozenset(
+DECKS = frozenset("hyperborea business golden-era hackerman hellfire vaporwave zalgo gamergirl".split()) | frozenset(
     "brain-freeze root-access sunset-cruise".split())  # ids before the rename: older releases still report them
 LEVELS = frozenset(("full-send", "chill", "locked-in"))
 CHECKS = COMPONENTS | frozenset("""

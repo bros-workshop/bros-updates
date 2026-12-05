@@ -7,6 +7,7 @@
 //                  The opt-in glint (notify_glint) also reads the urgency hint byte (glint.c), nothing more.
 //   LockedHint:  org.freedesktop.login1.Session.SetLockedHint on our session
 // SPDX-License-Identifier: MIT
+#include "hint.h"
 #include "locker.h"
 #include "services.h"
 
@@ -32,6 +33,7 @@ struct services {
     struct player pl[MAX_PLAYERS];
     char active[128];
     bool fake_media, fake_battery, fake_notifs;
+    struct locked_hint hint;
 };
 
 static double tnow(void) { return now_s(); }
@@ -443,6 +445,9 @@ void services_dispatch(struct services *s) {
 
 void services_stop(struct services *s) {
     if (!s) return;
+    // The screen is already unlocked by now; this only keeps us on the bus until logind has heard.
+    if (s->sys && !locked_hint_settle(&s->hint, s->sys, 2000000)) LOGW("logind did not answer about LockedHint");
+    else if (s->hint.error[0]) LOGW("LockedHint was not set: %s", s->hint.error);
     if (s->user) sd_bus_flush_close_unref(s->user);
     if (s->sys) sd_bus_flush_close_unref(s->sys);
     if (s->mon) sd_bus_close_unref(s->mon);
@@ -472,7 +477,6 @@ void services_set_locked_hint(struct services *s, bool locked) {
         return;
     }
 #endif
-    sd_bus_call_method_async(s->sys, NULL, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session",
-                             "SetLockedHint", NULL, NULL, "b", (int)locked);
-    sd_bus_flush(s->sys);
+    int r = locked_hint_send(&s->hint, s->sys, locked);
+    if (r < 0) LOGW("LockedHint was not sent: %s", strerror(-r));
 }

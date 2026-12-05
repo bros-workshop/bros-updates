@@ -35,7 +35,7 @@ elif command -v jq >/dev/null 2>&1; then
     chk .bouncer.bands scanlines glass classic none
     chk .bouncer.crt off subtle medium full
     chk .bouncer.copy bro plain
-    chk .motif ring star flame grid
+    chk .motif ring star flame grid blossom
     wp=$(jq -r '.bouncer.wallpaper // .wallpaper // empty' "$deck" 2>/dev/null)
 else
     wp=""

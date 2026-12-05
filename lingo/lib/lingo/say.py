@@ -197,7 +197,7 @@ def cli_say(argv) -> int:
     return say(words, yes=yes, dry=dry)
 
 
-def try_sentence(move: str, argv: list[str]) -> int | None:
+def try_sentence(move: str, argv: list[str], *, allow_bare_slot: bool = False) -> int | None:
     """For lingo's own moves (what/why/how/where/…): if `move argv…` is a known sentence, run it and return
     its exit code; otherwise None (the move handles its arguments itself)."""
     if not argv or any(a.startswith("-") for a in argv):
@@ -209,7 +209,8 @@ def try_sentence(move: str, argv: list[str]) -> int | None:
     m = matches[0]
     if m.argv[:1] == [move] and m.argv[1:] == argv:
         return None  # resolves to itself
-    if not any(lit for k, lit, o in m.pattern.toks if k == "lit" and not o and lit[0].split()[0] != move):
+    if not allow_bare_slot and not any(lit for k, lit, o in m.pattern.toks
+                                      if k == "lit" and not o and lit[0].split()[0] != move):
         # a pattern that is only "<move> {slot}" is the move's own syntax, not a sentence
         return None
     return say([move] + argv)

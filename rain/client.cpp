@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "scene.hpp"
+#include "blossoms.hpp"
 #define namespace namespace_name
 #include "layer.h"
 #undef namespace
@@ -22,6 +22,8 @@ struct Buffer {
     size_t bytes = 0;
     bool busy = false;
     std::vector<int> cells;
+    std::vector<Rect> petals;
+    bool fresh = true;
     ~Buffer() {
         if (wl)
             wl_buffer_destroy(wl);
@@ -51,6 +53,10 @@ struct Client {
     std::vector<std::unique_ptr<Output>> outputs;
     Output *out = nullptr;
     std::unique_ptr<Scene> scene;
+    std::unique_ptr<BlossomScene> blossoms;
+    std::vector<Rect> shownPetals;
+    bool petalMode = false, petalGarden = false;
+    Clock::time_point lastFrame;
     std::unique_ptr<Buffer> buffers[2];
     std::vector<int> presented;
     bool awake = false, locked = false, done = false;
@@ -73,6 +79,8 @@ struct Client {
         for (auto &b : buffers)
             b.reset();
         scene.reset();
+        blossoms.reset();
+        shownPetals.clear();
         presented.clear();
         width = height = fade = 0;
     }
@@ -91,8 +99,11 @@ struct Client {
         height = h;
         wl_surface_set_opaque_region(surface, nullptr);
         wp_viewport_set_destination(viewport, w, h);
-        scene =
-            std::make_unique<Scene>(pw, ph, atlas.c_str(), std::hash<std::string>{}(name), accent, bg, head);
+        auto seed = std::hash<std::string>{}(name);
+        if (petalMode)
+            blossoms = std::make_unique<BlossomScene>(pw, ph, seed, petalGarden);
+        else
+            scene = std::make_unique<Scene>(pw, ph, atlas.c_str(), seed, accent, bg, head);
         presented.clear();
         fade = 0;
         for (auto &b : buffers) {
@@ -111,12 +122,11 @@ struct Client {
             close(fd);
             wl_buffer_add_listener(b->wl, &bufferListener, b.get());
         }
-        deadline = Clock::now();
+        deadline = lastFrame = Clock::now();
     }
 
     void frame(Buffer &b) {
-        scene->step();
-        if (fade == 3) {
+        if (!petalMode && fade == 3) {
             auto opaque = wl_compositor_create_region(compositor);
             wl_region_add(opaque, 0, 0, width, height);
             wl_surface_set_opaque_region(surface, opaque);
@@ -124,9 +134,20 @@ struct Client {
         }
         fade = std::min(4, fade + 1);
         int alpha = std::min(255, fade * 64);
-        auto damage = scene->paint(b.pixels, b.cells, presented, alpha);
-        if (alpha == 255)
-            presented = scene->cells;
+        std::vector<Rect> damage;
+        if (blossoms) {
+            auto now = Clock::now();
+            blossoms->step(std::chrono::duration<double>(now - lastFrame).count());
+            lastFrame = now;
+            damage = blossoms->paint(b.pixels, b.petals, shownPetals, b.fresh, alpha);
+            shownPetals = blossoms->current;
+            b.fresh = false;
+        } else {
+            scene->step();
+            damage = scene->paint(b.pixels, b.cells, presented, alpha);
+            if (alpha == 255)
+                presented = scene->cells;
+        }
         if (damage.empty())
             return;
         wl_surface_attach(surface, b.wl, 0, 0);
@@ -221,13 +242,13 @@ void Client::run() {
         } else if ((!awake || locked) && layer)
             reset();
         int timeout = -1;
-        if (scene)
+        if (scene || blossoms)
             for (auto &b : buffers)
                 if (!b->busy) {
                     auto now = Clock::now();
                     if (now >= deadline) {
                         frame(*b);
-                        deadline = now + std::chrono::milliseconds(100);
+                        deadline = now + std::chrono::milliseconds(petalMode ? 62 : 100);
                     }
                     timeout = std::max(
                         1, int(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now())
@@ -282,8 +303,48 @@ int main(int argc, char **argv) try {
         }
         return 0;
     }
-    if (argc != 7)
-        throw std::runtime_error("expected ATLAS OUTPUT SCALE ACCENT BG HEAD");
+    if (argc >= 4 && argc <= 6 && !strcmp(argv[1], "--blossom-test")) {
+        const int height = argc >= 5 ? std::stoi(argv[4]) : 360;
+        if (height < 120 || height > 1080)
+            throw std::runtime_error("blossom test height must be between 120 and 1080");
+        BlossomScene scene(height * 16 / 9, height, 74, argc == 6 && std::string(argv[5]) == "garden");
+        std::vector<uint32_t> frames[2] = {std::vector<uint32_t>(scene.w * scene.h),
+                                           std::vector<uint32_t>(scene.w * scene.h)};
+        std::vector<Rect> stale[2], shown, blank;
+        std::vector<uint32_t> desktop(scene.w * scene.h), reference(desktop.size());
+        for (int k = 0; k < std::stoi(argv[3]); ++k) {
+            scene.step(.0625);
+            auto &frame = frames[k % 2];
+            auto damage = scene.paint(frame.data(), stale[k % 2], shown, k < 2, 255);
+            shown = scene.current;
+            for (auto rect : damage)
+                for (int y = rect.y; y < rect.y + rect.h; ++y) {
+                    auto offset = y * scene.w + rect.x;
+                    std::copy_n(frame.begin() + offset, rect.w, desktop.begin() + offset);
+                }
+            scene.paint(reference.data(), blank, {}, true, 255);
+            if (reference != frame || reference != desktop) {
+                for (size_t i = 0; i < frame.size(); ++i)
+                    if (reference[i] != frame[i] || reference[i] != desktop[i]) {
+                        fprintf(stderr, "blossom frame %d at %zu,%zu expected %x frame %x presented %x\n",
+                                k, i % scene.w, i / scene.w, reference[i], frame[i], desktop[i]);
+                        break;
+                    }
+                throw std::runtime_error("incremental blossom frame mismatch");
+            }
+            auto image = cairo_image_surface_create_for_data(reinterpret_cast<unsigned char *>(frame.data()),
+                                                              CAIRO_FORMAT_ARGB32, scene.w, scene.h, scene.w * 4);
+            char path[4096];
+            snprintf(path, sizeof(path), "%s/%03d.png", argv[2], k);
+            auto status = cairo_surface_write_to_png(image, path);
+            cairo_surface_destroy(image);
+            if (status != CAIRO_STATUS_SUCCESS)
+                return 1;
+        }
+        return 0;
+    }
+    if (argc != 7 && argc != 8)
+        throw std::runtime_error("expected ATLAS OUTPUT SCALE ACCENT BG HEAD [blossoms]");
     Client c;
     c.atlas = argv[1];
     c.name = argv[2];
@@ -291,6 +352,8 @@ int main(int argc, char **argv) try {
     c.accent = std::stoul(argv[4], nullptr, 16);
     c.bg = std::stoul(argv[5], nullptr, 16);
     c.head = std::stoul(argv[6], nullptr, 16);
+    c.petalGarden = argc == 8 && std::string(argv[7]) == "blossoms-garden";
+    c.petalMode = c.petalGarden || (argc == 8 && std::string(argv[7]) == "blossoms");
     c.run();
     return 0;
 } catch (const std::exception &e) {

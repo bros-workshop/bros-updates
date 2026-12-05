@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Render and build the cursor looks (deck, neon, pink, chrome, phosphor, brimstone, ice) and the look sheets/previews.
+"""Render and build the cursor looks (deck, neon, pink, chrome, phosphor, brimstone, ice, crosstalk) and the
+look sheets/previews.
 
 The rainbow look is built by build.py. This module reuses its geometry (masks, erosion, glow blur, XCursor and
 hyprcursor writers) and only swaps the color treatment:
@@ -12,6 +13,9 @@ hyprcursor writers) and only swaps the color treatment:
              edges (no antialiasing), faint scanlines and a smooth CRT bloom (hackerman)
   brimstone  a molten tube, white-hot at the top through orange to deep red, on charred obsidian (hellfire)
   ice        black ice: a pale frosted body, cold white facets, a cyan chill around it (hyperborea)
+  crosstalk  Zalgo's cyan and magenta: two solid faces split along the ridge, each side backed by a hard copy
+             of the silhouette in the other color, out of register. The register drifts smoothly (no jumps,
+             no flashing: not a glitch effect); the Still variant holds it wide
 
 Every shape of the set is covered (the same 38 shapes and ~150 names as the rainbow). The arrow and pointing hand have a look-specific loop. The busy cursors
 keep their LED ring. Still themes preserve the original artwork.
@@ -43,6 +47,11 @@ import naming  # noqa: E402
 import shapes as S  # noqa: E402
 
 LOOK_GENERATOR = "1"
+
+# the Zalgo deck's accent, accent2 and bg (longboard/decks/zalgo/deck.json)
+CROSSTALK_CYAN, CROSSTALK_MAGENTA, CROSSTALK_NIGHT = "#00e8ff", "#ff2bd6", "#07060b"
+FRINGE = 0.052       # how far each copy sits out of register, as a fraction of the cursor size
+FRINGE_DRIFT = 0.45  # the animation closes this much of it and opens it again
 
 
 # ---------------------------------------------------------------------------------------- color helpers
@@ -114,6 +123,7 @@ class Paint:
         self.scan = 0.0                  # CRT scanlines: how much every scanline row is dimmed
         self.bloom = None                # (rgb, strength): a smooth full-resolution CRT bloom under the pixels
         self.rim = np.array([0.92, 1.0, 1.0], np.float32)   # glass looks: the 1 px hot rim
+        self.split = None                # crosstalk: its two colors (render_split_frame)
         key = [look, LOOK_GENERATOR]
         if look == "pink":
             base = ramp([(0.0, "#ff63b8"), (0.5, "#ff2a93"), (1.0, "#e8007f")])
@@ -162,9 +172,14 @@ class Paint:
             self.haze, self.tight = 0.35, 0.80
             self.glow_rgb = np.array([0.42, 0.80, 1.0], np.float32)
             self.light = np.array([1.0, 1.0, 1.0], np.float32)
+        elif look == "crosstalk":
+            base = ramp([(0.0, CROSSTALK_CYAN), (1.0, CROSSTALK_MAGENTA)])
+            self.split = (_hex(CROSSTALK_CYAN).astype(np.float32), _hex(CROSSTALK_MAGENTA).astype(np.float32))
+            self.ink = _hex(CROSSTALK_NIGHT).astype(np.float32)
         else:
             raise ValueError("unknown look: %s" % look)
-        key.append(json.dumps(pal["bg"]))
+        if self.split is None:           # crosstalk carries its own colors: the same set serves every deck
+            key.append(json.dumps(pal["bg"]))
         self.base = base
         self.hi = B.lut_adjust(base, 0.13, 1.0)
         self.lo = B.lut_adjust(base, -0.21, 0.92)
@@ -192,6 +207,8 @@ def _projection(xs, ys, M, angle):
 # ---------------------------------------------------------------------------------------- one frame
 def motion_material(P, body, bevel, u, x, y, phase):
     """Light the existing facets and tubes without moving their silhouette."""
+    if P.look == "crosstalk":
+        return body                  # its motion is the register of the fringes (render_split_frame)
     cycle = math.tau * phase
     weight = bevel[..., None]
     if P.look == "neon":
@@ -234,9 +251,101 @@ def motion_material(P, body, bevel, u, x, y, phase):
     return body * (0.88 + 0.12 * math.cos(cycle)) + (trail * 0.12)[..., None] * P.rim
 
 
+def _shift(a, dx, dy):
+    """a moved by (dx, dy) pixels, bilinear, zeros coming in."""
+    h, w = a.shape
+    pad = int(math.ceil(max(abs(dx), abs(dy)))) + 2
+    p = np.pad(a, pad)
+    ix, iy = math.floor(dx), math.floor(dy)
+    fx, fy = dx - ix, dy - iy
+
+    def at(ox, oy):
+        return p[pad - oy:pad - oy + h, pad - ox:pad - ox + w]
+
+    return (at(ix, iy) * (1 - fx) * (1 - fy) + at(ix + 1, iy) * fx * (1 - fy)
+            + at(ix, iy + 1) * (1 - fx) * fy + at(ix + 1, iy + 1) * fx * fy).astype(np.float32)
+
+
+def render_split_frame(shape, size, masks, P, t, motion=False):
+    """Crosstalk. Behind the cursor: its silhouette twice, cyan pulled left and magenta pulled right and a little
+    down (never up: arrow tips touch the top of the artboard). Where the copies cross, cyan is on top: there is
+    no third color. In front: the dark outline, then two solid faces split along the ridge, magenta beside the cyan
+    copy and cyan beside the magenta one. The hotspot belongs to the front copy and never moves."""
+    layers, outline, ss = masks
+    n, N = size, size * ss
+    s = N / S.U
+    ys, xs = np.mgrid[0:N, 0:N].astype(np.float32) + 0.5
+    cyan, magenta = P.split
+    rb = np.zeros((N, N), np.float32)
+    for layer, cov in layers:
+        if layer.kind in ("rb", "spin"):
+            rb = np.maximum(rb, cov)
+    M = rb > 0.5
+    if shape.ridge:
+        x0, y0, x1, y1 = (v * s for v in shape.ridge)
+        side = (x1 - x0) * (ys - y0) - (y1 - y0) * (xs - x0)
+        lit = side > 0 if (x1 - x0) * -0.866 - (y1 - y0) * -0.5 > 0 else side < 0
+    else:                            # equal areas of each color, split a little off vertical
+        u = _projection(xs, ys, M, 20.0)
+        lit = u >= (float(np.median(u[M])) if M.any() else 0.5)
+    face = np.where(lit[..., None], cyan, magenta)
+    rim = M & ~B._erode(M, ss)
+    body = np.where(rim[..., None], face * 0.70 + 0.30, face)
+
+    drift = FRINGE_DRIFT * (0.5 - 0.5 * math.cos(math.tau * t)) if motion else 0.0
+    off = FRINGE * (1 - drift) * N
+    left = _shift(outline, -off, 0.0)
+    right = _shift(outline, off, off * 0.55)
+    out = np.zeros((N, N, 4), np.float32)
+
+    def over(rgb, alpha):
+        nonlocal out
+        a_ = alpha[..., None]
+        out[..., :3] = rgb * a_ + out[..., :3] * (1 - a_)
+        out[..., 3:4] = a_ + out[..., 3:4] * (1 - a_)
+
+    def solid(rgb):
+        return np.broadcast_to(rgb, (N, N, 3))
+
+    for copy, color in ((left, cyan), (right, magenta)):
+        over(solid(color), np.clip(B.blur(copy, n * 0.035 * ss) * 0.75, 0, 1))
+    over(solid(cyan), left)
+    over(solid(magenta), right * (1 - left))
+    over(solid(P.ink), outline * 0.98)
+    for layer, cov in layers:
+        if layer.kind == "rb":
+            over(body, cov)
+        elif layer.kind == "spin":
+            sx, sy, _sr = (v * s for v in shape.spinner)
+            nseg = B.SPIN_SEGMENTS.get(shape.name, 10)
+            theta = np.mod(np.arctan2(xs - sx, -(ys - sy)) / (2 * math.pi), 1.0)
+            seg = np.floor(theta * nseg)
+            head = math.floor(t * nseg + 1e-6)
+            rel = np.mod(head - seg, nseg) / nseg
+            color = np.where((np.mod(seg, 2) == 0)[..., None], cyan, magenta)
+            fade = (rel ** 0.8)[..., None]
+            color = color * (1 - 0.6 * fade) + P.ink * (0.6 * fade)
+            color = np.where((rel == 0)[..., None], color * 0.45 + 0.55, color)
+            over(color, cov * (1.0 - 0.35 * rel))
+        elif layer.kind == "dark":
+            over(solid(P.ink), cov * 0.95)
+        elif layer.kind == "track":
+            over(solid(P.ink), cov * 0.55)
+        elif layer.kind == "light":
+            over(solid(P.light), cov)
+    if ss > 1:
+        out = out.reshape(n, ss, n, ss, 4).mean(axis=(1, 3))
+    alpha = out[..., 3]
+    rgb = np.where(alpha[..., None] > 1e-4, out[..., :3] / np.maximum(alpha[..., None], 1e-4), 0)
+    img = np.dstack([np.clip(rgb, 0, 1), np.clip(alpha, 0, 1)])
+    return (img * 255 + 0.5).astype(np.uint8)
+
+
 def render_look_frame(shape, size, masks, P, t, motion=False):
     """Same geometry and lighting as build.render_frame_sharp (bevel lit from the top-left, ridge, 1 px hot
     rim, crisp dark outline, tight + wide glow), colored by the look's Paint instead of the conic rainbow."""
+    if P.split is not None:
+        return render_split_frame(shape, size, masks, P, t, motion)
     layers, outline, ss = masks
     n, N = size, size * ss
     s = N / S.U
@@ -393,7 +502,8 @@ def paint_for(look, deck):
 
 # ---------------------------------------------------------------------------------------- timing
 LOOP_SECONDS = {"deck": 3.2, "neon": 4.8, "pink": 3.2, "chrome": 5.6,
-                "phosphor": 3.2, "brimstone": 3.2, "ice": 4.0}
+                "phosphor": 3.2, "brimstone": 3.2, "ice": 4.0,
+                "crosstalk": 4.8}
 MOTION_SHAPES = {"default", "right_ptr", "pointer"}
 
 

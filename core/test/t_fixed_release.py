@@ -318,9 +318,9 @@ source = STAGE / "bros-qoopa.pkg.tar.zst"
 source_bytes = source.read_bytes()
 
 
-def mutate_stage(transaction, payloads, removals, *, eligible_extras=()):
+def mutate_stage(transaction, payloads, removals, *, eligible_extras=(), retirements=()):
     source.write_bytes(b"changed after the root copy")
-    return real_prepare(transaction, payloads, removals, eligible_extras=eligible_extras)
+    return real_prepare(transaction, payloads, removals, eligible_extras=eligible_extras, retirements=retirements)
 
 
 with patch.object(Transaction, "prepare_batch", mutate_stage):
@@ -861,7 +861,7 @@ def exercise_ahead_packages():
     cmd("pacman", "--config", config, "--root", root, "--dbpath", db,
         "--logfile", state / "fixture.log", "--noconfirm", "-U", zlib)
     with Transaction(root, db, state / "solver.log") as transaction:
-        substitutions = transaction.zlib_replacements()
+        substitutions = transaction.compatible_replacements({"zlib": ("1:1.4-1", "x86_64")})
     assert substitutions == {"zlib": "zlib-ng-compat"}
     assert profile_differences({"zlib": ("1:1.4-1", "x86_64")}, {}, allow_ahead=True,
                                replacements=substitutions) == []

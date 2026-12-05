@@ -187,6 +187,15 @@ summary = "activate default desktop components after a legacy update"
 safety = "changes"
 no_sentence = "The legacy update handoff runs this check."
 hidden = true
+flags = [{ name = "--resume-only", summary = "restore only components paused for compatibility" }]
+
+[[command]]
+path = "update rollback-legacy-components"
+summary = "deactivate components from an interrupted legacy update"
+safety = "changes"
+args = [{ name = "NAMES", summary = "comma-separated component names" }]
+no_sentence = "Legacy update recovery calls this helper."
+hidden = true
 
 [[command]]
 path = "daily"
@@ -1234,3 +1243,13 @@ validate = { kind = "source", subs = "none" }
 no_sentence = "The updater invokes this privileged helper with an authenticated checkpoint."
 safety = "changes"
 hidden = true
+
+[[command]]
+path = "whats new"
+handler = "whats-new"
+summary = "read what changed in this BrOS release"
+body = "Prints the release notes shipped with your installed BrOS."
+usage = "bro whats new"
+safety = "read"
+say = ["what is new", "show (me) (the) release notes", "what changed in this release"]
+theme = "help"

@@ -1,7 +1,7 @@
 -- zone/peaceout: config for a NESTED test Hyprland only (test/lib-nested.sh starts it with -c). Never for the
 -- real session. No exec/autostart, no env export, no Xwayland. Test outputs are headless (exact size,
 -- capturable): ZN1 1920x1080 @ 1.5 (like the laptop panel), ZN2 1280x720 @ 1 (a second monitor).
-hl.monitor({ output = "WAYLAND-1", mode = "preferred", position = "0x0", scale = 1 })
+hl.monitor({ output = "WAYLAND-1", disabled = true })
 hl.monitor({ output = "ZN1", mode = "1920x1080", position = "3000x0", scale = 1.5 })
 hl.monitor({ output = "ZN2", mode = "1280x720", position = "5000x0", scale = 1 })
 

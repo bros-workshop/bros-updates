@@ -113,6 +113,20 @@ $(B)/test/main-lib.o: $(B)/test/main.o
 $(B)/test/glint_privacy: test/glint_privacy.c $(filter-out $(B)/test/main.o,$(TEST_OBJ)) $(B)/test/main-lib.o $(HEADERS)
 	$(CC) $(CFLAGS) $(BASE_CFLAGS) -DBOUNCER_TEST_BUILD=1 $(LDFLAGS) -o $@ test/glint_privacy.c \
 		$(filter-out $(B)/test/main.o,$(TEST_OBJ)) $(B)/test/main-lib.o $(LDLIBS)
+# Drive the real resume IPC through a private logind and step the tally's wall clock.
+RESUME_OBJ := $(filter-out $(B)/test/main.o $(B)/test/locker.o,$(TEST_OBJ)) $(B)/test/main-lib.o
+$(B)/test/resume: test/resume.c src/locker.c $(RESUME_OBJ) $(HEADERS)
+	$(CC) $(CFLAGS) $(BASE_CFLAGS) -DBOUNCER_TEST_BUILD=1 $(LDFLAGS) -Wl,--wrap=time \
+		-o $@ test/resume.c $(RESUME_OBJ) $(LDLIBS)
+resume-test: $(B)/test/resume $(B)/bouncer-test build/test/fakelogind
+	dbus-run-session -- python3 -I test/resume.py build/test/fakelogind $(B)/bouncer-test $(B)/test/resume
+
+# LockedHint must reach logind even when the locker exits at once (private D-Bus, no compositor)
+build/test/hint: test/hint.c src/hint.h
+	@mkdir -p build/test
+	$(CC) -O1 -g -std=gnu11 -Wall -Wextra -Isrc $(shell pkg-config --cflags libsystemd) -o $@ $< $(shell pkg-config --libs libsystemd)
+hint-test: build/test/hint
+	env -u DBUS_SYSTEM_BUS_ADDRESS dbus-run-session -- env BOUNCER_HINT_PRIVATE_BUS=1 python3 -I test/hint.py build/test/hint
 glint-test: $(B)/test/glint_privacy
 	B=$(B) test/glint.sh
 fuzz: build/test/toml_fuzz
@@ -132,11 +146,19 @@ check: build/bouncer
 	@command -v shellcheck >/dev/null && shellcheck -x bin/bro-lock hooks/* test/*.sh || true
 	@for l in hypr/*.lua; do luac5.5 -p "$$l" 2>/dev/null || luac -p "$$l"; done && echo "ok: lua fragments compile"
 
-test: all check
+$(B)/test/faillock: test/faillock.c src/auth.c src/config.c $(HEADERS)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(BASE_CFLAGS) -ffunction-sections -fdata-sections $(LDFLAGS) -Wl,--gc-sections \
+	    -o $@ test/faillock.c src/config.c $(LDLIBS)
+
+faillock-test: $(B)/test/faillock
+	$(B)/test/faillock
+
+test: all check hint-test faillock-test resume-test
 	python3 -I test/slide-word.py
 	test/render.sh
 	test/hooks.sh
-	test/pam.sh
+	BOUNCER_PAM_BIN=$(abspath build/bouncer) test/pam.sh
 	test/glint.sh
 
 PREFIX ?= $(HOME)/.local/lib/hyprbro/bouncer
@@ -146,5 +168,5 @@ install: build/bouncer check
 clean:
 	rm -rf build build-asan
 
-.PHONY: all test check install clean asan test-tools fuzz glint-test
+.PHONY: all test check install clean asan test-tools fuzz glint-test hint-test resume-test
 .SECONDARY: $(PROTO_C) $(PROTO_H)

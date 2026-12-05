@@ -108,7 +108,7 @@ Item {
             }
             if (kind === "event" && app.option.current !== v || kind === "volume" && app.soundLevel !== v) return;
             if (kind === "volume" && app.option.current !== 20) return t.fail("draft changed saved volume");
-            const silent = kind === "event" && !v || kind === "volume" && v === 0 || kind === "custom" && !["file","folder"].includes(v);
+            const silent = t.row.key === "enabled" && !v || kind === "volume" && v === 0 || kind === "custom" && !["file","folder"].includes(v);
             const image = frame.auditImage;
             const play = t.find(frame, x => x.text === "▶  Play");
             const caption = silent ? frame.caption : "";
@@ -117,7 +117,7 @@ Item {
             if (!frame.visible || (silent ? !text || !app.still || !caption || frame.waveform || image.status !== Image.Ready || image.source.toString() !== app.still : image.status !== Image.Ready ||
                 !image.visible || image.opacity < .99 || image.source.toString() !== app.still || !app.soundPreview.image)) return;
             if (Date.now()-t.started < 600) return;
-            if (kind === "volume" && v > 0 && !play?.visible) return t.fail("missing draft Play: " + JSON.stringify([app.option, app.soundPreview, app.controlPlay]));
+            if (!silent && t.row.key !== "import-directory" && !play?.visible) return t.fail("missing Play");
             const base = image.parent.mapToItem(win.contentItem, 0, 0);
             const pos = text ? text.mapToItem(win.contentItem,0,0) : null;
             const record = {key:t.row.key,value:v,kind,window:[win.width,win.height],duration:app.soundPreview.duration_ms || 0,

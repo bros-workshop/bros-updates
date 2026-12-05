@@ -1,22 +1,67 @@
 {
- "_comment": "Bruddy's campfire overlay: frame 0 = show bar 23 beat 1; 60 fps; premultiplied RGBA. Times in beats from frame 0. Written by campfire_clip.py.",
+ "_comment": "Bruddy's campfire overlay (take 2): frame 0 = the first frame of the recorded Hellfire tail (show bar 27 beat 1 of the 92-bar sheet); 60 fps; premultiplied RGBA. Frames below are measured from the recorded base (campfire_clip.py measure_base).",
  "clip": "bruddy-campfire.mov",
- "frames": 600,
+ "frames": 720,
  "fps": 60,
- "show_bar_at_frame_0": 23,
- "timing_beats": {
-  "burn": 8.0,
-  "burn_len": 3.6,
-  "portal": 14.0,
-  "portal_len": 1.7
+ "show_bar_at_frame_0": 27,
+ "base_events_frames": {
+  "corner": 200,
+  "burn": 250,
+  "burn_end": 292,
+  "gone": 300,
+  "swoop": 318,
+  "rest": 360,
+  "portal": 430,
+  "back": 462
+ },
+ "pointer_rest_px": [
+  1165.0,
+  950.0
+ ],
+ "pointer_flame_top_px": 865.0,
+ "first_marshmallow_px": [
+  1335.0,
+  560.0
+ ],
+ "his_beats_frames": {
+  "look": 212,
+  "stick": 228,
+  "raise": 240,
+  "catch": 258,
+  "blow": 296,
+  "char": 302,
+  "dodge": 314,
+  "watch": 336,
+  "see": 362,
+  "toss": 374,
+  "fresh": 380,
+  "toast": 392,
+  "golden": 560,
+  "lift": 572,
+  "bite": 588,
+  "end": 720
  },
  "sits_px": [
-  1620.0,
+  1400.0,
   774.0
  ],
- "sits_logical": [
-  1080.0,
-  516.0
- ],
- "music": "nothing needed: the Hellfire mix as it is (bars 23-24 are its half bars, for the reading)"
+ "base_front_q_by_frame": {
+  "702": 0.1563,
+  "703": 0.2383,
+  "704": 0.2987,
+  "705": 0.361,
+  "706": 0.4205,
+  "707": 0.4847,
+  "708": 0.5422,
+  "709": 0.595,
+  "710": 0.647,
+  "711": 0.6967,
+  "712": 0.7387,
+  "713": 0.7883,
+  "714": 0.843,
+  "715": 0.8723,
+  "716": 0.9047
+ },
+ "next_deck": "hackerman",
+ "music": "nothing needed"
 }

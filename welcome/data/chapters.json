@@ -173,7 +173,7 @@
     "bro": "Load up first.",
     "plain": "Choose your apps"
    },
-   "sub": "Pick your apps now: they download and install in the background while we do the rest of the tour. Stars mark the BrOS picks. Steam can sign in right here, in Steam's own window.",
+   "sub": "Open Apps to find Discord and other apps. Set up the Craft suite while you take the tour, and sign in through Steam's own window when Steam is available.",
    "lilbro": "apps first. they'll be ready before you are.",
    "options": []
   },
@@ -1329,113 +1329,61 @@
     "bro": "Big cursor energy.",
     "plain": "Pointer"
    },
-   "sub": "Pick a size. Left-handed? Go goofy and the arrow flips.",
+   "sub": "Pick a look and size. Left-handed? Go goofy and the arrow flips.",
    "lilbro": "a small mouse isn't it for us.",
    "options": [
     {
      "id": "size",
-     "type": "choice",
-     "layout": "tiles",
-     "deck_key": "cursor.size",
-     "scope": "all",
-     "journal": "deck",
+     "source": {
+      "page": "fit",
+      "key": "size"
+     },
      "label": {
       "bro": "Size",
       "plain": "Pointer size"
      },
-     "choices": [
-      {
-       "value": 32,
-       "label": "32",
-       "glyph": "cursor",
-       "glyph_px": 32
-      },
-      {
-       "value": 48,
-       "label": "48",
-       "glyph": "cursor",
-       "glyph_px": 48
-      },
-      {
-       "value": 64,
-       "label": "64",
-       "glyph": "cursor",
-       "glyph_px": 64
-      },
-      {
-       "value": 72,
-       "label": "72",
-       "glyph": "cursor",
-       "glyph_px": 72
-      },
-      {
-       "value": 96,
-       "label": "96",
-       "glyph": "cursor",
-       "glyph_px": 96
-      }
-     ]
+     "only": [
+      32,
+      48,
+      64
+     ],
+     "cols": 3
     },
     {
      "id": "stance",
-     "type": "choice",
-     "layout": "chips",
-     "deck_key": "cursor.stance",
-     "journal": "deck",
+     "source": {
+      "page": "fit",
+      "key": "stance"
+     },
      "label": {
       "bro": "Stance",
       "plain": "Handedness"
      },
-     "set": [
-      "bro",
-      "fit",
-      "cursors",
-      "--{value}",
-      "--save"
-     ],
-     "choices": [
-      {
-       "value": "regular",
-       "label": "Regular",
-       "help": "right-handed"
-      },
-      {
-       "value": "goofy",
-       "label": "Goofy",
-       "help": "left-handed: the arrow flips"
-      }
-     ]
+     "layout": "tiles",
+     "cols": 2,
+     "ratio": 2
     },
     {
-     "id": "style",
-     "type": "choice",
-     "layout": "chips",
-     "deck_key": "cursor.style",
-     "journal": "deck",
-     "label": {
-      "bro": "Style",
-      "plain": "Pointer style"
+     "id": "look",
+     "source": {
+      "page": "fit",
+      "key": "look"
      },
-     "set": [
-      "bro",
-      "fit",
-      "cursors",
-      "--{value}",
-      "--save"
-     ],
-     "choices": [
-      {
-       "value": "sharp",
-       "label": "Sharp",
-       "help": "faceted neon"
-      },
-      {
-       "value": "soft",
-       "label": "Soft",
-       "help": "rounded"
-      }
-     ],
-     "default": "sharp"
+     "label": {
+      "bro": "Look",
+      "plain": "Pointer look"
+     },
+     "only": [
+      "rainbow",
+      "deck",
+      "neon",
+      "pink",
+      "chrome",
+      "phosphor",
+      "brimstone",
+      "ice",
+      "crosstalk"
+     ]
     }
    ]
   },
@@ -2205,6 +2153,14 @@
        "help": "the desktop smolders",
        "preview": {
         "image": "assets/saver-burnout.jpg"
+       }
+      },
+      {
+       "value": "nightmarket",
+       "label": "Night Market",
+       "help": "the lock screen's neon street; about twice Starfield's graphics work",
+       "preview": {
+        "image": "assets/saver-nightmarket.jpg"
        }
       },
       {

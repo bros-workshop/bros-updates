@@ -324,6 +324,8 @@ void ui_layout(struct layout *L, const struct config *cfg, int lw, int lh, float
     if (clock_only) {
         R(L->clock, 0, lh * 0.34f, lw, 150 * u);
         R(L->date, 0, lh * 0.34f + 150 * u, lw, 34 * u);
+        R(L->track, 0, lh - 88 * u, lw, 60 * u);
+        R(L->message, 0, lh - 74 * u, lw, 32 * u);
         return;
     }
     if (cfg->bands != BANDS_CLASSIC) {
@@ -792,6 +794,16 @@ cairo_surface_t *ui_render_background(const struct config *cfg, const struct ima
                 cairo_move_to(cr, 0, -r);
                 cairo_curve_to(cr, -r, 0.2 * r, -0.6 * r, 0.8 * r, 0, 0.8 * r);
                 cairo_curve_to(cr, 0.6 * r, 0.8 * r, r, 0.2 * r, 0, -r);
+                break;
+            case MOTIF_BLOSSOM:
+                for (int n = 0; n < 180; n++) {
+                    double a = n * M_PI / 90;
+                    double petal = (1.0 + cos(5 * a)) * 0.5;
+                    double d = r * (0.52 + 0.54 * petal - 0.11 * pow(petal, 20));
+                    if (n == 0) cairo_move_to(cr, 0, -d);
+                    else cairo_line_to(cr, sin(a) * d, -cos(a) * d);
+                }
+                cairo_close_path(cr);
                 break;
             case MOTIF_STAR:
                 cairo_move_to(cr, 0, -r);
@@ -2181,30 +2193,46 @@ static void build_message(struct locker *L, struct output_sprites *sp) {
     struct layout *ly = &sp->lay;
     float u = ly->u * ly->s;
     sprite_clear(&sp->s[SPR_MESSAGE]);
-    if (!ui->message[0]) return;
-    rgba col = ui->msg_kind == 1 ? cfg->pal.bad : ui->msg_kind == 2 ? cfg->pal.warn : RGBA(1, 1, 1, 0.9);
+    bool notice = ui->msg_kind >= MSG_LOCKOUT;
+    if (!ui->message[0] || (sp->clock_only && !notice)) return;
+    rgba col = ui->msg_kind == MSG_LOCKOUT || ui->msg_kind == MSG_ERROR ? cfg->pal.bad :
+               ui->msg_kind == MSG_INFO ? cfg->pal.warn : RGBA(1, 1, 1, 0.9);
+    float mh = ui->msg_kind == MSG_LOCKOUT ? 42 * u : ly->message[3];
+    float y = ui->msg_kind == MSG_LOCKOUT ? ly->track[1] + (ly->track[3] - mh) / 2 : ly->message[1];
     // the words as written (they are sentences), any length: shrink, then an ellipsis
-    struct textstyle ms = {cfg->font, PANGO_WEIGHT_MEDIUM, 15 * u, RGBA(1, 1, 1, 0.96), 0, RGBA(0, 0, 0, 0), 0, 0.01, 0};
-    fit_style(&ms, ui->message, ly->lw * ly->s * 0.9f - 60 * u);
+    struct textstyle ms = {cfg->font, PANGO_WEIGHT_MEDIUM, (notice ? 18 : 15) * u, RGBA(1, 1, 1, 0.96), 0, RGBA(0, 0, 0, 0), 0, 0.01, 0};
+    float room = ly->lw * ly->s * 0.9f - 60 * u;
+    const char *message = ui->message;
+    struct textstyle fitted = ms;
+    fit_style(&fitted, message, room);
+    char short_message[64];
+    // A long custom notice must never push the remaining time into an ellipsis.
+    if (ui->msg_kind == MSG_LOCKOUT && ui->cooldown_until > 0 && fitted.max_w) {
+        text_expand("Try again in {time}.", short_message, sizeof short_message, 0,
+                    (int)(ui->cooldown_until - ui->cooldown_checked));
+        message = short_message;
+        fitted = ms;
+        fit_style(&fitted, message, room);
+    }
     int bw, bh;
-    cairo_surface_t *t = text_surface(&ms, ui->message, &bw, &bh);
+    cairo_surface_t *t = text_surface(&fitted, message, &bw, &bh);
     int tw = cairo_image_surface_get_width(t), th = cairo_image_surface_get_height(t);
     if (ly->hud) {
         // a chamfered tag of smoked glass, edged in the message's color
         int pad = (int)ceilf(7 * u);
-        float mw = tw + 34 * u, mh = ly->message[3];
+        float mw = tw + 34 * u;
         int w = (int)ceilf(mw + 2 * pad), h = (int)ceilf(mh + 2 * pad);
-        cairo_t *cr = sprite_canvas(&sp->s[SPR_MESSAGE], w, h, roundf(ly->pw / 2.f - w / 2.f), roundf(ly->message[1]) - pad);
+        cairo_t *cr = sprite_canvas(&sp->s[SPR_MESSAGE], w, h, roundf(ly->pw / 2.f - w / 2.f), roundf(y) - pad);
         const double cut[4] = {9 * u, 0, 9 * u, 0};
-        glass_panel(cr, pad, pad, mw, mh, cut, col, col, 0.9f, 0.35f, u, 0.74f);
+        glass_panel(cr, pad, pad, mw, mh, cut, col, col, 0.9f, 0.35f, u, notice ? 0.96f : 0.74f);
         cairo_set_source_surface(cr, t, pad + 17 * u, pad + mh / 2.0 - th / 2.0);
         cairo_paint(cr);
         cairo_destroy(cr);
     } else {
-        int w = tw + (int)(30 * u), h = (int)ly->message[3];
-        cairo_t *cr = sprite_canvas(&sp->s[SPR_MESSAGE], w, h, roundf(ly->pw / 2.f - w / 2.f), roundf(ly->message[1]));
+        int w = tw + (int)(30 * u), h = (int)mh;
+        cairo_t *cr = sprite_canvas(&sp->s[SPR_MESSAGE], w, h, roundf(ly->pw / 2.f - w / 2.f), roundf(y));
         rrect(cr, 0.5, 0.5, w - 1, h - 1, h / 2.0);
-        cairo_set_source_rgba(cr, col.r * 0.35, col.g * 0.35, col.b * 0.35, 0.82);
+        cairo_set_source_rgba(cr, col.r * 0.35, col.g * 0.35, col.b * 0.35, notice ? 0.96 : 0.82);
         cairo_fill_preserve(cr);
         cairo_set_source_rgba(cr, col.r, col.g, col.b, 0.9);
         cairo_set_line_width(cr, fmax(1, 1.2 * u));
@@ -2241,6 +2269,10 @@ void ui_update_sprites(struct locker *L, struct output *o, double now) {
         build_clock(L, sp, now);
         sp->built_clock = ui->clock_version;
     }
+    if (sp->built_msg != ui->msg_version) {
+        build_message(L, sp);
+        sp->built_msg = ui->msg_version;
+    }
     if (clock_only) return;
     if (sp->built_status != ui->status_version) {
         build_status(L, sp);
@@ -2253,9 +2285,5 @@ void ui_update_sprites(struct locker *L, struct output *o, double now) {
     if (sp->built_dots != ui->dots_version) {
         build_password(L, sp);
         sp->built_dots = ui->dots_version;
-    }
-    if (sp->built_msg != ui->msg_version) {
-        build_message(L, sp);
-        sp->built_msg = ui->msg_version;
     }
 }

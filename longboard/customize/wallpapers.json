@@ -7,7 +7,7 @@
   "order": 6,
   "_owner": "longboard (bro wallpaper). The full picker with every thumbnail at once: bro wallpaper pick --window",
   "store": {
-    "local": null,
+    "local": "~/.local/state/hyprbro/rain-choice.json",
     "deck_key": null,
     "set": [
       "bro",
@@ -353,38 +353,43 @@
       ]
     },
     {
-      "title": "Rain Check",
+      "title": "Live wallpaper",
       "options": [
         {
           "key": "live.wallpaper",
-          "label": "Rain Check",
-          "help": "Auto lets the rain fall on Hackerman at Full Send. Still holds the picture on every deck.",
+          "read_key": "rain_choice",
+          "label": "Wallpaper motion",
+          "help": "Moving wallpaper takes more work. Reduced motion and power-saving modes hold the picture still.",
           "type": "choice",
           "layout": "tiles",
           "default": "auto",
-          "state_flag": {
-            "file": "rain.still",
-            "value": "still"
-          },
-          "set": [
-            "bro",
-            "rain",
-            "{value}"
-          ],
+          "set": ["bro", "rain", "{value}"],
+          "unset": ["bro", "rain", "auto"],
           "try": false,
           "choices": [
             {
               "value": "still",
               "label": "Still",
+              "help": "Less work. Hold the picture still on every deck.",
               "preview": {
                 "image": "{root}/longboard/customize/previews/rain-still.webp"
               }
             },
             {
               "value": "auto",
-              "label": "Auto",
+              "label": "Follow the deck",
+              "help": "More work while a deck's wallpaper moves.",
               "preview": {
                 "image": "{root}/longboard/customize/previews/rain-live.png"
+              }
+            },
+            {
+              "value": "blossoms",
+              "label": "Cherry blossoms",
+              "help": "More work. Let pink petals drift across any deck's wallpaper.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/blossoms-still.webp",
+                "loop": "{root}/longboard/customize/previews/blossoms-live.webp"
               }
             }
           ]

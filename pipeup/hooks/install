@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# pipeup: install [--uninstall] — user level, no sudo. Writes the Hyprland fragment 24-pipeup.lua (the card's layer:
+# blur behind the glass, no layer animation). Nothing else: callers run pipeup/lib from the release.
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=pipeup
+bro_env_sane || bro_die "pipeup: HOME and the XDG/HYPRBRO dirs disagree; refusing"
+if [ "${1:-}" = --uninstall ]; then
+    bro_remove_fragment pipeup
+    bro_ok "pipeup: removed"
+    exit 0
+fi
+bro_fragment 24 pipeup <"$HYPRBRO_ROOT/pipeup/hypr/pipeup.lua"
+bro_ok "pipeup: installed"

@@ -1,4 +1,5 @@
 about
+apps
 arcade
 arcade get
 arcade get colors
@@ -103,6 +104,8 @@ bar profile island
 bar send-panel
 bar set accent_style accent
 bar set accent_style rainbow
+bar set app_icon_style deck
+bar set app_icon_style original
 bar set battery_colors accent
 bar set battery_colors deck
 bar set battery_colors heat
@@ -334,6 +337,7 @@ boombox set pack jazz
 boombox set pack kalimba
 boombox set pack lofi
 boombox set pack off
+boombox set pack schwomp
 boombox set pack skate
 boombox set pack voice-bro
 boombox set pack voice-neutral
@@ -403,6 +407,7 @@ boombox try pack glass
 boombox try pack jazz
 boombox try pack kalimba
 boombox try pack lofi
+boombox try pack schwomp
 boombox try pack skate
 boombox try pack voice-bro
 boombox try pack voice-neutral
@@ -459,6 +464,15 @@ border set frame_cap true
 border status
 border use hyprbro
 border use legacy
+bruddy
+bruddy get
+bruddy get enabled
+bruddy get height
+bruddy get idle_moments
+bruddy get motion
+bruddy hide
+bruddy pick
+bruddy return
 changes
 crew
 crew hold drip --reason flicker
@@ -486,8 +500,12 @@ cursor set blackice
 cursor set brimstone
 cursor set calm
 cursor set chrome
+cursor set cross-talk
+cursor set crosstalk
 cursor set crt
 cursor set cyan
+cursor set cyan-and-magenta
+cursor set cyan-magenta
 cursor set deck
 cursor set deck-default
 cursor set default
@@ -512,6 +530,7 @@ cursor set ice
 cursor set icy
 cursor set lava
 cursor set magenta
+cursor set magenta-and-cyan
 cursor set matrix
 cursor set molten
 cursor set neon
@@ -530,6 +549,7 @@ cursor set terminal
 cursor set theme
 cursor set tron
 cursor set white
+cursor set zalgo
 cursor size 32
 cursor size 48
 cursor size 64
@@ -566,6 +586,7 @@ deck current
 deck doctor
 deck export
 deck export business
+deck export gamergirl
 deck export golden-era
 deck export hackerman
 deck export hellfire
@@ -623,6 +644,7 @@ deck get less_motion
 deck get lingo.welcome
 deck get live.wallpaper
 deck get motif
+deck get mouse.effect
 deck get noctalia.builtin
 deck get noctalia.mode
 deck get noctalia.nightlight
@@ -704,6 +726,7 @@ deck get window.wobble_stiffness
 deck get zone.saver
 deck lint
 deck lint business
+deck lint gamergirl
 deck lint golden-era
 deck lint hackerman
 deck lint hellfire
@@ -718,6 +741,7 @@ deck pick --ui dmenu
 deck pick --ui fzf
 deck pick --ui gtk
 deck preview business
+deck preview gamergirl
 deck preview golden-era
 deck preview hackerman
 deck preview hellfire
@@ -727,6 +751,7 @@ deck preview zalgo
 deck reapply
 deck ride business
 deck ride current
+deck ride gamergirl
 deck ride golden-era
 deck ride hackerman
 deck ride hellfire
@@ -747,6 +772,7 @@ deck set cursor.animation still
 deck set cursor.lean 32
 deck set cursor.look brimstone
 deck set cursor.look chrome
+deck set cursor.look crosstalk
 deck set cursor.look deck
 deck set cursor.look ice
 deck set cursor.look neon
@@ -786,6 +812,7 @@ deck set lingo.welcome neon
 deck set lingo.welcome off
 deck set lingo.welcome random
 deck set lingo.welcome sunset
+deck set motif blossom
 deck set motif flame
 deck set motif grid
 deck set motif ring
@@ -883,6 +910,7 @@ deck set window.wobble_intensity 0.2
 deck set window.wobble_stiffness 200
 deck set zone.saver starfield
 deck show business
+deck show gamergirl
 deck show golden-era
 deck show hackerman
 deck show hellfire
@@ -941,6 +969,7 @@ deck unset less_motion
 deck unset lingo.welcome
 deck unset live.wallpaper
 deck unset motif
+deck unset mouse.effect
 deck unset noctalia.builtin
 deck unset noctalia.mode
 deck unset noctalia.nightlight
@@ -1182,6 +1211,7 @@ drip unset sound_file
 drip unset sound_volume
 drip unset weighted_close
 drip unset weighted_open
+drop discord
 dropin
 dropin acts
 dropin apply
@@ -1396,6 +1426,7 @@ fx unset sound_volume
 fx unset weighted_close
 fx unset weighted_open
 get
+get discord
 heat
 help
 hogs
@@ -1771,6 +1802,7 @@ longboard current
 longboard doctor
 longboard export
 longboard export business
+longboard export gamergirl
 longboard export golden-era
 longboard export hackerman
 longboard export hellfire
@@ -1828,6 +1860,7 @@ longboard get less_motion
 longboard get lingo.welcome
 longboard get live.wallpaper
 longboard get motif
+longboard get mouse.effect
 longboard get noctalia.builtin
 longboard get noctalia.mode
 longboard get noctalia.nightlight
@@ -1909,6 +1942,7 @@ longboard get window.wobble_stiffness
 longboard get zone.saver
 longboard lint
 longboard lint business
+longboard lint gamergirl
 longboard lint golden-era
 longboard lint hackerman
 longboard lint hellfire
@@ -1923,6 +1957,7 @@ longboard pick --ui dmenu
 longboard pick --ui fzf
 longboard pick --ui gtk
 longboard preview business
+longboard preview gamergirl
 longboard preview golden-era
 longboard preview hackerman
 longboard preview hellfire
@@ -1932,6 +1967,7 @@ longboard preview zalgo
 longboard reapply
 longboard ride business
 longboard ride current
+longboard ride gamergirl
 longboard ride golden-era
 longboard ride hackerman
 longboard ride hellfire
@@ -1952,6 +1988,7 @@ longboard set cursor.animation still
 longboard set cursor.lean 32
 longboard set cursor.look brimstone
 longboard set cursor.look chrome
+longboard set cursor.look crosstalk
 longboard set cursor.look deck
 longboard set cursor.look ice
 longboard set cursor.look neon
@@ -1991,6 +2028,7 @@ longboard set lingo.welcome neon
 longboard set lingo.welcome off
 longboard set lingo.welcome random
 longboard set lingo.welcome sunset
+longboard set motif blossom
 longboard set motif flame
 longboard set motif grid
 longboard set motif ring
@@ -2088,6 +2126,7 @@ longboard set window.wobble_intensity 0.2
 longboard set window.wobble_stiffness 200
 longboard set zone.saver starfield
 longboard show business
+longboard show gamergirl
 longboard show golden-era
 longboard show hackerman
 longboard show hellfire
@@ -2146,6 +2185,7 @@ longboard unset less_motion
 longboard unset lingo.welcome
 longboard unset live.wallpaper
 longboard unset motif
+longboard unset mouse.effect
 longboard unset noctalia.builtin
 longboard unset noctalia.mode
 longboard unset noctalia.nightlight
@@ -2305,6 +2345,7 @@ mouse get hellfire.torch
 mouse get hellfire.torch_size
 mouse get hellfire.wake
 mouse get hellfire.warmth
+mouse get sakura.amount
 mouse get zalgo.bend
 mouse get zalgo.blocks
 mouse get zalgo.burst_size
@@ -2366,6 +2407,10 @@ pacer use hyprbro
 pacer use legacy
 palette
 palette --query deck
+password
+password get lockout
+password get tries
+password status
 peace
 peace actions
 peace bootmenu
@@ -2405,6 +2450,7 @@ plasma set swirl more
 plasma status
 rain
 rain auto
+rain blossoms
 rain status
 rain still
 release
@@ -2424,6 +2470,8 @@ report show
 report status
 report status --field enabled
 reset
+ride gamer girl
+ride golden era
 rig
 roam
 roam now
@@ -2464,6 +2512,7 @@ send thermal on --step full-send
 send thermal on --step locked-in
 send why
 set
+set bruddy enabled on
 set mouse effect default
 set mouse effect hackerman
 shelf
@@ -2540,6 +2589,8 @@ shelf profile island
 shelf send-panel
 shelf set accent_style accent
 shelf set accent_style rainbow
+shelf set app_icon_style deck
+shelf set app_icon_style original
 shelf set battery_colors accent
 shelf set battery_colors deck
 shelf set battery_colors heat
@@ -2657,6 +2708,15 @@ show off --only zalgo
 show off --only zone
 show off --plan
 show off --short
+show off check
+show off check --motion full
+show off check --motion less
+show off check --only cube
+show off check --only decks
+show off check --only drip
+show off check --only lock
+show off check --only zalgo
+show off check --only zone
 show status
 show stop
 signal
@@ -2799,6 +2859,7 @@ sound set pack jazz
 sound set pack kalimba
 sound set pack lofi
 sound set pack off
+sound set pack schwomp
 sound set pack skate
 sound set pack voice-bro
 sound set pack voice-neutral
@@ -2869,6 +2930,7 @@ sound try pack glass
 sound try pack jazz
 sound try pack kalimba
 sound try pack lofi
+sound try pack schwomp
 sound try pack skate
 sound try pack voice-bro
 sound try pack voice-neutral
@@ -2933,6 +2995,27 @@ term unset pink_bias
 term unset text
 term unset welcome
 try
+tutorial
+tutorial --text
+tutorial again
+tutorial check
+tutorial files
+tutorial fixing
+tutorial get
+tutorial set pace normal
+tutorial set pace off
+tutorial set pace on
+tutorial set pace quick
+tutorial set pace relaxed
+tutorial set turns normal
+tutorial set turns off
+tutorial set turns on
+tutorial set turns quick
+tutorial set turns relaxed
+tutorial status
+tutorial stop
+tutorial terminal
+tutorial unset
 unbail
 undo
 uninstall
@@ -2944,6 +3027,7 @@ update channel
 update channel edge
 update channel stable
 update check
+update my apps
 update set-channel edge
 update set-channel stable
 update status
@@ -3020,8 +3104,10 @@ welcome unset route
 welcome unset text_size
 what
 what --list keys
+what apps do I have
 what bail
 what deck ride
+whats new
 where
 where --path local
 where send.toml
@@ -3071,6 +3157,7 @@ zone now
 zone preview
 zone preview burnout
 zone preview glitch
+zone preview nightmarket
 zone preview plasma
 zone preview starfield
 zone reload

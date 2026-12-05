@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -62,7 +63,22 @@ def canonical(name: str, include_user: bool = True) -> str:
     while name in aliases() and name not in seen and _locate(name, include_user) is None:
         seen.append(name)
         name = aliases()[name]
-    return name
+    if _locate(name, include_user) is not None or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9 -]*", name):
+        return name
+    compact = deck_word(name)
+    matches = set()
+    for entry in all_decks(include_user):
+        try:
+            title = load_json(entry["path"]).get("title", "")
+        except (DeckError, OSError, AttributeError):
+            title = ""
+        if any(isinstance(v, str) and deck_word(v) == compact for v in (entry["name"], title)):
+            matches.add(entry["name"])
+    return next(iter(matches)) if len(matches) == 1 else name
+
+
+def deck_word(value: str) -> str:
+    return re.sub(r"[- ]+", "", value.casefold())
 
 
 def saved_id(name: str) -> str:
@@ -81,10 +97,10 @@ def find(name: str, include_user: bool = True) -> tuple[Path, Path, str]:
     raise DeckError(f"no deck called {name!r} (try: bro deck list)")
 
 
-def all_decks() -> list[dict]:
+def all_decks(include_user: bool = True) -> list[dict]:
     """Every deck name visible, user decks shadowing built-ins."""
     seen: dict[str, dict] = {}
-    for origin, d in deck_dirs():
+    for origin, d in deck_dirs(include_user):
         if not d.is_dir():
             continue
         for e in sorted(d.iterdir()):
@@ -285,6 +301,8 @@ def chain(name: str) -> list[tuple[str, Path, Path, str, dict]]:
         nxt = raw.get("extends")
         if nxt is not None and not isinstance(nxt, str):
             raise DeckError(f"{path}: extends must be a deck name")
+        if nxt:
+            nxt = canonical(nxt)
         # a user deck that extends its own name means "the built-in I shadow"
         include_user = not (nxt == cur and origin == "user")
         if nxt == cur and origin != "user":

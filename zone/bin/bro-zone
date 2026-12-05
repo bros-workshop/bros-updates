@@ -35,16 +35,19 @@ case "$cmd" in
             exit $?
         fi
         exec "$bin" inhibit "${1:-toggle}" ;;
-    preview) exec "$bin" preview "${1:-starfield}" "${@:2}" ;;
+    preview)
+        if [ "${1:-}" = night ] && [ "${2:-}" = market ]; then shift 2; set -- nightmarket "$@"; fi   # said in two words
+        exec "$bin" preview "${1:-starfield}" "${@:2}" ;;
     render) exec "$bin" render "$@" ;;
     savers)
         cat <<'TXT'
 starfield  flying through stars with a hint of the rainbow; they spiral onto the ring at the end (default)
 plasma     the cursor-fluid plasma drifting on its own; it gathers into the ring
 burnout    the desktop smoulders into embers; a fuse spark lights the ring
+night market  the lock screen's wet neon street, scene only (value: nightmarket; about twice starfield's graphics work)
 glitch     OPT-IN: the screen glitches in waves until the picture breaks into static
 random     starfield, plasma or burnout          none   straight to the lock
-Pick one: bro deck set zone.saver plasma   (or [zone] saver = "…" in ~/.config/hyprbro/zone.toml)
+Pick one: bro set screensaver night market   (or [zone] saver = "…" in ~/.config/hyprbro/zone.toml)
 TXT
         ;;
     -h | --help | help)

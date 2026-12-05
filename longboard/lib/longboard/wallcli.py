@@ -165,12 +165,22 @@ def _pick(refs: list[str], name: str | None, scope: str | None, why: str) -> int
 def cmd_set(a) -> int:
     if noctalia.held():
         noctalia.release_colors()
-    return _pick(a.ref, a.name, "all" if a.every_deck else ("deck" if a.this_deck else None), "set")
+    refs = a.ref
+    if len(refs) > 1 and not a.name:
+        name = " ".join(refs)
+        key = deckmod.canonical(name)
+        try:
+            deckmod.find(key)
+        except deckmod.DeckError:
+            pass    # Existing multi-file sets keep each operand.
+        else:
+            refs = ["deck:" + key]
+    return _pick(refs, a.name, "all" if a.every_deck else ("deck" if a.this_deck else None), "set")
 
 
 def cmd_try(a) -> int:
     """Preview: apply with the colors held; the undo point is the state before the FIRST try of a session."""
-    ref = a.ref.strip()
+    ref = " ".join(a.ref).strip()
     if ref in ("keep", "undo"):                 # HyprBro Customize puts ▶ on every choice: ▶ "Go back" = go back
         return cmd_keep(a) if ref == "keep" else cmd_undo(a)
     mode = MODES.get(ref.lower())
@@ -181,9 +191,9 @@ def cmd_try(a) -> int:
         ov = library.mode_overrides(copy.deepcopy(before), mode, cur, follow)
         label = ref
     else:
-        it = library.find(a.ref, library.items())
+        it = library.find(ref, library.items())
         if not it:
-            warn(f"no wallpaper {a.ref!r} (bro wallpaper list)")
+            warn(f"no wallpaper {ref!r} (bro wallpaper list)")
             return 2
         ov = library.pick_overrides(copy.deepcopy(before), it, cur, follow)
         label = describe(it)
@@ -524,7 +534,7 @@ def build_parser():
     g.add_argument("--this-deck", action="store_true", help="only for the riding deck")
     s.set_defaults(fn=cmd_set)
     s = sp.add_parser("try", help="preview a picture with the colors held (then keep or undo)")
-    s.add_argument("ref")
+    s.add_argument("ref", nargs="+")
     s.set_defaults(fn=cmd_try)
     s = sp.add_parser("preview-active", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_preview_active)

@@ -112,6 +112,39 @@ end
 
 local function stateDir() return noctalia.expandPath(noctalia.getConfig("state_dir") or "~/.local/state/hyprbro") end
 
+-- Follow the current Fit job only while its row is open. A still version is
+-- enough to clear the drawing line, but the finished set can still fail.
+local function refreshCursorProgress()
+  local pg = open and curPage()
+  local message, failed, waiting = "", false, false
+  if pg and pg.id == "fit" and st.section == 1 then
+    local dir = stateDir() .. "/fit/"
+    local job, title = string.match(noctalia.readFile(dir .. "cursor-progress") or "", "^(cursor%-job%.%w+)\n([^\n]+)\n$")
+    if job then
+      local path = dir .. job
+      local status = noctalia.readFile(path)
+      if status == "failed\n" then
+        message, failed = "Couldn't finish drawing " .. title .. ".", true
+      elseif noctalia.fileExists(path) then
+        waiting = true
+        if status ~= "shown\n" then message = "Drawing " .. title .. "…" end
+      end
+    end
+  end
+  noctalia.setUpdateInterval(if waiting then 400 else 3600000)
+  local changed = st.cursorMessage ~= message or st.cursorFailed ~= failed
+  st.cursorMessage, st.cursorFailed = message, failed
+  return changed
+end
+
+function update()
+  if open then
+    H.guard("cursor progress", function()
+      if refreshCursorProgress() then render() end
+    end)
+  end
+end
+
 local ensureSection
 local function requestIndex()
   if st.indexBusy then return end
@@ -136,7 +169,7 @@ local function requestIndex()
     st.openPageRequest = nil
     st.page = at or 1
     st.pageId = (st.index[st.page] or {}).id
-    if open then ensureSection(); render() end
+    if open then ensureSection(); refreshCursorProgress(); render() end
   end))
   if not ok then st.indexBusy = false; st.indexErr = "couldn't start the page helper" end
 end
@@ -346,6 +379,11 @@ local function errLine(r, fallback)
   return line or fallback
 end
 
+-- Noctalia stops a command (SIGTERM, "exit 143") after 5 s unless told otherwise, and 60 s is the longest it
+-- allows. A setter that applies a whole deck needs more than the default on a busy laptop. Anything slower
+-- still has to hand its work to a process of its own (fit/lib/cursor-finish does).
+local APPLY_LIMIT_MS = 60000
+
 local function runNext()
   if st.busy > 0 or #queue == 0 then return end
   local job = table.remove(queue, 1)
@@ -356,7 +394,9 @@ local function runNext()
   local ok = noctalia.runAsync(argv, H.guarded("apply", function(r)
     st.busy = 0
     st.applyRevision = (st.applyRevision or 0) + 1
-    if r.exitCode ~= 0 then
+    if r.timedOut then
+      st.note = "couldn't apply " .. tostring(job.key) .. ": it was still working after a minute and was stopped"
+    elseif r.exitCode ~= 0 then
       st.note = errLine(r, "couldn't apply " .. tostring(job.key) .. " (exit " .. tostring(r.exitCode) .. ")")
     else
       if job.action then
@@ -385,9 +425,12 @@ local function runNext()
       end
     end
     if #queue == 0 then ensureSection(true) end
-    if open then render() end
+    if open then
+      refreshCursorProgress()
+      render()
+    end
     runNext()
-  end))
+  end), APPLY_LIMIT_MS)
   if not ok then
     st.busy = 0
     st.note = "couldn't run " .. tostring(argv[1])
@@ -514,12 +557,12 @@ local function try(opt, c, idx)
 end
 -- Noctalia's drop zones only handle drags originating in the shell. Use a Wayland GTK window
 -- for external drops, and the same helper for the folder chooser.
-local function pickFiles(mode, idx, receive)
+local function pickFiles(mode, idx, receive, initial)
   local pg = curPage()
   if not pg or st.dialog or st.preview or st.busy > 0 then return end
   local view = { page = pg.id, section = st.section, idx = idx, kbd = st.kbd }
   st.dialog, st.note = true, nil
-  local ok = noctalia.runAsync({ "python3", "-I", PICKER, mode }, H.guarded("file picker", function(r)
+  local ok = noctalia.runAsync({ "python3", "-I", PICKER, mode, initial or "" }, H.guarded("file picker", function(r)
     st.dialog = nil
     if r.exitCode ~= 0 then
       st.note = errLine(r, "couldn't open the file picker")
@@ -694,7 +737,10 @@ end
 
 local function parseText(opt, s, format)
   if opt.max_bytes and #s > opt.max_bytes then return nil, string.format("Use at most %d bytes", opt.max_bytes) end
-  if s == "" then return if opt.empty_is_value == true then s else nil end
+  if s == "" then
+    if opt.min_items then return nil, string.format("Use at least %d colors", opt.min_items) end
+    return if opt.empty_is_value == true then s else nil
+  end
   if format == "json-object" then
     local object = string.match(s, "^%s*{") and decode(s)
     if not object then return nil, "Enter a JSON object" end
@@ -707,6 +753,7 @@ local function parseText(opt, s, format)
       if not string.match(color, "^#%x%x%x%x%x%x$") then return nil, "Separate #RRGGBB colors with commas" end
       colors[#colors + 1] = color
     end
+    if opt.min_items and #colors < opt.min_items then return nil, string.format("Use at least %d colors", opt.min_items) end
     if opt.max_items and #colors > opt.max_items then return nil, string.format("Use at most %d colors", opt.max_items) end
     return colors
   end
@@ -832,6 +879,20 @@ local function outputControl(opt, pg)
   return ui.column({ gap = 5 }, rows)
 end
 
+local function playEvent(key)
+  if st.playingEvent then return end
+  st.note, st.playingEvent = nil, true
+  local ok = noctalia.runAsync(bro({ "bro", "boombox", "try", key }), H.guarded("audition sound", function(r)
+    st.playingEvent = false
+    if r.exitCode ~= 0 then st.note = errLine(r, "couldn't play this sound") end
+    if open then render() end
+  end), 15000)
+  if not ok then
+    st.playingEvent, st.note = false, "couldn't play this sound"
+  end
+  render()
+end
+
 local function control(opt)
   local v = value(opt)
   local pg, m = curPage(), shownModel()
@@ -849,6 +910,9 @@ local function control(opt)
     if type(pick) == "boolean" and pick ~= on then
       table.insert(items, H.star(12))
       table.insert(items, H.label(if pick then "BrOS pick: On" else "BrOS pick: Off", 9, "on_surface_variant", "medium"))
+    end
+    if pg.id == "boombox" and opt.key ~= "enabled" then
+      table.insert(items, H.iconButton("player-play", function() playEvent(opt.key) end, false, "Play " .. tostring(opt.label)))
     end
     return ui.row({ gap = 6, align = "center" }, items)
   elseif opt.type == "choice" then
@@ -1076,7 +1140,7 @@ local function control(opt)
       if err then errorMessage(err); return end
       local function keep()
         st.textError[key] = nil
-        if opt.empty_is_value == true then st.dirtyText[key] = nil end
+        if opt.empty_is_value == true or opt.min_items then st.dirtyText[key] = nil end
         set(opt, parsed)
       end
       if s ~= "" and type(opt.pattern) == "string" then
@@ -1092,6 +1156,7 @@ local function control(opt)
     local function update(s)
       st.text[key], st.dirtyText[key] = s, true
       liveDraft(opt.key, s, false)
+      if format == "color-list" and type(opt.preview) == "table" and type(opt.preview.argv) == "table" then render() end
     end
     local controls = {
       ui.input({ key = "text-" .. key .. "-" .. tostring(st.textRevision[key] or 0), value = st.text[key] or "",
@@ -1100,7 +1165,8 @@ local function control(opt)
     }
     local mode = if opt.picker == "directory" then "folder" elseif opt.picker == "image" then "image"
       elseif format == "color-alpha" then format elseif format == "color" or format == "color-list" then "color" else nil
-    if mode then
+    local indexedColors = format == "color-list" and opt.min_items and opt.max_items
+    if mode and not indexedColors then
       local isColor = mode == "color" or mode == "color-alpha"
       table.insert(controls, H.action(if isColor then "palette" else "folder-open", if isColor then "Pick color" else "Browse…", function()
         pickFiles(mode, idx, function(paths)
@@ -1113,6 +1179,26 @@ local function control(opt)
     table.insert(controls, H.action("check", "apply", apply))
     local input = ui.row({ gap = 6, align = "center" }, controls)
     if st.textError[key] then input = ui.column({ gap = 4 }, { input, H.label(st.textError[key], 9.5, H.pal.warn, "medium", OW) }) end
+    if indexedColors then
+      local colors = parseText(opt, st.text[key] or "", format) or list(v)
+      local swatches = {}
+      local function pickStop(i)
+        pickFiles("color", idx, function(paths)
+          local edited = table.clone(colors)
+          edited[i] = paths[1]
+          update(table.concat(edited, ", "))
+          st.textRevision[key] = (st.textRevision[key] or 0) + 1
+        end, colors[i])
+      end
+      for i, color in ipairs(colors) do
+        swatches[i] = chip(key .. ":color:" .. i, color, false, function() pickStop(i) end, nil,
+          if i == 1 then "Pick core color" elseif i == #colors then "Pick edge color" else "Pick middle color")
+      end
+      if #colors < opt.max_items then
+        swatches[#swatches + 1] = H.action("plus", "Add color", function() pickStop(#colors + 1) end)
+      end
+      input = ui.column({ gap = 5 }, { input, wrapRows(swatches, 4) })
+    end
     if #cs == 0 then return input end
     local presets = {}
     for _, c in ipairs(cs) do
@@ -1293,6 +1379,34 @@ local function control(opt)
   return H.label("needs a newer Top Shelf" .. (if how then " - meanwhile: " .. how else ""), 9, "on_surface_variant", "medium", OW)
 end
 
+-- Color-list drafts share Studio's renderer and bounded image cache. Finish
+-- one request before starting the latest draft for the currently visible row.
+local function candidateImage(page, opt)
+  local preview = opt.preview
+  if opt.type ~= "text" or textFormat(opt) ~= "color-list" or type(preview.argv) ~= "table" then return nil end
+  local key = page.id .. ":" .. opt.key
+  local draft = parseText(opt, st.text[key] or "", "color-list")
+  if not draft then return nil end
+  local json = encode(draft)
+  local subject = (shownModel().mtime or "") .. ":" .. key .. ":" .. json
+  local cached = st.candidate
+  if cached and cached.subject == subject then return cached.image end
+  if cached and cached.busy then return cached.image end
+  local request = { subject = subject, busy = true, image = cached and cached.image }
+  st.candidate = request
+  local started = noctalia.runAsync({ "python3", "-IB", HELPER, "candidate", "--file", page.file,
+    "--section", tostring(st.section), "--key", opt.key, "--json", json }, H.guarded("candidate preview", function(r)
+    if st.candidate ~= request then return end
+    local data = decode(r.stdout)
+    request.busy = false
+    request.image = data and data.image
+    st.candidateRevision = (st.candidateRevision or 0) + 1
+    if open then render() end
+  end))
+  if not started then request.busy, request.image = false, nil end
+  return request.image
+end
+
 local function optionPreviewSize(opt, page)
   if type(opt.preview) ~= "table" or type(opt.preview.image) ~= "string" or st.lean or #choicesOf(opt) > 0 then return end
   if opt.preview.large == true then return OW, 140 end
@@ -1302,6 +1416,10 @@ end
 
 -- an option: its title (+ where the value comes from), its help line, its control. `i` keys it ("opt-i") so the
 -- keyboard cursor can bring it into view; the cursor shows as a glowing accent rail on its left once the keys are used
+local function cursorMessage(pg, opt)
+  return if pg and pg.id == "fit" and opt.key == "look" then st.cursorMessage or "" else ""
+end
+
 local function optionRow(opt, i, last)
   local _, from = value(opt)
   local pg = curPage()
@@ -1317,6 +1435,10 @@ local function optionRow(opt, i, last)
     table.insert(kids, ui.label({ text = tostring(opt.help), fontSize = 9, color = "on_surface_variant",
       fontWeight = "medium", maxWidth = OW, maxLines = if mapHelp then 3 else 1 }))
   end
+  local progress = cursorMessage(pg, opt)
+  if progress ~= "" then
+    table.insert(kids, H.label(progress, 9.5, if st.cursorFailed then H.pal.warn else H.pal.accent, "medium", OW))
+  end
   table.insert(kids, control(opt))
   local previewWidth, previewHeight = optionPreviewSize(opt, pg)
   if previewHeight then
@@ -1325,7 +1447,7 @@ local function optionRow(opt, i, last)
     local key = opt.key .. ":preview"
     local loop = st.tileLoop
     local image = ui.image({
-      path = if loop and loop.key == key and loop.image then loop.image else pv.image,
+      path = if loop and loop.key == key and loop.image then loop.image else candidateImage(pg, opt) or pv.image,
       width = previewWidth, height = previewHeight, fit = "contain", radius = 2,
     })
     if type(source) == "string" then
@@ -1365,7 +1487,7 @@ local function estControl(opt, m)
   if t == "number" then return 30 end
   if t == "slider" or t == "action" then return 32 end
   if t == "readonly" then return 26 end
-  if t == "text" then return 32 + (if #cs > 0 then rowsH(rowsOf(#cs, 3), TILE_H + 33) + ROW_GAP else 0) end
+  if t == "text" then return 32 + (if opt.min_items and opt.max_items then 60 else 0) + (if #cs > 0 then rowsH(rowsOf(#cs, 3), TILE_H + 33) + ROW_GAP else 0) end
   if t == "choice" then
     local loading = opt.choices_from and st.dyn[m.key .. ":" .. tostring(opt.key)] ~= "done"
     -- still loading: a declared tile grid is planned at its full first view, so the layout doesn't change when it lands
@@ -1413,7 +1535,8 @@ local function estOption(opt, m)
   local _, previewHeight = optionPreviewSize(opt, curPage())
   local helpH = if opt.type == "map" and type(opt.fields) == "table" then 36 else 12
   return 15 + (if opt.help then helpH + 5 else 0) + 5 + estControl(opt, m) +
-    (if previewHeight then previewHeight + 5 else 0)
+    (if previewHeight then previewHeight + 5 else 0) +
+    (if cursorMessage(curPage(), opt) ~= "" then 17 else 0)
 end
 local NAV_H = 30 + 10 + 30          -- the page rail and the section rail
 local function estBody(m, withNav)
@@ -1479,10 +1602,11 @@ local function rowSig(pg, m, opt, i, last)
     mapSig = encode(st.outputView) .. tostring(facts and facts.values ~= nil) .. tostring(facts and facts.error)
   end
   return table.concat({ encode(v), from, mapSig, tostring(st.kbd and st.cursor == i), tostring(last), tostring(m.try ~= nil), tostring(st.live ~= nil),
-    tostring(st.lean),
+    tostring(st.lean), cursorMessage(pg, opt),
     tostring(st.tilePage[pg.id .. ":" .. tostring(opt.key)] or 0), tostring(st.dyn[dk]), tostring(#choicesOf(opt)),
     tostring(opt._current), tostring(st.textError[pg.id .. ":" .. tostring(opt.key)]), tostring(#list(st.apps)), tostring(H.PROBE), tostring(st.text[pg.id .. ":" .. tostring(opt.key)]),
     tostring(st.drag and st.drag[pg.id .. ":" .. tostring(opt.key)]),
+    tostring(type(opt.preview) == "table" and opt.preview.argv and st.candidateRevision),
     tostring(st.tileLoop and st.tileLoop.option == opt.key and st.tileLoop.image), encode(pickValue(opt)), m.mtime or "", tostring(st.textRevision[pg.id .. ":" .. tostring(opt.key)]) }, "|")
 end
 
@@ -1574,10 +1698,12 @@ local function goPage(i)
   resetScroll(); H.opened()
   local m = curModel()
   ensureSection(m and m.after_try ~= nil)
+  refreshCursorProgress()
 end
 local function goSection(i)
   st.section = i
   resetScroll(); ensureSection()
+  refreshCursorProgress()
 end
 
 -- ------------------------------------------------------------------------------------------------ render
@@ -1956,11 +2082,13 @@ local function doOpen(context)
   loadApps()
   syncPicks()
   H.opened()
+  refreshCursorProgress()
   render()
 end
 function onOpen(context) H.guard("open", doOpen, context) end
 function onClose()
   open = false
+  noctalia.setUpdateInterval(3600000)
   st.confirm, st.tileLoop, st.dragDraft = nil, nil, nil
   st.drag, st.mapEdit, st.outputView = nil, nil, {}
   stopLive()

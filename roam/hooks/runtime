@@ -10,6 +10,7 @@ case ${0##*/} in
     bail) [[ ${HYPRBRO_NO_LIVE:-0} == 1 ]] || systemctl --user stop hyprbro-roam.service ;;
     unbail) if [[ ${HYPRBRO_NO_LIVE:-0} != 1 && ! -e $HYPRBRO_STATE/roam.off ]] && ! bro_held roam; then systemctl --user start hyprbro-roam.service; fi ;;
     doctor) if [[ -e $HYPRBRO_STATE/roam.off ]] || bro_bailed; then echo 'Roam is paused.'
+            elif [[ ${HYPRBRO_DOCTOR_READ_ONLY:-0} == 1 ]]; then echo 'Roam is configured.'
             elif [[ ${HYPRBRO_NO_LIVE:-0} == 1 ]] || systemctl --user is-active --quiet hyprbro-roam.service; then echo 'Roam is ready.'
             else echo 'Roam service is inactive.'; exit 1; fi ;;
 esac

@@ -48,6 +48,7 @@ def portable_deck(name: str) -> tuple[dict, Path | None, Path | None]:
 
 
 def export(name: str, dest: Path) -> Path:
+    name = deckmod.canonical(name)
     body, wall, prev = portable_deck(name)
     files: dict[str, bytes] = {"deck.json": (json.dumps(body, indent=2) + "\n").encode()}
     if wall:

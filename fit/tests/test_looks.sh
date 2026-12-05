@@ -39,14 +39,14 @@ LB set cursor.stance '"regular"' --no-apply >/dev/null
 
 echo "== list / get (nothing built yet)"
 out=$(cur list); echo "$out" | head -3 | sed 's/^/       /'
-for k in rainbow deck neon pink chrome phosphor brimstone ice; do echo "$out" | grep -q " $k " && ok "list shows $k" || bad "list: $k"; done
+for k in rainbow deck neon pink chrome phosphor brimstone ice crosstalk; do echo "$out" | grep -q " $k " && ok "list shows $k" || bad "list: $k"; done
 echo "$out" | grep -q '▶ *rainbow' && ok "list marks rainbow as yours" || bad "list mark"
 check "bare bro cursor = list" bash -c "\"\${@}\" | grep -q 'cursor looks'" _ "${E[@]}" "$FIT/lib/cursorcli"
 [ "$(cur get look)" = rainbow ] && ok "get look = rainbow" || bad "get look"
 [ "$(cur get size)" = 48 ] && ok "get size = 48 (house default)" || bad "get size $(cur get size)"
 
 echo "== every alternate look, both stances"
-for look in deck neon pink chrome phosphor brimstone ice; do
+for look in deck neon pink chrome phosphor brimstone ice crosstalk; do
     s=$(date +%s%N)
     cur set "$look" >"$T/set-$look.txt" 2>&1 || bad "set $look: $(tail -1 "$T/set-$look.txt")"
     cur goofy >>"$T/set-$look.txt" 2>&1 || bad "goofy $look"
@@ -75,7 +75,7 @@ def frames(path):
     n = struct.unpack_from("<I", data, 12)[0]
     return sum(1 for i in range(n) if struct.unpack_from("<II", data, 16 + 12 * i) == (0xFFFD0002, 48))
 
-for look in ("Deck", "Neon", "Pink", "Chrome", "Phosphor", "Brimstone", "Ice"):
+for look in ("Deck", "Neon", "Pink", "Chrome", "Phosphor", "Brimstone", "Ice", "Crosstalk"):
     for suffix, counts in (("", (24, 24, 12, 8)), ("-Chill", (12, 12, 6, 4)), ("-Still", (1, 1, 1, 1))):
         folder = Path(sys.argv[1]) / f"HyprBro-{look}{suffix}" / "cursors"
         assert tuple(frames(folder / shape) for shape in ("left_ptr", "pointer", "watch", "left_ptr_watch")) == counts

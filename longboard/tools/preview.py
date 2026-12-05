@@ -98,6 +98,10 @@ def window(canvas, blurred, box, d, active, content_fn=None):
     op = win["opacity_active"] if active else win["opacity_inactive"]
     body = blurred if win["blur"] else canvas.copy()
     client = np.broadcast_to(np.array(rgb(pal["bg"]), np.float32), canvas.shape).copy()
+    tint = ((win.get("blur_tuning") or {}).get("acrylic") or {}).get("tint")
+    if win["blur"] and win["blur_variant"] == "acrylic" and tint:
+        tr, tg, tb, ta = rgba(tint)
+        body = body * (1 - ta / 255) + np.array([tr, tg, tb], np.float32) * (ta / 255)
     if content_fn:
         client = content_fn(client, box)
     mixed = body * (1 - op) + client * op
@@ -131,7 +135,8 @@ def term_content(d, title_font, mono, mono_b):
         dr = ImageDraw.Draw(img)
         x, y = x0 + 22, y0 + 20
         dr.text((x, y), "~/hyprbro", font=mono_b, fill=rgb(pal["accent"]))
-        dr.text((x + 98, y), "$ bro deck ride " + d["name"], font=mono, fill=rgb(pal["fg"]))
+        spoken = {"gamergirl": "gamer girl", "golden-era": "golden era"}.get(d["name"], d["name"])
+        dr.text((x + 98, y), "$ bro ride " + spoken, font=mono, fill=rgb(pal["fg"]))
         y += 28
         lines = [("🛹 riding ", pal["muted"]), (d["title"], pal["fg"])]
         dr.text((x, y), "riding " + d["title"], font=mono, fill=rgb(pal["muted"]))

@@ -258,8 +258,16 @@ if [ -f build/hypr-drip.so ]; then
     make -s install PREFIX="$H/.local/lib/hyprbro/drip" >/dev/null 2>&1
     out=$(jail "$H" bash hooks/doctor 2>&1); rc=$?
     t "doctor with a build: ok (exit 0, names the effects)" bash -c "[[ $rc == 0 ]] && grep -q 'open portal, close scatter' <<<\"\$1\"" _ "$out"
-    jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/install >/dev/null
-    t "installed advanced Drip controls through Studio and the owner CLI" jail "$H" python3 -B tools/test_advanced.py
+    # Studio follows the installed preview path after activation. Give the fixture
+    # its own current pointer so it can run while the outer release is still staged.
+    active="$H/.local/lib/hyprbro/release/current"
+    if mkdir -p "${active%/*}" && ln -s "$root" "$active" &&
+        jail "$H" HYPRBRO_ROOT="$active" HYPRBRO_DECK="$T/deck.json" bash hooks/install >/dev/null; then
+        t "installed advanced Drip controls through Studio and the owner CLI" \
+            jail "$H" HYPRBRO_ROOT="$active" python3 -B tools/test_advanced.py
+    else
+        bad "install Drip for the Studio fixture"
+    fi
     t "optional built-in burn sound is installed and addressed, off by default" bash -c '
        test -s "$1/.local/share/hyprbro/drip/fwoosh-default.wav" &&
        grep -q "sound = false" "$2" && grep -q "/drip/fwoosh-default.wav" "$2"

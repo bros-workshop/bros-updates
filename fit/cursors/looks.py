@@ -11,6 +11,8 @@ Looks
   phosphor HyprBro-Phosphor  green-screen phosphor on black glass, pixel-sharp, scanlines
   brimstone HyprBro-Brimstone a molten edge on charred obsidian
   ice      HyprBro-Ice       black ice: frosted body, cold white facets
+  crosstalk HyprBro-Crosstalk cyan and magenta faces, each fringed by the other, pulled out of register
+           (made for the Zalgo deck, selectable on any)
 
 Every deck pairs a look (deck.json `cursor.look`); a look you pick (`bro cursor set …`, saved for every deck)
 wins over the pairing until `bro cursor set deck-default`.
@@ -49,8 +51,11 @@ LOOKS = {
                   "blurb": "a molten edge, white-hot to deep red, on charred obsidian"},
     "ice": {"title": "Black Ice", "base": "HyprBro-Ice", "animated": True,
             "blurb": "frosted ice, cold white facets, a cyan chill"},
+    "crosstalk": {"title": "Crosstalk", "base": "HyprBro-Crosstalk", "animated": True,
+                  "blurb": "cyan and magenta faces, pulled slightly out of register (made for Zalgo)"},
 }
-ORDER = ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice"]
+ORDER = ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice",
+         "crosstalk"]
 DECK_DEFAULT = "deck-default"   # `bro cursor set deck-default`: drop your pick, the riding deck's pairing applies
 
 # words people use for a look (CLI, lingo synonyms)
@@ -66,6 +71,8 @@ ALIASES = {
     "hellfire": "brimstone", "flame": "brimstone",
     "ice": "ice", "black-ice": "ice", "blackice": "ice", "frost": "ice", "frosty": "ice", "icy": "ice",
     "frozen": "ice", "glacier": "ice",
+    "crosstalk": "crosstalk", "cross-talk": "crosstalk", "zalgo": "crosstalk", "cyan-and-magenta": "crosstalk",
+    "cyan-magenta": "crosstalk", "magenta-and-cyan": "crosstalk",
 }
 
 ANIMS = ("full", "chill", "still")

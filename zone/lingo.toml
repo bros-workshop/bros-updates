@@ -7,12 +7,12 @@ summary = "idle: screensaver (\"zoned out\") → lock → screen off"
 headline = "Walk away and the desktop zones out."
 body = """
 **Zone** owns what happens when nobody touches the machine: after a while a screensaver plays (starfield,
-plasma, burnout; glitch is opt-in), then it hands over to the lock screen on the same frame, then the
+plasma, burnout, the lock screen's Night Market; glitch is opt-in), then it hands over to the lock screen on the same frame, then the
 screen turns off. On battery it skips the saver and locks sooner. Never during games, never when a video
 player or a browser asks the system to stay awake, plain while bailed.
 """
 see = ["component:bouncer", "concept:ring"]
-names = ["screensaver", "idle", "screen saver", "zoned out", "screen off", "dpms", "starfield"]
+names = ["screensaver", "idle", "screen saver", "zoned out", "screen off", "dpms", "starfield", "night market screensaver"]
 
 [[command]]
 path = "zone"
@@ -25,7 +25,8 @@ body = """
 screen-off follow, and what is keeping the screen awake (a video, a browser, `bro zone inhibit`).
 `bro zone now` zones out immediately (same as `SUPER + ALT + Z`). `bro zone inhibit` keeps the screen
 awake — toggle it, give it a number of seconds, or wrap a command: `bro zone inhibit -- make -j8`.
-`bro zone preview plasma` plays a saver right now. Pick your saver with `bro deck set zone.saver plasma`.
+`bro zone preview plasma` plays a saver right now. Pick your saver with `bro set screensaver night market`
+(or starfield, plasma, burnout).
 """
 examples = [["bro zone", "what happens when you walk away"], ["bro zone inhibit 3600", "stay awake for an hour"], ["bro zone inhibit -- ./long-build.sh", "awake while it runs"], ["bro zone preview burnout", "watch a saver now"]]
 see = ["component:zone", "key:super+alt+z", "concept:ring"]
@@ -52,7 +53,7 @@ args = [{ name = "HOW", optional = true, values = [["on", "until you turn it off
 path = "zone preview"
 summary = "play a saver now (any input ends it)"
 safety = "read"
-args = [{ name = "SAVER", optional = true, values = [["starfield", "flying through stars (default)"], ["plasma", "the plasma drifting by itself"], ["burnout", "the desktop smoulders into embers"], ["glitch", "opt-in: glitches until static"]], summary = "saver" }]
+args = [{ name = "SAVER", optional = true, values = [["starfield", "flying through stars (default)"], ["plasma", "the plasma drifting by itself"], ["burnout", "the desktop smoulders into embers"], ["nightmarket", "the lock screen's Night Market"], ["glitch", "opt-in: glitches until static"]], summary = "saver" }]
 
 [[command]]
 path = "zone savers"
@@ -148,9 +149,16 @@ summary = "every saver"
 
 # ======================================================================================= round 3: every setting
 [[phrase]]
-say = ["use (the) {saver} screensaver|saver", "{saver} screensaver|saver", "make the screensaver {saver}", "screensaver {saver}"]
+say = ["use (the) {saver} screensaver|saver", "{saver} screensaver|saver", "make the screensaver {saver}", "screensaver {saver}", "set (the) screensaver|saver (to) {saver}", "set (the) screen saver (to) {saver}", "(use) (the) {saver} screen saver", "make (the) screen saver {saver}", "make {saver} (the|my) screensaver", "use {saver} as (the|my) screensaver"]
 run = "deck set zone.saver {saver}"
 theme = "screens"
+
+# the one sentence taught for Night Market; the {saver} patterns above take the other ways of saying it
+[[phrase]]
+say = ["set screensaver night market"]
+run = "deck set zone.saver nightmarket"
+theme = "screens"
+summary = "the lock screen's Night Market as your screensaver (about twice Starfield's GPU time)"
 
 [[phrase]]
 say = ["random screensaver", "surprise me with the screensaver", "mix up the screensavers", "a different screensaver every time"]
@@ -174,7 +182,7 @@ theme = "screens"
 
 [[setting]]
 key = "zone.saver"
-values = ["starfield", "plasma", "burnout", "glitch", "random", "none"]
+values = ["starfield", "plasma", "burnout", "nightmarket", "glitch", "random", "none"]
 [[setting]]
 key = "zone.chill"
 command = "zone behavior chill"

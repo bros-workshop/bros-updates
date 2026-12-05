@@ -37,7 +37,7 @@ profile = "get-set"
 
 [areas.saver]
 prefixes = ["zone"]
-aliases = ["idle", "zone"]
+aliases = ["idle", "zone", "screensaver"]
 
 [areas.cursor]
 prefixes = ["cursor"]
@@ -53,7 +53,7 @@ prefixes = ["mouse"]
 aliases = ["mouse-effect", "mouse-effects"]
 backend = "mouse"
 profile = "get-set"
-keys = { "hackerman.density" = ["density"], "hackerman.length" = ["length"], "hackerman.speed" = ["speed"], "hackerman.size" = ["size"], "hackerman.drizzle" = ["drizzle"], "hackerman.glyphs" = ["glyphs"] }
+keys = { "hackerman.density" = ["density"], "hackerman.length" = ["length"], "hackerman.speed" = ["speed"], "hackerman.size" = ["size"], "hackerman.drizzle" = ["drizzle"], "hackerman.glyphs" = ["glyphs"], "sakura.amount" = ["sakura.amount", "petals.amount"] }
 
 [areas.deck]
 prefixes = ["palette"]
@@ -105,3 +105,13 @@ profile = "get-set-unset"
 prefixes = ["notices"]
 backend = "notices"
 profile = "get-set-unset"
+
+[areas.password]
+prefixes = ["password"]
+keys = { tries = ["tries", "attempts"], lockout = ["lockout", "timeout"] }
+
+[areas.bruddy]
+prefixes = ["bruddy"]
+backend = "bruddy"
+profile = "get-set"
+keys = { enabled = ["enabled", "present"], idle_moments = ["idle moments"] }

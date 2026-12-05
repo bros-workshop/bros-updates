@@ -15,7 +15,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from fixed_release import (
-    LEXAR, LEXAR_WELCOME_LOCK, OID, PROFILE_FORMAT, PUBLIC_PREDECESSORS, RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest,
+    LEXAR, LEXAR_WELCOME_LOCK, NATIVE_RETIREMENTS, OID, PROFILE_FORMAT, PUBLIC_PREDECESSORS, RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest,
     directory, inspect_payload, lexar_welcome_profiles, make_generation, payload_metadata,
     profile_db_path, profile_lock, profile_name, profiles,
     read_manifest, require, select_manifest, verify_database, verify_lexar_evidence,
@@ -75,6 +75,8 @@ def build(args, output):
     manifest = {"format": PROFILE_FORMAT, "sequence": args.sequence, "revision": REVISION,
                 "lock": pin(args.lock), "qoopa": qoopa,
                 "profiles": {profile_name(groups): {} for groups in profiles()}}
+    if args.retire_package:
+        manifest.update(retirements=sorted(args.retire_package), root_hooks=True)
     all_groups = list(max(profiles(), key=len))
     expected(lock, all_groups)
     all_rows = closure(lock, select_manifest(manifest, all_groups))
@@ -196,6 +198,9 @@ def main():
     publisher.add_argument("--public-predecessor", action="append", default=[], metavar="TAG=COMMIT",
                            help="qualified v2026.11.x public predecessor, repeat as needed")
     for command in (builder, publisher):
+        command.add_argument("--retire-package", action="append", default=[],
+                             choices=sorted(NATIVE_RETIREMENTS),
+                             help="declare a signed factory package retirement, repeat for each package")
         command.add_argument("--lexar-supplement", type=Path,
                              help="verified installer/factory/fixed-release/lexar-welcome.json")
         command.add_argument("--sync", type=Path, required=True)

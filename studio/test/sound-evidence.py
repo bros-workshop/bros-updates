@@ -269,7 +269,6 @@ def control_report(directory, size, mode):
         ("enabled", False): "Desktop sounds are off.",
         ("import-directory", ""): "Choose a sound pack folder to preview a cue.",
         ("import-directory", "missing"): "Choose a folder with a valid pack.toml and event WAV.",
-        ("event", False): "This event sound is off.",
         ("volume", 0): "Boombox volume is zero.",
         ("custom", ""): "No custom WAV selected.",
         ("custom", "missing"): "This WAV file is missing.",

@@ -26,13 +26,14 @@ list)
   {"id": "zone.starfield", "title": "Zone screensaver: starfield (one monitor, 30 fps)", "kind": "continuous", "nested": true, "live": true},
   {"id": "zone.plasma", "title": "Zone screensaver: plasma (fluid sim per monitor)", "kind": "continuous", "nested": true, "live": true},
   {"id": "zone.burnout", "title": "Zone screensaver: burnout (mid-burn)", "kind": "continuous", "nested": true, "live": true},
+  {"id": "zone.nightmarket", "title": "Zone screensaver: the lock screen's Night Market", "kind": "continuous", "nested": true, "live": true},
   {"id": "zone.glitch", "title": "Zone screensaver: glitch (opt-in; mid-waves)", "kind": "continuous", "nested": true, "live": true}
 ]}
 JSON
     ;;
 start)
     id="${2:-}" phase="${3:-}"
-    case "$id" in zone.starfield | zone.plasma | zone.burnout | zone.glitch) ;; *) echo "unknown scenario $id"; exit 3 ;; esac
+    case "$id" in zone.starfield | zone.plasma | zone.burnout | zone.nightmarket | zone.glitch) ;; *) echo "unknown scenario $id"; exit 3 ;; esac
     [ -x "$bin" ] || { echo "zone is not built/installed"; exit 3; }
     [ -n "${WAYLAND_DISPLAY:-}" ] || { echo "no target WAYLAND_DISPLAY"; exit 3; }
     stop_saver

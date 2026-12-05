@@ -191,7 +191,7 @@ def resolve(verb, argv):
     name = sc.area(index, argv[0])
     if name is None:
         from .say import try_sentence
-        status = try_sentence(verb, argv)
+        status = try_sentence(verb, argv, allow_bare_slot=verb == "get")
         if status is not None:
             return status
         found = []
@@ -231,6 +231,13 @@ def resolve(verb, argv):
             if tied:
                 return repair(words, prefix, f"Close, bro. {quoted(value)} needs a key in front.",
                               [([verb, name, r["key"], v], description(r, verb, name)) for r, v in tied])
+    if verb in WRITES_VALUE and not hits and len(rest) > 1:
+        # A value that needs no key, said in several words: "set screensaver night market", "... to plasma".
+        spoken = rest[1:] if rest[0] in ("to", "as", "=") else rest
+        value = " ".join(spoken)
+        simple = sc.abbreviated(index, name, value, verb)
+        if simple:
+            return execute(simple, verb, value_for(simple, value, verb))
     if len(hits) > 1:
         val = rest[used:]
         candidates = []

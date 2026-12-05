@@ -134,6 +134,12 @@ bro_usage_miss() {
     esac
     shift
     key=${1-}
+    # LongBoard joins exact multi-token deck names before its parser runs.
+    case "$move $action" in
+        'deck set') bro_rescue_argparse_miss "$move $action" "$@"; return $? ;;
+        'deck ride' | 'deck show' | 'deck preview' | 'deck lint' | 'deck export' | \
+        'deck get' | 'deck unset' | 'deck new') return 1 ;;
+    esac
     bro_rescue_argparse_miss "$move $action" "$@" && return 0
     if [[ "$move" == deck || "$move" == boombox ]]; then
         for word; do
@@ -192,13 +198,6 @@ bro_usage_miss() {
             key="$*"
             case "${key,,}" in %CURSOR_LOOKS% | hyprbro-* | *[[:space:]]*) return 1 ;; esac
             return 0 ;;
-        'deck ride' | 'deck show' | 'deck preview')
-            [[ "$action" == ride && ( "$key" == current || "$key" == . ) ]] && return 1
-            case "$key" in '' | .* | */*) return 0 ;; esac
-            config="${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/decks"
-            [[ -f "$config/$key/deck.json" || -f "$config/$key.json" ||
-               -f "${HYPRBRO_ROOT-}/longboard/decks/$key/deck.json" ||
-               -f "${HYPRBRO_ROOT-}/longboard/decks/$key.json" ]] || return 0 ;;
     esac
     if [[ "$move $action $key" == 'boombox set pack' || "$move $action $key" == 'boombox try pack' ]]; then
         pack=$2

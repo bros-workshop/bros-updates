@@ -1,0 +1,77 @@
+BrOS 2026.12.0: a new demo show, five mouse effects, and updates that undo cleanly.
+
+SHOW OFF
+  - A three-minute demo of BrOS with sound: bro show off
+  - Any key ends it, and it never changes your settings.
+  - Its clips (75 MB) download as it installs; the shorter classic reel plays until
+    they are ready.
+
+MOUSE EFFECTS
+  - Five new things can follow the pointer besides the plasma:
+      - Hackerman: code rain
+      - ADHD: a sliced sunset
+      - Dry Ice: fog
+      - Hellfire: a burning pointer
+      - Zalgo: glitch
+  - Pick one: bro hellfire mode
+  - Back to plasma: bro make the mouse plasma
+  - Off: bro turn off the mouse effect
+  - If you never picked an effect, Hackerman, Vaporwave, Hyperborea, Hellfire and
+    Zalgo now bring their own.
+  - Settings for each are in Studio (SUPER+SHIFT+X) under Mouse effects.
+
+UPDATES
+  - One command updates the desktop and the system together, in numbered steps:
+      bro update
+  - Your password is asked once.
+  - Undo puts back the previous desktop, system packages and boot files together:
+      bro update undo
+  - System packages are held at the set BrOS tested, so a system upgrade from a
+    package manager no longer moves them.
+  - Software you installed yourself is kept.
+  - Add apps with Flatpak:
+      - Once:
+          flatpak remote-add --user --if-not-exists flathub \
+            https://flathub.org/repo/flathub.flatpakrepo
+      - Then: flatpak install --user flathub APP
+  - A slow download is no longer cut off after five minutes.
+
+NOTIFICATIONS
+  - A new look for pop-ups: bro prism notifications
+      - Prism: the glass forms out of light.
+      - Typeset: the lettering draws itself in.
+      - Try it: bro show me a notification
+  - A history you can search and filter: SUPER+X, then the bell.
+  - Swipe a pop-up sideways with two fingers to dismiss it.
+  - Clicking a pop-up now opens its app.
+  - System problems appear as BrOS cards with a plain next step:
+      bro show the notice log
+
+RENAMED
+  - Root Access is now Hackerman.
+  - Sunset Cruise is now Vaporwave.
+  - Brain Freeze is now Hyperborea.
+  - The old names still work, and your changes to each deck follow.
+  - The shell is now BrOS Qoopa.
+
+SMALLER CHANGES
+  - The battery in the bar opens the new Send panel; middle-click or scroll steps the
+    power level.
+  - Carry a window to the next workspace: hold it at a screen edge, or
+    SUPER+CTRL+SHIFT+Left/Right.
+  - Windows can open with Spiral or Smoke and close with Shatter or Slime (off until
+    you pick one).
+  - Cube flicks are now One Face (default) or Momentum.
+  - The login screen matches the lock screen.
+  - Golden Era boots with Torus; for variety: bro shuffle the boot screens
+  - Choose how many workspaces are always there, 1 to 10: bro keep 5 workspaces ready
+  - bro doctor also checks Secure Boot and disk encryption.
+
+FIXES
+  - The plasma commands and its settings page work again.
+  - SUPER+SHIFT+X opens Studio reliably.
+  - Studio keeps your scroll position when a setting changes.
+  - A long Wi-Fi list scrolls.
+  - Code rain on the wallpaper recovers after a workspace switch.
+  - Curved lock screens no longer show black edges.
+  - SUPER+SHIFT+1, 2, 3 work with a monitor unplugged.

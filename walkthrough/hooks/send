@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# walkthrough: a game started (locked in) while the tutorial plays: end it, the game comes first.
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_installed walkthrough || exit 0
+[ "${1:-}" = locked-in ] || exit 0
+pid=$(cat "${XDG_RUNTIME_DIR:-/nonexistent}/hyprbro/walkthrough/director.pid" 2>/dev/null)
+case "$pid" in ''|*[!0-9]*) exit 0 ;; esac
+grep -q walkthrough "/proc/$pid/cmdline" 2>/dev/null || exit 0
+kill -TERM "$pid" 2>/dev/null || true
+exit 0

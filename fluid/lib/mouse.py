@@ -60,6 +60,16 @@ GLASS_WORDS = {"auto": "paced", "automatic": "paced", "default": "paced", "norma
                "catch up when i stop": "held"}
 WORDS_MORE = {"more", "up", "higher"}
 WORDS_LESS = {"less", "down", "lower"}
+EFFECT_ALIASES = {"petals": "sakura"}
+
+
+def effect_id(name: str) -> str:
+    return EFFECT_ALIASES.get(name, name)
+
+
+def setting_key(key: str) -> str:
+    name, dot, setting = key.partition(".")
+    return effect_id(name) + dot + setting
 
 
 class Problem(Exception):
@@ -116,7 +126,12 @@ def load_state() -> dict:
         d = json.loads(state_file().read_text())
         if isinstance(d, dict):
             d.setdefault("effect", None)
-            d.setdefault("params", {})
+            if isinstance(d["effect"], str):
+                d["effect"] = effect_id(d["effect"])
+            params = d.setdefault("params", {})
+            for old, new in EFFECT_ALIASES.items():
+                if old in params:
+                    params[new] = {**params.pop(old), **params.get(new, {})}
             return d
     except (OSError, ValueError):
         pass
@@ -196,8 +211,8 @@ def deck_name(d: dict) -> str:
 
 def paired(d: dict, cat: dict) -> str:
     want = ((d.get("mouse") or {}) if isinstance(d.get("mouse"), dict) else {}).get("effect")
-    if isinstance(want, str) and want in cat:
-        return want
+    if isinstance(want, str) and effect_id(want) in cat:
+        return effect_id(want)
     name = deck_name(d)
     for n, e in cat.items():
         if name and name in [deck_id(str(x)) for x in (e.get("decks") or [])]:
@@ -208,8 +223,8 @@ def paired(d: dict, cat: dict) -> str:
 def current(cat: dict, st: dict, d: dict) -> tuple[str, str]:
     """(effect, 'yours'|'deck')"""
     mine = st.get("effect")
-    if isinstance(mine, str) and mine in cat:
-        return mine, "yours"
+    if isinstance(mine, str) and effect_id(mine) in cat:
+        return effect_id(mine), "yours"
     return paired(d, cat), "deck"
 
 
@@ -458,7 +473,7 @@ def cmd_set(cat, st, d, what, value) -> int:
         print("glass: %s — %s" % (v, apply(cat, st, d)))
         return 0
     if what == "effect":
-        v = value.strip().lower()
+        v = effect_id(value.strip().lower())
         if v in ("default", "deck", "normal", "deck default", "deck-default", "deck_default"):
             st["effect"] = None
         elif v in cat:
@@ -561,7 +576,7 @@ def cmd_preview(cat, st, d, key, value, output) -> int:
     """One small still of a candidate (Studio's option-level argv): the effect in use, or EFFECT.SETTING's effect."""
     name, _ = current(cat, st, d)
     if key == "effect":
-        name, key = value, None
+        name, key = effect_id(value), None
     elif "." in key and key.split(".", 1)[0] in cat:
         name, key = key.split(".", 1)
     if name not in cat or name in ("plasma", "none"):
@@ -797,6 +812,8 @@ def main(argv: list[str]) -> int:
     d = deck()
     cmd = argv[0] if argv else "get"
     rest = argv[1:]
+    if rest and cmd in ("get", "set", "reset", "preview", "colors"):
+        rest[0] = setting_key(rest[0])
     try:
         if cmd in ("effects", "list"):
             return cmd_effects(cat, st, d, "--json" in rest)

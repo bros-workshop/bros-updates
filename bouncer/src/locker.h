@@ -39,6 +39,8 @@ struct shm_buffer {
 
 enum cap_state { CAP_NONE = 0, CAP_PENDING, CAP_READY, CAP_FAILED };
 
+enum message_kind { MSG_HINT, MSG_ERROR, MSG_INFO, MSG_LOCKOUT, MSG_TRY_AGAIN };
+
 struct output {
     struct wl_list link;
     struct locker *L;
@@ -140,7 +142,7 @@ struct ui {
     double spark_t;
     bool authenticating;
     char message[256];
-    int msg_kind;                    // 0 hint, 1 error, 2 info
+    enum message_kind msg_kind;
     double msg_t0;
     bool caps, num;
     char layout[24];
@@ -149,8 +151,7 @@ struct ui {
     struct gemrow gems;              // animated password glyphs (cosmetic; count == what dots would show)
     int tries_left;                  // faillock hint, -1 unknown
     time_t cooldown_until;           // faillock lockout ends (wall clock); 0 none, -1 only an admin can reset it
-    bool msg_cooldown;               // the message on screen is the lockout countdown (ticks once a second)
-    double cooldown_next;            // next countdown tick (wall clock)
+    time_t cooldown_checked;         // wall-clock second of the last refresh, 0 forces a refresh
     double last_input;
     bool word_canceled;
     double word_start;               // first usable presentation
@@ -431,6 +432,7 @@ struct frame {
     float word_time;                 // negative uses the normal label
     float shimmer_amount, shimmer_time;
     float dots_alpha, msg_alpha, media_alpha;
+    bool lockout_notice;
     float btn_alpha[3];
     int btn_glow_i;          // media button lit white-hot (hover / press), -1 none
     float btn_glow;          // its strength (hover 0.55, press 1)

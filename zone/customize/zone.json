@@ -45,7 +45,7 @@
         {
           "key": "saver",
           "label": "The saver",
-          "help": "what plays after you stop touching it, before the lock (this deck; ▶ plays it in a window)",
+          "help": "plays before the lock (▶ tries it). Night Market: about 2× Starfield's graphics work",
           "type": "choice",
           "layout": "tiles",
           "default": "starfield",
@@ -75,6 +75,15 @@
               "preview": {
                 "image": "{root}/welcome/assets/saver-burnout.jpg",
                 "loop": "{root}/zone/customize/previews/saver-burnout.webp"
+              }
+            },
+            {
+              "value": "nightmarket",
+              "label": "Night Market",
+              "help": "the lock screen's wet neon street, scene only; about twice Starfield's graphics work",
+              "preview": {
+                "image": "{root}/zone/customize/previews/saver-nightmarket.jpg",
+                "loop": "{root}/zone/customize/previews/saver-nightmarket.webp"
               }
             },
             {

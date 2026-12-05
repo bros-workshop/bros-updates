@@ -178,7 +178,7 @@ def cmd_open(a) -> int:
             _say("welcome: no Quickshell (or no Wayland session here) — here's the walk-through in the terminal.")
             from . import text
             return text.main(st)
-        _say("welcome: needs Quickshell (pacman -S quickshell) in a Wayland session; or run `bro welcome --text`")
+        _say("welcome: the window needs a BrOS desktop session with Quickshell. Open it in the terminal with `bro welcome --text`.")
         return 2
     lock = open(env.wstate() / "ui.lock", "w")
     try:

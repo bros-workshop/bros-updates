@@ -90,7 +90,7 @@ static float spring_step(float *x, float *v, float target, float dt, float w, fl
 }
 
 static bool slide_word_visible(struct locker *L, struct output *o) {
-    return L->cfg.slide_zalgo && anim_enabled(L) && !L->cfg.less_motion && o && o->main &&
+    return !L->ui.cooldown_until && L->cfg.slide_zalgo && anim_enabled(L) && !L->cfg.less_motion && o && o->main &&
         o == (L->hero_hint ? L->hero_hint : lk_main_output(L)) && !o->power_off && o->spr && o->spr->s[SPR_WORD_CLEAN].surf;
 }
 
@@ -105,7 +105,7 @@ double lk_word_wait(struct locker *L, struct output *o, double now) {
 
 static bool shimmer_on(const struct locker *L, double now) {
     if (L->state != LS_LOCKED || L->cfg.send == SEND_LOCKED_IN || L->cfg.style == STYLE_PLAIN || !L->use_gl) return false;
-    if (L->ui.mode != UM_SLIDE || L->cfg.shimmer_seconds <= 0) return false;
+    if (L->ui.cooldown_until || L->ui.mode != UM_SLIDE || L->cfg.shimmer_seconds <= 0) return false;
     struct output *m = lk_main_output((struct locker *)L);
     if (m && m->power_off) return false;
     return now - L->ui.last_input < L->cfg.shimmer_seconds + 0.6;
@@ -250,6 +250,7 @@ void lk_frame_params(struct locker *L, struct output *o, double now, bool overla
     float mt = ui->mode_t;
     f->slider_alpha = 1.f - ease_out_cubic(clampf(mt * 1.6f, 0, 1));
     f->pw_alpha = ease_out_cubic(clampf(mt * 1.4f - 0.15f, 0, 1));
+    if (ui->cooldown_until) f->slider_alpha = f->pw_alpha = 0;
     f->pw_dy = (1.f - ease_out_cubic(mt)) * 10 * u;
     f->knob_px = ui->knob * (o->spr ? o->spr->lay.s : 1);
     float travel = o->spr ? o->spr->lay.knob_travel : 1;
@@ -259,7 +260,9 @@ void lk_frame_params(struct locker *L, struct output *o, double now, bool overla
     // the glyphs breathe on their own while PAM checks (gl.c draw_gems); the placeholder waits for leaving ones
     f->dots_alpha = L->use_gl && L->cfg.send != SEND_LOCKED_IN ? gems_placeholder_alpha(&ui->gems, now) : 1.f;
     f->now = now;
-    f->msg_alpha = ui->message[0] ? ease_out_cubic(clampf((float)((now - ui->msg_t0) / 0.2), 0, 1)) : 0;
+    f->lockout_notice = !overlay && (ui->msg_kind == MSG_LOCKOUT || ui->msg_kind == MSG_TRY_AGAIN);
+    if (!f->lockout_notice && ui->message[0])
+        f->msg_alpha = ease_out_cubic(clampf((float)((now - ui->msg_t0) / 0.2), 0, 1));
     f->media_alpha = 1;
     for (int i = 0; i < 3; i++) f->btn_alpha[i] = ui->hover_btn == i || ui->hot_btn == i ? 1.f : 0.9f;
     if (ui->hover_btn >= 0) f->btn_glow_i = ui->hover_btn, f->btn_glow = 1.f;
@@ -379,7 +382,7 @@ bool lk_animating(struct locker *L, double now) {
     if (fabsf(ui->mode_t - target) > 0.001f) return true;
     if (!ui->dragging && (fabsf(ui->knob) > 0.05f || fabsf(ui->knob_v) > 0.5f) && ui->mode == UM_SLIDE) return true;
     if (ui->shake_t0 > 0 && now - ui->shake_t0 < 0.6) return true;
-    if (ui->message[0] && now - ui->msg_t0 < 0.25) return true;
+    if (ui->msg_kind < MSG_LOCKOUT && ui->message[0] && now - ui->msg_t0 < 0.25) return true;
     if (ui->authenticating) return true;
     if (ui->snap_t0 > 0 && now - ui->snap_t0 < 0.5) return true;
     if (ui->spark > 0.01f && now - ui->spark_t < 0.6) return true;
@@ -545,8 +548,8 @@ static void pw_clear(struct locker *L) {
     L->ui.dots_version++;
 }
 
-static void set_message(struct locker *L, int kind, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
-static void set_message(struct locker *L, int kind, const char *fmt, ...) {
+static void set_message(struct locker *L, enum message_kind kind, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+static void set_message(struct locker *L, enum message_kind kind, const char *fmt, ...) {
     char buf[sizeof L->ui.message];
     buf[0] = 0;
     if (fmt) {
@@ -566,7 +569,6 @@ static void set_message(struct locker *L, int kind, const char *fmt, ...) {
             }
         }
     }
-    L->ui.msg_cooldown = false;   // (cooldown_message sets it again after this)
     if (!strcmp(buf, L->ui.message) && L->ui.msg_kind == kind) return;
     if (buf[0]) LOGI("says: %s", buf);   // what the lock screen tells the user (never anything typed)
     snprintf(L->ui.message, sizeof L->ui.message, "%s", buf);
@@ -576,20 +578,51 @@ static void set_message(struct locker *L, int kind, const char *fmt, ...) {
     lk_dirty_all(L);
 }
 
-// The lockout countdown ([text] cooldown, "{time}" = m:ss), re-set once a second by the main loop.
-static void cooldown_message(struct locker *L) {
+// PAM owns the tally. Refresh it at startup, on wake, and once per wall-clock second
+// so a failure or reset in another PAM service also reaches a folded screen.
+static int refresh_lockout(struct locker *L) {
     struct ui *ui = &L->ui;
-    if (ui->cooldown_until == -1) {   // factual: nothing to wait out
-        set_message(L, 1, "Too many attempts: this account stays locked until it is reset (faillock --reset).");
-        return;
-    }
     time_t now = time(NULL);
-    int secs = ui->cooldown_until > now ? (int)(ui->cooldown_until - now) : 0;
-    char m[TEXT_MAX + 32];
-    text_expand(L->cfg.text[TX_COOLDOWN], m, sizeof m, 0, secs);
-    set_message(L, 1, "%s", m);
-    ui->msg_cooldown = ui->cooldown_until > now;
-    ui->cooldown_next = floor(wall_s()) + 1.0;
+    time_t previous = ui->cooldown_until;
+    time_t until = previous;
+    int left = -1;
+    if (!L->preview) {
+        left = faillock_status(L->pam_service, &until);
+        // A concurrent PAM writer can make the tally briefly unreadable.
+        if (left < 0) until = previous;
+    }
+    ui->cooldown_checked = now;
+    ui->cooldown_until = until == -1 || until > now ? until : 0;
+    if (!ui->cooldown_until) {
+        if (previous) {
+            L->preview_tries = 3;
+            set_message(L, MSG_TRY_AGAIN, "You can try again now.");
+        }
+        return left;
+    }
+    if (ui->msg_kind != MSG_LOCKOUT) {
+        pw_clear(L);
+        gems_reset(&ui->gems);
+        ui->dragging = ui->sliding_axis = false;
+        ui->knob = ui->knob_v = 0;
+        ui->snap_t0 = 0;
+        wl_set_cursor(L, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+    }
+    if (ui->cooldown_until == -1) {
+        set_message(L, MSG_LOCKOUT, "Too many attempts. Ask an administrator to reset the lockout.");
+    } else {
+        char message[TEXT_MAX + 32];
+        const char *copy = L->cfg.text[TX_COOLDOWN];
+        if (!strstr(copy, "{time}")) copy = "Too many tries. Try again in {time}.";
+        text_expand(copy, message, sizeof message, 0, (int)(ui->cooldown_until - now));
+        set_message(L, MSG_LOCKOUT, "%s", message);
+    }
+    return left;
+}
+
+static bool input_locked_out(struct locker *L) {
+    refresh_lockout(L);
+    return L->ui.cooldown_until != 0;
 }
 
 static void enter_password_mode(struct locker *L) {
@@ -608,7 +641,7 @@ static void leave_password_mode(struct locker *L) {
     L->ui.knob = 0;
     L->ui.knob_v = 0;
     L->ui.snap_t0 = 0;
-    set_message(L, 0, NULL);
+    if (L->ui.msg_kind < MSG_LOCKOUT) set_message(L, MSG_HINT, NULL);
     lk_dirty_all(L);
 }
 
@@ -620,13 +653,14 @@ static const struct scene_def *tour_scene(int k);
 static void submit(struct locker *L) {
     struct ui *ui = &L->ui;
     if (ui->authenticating || L->state != LS_LOCKED) return;
+    if (ui->cooldown_until) return;
     if (L->pw_len == 0) {
-        set_message(L, 0, "%s", L->cfg.text[TX_EMPTY]);
+        set_message(L, MSG_HINT, "%s", L->cfg.text[TX_EMPTY]);
         return;
     }
-    set_message(L, 0, NULL);
+    set_message(L, MSG_HINT, NULL);
     if (L->preview) {  // nothing is checked: any password "takes", the word "wrong" shows a miss
-        L->preview_fail = (L->pw_len == 5 && !memcmp(L->pw, "wrong", 5)) || (ui->cooldown_until > 0 && time(NULL) < ui->cooldown_until);
+        L->preview_fail = (L->pw_len == 5 && !memcmp(L->pw, "wrong", 5));
         int shown = ui->pw_chars;
         pw_clear(L);
         ui->pw_chars = shown;
@@ -639,7 +673,7 @@ static void submit(struct locker *L) {
     }
     if (!auth_start(&L->auth, L->pam_service, L->pw, L->pw_len)) {
         pw_clear(L);
-        set_message(L, 1, "Could not start the password check. Try again.");
+        set_message(L, MSG_ERROR, "Could not start the password check. Try again.");
         return;
     }
     int shown = ui->pw_chars;
@@ -671,7 +705,7 @@ static void auth_result(struct locker *L, enum auth_result r, char *msg) {
         gems_fuse(&ui->gems, ui->success_t0);
         stage_kick(L, 0.8f, 0);  // the post stack's aberration kicks as the password takes
         L->consecutive_fails = 0;
-        set_message(L, 0, NULL);
+        set_message(L, MSG_HINT, NULL);
         start_unlock(L);
         return;
     }
@@ -684,24 +718,25 @@ static void auth_result(struct locker *L, enum auth_result r, char *msg) {
     ui->shake_t0 = now_s();
     stage_kick(L, 0, 1.f);
     gems_clear(&ui->gems, ui->shake_t0, GFX_DROP);
-    time_t until = 0;
-    int left = L->preview ? (L->preview_tries > 0 ? --L->preview_tries : 0) : faillock_status(L->pam_service, &until);
-    if (L->preview && left == 0) until = time(NULL) + 30;   // the preview acts out a 30 s lockout after three misses
+    int left;
+    if (L->preview) {
+        left = --L->preview_tries;
+        if (left == 0) ui->cooldown_until = time(NULL) + 30;
+        refresh_lockout(L);
+    } else left = refresh_lockout(L);
     ui->tries_left = left;
-    ui->cooldown_until = left == 0 ? until : 0;
+    if (ui->cooldown_until) return;
     if (r == AUTH_ERROR) {
         LOGW("authentication error: %s", msg[0] ? msg : "(helper died)");
-        set_message(L, 1, "Couldn't check that (%s). Try again.", msg[0] ? msg : "PAM error");
+        set_message(L, MSG_ERROR, "Couldn't check that (%s). Try again.", msg[0] ? msg : "PAM error");
     } else if (msg[0] && strcmp(msg, "Authentication failure") != 0) {
-        set_message(L, 1, "%s", msg);
-    } else if (left == 0) {
-        cooldown_message(L);
+        set_message(L, MSG_ERROR, "%s", msg);
     } else if (left > 0 && left <= 2) {
         char m[TEXT_MAX + 32];
         text_expand(L->cfg.text[TX_TRIES], m, sizeof m, left, 0);
-        set_message(L, 1, "%s", m);
+        set_message(L, MSG_ERROR, "%s", m);
     } else {
-        set_message(L, 1, "%s", L->cfg.text[TX_WRONG]);
+        set_message(L, MSG_ERROR, "%s", L->cfg.text[TX_WRONG]);
     }
     lk_dirty_all(L);
 }
@@ -715,7 +750,7 @@ static void pw_append(struct locker *L, const char *utf8) {
     L->ui.pw_chars++;
     L->ui.dots_version++;
     gems_add(&L->ui.gems, gem_slots(L), L->ui.pw_chars, now_s());
-    if (L->ui.msg_kind == 0 && L->ui.message[0]) set_message(L, 0, NULL);
+    if ((L->ui.msg_kind == MSG_HINT || L->ui.msg_kind == MSG_TRY_AGAIN) && L->ui.message[0]) set_message(L, MSG_HINT, NULL);
 }
 
 static void pw_backspace(struct locker *L) {
@@ -915,14 +950,17 @@ static void process_key(struct locker *L, uint32_t key) {
         tour_step(L, sym == XKB_KEY_Right ? 1 : -1);
         return;
     }
+    bool locked_out = input_locked_out(L);
+    if (locked_out && sym == XKB_KEY_Escape && ui->mode == UM_PASSWORD) leave_password_mode(L);
     switch (sym) {
     case XKB_KEY_Return:
     case XKB_KEY_KP_Enter:
+        if (locked_out) return;
         if (ui->mode == UM_SLIDE) enter_password_mode(L);
         else submit(L);
         return;
     case XKB_KEY_Escape:
-        if (ui->authenticating) return;
+        if (locked_out || ui->authenticating) return;
         if (L->pw_len) {
             pw_clear(L);
             gems_clear(&ui->gems, now_s(), GFX_SCATTER);
@@ -930,7 +968,7 @@ static void process_key(struct locker *L, uint32_t key) {
         lk_dirty_all(L);
         return;
     case XKB_KEY_BackSpace:
-        if (ui->authenticating) return;
+        if (locked_out || ui->authenticating) return;
         if (ctrl) {
             pw_clear(L);
             gems_clear(&ui->gems, now_s(), GFX_SCATTER);
@@ -950,7 +988,7 @@ static void process_key(struct locker *L, uint32_t key) {
     default:
         break;
     }
-    if (ui->authenticating) return;
+    if (locked_out || ui->authenticating) return;
     if (ctrl && (sym == XKB_KEY_u || sym == XKB_KEY_U)) {
         pw_clear(L);
         gems_clear(&ui->gems, now_s(), GFX_SCATTER);
@@ -1036,6 +1074,7 @@ static void press_at(struct locker *L, struct output *o, double lx, double ly) {
     struct ui *ui = &L->ui;
     touch_input(L);
     if (L->state != LS_LOCKED || !o) return;
+    bool locked_out = input_locked_out(L);
     if (!o->main) {  // clicked on a clock-only monitor: the full scene moves there
         set_main(L, o);
         return;
@@ -1049,7 +1088,7 @@ static void press_at(struct locker *L, struct output *o, double lx, double ly) {
         o->dirty = true;
         return;
     }
-    if (ui->mode != UM_SLIDE) return;
+    if (locked_out || ui->mode != UM_SLIDE) return;
     float kx[4];
     memcpy(kx, o->spr->lay.knob, sizeof kx);
     kx[0] += ui->knob * o->spr->lay.s;
@@ -1074,6 +1113,7 @@ void lk_pointer_motion(struct locker *L, struct output *o, double x, double y) {
     L->py = y;
     stage_pointer(L, o, x, y);
     L->pointer_output = o;
+    if (L->state == LS_LOCKED && time(NULL) != L->ui.cooldown_checked) refresh_lockout(L);
     if (L->ui.dragging && o->main) {
         slide_to(L, x);
         touch_input(L);
@@ -1088,7 +1128,7 @@ void lk_pointer_motion(struct locker *L, struct output *o, double x, double y) {
             L->ui.hot_btn = b;
             o->dirty = true;
         }
-        if (o->spr && L->ui.mode == UM_SLIDE && o->main) {
+        if (o->spr && !L->ui.cooldown_until && L->ui.mode == UM_SLIDE && o->main) {
             float kx[4];
             memcpy(kx, o->spr->lay.knob, sizeof kx);
             kx[0] += L->ui.knob * o->spr->lay.s;
@@ -1101,6 +1141,7 @@ void lk_pointer_motion(struct locker *L, struct output *o, double x, double y) {
 void lk_pointer_button(struct locker *L, uint32_t button, bool pressed) {
     if (pressed) stage_kick(L, 0.2f, 0);
     if (button != BTN_LEFT) {
+        if (L->state == LS_LOCKED) refresh_lockout(L);
         touch_input(L);
         return;
     }
@@ -1119,7 +1160,7 @@ void lk_pointer_button(struct locker *L, uint32_t button, bool pressed) {
 void lk_pointer_axis(struct locker *L, uint32_t axis, double value, bool stop) {
     struct ui *ui = &L->ui;
     touch_input(L);
-    if (L->state != LS_LOCKED || ui->mode != UM_SLIDE || axis != WL_POINTER_AXIS_HORIZONTAL_SCROLL) return;
+    if (L->state != LS_LOCKED || input_locked_out(L) || ui->mode != UM_SLIDE || axis != WL_POINTER_AXIS_HORIZONTAL_SCROLL) return;
     if (stop) {
         if (ui->sliding_axis) slide_release(L);
         return;
@@ -1190,7 +1231,7 @@ static void render_output(struct locker *L, struct output *o, double now) {
     bool scene_needed = true;
     if (!o->spr) {
         lk_frame_params(L, o, now, false, &f);
-        scene_needed = f.scene_alpha > 0 || f.kind == FK_SCENE;
+        scene_needed = f.lockout_notice || f.scene_alpha > 0 || f.kind == FK_SCENE;
     }
     if (scene_needed) {
         o->pw = (int)lround(o->lw * o->scale);
@@ -1417,6 +1458,19 @@ static void handle_ctl(struct locker *L) {
             o->sleep_frame = o->sleep_shown = false;  // a callback still due is for a frame from before it
             o->dirty = true;
         }
+    } else if (!strcmp(buf, "resume")) {
+        if (L->state <= LS_LOCKED) {
+            refresh_lockout(L);
+            // Paint fresh buffers even if the compositor kept a pre-sleep callback pending.
+            struct output *o;
+            wl_list_for_each(o, &L->outputs, link) {
+                if (o->frame_cb) wl_callback_destroy(o->frame_cb);
+                o->frame_cb = NULL;
+                o->dirty = true;
+            }
+        }
+        write_full(c, "ok\n", 3);
+        close(c);
     } else if (!strncmp(buf, "send ", 5)) {
         enum send_level lv = L->cfg.send;
         if (!strncmp(buf + 5, "chill", 5)) lv = SEND_CHILL;
@@ -1497,15 +1551,11 @@ static int run(struct locker *L) {
             struct output *o;
             wl_list_for_each(o, &L->outputs, link) o->clock_due = true;
         }
-        // the lockout countdown
-        if (L->ui.msg_cooldown && wall >= L->ui.cooldown_next) {
-            if (time(NULL) >= L->ui.cooldown_until) {
-                L->ui.cooldown_until = 0;
-                set_message(L, 0, NULL);
-            } else cooldown_message(L);
-        }
         // password field folds back when left alone
-        if (L->ui.mode == UM_PASSWORD && !L->ui.authenticating && now - L->ui.last_input > L->cfg.password_seconds) leave_password_mode(L);
+        if (L->ui.mode == UM_PASSWORD && !L->ui.authenticating && now - L->ui.last_input > L->cfg.password_seconds) {
+            LOGD("password entry folded after being idle");
+            leave_password_mode(L);
+        }
         // lock animation finished: drop the capture
         if (L->ui.lock_t0 > 0 && now - L->ui.lock_t0 >= lk_lock_anim_len(L)) {
             struct output *o;
@@ -1531,6 +1581,8 @@ static int run(struct locker *L) {
         if (L->state == LS_DONE) break;
         poll_jobs(L);
         // the lock animation starts with the first frame actually rendered
+        if (L->state <= LS_LOCKED && (!L->preview || L->ui.cooldown_until) &&
+            time(NULL) != L->ui.cooldown_checked) refresh_lockout(L);
         double next = render_due(L, now);
         if (L->ui.lock_t0 <= 0) {
             struct output *o;
@@ -1549,8 +1601,9 @@ static int run(struct locker *L) {
             if (ts < 0) ts = 0;
             if (timeout < 0 || ts < timeout) timeout = ts;
         }
-        if (L->ui.msg_cooldown) {
-            int tc = (int)ceil((L->ui.cooldown_next - wall_s()) * 1000) + 2;
+        if (L->state <= LS_LOCKED && (!L->preview || L->ui.cooldown_until)) {
+            int tc = (int)ceil((L->ui.cooldown_checked + 1.0 - wall_s()) * 1000) + 2;
+            if (tc > 1000) tc = 1000;
             if (tc < 0) tc = 0;
             if (timeout < 0 || tc < timeout) timeout = tc;
         }
@@ -1616,12 +1669,13 @@ static int run(struct locker *L) {
             LOGE("Wayland connection closed");
             return EXIT_LOST;
         }
+        // Apply a queued resume before processing Wayland input or composing another frame.
+        if (ctl_i >= 0 && (pfd[ctl_i].revents & POLLIN)) handle_ctl(L);
         if (wl_display_dispatch_pending(L->display) < 0) {
             LOGE("Wayland protocol error %d", wl_display_get_error(L->display));
             return EXIT_LOST;
         }
         if (auth_i >= 0 && pfd[auth_i].revents) auth_finished(L);
-        if (ctl_i >= 0 && (pfd[ctl_i].revents & POLLIN)) handle_ctl(L);
         if (ino_i >= 0 && (pfd[ino_i].revents & POLLIN)) preview_reload(L);
         (void)wp_i;
         (void)art_i;

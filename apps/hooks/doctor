@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+command -v flatpak >/dev/null || { echo "apps: Flatpak is missing on this installation."; exit 1; }
+echo "apps: Flatpak is available"

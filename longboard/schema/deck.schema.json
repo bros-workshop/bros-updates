@@ -72,7 +72,7 @@
       }
     },
 
-    "motif": { "type": "string", "enum": ["ring", "star", "flame", "grid"], "default": "ring",
+    "motif": { "type": "string", "enum": ["ring", "star", "flame", "grid", "blossom"], "default": "ring",
                "description": "Shared shape language for boot/lock/greeter/saver." },
 
     "window": {
@@ -197,12 +197,18 @@
         "backdrop": { "type": "string", "examples": ["starfield", "grid", "embers", "aurora", "rain", "plain"], "default": "starfield" }
       }
     },
+    "mouse": {
+      "type": "object", "additionalProperties": true,
+      "properties": {
+        "effect": { "$ref": "#/$defs/word", "description": "The mouse effect paired with this deck. Your choice in Studio or bro set mouse effect wins." }
+      }
+    },
     "cursor": {
       "type": "object", "additionalProperties": true,
       "properties": {
         "theme": { "type": "string", "default": "HyprBro-Rainbow",
                    "description": "Any installed cursor theme; a HyprBro-<Look> name selects that look (fit)." },
-        "look": { "type": "string", "enum": ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice"],
+        "look": { "type": "string", "enum": ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice", "crosstalk"],
                   "default": "rainbow",
                   "description": "The deck's cursor look (fit). A look you pick with `bro cursor set` wins on every deck until `bro cursor set deck-default`." },
         "size": { "type": "integer", "minimum": 8, "maximum": 256, "default": 48,
@@ -230,8 +236,8 @@
     "live": {
       "type": "object", "additionalProperties": true,
       "description": "Owned by rain (Rain Check): a live wallpaper drawn over the deck's still picture. Absent = the still.",
-      "properties": { "wallpaper": { "type": "string", "examples": ["rain"],
-                                     "description": "rain: falling phosphor glyphs over Hackerman's rain picture (rain/README.md). Shows only while the picture on screen is the deck's own rain art; another panel or your own pick stays still." } }
+      "properties": { "wallpaper": { "type": "string", "examples": ["rain", "blossoms"],
+                                     "description": "rain: falling phosphor glyphs over Hackerman's rain picture (rain/README.md). Shows only while the picture on screen is the deck's own rain art; another panel or your own pick stays still. blossoms: drifting cherry petals." } }
     },
     "fit": {
       "type": "object", "additionalProperties": true,
@@ -309,7 +315,7 @@
                                             "description": "Legacy alias bouncer routes by value (glitch = clock_style glitch)." } } },
     "zone": { "type": "object", "additionalProperties": true,
               "properties": { "saver": { "type": "string", "default": "starfield",
-                                         "examples": ["starfield", "plasma", "burnout", "glitch", "random", "none"],
+                                         "examples": ["starfield", "plasma", "burnout", "nightmarket", "glitch", "random", "none"],
                                          "x-opt-in": { "class": "glitch", "values": ["glitch"] },
                                          "description": "Screensaver (zone). glitch needs opt_in glitch in a deck." } } },
     "dropin": { "type": "object", "additionalProperties": true,

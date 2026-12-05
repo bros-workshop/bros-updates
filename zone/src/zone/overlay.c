@@ -8,7 +8,7 @@
 // with a reduced internal resolution (viewporter upscales) -> at T draw the hand-off still once and stop
 // rendering -> start the lock command detached -> hold the still until hyprland_lock_notifier says
 // `locked` (then layers are hidden anyway) -> exit 2. Any real input (key/button/scroll/pointer travel)
-// or SIGUSR1/SIGTERM -> surfaces destroyed at once -> exit 0. Exit 3: the lock never came; 4: refused
+// or SIGUSR1/SIGTERM/SIGINT -> surfaces destroyed at once -> exit 0. Exit 3: the lock never came; 4: refused
 // (Send says locked-in); 1: error.
 // SPDX-License-Identifier: MIT
 #include "saver.h"
@@ -338,7 +338,10 @@ int zone_saver_main(int argc, char **argv) {
     LOGI("saver %s on %d output(s): T=%.0fs fps=%d scale=%.2f level=%s%s", r->ops->name, a->nouts, r->c.T, r->c.fps,
          r->c.scale, bro_level_name(r->c.level), preview ? " (preview)" : "");
     for (;;) {
-        if (g_dismiss) dismiss(r, "signal");
+        if (g_dismiss) {
+            LOGI("dismissed by signal at t=%.1fs", bro_now() - r->t0);
+            break;
+        }
         if (r->dismissed) break;
         double now = bro_now(), t = now - r->t0;
         if (preview && t > r->c.T + 3.0) {   // loop the preview
@@ -448,7 +451,8 @@ int zone_saver_main(int argc, char **argv) {
             if (next > 0.1 && t >= r->c.T) next = 0.1;
         }
         if (bro_wl_dispatch_timeout(a, (int)(next * 1000) + 1) < 0) {
-            if (!g_dismiss) LOGW("wayland connection lost");
+            if (g_dismiss) continue;
+            LOGW("wayland connection lost");
             rc = r->locked ? EXIT_LOCKED : EXIT_ERROR;
             break;
         }

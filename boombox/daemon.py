@@ -10,16 +10,15 @@ import wave
 from gi.repository import GLibUnix
 
 from desktop import (DEVICE, DISPLAY, LOGIN, MANAGER, PROPERTIES, SESSION, UP, Gio, GLib,
-                     compositor, connect_system, dnd_clear, drip_has_sound, layers, play_args,
-                     properties, session_path, shell_sound)
+                     compositor, connect_system, dnd_clear, drip_has_sound, layers, properties,
+                     session_path, shell_sound)
 from events import EVENTS
 from first_boot import Arrival, eligible, sink_ready
 from shell_cues import ShellCues
 from sources import Screenshots, Updates, Volume
-from settings import (CHIME_KEYS, CONFIG_FILE, DRAFT_KEYS, DRAFT_PACKET_LIMIT, RELEASE_LINK,
-                      SHELL_SOCKET, SOCKET, SOUND_KEYS, STATE, PlaybackSettings, deck_name, inhibited,
-                      playback_timeout, preview_choice, refresh_ui, release_target, selected,
-                      send_level, switched, volume_percent)
+from settings import (CONFIG_FILE, RELEASE_LINK, SHELL_SOCKET, SOCKET, STATE, PlaybackSettings,
+                      deck_name, inhibited, play_args, playback_timeout, refresh_ui, release_target,
+                      selected, send_level, switched)
 
 LOCK_CUES = {"lock", "unlock"}
 SHUTDOWN_EVENTS = {"power-off": "shutdown", "halt": "shutdown", "reboot": "reboot",
@@ -154,9 +153,9 @@ class Watcher:
             self.cancel()
         return GLib.SOURCE_REMOVE
 
-    def play(self, event, *, choice=None, preview=False, priority=False, login_retry=0, denial=False,
-             shell_admitted=False):
-        if (self.locked is None or (self.locked and (preview or (event not in LOCK_CUES and not denial)))
+    def play(self, event, *, priority=False, login_retry=0, denial=False, shell_admitted=False):
+        # Automatic cues only. A person's audition is played by the command line, past these gates.
+        if (self.locked is None or (self.locked and event not in LOCK_CUES and not denial)
                 or inhibited()):
             return
         now = time.monotonic()
@@ -164,17 +163,17 @@ class Watcher:
             return
         try:
             data = self.settings.data
-            if data is None or (data["pack"] == "off" and not preview):
+            if data is None or data["pack"] == "off":
                 return
-            volume = volume_percent(choice) if event == "volume" else data["volume"]
+            volume = data["volume"]
             if volume == 0:
                 return
-            path = preview_choice(data, event, choice) if choice else selected(data, event, preview=preview)
+            path = selected(data, event)
             if not path:
                 return
-            if event == "window-close" and not preview and drip_has_sound(self.directory):
+            if event == "window-close" and drip_has_sound(self.directory):
                 return
-            if event in SHELL_SOUNDS and not (preview or shell_admitted):
+            if event in SHELL_SOUNDS and not shell_admitted:
                 if shell_sound(self.directory, SHELL_SOUNDS[event]):
                     return
             dnd = True if shell_admitted and event == "notification" else dnd_clear(self.directory)
@@ -223,12 +222,7 @@ class Watcher:
 
     def control(self, control):
         try:
-            packet = control.recv(DRAFT_PACKET_LIMIT + 1)
-            if packet.startswith(b"try-draft ") and len(packet) <= DRAFT_PACKET_LIMIT:
-                _, key, value = os.fsdecode(packet).split(" ", 2)
-                if key in DRAFT_KEYS and value and (key == "volume" or os.path.isabs(value)):
-                    self.play(key, choice=value, preview=True)
-                return GLib.SOURCE_CONTINUE
+            packet = control.recv(257)
             if len(packet) > 256:
                 return GLib.SOURCE_CONTINUE
             words = packet.decode("ascii").split()
@@ -263,12 +257,6 @@ class Watcher:
                 self.play("denied", denial=True)
             case ["emit", event] if event in EVENTS and event not in LOCK_CUES and event != "welcome":
                 self.play(event)
-            case ["try", event] if event in EVENTS:
-                self.play(event, preview=True)
-            case ["try-choice", key, value] if key in ("pack", *CHIME_KEYS, *SOUND_KEYS):
-                self.play(key, choice=value, preview=True)
-            case ["try-pack", pack] if pack != "off":
-                self.play("pack", choice=pack, preview=True)
         return GLib.SOURCE_CONTINUE
 
     def play_workspace(self):

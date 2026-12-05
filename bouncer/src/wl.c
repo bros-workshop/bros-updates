@@ -101,7 +101,10 @@ static void power_mode(void *d, struct zwlr_output_power_v1 *p, uint32_t mode) {
     bool off = mode == ZWLR_OUTPUT_POWER_V1_MODE_OFF;
     if (off != o->power_off) LOGD("output %s power %s", o->name, off ? "off" : "on");
     o->power_off = off;
-    if (!off) o->dirty = true;
+    if (!off) {
+        o->L->ui.cooldown_checked = 0;
+        o->dirty = true;
+    }
 }
 static void power_failed(void *d, struct zwlr_output_power_v1 *p) {
     struct output *o = d;

@@ -8,6 +8,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <pwd.h>
 #include <signal.h>
 #include <spawn.h>
@@ -142,100 +143,162 @@ enum auth_result auth_poll(struct auth *a, char *msg, size_t msgsz) {
     return res;
 }
 
-// ---------------------------------------------------------------------------------------------- faillock
-// pam_faillock counts failures in /run/faillock/<user> (readable by the user). If the service's stack uses
-// it, tell the user how many tries are left before the lockout (default deny=3 within 15 min, 10 min ban).
+// Linux-PAM's native tally records are readable by the account they track.
 struct tally {
     char source[52];
     uint16_t reserved;
     uint16_t status;
     uint64_t time;
 };
+_Static_assert(sizeof(struct tally) == 64, "Linux-PAM tally record layout");
 
-static bool stack_uses_faillock(const char *service, int depth) {
-    if (depth > 6) return false;
+// Return 1 for a mandatory preauth using the default policy, 0 to keep
+// following the stack, and -1 when the stack cannot be predicted safely.
+static int stack_faillock(const char *service, int depth) {
+    if (depth > 6 || !*service || strchr(service, '/')) return -1;
     char path[PATH_MAX];
     snprintf(path, sizeof path, "/etc/pam.d/%s", service);
-    char *txt = read_file(path, 1 << 16, NULL);
-    if (!txt) {
+    size_t size;
+    char *txt = read_file(path, 1 << 16, &size);
+    if (!txt && errno == ENOENT) {
         snprintf(path, sizeof path, "/usr/lib/pam.d/%s", service);
-        txt = read_file(path, 1 << 16, NULL);
+        txt = read_file(path, 1 << 16, &size);
     }
-    if (!txt) return false;
-    bool found = false;
+    if (!txt) return -1;
+    if (size == (1 << 16) || strlen(txt) != size) { free(txt); return -1; }
+    int result = 0;
     char *save = NULL;
-    for (char *line = strtok_r(txt, "\n", &save); line && !found; line = strtok_r(NULL, "\n", &save)) {
-        while (isspace((unsigned char)*line)) line++;
-        if (*line == '#' || !*line) continue;
-        if (*line == '-') line++;
-        if (strncmp(line, "auth", 4) && strncmp(line, "@include", 8)) continue;
-        if (strstr(line, "pam_faillock")) { found = true; break; }
-        char *inc = strstr(line, "include");
-        if (!inc) inc = strstr(line, "substack");
-        if (inc) {
-            char name[128];
-            if (sscanf(inc, "%*s %127s", name) == 1 && !strchr(name, '/')) found = stack_uses_faillock(name, depth + 1);
+    for (char *line = strtok_r(txt, "\n", &save); line && !result; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "#")] = 0;
+        char *part = NULL;
+        char *type = strtok_r(line, " \t\r", &part);
+        if (!type) continue;
+        if (!strcmp(type, "@include")) {
+            char *name = strtok_r(NULL, " \t\r", &part);
+            result = name ? stack_faillock(name, depth + 1) : -1;
+            continue;
+        }
+        if (*type == '-') type++;
+        if (strcmp(type, "auth")) continue;
+        char *control = strtok_r(NULL, " \t\r", &part);
+        char *module = strtok_r(NULL, " \t\r", &part);
+        if (!control || !module) { result = -1; break; }
+        if (!strcmp(control, "include")) {
+            result = stack_faillock(module, depth + 1);
+        } else if (!strcmp(control, "required") || !strcmp(control, "requisite")) {
+            if (strcmp(module, "pam_faillock.so")) continue;
+            char *action = strtok_r(NULL, " \t\r", &part);
+            char *arg = strtok_r(NULL, " \t\r", &part);
+            result = action && !strcmp(action, "preauth") && !arg ? 1 : -1;
+        } else if (strcmp(control, "optional")) {
+            // An earlier sufficient module or complex jump may skip preauth.
+            result = -1;
         }
     }
     free(txt);
-    return found;
+    return result;
 }
 
-static int conf_int(const char *txt, const char *key, int def) {
-    if (!txt) return def;
-    const char *p = txt;
-    size_t kl = strlen(key);
-    while ((p = strstr(p, key))) {
-        const char *ls = p;
-        while (ls > txt && ls[-1] != '\n') ls--;
-        const char *q = ls;
-        while (*q == ' ' || *q == '\t') q++;
-        if (q == p && (p[kl] == ' ' || p[kl] == '=' || p[kl] == '\t')) {
-            const char *v = p + kl;
-            while (*v == ' ' || *v == '\t' || *v == '=') v++;
-            return atoi(v);
+static char *trim(char *s) {
+    while (isspace((unsigned char)*s)) s++;
+    char *end = s + strlen(s);
+    while (end > s && isspace((unsigned char)end[-1])) *--end = 0;
+    return s;
+}
+
+static bool get_policy(char *conf, int *deny, int *interval, int *wait, char *dir) {
+    char *save = NULL;
+    for (char *line = strtok_r(conf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "#")] = 0;
+        char *key = trim(line);
+        char *value = key + strcspn(key, "= \t");
+        if (*value) {
+            *value++ = 0;
+            value = trim(value);
+            if (*value == '=') value = trim(value + 1);
         }
-        p += kl;
+        // These options can exempt the current account. Let PAM decide.
+        if (!strcmp(key, "admin_group") || !strcmp(key, "local_users_only")) return false;
+        if (!strcmp(key, "dir")) {
+            if (*value != '/' || strlen(value) >= PATH_MAX) return false;
+            strcpy(dir, value);
+        }
+        int *out = !strcmp(key, "deny") ? deny : !strcmp(key, "fail_interval") ? interval :
+                   !strcmp(key, "unlock_time") ? wait : NULL;
+        if (!out) continue;
+        if (out == wait && !strcmp(value, "never")) { *wait = 0; continue; }
+        char *end;
+        long n = strtol(value, &end, 10);
+        if (end == value || *end || n < 0 || n > (out == deny ? UINT16_MAX : 604800)) return false;
+        *out = (int)n;
     }
-    return def;
+    return *deny > 0 && *interval > 0;
+}
+
+static int tally_status(const struct tally *records, size_t n, int deny, int interval, int wait,
+                        time_t now, time_t *until) {
+    if (now <= 0) return -1;
+    uint64_t latest = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (!(records[i].status & 1)) continue;
+        if (!records[i].time || records[i].time > (uint64_t)now) return -1;
+        if (records[i].time > latest) latest = records[i].time;
+    }
+    int recent = 0, current = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (!(records[i].status & 1)) continue;
+        if (latest - records[i].time < (uint64_t)interval) recent++;
+        if ((uint64_t)now - records[i].time < (uint64_t)interval) current++;
+    }
+    if (recent >= deny) {
+        if (wait && latest + (uint64_t)wait < (uint64_t)now) return deny;
+        *until = wait ? (time_t)(latest + (uint64_t)wait + 1) : -1;
+        return 0;
+    }
+    return deny - current;
+}
+
+static int read_tally(const char *path, uid_t uid, int deny, int interval, int wait, time_t *locked_until) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0) return errno == ENOENT ? deny : -1;
+    struct stat sb;
+    // A competing PAM transaction holds an exclusive flock. Fall back to PAM
+    // while a writer is active, instead of blocking the render thread.
+    struct tally records[1024];
+    int left = -1;
+    if (flock(fd, LOCK_SH | LOCK_NB) == 0 && fstat(fd, &sb) == 0 &&
+        S_ISREG(sb.st_mode) && sb.st_uid == uid && sb.st_size >= 0 &&
+        sb.st_size <= (off_t)sizeof records && sb.st_size % sizeof records[0] == 0 &&
+        read_full(fd, records, (size_t)sb.st_size) == sb.st_size) {
+        left = tally_status(records, (size_t)sb.st_size / sizeof records[0], deny, interval, wait,
+                            time(NULL), locked_until);
+    }
+    close(fd);
+    return left;
 }
 
 int faillock_status(const char *service, time_t *locked_until) {
-    if (locked_until) *locked_until = 0;
-    if (!service || !stack_uses_faillock(service, 0)) return -1;
-    char *conf = read_file("/etc/security/faillock.conf", 1 << 16, NULL);
-    int deny = conf_int(conf, "deny", 3);
-    int interval = conf_int(conf, "fail_interval", 900);
-    int unlock_time = conf_int(conf, "unlock_time", 600);   // pam_faillock: 0 / "never" = only `faillock --reset`
-    char dir[256] = "/run/faillock";
-    if (conf) {
-        const char *d = strstr(conf, "\ndir");
-        if (d) sscanf(d + 4, " = %255s", dir);
-    }
+    *locked_until = 0;
+#ifdef BOUNCER_TEST_BUILD
+    // The nested fixture writes native tally records in its disposable runtime directory.
+    const char *fixture = getenv("BOUNCER_TEST_TALLY");
+    return fixture ? read_tally(fixture, getuid(), 6, 40, 16, locked_until) : -1;
+#endif
+    if (!service || getuid() == 0 || stack_faillock(service, 0) != 1) return -1;
+    int deny = 3, interval = 900, wait = 600;
+    char dir[PATH_MAX] = "/run/faillock";
+    size_t size;
+    char *conf = read_file("/etc/security/faillock.conf", 1 << 16, &size);
+    if (!conf && errno == ENOENT)
+        conf = read_file("/usr/share/pam/security/faillock.conf", 1 << 16, &size);
+    if (!conf && errno != ENOENT) return -1;
+    bool known = !conf || (size < (1 << 16) && strlen(conf) == size && get_policy(conf, &deny, &interval, &wait, dir));
     free(conf);
-    if (deny <= 0) return -1;
-    struct passwd *pw = getpwuid(getuid());
-    if (!pw) return -1;
-    char path[PATH_MAX];
-    snprintf(path, sizeof path, "%s/%s", dir, pw->pw_name);
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return deny;  // no tally yet
-    struct tally t;
-    int fails = 0;
-    time_t now = time(NULL), last = 0;
-    while (read_full(fd, &t, sizeof t) == (ssize_t)sizeof t) {
-        if ((t.status & 0x1) && (time_t)t.time + interval >= now) {
-            fails++;
-            if ((time_t)t.time > last) last = (time_t)t.time;
-        }
-    }
-    close(fd);
-    int left = deny - fails;
-    if (left <= 0 && locked_until) {
-        if (unlock_time <= 0) *locked_until = -1;
-        else if (last + unlock_time > now) *locked_until = last + unlock_time;
-    }
-    return left < 0 ? 0 : left;
-}
+    if (!known) return -1;
 
-int faillock_attempts_left(const char *service) { return faillock_status(service, NULL); }
+    struct passwd *pw = getpwuid(getuid());
+    if (!pw || strchr(pw->pw_name, '/')) return -1;
+    char path[PATH_MAX];
+    if (snprintf(path, sizeof path, "%s/%s", dir, pw->pw_name) >= (int)sizeof path) return -1;
+    return read_tally(path, pw->pw_uid, deny, interval, wait, locked_until);
+}

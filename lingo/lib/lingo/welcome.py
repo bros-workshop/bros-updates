@@ -281,7 +281,16 @@ def piece_motif(cv, pal, rng):
 
     def hue(x, y):
         return ramp.at(((math.atan2(y - cy, (x - cx) * A) + spin) % math.tau) / math.tau)
-    if motif == "star":
+    if motif == "blossom":
+        for y in range(cv.h):
+            for x in range(cv.w):
+                dx, dy = (x - cx) * A, y - cy
+                petal = (1 + math.cos(5 * math.atan2(dx, -dy))) * .5
+                edge = R * (.52 + .54 * petal - .11 * petal**20)
+                if abs(math.hypot(dx, dy) - edge) < T * .6:
+                    mask[y][x] = 1.0
+                    color[y][x] = hue(x, y)
+    elif motif == "star":
         pts = []
         for k in range(10):
             a = -math.pi / 2 + k * math.pi / 5

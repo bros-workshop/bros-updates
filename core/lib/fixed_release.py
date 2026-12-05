@@ -31,6 +31,9 @@ LEXAR_WELCOME_LOCK = "f545f647e65042391a2ac1a1869d5eac3408b637172765521ac925c86a
 LEXAR_WELCOME_PIN = "7eb878717da6b9b142415cc6a0749b42ad8ea7c36b5291c5b67aa97f2d0dfb22"
 ORIGINS = {"core", "extra", "multilib", "cachyos", "bros"}
 QOOPA_LIMIT = 128 * 1024**2
+NATIVE_RETIREMENTS = frozenset({
+    "cachyos-hello", "cachyos-kernel-manager", "cachyos-packageinstaller", "octopi", "paru",
+})
 
 
 def authenticate(private, stage_fd, pending, anchor=ANCHOR, *, first=False):
@@ -138,6 +141,8 @@ def validate_successor(previous, pending, manifest):
             and pending.get("factory") == active.get("factory")
             and version(pending["tag"]) > version(active["tag"]),
             "This update does not match your installed BrOS release.")
+    require(retirement_names(manifest).issuperset(previous.get("retirements", ())),
+            "This release would reintroduce retired factory packages.")
 
 
 def ahead_inventory(actual, target):
@@ -147,11 +152,14 @@ def ahead_inventory(actual, target):
             and compare_versions(actual[name][0], target[name][0]) > 0}
 
 
-def profile_differences(wanted, actual, *, allow_ahead=False, replacements=()):
-    differences = package_differences(wanted, actual)
+def profile_differences(wanted, actual, *, allow_ahead=False, replacements=(), retired=()):
+    differences = [item for item in package_differences(wanted, actual)
+                   if item[0] not in retired or item[2] is not None]
     if allow_ahead:
         ahead = ahead_inventory(actual, wanted)
-        differences = [item for item in differences if item[0] not in ahead and item[0] not in replacements]
+        providers = set(replacements.values()) - wanted.keys() if replacements else set()
+        differences = [item for item in differences
+                       if item[0] not in ahead and item[0] not in replacements and item[0] not in providers]
     return differences
 
 
@@ -160,6 +168,14 @@ SYSTEM_FOUNDATION = re.compile(
     r"(?:lib32-)?nvidia(?:$|-)|pacman$|(?:lib32-)?glibc$|eglexternalplatform$)"
 )
 DRIVER_DOWNGRADES = re.compile(r"(?:lib32-)?(?:mesa(?:$|-)|vulkan(?:$|-)|xf86-video-)")
+
+
+def compatible_replacements(transaction, locked):
+    return transaction.compatible_replacements({
+        name: value for name, value in locked.items()
+        if name not in {"noctalia", "bros-qoopa", "hyprland"}
+        and not SYSTEM_FOUNDATION.match(name) and not DRIVER_DOWNGRADES.match(name)
+    })
 
 
 def generation_delta(before, after, *, repairs=()):
@@ -205,13 +221,24 @@ def verify_lexar_evidence(evidence, lock_sha256):
             "Lexar Welcome evidence does not qualify this predecessor and lock.")
 
 
+def retirement_names(manifest):
+    if "retirements" not in manifest:
+        return set()
+    names = manifest["retirements"]
+    require(manifest.get("root_hooks") is True and type(names) is list
+            and 0 < len(names) <= len(NATIVE_RETIREMENTS)
+            and all(isinstance(name, str) and name in NATIVE_RETIREMENTS for name in names)
+            and len(names) == len(set(names)), "Invalid signed native package retirements.")
+    return set(names)
+
+
 def select_manifest(manifest, selected, factory=None):
     use_lexar = factory == LEXAR and "welcome" in selected
     if not isinstance(manifest, dict) or manifest.get("format") != PROFILE_FORMAT:
         require(not use_lexar, "Lexar Welcome requires a signed profile matrix.")
         return manifest
     optional = {"lexar_welcome", "minimum_base", "additions", "additional_packages", "restore_catalog",
-                "root_hooks"} & manifest.keys()
+                "root_hooks", "retirements"} & manifest.keys()
     shape(manifest, {"format", "sequence", "revision", "lock", "qoopa", "profiles"} | optional,
           "fixed-release profile manifest")
     require(isinstance(selected, list) and all(isinstance(group, str) for group in selected)
@@ -225,6 +252,8 @@ def select_manifest(manifest, selected, factory=None):
     if "root_hooks" in optional:
         require(manifest["root_hooks"] is True, "Invalid signed system hook setting.")
         result["root_hooks"] = True
+    if "retirements" in optional:
+        result["retirements"] = sorted(retirement_names(manifest))
     if "minimum_base" in optional:
         result["minimum_base"] = manifest["minimum_base"]
     if "additions" in optional:
@@ -289,14 +318,19 @@ def profile_lock(lock, manifest):
     }
 
 
-def match_profile(manifest, lock, factory, actual, replacements=()):
+def match_profile(manifest, lock, factory, actual, *, transaction=None):
     reports = []
     for groups in profiles():
         selected = list(groups)
         variant = select_manifest(manifest, selected, factory)
-        wanted = expected(profile_lock(lock, variant), selected)
+        selected_lock = profile_lock(lock, variant)
+        wanted = expected(selected_lock, selected)
+        replacements = {}
+        if transaction is not None and manifest.get("root_hooks") is True:
+            locked = {name: value for name, value in wanted.items() if name not in selected_lock["preserve"]}
+            replacements = compatible_replacements(transaction, locked)
         differences = profile_differences(wanted, actual, allow_ahead=manifest.get("root_hooks") is True,
-                                          replacements=replacements)
+                                          replacements=replacements, retired=retirement_names(variant))
         reports.append((differences, variant))
     matches = [variant for differences, variant in reports if not differences]
     if not matches and manifest.get("root_hooks"):
@@ -320,7 +354,7 @@ def read_manifest(manifest, pending, stage_fd, private):
     supplement = {"lexar_welcome"} if use_lexar else set()
     shape(manifest, {"format", "sequence", "revision", "selected", "lock", "qoopa", "databases"}
           | supplement | ({"minimum_base", "additions", "root_hooks", "supplemental_packages",
-                           "restore_catalog"} & manifest.keys()),
+                           "restore_catalog", "retirements"} & manifest.keys()),
           "fixed-release manifest")
     require(manifest["format"] == FORMAT and type(manifest["sequence"]) is int
             and manifest["sequence"] == pending["sequence"]
@@ -349,6 +383,11 @@ def read_manifest(manifest, pending, stage_fd, private):
 
 
 def closure(lock, manifest):
+    retired = retirement_names(manifest)
+    require(retired <= lock["groups"]["base"].keys()
+            and not retired.intersection(manifest.get("additions", ()))
+            and not retired.intersection(manifest.get("supplemental_packages", {})),
+            "Native retirements must refer only to factory packages outside signed additions.")
     rows = {}
     for group in ["base", *manifest["selected"]]:
         for name, key in lock["groups"][group].items():
@@ -364,12 +403,19 @@ def closure(lock, manifest):
         require(len(matches) == 1 and (name not in rows or matches[0] == rows[name]),
                 f"Additional package is not unique in the signed lock: {name}")
         rows[name] = matches[0]
+    for name in retired:
+        require(name in rows, f"Retired package is missing from the factory closure: {name}")
+        old = rows.pop(name)
+        require(lock["groups"]["base"][name] == old.get("sha256"),
+                f"Retired package has an invalid factory lock entry: {name}")
+        validate_repository_rows({name: old})
     qoopa = manifest["qoopa"]
     rows["bros-qoopa"] = {
         **qoopa, "origin": "bros",
         "filename": f"bros-qoopa-{qoopa['version']}-x86_64.pkg.tar.zst",
     }
     validate_repository_rows(rows)
+    restore_catalog(manifest, rows)
     return rows
 
 
@@ -386,7 +432,8 @@ def validate_repository_rows(rows):
 def restore_catalog(manifest, required):
     rows = manifest.get("restore_catalog", {})
     require(isinstance(rows, dict) and len(rows) <= 64 and not rows.keys() & required.keys()
-            and not rows.keys() & {"noctalia", "bros-qoopa"}, "Invalid signed package recovery catalog.")
+            and not rows.keys() & ({"noctalia", "bros-qoopa"} | retirement_names(manifest)),
+            "Invalid signed package recovery catalog.")
     validate_repository_rows(rows)
     return rows
 

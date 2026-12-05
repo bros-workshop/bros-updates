@@ -4,6 +4,10 @@ bro_catalog_builtin() {
         bro_catalog_handler=misses bro_catalog_words=3
         return 0
     fi
+    if [[ "${1-}" == whats && "${2-}" == new ]]; then
+        bro_catalog_handler=whats-new bro_catalog_words=2
+        return 0
+    fi
     if [[ "${1-}" == lingo && "${2-}" == misses ]]; then
         bro_catalog_handler=misses bro_catalog_words=2
         return 0
@@ -20,6 +24,8 @@ bro_catalog_builtin() {
 }
 
 bro_catalog_menu() {
+    printf '%s
+' '  whats new   read what changed in this BrOS release'
     printf '%s
 ' '  left on read see which command and sentence misses keep coming back'
     :

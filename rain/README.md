@@ -4,6 +4,13 @@ Root Access can write its phosphor glyphs down the desktop. Near streams run fas
 
 `bro rain auto` follows the deck and Send. `bro rain still` keeps the original wallpaper. `bro rain status` reports that preference. With automatic rain selected, the floor, tunnel, custom pictures, potato rigs, Chill, Locked-in and Bail all show the static wallpaper. Each output follows its own active workspace.
 
+Gamer Girl uses the same output lifecycle for cherry blossoms. A transparent layer
+lets petals drift, turn, and fall over the two garden pictures. `bro rain blossoms`
+adds them to any wallpaper, and `bro rain still` switches off the animation across
+decks. Both choices are in Studio and Customize under Wallpapers → Live wallpaper.
+Reduced motion holds the picture still. Petals draw at up to 16 fps and damage
+only their old and new bounds. The moving layer takes more work than a still.
+
 ## Rendering
 
 Noctalia retains its wallpaper surface. A click-through bottom-layer surface fades in over it in four steps. The layer rule puts the rain behind other bottom-layer effects. Kickflip's native walls run below it. A separate client allows Bail and DPMS to remove the surface without a compositor rebuild and gives us explicit per-cell damage and per-output pacing. Extending Noctalia's image picker would couple animation to its shell and wallpaper lifecycle. Drawing in Kickflip would make the normal desktop animation depend on the cube plugin and ABI.

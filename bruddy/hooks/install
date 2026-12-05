@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane
+export HYPRBRO_COMPONENT=bruddy
+unit=hyprbro-bruddy.service
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+live() { [[ ${HYPRBRO_NO_LIVE:-0} != 1 && ${HYPRBRO_DRY_RUN:-0} != 1 ]]; }
+if [[ ${1:-} == --uninstall ]]; then
+    if live; then systemctl --user stop "$unit"; fi
+    bro_unput_all
+    if live; then systemctl --user daemon-reload; fi
+    exit 0
+fi
+if ! bro_dry_run; then
+    bruddy_build=$(mktemp -d "${TMPDIR:-/tmp}/bruddy-build.XXXXXX")
+    trap 'rm -rf -- "$bruddy_build"' EXIT
+    nice -n 10 make -C "$HYPRBRO_ROOT/bruddy" BUILD="$bruddy_build" -j2
+    bro_put "$bruddy_build/surface" "$HYPRBRO_LIB/bruddy/surface" 0755
+fi
+root=$(bro_release_root)
+bro_put "$HYPRBRO_ROOT/bruddy/customize/bruddy.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/bruddy.json"
+bro_put_text "$units/$unit" <<UNIT
+[Unit]
+Description=Bruddy desktop companion
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+
+[Service]
+Environment="HYPRBRO_ROOT=$root"
+Environment="HYPRBRO_STATE=$HYPRBRO_STATE"
+Environment="HYPRBRO_CONFIG=$HYPRBRO_CONFIG"
+Environment="HYPRBRO_LIB=$HYPRBRO_LIB"
+ExecStart=/usr/bin/python3 -IB "$root/bruddy/src/desktop.py"
+Restart=on-failure
+RestartSec=5
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=graphical-session.target
+UNIT
+bro_put_link "../$unit" "$units/graphical-session.target.wants/$unit"
+if live; then
+    systemctl --user daemon-reload
+    if systemctl --user is-active --quiet graphical-session.target; then
+        systemctl --user restart "$unit"
+    fi
+fi

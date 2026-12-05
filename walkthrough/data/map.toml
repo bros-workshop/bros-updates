@@ -1,0 +1,68 @@
+# The town: the filesystem drawn for chapter 1. Seven neighborhoods under the root; every top-level folder gets
+# a home (a glyph from ui/Glyphs.js, its path, a nickname). `id` is what a beat's `map = "…"` points at.
+root = { id = "/", path = "/", nick = "the root" }
+
+[[district]]
+id = "yours"
+title = "Yours"
+color = 3
+homes = [
+  { id = "home", path = "/home", nick = "your stuff", glyph = "house", fact = "~ is /home/{user}" },
+  { id = "roothome", path = "/root", nick = "the admin's, locked", glyph = "lockhouse" },
+]
+
+[[district]]
+id = "programs"
+title = "Programs"
+color = 5
+homes = [
+  { id = "usr", path = "/usr", nick = "everything installed", glyph = "warehouse", fact = "{usr_bin} commands" },
+  { id = "signposts", path = "/bin /sbin /lib /lib64", nick = "signs into /usr", glyph = "signpost" },
+  { id = "opt", path = "/opt", nick = "the guest house", glyph = "guesthouse" },
+]
+
+[[district]]
+id = "settings"
+title = "Settings"
+color = 6
+homes = [
+  { id = "etc", path = "/etc", nick = "plain-text settings", glyph = "tower", fact = "hostname: {hostname}" },
+]
+
+[[district]]
+id = "changing"
+title = "Changing"
+color = 1
+homes = [
+  { id = "var", path = "/var", nick = "logs and caches", glyph = "workshop", fact = "/var/log" },
+  { id = "tmp", path = "/tmp", nick = "scratch paper", glyph = "tent", fact = "wiped at restart" },
+]
+
+[[district]]
+id = "startup"
+title = "Starting up"
+color = 0
+homes = [
+  { id = "boot", path = "/boot", nick = "kernel and boot menu", glyph = "rocket" },
+  { id = "snapshots", path = "/.snapshots", nick = "the time machine", glyph = "clock", needs = "/.snapshots" },
+]
+
+[[district]]
+id = "live"
+title = "Live, not on disk"
+color = 4
+homes = [
+  { id = "dev", path = "/dev", nick = "devices as files", glyph = "plug", fact = "/dev/{disk}" },
+  { id = "proc", path = "/proc", nick = "running programs", glyph = "pulse", fact = "{proc_count} running now" },
+  { id = "sys", path = "/sys", nick = "hardware, live", glyph = "chip", fact = "battery {battery}" },
+  { id = "run", path = "/run", nick = "this session", glyph = "board" },
+]
+
+[[district]]
+id = "drives"
+title = "Other drives"
+color = 2
+homes = [
+  { id = "drives", path = "/mnt /media", nick = "USB sticks and disks", glyph = "stick" },
+  { id = "srv", path = "/srv", nick = "for servers", glyph = "antenna" },
+]

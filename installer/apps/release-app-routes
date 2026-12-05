@@ -1,0 +1,438 @@
+#!/usr/bin/python -I
+"""Transition Welcome's installed app routes from an authenticated release."""
+from contextlib import contextmanager
+import fcntl
+import os
+from pathlib import Path
+import pwd
+import re
+import shlex
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+SOURCE = Path(__file__).resolve().parent
+LIB = Path("usr/lib/bros-install")
+STEAM_PROFILE = LIB / "steam-profile"
+AUTOSTART = Path("etc/xdg/autostart/bros-steam-setup.desktop")
+OLD_QUEUE = LIB / "app-queue"
+OLD_INSTALL = LIB / "install-app"
+STEAM_WRAPPER = Path("usr/local/bin/steam")
+FACTORY_STEAM_WRAPPER = b"""\
+#!/bin/sh
+if [ -c /dev/dri/bros-nvidia ]; then
+    exec /usr/bin/prime-run /usr/bin/steam "$@"
+fi
+exec /usr/bin/steam "$@"
+"""
+HYBRID_STEAM_WRAPPER = b"""\
+#!/bin/sh
+export PATH="/usr/bin${PATH:+:$PATH}"
+if [ -c /dev/dri/bros-nvidia ]; then
+    /usr/bin/timeout --kill-after=1s 5s /usr/bin/lspci >/dev/null 2>&1 || :
+    export __NV_PRIME_RENDER_OFFLOAD=1
+    export __VK_LAYER_NV_optimus=NVIDIA_only
+fi
+exec /usr/bin/steam "$@"
+"""
+LEGACY_POLICIES = (
+    Path("usr/share/polkit-1/actions/org.bros.install-app.policy"),
+    Path("etc/polkit-1/rules.d/49-bros-install-app.rules"),
+)
+LEGACY_DATA = (
+    LIB / "apps.json",
+    LIB / "cache-files.json",
+    Path("var/lib/bros-install/media/steam-packages.tar"),
+    Path("var/lib/bros-install/media/optional-apps.tar"),
+)
+# Restore the root entry point last when returning to the previous generation.
+PATHS = (LIB / "craft.py", *LEGACY_DATA, *LEGACY_POLICIES, STEAM_PROFILE, AUTOSTART, OLD_QUEUE, OLD_INSTALL)
+LEGACY_LOCK = Path("/run/bros-app-install.lock")
+APP_ID = re.compile(r"[a-z][a-z0-9-]{0,62}")
+APP_UNIT = re.compile(r"bros-app-([a-z][a-z0-9-]{0,62})\.service")
+TIMEOUT = 120
+_guard = None
+
+
+def directory(root, relative, *, create=False):
+    path = root
+    for part in relative.parts:
+        path /= part
+        if create:
+            try:
+                path.mkdir(0o755)
+            except FileExistsError:
+                pass
+            else:
+                path.chmod(0o755)
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            raise ValueError(f"Unsafe system directory {path}")
+    return path
+
+
+def check(root):
+    """Validate the protected paths without making any changes."""
+    for path in PATHS:
+        try:
+            info = (directory(root, path.parent) / path.name).lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            raise ValueError(f"Unexpected app route file {path}")
+
+
+def remove(root, relative):
+    try:
+        parent = directory(root, relative.parent)
+        (parent / relative.name).unlink()
+    except FileNotFoundError:
+        return
+    sync_directory(parent)
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def publish(root, relative, contents, mode):
+    parent = directory(root, relative.parent, create=True)
+    with tempfile.NamedTemporaryFile(dir=parent, delete=False) as tmp:
+        staged = Path(tmp.name)
+        try:
+            tmp.write(contents)
+            tmp.flush()
+            os.fchmod(tmp.fileno(), mode)
+            os.fsync(tmp.fileno())
+            os.replace(staged, parent / relative.name)
+        finally:
+            staged.unlink(missing_ok=True)
+    sync_directory(parent)
+
+
+def factory_steam_file(path, info):
+    return (stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o755
+            and info.st_uid == info.st_gid == 0 and info.st_size == len(FACTORY_STEAM_WRAPPER)
+            and path.read_bytes() == FACTORY_STEAM_WRAPPER)
+
+
+def stock_steam_wrapper(root):
+    """Recognize the factory launcher and the support workaround that left its exact backup."""
+    try:
+        path = directory(root, STEAM_WRAPPER.parent) / STEAM_WRAPPER.name
+        info = path.lstat()
+        if factory_steam_file(path, info):
+            return STEAM_WRAPPER
+        if stat.S_ISLNK(info.st_mode) and info.st_uid == info.st_gid == 0 and os.readlink(path) == "/usr/bin/steam":
+            backup = path.with_suffix(".off")
+            if factory_steam_file(backup, backup.lstat()):
+                return STEAM_WRAPPER
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def migrate_steam_wrapper(root):
+    if stock_steam_wrapper(root):
+        publish(root, STEAM_WRAPPER, HYBRID_STEAM_WRAPPER, 0o755)
+
+
+def legacy_command(command, executable, uid):
+    """Identify only command lines emitted by the previous shipped entry points."""
+    python = str(Path("/usr/bin/python").resolve())
+    install, queue = "/" + str(OLD_INSTALL), "/" + str(OLD_QUEUE)
+    if executable == python and command[:2] == ["/usr/bin/python", "-I"]:
+        if len(command) == 4 and command[2] == install and uid == 0 and APP_ID.fullmatch(command[3]):
+            return "install", command[3]
+        if command[2:4] == [queue, "worker"] and len(command) == 5 and APP_ID.fullmatch(command[4]):
+            return "worker", command[4]
+        if command[2:] == [queue, "first-session"]:
+            return "submit", "steam"
+        if command[2:4] == [queue, "queue"] and len(command) > 4 and all(APP_ID.fullmatch(app) for app in command[4:]):
+            return "submit", command[4] if len(command) == 5 else ""
+    if (executable == "/usr/bin/pkexec" and len(command) == 3 and command[0] in ("pkexec", executable)
+            and command[1] == install and APP_ID.fullmatch(command[2])):
+        return "install", command[2]
+    if (executable == "/usr/bin/systemd-run" and len(command) == 8 and command[0] in ("systemd-run", executable)
+            and command[1:4] == ["--user", "--collect", "--quiet"] and command[5:7] == [queue, "worker"]
+            and APP_ID.fullmatch(command[7]) and command[4] == f"--unit=bros-app-{command[7]}.service"):
+        return "submit", command[7]
+    return None
+
+
+def legacy_process(process):
+    try:
+        command = os.fsdecode((process / "cmdline").read_bytes().rstrip(b"\0")).split("\0")
+        if command[0] not in ("/usr/bin/python", "pkexec", "/usr/bin/pkexec", "systemd-run", "/usr/bin/systemd-run"):
+            return None
+        executable = os.readlink(process / "exe")
+        uid = next(int(line.split()[2]) for line in (process / "status").read_bytes().splitlines()
+                   if line.startswith(b"Uid:"))
+        return legacy_command(command, executable, uid)
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+def legacy_processes(proc=Path("/proc")):
+    for process in proc.iterdir():
+        if process.name.isdecimal() and (result := legacy_process(process)):
+            yield int(process.name), result
+
+
+def remaining(deadline):
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise ValueError("BrOS paused the update because the previous app installer is still running.")
+    return left
+
+
+@contextmanager
+def legacy_guard(root):
+    """Hold the same lock as the previous root installer across capture and revocation."""
+    global _guard
+    check(root)
+    if root != Path("/"):
+        yield
+        return
+    if _guard is not None:
+        raise ValueError("The old app installer lock is already held by this updater.")
+    deadline = time.monotonic() + TIMEOUT
+    directory(root, Path("run"))
+    fd = os.open(LEGACY_LOCK, os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, 0o644)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError("The old app installer lock is unsafe.")
+        announced = False
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pass
+            else:
+                if not any(kind == "install" for _, (kind, _) in legacy_processes()):
+                    break
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            if not announced:
+                print("Waiting for the previous app installer to finish.", flush=True)
+                announced = True
+            time.sleep(min(0.2, remaining(deadline)))
+        _guard = fd
+        yield
+    finally:
+        _guard = None
+        os.close(fd)
+
+
+def disarm_processes(deadline):
+    canceled = set()
+    while running := dict(legacy_processes()):
+        for pid, identity in running.items():
+            if identity[0] not in ("install", "submit"):
+                continue
+            try:
+                pidfd = os.pidfd_open(pid)
+            except ProcessLookupError:
+                continue
+            try:
+                # Pin the PID and verify the command again immediately before signaling.
+                if legacy_process(Path("/proc") / str(pid)) == identity:
+                    signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+                    if identity[1]:
+                        canceled.add(identity[1])
+            except ProcessLookupError:
+                pass
+            finally:
+                os.close(pidfd)
+        if all(kind == "worker" for kind, _ in running.values()):
+            break
+        time.sleep(min(0.1, remaining(deadline)))
+    return canceled
+
+
+def systemctl(deadline, *args, check_result=True):
+    return subprocess.run(["/usr/bin/systemctl", "--no-pager", *args], stdin=subprocess.DEVNULL,
+                          env={"PATH": "/usr/bin", "HOME": "/", "LC_ALL": "C"},
+                          capture_output=True, text=True, timeout=remaining(deadline), check=check_result)
+
+
+def user_managers(deadline):
+    result = systemctl(deadline, "--system", "list-units", "--all", "--type=service",
+                       "--state=active,activating,deactivating,reloading", "--plain", "--no-legend", "user@*.service")
+    return {int(match[1]) for line in result.stdout.splitlines() if (fields := line.split())
+            and (match := re.fullmatch(r"user@([0-9]+)\.service", fields[0])) and int(match[1])}
+
+
+def user_endpoint(uid):
+    return ("--user", f"--machine={uid}@.host")
+
+
+def legacy_unit(info, app):
+    if "Transient=yes" not in info or "ExecStop=" not in info or "ExecStopPost=" not in info:
+        return False
+    queue = "/" + str(OLD_QUEUE)
+    return any(re.fullmatch(rf"ExecStart=\{{ path={re.escape(queue)} ; argv\[\]={re.escape(queue)} "
+                            rf"worker {re.escape(app)} ; ignore_errors=no ; [^{{}}]*\}}", row) for row in info)
+
+
+def stop_legacy_units(uid, deadline):
+    endpoint = user_endpoint(uid)
+    listing = systemctl(deadline, *endpoint, "list-units", "--all", "--type=service",
+                        "--no-legend", "--plain", "bros-app-*.service", check_result=False)
+    if listing.returncode:
+        if uid not in user_managers(deadline):
+            return set()
+        listing.check_returncode()
+    canceled = set()
+    for row in listing.stdout.splitlines():
+        if not (fields := row.split()) or not (match := APP_UNIT.fullmatch(fields[0])):
+            continue
+        unit, app = fields[0], match[1]
+        properties = systemctl(deadline, *endpoint, "show", unit, "--all",
+                               "--property=Transient,ExecStart,ExecStop,ExecStopPost,LoadState",
+                               check_result=False)
+        info = properties.stdout.splitlines()
+        if "LoadState=not-found" in info:
+            continue
+        properties.check_returncode()
+        if legacy_unit(info, app):
+            systemctl(deadline, *endpoint, "stop", unit)
+            canceled.add(app)
+    return canceled
+
+
+# The account itself reads and writes its receipts. A home or XDG directory can
+# be on a user-controlled mount. Never inspect or follow its contents as root.
+CANCEL_RECEIPTS = r"""
+import json, os, re, sys, tempfile
+from pathlib import Path
+
+for root in map(Path, sys.argv[1:]):
+    jobs = root / "hyprbro/welcome/app-jobs"
+    if not jobs.is_dir():
+        continue
+    for path in jobs.iterdir():
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", path.name) or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text())
+        except (FileNotFoundError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("state") not in ("queued", "downloading", "installing"):
+            continue
+        with tempfile.NamedTemporaryFile(mode="w", dir=jobs, delete=False) as stream:
+            json.dump({"state": "canceled", "progress": 0, "why": "BrOS retired this app job."}, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.replace(stream.name, path)
+        finally:
+            Path(stream.name).unlink(missing_ok=True)
+        fd = os.open(jobs, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        print(path.name)
+"""
+
+
+def cancel_receipts(account, uid_running, deadline):
+    paths = {str(Path(account.pw_dir) / ".local/state")}
+    if uid_running:
+        environment = systemctl(deadline, *user_endpoint(account.pw_uid), "show-environment", check_result=False)
+        for line in environment.stdout.splitlines():
+            if line.startswith("XDG_STATE_HOME="):
+                try:
+                    values = shlex.split(line.split("=", 1)[1])
+                except ValueError:
+                    continue
+                if len(values) == 1 and Path(values[0]).is_absolute():
+                    paths.add(values[0])
+    result = subprocess.run(["/usr/bin/python", "-I", "-c", CANCEL_RECEIPTS, *sorted(paths)],
+                            user=account.pw_uid, group=account.pw_gid, extra_groups=[],
+                            cwd="/", env={"PATH": "/usr/bin", "HOME": account.pw_dir},
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                            timeout=remaining(deadline), check=True)
+    return {line for line in result.stdout.splitlines() if APP_ID.fullmatch(line)}
+
+
+def disarm(deadline):
+    canceled = disarm_processes(deadline)
+    managers = user_managers(deadline)
+    for uid in sorted(managers):
+        canceled.update(stop_legacy_units(uid, deadline))
+    # No old queue or root installer can be opened now. Let a direct worker
+    # already outside a transient unit see the missing executable and exit.
+    while list(legacy_processes()):
+        canceled.update(disarm_processes(deadline))
+        time.sleep(min(0.1, remaining(deadline)))
+    for account in pwd.getpwall():
+        if account.pw_uid and account.pw_dir.startswith("/") and account.pw_shell.rsplit("/", 1)[-1] not in ("false", "nologin", ""):
+            canceled.update(cancel_receipts(account, account.pw_uid in managers, deadline))
+    return canceled
+
+
+def quiesce(root):
+    """Revoke old entry points and disarm work after the recovery checkpoint is durable."""
+    if root == Path("/") and _guard is None:
+        raise ValueError("Hold the previous app installer lock before revocation.")
+    if not any(os.path.lexists(root / path) for path in (OLD_INSTALL, *LEGACY_POLICIES, *LEGACY_DATA)):
+        # Later generations can publish updated routes without canceling
+        # jobs belonging to the new, unprivileged Craft worker.
+        return []
+    for path in (OLD_INSTALL, OLD_QUEUE, *LEGACY_POLICIES, AUTOSTART, STEAM_PROFILE):
+        remove(root, path)
+    canceled = disarm(time.monotonic() + TIMEOUT) if root == Path("/") else set()
+    for path in LEGACY_DATA:
+        remove(root, path)
+    return sorted(canceled)
+
+
+def activate(root, steam):
+    """Publish the Craft worker and projection of the verified Steam profile."""
+    if type(steam) is not bool:
+        raise ValueError("The verified Steam profile selection must be a boolean.")
+    if any(os.path.lexists(root / path) for path in (OLD_INSTALL, *LEGACY_POLICIES, *LEGACY_DATA)):
+        raise ValueError("The previous app installer has not been retired.")
+    remove(root, STEAM_PROFILE)
+    publish(root, LIB / "craft.py", (SOURCE / "craft.py").read_bytes(), 0o644)
+    publish(root, OLD_QUEUE, (SOURCE / "app-queue").read_bytes(), 0o755)
+    publish(root, AUTOSTART, (SOURCE / AUTOSTART.name).read_bytes(), 0o644)
+    if steam:
+        publish(root, STEAM_PROFILE, b"steam\n", 0o644)
+
+
+def main(argv):
+    if os.geteuid() != 0:
+        raise ValueError("Release app routes require root.")
+    if len(argv) not in (2, 3):
+        raise ValueError("Use check ROOT, quiesce ROOT or activate ROOT PROFILE.")
+    action, path, *profile = argv
+    root = Path(path).resolve(strict=True)
+    info = root.stat()
+    if not root.is_dir() or info.st_uid or info.st_mode & 0o022:
+        raise ValueError(f"Unsafe system root {root}")
+    if action == "check" and not profile:
+        check(root)
+    elif action == "quiesce" and not profile and root != Path("/"):
+        with legacy_guard(root):
+            quiesce(root)
+    elif action == "activate" and profile in (["base"], ["steam"]) and root != Path("/"):
+        activate(root, profile == ["steam"])
+    else:
+        raise ValueError("Use check ROOT or pass an offline root for quiesce and activate.")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        sys.exit(str(exc))

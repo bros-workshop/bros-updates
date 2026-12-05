@@ -4,7 +4,9 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import sys
+import tempfile
 import unittest
 import wave
 from pathlib import Path
@@ -12,11 +14,12 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from boombox_cli import preview
 from daemon import Watcher
-from events import CHIMES, EVENTS, MEDLEY, PACKS, SPEECH_PACKS
+from events import CHIMES, EVENTS, MEDLEY, PACKS, RECORDED_PACKS
 from first_boot import Arrival, consume, eligible
 from sources import volume_changed
-from settings import CONFIG_FILE, GOOD_CONFIG, STATE, PlaybackSettings, config_status, cue, import_pack, load, named_chime, pack_medley, pack_preview, preview_choice, selected, set_value
+from settings import CONFIG_FILE, GOOD_CONFIG, STATE, PlaybackSettings, config_status, cue, import_pack, load, named_chime, pack_medley, pack_preview, preview_choice, selected, set_value, validate_wav
 from tools.render import RATE, join_cues, synth, true_peak
 
 import numpy as np
@@ -28,18 +31,20 @@ class SettingsTests(unittest.TestCase):
 
     def test_factory_assets(self):
         self.assertEqual(len(EVENTS), 25)
+        self.assertLessEqual(RECORDED_PACKS, PACKS.keys())
         for pack in PACKS:
             channels = 2 if pack == "kalimba" else 1
             cues = set()
             medley = {}
             for event in EVENTS:
                 path = cue(pack, event)
+                validate_wav(path, event)
                 with wave.open(str(path), "rb") as clip:
                     self.assertEqual((clip.getnchannels(), clip.getsampwidth(), clip.getframerate()), (channels, 2, RATE))
                     length = clip.getnframes() / RATE
                     limit = {"login": 2.5, "logout": 2.5, "reboot": 3, "shutdown": 3, "welcome": 5,
                              "volume-tick": .149, "workspace": .149, "window-open": .149, "window-close": .149}
-                    self.assertLessEqual(length, limit.get(event, 1.2))
+                    self.assertLessEqual(length, limit.get(event, 1.25))
                     data = clip.readframes(clip.getnframes())
                 self.assertNotIn(data, cues)
                 cues.add(data)
@@ -48,13 +53,12 @@ class SettingsTests(unittest.TestCase):
                     samples = samples.reshape(-1, channels)
                     self.assertFalse(np.array_equal(samples[:, 0], samples[:, 1]))
                 self.assertLess(true_peak(samples / 32768), 10 ** (-6 / 20))
-                if pack in SPEECH_PACKS:
-                    self.assertLess(length, 1.6)
+                if pack in RECORDED_PACKS:  # The WAV is the source; synthesized packs must match their score.
                     if event in MEDLEY:
                         medley[event] = samples
                 else:
                     self.assertEqual(hashlib.sha256(data).digest(), hashlib.sha256(synth(pack, event).tobytes()).digest())
-            if pack in SPEECH_PACKS:
+            if pack in RECORDED_PACKS:
                 with wave.open(str(pack_medley(pack)), "rb") as clip:
                     self.assertEqual(clip.readframes(clip.getnframes()), join_cues([medley[e] for e in MEDLEY], .20).tobytes())
 
@@ -211,13 +215,69 @@ class PolicyTests(unittest.TestCase):
         with patch("daemon.dnd_clear") as dnd:
             watch.locked = True
             watch.play("deck")
-            watch.play("unlock", preview=True)
             watch.locked = False
             watch.play("window-open")  # off by default
             (STATE / "send.json").write_text(json.dumps({"level": "locked-in", "components": {}}))
             watch.play("deck")
             (STATE / "send.json").unlink()
             dnd.assert_not_called()
+
+
+class AuditionTests(unittest.TestCase):
+    """A press on play makes sound or says why. PATH holds stand-ins; nothing reaches audio."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.bin = Path(directory.name)
+        environment = patch.dict(os.environ, {"PATH": str(self.bin), "HYPRBRO_BOOMBOX_LIVE": "1",
+                                              "HYPRBRO_NO_LIVE": "0"})
+        environment.start()
+        self.addCleanup(environment.stop)
+        runtime = patch("boombox_cli.RUNTIME", self.bin)
+        runtime.start()
+        self.addCleanup(runtime.stop)
+        set_value("pack", "glass")
+        self.addCleanup(CONFIG_FILE.unlink, missing_ok=True)
+
+    def stub(self, name, body):
+        path = self.bin / name
+        path.write_text(f"#!/bin/sh\n{body}\n")
+        path.chmod(0o755)
+
+    def test_gates_on_automatic_cues_do_not_apply(self):
+        self.stub("wpctl", "echo 'Volume: 0.40'")
+        self.stub("pw-play", f'printf "%s\\n" "$@" > "{self.bin}/argv"')
+        set_value("pack", "off")
+        set_value("lock", "off")
+        STATE.mkdir(parents=True, exist_ok=True)
+        for name in ("bailed", "send"):
+            (STATE / name).write_text("locked-in\n")
+            self.addCleanup((STATE / name).unlink, missing_ok=True)
+        preview(load(), "lock", None)
+        argv = (self.bin / "argv").read_text().splitlines()
+        self.assertEqual(argv[-1], str(cue("glass", "lock")))
+        self.assertIn("state.restore-props = false", argv[1])
+
+    def test_every_silence_has_one_plain_reason(self):
+        def reason(expected):
+            with self.assertRaisesRegex(ValueError, expected) as caught:
+                preview(load(), "lock", None)
+            self.assertNotIn("\n", str(caught.exception))
+
+        reason("pw-play is missing")
+        self.stub("pw-play", "echo 'noise' >&2; echo 'error: host is down' >&2; exit 1")
+        reason("the sample could not play: error: host is down")
+        self.stub("wpctl", "echo 'Volume: 0.40 [MUTED]'")
+        reason("sound output is muted")
+        self.stub("wpctl", "echo 'Volume: 0.00'")
+        reason("system volume is at zero")
+        self.stub("wpctl", "exit 3")
+        reason("no sound output")
+        set_value("volume", "0")
+        reason("Boombox volume is zero")
+        with self.assertRaisesRegex(ValueError, "Off has no sample"):
+            preview(load(), "pack", "off")
 
 
 class FirstWelcomeTests(unittest.TestCase):

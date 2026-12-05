@@ -85,6 +85,7 @@ bool plain_render_output(struct locker *L, struct output *o, const struct frame 
             paint_sprite(cr, &s[SPR_HINT], 0, f->pw_dy, pa);
             paint_sprite(cr, &s[SPR_MESSAGE], 0, 0, a * f->msg_alpha);
         }
+        if (f->lockout_notice) paint_sprite(cr, &s[SPR_MESSAGE], 0, 0, 1);
         paint_sprite(cr, &s[SPR_BANNER], 0, 0, a);
     }
     cairo_destroy(cr);

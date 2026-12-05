@@ -302,7 +302,20 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
         bro_env = dict(os.environ, HYPRBRO_HYPR_SIG="fixture")
 
         def command(*args, check=True):
-            return subprocess.run([*bro, *args], env=bro_env, capture_output=True, text=True, check=check, timeout=5)
+            return subprocess.run([*bro, *args], env=bro_env, capture_output=True, text=True, check=check, timeout=12)
+
+        def audition(path, *args, gain=.20):
+            # A preview lasts as long as its clip: drain the monitor while it plays.
+            with subprocess.Popen([*bro, "preview", *args], env=bro_env, stdin=subprocess.DEVNULL,
+                                  stderr=subprocess.PIPE, text=True) as player:
+                assert_pcm(capture, path, gain=gain)
+                assert player.wait(timeout=8) == 0, player.stderr.read()
+
+        def refused(reason, *args):
+            result = command("preview", *args, check=False)
+            assert result.returncode == 1 and reason in result.stderr, (args, result.returncode, result.stderr)
+            assert len(result.stderr.strip().splitlines()) == 1, result.stderr
+            assert capture(.35) is None
 
         if jazz_pack_default:
             preferences = load()
@@ -330,14 +343,12 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
                                         ("jazz-entrance", named_chime("jazz-entrance", "welcome")),
                                         ("jazz-curtain-up", welcome_path)):
                 print(f"Jazz Pack welcome audition choice {candidate}", flush=True)
-                command("preview", "welcome_chime", candidate)
-                assert_pcm(capture, expected)
+                audition(expected, "welcome_chime", candidate)
             assert (CONFIG_FILE.read_bytes(), UI_FILE.read_bytes()) == saved_welcome
             print("Jazz Pack default first boot and all three previews passed. Saved settings are byte-identical.")
             return
         if welcome_chime != "pack":
-            command("preview", "welcome_chime", welcome_chime)
-            assert_pcm(capture, welcome_path)
+            audition(welcome_path, "welcome_chime", welcome_chime)
             assert load()["welcome_chime"] == welcome_chime
         else:
             source = Path.home() / "import-source"
@@ -347,13 +358,11 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
             shutil.copyfile(lock, source / "lock.wav")
             assert preview_choice(load(), "import-directory", str(source)) == source / "lock.wav"
             assert command("add", str(source)).stdout.strip() == "Added lock-only"
-            command("preview", "pack", "lock-only")
-            assert_pcm(capture, lock)
+            audition(lock, "pack", "lock-only")
             assert load()["pack"] == "glass"
             set_value("pack", "lock-only")
             capture(.30, drain=True)
-            command("preview", "sound-lock", "pack")
-            assert_pcm(capture, lock)
+            audition(lock, "sound-lock", "pack")
             for key in ("welcome_chime", "sound-login"):
                 result = command("preview", key, "pack", check=False)
                 assert result.returncode == 1 and "has no cue" in result.stderr
@@ -364,19 +373,77 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
             draft = Path.home() / "rentrée lock .wav"
             shutil.copyfile(lock, draft)
             saved = (CONFIG_FILE.read_bytes(), UI_FILE.read_bytes())
-            command("preview", "volume", "65")
-            assert_pcm(capture, cue("glass", "volume-tick"), gain=.65)
-            command("preview", "volume", "0")
-            assert capture(.35) is None
-            command("preview", "custom-lock", "--", f"~/{draft.name}")
-            assert_pcm(capture, lock)
+            audition(cue("glass", "volume-tick"), "volume", "65", gain=.65)
+            refused("Boombox volume is zero", "volume", "0")
+            audition(lock, "custom-lock", "--", f"~/{draft.name}")
             assert command("preview", "volume", "101", check=False).returncode == 1
             assert command("preview", "custom-lock", "--", "~/missing.wav", check=False).returncode == 1
             assert command("preview", "custom-window-open", "--", str(draft), check=False).returncode == 1
-            fixture.dnd = True
-            command("preview", "custom-lock", "--", str(draft))
+            assert (CONFIG_FILE.read_bytes(), UI_FILE.read_bytes()) == saved
+
+            # A press on play is not an automatic cue. Nothing that quiets those quiets it:
+            # a session still marked locked (the owner's bug), Do Not Disturb, Locked In, Hold, Bail.
+            fixture.lock(True)
+            assert capture(.65) is not None
+            capture(.57, drain=True)
+            command("@emit", "notification")
             assert capture(.40) is None
+            audition(lock, "custom-lock", "--", str(draft))
+            fixture.lock(False)
+            assert capture(.65) is not None
+            capture(.57, drain=True)
+            fixture.dnd = True
+            audition(lock, "custom-lock", "--", str(draft))
             fixture.dnd = False
+            (STATE / "send").write_text("locked-in\n")
+            audition(lock, "custom-lock", "--", str(draft))
+            (STATE / "send").unlink()
+            (STATE / "hold").mkdir()
+            (STATE / "hold/boombox").touch()
+            (STATE / "bailed").touch()
+            audition(lock, "custom-lock", "--", str(draft))
+            (STATE / "hold/boombox").unlink()
+            (STATE / "bailed").unlink()
+            audition(cue("glass", "window-open"), "sound-window-open", "pack")
+
+            # WirePlumber remembers a mute for everything in the Notification role, which the
+            # desktop shell's cues share. A preview neither inherits it nor rewrites it.
+            def streams():
+                nodes = json.loads(subprocess.check_output(["pw-dump"], timeout=3))
+                return [node["id"] for node in nodes if node.get("type") == "PipeWire:Interface:Node"
+                        and node.get("info", {}).get("props", {}).get("application.name") == "RoleMute"]
+
+            def remember(muted):
+                with subprocess.Popen(["pw-play", "--media-role=Notification",
+                                       "--properties={ application.name = RoleMute }", "--raw",
+                                       "--rate=48000", "--channels=1", "--format=s16", "/dev/zero"],
+                                      stdin=subprocess.DEVNULL) as holder:
+                    wait_for(streams)
+                    time.sleep(.2)
+                    subprocess.run(["wpctl", "set-mute", str(streams()[0]), muted], check=True, timeout=2)
+                    time.sleep(.5)
+                    holder.terminate()
+                wait_for(lambda: not streams())
+                capture(.2, drain=True)
+
+            remember("1")
+            command("@emit", "notification")
+            assert capture(.45) is None, "the fixture did not remember the role mute"
+            audition(lock, "custom-lock", "--", str(draft))
+            command("@emit", "notification")
+            assert capture(.45) is None, "a preview rewrote the remembered role mute"
+            remember("0")
+
+            # When the output itself cannot be heard, the press says so in one line.
+            subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"], check=True, timeout=2)
+            capture(.30, drain=True)
+            refused("sound output is muted", "custom-lock", "--", str(draft))
+            subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"], check=True, timeout=2)
+            subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "0"], check=True, timeout=2)
+            capture(.30, drain=True)
+            refused("system volume is at zero", "custom-lock", "--", str(draft))
+            subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "1.0"], check=True, timeout=2)
+            capture(1.0, drain=True)
             assert (CONFIG_FILE.read_bytes(), UI_FILE.read_bytes()) == saved
         measurements = []
         for _ in range(15):

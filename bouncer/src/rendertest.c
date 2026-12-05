@@ -304,11 +304,16 @@ static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const 
         if (!strcmp(selected, "text.empty")) snprintf(ui->message, sizeof ui->message, "%s", cfg->text[TX_EMPTY]);
         if (pose == POSE_WRONG || !strcmp(selected, "text.wrong")) snprintf(ui->message, sizeof ui->message, "%s", cfg->text[TX_WRONG]);
         if (!strcmp(selected, "text.tries")) text_expand(cfg->text[TX_TRIES], ui->message, sizeof ui->message, 2, 0);
-        if (!strcmp(selected, "text.cooldown")) text_expand(cfg->text[TX_COOLDOWN], ui->message, sizeof ui->message, 0, 30);
         if (ui->message[0]) {
             ui->msg_t0 = now - 1;
-            ui->msg_kind = strcmp(selected, "text.empty") != 0;
+            ui->msg_kind = !strcmp(selected, "text.empty") ? MSG_HINT : MSG_ERROR;
         }
+    }
+    if (!strcmp(selected, "text.cooldown")) {
+        ui->cooldown_checked = (time_t)L->wall_base;
+        ui->cooldown_until = ui->cooldown_checked + 30;
+        ui->msg_kind = MSG_LOCKOUT;
+        text_expand(cfg->text[TX_COOLDOWN], ui->message, sizeof ui->message, 0, 30);
     }
     if (!strcmp(selected, "text.slide_effect") && cfg->slide_zalgo) {
         ui->word_canceled = false;
@@ -708,7 +713,7 @@ int rendertest_main(int argc, char **argv) {
         snprintf(ui->layout, sizeof ui->layout, "US");
         ui->dots_version++;
         text_expand(L->cfg.text[TX_TRIES], ui->message, sizeof ui->message, 2, 0);
-        ui->msg_kind = 1;
+        ui->msg_kind = MSG_ERROR;
         ui->msg_t0 = idle;
         ui->msg_version++;
         ui->shake_t0 = idle + 2;
@@ -1091,12 +1096,24 @@ int rendertest_main(int argc, char **argv) {
             MSG(1, L->cfg.text[TX_WRONG]);
             SHOT("wrong");
             char m[TEXT_MAX + 32];
+            text_expand(L->cfg.text[TX_TRIES], m, sizeof m, 2, 0);
+            MSG(1, m);
+            SHOT("two-left");
             text_expand(L->cfg.text[TX_TRIES], m, sizeof m, 1, 0);
             MSG(1, m);
             SHOT("tries");
             text_expand(L->cfg.text[TX_COOLDOWN], m, sizeof m, 0, 30);
             MSG(1, m);
             SHOT("cooldown");
+            if (frame_name && !strcmp(frame_name, "password-policy")) {
+                const int waits[] = {10, 42, 60, 300, 600};
+                for (size_t i = 0; i < sizeof waits / sizeof waits[0]; i++) {
+                    text_expand(L->cfg.text[TX_COOLDOWN], m, sizeof m, 0, waits[i]);
+                    MSG(1, m);
+                    snprintf(name, sizeof name, "%s-wait-%d", pre, waits[i]);
+                    frame_at(L, o, tc, false, out, name, NULL);
+                }
+            }
             ui->message[0] = 0;
             ui->msg_version++;
             // the success line over the warm-up (needs --capture for the desktop underneath)

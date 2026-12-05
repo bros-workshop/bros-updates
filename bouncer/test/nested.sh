@@ -1,7 +1,7 @@
 #!/bin/bash
 # test/nested.sh - run Bouncer (the TEST build, password "hunter2") inside a NESTED Hyprland and capture it.
 #
-#   test/nested.sh SCENARIO...      basic glass kill double sleep multi plain norule wrongs
+#   test/nested.sh SCENARIO...      basic glass kill double sleep multi plain norule wrongs lockout
 #
 # Safety: talks to its own nested instance only (hyprctl -i <its signature>, WAYLAND_DISPLAY=<its socket>).
 # The test binary itself refuses to lock any compositor whose pid is in BOUNCER_TEST_FORBID_PID: every
@@ -12,10 +12,10 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD
 BIN="${BIN:-$ROOT/build/bouncer-test}"
-VIN="$ROOT/build/test/vinput"
+VIN="${VIN:-$ROOT/build/test/vinput}"
 CFG="$ROOT/test/nested.lua"
 OUTROOT="${OUTROOT:-$HOME/.cache/hyprbro/tmp/bouncer/nested}"
-ASSETS="$HOME/.cache/hyprbro/tmp/bouncer/assets"
+ASSETS="${ASSETS:-$HOME/.cache/hyprbro/tmp/bouncer/assets}"
 mkdir -p "$OUTROOT"
 LIVE_SIG=${HYPRLAND_INSTANCE_SIGNATURE:-}
 NPID=""; NSIG=""; NSOCK=""; OUT=""
@@ -174,8 +174,9 @@ lock_bg() { # extra args... ; starts the supervisor in the background, sets LOCK
         ${BOUNCER_QUALITY:+BOUNCER_QUALITY=$BOUNCER_QUALITY} ${BOUNCER_AMBIENT:+BOUNCER_AMBIENT=$BOUNCER_AMBIENT} \
         ${BOUNCER_TEST_DISPLAYLINK:+BOUNCER_TEST_DISPLAYLINK=$BOUNCER_TEST_DISPLAYLINK} ${BOUNCER_ON_AC:+BOUNCER_ON_AC=$BOUNCER_ON_AC} ${BOUNCER_SHIMMER_SECONDS:+BOUNCER_SHIMMER_SECONDS=$BOUNCER_SHIMMER_SECONDS} ${BOUNCER_TEST_UNLOCK_DELAY:+BOUNCER_TEST_UNLOCK_DELAY=$BOUNCER_TEST_UNLOCK_DELAY} \
         BOUNCER_TEST_FORBID_PID="$(forbid_pids)" BOUNCER_RUNTIME_DIR="$OUT/run" HYPRBRO_STATE="$OUT/state" \
-        HYPRBRO_DECK="$OUT/none.json" BOUNCER_WALLPAPER="$ASSETS/wall.jpg" BOUNCER_DEBUG=1 BOUNCER_MAIN_OUTPUT="${MAIN:-BNC1}" \
-        BOUNCER_TEST_MEDIA="${BOUNCER_TEST_MEDIA-Midnight City|M83|$ASSETS/art.png}" BOUNCER_TEST_BATTERY="73 charging" \
+        HYPRBRO_DECK="${TEST_DECK:-$OUT/none.json}" BOUNCER_WALLPAPER="${TEST_WALLPAPER:-$ASSETS/wall.jpg}" \
+        BOUNCER_DEBUG=1 BOUNCER_MAIN_OUTPUT="${MAIN:-BNC1}" \
+        ${BOUNCER_TEST_TALLY:+BOUNCER_TEST_TALLY=$BOUNCER_TEST_TALLY} BOUNCER_TEST_MEDIA="${BOUNCER_TEST_MEDIA-Midnight City|M83|$ASSETS/art.png}" BOUNCER_TEST_BATTERY="73 charging" \
         "$notif_env" "$BIN" lock "$@" >>"$OUT/lock.out" 2>&1 ) &
     LOCK_PID=$!
     LOCK_PIDS+=("$LOCK_PID")
@@ -860,6 +861,71 @@ EOF
     finish_shots
 }
 
+sc_lockout() {
+    local logfile="$OUT/state/bouncer/bouncer.log" lp lp2 before after
+    local tally="$OUT/run/test-tally"
+    local BOUNCER_TEST_TALLY="$tally" BOUNCER_CONFIG="$OUT/lockout.toml"
+    local TEST_WALLPAPER="${LOCKOUT_WALLPAPER:-$ROOT/../longboard/decks/hackerman/wallpaper.jpg}"
+    local TEST_DECK="${LOCKOUT_DECK:-$ROOT/../longboard/decks/hackerman/deck.json}"
+    printf '[behavior]\npassword_seconds = 5\n[monitors]\nothers = "blank"\n[background]\nblur = 0\ndim = 1\n[text]\ncooldown = "Too many attempts. Try again in {time}."\n' >"$BOUNCER_CONFIG"
+    hc output create headless BNC2 >/dev/null
+    lock_bg --no-anim
+    sleep 1.5
+    vin key:Return
+    sleep 0.4
+    # Six failures from another PAM service, while the password field is open.
+    # The file outlives the locker, with a 16-second wait and a 5-second idle fold.
+    python3 - "$tally" <<'PY_TALLY'
+import os, struct, sys, time
+path = sys.argv[1]
+with open(path + ".new", "wb") as tally:
+    tally.write(struct.pack("@52sHHQ", b"fixture", 0, 1, int(time.time())) * 6)
+os.replace(path + ".new", path)
+PY_TALLY
+    sleep 1.3
+    shot 10-password
+    shot 11-blank-secondary BNC2
+    sleep 4.7
+    shot 20-folded
+    check "lockout: ticks after the idle fold" "$(awk '/password entry folded/{fold=1} fold && /says: Too many attempts.*0:[0-9][0-9]/{ok=1} END{if(ok) print "ok"}' "$logfile")"
+    # Input from the folded screen must not open the field or reach the helper.
+    vin type:hunter2 key:Return drag:$KNOB_X,$KNOB_Y,$KNOB_END,$KNOB_Y,200
+    check "lockout: blocked retry stays out of the auth helper" \
+        "$(! rg -q 'authenticated|authentication failed' "$logfile" && kill -0 "$LOCK_PID" && echo ok)"
+    lp=$(locker_pid)
+    benv "$BIN" lock --sleep >>"$OUT/lock.out" 2>&1
+    check "lockout: sleep requests a static locked frame" "$([ $? = 0 ] && echo ok)"
+    before=$(sed -n 's/.*says: Too many attempts.*0:\([0-9][0-9]\).*/\1/p' "$logfile" | tail -1)
+    dsp 'hl.dsp.dpms({ action = "off" })'
+    if [ -n "$lp" ]; then kill -STOP "$lp"; fi
+    sleep 2
+    if [ -n "$lp" ]; then kill -CONT "$lp"; fi
+    dsp 'hl.dsp.dpms({ action = "on" })'
+    sleep 0.5
+    shot 30-wake
+    after=$(sed -n 's/.*says: Too many attempts.*0:\([0-9][0-9]\).*/\1/p' "$logfile" | tail -1)
+    check "lockout: wake shows elapsed wall time" \
+        "$([[ $before =~ ^[0-9]{2}$ && $after =~ ^[0-9]{2}$ ]] && ((10#$before - 10#$after >= 2)) && echo ok)"
+    if [ -n "$lp" ]; then kill -9 "$lp"; fi
+    sleep 1.3
+    lp2=$(locker_pid)
+    check "lockout: replacement locker reads the tally before any input" \
+        "$([ -n "$lp2" ] && [ "$lp2" != "$lp" ] && rg -q "bouncer\[$lp2\].*says: Too many attempts" "$logfile" && echo ok)"
+    shot 40-restarted
+    for _ in {1..100}; do
+        rg -q 'says: You can try again now\.' "$logfile" && break
+        sleep 0.1
+    done
+    check "lockout: expiry shows a try-again message" "$(rg -q 'says: You can try again now\.' "$logfile" && echo ok)"
+    shot 50-expired
+    vin type:hunter2 key:Return
+    wait_lock 4
+    check "lockout: first correct password after expiry unlocks" "$([ "$RC" = 0 ] && echo ok)"
+    finish_shots
+    check "lockout: status is visible even on a blank secondary output" \
+        "$([ -s "$OUT/11-blank-secondary.png" ] && magick "$OUT/11-blank-secondary.png" -format '%[fx:maxima]' info: | awk '$1 > 0.5 {print "ok"}')"
+}
+
 preflight
 canary_start
 for sc in "${@:-basic}"; do
@@ -877,3 +943,4 @@ for sc in "${@:-basic}"; do
 done
 canary_check
 cat "$OUTROOT"/*/result.txt 2>/dev/null
+if [[ " $* " == *" lockout "* ]] && rg -q '^FAIL' "$OUTROOT/lockout/result.txt"; then exit 1; fi

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# bro-help: Meet Bruddy, your desktop companion
+set -euo pipefail
+exec python3 -IB "$HYPRBRO_ROOT/bruddy/src/cli.py" "$@"

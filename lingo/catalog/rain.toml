@@ -3,7 +3,7 @@ format = 1
 component = "rain"
 title = "Rain Check"
 group = "look"
-summary = "phosphor glyph rain falling down Hackerman's wallpaper"
+summary = "phosphor rain or drifting cherry petals over the wallpaper"
 headline = "You're in, bro. Let it rain."
 body = """
 **Rain Check** writes falling phosphor glyphs down the desktop on Hackerman's rain wallpaper: near streams run
@@ -12,7 +12,8 @@ moves on. The colors come from the deck.
 
 It only runs where it makes sense: on the shipped rain picture, at `full-send`, on an output you can actually see.
 Chill, locked-in, Bail, a covered screen, the lock screen and a slow rig all show the still picture instead. Each
-monitor follows its own desktop.
+monitor follows its own desktop. Gamer Girl drifts cherry petals over its gardens in Auto.
+Reduced motion keeps the original pictures still.
 
 A deck turns it on with `live.wallpaper = "rain"` (Hackerman does). `bro rain still` keeps the picture still on
 every deck until `bro rain auto`.
@@ -29,10 +30,10 @@ summary = "let Hackerman's glyph rain fall, or keep the picture still"
 headline = "Rain or shine."
 body = """
 `bro rain` says what you chose. `still` keeps the wallpaper still on every deck; `auto` hands it back to the
-deck and Send (it falls on Hackerman at full-send, stays still otherwise). Your choice survives logins.
+deck and Send. `bro rain blossoms` layers cherry petals over any deck at Full Send. Your choice survives logins.
 """
 safety = "read"
-examples = [["bro rain", "rain: following the deck and Send"], ["bro rain still", "keep the picture still"], ["bro rain auto", "let it fall again"]]
+examples = [["bro rain", "rain: following the deck and Send"], ["bro rain still", "keep the picture still"], ["bro rain auto", "let it fall again"], ["bro rain blossoms", "cherry petals over any wallpaper"]]
 see = ["setting:live.wallpaper"]
 validate = { kind = "source", files = ["rain/bin/bro-rain"], subs = "case", ignore = [] }
 
@@ -51,10 +52,27 @@ path = "rain auto"
 summary = "let the rain follow the deck and Send again"
 safety = "changes"
 
+[[command]]
+path = "rain blossoms"
+summary = "let cherry blossoms fall over any deck's wallpaper"
+safety = "changes"
+
+[[phrase]]
+say = ["let cherry blossoms fall", "make cherry blossoms fall on the desktop", "give the wallpaper cherry blossoms"]
+run = "rain blossoms"
+theme = "the look"
+summary = "let pink petals drift across the wallpaper"
+
+[[phrase]]
+say = ["give this deck cherry blossom wallpaper motion"]
+run = "deck set live.wallpaper blossoms"
+theme = "the look"
+summary = "save cherry blossom motion as this deck's default"
+
 [[setting]]
 key = "live.wallpaper"
-summary = "a live layer over the deck's wallpaper (rain: Hackerman's glyph rain)"
-values = ["rain"]
+summary = "a live layer over the deck's wallpaper"
+values = ["rain", "blossoms"]
 
 [[phrase]]
 say = ["let the rain fall", "let it rain", "rain on", "turn the rain on", "make the wallpaper rain"]

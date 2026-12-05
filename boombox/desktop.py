@@ -1,4 +1,4 @@
-"""Desktop event sources and one-shot PipeWire playback."""
+"""Desktop event sources."""
 
 import json
 import os
@@ -123,9 +123,3 @@ def shell_sound(directory, event):
     # Defer to Noctalia when it owns the cue or ownership is uncertain.
     return (noctalia_query(directory, b"config-get audio.enable_sounds") != b"false" and
             noctalia_query(directory, f"config-get audio.enable_{event}_sounds".encode("ascii")) != b"false")
-
-
-def play_args(path, volume):
-    return ["pw-play", "--media-role=Notification",
-            "--properties={ application.name = Boombox }", "--latency=8ms",
-            f"--volume={volume / 100:.2f}", str(path)]

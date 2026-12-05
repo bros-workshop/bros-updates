@@ -22,6 +22,14 @@ int auth_helper_main(int argc, char **argv) {
     ssize_t n = read_full(0, pw, sizeof pw - 1);
     if (n < 0) n = 0;
     pw[n] = 0;
+    // The helper independently enforces the same deadline as the tally reader.
+    time_t until;
+    if (faillock_status(NULL, &until) == 0 && until) {
+        secure_wipe(pw, sizeof pw);
+        const char *m = "FAIL fixture account locked\n";
+        write_full(1, m, strlen(m));
+        return 1;
+    }
     // Simulated PAM behaviors for UI tests.
     if (!strcmp(pw, "lockout")) {
         usleep(300 * 1000);

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=apps
+bro_env_sane || exit 3
+
+retire_mask() {
+    local dst=$1 backup tmp
+    [[ $(_bro_manifest_get "$dst") == "$hidden_sha" ]] || return 0
+    # Retire only the untouched launcher override we previously installed.
+    if [[ -e $dst || -L $dst ]]; then
+        [[ -f $dst && ! -L $dst ]] && cmp -s -- "$hidden" "$dst" || return 0
+        rm -- "$dst"
+    fi
+    backup=$(awk -F '\t' -v p="$dst" '$1 == p && $2 == "restore" { f = $3 } END { print f }' "$manifest")
+    if [[ $backup == "$dst".bak-hyprbro-* && ( -e $backup || -L $backup ) ]]; then
+        mv -- "$backup" "$dst"
+    fi
+    tmp=$(mktemp "${manifest}.XXXXXX")
+    awk -F '\t' -v p="$dst" -v b="$backup" '
+        !($2 == "file" && $3 == p) && !($1 == p && $2 == "restore" && $3 == b)
+    ' "$manifest" >"$tmp"
+    mv -- "$tmp" "$manifest"
+}
+
+if [[ ${1:-} == --uninstall ]]; then
+    bro_unput_all
+else
+    share="${XDG_DATA_HOME:-$HOME/.local/share}"
+    config="${XDG_CONFIG_HOME:-$HOME/.config}"
+    hidden="$HYPRBRO_ROOT/apps/share/hidden.desktop"
+    hidden_sha=$(_bro_sha "$hidden")
+    manifest=$(_bro_manifest)
+    if [[ -f $manifest ]]; then
+        for id in octopi octopi-notifier octopi-notifier-qt5 octopi-notifier-qt6 octopi-repoeditor \
+                octopi-cachecleaner cachyos-pi cachyos-hello org.cachyos.KernelManager \
+                com.shellyorg.shelly com.shellyorg.shelly-notifications arch-update cachy-update; do
+            retire_mask "$share/applications/$id.desktop"
+        done
+        for id in octopi-notifier octopi-notifier-qt5 octopi-notifier-qt6 arch-update-tray cachy-update-tray cachyos-hello; do
+            retire_mask "$config/autostart/$id.desktop"
+        done
+    fi
+    bro_put "$HYPRBRO_ROOT/apps/share/bros-apps.desktop" "$share/applications/bros-apps.desktop"
+    jq --arg root "$(bro_release_root)" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' \
+        "$HYPRBRO_ROOT/apps/customize/apps.json" |
+        bro_put_text "$share/hyprbro/customize/apps.json"
+fi

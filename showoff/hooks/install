@@ -44,6 +44,13 @@ fi
 assets="$comp/bin/showoff-assets"
 if "$assets" check >/dev/null 2>&1; then
     :
+elif [[ ${HYPRBRO_UPDATE_MEDIA:-0} == 1 ]]; then
+    if [[ -n ${HYPRBRO_SHOWOFF_ARCHIVE:-} ]] &&
+       "$assets" unpack-media "$HYPRBRO_SHOWOFF_ARCHIVE" >/dev/null 2>&1; then
+        :
+    else
+        bro_say "  showoff: the new show's files are not here yet; bro show off plays the classic reel"
+    fi
 else
     found=""
     for archive in "${HYPRBRO_SHOWOFF_ARCHIVE:-}" "$comp/showoff-assets.tar" \

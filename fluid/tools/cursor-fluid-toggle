@@ -1,10 +1,21 @@
 #!/bin/bash
 # Turn the cursor fluid effect on/off for this session (it starts again at next login).
 unset LD_LIBRARY_PATH
-if systemctl --user is-active --quiet cursor-fluid.service; then
-    systemctl --user stop cursor-fluid.service
+unit=cursor-fluid.service
+marker="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hyprbro-fluid.off"
+session=$(systemctl --user show -p ActiveEnterTimestampMonotonic --value graphical-session.target) || session=
+if systemctl --user is-active --quiet "$unit"; then
+    # Publish the intent before stopping so an update's readiness pass sees it.
+    if [[ $session =~ ^[1-9][0-9]*$ ]]; then
+        printf '%s\n' "$session" >"$marker" || exit 1
+    fi
+    if ! systemctl --user stop "$unit"; then
+        rm -f -- "$marker"
+        exit 1
+    fi
     hyprctl eval 'hl.notification.create({ text = "Cursor fluid: off", timeout = 1500 })' >/dev/null
 else
-    systemctl --user start cursor-fluid.service
+    systemctl --user start "$unit" || exit 1
+    rm -f -- "$marker"
     hyprctl eval 'hl.notification.create({ text = "Cursor fluid: on", timeout = 1500 })' >/dev/null
 fi

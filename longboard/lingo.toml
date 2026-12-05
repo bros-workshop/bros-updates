@@ -11,8 +11,8 @@ body = """
 tells every other component what to look like: the fire color, the window drop-ins, the cube's backdrop,
 the cursor, the plasma, the lock screen, even the boot screens.
 
-Six decks ship: `golden-era` (the default), `vaporwave`, `hellfire`, `hyperborea`, `hackerman`
-and `business` (color-true grays for color-sensitive work). Make your own with `bro deck new`.
+BrOS ships Golden Era (the default), Vaporwave, Hellfire, Hyperborea, Hackerman, Gamer Girl,
+Zalgo, and Business (color-true grays for color-sensitive work). Make your own with `bro deck new`.
 """
 see = ["concept:deck", "bro deck", "concept:house-style"]
 names = ["themes", "theme", "skins", "look"]
@@ -78,7 +78,7 @@ flags = [
     { name = "--no-hooks", summary = "only write the resolved deck" },
     { name = "--only", arg = "COMP", values = "@components", summary = "run only these components' deck hooks" },
 ]
-examples = [["bro deck ride vaporwave", "neon grid and an endless sunset"], ["bro deck ride golden-era", "back to the default"]]
+examples = [["bro deck ride vaporwave", "neon grid and an endless sunset"], ["bro ride golden era", "back to the default"], ["bro ride gamer girl", "cherry blossoms and pink glass"]]
 see = ["bro oops", "concept:send-levels"]
 
 [[command]]
@@ -207,7 +207,7 @@ safety = "read"
 [[concept]]
 id = "deck"
 title = "Deck"
-names = ["decks", "theme", "themes", "preset", "skin", "look", "golden-era", "hellfire", "vaporwave", "hyperborea", "hackerman", "business", "sunset-cruise", "root-access", "brain-freeze", "brainfreeze"]
+names = ["decks", "theme", "themes", "preset", "skin", "look", "golden era", "gamer girl", "hellfire", "vaporwave", "hyperborea", "hackerman", "business", "sunset-cruise", "root-access", "brain-freeze", "brainfreeze"]
 summary = "a whole look in one word"
 headline = "A deck is a whole look in one word."
 body = """
@@ -216,11 +216,13 @@ A **deck** is a theme preset: border gradient and how fast it turns, the glow, r
 plasma, lock screen and boot screens look like. One `bro deck ride NAME` changes all of it at once, live.
 
 The built-in decks:
-- `golden-era` — the default: rainbow everything, glass, wobble, springs
+- Golden Era — the default: rainbow everything, glass, wobble, springs
 - `vaporwave` — peach → pink → violet, neon grid, pearl glass
 - `hellfire` — molten red border, green glow, sharp corners, slam animations
 - `hyperborea` — aurora ice, frosted glass, slow glacier border
 - `hackerman` — phosphor green terminal vibes, square and snappy
+- Gamer Girl — cherry blossoms, neon desk art, and pink glass. Say `bro ride gamer girl`.
+- Zalgo — glitches on purpose (opt-in)
 - `business` — color-true: grays, opaque, nothing glowing (for photo/color work)
 
 The deck is the look at full power; a power level (Send) only ever scales it down.
@@ -2155,4 +2157,10 @@ theme = "the look"
 [[phrase]]
 say = ["restore wallpaper variation order"]
 run = "deck unset wallpapers.variants"
+theme = "the look"
+
+
+[[phrase]]
+say = ["make the deck motif a cherry blossom", "make the motif a blossom"]
+run = "deck set motif blossom"
 theme = "the look"

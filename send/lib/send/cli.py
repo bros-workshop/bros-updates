@@ -273,13 +273,13 @@ def cmd_doctor(a) -> int:
     if problems:
         say(f"send: {lv}, send.toml has problems ({problems[0]})")
         return 1
-    if not pid:
+    if not pid and os.environ.get("HYPRBRO_DOCTOR_READ_ONLY") != "1":
         say(f"send: {lv} (bro-sendd not running: no automatic switching)")
         return 1
     if st.get("hook_failures"):
         say(f"send: {lv}, hooks failed last time: {', '.join(st['hook_failures'])}")
         return 1
-    say(f"send: {lv} ({st.get('mode', 'auto')}), bro-sendd pid {pid}")
+    say(f"send: {lv} ({st.get('mode', 'auto')})" + (f", bro-sendd pid {pid}" if pid else ""))
     return 0
 
 

@@ -4,16 +4,17 @@
 
 #include <string.h>
 
-static const struct saver_ops *all[] = {&saver_starfield, &saver_plasma, &saver_burnout, &saver_glitch, &saver_blank};
+static const struct saver_ops *all[] = {&saver_starfield, &saver_plasma, &saver_burnout, &saver_nightmarket, &saver_glitch, &saver_blank};
 
 const struct saver_ops *saver_find(const char *name) {
     if (!name) return NULL;
+    if (!strcmp(name, "night market")) name = "nightmarket";   // zone.toml and `preview "night market"`
     for (size_t i = 0; i < sizeof all / sizeof *all; i++)
         if (!strcmp(all[i]->name, name)) return all[i];
     return NULL;
 }
 
-const char *saver_list(void) { return "starfield plasma burnout glitch"; }
+const char *saver_list(void) { return "starfield plasma burnout nightmarket glitch"; }
 
 void saver_bind_target(struct saver_view *v) {
     glBindFramebuffer(GL_FRAMEBUFFER, v->fb);

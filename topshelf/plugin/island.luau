@@ -260,7 +260,8 @@ local function layout(c)
     local icon = appIcon(c)
     local tile
     if icon then
-      tile = ui.image({ path = icon, width = 38, height = 38, radius = 10, fit = "contain" })
+      tile = ui.image({ path = icon, width = 38, height = 38, radius = 10, fit = "contain",
+        appIconTint = if noctalia.getConfig("tint_app_icons") == false then nil else pal.accent })
     else
       tile = ui.row({ width = 38, height = 38, radius = 10, fill = core.alpha(pal.accent, 0.22), align = "center", justify = "center" },
         { ui.glyph({ name = if c.urgency == 2 then "alert-triangle" else "bell-ringing", size = 18, color = u.tag }) })

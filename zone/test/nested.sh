@@ -2,7 +2,7 @@
 # zone/test/nested.sh - Zone in a NESTED Hyprland: savers on real outputs, dismissal, the idle pipeline,
 # inhibitors (Wayland window rule, D-Bus ScreenSaver on a private bus, Send locked-in), DPMS, suspend stub.
 #
-#   test/nested.sh [SCENARIO...]     saver glitch burnout plasma dismiss watch inhibit dbus lockedin now battery suspend
+#   test/nested.sh [SCENARIO...]     saver glitch burnout plasma nightmarket dismiss watch inhibit dbus lockedin now battery suspend
 #                                    (default: all)
 # Frames + logs: $OUTROOT/<scenario>/ (default ~/.cache/hyprbro/tmp/zone/nested). The lock is test/testlock
 # (refuses any compositor but the nested one). Never touches the live session.
@@ -113,14 +113,24 @@ sc_stuck() { # an output that never presents (DPMS off: no frame callbacks) must
 
 sc_preview() { # bro zone preview: the saver in a window (loops), input does not dismiss it
     begin preview
-    zenv "$BIN" preview plasma --size 800x450 >>"$OUT/saver.log" 2>&1 &
-    local p=$!
-    BG_PIDS+=("$p")
-    for _ in $(seq 1 40); do hc clients 2>/dev/null | grep -q "class: hyprbro-zone-preview" && break; sleep 0.1; done
-    check "preview window maps (class hyprbro-zone-preview)" "$(hc clients | grep -q 'class: hyprbro-zone-preview' && echo ok || echo missing)"
-    sleep 2; shot 10-preview
-    check "preview keeps running (no lock, no dismissal)" "$(kill -0 "$p" 2>/dev/null && [ ! -s "$OUT/lock.calls" ] && echo ok || echo exited)"
-    kill "$p" 2>/dev/null
+    local sig rc
+    for sig in TERM INT; do
+        zenv timeout --preserve-status -s "$sig" -k 1s 4s "$BIN" preview plasma --size 800x450 \
+            >"$OUT/preview-$sig.log" 2>&1 &
+        local p=$!
+        BG_PIDS+=("$p")
+        for _ in $(seq 1 40); do
+            hc clients 2>/dev/null | grep -q "class: hyprbro-zone-preview" && break
+            sleep 0.1
+        done
+        check "preview window maps before SIG$sig" "$(hc clients | grep -q 'class: hyprbro-zone-preview' && echo ok || echo missing)"
+        if [ "$sig" = TERM ]; then shot 10-preview; fi
+        rc=0
+        wait "$p" || rc=$?
+        check "preview exits cleanly within a second of SIG$sig" \
+            "$([ "$rc" -eq 0 ] && grep -q 'dismissed by signal' "$OUT/preview-$sig.log" && echo ok || echo "status $rc")"
+    done
+    check "preview never locks" "$([ ! -s "$OUT/lock.calls" ] && echo ok || echo locked)"
     end
 }
 
@@ -498,7 +508,7 @@ ALL="saver stuck preview dismiss watch ctl inhibit dbus lockedin now battery sus
 for s in ${*:-$ALL}; do
     case "$s" in
         saver) sc_saver starfield 12 ;;
-        plasma | glitch | burnout | starfield) sc_saver "$s" 14 ;;
+        plasma | glitch | burnout | starfield | nightmarket) sc_saver "$s" 14 ;;
         *) "sc_$s" ;;
     esac
 done

@@ -2,6 +2,10 @@
 [page_key]
 "longboard.name" = "deck.name"
 "workspaces.count" = "workspaces.count"
+"bruddy.enabled" = "bruddy.enabled"
+"bruddy.height" = "bruddy.height"
+"bruddy.idle_moments" = "bruddy.idle_moments"
+"bruddy.motion" = "bruddy.motion"
 "zone.zone.chill" = "zone.chill"
 "zone.zone.lock" = "zone.lock"
 "zone.zone.power_key" = "zone.power_key"

@@ -1,0 +1,2 @@
+type = "small"
+text = "BrOS updates respect component removals. If undo takes you to a release without a component you reinstalled, it comes back when BrOS updates to a release that supports it. Undo saves edited Hyprland fragments from components it takes out."

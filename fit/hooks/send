@@ -6,6 +6,7 @@ set -euo pipefail
 fit_guard_home
 level="${1:-$HYPRBRO_SEND}"
 case "$level" in full-send|chill|locked-in) ;; *) bro_err "fit: unknown send level '$level'"; exit 64 ;; esac
+bro_bailed || fit_cursor_prepare "$level"
 # env drop-in for the next login + the X11 fallback; the Hyprland fragment is NOT touched here (it only
 # changes with the deck, so a send switch never triggers a config reload)
 fit_py "$FIT_DIR/toolkit/fitapply.py" send-prep --level "$level" >/dev/null

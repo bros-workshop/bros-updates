@@ -1,0 +1,23 @@
+{
+  "contract": 1,
+  "id": "apps",
+  "title": "Apps",
+  "icon": "grid",
+  "order": 86,
+  "store": {},
+  "sections": [
+    {
+      "title": "Manage your apps",
+      "options": [
+        {
+          "key": "open",
+          "type": "action",
+          "label": "Open Apps",
+          "help": "Find apps, see what you have, and install, remove, or update apps.",
+          "argv": ["bro", "apps"],
+          "preview": {"image": "{root}/apps/customize/preview.webp"}
+        }
+      ]
+    }
+  ]
+}

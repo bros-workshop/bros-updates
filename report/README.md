@@ -8,6 +8,8 @@ The hardware section uses Spotter's saved rig and local disk sizes. A missing ri
 
 For maintainers, `bro signal list` lists enrolled machine IDs and `bro signal show ID` summarizes reports in that machine's repository. Sign in to GitHub CLI as a maintainer on the reading machine. The participant needs a desktop keyring for sending.
 
+The preview, the maintainer inbox, the machine ID prompt and the token prompt open as BrOS dialogs drawn by [Pipe Up](../pipeup/README.md), in the riding deck's colors. The token travels from Pipe Up's masked field to this process over a private pipe and from here only to the keyring's standard input. When no dialog can be shown (no desktop session), a terminal gets the same prompt or text instead.
+
 ## Local verification
 
 From the checkout in a disposable home with all XDG directories isolated, run:

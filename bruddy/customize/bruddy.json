@@ -1,0 +1,188 @@
+{
+  "contract": 1,
+  "id": "bruddy",
+  "title": "Bruddy",
+  "subtitle": "a small companion for your desktop",
+  "icon": "sparkles",
+  "order": 49,
+  "store": {
+    "get": [
+      "bro",
+      "bruddy",
+      "get"
+    ],
+    "set": [
+      "bro",
+      "bruddy",
+      "set",
+      "{key}",
+      "{value}"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Bruddy",
+      "options": [
+        {
+          "key": "enabled",
+          "label": "Bruddy",
+          "help": "He appears where there is a clear edge.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "off",
+          "choices": [
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/off.webp"
+              }
+            },
+            {
+              "value": "on",
+              "label": "On",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/on.png",
+                "loop": "{root}/bruddy/customize/previews/on.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "height",
+          "label": "Height",
+          "help": "A taller Bruddy needs more clear space.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "72",
+          "choices": [
+            {
+              "value": "64",
+              "label": "64 px",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/64.webp"
+              }
+            },
+            {
+              "value": "72",
+              "label": "72 px",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/72.webp"
+              }
+            },
+            {
+              "value": "80",
+              "label": "80 px",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/80.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "idle_moments",
+          "label": "Idle moments",
+          "help": "A quiet bit of his own, like tying his nonexistent shoe.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "on",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/idle.png",
+                "loop": "{root}/bruddy/customize/previews/idle.webp"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/still.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "motion",
+          "label": "Motion",
+          "help": "Normal turns his head toward focus. Reduced keeps his head level as his eyes glance and skips longer acts.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "normal",
+          "choices": [
+            {
+              "value": "normal",
+              "label": "Normal",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/motion.png",
+                "loop": "{root}/bruddy/customize/previews/motion.webp"
+              }
+            },
+            {
+              "value": "reduced",
+              "label": "Reduced",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/reduced.png",
+                "loop": "{root}/bruddy/customize/previews/reduced.webp"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Company",
+      "options": [
+        {
+          "key": "pick",
+          "label": "Pick him up",
+          "button": "Pick him up",
+          "help": "He relaxes briefly into a held pose and settles back in place.",
+          "type": "action",
+          "argv": [
+            "bro",
+            "bruddy",
+            "pick"
+          ],
+          "preview": {
+            "image": "{root}/bruddy/customize/previews/held.png",
+            "loop": "{root}/bruddy/customize/previews/held.webp"
+          }
+        },
+        {
+          "key": "hide",
+          "label": "Hide for now",
+          "button": "Hide for now",
+          "help": "Give him the rest of this session off.",
+          "type": "action",
+          "argv": [
+            "bro",
+            "bruddy",
+            "hide"
+          ],
+          "preview": {
+            "image": "{root}/bruddy/customize/previews/off.webp"
+          }
+        },
+        {
+          "key": "return",
+          "label": "Bring back",
+          "button": "Bring back",
+          "help": "Let him return when there is a clear edge.",
+          "type": "action",
+          "argv": [
+            "bro",
+            "bruddy",
+            "return"
+          ],
+          "preview": {
+            "image": "{root}/bruddy/customize/previews/on.png",
+            "loop": "{root}/bruddy/customize/previews/on.webp"
+          }
+        }
+      ]
+    }
+  ]
+}

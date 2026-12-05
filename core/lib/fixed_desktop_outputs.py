@@ -122,7 +122,7 @@ def matches(image, row, mode):
 
 
 class Checkpoint:
-    def __init__(self, home, updates, release_lib, data, predecessor, transition, snapshot, components):
+    def __init__(self, home, updates, release_lib, data, predecessor, transition, snapshot, components, *, undo=False):
         if (not all(re.fullmatch(r"[0-9a-f]{40}", oid) for oid in (predecessor, transition))
                 or predecessor == transition or not re.fullmatch(r"[1-9][0-9]*", snapshot)):
             raise ValueError("Invalid desktop checkpoint identity.")
@@ -133,6 +133,8 @@ class Checkpoint:
             if not path.is_absolute() or path.resolve() != path or not path.is_relative_to(home):
                 raise ValueError(f"Desktop checkpoint paths must stay inside the user's home: {path}")
         self.home = home
+        self.components = set(components)
+        self.undo = undo
         self.updates = updates
         self.release = release_lib / "release"
         self.path = updates / f"fixed-desktop-{predecessor}-{transition}-{snapshot}.json"
@@ -141,9 +143,6 @@ class Checkpoint:
             "lingo": [self.launcher],
             "lift": [release_lib / "lift/lift-helper"],
             "bouncer": [data / f"hyprbro/customize/bouncer/{name}.jpg" for name in PREVIEWS],
-        }
-        self.targets = {
-            str(path): component for component, paths in owned.items() if component in components for path in paths
         }
         customize = data / "hyprbro/customize"
         settings = {
@@ -158,10 +157,10 @@ class Checkpoint:
             "welcome": [customize / "welcome.json"],
             "zone": [customize / "zone.json"],
         }
-        self.settings = {
-            str(path): component for component, paths in settings.items() if component in components for path in paths
-        }
-        self.targets.update(self.settings)
+        self.settings = {str(path) for paths in settings.values() for path in paths}
+        self.coverage = {str(path): component for group in (owned, settings)
+                         for component, paths in group.items() for path in paths}
+        self.targets = {name: component for name, component in self.coverage.items() if component in self.components}
 
     def manifest(self, component):
         return self.updates.parent / "manifest" / f"{component}.tsv"
@@ -186,7 +185,7 @@ class Checkpoint:
     def reinstall_id(self, old_id, *, factory):
         record = self.read()
         name = str(self.launcher)
-        if record:
+        if record and name in self.targets:
             launcher = record["before"].get(name)
             if matches(launcher, record["owners"].get(name), 0o644) and "data" in launcher:
                 commands = [line for line in contents(launcher).splitlines() if line.startswith(b"Exec=")]
@@ -203,9 +202,28 @@ class Checkpoint:
         if image.get("mode") != 0o600:
             raise ValueError("Desktop checkpoint must be private.")
         record = json.loads(contents(image))
-        for key in ("before", "owners", "applied", "wanted", "observed"):
-            if key in record and set(record[key]) != self.targets.keys():
-                raise ValueError("Desktop checkpoint does not match the installed components.")
+        before = set(record["before"])
+        if self.undo:
+            # Older controllers recorded only the covered paths. Validate the
+            # original set before projecting it onto components we can refresh.
+            components = record["components"] if "components" in record else {self.coverage[name] for name in before}
+            if "components" in record and (not isinstance(components, dict) or any(
+                    not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name)
+                    or instance is not None and not isinstance(instance, str)
+                    for name, instance in components.items())):
+                raise ValueError("Invalid desktop checkpoint component registrations.")
+            expected = {name for name, component in self.coverage.items() if component in components}
+            if "applied" not in record:
+                raise ValueError("Desktop checkpoint was not sealed.")
+        else:
+            expected = self.targets.keys()
+        if before != expected or set(record["owners"]) != expected:
+            raise ValueError("Desktop checkpoint does not match its original components.")
+        if "applied" in record and set(record["applied"]) != expected:
+            raise ValueError("Desktop checkpoint does not match its applied files.")
+        if "wanted" in record or "observed" in record:
+            if not set(record["wanted"]) == set(record["observed"]) <= expected:
+                raise ValueError("Desktop checkpoint does not match its undo files.")
         return record
 
     def save(self, record):
@@ -214,13 +232,33 @@ class Checkpoint:
             raise ValueError("Desktop checkpoint is too large.")
         put(self.home, self.path, file_image(data, 0o600))
 
+    def registrations(self):
+        registrations = {}
+        for component in sorted(self.components):
+            if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", component):
+                raise ValueError("Invalid desktop checkpoint component name.")
+            row = inspect(self.home, self.updates.parent / "installed" / component)
+            lines = contents(row).decode().splitlines() if row else ()
+            registrations[component] = next((line.removeprefix("instance=") for line in lines
+                                             if line.startswith("instance=")), None)
+        return registrations
+
     def capture(self):
         if self.read() is None:
             rows = {component: self.rows(component) for component in set(self.targets.values())}
             owners = {name: next((row for row in rows[component]
                                  if len(row) == 3 and row[2] == name and row[1] in MANAGED_KINDS), None)
                       for name, component in self.targets.items()}
-            self.save({"before": self.collect(), "owners": owners})
+            self.save({"before": self.collect(), "owners": owners, "components": self.registrations()})
+
+    def record_registrations(self):
+        # v12.0 already captured the desktop outputs before calling the new
+        # installer. Attach its original component list before any user hooks.
+        record = self.read()
+        if record is None:
+            raise ValueError("The predecessor desktop checkpoint was not captured.")
+        if "components" not in record:
+            self.save(record | {"components": self.registrations()})
 
     def seal(self):
         record = self.read()
@@ -233,20 +271,40 @@ class Checkpoint:
         record = self.read()
         if record is None:
             return
-        observed = self.collect()
-        if "wanted" not in record:
-            wanted = {name: record["before"][name] if image == record["applied"][name] else image
-                      for name, image in observed.items()}
-            self.save(record | {"observed": observed, "wanted": wanted})
-            return
-        wanted = record["wanted"]
+        observed = {name: self.inspect_target(name) for name in self.targets if name in record["before"]}
+        for name in observed:
+            owner = record["owners"][name]
+            if owner is not None and (not isinstance(owner, list) or len(owner) != 3
+                                      or not isinstance(owner[0], str) or owner[1] not in MANAGED_KINDS
+                                      or owner[2] != name):
+                raise ValueError(f"Invalid desktop checkpoint ownership: {name}")
+            for section in ("before", "applied", "wanted", "observed"):
+                image = record.get(section, {}).get(name)
+                if image is None:
+                    continue
+                if "link" in image:
+                    if not isinstance(image["link"], str) or "\0" in image["link"] or not image["link"]:
+                        raise ValueError(f"Invalid desktop checkpoint link: {name}")
+                elif type(image["mode"]) is not int or not 0 <= image["mode"] <= 0o777:
+                    raise ValueError(f"Invalid desktop checkpoint mode: {name}")
+                else:
+                    contents(image)
+        wanted = record.get("wanted", {}).copy()
+        prior = record.get("observed", {})
         rows = {row[2]: row for component in set(self.targets.values())
                 for row in self.rows(component) if len(row) == 3 and row[2] in self.targets}
         for name, image in observed.items():
-            if (image != wanted[name] and image != record["observed"][name]
-                    and not matches(image, rows.get(name), self.installed_mode(name))):
+            if name not in wanted:
+                wanted[name] = record["before"][name] if image == record["applied"][name] else image
+            elif (image != wanted[name] and image != prior[name]
+                  and not matches(image, rows.get(name), self.installed_mode(name))):
                 wanted[name] = image
-        self.save(record | {"observed": observed, "wanted": wanted})
+        observed = prior | observed
+        if observed != prior or wanted != record.get("wanted"):
+            prepared = record | {"observed": observed, "wanted": wanted}
+            if len(json.dumps(prepared).encode()) > CHECKPOINT_LIMIT:
+                raise ValueError("Desktop checkpoint is too large.")
+            return prepared
 
     def restore(self, *, failed_apply=False):
         record = self.read()
@@ -256,9 +314,10 @@ class Checkpoint:
             if record.get("failed_restored"):
                 return
             record = record | {"wanted": record["before"], "observed": record.get("applied", record["before"])}
-        for component in sorted(set(self.targets.values())):
+        targets = {name: owner for name, owner in self.targets.items() if name in record["wanted"]}
+        for component in sorted(set(targets.values())):
             rows = self.rows(component)
-            names = {name for name, owner in self.targets.items() if owner == component}
+            names = {name for name, owner in targets.items() if owner == component}
             generated = {row[2]: row for row in rows
                          if len(row) == 3 and row[2] in names and row[1] in MANAGED_KINDS}
             for name in sorted(names):
@@ -317,12 +376,15 @@ def failed_apply(checkpoint, release, old_id, transition, snapshot, pidfd):
 
 def staged(action, tree, home, updates, release_lib, data, *, supervise=False):
     release = release_lib / "release"
-    pending = json.loads(contents(inspect(home, updates / "releases.json")))["pending"]
+    image = inspect(home, updates / "releases.json")
+    pending = (json.loads(contents(image)) if image else {}).get("pending", {})
+    if action == "record-registrations" and pending.get("generation_request", {}).get("commit") != tree.name:
+        return
     old = pending["old"]
     current = (release / "current").readlink()
     if tree.parent != release_lib / "release":
         raise ValueError("Desktop checkpoint requires a staged release.")
-    if current != Path(old["id"] if action == "capture" else tree.name):
+    if current != Path(tree.name if action == "seal" else old["id"]):
         raise ValueError("Active desktop differs from the checkpoint.")
     checkpoint = Checkpoint(home, updates, release_lib, data, old["commit"], tree.name,
                             pending["snapshot"], pending["components"])
@@ -340,6 +402,8 @@ def staged(action, tree, home, updates, release_lib, data, *, supervise=False):
                 )
             finally:
                 os.close(fd)
+    elif action == "record-registrations":
+        checkpoint.record_registrations()
     else:
         checkpoint.seal()
 
@@ -348,7 +412,7 @@ if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else None
     try:
         action, tree, home, state, release_lib, data, *args = sys.argv[1:]
-        if os.geteuid() == 0 or action not in {"capture", "seal", "monitor"}:
+        if os.geteuid() == 0 or action not in {"capture", "seal", "monitor", "record-registrations"}:
             raise ValueError("Run the desktop checkpoint as the update user.")
         tree, home, state, release_lib, data = map(Path, (tree, home, state, release_lib, data))
         if action == "monitor":

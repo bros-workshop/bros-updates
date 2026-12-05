@@ -644,7 +644,9 @@ def protect(root, state, journal, old_paths, new_paths, *, snapshot=snapshot_tre
             "Missing root authorization for the recovery checkpoint.")
     before = snapshot(root, plan["snapshot"])
     retain(plan["snapshot"])
-    paths = sorted(set(old_paths) | set(new_paths))
+    # Keep the older verifier able to recover an interruption before runtime swap.
+    paths = sorted(set(old_paths).union(new_paths, journal.get("app_route_paths", ()),
+                                       journal.get("post_retirement_pacsaves", {})))
     expected = shell_evidence(before, paths)
     require(expected == shell_evidence(root, paths), "Shell files differ from the recorded snapshot.")
     require(all(expected[name] is not None for name in old_paths), "Snapshot lacks old shell files.")
@@ -838,6 +840,12 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
             before = snapshot(root, number)
             expected = saved["package_paths"]
             require(shell_evidence(before, expected) == expected, "The recorded shell snapshot changed.")
+            app_worker = "usr/lib/bros-install/install-app"
+            # The previous polkit action is useful only when its executable
+            # returns. Keep it unavailable until the checkpoint is restored.
+            restore_last = ({app_worker: expected[app_worker]}
+                            if app_worker in journal.get("app_route_paths", ()) else {})
+            regular = {name: value for name, value in expected.items() if name not in restore_last}
             if not journal.get("root_hooks"):
                 verify_boot(root, checkpoint)
             old_config = owned(checkpoint / "pacman.conf.before", private=True, file=True)
@@ -851,10 +859,13 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                     raise ValueError(mismatch_report(state, differences, undo=True))
                 require(active_evidence(root) == journal["active_evidence"],
                         "Pacman configuration or installed package records changed since the freeze.")
+                pacsaves = journal.get("post_retirement_pacsaves", {})
+                require(shell_evidence(root, pacsaves) == pacsaves,
+                        "Saved package configuration changed since the update.")
             if journal["phase"] != "restored":
                 journal["phase"] = "restoring"
                 record(journal_path, journal)
-                restore_shell(root, before, expected)
+                restore_shell(root, before, regular)
                 restore_database(database, checkpoint, saved["database"])
                 # Apply writes the config over the original root-owned file.
                 if describe(config) != saved["config"]:
@@ -869,13 +880,14 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
             transaction = Transaction(root, database, state / "alpm.log")
             require(inventory(transaction.installed_from_disk()) == inventory(journal["before"]),
                     "Restored installed inventory differs from the checkpoint.")
-            actual = shell_evidence(root, expected)
+            actual = shell_evidence(root, regular)
             require(all(actual[name] == entry or entry is None and name.endswith("/")
-                        and actual[name][0] == "directory" for name, entry in expected.items())
+                        and actual[name][0] == "directory" for name, entry in regular.items())
                     and describe(config) == saved["config"],
                     "Restored shell or pacman.conf differs from the checkpoint.")
             verify_boot(root, checkpoint)
             if journal["phase"] != "restored":
+                restore_shell(root, before, restore_last)
                 if journal.get("root_hooks"):
                     restore_runtime(root, before)
                 if "previous" in journal:

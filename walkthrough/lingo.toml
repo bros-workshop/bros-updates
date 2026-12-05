@@ -1,0 +1,302 @@
+format = 1
+component = "walkthrough"
+title = "Walk Through"
+group = "lingo"
+summary = "Linux 101 as a short film on your own desktop"
+headline = "Learn the ropes, bro."
+body = """
+`bro tutorial` plays a short film about Linux on your real desktop. Dolphin walks the folders it talks about, a
+practice terminal types the commands it explains, and the screen goes letterboxed and dark around whatever it's
+explaining. Three parts: where everything is, terminal commands, and how we fix things (the commands we ask you to
+type when something's off). Space pauses, the arrows step, Esc stops; `bro tutorial` picks up where you stopped.
+
+- Everything it opens, it puts away: Dolphin, the practice terminal, the practice folder.
+- Only commands that read run by themselves; anything that would change your system is typed and explained, never run.
+- No desktop (a TTY, SSH), bailed, or a game running: you get the same tutorial as text.
+"""
+names = ["tutorial", "walkthrough", "walk through", "linux 101", "linux tutorial", "the ropes"]
+status = "live"
+see = ["bro welcome", "bro where"]
+tips = ["New to Linux? `bro tutorial` walks the whole thing in about twenty minutes.",
+        "`bro where is everything` shows you every folder on the computer, live in Dolphin.",
+        "`bro explain linux terminal commands`: ls, cd, grep, pipes and the rest, typed in front of you."]
+
+[[command]]
+path = "tutorial"
+summary = "Linux 101 as a short film on your desktop"
+headline = "Learn the ropes, bro."
+body = """
+The whole tutorial, or one part of it: `files` (where everything is), `terminal` (terminal commands) or `fixing`
+(how we fix things). It plays on the monitor you're looking at with the real apps and picks up where you stopped;
+`again` starts over. `--text` gives you the same tutorial as text in this terminal.
+"""
+safety = "read"
+validate = { kind = "source", files = ["walkthrough/lib/walkthrough/cli.py"], subs = "py:SUBCOMMANDS" }
+usage = "bro tutorial [files|terminal|fixing|again] [--text] [--pace relaxed|normal|quick] [--no-turns]"
+examples = [["bro tutorial", "the whole thing, about twenty minutes"], ["bro tutorial files", "where everything is"],
+            ["bro tutorial terminal", "terminal commands"], ["bro tutorial fixing", "how we fix things"],
+            ["bro tutorial --text", "as text, in this terminal"]]
+args = [{ name = "PART", values = ["files", "terminal", "fixing", "again"], optional = true }]
+flags = [
+    { name = "--text", summary = "the same tutorial as text, in this terminal" },
+    { name = "--pace", arg = "PACE", values = ["relaxed", "normal", "quick"], summary = "how long explanations stay, this time" },
+    { name = "--no-turns", summary = "it does every step itself, this time" },
+    { name = "--from", arg = "BEAT", summary = "start at one beat (tests)", hidden = true },
+    { name = "--json", summary = "with status or plan: JSON", hidden = true },
+]
+
+[[command]]
+path = "tutorial stop"
+summary = "end a tutorial that's playing (everything it opened goes away)"
+safety = "read"
+
+[[command]]
+path = "tutorial status"
+summary = "which parts you've watched, and where you stopped"
+safety = "read"
+
+[[command]]
+path = "tutorial set"
+summary = "the tutorial's pace, and whether it hands you a turn"
+safety = "changes"
+usage = "bro tutorial set pace relaxed|normal|quick · bro tutorial set turns on|off"
+args = [{ name = "KEY", values = ["pace", "turns"] }, { name = "VALUE", values = ["relaxed", "normal", "quick", "on", "off"] }]
+
+[[command]]
+path = "tutorial get"
+summary = "the tutorial's pace and turns, as JSON"
+safety = "read"
+no_sentence = "a reader for Studio and scripts; `bro tutorial status` is the spoken one."
+
+[[command]]
+path = "tutorial unset"
+summary = "the tutorial's pace and turns back to normal"
+safety = "changes"
+
+[[command]]
+path = "tutorial check"
+summary = "every beat is safe to run and every command it teaches exists"
+safety = "read"
+no_sentence = "a developer check (run by the tests)."
+
+[[command]]
+path = "tutorial plan"
+summary = "the beats this machine would play (tests)"
+safety = "read"
+hidden = true
+
+[[setting]]
+key = "walkthrough.pace"
+values = ["relaxed", "normal", "quick"]
+summary = "how long the tutorial lingers on each explanation"
+command = "tutorial set pace"
+
+[[setting]]
+key = "walkthrough.turns"
+values = ["on", "off"]
+summary = "the tutorial hands you a few small steps to try (it does them itself if you wait)"
+command = "tutorial set turns"
+
+# ---------------------------------------------------------------- sentences
+[[phrase]]
+say = ["(the) linux tutorial", "teach me linux", "linux 101", "walk me through linux", "explain linux (to me)",
+       "(play|start) the tutorial", "how does linux work", "show me how linux works", "learn the ropes", "learn linux"]
+run = "tutorial"
+theme = "help"
+summary = "Linux 101: where everything is, terminal commands, how we fix things"
+
+[[phrase]]
+say = ["where is everything", "where is all the|my stuff", "where does everything live", "show me the|all_the folders",
+       "explain the file_system|filesystem|folders", "tour the file_system|filesystem|folders",
+       "what are all these|the folders", "how are the folders organized", "where do files go"]
+run = "tutorial files"
+theme = "help"
+summary = "every folder on the computer, walked live in Dolphin"
+
+[[phrase]]
+say = ["explain (linux) terminal commands", "explain the terminal", "explain (the) linux commands",
+       "teach me the terminal", "teach me terminal commands", "how do i use the terminal",
+       "terminal tutorial", "(the) terminal commands tutorial", "how does the terminal work"]
+run = "tutorial terminal"
+theme = "help"
+summary = "ls, cd, grep, pipes and the rest, typed in a practice terminal"
+
+[[phrase]]
+say = ["how do we fix things", "how do you fix things", "explain the fix_it|fixing commands", "what were those commands",
+       "teach me troubleshooting", "explain troubleshooting", "explain the diagnostic|diagnostics commands",
+       "how do i troubleshoot", "what do the fix_it commands do"]
+run = "tutorial fixing"
+theme = "help"
+summary = "the commands we ask you to type when something's off, and what each tells us"
+
+[[phrase]]
+say = ["(start|play) the tutorial again|over", "tutorial from the top", "restart the tutorial"]
+run = "tutorial again"
+theme = "help"
+
+[[phrase]]
+say = ["stop the tutorial", "end the tutorial", "quit the tutorial", "close the tutorial"]
+run = "tutorial stop"
+theme = "help"
+
+[[phrase]]
+say = ["where am i in the tutorial", "tutorial status", "what have i watched"]
+run = "tutorial status"
+theme = "help"
+
+[[phrase]]
+say = ["(the) tutorial as text", "tutorial in (the) terminal", "text tutorial", "read the tutorial"]
+run = "tutorial --text"
+theme = "help"
+
+[[phrase]]
+say = ["make the tutorial slower", "slower tutorial", "slow the tutorial down", "relaxed tutorial", "tutorial slower"]
+run = "tutorial set pace relaxed"
+theme = "help"
+
+[[phrase]]
+say = ["make the tutorial faster|quicker", "faster|quicker tutorial", "speed the tutorial up", "tutorial faster|quicker"]
+run = "tutorial set pace quick"
+theme = "help"
+
+[[phrase]]
+say = ["normal tutorial pace|speed", "tutorial at normal speed|pace", "tutorial pace normal"]
+run = "tutorial set pace normal"
+theme = "help"
+
+[[phrase]]
+say = ["let me try things in the tutorial", "give me turns in the tutorial", "tutorial with my turns"]
+run = "tutorial set turns on"
+theme = "help"
+
+[[phrase]]
+say = ["skip my turns in the tutorial", "tutorial without my turns", "don't make me try things in the tutorial",
+       "just watch the tutorial"]
+run = "tutorial set turns off"
+theme = "help"
+
+[[phrase]]
+say = ["reset the tutorial settings", "tutorial settings back to normal"]
+run = "tutorial unset"
+theme = "help"
+
+# ---------------------------------------------------------------- the folders, for `bro what`
+[[concept]]
+id = "filesystem"
+title = "The filesystem"
+names = ["file system", "filesystem", "folders", "directory tree", "the root", "/"]
+summary = "one tree of folders that starts at /"
+body = """
+Linux keeps everything in one tree that starts at `/`, the root. There are no drive letters: other drives, USB
+sticks, even your hardware show up as folders somewhere in that tree. A path reads left to right from the root:
+`/etc/hostname` means start at `/`, go into `etc`, find `hostname`.
+"""
+try = [["bro where is everything", "the whole tree, walked live in Dolphin"]]
+see = ["bro tutorial"]
+
+[[concept]]
+id = "dir-home"
+title = "/home and ~"
+names = ["/home", "~", "home folder", "your home"]
+summary = "your own files and settings"
+body = "Everything that's yours: Downloads, Pictures, your games, and hidden folders like `.config` that hold your apps' settings. `~` is the shortcut to it."
+try = [["bro where is everything", "see it in Dolphin"]]
+
+[[concept]]
+id = "dir-etc"
+title = "/etc"
+names = ["/etc", "etc folder", "system settings files"]
+summary = "settings for the whole system, as plain text"
+body = "Settings for the whole system, written as text anyone can read: `/etc/hostname` (the computer's name), `/etc/os-release` (which system this is), `/etc/fstab` (the drives to connect at startup). Only an admin can change them."
+try = [["bro where is everything", "see it in Dolphin"]]
+
+[[concept]]
+id = "dir-usr"
+title = "/usr, /bin and /lib"
+names = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/usr/bin"]
+summary = "the installed programs and their parts"
+body = "Everything the package manager installs: commands in `/usr/bin`, their parts in `/usr/lib`, icons and docs in `/usr/share`. On BrOS `/bin`, `/sbin`, `/lib` and `/lib64` are links that point into `/usr`."
+try = [["bro where is everything", "see it in Dolphin"]]
+
+[[concept]]
+id = "dir-var"
+title = "/var"
+names = ["/var", "/var/log", "logs folder", "/var/cache"]
+summary = "logs, caches and databases that change while the computer runs"
+body = "Logs (`/var/log`, with the journal and `pacman.log`), caches and app databases. It's where to look when something broke."
+try = [["bro how do we fix things", "the commands that read it"]]
+
+[[concept]]
+id = "dir-tmp"
+title = "/tmp"
+names = ["/tmp", "temp folder", "temporary files"]
+summary = "scratch space, wiped at every restart"
+body = "Scratch space for programs. Anything in it is gone at the next restart."
+
+[[concept]]
+id = "dir-boot"
+title = "/boot"
+names = ["/boot", "/efi", "boot folder"]
+summary = "the kernel and the boot menu"
+body = "What the computer needs to start: the Linux kernel and the boot menu. Admin only; `bro update` looks after it."
+
+[[concept]]
+id = "dir-dev"
+title = "/dev"
+names = ["/dev", "devices folder", "/dev/null"]
+summary = "every device, as a file"
+body = "Disks, screens, sound cards and mice show up here as files: your drive is something like `/dev/nvme0n1`. `/dev/null` swallows whatever is sent to it."
+
+[[concept]]
+id = "dir-proc"
+title = "/proc and /sys"
+names = ["/proc", "/sys", "proc folder", "sys folder"]
+summary = "live windows into the running system, not on disk"
+body = "Made up the moment you look. `/proc` has a numbered folder for every running program; `/sys` has a file for every piece of hardware's state, like your battery's charge in `/sys/class/power_supply/BAT0/capacity`."
+try = [["bro where is everything", "see them in Dolphin"]]
+
+[[concept]]
+id = "dir-run"
+title = "/run, /mnt and /media"
+names = ["/run", "/mnt", "/media", "/run/media", "usb stick folder"]
+summary = "this session's notes, and where other drives show up"
+body = "`/run` holds what the system keeps for this session only. A USB stick appears as a folder under `/run/media/<you>`; `/mnt` is a spot for mounting a drive by hand."
+
+[[concept]]
+id = "dir-opt"
+title = "/opt, /srv and /root"
+names = ["/opt", "/srv", "/root"]
+summary = "the guest house, the server shelf, and the admin's home"
+body = "`/opt` holds big apps that bring all their own parts. `/srv` is for files a server shares. `/root` is the home of the admin account, root, and stays locked."
+
+[[concept]]
+id = "pipe"
+title = "The pipe"
+names = ["|", "pipe", "piping"]
+summary = "the answer from one command flows into the next"
+body = "`ls /usr/bin | wc -l` lists every command and hands the list to `wc -l`, which counts the lines. Small tools, snapped together."
+try = [["bro explain linux terminal commands", "pipes and the rest, typed live"]]
+
+[[concept]]
+id = "sudo"
+title = "sudo"
+names = ["sudo", "admin", "root access", "superuser"]
+summary = "run one command as admin, after your password"
+body = "sudo runs one command with full power over the system. Before you type it, ask: do I know why this needs admin? On BrOS, `bro update` replaces `sudo pacman -Syu`."
+try = [["bro explain linux terminal commands", "what sudo is for"]]
+
+[[concept]]
+id = "path-variable"
+title = "PATH"
+names = ["$PATH", "PATH", "command not found"]
+summary = "the folders the shell looks in for commands"
+body = "When you type a command, the shell looks for it in each folder of PATH, in order. \"Command not found\" means it isn't in any of them. Your desktop's shortcuts get their PATH from your session (`~/.config/uwsm/env`), not from a terminal."
+try = [["bro how do we fix things", "the PATH checks, run live"]]
+
+[[concept]]
+id = "journal"
+title = "The journal"
+names = ["journal", "journalctl", "system log", "logs"]
+summary = "where most programs report what happened"
+body = "The system journal in `/var/log/journal`, read with `journalctl`: `journalctl -b -p err` shows this boot's errors, `-b -1` the boot before."
+try = [["bro how do we fix things", "the journal, read live"]]

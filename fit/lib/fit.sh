@@ -150,35 +150,108 @@ fit_build_cursors() {
         --icons "$FIT_ICONS" $force >/dev/null || return 1
 }
 
+# fit_cursor_managed: true when a cursor theme that still has to be drawn goes to the detached worker
+# (lib/cursor-finish). Drawing takes seconds to minutes, and whatever ran us may be on a short kill timer
+# (Customize's runner stops a command after 5 s by default), so a session never draws in the caller's process.
+# Sandboxes and HYPRBRO_FIT_SYNC=1 draw everything before returning; HYPRBRO_FIT_SYNC=0 forces the worker.
+fit_cursor_managed() {
+    case "${HYPRBRO_FIT_SYNC:-}" in 1) return 1 ;; 0) return 0 ;; esac
+    fit_live_ok
+}
+
+# fit_cursor_prepare [LEVEL]: call before writing files that name the cursor. When we draw in this process,
+# do it first, so the files are written once, naming themes that exist.
+fit_cursor_prepare() {
+    local level="${1:-$HYPRBRO_SEND}" look
+    fit_cursor_managed && return 0
+    read -r _ _ _ _ _ look < <(fit_cursor_target6 "$level")
+    [ "${look:--}" = - ] && return 0
+    fit_mkdirs "$FIT_ICONS"
+    fit_build_cursors "$level" || return 1
+    FIT_CURSOR_PREPARED="$level ${HYPRBRO_DECK:-}"
+}
+
+# fit_publish_files [LEVEL]: toolkit files + Hyprland fragment for the riding deck
+fit_publish_files() {
+    local result
+    result=$(fit_apply_toolkit "${1:-$HYPRBRO_SEND}") || return 1
+    fit_record_apply "$result"
+    fit_fragment "${1:-$HYPRBRO_SEND}"
+}
+
 # fit_cursor_follow [LEVEL]: put the deck's cursor (look, stance, size) on screen now, everywhere: Hyprland
 # (hyprctl setcursor), GTK (gsettings). Config files (env drop-in, X11 fallback, Hyprland fragment) are written by
-# fit_apply_toolkit / fit_fragment, which callers run first.
-# Missing themes: in a sandbox or with HYPRBRO_FIT_SYNC=1 everything is built first. On a session the still
-# variant (every shape, one frame, ~2 s) is built and shown at once; the animated set follows in the background
-# (lib/cursor-finish), which builds only the needed variant and rechecks the selection before switching.
+# fit_apply_toolkit / fit_fragment, which callers run first (after fit_cursor_prepare).
+# A theme that has to be drawn on a session: whatever complete set exists is shown at once (the still variant, or
+# an earlier build); the worker draws the rest, then switches the screen and the files. Sets FIT_CURSOR_STATE to
+# shown (final), standin (something of this look is on screen, more follows) or drawing (nothing of it yet), and
+# FIT_CURSOR_JOB to the worker's job file.
+# shellcheck disable=SC2034 # FIT_CURSOR_STATE and FIT_CURSOR_JOB are for the caller
 fit_cursor_follow() {
     local level="${1:-$HYPRBRO_SEND}" theme size look out show later=0
-    FIT_CURSOR_LATER=0
+    FIT_CURSOR_STATE=shown FIT_CURSOR_JOB=""
     read -r theme size _ _ _ look < <(fit_cursor_target6 "$level")
     if [ "${look:--}" = - ]; then
         bro_bailed || fit_cursor_live "$theme" "$size" || return 1
         return 0
     fi
-    fit_mkdirs "$FIT_ICONS"
-    if [ "${HYPRBRO_FIT_SYNC:-0}" = 1 ] || ! fit_live_ok; then
-        fit_build_cursors "$level" || return 1
+    fit_mkdirs "$FIT_ICONS" "$FIT_STATE"
+    if ! fit_cursor_managed; then
+        if [ "${FIT_CURSOR_PREPARED:-}" != "$level ${HYPRBRO_DECK:-}" ]; then fit_build_cursors "$level" || return 1; fi
         bro_bailed || fit_cursor_live "$theme" "$size" || return 1
         return 0
     fi
-    out=$(nice -n 10 python3 "$FIT_DIR/cursors/make.py" ensure --mode quick --level "$level" --deck "${HYPRBRO_DECK:-}" \
+    out=$(python3 "$FIT_DIR/cursors/make.py" ensure --mode have --level "$level" --deck "${HYPRBRO_DECK:-}" \
         --icons "$FIT_ICONS") || return 1
-    show=$(awk '$1 == "target" || $1 == "standin" { print $2; exit }' <<<"$out")
+    show=$(awk '$1 == "target" || $1 == "standin" || $1 == "stale" { print $2; exit }' <<<"$out")
     grep -qx later <<<"$out" && later=1
-    bro_bailed || fit_cursor_live "${show:-$theme}" "$size" || return 1
-    FIT_CURSOR_LATER=$later
-    if [ "$later" = 1 ]; then
-        setsid -f "$FIT_DIR/lib/cursor-finish" "$level" "$theme" >>"$FIT_STATE/cursor-build.log" 2>&1 </dev/null || true
+    if [ -n "$show" ] && ! bro_bailed; then
+        # (after any switch an older worker is in the middle of, so ours is the one that stays)
+        ( flock -w 10 8; fit_cursor_live "$show" "$size" ) 8>"$FIT_STATE/publish.lock" || return 1
     fi
+    [ "$later" = 1 ] || return 0
+    if [ -n "$show" ]; then FIT_CURSOR_STATE=standin; else FIT_CURSOR_STATE=drawing; fi
+    fit_cursor_spawn "$level" "$theme" "$look"
+}
+
+# fit_cursor_spawn LEVEL THEME LOOK: start the worker in its own session. The job file is its progress note
+# (empty, then shown or failed; gone when finished) and its permission to write: removing Fit's state stops it.
+fit_cursor_spawn() {
+    fit_mkdirs "$FIT_STATE" || return 1
+    find "$FIT_STATE" -maxdepth 1 -name 'cursor-job.*' -mmin +60 -delete 2>/dev/null || true
+    FIT_CURSOR_JOB=$(mktemp "$FIT_STATE/cursor-job.XXXXXX") || return 1
+    if [ "$FIT_CURSOR_STATE" = standin ]; then printf 'shown\n' >"$FIT_CURSOR_JOB"; fi
+    # a hook batch collects reload requests and commits them when it ends; the worker outlives it
+    env -u HYPRBRO_BATCH setsid -f "$FIT_DIR/lib/cursor-finish" "$1" "$2" "$FIT_CURSOR_JOB" \
+        >>"$FIT_STATE/cursor-build.log" 2>&1 </dev/null || { rm -f -- "$FIT_CURSOR_JOB"; return 1; }
+    if [ "${FIT_CURSOR_TRACK:-0}" = 1 ]; then
+        local progress title
+        progress=$(mktemp "$FIT_STATE/.cursor-progress.XXXXXX") || { return 1; }
+        title=$(fit_py "$FIT_DIR/cursors/looks.py" title "$3")
+        if ! printf '%s\n%s\n' "${FIT_CURSOR_JOB##*/}" "$title" >"$progress" ||
+           ! mv -f -- "$progress" "$FIT_STATE/cursor-progress"; then
+            rm -f -- "$progress"
+            return 1
+        fi
+    fi
+}
+
+# fit_cursor_wait SECONDS: give the worker that long to get the picked look on screen. Updates
+# FIT_CURSOR_STATE; fails if the drawing failed. Running out of time is fine: the worker carries on.
+# shellcheck disable=SC2034 # FIT_CURSOR_STATE is for the caller
+fit_cursor_wait() {
+    local ticks i note
+    [ -n "${FIT_CURSOR_JOB:-}" ] || return 0
+    ticks=$(awk -v s="$1" 'BEGIN { printf "%d", (s > 0 ? s * 10 : 0) }')
+    for ((i = 0; i < ticks; i++)); do
+        [ -e "$FIT_CURSOR_JOB" ] || { FIT_CURSOR_STATE=shown; return 0; }
+        note=$(cat "$FIT_CURSOR_JOB" 2>/dev/null || true)
+        case "$note" in
+        shown) FIT_CURSOR_STATE=standin; return 0 ;;
+        failed) return 1 ;;
+        esac
+        sleep .1
+    done
     return 0
 }
 
@@ -230,10 +303,12 @@ fit_fragment() {
 }
 
 # fit_apply_toolkit: config files (+ gsettings on the live session) -> JSON summary on stdout
+# One writer at a time: the cursor worker may finish while a deck hook is applying.
 fit_apply_toolkit() {
     local gs=--no-gsettings
     fit_gsettings_ok && gs=""
-    fit_py "$FIT_DIR/toolkit/fitapply.py" apply --level "${1:-$HYPRBRO_SEND}" $gs
+    fit_mkdirs "$FIT_STATE" || return 1
+    flock "$FIT_STATE/apply.lock" python3 "$FIT_DIR/toolkit/fitapply.py" apply --level "${1:-$HYPRBRO_SEND}" $gs
 }
 
 # Keep the last effective change when reapplying an identical toolkit configuration.

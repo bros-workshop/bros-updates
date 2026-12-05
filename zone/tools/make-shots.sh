@@ -12,9 +12,10 @@ declare -A TIMES=(
     [starfield]="1.2,20,54.5,56.5,58.2,60.1"
     [plasma]="1.5,12,35,55,57.5,60.1"
     [burnout]="3,14,26,38,57.8,60.1"
+    [nightmarket]="1.2,3,20,45,59,60.1"
     [glitch]="3,24,42,52,55.5,60.1"
 )
-SAVERS="starfield plasma burnout glitch"
+SAVERS="starfield plasma burnout nightmarket glitch"
 [ "${1:-}" = --peace-only ] && SAVERS=""
 for s in $SAVERS; do
     mkdir -p "$W/$s"

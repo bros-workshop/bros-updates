@@ -2,6 +2,7 @@
 //   PrepareForSleep(true): `bouncer lock --sleep` while holding a sleep *delay* inhibitor; the inhibitor is
 //       released only once a static lock frame is on every powered output (or after 4 s), so resume never
 //       shows the desktop.
+//   PrepareForSleep(false): refresh the active lock screen before rearming the sleep inhibitor.
 //   Session.Lock (loginctl lock-session, lid=lock): `bouncer lock -d`.
 //   Session.Unlock: logged and ignored (unlocking is the user's job, with a password).
 // Idle cost: one process asleep in poll(); no timers.
@@ -64,6 +65,8 @@ static int on_prepare_for_sleep(sd_bus_message *m, void *data, sd_bus_error *err
     if (sd_bus_message_read(m, "b", &start) < 0) return 0;
     if (!start) {
         LOGI("resumed");
+        char reply[16];
+        ctl_request("resume", reply, sizeof reply, 200);  // no locker is normal on an unlocked session
         take_inhibitor(w);
         return 0;
     }

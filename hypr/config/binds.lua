@@ -125,7 +125,10 @@ hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(noctCall .. "brightness-down"),
 -- Screen Capture
 hl.bind(mainMod .. " + P",     hl.dsp.exec_cmd("hyprpicker -a -n"))
 local regionShot = noctCall .. "screenshot-region --format png --no-confirm-region --no-annotate --no-pipe-to-command "
-hl.bind("Print", hl.dsp.exec_cmd(regionShot .. "--copy-to-clipboard --no-save-to-file"))
+local copyRegionShot = regionShot .. "--copy-to-clipboard --no-save-to-file"
+hl.bind("Print", hl.dsp.exec_cmd(copyRegionShot))
+hl.bind("Sys_Req", hl.dsp.exec_cmd(copyRegionShot))
+hl.bind("XF86SelectiveScreenshot", hl.dsp.exec_cmd(copyRegionShot))
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd(regionShot .. '--save-to-file --no-copy-to-clipboard --directory "$HOME/Pictures/Screenshots"'))
 hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd(noctCall .. "screenshot-fullscreen"))
 

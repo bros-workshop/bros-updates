@@ -1,7 +1,8 @@
 """Exercise one administrator authorization with the real helper pipe."""
-from contextlib import ExitStack, redirect_stdout
+from contextlib import ExitStack, nullcontext, redirect_stdout
 from io import StringIO
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,6 +20,7 @@ NEW = "b" * 40
 TAG = "v2026.12.2"
 CANDIDATE = {"commit": NEW, "tag": TAG, "tag_object": "c" * 40, "packages": None}
 CHECKPOINT = "55"
+NOTES = "Verified generation notes"
 UID = 1000
 
 # Start the actual signed apply entry point on an ordinary Python pipe. All
@@ -154,6 +156,16 @@ class GenerationProtocol(unittest.TestCase):
                 log("desktop-restore")
                 update.save(record, {"current": old})
 
+            def readiness(*, restart):
+                if outcome == "service-fails":
+                    self.assertTrue(restart)
+                    self.assertNotIn("pending", update.read(record, {}))
+                    self.assertEqual(processes[0].returncode, 0)
+                    self.assertTrue(receipt.read_text().endswith("verdict:commit\n"))
+                    log("service-readiness")
+                    return True
+                return False
+
             def unexpected(*args, **kwargs):
                 self.fail("Generation requested another administrator authorization")
 
@@ -163,27 +175,35 @@ class GenerationProtocol(unittest.TestCase):
                     "STATUS": base / "status", "LEGACY_COMPONENTS": base / "legacy-components",
                     "FIXED_VERIFIER": install_helper, "run": root_call, "git": git, "pack_desktop_tag": pack,
                     "ready": lambda: (OLD, OLD), "fixed_runtime_present": lambda: True,
-                    "available": lambda *a, **kw: CANDIDATE, "pending_packages": lambda _: [],
+                    "available": lambda *a, **kw: CANDIDATE | {"release_notes": {TAG: NOTES}},
+                    "pending_packages": lambda _: [],
                     "installed_components": lambda: ["core"], "check_tree": lambda *a, **kw: None,
                     "stage": lambda *a, **kw: NEW, "managed_paths": lambda _: [],
                     "checkout": lambda _: None, "flip": lambda *a, **kw: log("desktop-flip"),
                     "install": install, "refresh": lambda **kw: log("desktop-refresh"),
                     "component_plan": lambda *a, **kw: {},
-                    "staged_outputs": staged_outputs, "recover": recover,
+                    "staged_outputs": staged_outputs, "recover": recover, "verify_services": readiness,
                     "fixed_recovery": unexpected, "sudo_ticket": unexpected,
                 }.items():
                     patches.enter_context(patch.object(update, key, value))
                 patches.enter_context(patch.object(update.subprocess, "Popen", side_effect=start))
                 patches.enter_context(patch.object(update.sys, "stdin", StringIO()))
                 patches.enter_context(patch.dict(update.os.environ, {"HYPRBRO_NO_LIVE": "1", "SUDO_ASKPASS": ""}))
-                patches.enter_context(redirect_stdout(StringIO()))
+                output = patches.enter_context(redirect_stdout(StringIO()))
                 if outcome == "ok":
                     update.apply({"channel": "stable"}, TAG)
+                    self.assertLess(output.getvalue().index("BrOS is now on"), output.getvalue().index(NOTES))
+                elif outcome == "service-fails":
+                    with self.assertRaisesRegex(update.UpdateError, "The release is installed"):
+                        update.apply({"channel": "stable"}, TAG)
+                    self.assertNotIn("BrOS is now on", output.getvalue())
+                    self.assertNotIn(NOTES, output.getvalue())
                 else:
                     pattern = {"desktop-fails": "Restored the previous BrOS release",
                                "refused": "Fixture release refused"}.get(outcome, "Run bro update undo to retry")
                     with self.assertRaisesRegex(update.UpdateError, pattern):
                         update.apply({"channel": "stable"}, TAG)
+                    self.assertNotIn(NOTES, output.getvalue())
                 status = {"restore-fails": 6, "late-error": 6, "refused": 4,
                           "early-signal": -15, "late-signal": -15}.get(outcome, 0)
                 self.assertEqual([process.returncode for process in processes], [status])
@@ -193,6 +213,12 @@ class GenerationProtocol(unittest.TestCase):
         events, record = self.run_update()
         self.assertEqual(events, ["clear-ticket", "start-helper", "system-prepared", "capture",
                                   "desktop-install", "desktop-flip", "desktop-refresh", "seal", "verdict:commit"])
+        self.assertEqual(record["current"]["commit"], NEW)
+        self.assertNotIn("pending", record)
+
+    def test_service_failure_leaves_a_committed_generation(self):
+        events, record = self.run_update("service-fails")
+        self.assertEqual(events[-3:], ["seal", "verdict:commit", "service-readiness"])
         self.assertEqual(record["current"]["commit"], NEW)
         self.assertNotIn("pending", record)
 
@@ -232,6 +258,271 @@ class GenerationProtocol(unittest.TestCase):
         self.assertEqual(events, ["clear-ticket", "start-helper"])
         self.assertNotIn("pending", record)
         self.assertEqual(record["current"]["commit"], OLD)
+
+
+class ComponentBookkeeping(unittest.TestCase):
+    def test_component_deactivation_stops_only_owned_user_services(self):
+        with tempfile.TemporaryDirectory(prefix="fixed-generation-service-") as temporary, ExitStack() as stack:
+            home = Path(temporary)
+            state = home / "state"
+            units = home / ".config/systemd/user"
+            wants = units / "graphical-session.target.wants"
+            for path in (state / "manifest", state / "installed", wants):
+                path.mkdir(parents=True)
+            unit = units / "hyprbro-bruddy.service"
+            shared = units / "shared.service"
+            invalid = units / "invalid*.service"
+            activation = wants / unit.name
+            shared_activation = wants / shared.name
+            external_activation = wants / "somebody-elses.service"
+            for path in (unit, shared, invalid):
+                path.write_text("[Service]\n")
+            for path in (activation, shared_activation, external_activation):
+                path.symlink_to(f"../{path.name}")
+            checksum = update.hashlib.sha256(unit.read_bytes()).hexdigest()
+            rows = [(checksum, "file", path) for path in (unit, shared, invalid)]
+            rows += [(path.readlink(), "link", path) for path in (activation, shared_activation, external_activation)]
+            (state / "manifest/bruddy.tsv").write_text("".join(f"{sha}\t{kind}\t{path}\n" for sha, kind, path in rows))
+            (state / "manifest/retained.tsv").write_text(f"../{shared.name}\tlink\t{shared_activation}\n")
+            registry = state / "installed/bruddy"
+            registry.touch()
+            (state / "installed/retained").touch()
+            stack.enter_context(patch.multiple(update, HOME=home, STATE=state / "updates"))
+            stack.enter_context(patch.dict(os.environ, {"XDG_CONFIG_HOME": str(home / ".config"),
+                                                        "HYPRBRO_NO_LIVE": "0", "HYPRBRO_NO_SYSTEMCTL": "0",
+                                                        "HYPRBRO_DRY_RUN": "0"}))
+
+            calls = []
+            interrupted = True
+
+            def systemctl(*command, check, timeout):
+                self.assertEqual(command[:3], ("systemctl", "--user", "--no-ask-password"))
+                self.assertFalse(check)
+                self.assertEqual(timeout, 5)
+                calls.append(command[3:])
+                if command[3] == "stop":
+                    self.assertEqual(command[4:], ("--", unit.name))
+                    self.assertEqual(unit.exists(), interrupted)
+                    if not interrupted:
+                        raise subprocess.TimeoutExpired(command, timeout)
+                else:
+                    self.assertEqual(command[3:], ("daemon-reload",))
+                    self.assertFalse(unit.exists())
+                    self.assertFalse(activation.is_symlink())
+                    if interrupted:
+                        raise KeyboardInterrupt
+                return subprocess.CompletedProcess(command, 0)
+
+            with patch.object(update, "run", side_effect=systemctl):
+                with self.assertRaises(KeyboardInterrupt):
+                    update.remove_components(["bruddy"])
+                self.assertTrue(registry.exists())
+                self.assertTrue(shared.exists())
+                self.assertTrue(shared_activation.is_symlink())
+                self.assertFalse(external_activation.is_symlink())
+                for guard in ("HYPRBRO_NO_LIVE", "HYPRBRO_NO_SYSTEMCTL"):
+                    with patch.dict(os.environ, {guard: "1"}):
+                        update.remove_additions(["bruddy"], [str(shared_activation)], deactivate=True)
+                interrupted = False
+                update.remove_components(["bruddy"])
+            self.assertFalse(registry.exists())
+            self.assertEqual(calls, [("stop", "--", unit.name), ("daemon-reload",)] * 2)
+
+    def test_undo_preserves_component_choices_and_edits_across_interruption(self):
+        with tempfile.TemporaryDirectory(prefix="fixed-generation-components-") as temporary, ExitStack() as stack:
+            home = Path(temporary)
+            state = home / "state"
+            release = home / "lib/release"
+            tree, predecessor = release / NEW, release / OLD
+            record = state / "updates/releases.json"
+            helper = home / "fixed-recovery"
+            helper.touch()
+            for root, names in ((tree, ("core", "lingo", "pipeup", "returning", "supported", "removed", "lift")),
+                                (predecessor, ("core", "lingo", "supported", "lift"))):
+                (root / "core/lib").mkdir(parents=True)
+                (root / "core/update").mkdir()
+                (root / update.PROTOCOL).write_text("1\n")
+                for library in ("hooks.sh", "release-path.sh"):
+                    shutil.copyfile(Path(update.__file__).with_name(library), root / "core/lib" / library)
+                for name in names:
+                    component = root / name
+                    (component / "hooks").mkdir(parents=True)
+                    (component / "component.json").write_text('{"order": 50}\n')
+                    hook = component / "hooks/install"
+                    hook.touch()
+                    hook.chmod(0o755)
+            source = Path(update.__file__).resolve().parents[2]
+            shutil.copy2(source / "pipeup/hooks/install", tree / "pipeup/hooks/install")
+            shutil.copytree(source / "pipeup/hypr", tree / "pipeup/hypr")
+
+            def registry(command, *, root=tree, **extra):
+                update.run("/usr/bin/bash", "-ec", '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; ' + command,
+                           extra={"HYPRBRO_ROOT": str(root)} | extra)
+
+            def shell(root, command, *args, extra, no_new_privs):
+                self.assertEqual(command, "install")
+                self.assertTrue(no_new_privs)
+                self.assertIn("--no-root", args)
+                for name in args[-1].split(","):
+                    self.assertTrue(os.access(root / name / "hooks/install", os.X_OK))
+                    registry(f"bro_register {name} commit=refresh", root=root, HYPRBRO_STAGED_UPDATE="1", **(extra or {}))
+                    if name == "pipeup":
+                        update.run(root / name / "hooks/install",
+                                   extra={"HYPRBRO_ROOT": str(root), "HYPRBRO_BATCH": "1"})
+                    if name == "returning":
+                        registry('export HYPRBRO_COMPONENT=returning; printf "%s\\n" "return {}" | bro_fragment 50 returning')
+
+            root_calls = []
+
+            def root_recovery(action, *args, **kwargs):
+                root_calls.append(action)
+                return CHECKPOINT
+
+            def flip(ident, controller):
+                (release / "current").unlink(missing_ok=True)
+                (release / "current").symlink_to(ident)
+
+            def ready():
+                ident = (release / "current").readlink().name
+                return ident, ident
+
+            stack.enter_context(patch.dict(update.os.environ, {
+                "HOME": str(home), "PATH": "/usr/bin:/bin", "HYPRBRO_STATE": str(state), "HYPRBRO_NO_LIVE": "1",
+                "XDG_CONFIG_HOME": str(home / ".config"), "XDG_DATA_HOME": str(home / ".local/share"),
+                "HYPRBRO_CONFIG": str(home / ".config/hyprbro"), "HYPRBRO_HYPR": str(home / ".config/hypr"),
+                "HYPRBRO_STAGED_UPDATE": "", "HYPRBRO_INSTALL_LOCKED": "1",
+            }, clear=True))
+            for key, value in {
+                "HOME": home, "STATE": record.parent, "RECORD": record, "RELEASE": release, "STATUS": record.parent / "status",
+                "LEGACY_COMPONENTS": record.parent / "legacy-components", "FIXED_RECOVERY": helper,
+                "ready": ready, "media_candidate": lambda *a: (None, None), "fixed_runtime_present": lambda: True, "sudo_ticket": nullcontext,
+                "fixed_recovery": root_recovery, "shell": shell,
+                "flip": flip, "checkout": lambda *a: None,
+                "check_hyprland": lambda *a: None,
+            }.items():
+                stack.enter_context(patch.object(update, key, value))
+            stack.enter_context(patch.object(update.snapshots, "finish"))
+            refresh = stack.enter_context(patch.object(update, "refresh"))
+            stack.enter_context(redirect_stdout(StringIO()))
+
+            flip(NEW, NEW)
+            registry("bro_register core; bro_register lingo; bro_record_removal lift; bro_registry_sync_holds")
+            old = {"id": OLD, "commit": OLD, "tag": "v2026.12.0", "managed": []}
+            current = {"id": NEW, "commit": NEW, "tag": TAG, "tag_object": "d" * 40}
+            data_home = home / ".local/share"
+            lingo_settings = data_home / "hyprbro/customize/lingo.json"
+            lingo_settings.parent.mkdir(parents=True)
+            lingo_settings.write_text("{}\n")
+            checkpoint = update.Checkpoint(home, record.parent, release.parent, data_home,
+                                           OLD, NEW, CHECKPOINT, ["core", "lingo"])
+            checkpoint.capture()
+            checkpoint.seal()
+            waiting = update.missing_defaults(tree, update.installed_components())
+            self.assertEqual(set(waiting), {"pipeup", "returning", "supported", "removed"})
+            update.finish_components({"current": current, "previous": old}, NEW, waiting)
+            instances = current["component_addition_instances"]
+            self.assertEqual(set(instances), set(waiting))
+            self.assertTrue(all(instances.values()))
+
+            lingo_settings.unlink()
+            registry("bro_record_removal lingo;"  # Simulate stopping before the registry row was cleared.
+                     " bro_register pipeup commit=refreshed; bro_unregister removed; bro_record_removal removed;"
+                     " for c in returning supported; do bro_unregister \"$c\"; bro_record_removal \"$c\";"
+                     " bro_register \"$c\" commit=manual; done; bro_register lift commit=manual")
+            self.assertEqual(update.component_instance("pipeup"), instances["pipeup"])
+            returning_instance = update.component_instance("returning")
+            self.assertNotEqual(returning_instance, instances["returning"])
+            supported_row = (state / "installed/supported").read_bytes()
+            self.assertEqual(update.missing_defaults(tree, update.installed_components()), {})
+            legacy_selection = subprocess.CompletedProcess([], 0, str(tree / "removed") + "\n")
+            with patch.object(update, "run", return_value=legacy_selection):
+                self.assertEqual(update.missing_defaults(tree, update.installed_components()), {})
+            (state / "installed/legacy").write_text("time=before-instances\n")
+            registry("bro_register legacy commit=refreshed")
+            self.assertEqual(update.matching_additions(["legacy", "returning", "removed"], {},
+                                                       update.installed_components()), ["legacy"])
+            (state / "installed/legacy").unlink()
+
+            fragment = home / ".config/hypr/hyprbro/50-returning.lua"
+            fragment.write_text("-- my changes\n")
+            pipeup = fragment.with_name("24-pipeup.lua")
+            pipeup.write_text("-- my Pipe Up changes\n")
+            data = home / "my-returning-data"
+            data.write_text("keep me\n")
+            registry('export HYPRBRO_COMPONENT=pipeup; printf generated | bro_put_text "$HOME/edited"; '
+                     'printf generated | bro_put_text "$HOME/untouched"')
+            edited = home / "edited"
+            edited.write_text("my edited file\n")
+            lift = release.parent / "lift/lift-helper"
+            lift.parent.mkdir()
+            lift.write_text("the helper I reinstalled\n")
+            lift_row = (state / "installed/lift").read_bytes()
+            # An unsafe hook could remove this even though it has no manifest.
+            (tree / "pipeup/hooks/install").write_text(
+                '#!/bin/bash\nrm -f -- "$HOME/my-returning-data" "$HOME/edited" "$HYPRBRO_HYPR/hyprbro/24-pipeup.lua"\n')
+
+            original = checkpoint.read()
+            checkpoint.save(original | {"applied": original["applied"] | {str(lift): None}})
+            with self.assertRaisesRegex(update.UpdateError, "does not match its applied files"):
+                update.apply({"channel": "stable"}, "undo")
+            self.assertEqual(root_calls, ["discover"])
+            self.assertNotIn("pending", update.read(record, {}))
+            self.assertTrue(pipeup.exists())
+            checkpoint.save(original)
+
+            refresh.side_effect = OSError("interrupted undo")
+            with self.assertRaisesRegex(OSError, "interrupted undo"):
+                update.apply({"channel": "stable"}, "undo")
+            pending = update.read(record, {})["pending"]
+            self.assertEqual(pending["components"], ["core"])
+            self.assertEqual(pending["dormant_components"], ["returning"])
+            self.assertEqual(pending["new_components"]["names"], ["pipeup"])
+            refresh.side_effect = None
+            update.apply({"channel": "stable"}, "undo")
+            self.assertEqual(root_calls, ["discover", "discover", "restore", "restore"])
+            for inactive, content in ((fragment, "-- my changes\n"), (pipeup, "-- my Pipe Up changes\n")):
+                self.assertFalse(inactive.exists())
+                backups = list(inactive.parent.glob(f"{inactive.name}.hyprbro-dormant-*"))
+                self.assertEqual(len(backups), 1)
+                self.assertEqual(backups[0].read_text(), content)
+            self.assertEqual(data.read_text(), "keep me\n")
+            self.assertEqual(edited.read_text(), "my edited file\n")
+            self.assertFalse((home / "untouched").exists())
+            self.assertEqual(lift.read_text(), "the helper I reinstalled\n")
+            self.assertEqual((state / "installed/lift").read_bytes(), lift_row)
+            self.assertEqual((state / "installed/supported").read_bytes(), supported_row)
+            self.assertTrue((state / "removed/removed").exists())
+            self.assertFalse(lingo_settings.exists())
+            self.assertEqual(update.installed_components(), ["core", "lift", "supported"])
+            after = checkpoint.read()
+            for section in ("components", "before", "owners", "applied"):
+                self.assertEqual(after[section], original[section])
+
+            # The same Lift case can be planned with the older on-disk format.
+            checkpoint.save({key: value for key, value in original.items() if key != "components"})
+            legacy_checkpoint = update.undo_checkpoint(old, current, CHECKPOINT, update.installed_components())
+            self.assertEqual(update.preserve_component_installs(legacy_checkpoint, update.installed_components()),
+                             ["lift"])
+
+            # A later supporting controller can resume without a release change.
+            (predecessor / "returning").symlink_to(tree / "returning")
+            (predecessor / "core/update/fixed-release.json").write_text("{}")
+            with (patch.object(update, "available", return_value=old.copy()),
+                  patch.object(update, "pending_packages", return_value=[]),
+                  patch.object(update, "component_plan", return_value={})):
+                refresh.side_effect = OSError("interrupted resumption")
+                update.apply({"channel": "stable"}, None)
+                self.assertFalse(fragment.exists())
+                self.assertTrue((state / "dormant-components/returning").is_file())
+                self.assertNotIn("component_activation", update.read(record, {}))
+                refresh.side_effect = None
+                update.apply({"channel": "stable"}, None)
+                update.apply({"channel": "stable"}, None)
+            self.assertEqual(update.installed_components(), ["core", "lift", "returning", "supported"])
+            self.assertEqual(update.component_instance("returning"), returning_instance)
+            self.assertFalse((state / "dormant-components/returning").exists())
+            self.assertTrue(fragment.exists())
+            self.assertEqual(data.read_text(), "keep me\n")
 
 
 if __name__ == "__main__":

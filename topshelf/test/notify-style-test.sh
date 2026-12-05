@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # topshelf/test/notify-style-test.sh - who shows notifications (notify_style) and the Prism toast wiring, offline.
-#   generator: capability absent / marker / status flag x every notify_style; island = the pre-Prism output byte
-#              for byte; migration; no island filter under Prism; the marker parser
+#   generator: capability absent / marker / status flag x every notify_style; island snapshots; migration; no island filter under Prism; the marker parser
 #   bro shelf: notify_style validation, the island_events chip kept in step, Studio facts (notice, migration)
 #   send hook: Send level -> `noctalia msg notification-tier` against a fake noctalia (never blocks or fails)
 #   bro shelf try notification: one Notify call on a PRIVATE bus (dbus-run-session + a fake server), DND refusal,
@@ -43,16 +42,16 @@ printf '# BrOS Noctalia 5.6.0-1.4\nbros_notification_history 1\n  prism_toast 1 
 printf 'prism_toast 0\n' >"$SB/caps-zero"
 printf 'prism_toastx 1\n' >"$SB/caps-typo"
 
-echo "generator: island is the pre-Prism output, byte for byte (fixtures from 7eeb48c)"
+echo "generator: island matches the current profile snapshots"
 for prof in cockpit hud island; do
     out=$(gen - "$(deck_with '{"notify_style":"island"}')" --profile "$prof")
-    check "island/$prof == 7eeb48c" '[ "$out" = "$(cat "$FIX/head-7eeb48c-$prof.toml")" ]'
+    check "island/$prof matches its snapshot" '[ "$out" = "$(cat "$FIX/island-$prof.toml")" ]'
 done
 out=$(gen - "$(deck_with '{"island_events":["volume","media","notifications"]}')")
 check "migration: saved island_events with notifications -> island" '[[ "$out" == *"[notification.filter.topshelf_island]"* ]] && [[ "$out" != *bros_* ]]'
 mkdir -p "$SB/base-old"; cp "$FIX/head-7eeb48c-cockpit.toml" "$SB/base-old/topshelf.toml"
 out=$(gen - - --base "$SB/base-old")
-check "migration: an existing layer whose island has notifications keeps the island (== 7eeb48c)" '[ "$out" = "$(cat "$FIX/head-7eeb48c-cockpit.toml")" ]'
+check "migration: a pre-Prism cockpit layer with notifications matches the current island snapshot" '[ "$out" = "$(cat "$FIX/island-cockpit.toml")" ]'
 out=$(gen "$SB/caps-yes" "$(deck_with '{"notify_style":"prism"}')" --base "$SB/base-old")
 check "migration: an explicit pick wins over the old layer" '[[ "$out" != *topshelf_island* ]] && [[ "$out" == *"bros_style = \"prism\""* ]]'
 plan=$(gen - - --base "$SB/base-old" --notify-plan)

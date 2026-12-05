@@ -65,7 +65,7 @@ shot apps-first
 ipc apps mike; sleep 0.8
 mkdir -p "$AQ"; echo downloading >"$AQ/phase"
 ipc apps install; sleep 4
-[ "$(jq_ "$(where)" 'd["steam"].get("client_phase")')" = downloading ] && ok "Steam installed first, warming up in the background (the backend's phases)" || no "steam: $(jq_ "$(where)" 'd["steam"]')"
+[ "$(jq_ "$(where)" 'd["steam"].get("client_phase")')" = downloading ] && ok "release Steam warming up in the background (the backend's phases)" || no "steam: $(jq_ "$(where)" 'd["steam"]')"
 shot apps-steam-warming
 echo ready >"$AQ/phase"; sleep 3.5; shot apps-steam-ready
 ipc steamSignIn; sleep 2

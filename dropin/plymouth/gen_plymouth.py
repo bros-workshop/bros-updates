@@ -162,7 +162,8 @@ def build(outdir, deck, size, install_dir, act=None):
     # Plymouth indexes raw bytes. The second bytes of these 64 valid UTF-8
     # characters enumerate the continuation range, which the script uses to wrap.
     hdr.append("cfg.utf8_pairs = %s;" % scr_str("".join(chr(0x400 + i) for i in range(64))))
-    label = " ".join(str(deck["name"]).replace("-", " ").split()).title()[:40]
+    title = deck.get("title") or str(deck["name"]).replace("-", " ").title()
+    label = " ".join(title.split())[:40]
     hdr.append("cfg.deck_label = %s;" % scr_str(label))
     hdr.append("cfg.console_crt = %d;" % (deck["name"] in ("hackerman", "root-access")))  # root-access: its id before the rename
     for key in ("bg", "fg", "muted", "accent", "accent2", "good", "warn", "bad"):

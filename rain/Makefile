@@ -32,5 +32,5 @@ $(BUILD)/%.c: $(BUILD)/%.xml
 	wayland-scanner private-code $< $@
 $(BUILD)/%.o: $(BUILD)/%.c
 	$(CC) -O2 -c $< -o $@
-$(BUILD)/rain: client.cpp scene.hpp $(addprefix $(BUILD)/,viewport.h viewport.o lock.h power.h layer.h lock.o power.o layer.o xdg.o)
+$(BUILD)/rain: client.cpp scene.hpp blossoms.hpp $(addprefix $(BUILD)/,viewport.h viewport.o lock.h power.h layer.h lock.o power.o layer.o xdg.o)
 	$(CXX) $(CXXFLAGS) $< -I$(BUILD) $(filter %.o,$^) $$(pkg-config --cflags --libs $(PKGS)) -o $@

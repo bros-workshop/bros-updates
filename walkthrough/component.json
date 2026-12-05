@@ -1,0 +1,20 @@
+{
+  "name": "walkthrough",
+  "title": "Walk Through",
+  "description": "bro tutorial: Linux 101 as a short film on your own desktop. Dolphin walks the filesystem, a practice terminal types the commands, letterbox and spotlight hold on each explanation.",
+  "order": 96,
+  "pacman": [
+    "python",
+    "quickshell",
+    "qt6-declarative",
+    "dolphin",
+    "kitty",
+    "glib2"
+  ],
+  "optional_pacman": [
+    "inter-font",
+    "ttf-jetbrains-mono"
+  ],
+  "aur": [],
+  "optional": true
+}

@@ -267,9 +267,13 @@ def slot_action(words):
     return (syn[s], True) if s in syn else None
 
 
+SAVERS = [("starfield", ""), ("plasma", ""), ("burnout", ""), ("nightmarket", ""), ("glitch", "opt-in")]
+SAVER_SYN = {"stars": "starfield", "fire": "burnout", "embers": "burnout", "night market": "nightmarket",
+             "market": "nightmarket", "neon alley": "nightmarket", "alley": "nightmarket"}
+
+
 def slot_saver(words):
-    return _choose(" ".join(words), [("starfield", ""), ("plasma", ""), ("burnout", ""), ("glitch", "")],
-                   {"stars": "starfield", "fire": "burnout", "embers": "burnout"})
+    return _choose(" ".join(words), SAVERS, SAVER_SYN)
 
 
 def slot_comp(words):
@@ -288,7 +292,7 @@ def slot_profile(words):
 SLOTS = {"deck": (slot_deck, 3), "level": (slot_level, 2), "fire": (slot_fire, 2), "open": (slot_open, 2),
          "close": (slot_close, 2), "key": (slot_key, 4), "duration": (slot_duration, 3),
          "seconds": (slot_seconds, 3), "app": (slot_word, 1), "word": (slot_word, 1), "rest": (slot_rest, 12),
-         "thing": (slot_rest, 8), "task": (slot_rest, 12), "action": (slot_action, 2), "saver": (slot_saver, 1),
+         "thing": (slot_rest, 8), "task": (slot_rest, 12), "action": (slot_action, 2), "saver": (slot_saver, 2),
          "comp": (slot_comp, 1), "scenario": (slot_scenario, 1), "profile": (slot_profile, 2),
          "number": (slot_number, 2), "color": (slot_color, 2), "text": (slot_text, 10), "list": (slot_list, 9), "csv": (slot_csv, 9)}
 _BUILTIN_SLOTS = frozenset(SLOTS)
@@ -630,7 +634,7 @@ def surface(p: Pattern) -> str:
 # ------------------------------------------------------------------------------------------- completion
 SLOT_VALUES = {"deck": lambda: values.decks(), "level": lambda: values.send_levels() + [("auto", "Send decides")],
                "fire": lambda: values.drip_fire(), "open": lambda: values.drip_open(), "close": lambda: values.drip_close(),
-               "saver": lambda: [("starfield", ""), ("plasma", ""), ("burnout", ""), ("glitch", "opt-in")],
+               "saver": lambda: list(SAVERS),
                "profile": lambda: [("cockpit", ""), ("hud", ""), ("island", "")], "comp": lambda: values.components(),
                "scenario": lambda: values.lift_scenarios()}
 

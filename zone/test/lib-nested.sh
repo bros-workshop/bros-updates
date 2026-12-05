@@ -8,7 +8,6 @@
 NPID=""; NSIG=""; NSOCK=""
 GRIM_PIDS=(); CLIENT_PIDS=(); BG_PIDS=()
 REAL_WAYLAND=${WAYLAND_DISPLAY:-}
-LIVE_SIG=${HYPRLAND_INSTANCE_SIGNATURE:-}
 
 log() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
 
@@ -44,7 +43,7 @@ canary_check() {
 }
 
 preflight_live() {
-    if [ -n "$LIVE_SIG" ] && hyprctl -i "$LIVE_SIG" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
+    if grep -qs -e 'SteamLaunch' -e 'steam_app_' /proc/[0-9]*/cmdline 2>/dev/null; then
         log "a Steam game is running in your session - not starting a nested Hyprland"; exit 3
     fi
 }

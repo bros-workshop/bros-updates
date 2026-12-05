@@ -33,6 +33,39 @@
       "title": "Layout",
       "options": [
         {
+          "key": "app_icon_style",
+          "label": "App icon colors",
+          "help": "Applies to the active window, the tray, and island notifications.",
+          "type": "choice",
+          "default": "deck",
+          "preview": {
+            "image": "assets/customize/examples/app_icon_style-deck.webp",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          },
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Deck tint",
+              "help": "Matches the deck. You spot each app by its shape.",
+              "preview": {"image": "assets/customize/examples/app_icon_style-deck.webp"}
+            },
+            {
+              "value": "original",
+              "label": "Original colors",
+              "help": "Keeps each app's colors so you can spot it by color as well as shape.",
+              "preview": {"image": "assets/customize/examples/app_icon_style-original.webp"}
+            }
+          ]
+        },
+        {
           "key": "profile",
           "label": "Bar layout",
           "type": "choice",

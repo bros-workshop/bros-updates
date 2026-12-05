@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# walkthrough hooks/doctor — one line: 0 the film can play, 1 only the text version, 2 broken.
+set -uo pipefail
+comp="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+if ! out=$(python3 -I "$comp/lib/walkthrough/__main__.py" check 2>&1); then
+    echo "walkthrough: a chapter is broken: $(echo "$out" | head -1)"
+    exit 2
+fi
+missing=()
+for t in quickshell dolphin kitty gdbus hyprctl; do command -v "$t" >/dev/null 2>&1 || missing+=("$t"); done
+if [ ${#missing[@]} -gt 0 ]; then
+    echo "walkthrough: text version only (missing ${missing[*]}): bro tutorial --text"
+    exit 1
+fi
+echo "walkthrough: bro tutorial is ready (3 parts, Dolphin and a practice terminal)"
+exit 0

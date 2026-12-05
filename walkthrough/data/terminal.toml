@@ -1,0 +1,402 @@
+# Chapter 2 — Terminal commands. Format: data/FORMAT.md.
+# Runs in the practice folder ~/bro-practice (made fresh, thrown away at the end). Every `run` is checked by
+# `bro tutorial check` against the read-only list or the practice folder.
+[chapter]
+id = "terminal"
+title = "Terminal commands"
+kicker = "Linux 101 · 2 of 3"
+say = "bro explain linux terminal commands"
+stage = "terminal"
+next = "fixing"
+blurb = "The grammar of the terminal, typed live in a practice folder."
+
+[[beat]]
+id = "intro"
+kind = "card"
+title = "Terminal commands"
+body = "A terminal is a conversation: you type a sentence, the computer answers. Here's the grammar. We'll practice in a folder that gets thrown away at the end, so nothing here can hurt anything."
+
+# ---------------------------------------------------------------- the shape
+[[beat]]
+id = "ls"
+section = "The shape of a command"
+run = "ls"
+title = "Say what you want"
+body = "ls lists what's in the folder you're standing in. One word, one answer."
+
+[[beat]]
+id = "lsl"
+run = "ls -l"
+title = "Options change how"
+body = "Options start with a dash. -l means long: one line per thing, with its size and date."
+explain = { "-l" = "long: one line each, with details" }
+
+[[beat]]
+id = "lslnotes"
+run = "ls -l notes"
+title = "Then say what to work on"
+body = "Command, then options, then what to work on. Almost every command you'll meet reads in that order."
+explain = { "notes" = "the folder to list" }
+
+# ---------------------------------------------------------------- where am I
+[[beat]]
+id = "pwd"
+section = "Where am I"
+run = "pwd"
+title = "pwd: where am I?"
+body = "Print working directory. A terminal always stands in exactly one folder, and pwd says which."
+
+[[beat]]
+id = "cd"
+run = "cd notes"
+title = "cd: go somewhere"
+body = "Change directory. Your prompt shows where you are now."
+explain = { "notes" = "where to go" }
+
+[[beat]]
+id = "cdup"
+run = "cd .."
+title = "Two dots mean one folder up"
+body = "And a single dot means right here. You'll see both all the time."
+explain = { ".." = "the folder above this one" }
+
+[[beat]]
+id = "tab"
+type = "cd pho"
+keys = ["tab", "enter"]
+title = "Tab finishes the name for you"
+body = "Type the start of a name and press Tab. If only one thing matches, the terminal fills in the rest; press Tab twice to see the choices."
+explain = { "photos/" = "finished by Tab" }
+
+[[beat]]
+id = "cdhome"
+run = "cd ~"
+title = "~ takes you home"
+body = "cd on its own does the same thing. Wherever you get lost, cd brings you back."
+
+[[beat]]
+id = "cdback"
+kind = "quiet"
+run = "cd ~/bro-practice"
+
+[[beat]]
+id = "history"
+keys = ["up", "up"]
+title = "↑ brings back what you typed"
+body = "Press the up arrow to step back through your history; Ctrl+R searches it. You almost never have to type a long command twice."
+then = ["ctrl+u"]
+
+[[beat]]
+id = "turnls"
+kind = "turn"
+turn = "ls"
+title = "Your turn: type ls and press Enter"
+body = "Click the terminal first. I'll type it for you in a few seconds if you'd rather watch."
+done = "That's it. Every command works the same way: type, Enter, read the answer."
+
+# ---------------------------------------------------------------- making things
+[[beat]]
+id = "mkdir"
+section = "Making things"
+run = "mkdir projects"
+title = "mkdir makes a folder"
+body = "Make directory. Folder and directory mean the same thing."
+
+[[beat]]
+id = "touch"
+run = "touch projects/idea.txt"
+title = "touch makes an empty file"
+body = "If the file is already there, touch leaves what's inside alone and only updates its date."
+
+[[beat]]
+id = "gt"
+run = "echo \"skate at noon\" > projects/idea.txt"
+title = "> sends the answer into a file"
+body = "echo repeats what you give it. With > the words go into idea.txt instead of onto the screen. Careful: > replaces whatever the file held."
+explain = { "\"skate at noon\"" = "the words, in quotes because of the spaces" }
+
+[[beat]]
+id = "cat"
+run = "cat projects/idea.txt"
+title = "cat shows a file"
+body = "It prints the whole file at once. Good for short ones."
+
+[[beat]]
+id = "gtgt"
+run = "echo \"bring the camera\" >> projects/idea.txt && cat projects/idea.txt"
+title = ">> adds to the end"
+body = "Two arrows append instead of replacing. (The && runs cat right after; more on that soon.)"
+mark = "bring the camera"
+
+[[beat]]
+id = "cp"
+run = "cp projects/idea.txt projects/backup.txt"
+title = "cp copies"
+body = "From, then to. Afterward there are two files with the same words in them."
+
+[[beat]]
+id = "mv"
+run = "mv projects/backup.txt projects/old.txt && ls projects"
+title = "mv moves, and renames"
+body = "Moving a file to a new name in the same folder is how you rename it."
+
+[[beat]]
+id = "rm"
+run = "rm projects/old.txt"
+title = "rm removes, and there's no Trash"
+body = "Gone for good, no undo. Read an rm command twice before you press Enter."
+
+[[beat]]
+id = "mkdirp"
+run = "mkdir -p trip/day1/photos && ls -R trip"
+title = "-p makes the whole path"
+body = "mkdir -p creates every missing folder along the way. ls -R lists folders inside folders."
+
+[[beat]]
+id = "rmr"
+run = "rm -r trip"
+title = "rm -r removes a folder and everything in it"
+body = "The r is for recursive: everything inside, all the way down. This is the one to respect."
+
+# ---------------------------------------------------------------- reading
+[[beat]]
+id = "head"
+section = "Reading files"
+run = "head -n 3 songs.txt"
+title = "head: the first lines"
+body = "-n 3 means three lines. Without it you get ten."
+
+[[beat]]
+id = "tail"
+run = "tail -n 3 songs.txt"
+title = "tail: the last lines"
+body = "Logs grow at the bottom, so tail is how you read them. tail -f keeps watching a file as it grows, until you press Ctrl+C."
+
+[[beat]]
+id = "wc"
+run = "wc -l songs.txt"
+title = "wc -l counts lines"
+body = "Word count. With -l it counts lines, which is how you count almost anything in a terminal."
+
+[[beat]]
+id = "less"
+run = "less songs.txt"
+wait = 1.6
+then = ["space", "wait", "q"]
+title = "less: read a long file"
+body = "Scroll with the arrows or Space, search with /, and press q to get out. man and git use the same reader."
+
+# ---------------------------------------------------------------- finding
+[[beat]]
+id = "grep"
+section = "Finding things"
+run = "grep camera projects/idea.txt"
+title = "grep finds lines with a word in them"
+body = "It prints only the lines that match. grep is the command we use most when something breaks."
+mark = "camera"
+
+[[beat]]
+id = "grepir"
+run = "grep -i -r skate ."
+title = "-i ignores case, -r searches everywhere below"
+body = "The dot means right here, so this searches every file in the practice folder."
+mark = "(?i)skate"
+
+[[beat]]
+id = "find"
+run = "find . -name \"*.txt\""
+title = "find finds files by name"
+body = "The star is a wildcard: it matches anything. *.txt means every name that ends in .txt."
+explain = { "\"*.txt\"" = "a pattern: anything ending in .txt" }
+
+[[beat]]
+id = "wildcard"
+run = "ls photos/*.jpg"
+title = "Wildcards work everywhere"
+body = "The shell expands the star before the command even runs, so ls gets the list of matching names."
+
+[[beat]]
+id = "which"
+run = "which kitty"
+title = "which: where does a command live?"
+body = "Commands are files. This one is in /usr/bin, like you saw in Where is everything."
+
+# ---------------------------------------------------------------- plumbing
+[[beat]]
+id = "pipe"
+section = "Plumbing"
+run = "ls /usr/bin | wc -l"
+title = "| is the pipe"
+body = "The answer from the left side flows into the right side. Here: list every command on the system, then count the lines."
+
+[[beat]]
+id = "pipes"
+run = "cat songs.txt | grep -i night | sort"
+title = "Pipes chain"
+body = "Show the file, keep the lines with night in them, sort what's left. Small tools, snapped together."
+mark = "(?i)night"
+
+[[beat]]
+id = "and"
+run = "mkdir demo && cd demo"
+title = "&& means and then, if that worked"
+body = "The second command runs only when the first one succeeded."
+
+[[beat]]
+id = "semi"
+run = "cd .. ; rm -r demo"
+title = "; means and then, no matter what"
+body = "Both run, one after the other, whatever happens to the first."
+
+[[beat]]
+id = "or"
+run = "ls nothing || echo \"no such thing\""
+title = "|| means or else"
+body = "The second command runs only when the first one failed."
+mark = "no such thing"
+
+[[beat]]
+id = "devnull"
+run = "ls nothing 2> /dev/null"
+title = "Errors have a channel of their own"
+body = "2> redirects only the error messages. /dev/null is the black hole from Where is everything: whatever goes in disappears."
+explain = { "2>" = "send the errors to…", "/dev/null" = "…nowhere" }
+
+[[beat]]
+id = "subst"
+run = "echo \"today is $(date +%A)\""
+title = "$( ) runs a command inside a command"
+body = "The date command runs first, and its answer is dropped into the sentence."
+
+[[beat]]
+id = "quotes"
+run = "echo 'today is $(date +%A)'"
+title = "Single quotes mean exactly as typed"
+body = "Double quotes still fill things in; single quotes never do. Put quotes around any name with spaces in it, like \"My Games\"."
+
+# ---------------------------------------------------------------- variables
+[[beat]]
+id = "home"
+section = "Variables"
+run = "echo $HOME"
+title = "Variables hold values"
+body = "$HOME holds where your home is. The shell keeps dozens of these, and programs read them."
+
+[[beat]]
+id = "path"
+run = "echo $PATH"
+title = "PATH: where commands are looked up"
+body = "When you type a command, the shell looks in these folders in order. \"Command not found\" means it isn't in any of them."
+
+[[beat]]
+id = "shell"
+run = "echo $SHELL"
+title = "Your shell is {shell}"
+body = "The shell is the program reading what you type. Most guides online are written for bash; when a guide's code doesn't work here, type bash, paste it there, then exit."
+
+# ---------------------------------------------------------------- running programs
+[[beat]]
+id = "ctrlc"
+section = "Running programs"
+run = "sleep 100"
+wait = 1.2
+then = ["ctrl+c"]
+title = "Ctrl+C stops what's running"
+body = "In a terminal Ctrl+C means stop, not copy. To copy and paste here, add Shift: Ctrl+Shift+C and Ctrl+Shift+V."
+
+[[beat]]
+id = "pgrep"
+run = "pgrep -l kitty"
+title = "pgrep: is it running?"
+body = "Every running program has a number, its PID. Those are the numbered folders you saw in /proc."
+
+[[beat]]
+id = "bg"
+run = "sleep 100 &"
+title = "& runs it in the background"
+body = "The prompt comes straight back while sleep keeps going."
+
+[[beat]]
+id = "jobs"
+run = "jobs"
+title = "jobs lists what's in the background"
+body = "Each gets a job number."
+
+[[beat]]
+id = "kill"
+run = "kill %1"
+title = "kill stops a program"
+body = "By job number here, or by PID: kill 4321. pkill stops programs by name."
+
+[[beat]]
+id = "top"
+run = "{top}"
+wait = 2.5
+then = ["q"]
+title = "{top}: what's busy right now"
+body = "A live list of what's using the processor and memory; q quits. bro who's hogging gives you the short version."
+
+# ---------------------------------------------------------------- owners and admin
+[[beat]]
+id = "owner"
+section = "Owners and admin"
+run = "ls -l /etc/fstab"
+title = "Every file has an owner"
+body = "rw-r--r-- and root: the owner, root, can read and write it; everyone else can only read."
+mark = "root"
+
+[[beat]]
+id = "script"
+run = "echo 'echo hi bro' > hello.sh && chmod +x hello.sh && ./hello.sh"
+title = "chmod +x lets a file run"
+body = "A script is a file of commands. chmod +x marks it as runnable, and ./ means \"the one in this folder\": the shell never looks here unless you say so."
+explain = { "./hello.sh" = "run hello.sh from right here" }
+
+[[beat]]
+id = "sudo"
+show = "sudo pacman -Syu"
+badge = "shown"
+title = "sudo: run one command as admin"
+body = "sudo asks for your password, then runs one command with full power over the system. We won't run this one: on BrOS you update with bro update, which checks everything first."
+
+[[beat]]
+id = "pacman"
+run = "pacman -Q | wc -l"
+title = "pacman: the package manager"
+body = "BrOS is built from packages, and pacman keeps the list. pacman -Q lists them; this counts them."
+
+[[beat]]
+id = "pacmanqi"
+run = "pacman -Qi kitty | head -n 4"
+title = "pacman -Qi: about one package"
+body = "Its version, what it is and where it came from."
+
+# ---------------------------------------------------------------- help
+[[beat]]
+id = "help"
+section = "Getting help"
+run = "ls --help | head -n 8"
+title = "--help"
+body = "Almost every command explains itself with --help. Piping into head keeps it short."
+
+[[beat]]
+id = "man"
+run = "man ls"
+wait = 2.0
+then = ["q"]
+needs = { command = "man" }
+title = "man: the manual"
+body = "The full manual page for a command. Space scrolls, / searches, q quits."
+
+[[beat]]
+id = "keys"
+kind = "keys"
+keys = ["ctrl+l"]
+title = "The keys that save you"
+body = "Tab finishes names. ↑ and Ctrl+R find old commands. Ctrl+C stops, Ctrl+D closes the shell, Ctrl+L clears the screen (like just now). Ctrl+Shift+C and V copy and paste."
+
+[[beat]]
+id = "end"
+kind = "end"
+title = "That's the grammar"
+body = "Next: the commands we've asked you to type when something's off, and what each one tells us."

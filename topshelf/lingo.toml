@@ -24,6 +24,14 @@ headline = "The bar always tells you what HyprBro is doing."
 body = "A small badge in the bar: the Send level (rocket = full-send, leaf = chill, crosshair = locked-in), a swatch of the riding deck, a red dot while recording, a `BAILED` pill while bailed, an hourglass while a timer runs. Event-driven: it costs nothing while nothing changes."
 see = ["component:topshelf", "concept:send-levels", "concept:bail"]
 
+[[concept]]
+id = "caffeine"
+title = "Caffeine"
+names = ["caffeine", "keep the desktop awake", "idle inhibitor"]
+summary = "keep the desktop awake while you're away from the keyboard"
+body = "Open the shelf with `SUPER + X` and click Caffeine. The tile reads the shell's current state each time you open the shelf. The shell's read-only IPC query, `noctalia msg caffeine-status`, returns `on` or `off`."
+see = ["component:topshelf"]
+
 [[command]]
 path = "bar"
 exe = "bar"
@@ -51,7 +59,7 @@ safety = "read"
 path = "bar set"
 summary = "set one bar option for this machine"
 safety = "changes"
-args = [{ name = "KEY", values = ["profile", "meter_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "battery_skin", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "notify_style", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
+args = [{ name = "KEY", values = ["profile", "meter_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "battery_skin", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "app_icon_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "notify_style", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
 
 [[command]]
 path = "bar unset"
@@ -451,6 +459,22 @@ theme = "the look"
 say = ["reset the bar setting {word}", "forget my bar setting {word}", "bar {word} like the deck again"]
 run = "bar unset {word}"
 theme = "the look"
+
+[[phrase]]
+say = ["set app icon colors to deck", "tint app icons", "match app icons to the deck"]
+run = "bar set app_icon_style deck"
+theme = "the look"
+
+[[phrase]]
+say = ["set app icon colors to original", "show original app icon colors", "use full-color app icons"]
+run = "bar set app_icon_style original"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.app_icon_style"
+command = "bar set app_icon_style"
+values = ["deck", "original"]
+summary = "show app icons in the deck accent or their original colors"
 
 [[setting]]
 key = "topshelf.profile"

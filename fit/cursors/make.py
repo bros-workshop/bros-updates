@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the cursor themes the deck asks for (any look, either stance), quickly enough to switch at once.
 
-  make.py ensure [--level LEVEL] [--mode sync|quick|target|ready] [--force] [--deck FILE] [--icons DIR]
+  make.py ensure [--level LEVEL] [--mode sync|quick|target|ready|have] [--force] [--deck FILE] [--icons DIR]
 
 sync   build every variant of the deck's look + stance (the one for LEVEL first). Prints `built NAME` /
        `fresh NAME` per theme, then `target NAME`.
@@ -10,6 +10,9 @@ quick  if the theme for LEVEL is up to date: `target NAME`.
        `later`: switch to the stand-in now and build only the selected variant in the background.
 target build the selected variant.
 ready  print the selected theme only if its installed stamp matches the current deck.
+have   draw nothing; say what can be on screen right now: `target NAME` (up to date), else `standin NAME`
+       (up-to-date still variant) or `stale NAME` (a complete theme from earlier inputs) if there is one,
+       followed by `later`.
 
 Each theme is built under its own lock ($HYPRBRO_STATE/fit/locks/NAME.lock), so a background build never
 races a foreground one on the same directory, and different themes never wait for each other.
@@ -80,6 +83,27 @@ def fresh(icons, name, deck, look, variant, lean, goofy, style):
         os.path.isfile(os.path.join(icons, name, "cursors", "default"))
 
 
+def complete(icons, name):
+    """Themes are drawn aside and renamed into place, so one with its stamp is whole."""
+    return all(os.path.isfile(os.path.join(icons, name, f))
+               for f in (".hyprbro-fit-stamp", "manifest.hl", os.path.join("cursors", "default")))
+
+
+def have(icons, deck, t, want):
+    """-> the lines of `ensure --mode have`."""
+    look, stance, style, lean = t["look"], t["stance"], t["style"], t["lean"]
+    goofy = stance == "goofy"
+    still = L.theme_name(look, stance, "still", style)
+    if fresh(icons, t["theme"], deck, look, want, lean, goofy, style):
+        return ["target %s" % t["theme"]]
+    if want != "still" and fresh(icons, still, deck, look, "still", lean, goofy, style):
+        return ["standin %s" % still, "later"]
+    for name in (t["theme"], still):
+        if complete(icons, name):
+            return ["stale %s" % name, "later"]
+    return ["later"]
+
+
 def build_one(icons, name, deck_path, look, variant, lean, goofy, style, force=False):
     with Lock(name):
         if look == "rainbow":
@@ -95,7 +119,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["ensure"])
     ap.add_argument("--level", default=None)
-    ap.add_argument("--mode", choices=["sync", "quick", "target", "ready"], default="sync")
+    ap.add_argument("--mode", choices=["sync", "quick", "target", "ready", "have"], default="sync")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--deck", default=os.environ.get("HYPRBRO_DECK"))
     ap.add_argument("--icons", default=os.path.join(
@@ -110,6 +134,9 @@ def main():
     look, stance, style, lean = t["look"], t["stance"], t["style"], t["lean"]
     goofy = stance == "goofy"
     want = anim
+    if a.mode == "have":
+        print("\n".join(have(a.icons, deck, t, want)))
+        return 0
     if a.mode in ("quick", "ready") and not a.force:
         if fresh(a.icons, t["theme"], deck, look, want, lean, goofy, style):
             print("target %s" % t["theme"])

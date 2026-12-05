@@ -916,6 +916,8 @@ void gl_draw(struct locker *L, struct output *o, const struct frame *f, int fbw,
         break;
     }
     if (f->kind != FK_CRT_ON && f->kind != FK_BLACK) draw_scene(L, o, f, &d);
+    if (f->lockout_notice && !f->plate && o->spr)
+        draw_sprite(&d, &o->spr->s[SPR_MESSAGE], 0, 0, 1);
     if (f->success_alpha > 0.002f && o->spr && o->spr->s[SPR_SUCCESS].tex) {   // [text] success, over the warm-up
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -1114,7 +1116,10 @@ void gl_draw_post(struct locker *L, struct output *o, const struct frame *f, uns
     // text stays clean: no aberration (and lighter scanlines) over the password field with its message and
     // subtext, or over the status row (battery, notifications)
     const struct layout *ly = o->spr ? &o->spr->lay : NULL;
-    if (ly && f->pw_alpha > 0.05f) {
+    if (ly && f->lockout_notice) {
+        const struct sprite *m = &o->spr->s[SPR_MESSAGE];
+        glUniform4f(p->field, m->x, m->y, m->w, m->h);
+    } else if (ly && f->pw_alpha > 0.05f) {
         float u = ly->u * ly->s, x0 = fminf(ly->field[0], ly->pw * 0.5f - 300 * u), x1 = fmaxf(ly->field[0] + ly->field[2], ly->pw * 0.5f + 300 * u);
         float y0 = ly->message[1] - 4 * u, y1 = ly->hint[1] + ly->hint[3];
         glUniform4f(p->field, x0 + f->shake_dx, y0 + f->pw_dy, x1 - x0, y1 - y0);

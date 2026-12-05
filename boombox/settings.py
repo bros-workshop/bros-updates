@@ -7,6 +7,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import tomllib
 import wave
 from contextlib import contextmanager
@@ -37,7 +38,6 @@ SOUND_KEYS = tuple(f"sound-{event}" for event in EVENTS)
 CUSTOM_KEYS = tuple(f"custom-{event}" for event in EVENTS)
 SETTING_KEYS = ("pack", "enabled", "volume", *CHIME_KEYS, *EVENTS, *SOUND_KEYS, *CUSTOM_KEYS)
 DRAFT_KEYS = ("volume", *CUSTOM_KEYS)
-DRAFT_PACKET_LIMIT = 8192
 NAME = re.compile(r"[a-z][a-z0-9-]{0,39}\Z")
 LEVELS = {"full-send", "chill", "locked-in"}
 
@@ -302,6 +302,17 @@ def preview_choice(data, key, value=None):
     return selected(data, key, preview=True)
 
 
+def play_args(path, volume, *, remembered=True):
+    """The one-shot PipeWire player for a cue."""
+    # WirePlumber files a remembered volume and mute under the media role, which every notification
+    # sound on the desktop shares. An audition opts out: it neither inherits that nor overwrites it.
+    properties = "application.name = Boombox"
+    if not remembered:
+        properties += " state.restore-props = false state.restore-target = false"
+    return ["pw-play", "--media-role=Notification", f"--properties={{ {properties} }}",
+            "--latency=8ms", f"--volume={volume / 100:.2f}", str(path)]
+
+
 def playback_timeout(path):
     with wave.open(str(path), "rb") as clip:
         return .6 + clip.getnframes() / clip.getframerate()
@@ -319,11 +330,19 @@ def render(data):
 
 
 @contextmanager
-def locked(path, *, wait=False):
+def locked(path, *, wait=False, patience=0):
     """Lock an existing directory without writing a lockfile into the user's home."""
     fd = os.open(path, os.O_DIRECTORY)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        deadline = time.monotonic() + patience
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(.05)
         yield
     finally:
         os.close(fd)

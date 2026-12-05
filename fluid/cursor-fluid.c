@@ -1463,6 +1463,12 @@ static void destroy_surface(struct output *o) {
     o->prev_step = -1;
 }
 
+static void pause_output(struct output *o) {
+    if (o->active) destroy_surface(o);
+    o->has_last = o->pending = false;
+    o->cur_fps = cfg.fps;
+}
+
 static void frame_done(void *data, struct wl_callback *cb, uint32_t t) {
     (void)t;
     struct output *o = data;
@@ -1747,7 +1753,7 @@ static bool game_open = false;
 static double last_game_query = -1e9;
 
 // HyprBro Send: the level file says "locked-in" while a game runs (Send's own detection, any launcher).
-// Read at most every 2 s and only while the cursor moves, so idle cost stays zero. Steam detection
+// Read at most every 2 s, while the cursor moves or an effect is active. Steam detection
 // below stays as the fallback for machines without Send.
 static bool send_locked_in = false;
 static double last_level_check = -1e9;
@@ -2899,30 +2905,31 @@ int main(int argc, char **argv) {
             double gx, gy;
             if (cursor_pos(&gx, &gy)) {
                 bool moved = !isnan(last_gx) && (gx != last_gx || gy != last_gy);
-                if (moved && cfg.pause_in_fullscreen && t - last_fullscreen_query > 0.5) refresh_fullscreen();
+                bool tracking = moved || any_active;
+                if (tracking && cfg.pause_in_fullscreen && t - last_fullscreen_query > 0.5) refresh_fullscreen();
                 // v5: re-check every 0.5 s while an output is hidden or runs a lowered dye grid (a window
                 // closing there must bring full quality back quickly), else every 2 s as before
                 bool fast = false;
                 wl_list_for_each(o, &outputs, link) fast |= o->hidden || o->hide_seen > 0 || (o->active && o->level >= 2);
                 double every = fast ? 0.5 : 2.0;
-                if (moved && (cfg.pause_for_games || cfg.render_scale == -2.0f || cfg.opacity_scaling) && t - last_game_query > every)
+                // A game can appear or take focus while the pointer is stationary.
+                if (((tracking && (cfg.pause_for_games || cfg.opacity_scaling)) ||
+                     (moved && cfg.render_scale == -2.0f)) && t - last_game_query > every)
                     refresh_clients();
-                // v5: while the colors fade (no motion), windows can still move, close or change focus
-                else if (!moved && any_active && cfg.opacity_scaling && t - last_game_query > every)
-                    refresh_clients();
-                if (moved && cfg.follow_send && t - last_level_check > 2.0) refresh_level();
+                if (tracking && cfg.follow_send && t - last_level_check > 2.0) refresh_level();
                 bool suppressed = (cfg.pause_in_fullscreen && fullscreen_now && !fx_over_fullscreen()) || (cfg.pause_for_games && game_open) ||
                                   (cfg.follow_send && send_locked_in) || fx_disabled();  // HyprBro effects: none
+                any_active = false;
                 wl_list_for_each(o, &outputs, link) {
                     bool inside = o->have_geom && gx >= o->gx && gy >= o->gy && gx < o->gx + o->gw && gy < o->gy + o->gh;
-                    if (o->hidden && o->active && !fx_over_fullscreen()) {  // v5: an opaque fullscreen window hides all of it
-                        destroy_surface(o);
-                        o->active = false;
-                        o->has_last = false;
-                        o->cur_fps = cfg.fps;
-                        if (getenv("CF_DEBUG")) fprintf(stderr, "[%s] hidden by an opaque fullscreen window: surface removed\n", o->name);
+                    if (suppressed || (o->hidden && !fx_over_fullscreen())) {
+                        if (o->active && getenv("CF_DEBUG"))
+                            fprintf(stderr, "[%s] effect paused: surface removed\n", o->name);
+                        pause_output(o);
+                        continue;
                     }
-                    if (!inside || (o->hidden && !fx_over_fullscreen())) {
+                    any_active |= o->active;
+                    if (!inside) {
                         o->has_last = false;  // re-entering must not create a jump splat
                         o->pending = false;
                         continue;
@@ -2930,7 +2937,7 @@ int main(int argc, char **argv) {
                     // Map from Hyprland logical coordinates to the surface's canvas coordinates.
                     double lx = (gx - o->gx) * (o->width > 0 ? o->width / o->gw : 1.0);
                     double ly = (gy - o->gy) * (o->height > 0 ? o->height / o->gh : 1.0);
-                    if (moved && !suppressed) {
+                    if (moved) {
                         if (!o->has_last) {
                             o->lx = lx;
                             o->ly = ly;

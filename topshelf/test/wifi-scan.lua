@@ -1,0 +1,13 @@
+-- Offline NetworkManager scan grammar.
+local plan = dofile("topshelf/plugin/lib/wifi_plan.luau")
+local active = assert(plan.scanRow([=[*:Mesh\: Guest\\North:42:WPA2:2412 MHz:02\:00\:00\:00\:00\:01]=]))
+assert(active.active and active.ssid == "Mesh: Guest\\North")
+assert(active.signal == 42 and active.bssid == "02:00:00:00:00:01" and plan.band(active.freq) == "2.4 GHz")
+local other = assert(plan.scanRow([=[ :Mesh\: Guest\\North:76:WPA2:5180 MHz:02\:00\:00\:00\:00\:0A]=]))
+assert(not other.active and other.ssid == active.ssid)
+assert(other.signal == 76 and other.bssid == "02:00:00:00:00:0a" and plan.band(other.freq) == "5 GHz")
+assert(plan.band(6115) == "6 GHz")
+assert(plan.scanRow("::76:WPA2:5180 MHz:--") == nil)
+assert(plan.scanRow("scan not available") == nil)
+assert(plan.scanRow(":Network:23::2462 MHz:--").bssid == nil)
+print("Wi-Fi scan parsing and AP bands passed.")

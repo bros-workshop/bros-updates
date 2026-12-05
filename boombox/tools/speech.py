@@ -4,8 +4,6 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import re
-import subprocess
 import sys
 
 import numpy as np
@@ -15,6 +13,7 @@ from kokoro_onnx import Kokoro
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from events import EVENTS, PACKS
 from settings import validate_wav
+from tools.measure import measure
 from tools.render import QUIET, RATE, join_cues, review, standardize, wav
 
 MODEL_SHA = "c1610a859f3bdea01107e73e50100685af38fff88f5cd8e5c56df109ec880204"
@@ -97,17 +96,6 @@ def blip(event):
         env = np.minimum(age/.006, 1) * np.exp(-age/(.015 if event == "volume-tick" else .024))
         out[t >= start] += env * (np.sin(phase) + .09*np.sin(2*phase))
     return out * np.minimum((duration-t)/.010, 1)
-
-
-def measure(path, seconds):
-    # EBU R128 needs one 400 ms block even for a UI tick.
-    filters = "apad=whole_dur=0.4," if seconds < .4 else ""
-    proc = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path),
-                           "-af", filters+"ebur128=peak=true",
-                           "-f", "null", "-"], capture_output=True, text=True, check=True)
-    summary = proc.stderr.rsplit("Summary:", 1)[1]
-    return (float(re.search(r"I:\s*([-\d.]+) LUFS", summary)[1]),
-            float(re.search(r"Peak:\s*([-\d.]+) dBFS", summary)[1]))
 
 
 def render(voice, destination):

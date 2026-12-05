@@ -208,11 +208,12 @@
     "sha256": "f545f647e65042391a2ac1a1869d5eac3408b637172765521ac925c86a9ade12",
     "size": 1260716
   },
+  "minimum_base": 1,
   "profiles": {
     "base": {
       "bros": {
         "cache": [],
-        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "sha256": "308483a8a2adc1aee0041337059140cd3f458c373bdab5ab251aa4d389804386",
         "size": 585
       },
       "cachyos": {
@@ -220,8 +221,8 @@
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "838c682e89137dfbe20bb3bf21904590e124ee71cc44e6d0c3273fe68d738a1d",
-        "size": 42830
+        "sha256": "e9355123cfe9845603cdf791b1610044cfe8c4c62cd01dbde3202932e93e8ef4",
+        "size": 38930
       },
       "core": {
         "cache": [
@@ -241,7 +242,7 @@
     "nvidia": {
       "bros": {
         "cache": [],
-        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "sha256": "308483a8a2adc1aee0041337059140cd3f458c373bdab5ab251aa4d389804386",
         "size": 585
       },
       "cachyos": {
@@ -249,8 +250,8 @@
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "3870c0cf6b36657043a34316911205e686836065a0bc6cda9781c8f9cbf6bf88",
-        "size": 48760
+        "sha256": "0a76c9f2e46e19a7c59308b0162bc47cf2c821f913a3af1d3647dc03751e57c1",
+        "size": 45195
       },
       "core": {
         "cache": [
@@ -277,7 +278,7 @@
     "nvidia+steam": {
       "bros": {
         "cache": [],
-        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "sha256": "308483a8a2adc1aee0041337059140cd3f458c373bdab5ab251aa4d389804386",
         "size": 585
       },
       "cachyos": {
@@ -285,8 +286,8 @@
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "f94b76a6dc7c43b84aabdb98f6e5812c6e0992b37830a1b116b6be20891b4134",
-        "size": 50556
+        "sha256": "93f60705e391404420058a51fb635b4eff0f617f6454ac8f5b2790971b66265f",
+        "size": 47009
       },
       "core": {
         "cache": [
@@ -313,7 +314,7 @@
     "nvidia+steam+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "sha256": "308483a8a2adc1aee0041337059140cd3f458c373bdab5ab251aa4d389804386",
         "size": 585
       },
       "cachyos": {
@@ -321,8 +322,8 @@
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "f94b76a6dc7c43b84aabdb98f6e5812c6e0992b37830a1b116b6be20891b4134",
-        "size": 50556
+        "sha256": "93f60705e391404420058a51fb635b4eff0f617f6454ac8f5b2790971b66265f",
+        "size": 47009
       },
       "core": {
         "cache": [
@@ -349,7 +350,7 @@
     "nvidia+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "sha256": "308483a8a2adc1aee0041337059140cd3f458c373bdab5ab251aa4d389804386",
         "size": 585
       },
       "cachyos": {
@@ -357,8 +358,8 @@
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "3870c0cf6b36657043a34316911205e686836065a0bc6cda9781c8f9cbf6bf88",
-        "size": 48760
+        "sha256": "0a76c9f2e46e19a7c59308b0162bc47cf2c821f913a3af1d3647dc03751e57c1",
+        "size": 45195
       },
       "core": {
         "cache": [
@@ -385,7 +386,7 @@
     "steam": {
       "bros": {
         "cache": [],
-        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "sha256": "308483a8a2adc1aee0041337059140cd3f458c373bdab5ab251aa4d389804386",
         "size": 585
       },
       "cachyos": {
@@ -393,8 +394,8 @@
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "a64f509139e8d33f0f4e46464fe855716a6ff3a05a53f80b4b0b8f81facd0de8",
-        "size": 45601
+        "sha256": "3a3f22dc118005f9ad50533abeefdf5488ee0ef0931a56828dcbb4509020de89",
+        "size": 41711
       },
       "core": {
         "cache": [
@@ -421,7 +422,7 @@
     "steam+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "sha256": "308483a8a2adc1aee0041337059140cd3f458c373bdab5ab251aa4d389804386",
         "size": 585
       },
       "cachyos": {
@@ -429,8 +430,8 @@
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "a64f509139e8d33f0f4e46464fe855716a6ff3a05a53f80b4b0b8f81facd0de8",
-        "size": 45601
+        "sha256": "3a3f22dc118005f9ad50533abeefdf5488ee0ef0931a56828dcbb4509020de89",
+        "size": 41711
       },
       "core": {
         "cache": [
@@ -457,7 +458,7 @@
     "welcome": {
       "bros": {
         "cache": [],
-        "sha256": "17a85273b2c3df610ffab850d189663151345909ebaf7621f657c0f423ef20dc",
+        "sha256": "308483a8a2adc1aee0041337059140cd3f458c373bdab5ab251aa4d389804386",
         "size": 585
       },
       "cachyos": {
@@ -465,8 +466,8 @@
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "838c682e89137dfbe20bb3bf21904590e124ee71cc44e6d0c3273fe68d738a1d",
-        "size": 42830
+        "sha256": "e9355123cfe9845603cdf791b1610044cfe8c4c62cd01dbde3202932e93e8ef4",
+        "size": 38930
       },
       "core": {
         "cache": [
@@ -487,11 +488,18 @@
   "qoopa": {
     "arch": "x86_64",
     "name": "bros-qoopa",
-    "sha256": "0d39f02835a3b56fe321aa64f52b78407eccd833c4e8a5ef9bdceb69b1f27f10",
-    "size": 20621271,
-    "version": "5.6.0-1.8"
+    "sha256": "b5c33aa4d0785c6f585d25a5ed2c09773b258f5f23eac33f6b8e2c18fde3c17a",
+    "size": 20627562,
+    "version": "5.6.0-1.9"
   },
+  "retirements": [
+    "cachyos-hello",
+    "cachyos-kernel-manager",
+    "cachyos-packageinstaller",
+    "octopi",
+    "paru"
+  ],
   "revision": "9dcf7121cc856a8026316c720321422d7c28119a",
   "root_hooks": true,
-  "sequence": 1
+  "sequence": 2
 }

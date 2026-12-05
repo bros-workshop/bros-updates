@@ -48,6 +48,7 @@ DEFAULT_TS = {
     "segments": 8,
     "sparklines": True,
     "accent_style": "rainbow",     # rainbow (deck rainbow edges + glow on active/selected) | accent (one color)
+    "app_icon_style": "deck",      # deck accent mask | original colors
     "spark_style": "rainbow",      # rainbow (deck rainbow by value) | time (rainbow along time) | accent
     "net_spark": "split",          # split (download cool / upload warm) | mirror (upload below a baseline) | accent
     "values": True,
@@ -94,6 +95,7 @@ TS_ENUMS = {
     "meter_style": ("led", "bar", "ring"),
     "meter_colors": ("deck", "heat", "accent"),
     "accent_style": ("rainbow", "accent"),
+    "app_icon_style": ("deck", "original"),
     "spark_style": ("rainbow", "time", "accent"),
     "net_spark": ("split", "mirror", "accent"),
     "toasts": ("top_center", "keep"),
@@ -360,7 +362,6 @@ def main(argv: list[str]) -> int:
     bar = (order[0] if isinstance(order, list) and order else None) or (next(iter(bars)) if bars else "default")
     user_styled = bar in bars
     user_widgets = set((base.get("widget") or {}).keys())
-    base_widgets = set(user_widgets)
     weather = ts["weather"] if ts["weather"] is not None else ("weather" in user_widgets or
                                                                 "weather" in sum((bars.get(bar, {}).get(l, []) for l in ("start", "center", "end")), []))
 
@@ -519,12 +520,14 @@ def main(argv: list[str]) -> int:
     for name, kv in widgets.items():
         if name in used:
             out.append(table(f"widget.{name}", kv))
-    if "active_window" in used and "active_window" not in user_widgets:
-        aw = {"max_length": 260, "title_scroll": "none"}
-        if str((deck.get("fit") or {}).get("icons") or "").lower().startswith("hyprbro"):
-            aw["colorize_icons"] = False
-        out.append(table("widget.active_window", aw))
-        user_widgets.add("active_window")
+    tint_app_icons = ts["app_icon_style"] == "deck"
+    for name in sorted(used):
+        widget = (base.get("widget") or {}).get(name, {})
+        if widget.get("type", name) in ("active_window", "tray"):
+            options = {"colorize_icons": tint_app_icons}
+            if name == "active_window" and name not in user_widgets:
+                options.update(max_length=260, title_scroll="none")
+            out.append(table(f"widget.{toml_str(name)}", options))
     # house panels: the bar's volume / network widgets open Top Shelf's panels (right/middle/scroll keep Noctalia's)
     if ts["replace_panels"]:
         for w in ("volume", "ts_volume"):
@@ -546,16 +549,10 @@ def main(argv: list[str]) -> int:
                 acts["left"] = f"panel-toggle {PLUGIN}:{house_left[w]}"
             if w.startswith("ts_") and widgets.get(w, {}).get("type", "").startswith(PLUGIN):
                 continue     # Top Shelf's own widgets handle their clicks in Luau (chip -> shelf, power -> Peace Out)
-            out.append(table(f"widget.{w}.actions", acts))
+            out.append(table(f"widget.{toml_str(w)}.actions", acts))
         out.append(table(f"bar.{bar}.dead_zone.actions", {"right": f"panel-toggle {PLUGIN}:shelf",
                                                           "middle": f"panel-toggle {PLUGIN}:customize"}))
 
-    # HyprBro icon tiles (Fit) turn into solid blobs when Noctalia tints them (fit/REQUESTS.md)
-    fit_icons = str((deck.get("fit") or {}).get("icons") or "")
-    if fit_icons.lower().startswith("hyprbro"):
-        for w in ("active_window", "tray"):
-            if w in used and not (w == "active_window" and "active_window" not in base_widgets):
-                out.append(table(f"widget.{w}", {"colorize_icons": False}))
     if "media" in used and "media" not in user_widgets:
         out.append(table("widget.media", {"hide_when_no_media": True, "title_scroll": "on_hover", "max_length": 220}))
 
@@ -568,6 +565,7 @@ def main(argv: list[str]) -> int:
         "charger_sound": charger_sound if charger_sound in ("boombox", "noctalia") else "auto",
         "rainbow": rainbow, **pal,
         "accent_style": ts["accent_style"] if ts["accent_style"] in ("rainbow", "accent") else "rainbow",
+        "tint_app_icons": tint_app_icons,
         "deck_name": str(deck.get("title") or deck.get("name") or "Golden Era"),
         "state_dir": args.state_dir or "~/.local/state/hyprbro",
         "period_ms": int(ts["period_ms"]),
@@ -581,9 +579,13 @@ def main(argv: list[str]) -> int:
     # look reachable by config - sharp corners, smoked glass (compositor blur behind), one neon accent edge, bordered
     # cards and popups. Colors stay LongBoard's palette. Limits (no glow, no gradient, cards >= 62 % opaque, edge
     # alpha <= 55 % in glass, pill sliders) are documented in RESEARCH.md section 9.
+    shell = {"app_icon_color": pal["accent"]} if tint_app_icons else {}
     if ts["panels"] == "house":
-        out.append(table("shell", {"corner_radius_scale": 0.3, "card_borders": True, "popup_borders": True,
-                                   "button_borders": True, "input_borders": True}))
+        shell.update(corner_radius_scale=0.3, card_borders=True, popup_borders=True,
+                     button_borders=True, input_borders=True)
+    if shell:
+        out.append(table("shell", shell))
+    if ts["panels"] == "house":
         # floating: attached panels are always borderless and take the bar's opacity, so the glass + neon edge only
         # show on floating ones (RESEARCH.md section 9)
         out.append(table("shell.panel", {"transparency_mode": "glass", "borders": True, "border_color": pal["accent"],

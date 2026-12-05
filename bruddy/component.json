@@ -1,0 +1,8 @@
+{
+  "name": "bruddy",
+  "title": "Bruddy",
+  "description": "An optional on-device companion for the desktop.",
+  "order": 49,
+  "pacman": ["wayland", "cairo", "python", "python-cairo", "python-numpy", "python-pillow", "gcc", "make", "pkgconf"],
+  "services": ["hyprbro-bruddy.service"]
+}

@@ -3,7 +3,7 @@
 # caffeine hold the countdown). The profile is picked when a countdown starts: AC or battery.
 
 [zone]
-saver = "deck"        # deck (= zone.saver of the riding deck) | starfield | plasma | burnout | glitch | random | none
+saver = "deck"        # deck (= zone.saver of the riding deck) | starfield | plasma | burnout | nightmarket | glitch | random | none
 lock = "bro lock -d || loginctl lock-session"   # what the hand-off runs
 chill = "half"        # Send's chill on AC: half (half rate, lighter) | skip (straight to the lock)
 power_key = "menu"    # menu: the power key opens Peace Out (logind ignores it while Zone runs) | logind: stock

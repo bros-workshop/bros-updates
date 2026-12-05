@@ -118,6 +118,9 @@ def argparse_rule(path, parser):
             upper = upper + 1 if arg.nargs == "?" and upper >= 0 else -1
         else:
             return ""
+    if path == ("deck", "set"):
+        # Before LongBoard joins a multiword --deck name, extra words may look positional.
+        upper = -1
     body = f"        {shlex.quote(' '.join(path))}) min={lower}; max={upper}; abbrev={int(parser.allow_abbrev)}"
     for name, arity in (("zero", 0), ("one", 1), ("complex", "other")):
         if options[arity]:

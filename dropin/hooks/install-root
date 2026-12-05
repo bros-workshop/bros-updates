@@ -724,16 +724,31 @@ stage_greeter() {
         chmod -R a+rX "$WORK" 2>/dev/null
         # QT_FORCE_STDERR_LOGGING: Qt may log to the journal instead; an inherited GTK platform theme makes the
         # greeter exit before it loads any QML. Either would let this check pass without checking anything.
+        local status=0 errors
         as_user env -u WAYLAND_DISPLAY -u DISPLAY QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_FORCE_STDERR_LOGGING=1 XDG_RUNTIME_DIR="$WORK" \
-            timeout 6 sddm-greeter-qt6 --test-mode --theme "$WORK/greeter" > "$WORK/greeter.log" 2>&1
-        # A missing SDDM face is valid; Main.qml displays the initial instead.
-        sed -E '\|QML Image: Cannot open: file:///usr/share/sddm/faces/[^/]*\.face\.icon$|d' \
-            "$WORK/greeter.log" > "$WORK/greeter-check.log"
-        if grep -q -E '\.qml:[0-9]+|cannot be loaded|is not a type|ReferenceError|TypeError' "$WORK/greeter-check.log"; then
-            fail "the greeter theme reports QML errors (not installed):"; grep -E '\.qml:[0-9]+' "$WORK/greeter.log" | head -5 | sed 's/^/      | /'; return 1
+            timeout --kill-after=2 6 sddm-greeter-qt6 --test-mode --theme "$WORK/greeter" > "$WORK/greeter.log" 2>&1 || status=$?
+        # SDDM keeps running on the embedded theme after a load failure. A QML object warning
+        # can also include a source location, and Qt 6.12 can log the binding's location separately.
+        errors=$(awk '
+            /^Fallback to embedded theme/ { print; next }
+            /^(file:\/\/|qrc:\/|\/)[^:]*\.qml:[0-9]+(:[0-9]+)?:?[[:space:]]*$/ { next }
+            /QML [^:]+: Cannot open: file:\/\/\/usr\/share\/sddm\/faces\/[^/]+\.face\.icon[[:space:]]*$/ { next }
+            /cannot be loaded|failed to load component|is not a type|(Reference|Syntax|Type)Error:/ { print; next }
+            /\.qml(:[0-9]+(:[0-9]+)?)?:[[:space:]]/ {
+                if ($0 ~ /: QML [^:]+: / && $0 !~ /: (Cannot|Unable to|Failed to) (open|load|assign)/) next
+                print
+            }
+        ' "$WORK/greeter.log") || { fail "could not read the greeter QML check log"; return 1; }
+        if [ -n "$errors" ]; then
+            fail "the greeter theme reports QML errors (not installed):"
+            printf '%s\n' "$errors" | sed -n '1,5s/^/      | /p'
+            return 1
         fi
-        if ! grep -q 'Loading file:.*/Main\.qml' "$WORK/greeter.log"; then
-            fail "the greeter QML check did not run (sddm-greeter-qt6 never loaded Main.qml; see $WORK/greeter.log)"; return 1
+        if [ "$status" != 124 ] || ! grep -Eq '^Loading file:.*/Main\.qml(\.\.\.)?$' "$WORK/greeter.log" ||
+                ! grep -q '^Adding view for ' "$WORK/greeter.log"; then
+            fail "the greeter QML check did not finish (expected Main.qml and a view until timeout; exit $status):"
+            tail -5 "$WORK/greeter.log" | sed 's/^/      | /'
+            return 1
         fi
         info "QML load check (offscreen sddm-greeter-qt6 --test-mode): Main.qml loaded, no errors"
     fi

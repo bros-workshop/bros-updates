@@ -12,11 +12,11 @@ import wave
 from pathlib import Path
 
 from events import CHIMES, EVENTS, OBSERVED, PACKS
-from settings import (CHIME_KEYS, CONFIG_FILE, CUSTOM_KEYS, DRAFT_KEYS, DRAFT_PACKET_LIMIT, ROOT,
-                      RUNTIME, SETTING_KEYS, SOCKET, SOUND_KEYS, STATE, UI_FILE, USER_PACKS,
-                      chime_choices, config_status, cue, deck_name, import_pack, inhibited, load,
-                      locked, manifest, playback_timeout, preview_choice, refresh_ui, send_level,
-                      set_value, source_name, volume_percent)
+from settings import (CHIME_KEYS, CONFIG_FILE, CUSTOM_KEYS, DRAFT_KEYS, ROOT, RUNTIME, SETTING_KEYS,
+                      SOCKET, SOUND_KEYS, STATE, UI_FILE, USER_PACKS, chime_choices, config_status, cue,
+                      deck_name, import_pack, inhibited, load, locked, manifest, play_args,
+                      playback_timeout, preview_choice, refresh_ui, send_level, set_value, source_name,
+                      volume_percent)
 
 SERVICE = "hyprbro-fx-boombox.service"
 
@@ -47,10 +47,7 @@ def build_parser():
 
 
 def post(*words):
-    return post_packet(" ".join(words).encode("ascii"))
-
-
-def post_packet(packet):
+    packet = " ".join(words).encode("ascii")
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:
         control.setblocking(False)
         try:
@@ -80,58 +77,63 @@ def service_for(data):
 
 
 def preview(data, event, name):
+    """Play one sample because a person pressed play: make sound, or say why not."""
     if event == "pack" and name == "off":
-        return
+        raise ValueError("Off has no sample to play; it is silence")
     volume = volume_percent(name) if event == "volume" else data["volume"]
-    if event == "volume" and volume == 0:
-        return
+    if volume == 0:
+        raise ValueError("Boombox volume is zero, so the sample would be silent")
     path = preview_choice(data, event, name)
     if not path:
         raise ValueError("this pack has no cue for that event")
-    if not live() or not installed() or inhibited() or volume == 0:
+    if os.environ.get("HYPRBRO_NO_LIVE") == "1":
+        print("boombox: nothing played: live actions are switched off here (HYPRBRO_NO_LIVE)", file=sys.stderr)
         return
-    if event in DRAFT_KEYS:
-        value = str(volume) if event == "volume" else str(path)
-        packet = os.fsencode(f"try-draft {event} {value}")
-        if len(packet) > DRAFT_PACKET_LIMIT:
-            raise ValueError("audition path is too long")
-    else:
-        words = ("try-choice", event, name) if name is not None else ("try", event)
-        packet = " ".join(words).encode("ascii")
-    if post_packet(packet):
-        return
+    if not live():
+        raise ValueError("samples only play from your own desktop session")
+    audition(path, volume)
 
-    # Audition while Off without starting a service. Concurrent clicks are dropped.
-    from desktop import LOGIN, SESSION, Gio, GLib, compositor, connect_system, dnd_clear, play_args, properties, session_path
 
-    directory = compositor()
-    if directory is None:
-        return
+def output_problem():
+    """Why the default output cannot be heard, or None."""
     try:
-        with locked(RUNTIME):
-            if post_packet(packet):
-                return
-            started = time.monotonic()
-            bus = connect_system()
-            path_to_session = session_path(bus, directory)
-            if properties(bus, LOGIN, path_to_session, SESSION).get("LockedHint") is False and dnd_clear(directory) is True:
-                player = Gio.Subprocess.new(play_args(path, volume), Gio.SubprocessFlags.NONE)
-                deadline = time.monotonic() + playback_timeout(path)
-                loop = GLib.MainLoop()
+        state = subprocess.run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], capture_output=True,
+                               text=True, timeout=2, env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None  # Let the player report what is wrong.
+    words = state.stdout.split()
+    if state.returncode or words[:1] != ["Volume:"]:
+        return "there is no sound output to play through"
+    if "[MUTED]" in words:
+        return "your sound output is muted; unmute it and press play again"
+    if words[1:2] == ["0.00"]:
+        return "your system volume is at zero; turn it up and press play again"
+    return None
 
-                def check():
-                    locked_now = properties(bus, LOGIN, path_to_session, SESSION).get("LockedHint") is not False
-                    if inhibited() or locked_now or time.monotonic() >= deadline:
-                        player.force_exit()
-                        return GLib.SOURCE_REMOVE
-                    return GLib.SOURCE_CONTINUE
 
-                GLib.timeout_add(50, check)
-                player.wait_async(None, lambda *_: loop.quit())
-                loop.run()
-                time.sleep(max(0, .30 - (time.monotonic() - started)))
-    except (BlockingIOError, GLib.Error):
-        pass
+def audition(path, volume):
+    """A one-shot player of our own, so a failure is ours to report. The gates on automatic cues
+    (Off, switches, lock, Do Not Disturb, Send, Hold, Bail) do not apply."""
+    problem = output_problem()
+    if problem:
+        raise ValueError(problem)
+    limit = playback_timeout(path) + 4
+    try:
+        with locked(RUNTIME, patience=1.5):  # One at a time; wait out the tail of the last.
+            player = subprocess.run(play_args(path, volume, remembered=False), stdin=subprocess.DEVNULL,
+                                    capture_output=True, text=True, errors="replace", timeout=limit)
+    except BlockingIOError:
+        raise ValueError("another sample is still playing") from None
+    except FileNotFoundError as error:
+        if error.filename != "pw-play":
+            raise
+        raise ValueError("pw-play is missing (it comes with PipeWire), so samples cannot play") from None
+    except subprocess.TimeoutExpired:
+        raise ValueError("the sample never finished; the sound system is not responding") from None
+    if player.returncode:
+        lines = player.stderr.strip().splitlines()
+        reason = lines[-1] if lines else f"pw-play exited with status {player.returncode}"
+        raise ValueError(f"the sample could not play: {reason}")
 
 
 def payload():
@@ -270,7 +272,7 @@ def main(argv):
         watcher = "off" if data["pack"] == "off" else "listening" if SOCKET.is_socket() else "stopped"
         print(f"Boombox {data['pack']} · {data['volume']}% · {watcher} · Send {send_level()}")
         if inhibited():
-            print("Playback paused by Bail, Hold or Send.")
+            print("Automatic cues paused by Bail, Hold or Send.")
         print(f"Settings {CONFIG_FILE}")
     return 0
 

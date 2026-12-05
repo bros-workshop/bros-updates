@@ -136,12 +136,20 @@ def connect(args, reports):
         f"Use a fine-grained GitHub token for only {repo}. "
         "Grant Issues read/write and Metadata read. The token is saved in your system keyring."
     )
+    token = None
+    terminal = sys.stdin.isatty() and sys.stderr.isatty()
     if args.dialog:
         import report_dialog
 
-        token = report_dialog.prompt_token(prompt)
-    else:
-        if not sys.stdin.isatty() or not sys.stderr.isatty():
+        try:
+            token = report_dialog.prompt_token(prompt)
+        except report_dialog.Unavailable as exc:
+            if not terminal:
+                raise ValueError(f"{exc} Open a terminal and run bro signal connect.") from None
+            print(f"{exc} Asking in this terminal instead.", file=sys.stderr)
+            args.dialog = False
+    if not args.dialog:
+        if not terminal:
             raise ValueError("Open an interactive terminal or use bro signal connect --dialog.")
         print(prompt, file=sys.stderr)
         with warnings.catch_warnings():

@@ -96,6 +96,32 @@ def changes(fd):
         pos += n
 
 
+def effect_for(deck, choice, motif, picture, rain, garden, less_motion):
+    if choice == "still" or less_motion:
+        return ""
+    if choice == "blossoms":
+        return "blossoms-garden" if picture in garden else "blossoms"
+    if motif == "rain" and picture in rain:
+        return "rain"
+    if motif == "blossoms" and picture in garden:
+        return "blossoms-garden"
+    if motif == "blossoms" and deck != "gamergirl":
+        return "blossoms"
+    return ""
+
+
+def art_paths(root, store, paths):
+    out = set()
+    for path in paths:
+        art = root / "longboard/decks" / path
+        try:
+            digest = hashlib.sha256(art.read_bytes()).hexdigest()[:16]
+        except OSError:
+            continue
+        out.update((str(art), str(store / (digest + ".jpg")), str(art.resolve())))
+    return out
+
+
 def main():
     root = Path(os.environ["HYPRBRO_ROOT"])
     lib = Path(os.environ.get("HYPRBRO_LIB", Path.home()/".local/lib/hyprbro")) / "rain"
@@ -106,10 +132,11 @@ def main():
     ipc = Path(os.environ["XDG_RUNTIME_DIR"])/"hypr"/os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
     if os.getenv("HYPRBRO_NO_LIVE") == "1" and not ipc.resolve().is_relative_to(Path.home().parent):
         raise RuntimeError("sandbox requires private runtime directory")
-    art = root/"longboard/decks/hackerman/wallpaper.jpg"
-    digest = hashlib.sha256(art.read_bytes()).hexdigest()[:16]
     store = Path(os.getenv("XDG_DATA_HOME", Path.home()/".local/share"))/"hyprbro/wallpapers/files"
-    rain = {str(art), str(store/(digest+".jpg")), str(art.resolve())}
+    rain = art_paths(root, store, ["hackerman/wallpaper.jpg"])
+    garden = art_paths(root, store, ["gamergirl/wallpaper.jpg", "gamergirl/wallpaper-2.jpg"])
+    sys.path.insert(0, str(root / "longboard/lib"))
+    from longboard.optin import less_motion
     remembered = {}
     children = {}
     selector = selectors.DefaultSelector()
@@ -118,7 +145,7 @@ def main():
     selector.register(events, selectors.EVENT_READ, "ipc")
     libc = ctypes.CDLL(None, use_errno=True)
     fd = libc.inotify_init1(os.O_CLOEXEC)
-    for path in {state, config, deckpath.parent, rigpath.parent}:
+    for path in {state, state / "welcome", config, deckpath.parent, rigpath.parent}:
         if path.is_dir() and libc.inotify_add_watch(fd, os.fsencode(path), 0x3CC) < 0:
             raise OSError(ctypes.get_errno(), "inotify_add_watch", str(path))
     selector.register(fd, selectors.EVENT_READ, "files")
@@ -165,9 +192,15 @@ def main():
         for file in ("send", "rain.level"):
             if (state/file).exists() and (file=="rain.level" or not send):
                 level=(state/file).read_text().strip()
-        allowed = (deck.get("live", {}).get("wallpaper")=="rain" and walls.get("deck")==deck.get("name")
-                   and not lid_closed and level=="full-send" and read(rigpath).get("tier")!="potato"
-                   and not any((state/f).exists() for f in ("bailed", "rain.still", "rain.bailed")))
+        choice = read(state/"rain-choice.json").get("rain_choice", "auto")
+        if (state/"rain.still").exists():
+            choice = "still"
+        motif = deck.get("live", {}).get("wallpaper")
+        reduced = less_motion()
+        allowed = (choice != "still" and not reduced and (choice == "blossoms" or motif in ("rain", "blossoms"))
+                   and walls.get("deck")==deck.get("name") and not lid_closed and level=="full-send"
+                   and read(rigpath).get("tier")!="potato"
+                   and not any((state/f).exists() for f in ("bailed", "rain.bailed")))
         wanted = {}
         if allowed:
             palette = deck.get("palette", {})
@@ -185,8 +218,10 @@ def main():
                 ws = m["activeWorkspace"].get("id", -1)
                 if ws > 0:
                     remembered[name] = ws
-                if panel(walls, remembered.get(name, 1)) in rain and not covered(m, clients):
-                    wanted[name] = (str(m["scale"]), accent, bg, head)
+                picture = panel(walls, remembered.get(name, 1))
+                effect = effect_for(deck.get("name"), choice, motif, picture, rain, garden, reduced)
+                if effect and not covered(m, clients):
+                    wanted[name] = (str(m["scale"]), accent, bg, head, effect)
         for name, (args, child, _, retry_until) in list(children.items()):
             if wanted.get(name) != args:
                 stop_renderer(name)
@@ -232,7 +267,8 @@ def main():
                         dirty = True
                 elif key.data == "files":
                     names = set(changes(fd))
-                    dirty |= bool(names & {"rain.deck", "bailed", "rain.bailed", "rain.level", "rain.still", "send", "send.json",
+                    dirty |= bool(names & {"rain.deck", "bailed", "rain.bailed", "rain.level", "rain.still", "rain-choice.json",
+                                            "preferences.json", "state.json", "send", "send.json",
                                             deckpath.name, rigpath.name, "wallpapers.json"})
                 elif key.data == "renderer":
                     renderer_exited = True

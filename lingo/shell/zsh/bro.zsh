@@ -274,7 +274,7 @@ add-zsh-hook precmd __bro_rb_load   # a plain hook, outside zle: the gradient fo
 [[ -n $KITTY_WINDOW_ID ]] && printf '\e]1337;SetUserVar=lingo_marker=%s\a' "b2Zm"
 
 # ---- the welcome (HyprBro terminal only): terminal art sized to this window, the prompt on the last line
-if [[ -n $HYPRBRO_TERM ]]; then
+if [[ -n $HYPRBRO_TERM && -z $HYPRBRO_NO_WELCOME ]]; then
   () {
     local cfg=${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro} pref= p reserve
     [[ -r $cfg/lingo/welcome ]] && pref=$(<$cfg/lingo/welcome)
@@ -296,3 +296,19 @@ if [[ -n $HYPRBRO_TERM ]]; then
   }
   autoload -Uz add-zsh-hook && add-zsh-hook preexec __bro_welcome_stop
 fi
+
+# ---- "Next up": a sentence a finished command left for this terminal (bro tutorial's next part), typed at the
+# next prompt so Enter plays it. Only a fresh one (2 min), only for this tty, only `bro` and plain words.
+zmodload zsh/datetime 2>/dev/null
+__bro_next_command() {
+  local f=${XDG_RUNTIME_DIR:-/tmp/hyprbro-$UID}/hyprbro/lingo/next-command
+  [[ -r $f ]] || return 0
+  local -a l
+  l=("${(@f)$(<$f)}")
+  [[ ${l[1]} == $TTY ]] || return 0
+  command rm -f -- $f
+  (( ${+EPOCHSECONDS} && EPOCHSECONDS - ${l[2]:-0} < 120 )) || return 0
+  [[ ${l[3]} =~ "^bro [a-z' ]+\$" ]] && print -z -- "${l[3]}"
+  return 0
+}
+autoload -Uz add-zsh-hook && add-zsh-hook precmd __bro_next_command

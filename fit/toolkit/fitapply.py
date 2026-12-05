@@ -730,6 +730,33 @@ def cursor_theme_for(deck, level=None):
     return t["theme"], anim, t["stance"]
 
 
+def installed_theme(deck, level=None):
+    """The theme config files may name now. A HyprBro theme that is still being drawn is not named yet: its
+    still variant stands in if that exists, else the files keep naming the theme they named before."""
+    import looks
+    theme, anim, _stance = cursor_theme_for(deck, level)
+    t = looks.target(deck, anim)
+    if t["foreign"]:
+        return theme
+    data = os.environ.get("XDG_DATA_HOME") or os.path.join(home(), ".local", "share")
+
+    def on_disk(name):
+        return os.path.isfile(os.path.join(data, "icons", name, "cursors", "default"))
+
+    previous = None
+    try:
+        with open(cfg("uwsm", "env.d", "50-hyprbro-fit")) as f:
+            for line in f:
+                if line.startswith("export HYPRCURSOR_THEME="):
+                    previous = line.split("=", 1)[1].strip().strip("'")
+    except OSError:
+        pass
+    for name in (theme, looks.theme_name(t["look"], t["stance"], "still", t["style"]), previous):
+        if name and on_disk(name):
+            return name
+    return theme          # nothing of ours is built yet (a first install draws before it gets here)
+
+
 EVDI_PLANE = 64   # evdi (DisplayLink) reports the DRM default cursor plane, 64x64 (docs/perf/fit.md); i915 is 256
 
 
@@ -774,7 +801,7 @@ def apply(deck, do_gsettings=True, level=None):
     if gtk_theme == "HyprBro":
         gtk_theme = "adw-gtk3-dark" if dark else "adw-gtk3"
     icons = fitdeck.get(deck, "fit.icons", "HyprBro") or "HyprBro"
-    ctheme, _anim, _stance = cursor_theme_for(deck, level)
+    ctheme = installed_theme(deck, level)
     csize = cursor_size(deck)
     with_colors = fitdeck.get(deck, "fit.colors", "deck") != "noctalia"
 
@@ -1101,7 +1128,7 @@ def main():
     elif a.cmd == "fragment":
         # deliberately independent of the send level: core reloads Hyprland when a fragment changes, so the
         # fragment only changes with the deck; send switches the live cursor with hyprctl setcursor.
-        t, _a, _s = cursor_theme_for(deck, "full-send")
+        t = installed_theme(deck, "full-send")
         sys.stdout.write(lua_fragment(t, cursor_size(deck), fitdeck.get(deck, "cursor.buttons")))
     elif a.cmd == "cursor-theme":
         import looks
@@ -1115,7 +1142,7 @@ def main():
         print("%s %d %s %s %s %s" % (t, cursor_size(deck), anim, stance, tg["style"], tg["look"] or "-"))
     elif a.cmd == "env":
         led = Ledger()
-        t = a.theme or cursor_theme_for(deck, a.level)[0]
+        t = a.theme or installed_theme(deck, a.level)
         write_owned(led, cfg("uwsm", "env.d", "50-hyprbro-fit"), env_dropin(t, cursor_size(deck)))
         write_owned(led, os.path.join(home(), ".icons", "default", "index.theme"), default_cursor_index(t))
         led.save()
@@ -1124,8 +1151,9 @@ def main():
         t, anim, stance = cursor_theme_for(deck, a.level)
         size = cursor_size(deck)
         led = Ledger()
-        write_owned(led, cfg("uwsm", "env.d", "50-hyprbro-fit"), env_dropin(t, size))
-        write_owned(led, os.path.join(home(), ".icons", "default", "index.theme"), default_cursor_index(t))
+        named = installed_theme(deck, a.level)
+        write_owned(led, cfg("uwsm", "env.d", "50-hyprbro-fit"), env_dropin(named, size))
+        write_owned(led, os.path.join(home(), ".icons", "default", "index.theme"), default_cursor_index(named))
         led.save()
         print("%s %d %s %s" % (t, size, anim, stance))
     elif a.cmd == "launchers":

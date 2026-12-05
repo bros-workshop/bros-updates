@@ -38,11 +38,7 @@ fi
 
 sub="${1:-help}"
 [ $# -gt 0 ] && shift
-# `bro mouse options`, `bro lock settings`: explore an area in plain words. These read as a sentence even when the
-# first word is a real move, so they go to the phrasebook before the move sees a word it does not know.
-if [ $# -eq 1 ] && [ -x "$say" ]; then
-    case "$1" in options | settings) exec "$say" "$sub" "$1" ;; esac
-fi
+spoken_sub=$sub
 case "$sub" in
     deck) sub=longboard ;;
     -h | --help) sub=help ;;
@@ -88,24 +84,34 @@ is_sentence() {
     [[ "$routes" == *$'\npair '"$1 $w"$'\n'* ]]
 }
 
+# Match complete, cataloged argv without letting one quoted operand impersonate several.
+known_argv() {
+    local word known
+    [ -r "$R/lingo/catalog/rescue-known" ] || return 1
+    for word; do
+        case "$word" in *[!a-zA-Z0-9_.+-]*|'') return 1 ;; esac
+    done
+    known=$'\n'"$(<"$R/lingo/catalog/rescue-known")"$'\n'
+    [[ "$known" == *$'\n'"$*"$'\n'* ]]
+}
+
 if [ "$sub" != help ] && find_sub "$sub"; then
     # moves run hooks / write files: refuse a half-sandboxed environment (bail/unbail check it themselves)
     bro_env_sane || exit 78
+    # An area's "options" or "settings" is an exploratory phrase when the move
+    # has no native command of that name (for example, "bro lock settings").
+    if [[ $# -eq 1 && ( $1 == options || $1 == settings ) && -x "$say" ]]; then
+        known_argv "$sub" "$1" && exec "$cmd" "$1"
+        exec "$say" "$spoken_sub" "$1"
+    fi
     case "$sub" in set|get|list|try|reset) exec "$cmd" "$@" ;; esac
     if [ $# -gt 0 ] && is_sentence "$sub" "$1"; then exec "$say" "$sub" "$@"; fi
+    # Core install and uninstall take flags only. An app name is a Lingo sentence.
+    if [ "$#" -gt 0 ] && [[ "$1" != -* ]] && [ -x "$R/apps/bin/bro-apps" ] && [ -x "$say" ]; then
+        case "$sub" in install|uninstall) exec "$say" "$sub" "$@" ;; esac
+    fi
     if [ "$#" -gt 0 ] && [ -r "$R/lingo/catalog/rescue.bash" ]; then
-        # A shipped, complete argv takes the same exec path as before. Separate words
-        # before joining so a single quoted operand can never impersonate two arguments.
-        if [[ -r "$R/lingo/catalog/rescue-known" ]]; then
-            simple=1
-            for word; do
-                case "$word" in *[!a-zA-Z0-9_.+-]*|'') simple=0; break ;; esac
-            done
-            if (( simple )); then
-                known=$'\n'"$(<"$R/lingo/catalog/rescue-known")"$'\n'
-                [[ "$known" == *$'\n'"$sub $*"$'\n'* ]] && exec "$cmd" "$@"
-            fi
-        fi
+        known_argv "$sub" "$@" && exec "$cmd" "$@"
         # Generated from the catalog. A valid command stays in this shell until exec.
         . "$R/lingo/catalog/rescue.bash"
         if bro_usage_miss "$sub" "$@"; then

@@ -1,0 +1,9 @@
+{
+  "name": "apps",
+  "title": "Apps",
+  "description": "Find, install, and remove apps without changing BrOS system packages.",
+  "order": 85,
+  "pacman": ["flatpak", "python", "quickshell", "qt6-declarative"],
+  "aur": [],
+  "optional": false
+}

@@ -4,7 +4,7 @@
 EVENTS = {
     "lock": True, "unlock": True, "login": True, "welcome": True, "power-menu": True,
     "shutdown": True, "reboot": True, "sleep": True, "deck": True,
-    "kickflip": True, "window-open": False, "window-close": False,
+    "kickflip": False, "window-open": False, "window-close": False,
     "notification": True, "volume-tick": True, "screenshot": True,
     "charger-in": True, "charger-out": True, "low-battery": True,
     "send-level": True, "usb-in": False, "usb-out": False, "denied": True,
@@ -15,7 +15,8 @@ OBSERVED = {
     "deck", "kickflip", "window-open", "window-close",
     "charger-in", "charger-out", "low-battery", "send-level", "usb-in", "usb-out", "volume-tick", "screenshot", "logout", "workspace", "update-available",
 }
-SPEECH_PACKS = {"voice-bro", "voice-neutral"}
+# Packs recorded by a person: the shipped WAVs are the source and nothing renders them.
+RECORDED_PACKS = {"voice-bro", "voice-neutral", "schwomp"}
 PACKS = {
     "glass": "Clean glass chimes, air and a soft sub thump.",
     "arcade": "Rounded 8-bit pulses and bright token blips.",
@@ -28,6 +29,7 @@ PACKS = {
     "console": "Evolving pads and glassy bells for a slow reveal.",
     "voice-bro": "Spoken desktop cues with casual Bro phrasing.",
     "voice-neutral": "Spoken desktop cues with plain status announcements.",
+    "schwomp": "The mouth sounds pack.",
 }
 
 CHIMES = {
@@ -42,6 +44,7 @@ CHIMES = {
     "console": "Console",
     "voice-bro": "Bro Voice",
     "voice-neutral": "Neutral Voice",
+    "schwomp": "Schwomp",
     "strings": "String Rise",
     "ident": "Three-Note Ident",
 }

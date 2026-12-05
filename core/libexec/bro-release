@@ -121,7 +121,6 @@ case "$cmd" in
             [[ "$id" =~ ^[0-9a-f]{12,64}$ ]] && [ -f "$rel/$id/.hyprbro-release" ] || bro_die "invalid staged release"
             switch_to "$id"
             if [ "$restart" = 1 ]; then
-                restart_services
                 # The legacy updater saves its success record after this final
                 # refresh. Only then does the root monitor commit the handoff.
                 if [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
@@ -137,6 +136,19 @@ case "$cmd" in
                     HYPRBRO_ROOT="$rel/$id" /usr/bin/setpriv --no-new-privs -- \
                         /usr/bin/python3 -IB "$rel/$id/core/lib/update.py" activate-legacy-components ||
                         printf '%s\n' 'BrOS updated. Setup for the new desktop components will retry during the next update.'
+                elif [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
+                    [ "${HYPRBRO_UPDATE_COMPONENT_CONTROLLER:-}" != 1 ] &&
+                    [ -d "$HYPRBRO_STATE/dormant-components" ]; then
+                    HYPRBRO_ROOT="$rel/$id" /usr/bin/setpriv --no-new-privs -- \
+                        /usr/bin/python3 -IB "$rel/$id/core/lib/update.py" activate-legacy-components --resume-only ||
+                        printf '%s\n' 'BrOS updated. Setup for the returning desktop components will retry during the next update.'
+                fi
+                if [ "${HYPRBRO_UPDATE_COMPONENT_CONTROLLER:-}" != 1 ]; then
+                    # A legacy controller still owns the transaction. Report runtime
+                    # problems while letting it save the release and finish the root handoff.
+                    # Its final success line belongs to the installed legacy updater.
+                    /usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/service_readiness.py" after-update ||
+                        bro_warn "could not check desktop services — see bro doctor"
                 fi
             fi
             exit

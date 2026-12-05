@@ -4,6 +4,24 @@
   "about": "Wallpapers shipped with BrOS besides the decks' own art. `pick: true` = a BrOS pick (Mike's own favorites): pickers mark it with the rainbow star.",
   "wallpapers": [
     {
+      "id": "gamer-girl-headset",
+      "file": "../decks/gamergirl/neon-headset.jpg",
+      "title": "Gamer Girl · Neon Headset",
+      "blurb": "a cat-ear headset outlined above pink LED strips"
+    },
+    {
+      "id": "gamer-girl-keycaps",
+      "file": "../decks/gamergirl/neon-keycaps.jpg",
+      "title": "Gamer Girl · Neon Keycaps",
+      "blurb": "white and pink keycaps on a backlit gaming desk"
+    },
+    {
+      "id": "gamer-girl-neon",
+      "files": ["../decks/gamergirl/neon-headset.jpg", "../decks/gamergirl/neon-keycaps.jpg"],
+      "title": "Gamer Girl · Neon Desk",
+      "blurb": "the headset and keyboard as a two-workspace set"
+    },
+    {
       "id": "mikes-shot",
       "file": "mikes-shot.jpg",
       "title": "Mike's Shot",

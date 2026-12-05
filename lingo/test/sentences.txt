@@ -26,7 +26,7 @@ what's my rig|bro rig
 kill firefox|bro kill firefox
 how do i save battery|bro how save battery
 what can i say|bro say
-please make the fire blue|bro set deck spirit
+please make the fire blue|bro set fx spirit
 stay awake for an hour|bro zone inhibit 3600
 set a 25 minute timer for pizza|bro bar timer 25m pizza
 ride golden era|bro deck ride golden-era

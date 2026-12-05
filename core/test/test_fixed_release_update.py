@@ -125,7 +125,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
         else:
             raise AssertionError("Expected root package recovery refusal")
         assert output.getvalue() == "Rolling back to your previous BrOS release…\n"
-        assert events == ["discover", "restore"]
+        assert events == ["discover", "prerequisites", "restore"]
         assert managed.read_bytes() == b"new desktop"
         events.clear()
         refuse_restore = False
@@ -139,17 +139,27 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
             raise AssertionError("Expected the desktop refresh to fail")
         assert output.getvalue() == "Rolling back to your previous BrOS release…\n"
         assert update.read(record, {})["pending"]["fixed_undo"]
-        assert events == ["discover", "restore", "prerequisites", "flip", "desktop"]
+        assert events == ["discover", "prerequisites", "restore", "prerequisites", "flip", "desktop"]
         refresh.side_effect = None
-        with redirect_stdout(StringIO()) as output:
-            update.apply({"channel": "stable"}, "undo")
-        assert output.getvalue().splitlines() == [
-            "Rolling back to your previous BrOS release…", "Rolled back. You're on v2026.11.0 again.",
-        ]
+        def readiness(*, restart):
+            assert restart
+            assert "pending" not in update.read(record, {})
+            assert managed.read_bytes() == b"old desktop"
+            assert not introduced.exists()
+            return True
+
+        with patch.object(update, "verify_services", side_effect=readiness), redirect_stdout(StringIO()) as output:
+            try:
+                update.apply({"channel": "stable"}, "undo")
+            except update.UpdateError as error:
+                assert str(error).startswith("The release is installed.")
+            else:
+                raise AssertionError("Expected the remaining service failure after undo")
+        assert output.getvalue().splitlines() == ["Rolling back to your previous BrOS release…"]
         saved = update.read(record, {})
         assert saved["current"] == old and saved["snapshots"]["fixed_release"] == "42"
         assert "pending" not in saved and "previous" not in saved
-        assert events[5:] == ["restore", "prerequisites", "flip", "desktop"]
+        assert events[6:] == ["restore", "prerequisites", "flip", "desktop"]
         assert managed.read_bytes() == b"old desktop"
         assert unrelated.read_bytes() == b"new save"
         assert not introduced.exists()

@@ -307,6 +307,25 @@ class Contract(unittest.TestCase):
         self.command("audition", "boombox", "lock")
         self.assertEqual(self.calls(), [["boombox", "try", "lock"]])
 
+    def test_switched_off_event_still_auditions(self):
+        self.page["id"] = "boombox"
+        self.page["sections"][0]["options"].append({"key": "lock", "type": "toggle"})
+        self.write(self.page_file, self.page)
+        cfg = self.home / "config/hyprbro/boombox.toml"
+        for pack in ("glass", "off"):
+            config = f'pack = "{pack}"\nvolume = 20\n[events]\nlock = "off"\n'
+            cfg.write_text(config)
+            sample = self.command("sound", "boombox", "lock", "false")
+            self.assertTrue(sample["playable"])
+            self.assertTrue(Path(sample["image"]).is_file())
+            self.command("audition", "boombox", "lock", "false")
+            self.assertEqual(cfg.read_text(), config)
+        cfg.write_text(config.replace("volume = 20", "volume = 0"))
+        self.assertEqual(self.command("sound", "boombox", "lock", "false")["silent_reason"],
+                         "Boombox volume is zero.")
+        self.command("audition", "boombox", "lock", "false", ok=False)
+        self.assertEqual(self.calls(), [["boombox", "try", "lock"]] * 2)
+
     def test_sound_controls_only_audition_owner_supported_values(self):
         self.page["id"] = "boombox"
         self.page["sections"][0]["options"].extend([
@@ -316,7 +335,7 @@ class Contract(unittest.TestCase):
         clip = str(ROOT / "boombox/packs/glass/login.wav")
         (self.home / "config/hyprbro/boombox.toml").write_text(
             'pack = "glass"\nvolume = 20\n[custom]\nlogin = ' + json.dumps(clip))
-        for key, candidate in (("volume", 25), ("volume", True), ("login", False),
+        for key, candidate in (("volume", 25), ("volume", True),
                                ("custom-login", "/no/such/file"), ("import-directory", "")):
             self.command("audition", "boombox", key, json.dumps(candidate), ok=False)
         self.assertEqual(self.calls(), [])

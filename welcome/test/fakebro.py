@@ -68,7 +68,8 @@ def main(argv):
         print(f"bro {head}: refused by the test (FAKEBRO_FAIL)", file=sys.stderr)
         log(argv, 1)
         return 1
-    if head in ("deck", "longboard", "wallpaper") or (head == "zone" and argv[1:2] in (["get"], ["set"])):
+    if (head in ("deck", "longboard", "wallpaper") or argv[:2] == ["fx", "get"]
+            or (head == "zone" and argv[1:2] in (["get"], ["set"]))):
         rc = real(argv)
         log(argv, rc)
         return rc
@@ -152,7 +153,7 @@ def main(argv):
         elif len(argv) > 3:
             s["plasma"]["look"] = argv[3]
     elif head == "boombox":
-        bb = s.setdefault("boombox", {"pack": "off", "volume": 20, "events": dict.fromkeys(("window-close", "window-open", "workspace", "usb-in", "usb-out"), "off")})
+        bb = s.setdefault("boombox", {"pack": "off", "volume": 20, "events": dict.fromkeys(("kickflip", "window-close", "window-open", "workspace", "usb-in", "usb-out"), "off")})
         sub = argv[1] if len(argv) > 1 else ""
         if sub == "list":
             out = []

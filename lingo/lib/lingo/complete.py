@@ -301,7 +301,7 @@ def zsh_highlight(cat) -> str:
              "level": [v for v, _d in values.send_levels()] + ["auto"] + list(grammar.LEVEL_SYN),
              "fire": [v for v, _d in values.drip_fire()] + list(grammar.FIRE_SYN),
              "open": [v for v, _d in values.drip_open()], "close": [v for v, _d in values.drip_close()],
-             "saver": ["starfield", "plasma", "burnout", "glitch"], "profile": ["cockpit", "hud", "island"]}
+             "saver": [v for v, _d in grammar.SAVERS] + list(grammar.SAVER_SYN), "profile": ["cockpit", "hud", "island"]}
     by = {}
     for ph in grammar.phrases(cat):
         for pat in ph.patterns:

@@ -1,0 +1,2 @@
+type = "small"
+text = "After updating or going back a release, BrOS checks that your desktop services are running and starts any that should be on. If something still needs attention, bro doctor tells you which service."

@@ -6,7 +6,7 @@
 _pkgname=noctalia
 pkgname=bros-qoopa
 pkgver=5.6.0
-pkgrel=1.8
+pkgrel=1.9
 pkgdesc='BrOS Qoopa, the BrOS Wayland desktop shell'
 arch=('x86_64')
 url='https://github.com/noctalia-dev/noctalia'
@@ -64,7 +64,7 @@ provides=("noctalia=${pkgver}-${pkgrel}")
 conflicts=('noctalia')
 replaces=('noctalia')
 source=("${pkgname}-${pkgver}.tar.gz")
-sha256sums=('345c8decb9b409a99798e489ecc4644bc5702462e59751a6d0d72c79e8b3b4d2')
+sha256sums=('76af76a9a8aedd31f4b22a7babc79ec6765b693b4de0d0ff35f4c3d6af02387d')
 
 build() {
   CFLAGS+=" -march=x86-64 -mtune=generic"

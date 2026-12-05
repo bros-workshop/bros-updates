@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Recorded sound packs"
+lines = ["Bro Voice and Neutral Voice use new recordings.", "Schwomp is a full pack of mouth sounds, including the tiny clicks and blips."]
+reach = "bro set sound pack schwomp or SUPER+X → Customize → Sounds"

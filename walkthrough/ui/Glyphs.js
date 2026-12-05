@@ -1,0 +1,25 @@
+// The homes of the town (data/map.toml `glyph`): line drawings on a 24 x 24 grid, drawn as neon strokes.
+// Sharp corners and straight lines (house style: sharp, not curvy).
+.pragma library
+
+var paths = {
+    house: "M2 12 L12 3 L22 12 M5 10 L5 21 L19 21 L19 10 M10 21 L10 15 L14 15 L14 21",
+    lockhouse: "M2 12 L12 3 L22 12 M5 10 L5 21 L19 21 L19 10 M9 15 L15 15 L15 20 L9 20 Z M10 15 L10 12.5 L14 12.5 L14 15",
+    warehouse: "M2 21 L2 9 L12 4 L22 9 L22 21 Z M5.5 21 L5.5 15.5 L11 15.5 L11 21 M13 21 L13 15.5 L18.5 15.5 L18.5 21 M8.5 15.5 L8.5 11.5 L15.5 11.5 L15.5 15.5",
+    signpost: "M12 3 L12 22 M12 5 L19.5 5 L22 7.5 L19.5 10 L12 10 M12 12.5 L4.5 12.5 L2 15 L4.5 17.5 L12 17.5 M9 22 L15 22",
+    guesthouse: "M2 20 L12 5 L22 20 Z M12 11 L13.2 13.8 L16 14 L13.8 15.8 L14.6 18.6 L12 17 L9.4 18.6 L10.2 15.8 L8 14 L10.8 13.8 Z",
+    tower: "M5 3 L5 21 M12 3 L12 21 M19 3 L19 21 M2.5 8 L7.5 8 M9.5 15 L14.5 15 M16.5 10.5 L21.5 10.5",
+    workshop: "M5 3 L16 3 L19 6 L19 21 L5 21 Z M16 3 L16 6 L19 6 M8 9 L16 9 M8 12.5 L16 12.5 M8 16 L13 16",
+    tent: "M4 4 L20 4 L20 15 L15 20 L4 20 Z M15 20 L15 15 L20 15 M7.5 9 L16.5 9 M7.5 12.5 L13 12.5",
+    rocket: "M12 2 L16 8 L16 16 L8 16 L8 8 Z M8 11.5 L4.5 16 L8 16 M16 11.5 L19.5 16 L16 16 M10 16 L12 21.5 L14 16 M10.5 9 L13.5 9",
+    clock: "M12 3 L18.4 5.6 L21 12 L18.4 18.4 L12 21 L5.6 18.4 L3 12 L5.6 5.6 Z M12 7 L12 12 L16 14.5 M3 5 L5.6 5.6 L5 3",
+    plug: "M9 2 L9 7 M15 2 L15 7 M6 7 L18 7 L18 12 L15 16 L9 16 L6 12 Z M12 16 L12 22",
+    pulse: "M2 12 L7 12 L9 6 L12 18 L15 8 L17 12 L22 12",
+    chip: "M7 7 L17 7 L17 17 L7 17 Z M10 10 L14 10 L14 14 L10 14 Z M9.5 4 L9.5 7 M14.5 4 L14.5 7 M9.5 17 L9.5 20 M14.5 17 L14.5 20 M4 9.5 L7 9.5 M4 14.5 L7 14.5 M17 9.5 L20 9.5 M17 14.5 L20 14.5",
+    board: "M3 4.5 L21 4.5 L21 16.5 L3 16.5 Z M8 16.5 L6 21 M16 16.5 L18 21 M6.5 8.5 L13.5 8.5 M6.5 12.5 L17 12.5",
+    stick: "M7.5 9 L16.5 9 L16.5 21 L7.5 21 Z M9.5 3 L14.5 3 L14.5 9 L9.5 9 Z M11 5 L11 6.5 M13 5 L13 6.5 M10.5 13 L13.5 13",
+    antenna: "M12 11 L12 22 M8 22 L16 22 M8.5 5.5 L6.5 8 L6.5 12 L8.5 14.5 M15.5 5.5 L17.5 8 L17.5 12 L15.5 14.5 M5 3 L2.5 7 L2.5 13 L5 17 M19 3 L21.5 7 L21.5 13 L19 17 M11 9 L13 9 L13 11 L11 11 Z",
+    slash: "M15 2 L9 22"
+};
+
+function path(name) { return paths[name] || paths.board; }

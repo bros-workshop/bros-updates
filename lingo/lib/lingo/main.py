@@ -91,6 +91,11 @@ def run_builtin(handler, argv, cat=None):
     item = cat.handlers.get(handler)
     if item is None:
         return 64
+    if handler == "whats-new":
+        from . import env
+        sys.path.insert(0, str(env.ROOT / "core/lib"))
+        from whats_new import installed
+        return installed(argv, env.ROOT)
     if handler == "misses":
         from . import misses
         return misses.cli(argv, item, cat)

@@ -90,7 +90,13 @@ for f in "$comp"/fonts/*/*; do
     [ -f "$f" ] && bro_put "$f" "$lib/fonts/${f#"$comp"/fonts/}" 0644
 done
 
-bro_dry_run || customize_page
+if ! bro_dry_run; then
+    customize_page
+    bro_put "$comp/customize/password.json" "$share/password.json"
+    for image in "$comp"/customize/password/*.webp; do
+        bro_put "$image" "$share/password/${image##*/}"
+    done
+fi
 
 # SUPER+L runs the release's `bro` (docs/COMPONENTS.md §10): ~/.local/bin/bro, else release/current (or the
 # checkout before the first release) - never a path inside a working tree that agents are editing

@@ -60,7 +60,7 @@ typedef struct { float r, g, b, a; } rgba;
 enum style { STYLE_CRT = 0, STYLE_GLASS, STYLE_PLAIN };   // lock/unlock transition (plain = no GPU at all)
 enum send_level { SEND_FULL = 0, SEND_CHILL, SEND_LOCKED_IN };
 enum others { OTHERS_CLOCK = 0, OTHERS_FULL, OTHERS_BLANK };
-enum motif { MOTIF_RING = 0, MOTIF_STAR, MOTIF_FLAME, MOTIF_GRID };
+enum motif { MOTIF_RING = 0, MOTIF_STAR, MOTIF_FLAME, MOTIF_GRID, MOTIF_BLOSSOM };
 enum clockfmt { CLOCK_AUTO = 0, CLOCK_24H, CLOCK_12H };
 enum dots { DOTS_GEMS = 0, DOTS_DOTS, DOTS_DIAMONDS };  // password glyphs
 enum slider { SLIDER_NEON = 0, SLIDER_CLASSIC };       // neon glass (house style) or the iOS-6 knob
@@ -236,7 +236,6 @@ bool auth_start(struct auth *a, const char *service, const char *password, size_
 // Reads what is available; returns AUTH_PENDING until the helper finished. msg gets PAM's last message.
 enum auth_result auth_poll(struct auth *a, char *msg, size_t msgsz);
 void auth_cancel(struct auth *a);
-int faillock_attempts_left(const char *service);  // -1 = unknown / no faillock in the stack
 // the same, plus when a lockout ends (wall clock; 0 = not locked out or unknown, -1 = only an admin can reset it)
 int faillock_status(const char *service, time_t *locked_until);
 

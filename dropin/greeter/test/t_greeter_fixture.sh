@@ -47,6 +47,9 @@ gen compact --deck "$decks/hellfire/deck.json" --size 1024x600 >/dev/null
 # --- the page, in the fixture
 f=$(shoot "$out/golden" "$out/err" 1280x800 error)
 grep -q '"nope. try again, BrOS."' <<<"$(fact texts "$f")" && ok "wrong password: house copy" || bad "wrong-password copy: $(fact texts "$f")"
+f=$(shoot "$out/golden" "$out/lockout" 1280x800 lockout)
+grep -Fq 'The account is locked due to 6 failed logins. (1 minute left to unlock)' <<<"$(fact texts "$f")" \
+    && ok "lockout: PAM message survives the generic failure" || bad "lockout copy: $(fact texts "$f")"
 f=$(shoot "$out/golden" "$out/to" 1280x800 timeout)
 grep -q '"no answer. try again, BrOS."' <<<"$(fact texts "$f")" && ok "no answer: house copy" || bad "timeout copy: $(fact texts "$f")"
 f=$(shoot "$out/golden" "$out/caps" 1280x800 caps)

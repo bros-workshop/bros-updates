@@ -292,6 +292,7 @@ title = "Screenshot"
 summary = "region to clipboard (SHIFT: to ~/Pictures/Screenshots, SUPER: full screen)"
 group = "system"
 names = ["screenshot", "screen capture"]
+body = "Tap PrtSc and drag over the area to copy. Keyboards that send SysRq or Selective Screenshot can open the same selector. To see what your key sends, open Shortcuts with `SUPER + /`, click a shortcut, click the recording area, and press PrtSc. Read the keycaps, then click Cancel."
 [[key]]
 chord = "SUPER + P"
 title = "Color picker"
@@ -391,7 +392,7 @@ theme = "what's going on"
 summary = "the full health check"
 
 [[phrase]]
-say = ["what changed", "what is new", "what happened", "what did i change", "what just changed", "what was updated", "show me what changed"]
+say = ["what changed", "what happened", "what did i change", "what just changed", "what was updated", "show me what changed"]
 run = "changes"
 theme = "what's going on"
 summary = "decks, levels, bails, installs, upgrades — newest last"

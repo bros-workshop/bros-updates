@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from events import CHIMES, EVENTS, MEDLEY, PACKS, SPEECH_PACKS, WELCOME_CHIMES
+from events import CHIMES, EVENTS, MEDLEY, PACKS, RECORDED_PACKS, WELCOME_CHIMES
 from tools.art import cover
 from tools.scores import SCORES
 from tools.voices import RATE, fade, instrument, noise, sine
@@ -37,6 +37,7 @@ COLORS = {
     "glass": "#45f9f0", "arcade": "#fb6de5", "crt": "#b3ff66", "skate": "#ffa760",
     "lofi": "#ffbb74", "jazz": "#e5c86c", "kalimba": "#65ffa9", "club": "#f35383",
     "console": "#9eb4ff", "voice-bro": "#ffac70", "voice-neutral": "#99d9ff",
+    "schwomp": "#c59bff",
 }
 QUIET = {"window-open", "window-close", "volume-tick", "workspace"}
 
@@ -258,7 +259,7 @@ def join_cues(clips, gap):
     return np.concatenate([piece for pcm in clips[:-1] for piece in (pcm, tail)] + [clips[-1]])
 
 
-def speech_pcm(pack, event):
+def recorded_pcm(pack, event):
     path = ROOT / "packs" / pack / f"{event}.wav"
     with wave.open(str(path), "rb") as clip:
         if (clip.getframerate(), clip.getsampwidth(), clip.getnchannels()) != (RATE, 2, 1):
@@ -271,8 +272,8 @@ def named_chimes(shots, reviews):
     extras = ROOT / "packs/chimes"
     extras.mkdir(exist_ok=True)
     for name in CHIMES:
-        if name in SPEECH_PACKS:
-            continue  # Speech chime choices play the packaged event WAVs directly.
+        if name in RECORDED_PACKS:
+            continue  # Recorded chime choices play the packaged event WAVs directly.
         for event in ("welcome", "login"):
             if name in PACKS:
                 pcm = synth(name, event)
@@ -307,8 +308,8 @@ def main():
         clips = {}
         tiles = []
         for event in EVENTS:
-            if pack in SPEECH_PACKS:
-                pcm = speech_pcm(pack, event)
+            if pack in RECORDED_PACKS:
+                pcm = recorded_pcm(pack, event)
             else:
                 pcm = synth(pack, event)
                 wav(directory / f"{event}.wav", pcm)
@@ -321,7 +322,7 @@ def main():
                          f'src="../packs/{pack}/{event}.wav"></audio></article>')
         cover(directory / "preview.png", pack, COLORS[pack])
         wav(directory / "medley.wav", join_cues([clips[event] for event in MEDLEY], .20))
-        if pack in SPEECH_PACKS:
+        if pack in RECORDED_PACKS:
             label = CHIMES[pack]
             tour = f"../packs/{pack}/medley.wav"
             player_label = f"{label} four-cue medley"

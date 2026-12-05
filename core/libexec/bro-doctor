@@ -9,6 +9,7 @@ set -uo pipefail
 . "$HYPRBRO_ROOT/core/lib/doctor-health.sh"
 json=0
 case "${1:-}" in --json) json=1 ;; -h | --help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; "") ;; *) bro_die "doctor: unknown option '$1'" ;; esac
+export HYPRBRO_DOCTOR_READ_ONLY=1
 results=() # "status<TAB>name<TAB>text"
 add() { results+=("$1"$'\t'"$2"$'\t'"$3"); }
 
@@ -89,6 +90,9 @@ fi
 doctor_session
 doctor_secure_boot ""
 doctor_encryption ""
+while IFS=$'\t' read -r status unit reason; do
+    add "$status" "$unit" "$reason"
+done < <(python3 -IB "$HYPRBRO_ROOT/core/lib/service_readiness.py")
 
 # ------------------------------------------------------------------------------------------- components
 # only installed components (the registry); a component that isn't installed is not a problem

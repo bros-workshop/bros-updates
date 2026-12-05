@@ -34,3 +34,7 @@ qoopa/*
 
 # Signed package inventory preserves upstream package metadata.
 core/update/fixed-release-data/lock.json
+
+# The persisted update journal uses this field name.
+core/lib/fixed_release_apply.py cancelled_app_installs
+core/test/t_fixed_release_retirements.py cancelled_app_installs

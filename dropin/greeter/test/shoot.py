@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as td:
     open(w, "w").write(src)
     # offscreen platform + the RHI OpenGL backend (pbuffer, nothing shown on any screen): the default software
     # backend would drop MultiEffect (the avatar crop) and misrepresent what SDDM draws
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QT_FORCE_STDERR_LOGGING="1",
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND=os.environ.get("FIXTURE_QT_BACKEND", "rhi"), QT_FORCE_STDERR_LOGGING="1",
                QSG_RHI_BACKEND=os.environ.get("FIXTURE_RHI", "opengl"), QT_SCALE_FACTOR=os.environ.get("FIXTURE_SCALE", "1"))
     r = subprocess.run(["qml6", w, "--", theme, prefix, size, scenario, icon], env=env, timeout=60,
                        capture_output=True, text=True)

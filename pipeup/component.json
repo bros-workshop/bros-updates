@@ -1,0 +1,9 @@
+{
+  "name": "pipeup",
+  "title": "Pipe Up",
+  "description": "BrOS's own dialogs: when a component needs a line of text, a secret or to show you a page of text, the desktop pipes up with a card in the deck's colors, and your answer goes back over a private pipe.",
+  "order": 24,
+  "pacman": ["python", "quickshell", "qt6-declarative", "wl-clipboard"],
+  "aur": [],
+  "optional": false
+}

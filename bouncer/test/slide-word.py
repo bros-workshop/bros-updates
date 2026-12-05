@@ -114,7 +114,12 @@ def main(home):
         with Image.open(home / "night" / f"word-{i:03}.png") as im:
             diff = ImageChops.difference(im.convert("RGB"), disabled)
         if i == 30:
-            assert not diff.getbbox(), "custom text changed during the clear beat"
+            # The split and unsplit shaders can round antialiased prefix pixels differently.
+            prefix_box = (left, top, suffix_first, bottom)
+            prefix_diff = diff.crop(prefix_box)
+            assert max(high for _, high in prefix_diff.getextrema()) <= 1, "custom text changed during the clear beat"
+            diff.paste((0, 0, 0), prefix_box)
+            assert not diff.getbbox(), "pixels outside the custom prefix changed during the clear beat"
         else:
             assert diff.crop((left, top, third_last + 1, bottom)).getbbox(), "third stayed still"
             assert diff.crop((eye_first, top, eye_last + 1, bottom)).getbbox(), "eye stayed still"

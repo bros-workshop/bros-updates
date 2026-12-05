@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Apps"
+lines = ["Find apps like Discord in the launcher, or browse picks from Flathub.", "See download size and access before installing apps in your account.", "In Welcome, Open Apps takes you to Flathub, and Steam sign-in appears when your BrOS release provides Steam."]
+reach = "Apps in the launcher or SUPER+X → Apps"

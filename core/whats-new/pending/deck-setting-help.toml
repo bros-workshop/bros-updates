@@ -1,0 +1,2 @@
+type = "small"
+text = "If you leave out a setting or value in `bro deck set`, BrOS shows you what to enter."

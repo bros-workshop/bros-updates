@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # topshelf/test/hooks-test.sh - run every Top Shelf hook against a throwaway HOME (never the live one).
-# Seeds the sandbox with copies of the real Noctalia config.toml/settings.toml, checks file effects, validates
+# Seeds the sandbox with a copy of Noctalia config.toml and synthetic plugin settings, checks file effects, validates
 # the merged Noctalia config with `noctalia config validate`, and that uninstall leaves the user's files alone.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -11,7 +11,7 @@ export TMPDIR="$REAL_HOME/.cache/hyprbro/tmp/topshelf"
 mkdir -p "$TMPDIR"
 rm -rf "$SB"; mkdir -p "$SB/.config/noctalia" "$SB/.local/state/noctalia"
 cp "$REAL_HOME/.config/noctalia/config.toml" "$SB/.config/noctalia/" 2>/dev/null || : > "$SB/.config/noctalia/config.toml"
-cp "$REAL_HOME/.local/state/noctalia/settings.toml" "$SB/.local/state/noctalia/" 2>/dev/null || true
+printf '[plugins]\nenabled = [ "fixture/other" ]\n' > "$SB/.local/state/noctalia/settings.toml"
 cfg_sha=$(sha256sum "$SB/.config/noctalia/config.toml" | cut -c1-64)
 
 # canary: the real Noctalia config dir and HyprBro state dir must be byte-identical after the run
@@ -111,7 +111,7 @@ check "plugin + layer + fragment gone" '[ ! -e "$P/plugin.toml" ] && [ ! -e "$T"
 check "user config.toml untouched" '[ "$(sha256sum "$SB/.config/noctalia/config.toml" | cut -c1-64)" = "$cfg_sha" ]'
 check "config validates after uninstall" 'validate'
 check "plugin disabled offline (our id gone from settings.toml, the others kept)" \
-    '! grep -q "\"hyprbro/topshelf\"" "$SB/.local/state/noctalia/settings.toml" && [ "$(grep -c "^enabled" "$SB/.local/state/noctalia/settings.toml")" -ge 1 ]'
+    '! grep -q "\"hyprbro/topshelf\"" "$SB/.local/state/noctalia/settings.toml" && [ "$(grep -c "\"fixture/other\"" "$SB/.local/state/noctalia/settings.toml")" -ge 1 ]'
 
 echo "fresh HOME: install + uninstall leaves nothing of ours behind (core system-test patch; core's own fragments.list/reload stay)"
 FR="$SB-fresh"; rm -rf "$FR"; mkdir -p "$FR"

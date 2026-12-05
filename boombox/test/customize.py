@@ -33,12 +33,12 @@ def main():
     assert all(Path(entry[choices["image_field"]]).is_file() for entry in entries)
 
     change = page["store"]["set"]
-    for voice in ("voice-bro", "voice-neutral"):
-        assert voice in {entry["value"] for entry in entries}
-        run(fill(page["try"], "pack", voice))
+    for recorded in ("voice-bro", "voice-neutral", "schwomp"):
+        assert recorded in {entry["value"] for entry in entries}
+        run(fill(page["try"], "pack", recorded))
         assert json.loads(view.read_text())["pack"] == "off"
-        run(fill(change, "pack", voice))
-        assert json.loads(view.read_text())["pack"] == voice
+        run(fill(change, "pack", recorded))
+        assert json.loads(view.read_text())["pack"] == recorded
         run(fill(change, "pack", "off"))
     run(fill(change, "pack", "arcade"))
     run(fill(change, "enabled", "false"))

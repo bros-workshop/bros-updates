@@ -398,6 +398,13 @@
               "preview": {
                 "image": "{root}/longboard/customize/previews/preferences/motif-grid.webp"
               }
+            },
+            {
+              "value": "blossom",
+              "label": "Cherry blossom",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/motif-blossom.webp"
+              }
             }
           ]
         }

@@ -48,7 +48,7 @@ path = "boombox try"
 summary = "audition a cue or pack medley"
 usage = "bro boombox try EVENT | bro boombox try pack NAME"
 args = [{ name = "EVENT", values = ["pack", "lock", "unlock", "login", "welcome", "power-menu", "shutdown", "reboot", "sleep", "deck", "kickflip", "window-open", "window-close", "notification", "volume-tick", "screenshot", "charger-in", "charger-out", "low-battery", "send-level", "usb-in", "usb-out", "denied", "logout", "workspace", "update-available"], summary = "an event name, or pack" },
-        { name = "NAME", optional = true, values = ["glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral"], summary = "sound pack name" }]
+        { name = "NAME", optional = true, values = ["glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp"], summary = "sound pack name" }]
 examples = [["bro sound try unlock", "hear the unlock cue"], ["bro sound try pack crt", "four cues from the CRT pack"]]
 safety = "read"
 
@@ -80,7 +80,7 @@ summary = "selected sound pack, volume and cue overrides"
 key = "boombox.pack"
 summary = "your active desktop sound pack"
 command = "boombox set pack"
-values = ["glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "off"]
+values = ["glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "off"]
 
 [[setting]]
 key = "boombox.volume"
@@ -89,7 +89,7 @@ command = "boombox set volume"
 
 [[slot]]
 name = "bbpack"
-values = ["glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "off"]
+values = ["glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "off"]
 sample = "glass"
 
 [[slot]]
@@ -140,6 +140,11 @@ theme = "the look"
 [[phrase]]
 say = ["make it sound like a skatepark", "give me skate sounds"]
 run = "boombox set pack skate"
+theme = "the look"
+
+[[phrase]]
+say = ["give me schwomp sounds", "give me mouth sounds", "make it sound like a mouth"]
+run = "boombox set pack schwomp"
 theme = "the look"
 
 [[phrase]]
@@ -597,7 +602,7 @@ theme = "the look"
 key = "boombox.welcome_chime"
 summary = "choose the welcome chime"
 command = "boombox set welcome_chime"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "strings", "ident", "jazz-entrance", "jazz-curtain-up"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "strings", "ident", "jazz-entrance", "jazz-curtain-up"]
 
 [[phrase]]
 say = ["use the {bbwelcome} welcome chime"]
@@ -613,7 +618,7 @@ theme = "the look"
 key = "boombox.login_chime"
 summary = "choose the login chime"
 command = "boombox set login_chime"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "strings", "ident"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "strings", "ident"]
 
 [[phrase]]
 say = ["use the {bbchime} login chime"]
@@ -627,19 +632,19 @@ theme = "the look"
 
 [[slot]]
 name = "bbchime"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "strings", "ident"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "strings", "ident"]
 sample = "console"
 
 [[slot]]
 name = "bbwelcome"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "strings", "ident", "jazz-entrance", "jazz-curtain-up"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "strings", "ident", "jazz-entrance", "jazz-curtain-up"]
 sample = "console"
 
 [[setting]]
 key = "boombox.sound-lock"
 summary = "choose the source for the lock cue"
 command = "boombox set sound-lock"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-lock"
@@ -650,7 +655,7 @@ command = "boombox set custom-lock"
 key = "boombox.sound-unlock"
 summary = "choose the source for the unlock cue"
 command = "boombox set sound-unlock"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-unlock"
@@ -661,7 +666,7 @@ command = "boombox set custom-unlock"
 key = "boombox.sound-login"
 summary = "choose the source for the login cue"
 command = "boombox set sound-login"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-login"
@@ -672,7 +677,7 @@ command = "boombox set custom-login"
 key = "boombox.sound-welcome"
 summary = "choose the source for the welcome cue"
 command = "boombox set sound-welcome"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-welcome"
@@ -683,7 +688,7 @@ command = "boombox set custom-welcome"
 key = "boombox.sound-power-menu"
 summary = "choose the source for the power menu cue"
 command = "boombox set sound-power-menu"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-power-menu"
@@ -694,7 +699,7 @@ command = "boombox set custom-power-menu"
 key = "boombox.sound-shutdown"
 summary = "choose the source for the shutdown cue"
 command = "boombox set sound-shutdown"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-shutdown"
@@ -705,7 +710,7 @@ command = "boombox set custom-shutdown"
 key = "boombox.sound-reboot"
 summary = "choose the source for the reboot cue"
 command = "boombox set sound-reboot"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-reboot"
@@ -716,7 +721,7 @@ command = "boombox set custom-reboot"
 key = "boombox.sound-sleep"
 summary = "choose the source for the sleep cue"
 command = "boombox set sound-sleep"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-sleep"
@@ -727,7 +732,7 @@ command = "boombox set custom-sleep"
 key = "boombox.sound-deck"
 summary = "choose the source for the deck cue"
 command = "boombox set sound-deck"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-deck"
@@ -738,7 +743,7 @@ command = "boombox set custom-deck"
 key = "boombox.sound-kickflip"
 summary = "choose the source for the kickflip cue"
 command = "boombox set sound-kickflip"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-kickflip"
@@ -749,7 +754,7 @@ command = "boombox set custom-kickflip"
 key = "boombox.sound-window-open"
 summary = "choose the source for the window open cue"
 command = "boombox set sound-window-open"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-window-open"
@@ -760,7 +765,7 @@ command = "boombox set custom-window-open"
 key = "boombox.sound-window-close"
 summary = "choose the source for the window close cue"
 command = "boombox set sound-window-close"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-window-close"
@@ -771,7 +776,7 @@ command = "boombox set custom-window-close"
 key = "boombox.sound-notification"
 summary = "choose the source for the notification cue"
 command = "boombox set sound-notification"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-notification"
@@ -782,7 +787,7 @@ command = "boombox set custom-notification"
 key = "boombox.sound-volume-tick"
 summary = "choose the source for the volume tick cue"
 command = "boombox set sound-volume-tick"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-volume-tick"
@@ -793,7 +798,7 @@ command = "boombox set custom-volume-tick"
 key = "boombox.sound-screenshot"
 summary = "choose the source for the screenshot cue"
 command = "boombox set sound-screenshot"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-screenshot"
@@ -804,7 +809,7 @@ command = "boombox set custom-screenshot"
 key = "boombox.sound-charger-in"
 summary = "choose the source for the charger in cue"
 command = "boombox set sound-charger-in"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-charger-in"
@@ -815,7 +820,7 @@ command = "boombox set custom-charger-in"
 key = "boombox.sound-charger-out"
 summary = "choose the source for the charger out cue"
 command = "boombox set sound-charger-out"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-charger-out"
@@ -826,7 +831,7 @@ command = "boombox set custom-charger-out"
 key = "boombox.sound-low-battery"
 summary = "choose the source for the low battery cue"
 command = "boombox set sound-low-battery"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-low-battery"
@@ -837,7 +842,7 @@ command = "boombox set custom-low-battery"
 key = "boombox.sound-send-level"
 summary = "choose the source for the send level cue"
 command = "boombox set sound-send-level"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-send-level"
@@ -848,7 +853,7 @@ command = "boombox set custom-send-level"
 key = "boombox.sound-usb-in"
 summary = "choose the source for the usb in cue"
 command = "boombox set sound-usb-in"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-usb-in"
@@ -859,7 +864,7 @@ command = "boombox set custom-usb-in"
 key = "boombox.sound-usb-out"
 summary = "choose the source for the usb out cue"
 command = "boombox set sound-usb-out"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-usb-out"
@@ -870,7 +875,7 @@ command = "boombox set custom-usb-out"
 key = "boombox.sound-denied"
 summary = "choose the source for the denied cue"
 command = "boombox set sound-denied"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-denied"
@@ -881,7 +886,7 @@ command = "boombox set custom-denied"
 key = "boombox.sound-logout"
 summary = "choose the source for the logout cue"
 command = "boombox set sound-logout"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-logout"
@@ -892,7 +897,7 @@ command = "boombox set custom-logout"
 key = "boombox.sound-workspace"
 summary = "choose the source for the workspace cue"
 command = "boombox set sound-workspace"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-workspace"
@@ -903,7 +908,7 @@ command = "boombox set custom-workspace"
 key = "boombox.sound-update-available"
 summary = "choose the source for the update available cue"
 command = "boombox set sound-update-available"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 
 [[setting]]
 key = "boombox.custom-update-available"
@@ -927,7 +932,7 @@ theme = "the look"
 
 [[slot]]
 name = "bbsource"
-values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "custom"]
+values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", "club", "console", "voice-bro", "voice-neutral", "schwomp", "custom"]
 sample = "jazz"
 
 [[phrase]]

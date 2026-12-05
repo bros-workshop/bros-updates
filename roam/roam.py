@@ -153,6 +153,49 @@ def sample(previous, action, expected=None):
     return report, None
 
 
+def panel_status():
+    """Read the current panel hint without scanning, writing state, or starting a handoff."""
+    if os.environ.get("HYPRBRO_NO_LIVE") == "1" or paused():
+        return {}
+    try:
+        report = state()
+        scan = report["scan"]
+        age_ms = uptime() * 1000 - scan
+        if not 0 <= age_ms < 30_000:
+            return {}
+        client = NM.Client.new(None)
+        device, ap, _, candidates = eligible(client)
+        active = device.get_active_connection()
+        if active is None:
+            return {}
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        context = [boot, active.get_path(), ap.get_path(), client.get_dbus_name_owner()]
+        if report.get("context") != context or device.get_last_scan() != scan or paused():
+            return {}
+        reason = report["reason"]
+        target = report.get("target")
+        observed = {row["id"] for row in report["candidates"]}
+        rows = [dict(id=radio.get_path().split("/")[-1], strength=radio.get_strength(),
+                     band=band(radio.get_frequency())) for radio in candidates]
+        cfg = config()
+        best, current_reason = decide(ap.get_strength(), rows, cfg, gaming(), False)
+        stronger = bool(report["count"] >= 2 and best and best["id"] == target and target in observed)
+        cooling = uptime() - report["attempt"] < cfg["cooldown"]
+        if cooling:
+            reason = "The last handoff attempt is still cooling down."
+        elif not best:
+            reason = current_reason
+        fresh_ms = int(30_000 - (uptime() * 1000 - scan))
+        if fresh_ms <= 0:
+            return {}
+        return dict(bssid=ap.get_bssid(), token=[context, target, "seamless" if seamless() else "reconnect"],
+                    fresh_ms=fresh_ms,
+                    stronger=stronger, can_hop=stronger and not cooling and "busy" not in reason,
+                    reason=reason)
+    except (KeyError, TypeError, ValueError, GLib.Error, OSError):
+        return {}
+
+
 def write_report(report, previous):
     history = previous.get("history", [])
     if not history or history[-1] != report["reason"]:
@@ -253,6 +296,10 @@ def main():
     elif action == "now":
         why, token = evaluate("check")
         print(why)
+        expected = os.environ.get("HYPRBRO_ROAM_PANEL_TOKEN")
+        if expected and (not token or json.loads(expected) != list(token)):
+            print("The Wi-Fi link or candidate changed. Keeping the current connection.")
+            return
         if token and (token[2] == "seamless" or (sys.stdin.isatty() and
                 input("Reconnect to the stronger radio? Traffic may briefly stop. [y/N] ").lower() == "y")):
             print(evaluate("confirmed", token)[0])
@@ -278,7 +325,9 @@ def main():
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["daemon"]:
+        if sys.argv[1:] == ["@panel"]:
+            print(json.dumps(panel_status()))
+        elif sys.argv[1:] == ["daemon"]:
             if not paused() and os.environ.get("HYPRBRO_NO_LIVE") != "1":
                 listen(NM.Client.new(None), GLib.MainLoop(), lambda: evaluate("auto"))
         else:

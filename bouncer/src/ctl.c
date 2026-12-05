@@ -1,5 +1,5 @@
 // ctl.c - control socket $XDG_RUNTIME_DIR/hyprbro/bouncer.sock (directory 0700, peer uid checked).
-// Commands: status, ping, sleep, send <level>, calm. Nothing here can unlock the session.
+// Commands: status, ping, sleep, resume, send <level>, calm. Nothing here can unlock the session.
 // SPDX-License-Identifier: MIT
 #include "bouncer.h"
 

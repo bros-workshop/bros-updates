@@ -364,11 +364,11 @@ if want hooks; then
     J "$h" "$fluid/hooks/doctor" >"$W/doctor.txt" 2>&1
     check "doctor prints one line" test "$(wc -l <"$W/doctor.txt")" = 1
     if command -v shellcheck >/dev/null; then
-        check "shellcheck fluid scripts" shellcheck -x -e SC1091 "$fluid"/hooks/* "$fluid/bin/bro-fluid" "$fluid/tools/sync-from-src" "$here/run.sh"
+        check "shellcheck fluid scripts" shellcheck -x -e SC1091 "$fluid"/hooks/{bail,deck,doctor,install,send,unbail} "$fluid/bin/bro-fluid" "$fluid/tools/sync-from-src" "$here/run.sh"
     else
         skip "shellcheck not installed"
     fi
-    check "python compiles" python3 -I -m py_compile "$fluid/lib/plasma.py" "$fluid/tools/lookbook-run.py"
+    check "python compiles" python3 -I -m py_compile "$fluid/hooks/lift" "$fluid/lib/plasma.py" "$fluid/tools/lookbook-run.py"
     check "American spelling (fluid/)" python3 -I "$repo/core/tools/spellcheck.py" --root "$repo" --max 5 fluid lingo/catalog/fluid.toml
 fi
 

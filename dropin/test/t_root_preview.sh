@@ -13,7 +13,12 @@ echo 'quiet splash' >"$work/cmdline"
 echo '{"boot":{"loader":"limine","initramfs":"mkinitcpio"},"session":{"display_manager":"sddm"},"panel":{"width":640,"height":480}}' >"$work/rig.json"
 cp "$repo/dropin/test/fixtures/cachyos-limine.conf" "$work/boot/limine.conf"
 # The greeter's own fixture checks QML loading; here the real generators run.
-printf '#!/bin/sh\nexit 0\n' >"$work/shim/sddm-greeter-qt6"
+cat >"$work/shim/sddm-greeter-qt6" <<'SH'
+#!/bin/sh
+printf 'Loading file://%s/Main.qml...\n' "$3"
+printf 'Adding view for "" QRect(0,0 800x800)\n'
+exit 124
+SH
 chmod +x "$work/shim/sddm-greeter-qt6"
 run() {
     bwrap --unshare-all --uid 0 --gid 0 --cap-drop ALL --clearenv --die-with-parent \

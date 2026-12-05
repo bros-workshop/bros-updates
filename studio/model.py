@@ -372,7 +372,7 @@ class Catalog:
         if "get" not in page["store"]:
             return {}, ""
         try:
-            facts = query(page["store"]["get"])
+            facts = query([arg.replace("{root}", str(ROOT)) for arg in page["store"]["get"]])
             if not isinstance(facts, dict):
                 raise ValueError("The owner command must return a JSON object.")
             for opt in options(page):
@@ -658,11 +658,9 @@ def waveform(page: dict, opt: dict, value=None) -> dict:
         playable = value != 0
     if key == "volume" and value == 0:
         return {"silent_reason": "Boombox volume is zero."}
-    if key in settings.EVENTS and value is not None:
-        if value is False or not settings.switched(data, key):
-            return {"silent_reason": "This event sound is off."}
-        if data["pack"] == "off" or not playable:
-            return {"silent_reason": "Desktop sounds are off." if data["pack"] == "off" else "Boombox volume is zero."}
+    # Explicit auditions use Boombox's preview source even when automatic cues are off.
+    if key in settings.EVENTS and not playable:
+        return {"silent_reason": "Boombox volume is zero."}
     if key == "enabled":
         if value is False or data["pack"] == "off":
             return {"silent_reason": "Desktop sounds are off."}
@@ -868,7 +866,7 @@ def dispatch(args) -> dict:
         if command == "sound":
             return waveform(page, opt, value)
         kind = boombox_control(page, control)
-        if kind and (kind != "event" or value is not None):
+        if kind:
             owner = boombox_settings()
             sample = waveform(page, opt, value)
             draft = kind in ("volume", "custom") and valid_argv(opt.get("try")) and value is not None

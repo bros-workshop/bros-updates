@@ -1036,3 +1036,79 @@ theme = "screens"
 say = ["show a still of the lock screen in idle state at {text}"]
 run = "lock preview --preview-state idle --shot {text}"
 theme = "screens"
+
+[[command]]
+path = "password"
+summary = "see or change how BrOS handles repeated wrong passwords"
+usage = "bro set password tries 6"
+body = """
+Set the machine-wide limit for wrong passwords and the wait once that limit is reached.
+The lock screen, login screen, and sudo share this policy. Changes require administrator permission.
+More tries and shorter waits give you room for typos and let someone guessing at your keyboard try more often.
+"""
+validate = { kind = "source", subs = "case:all", ignore = ["--help"] }
+
+[[command]]
+path = "password set"
+summary = "change the machine-wide try limit or wait with administrator permission"
+safety = "changes"
+usage = "bro set password tries 6"
+args = [
+    { name = "setting", values = ["tries", "lockout"] },
+    { name = "value" },
+]
+
+[[command]]
+path = "password get"
+summary = "read the current try limit or wait"
+usage = "bro get password tries"
+args = [{ name = "setting", values = ["tries", "lockout"] }]
+
+[[command]]
+path = "password status"
+summary = "read the current password policy for Studio"
+usage = "bro password status"
+
+[[setting]]
+key = "password.tries"
+summary = "wrong passwords allowed before a lockout"
+command = "password set tries"
+values = ["6", "3", "10", "never"]
+
+[[setting]]
+key = "password.lockout"
+summary = "time to wait after too many wrong passwords"
+command = "password set lockout"
+values = ["one minute", "10 seconds", "five minutes", "ten minutes"]
+
+[[slot]]
+name = "passwordtries"
+values = ["6", "3", "10", "never"]
+synonyms = { three = "3", six = "6", ten = "10", off = "never", "0" = "never" }
+sample = "6"
+
+[[slot]]
+name = "passwordwait"
+values = ["one minute", "10 seconds", "five minutes", "ten minutes"]
+synonyms = { "one minute" = "one minute", "10 seconds" = "10 seconds", "five minutes" = "five minutes", "ten minutes" = "ten minutes", "1 minute" = "one minute", "1 min" = "one minute", "60" = "one minute", "ten seconds" = "10 seconds", "10 s" = "10 seconds", "10" = "10 seconds", "5 minutes" = "five minutes", "5 min" = "five minutes", "300" = "five minutes", "10 minutes" = "ten minutes", "10 min" = "ten minutes", "600" = "ten minutes" }
+sample = "one minute"
+
+[[phrase]]
+say = ["set password tries {passwordtries}", "set password tries to {passwordtries}", "set (the) password attempts (to) {passwordtries}", "set {passwordtries} password tries"]
+run = "password set tries {passwordtries}"
+summary = "choose how many wrong passwords trigger a lockout"
+
+[[phrase]]
+say = ["set password lockout {passwordwait}", "set password lockout to {passwordwait}", "set (the) password timeout (to) {passwordwait}", "set {passwordwait} password lockout"]
+run = "password set lockout {passwordwait}"
+summary = "choose how long to wait after too many wrong passwords"
+
+[[phrase]]
+say = ["how many password tries"]
+run = "password get tries"
+summary = "show the current try limit"
+
+[[phrase]]
+say = ["show password policy"]
+run = "password status"
+summary = "show the try limit and wait together"

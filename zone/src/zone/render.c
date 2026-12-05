@@ -102,6 +102,7 @@ int zone_render_main(int argc, char **argv) {
         return 1;
     }
     bro_gpu_timer_init();
+    if (deckf) setenv("HYPRBRO_DECK", deckf, 1);   // savers that read the deck themselves (nightmarket)
     struct saver_ctx c = {0};
     bro_deck_load(&c.deck, deckf);
     c.level = level;

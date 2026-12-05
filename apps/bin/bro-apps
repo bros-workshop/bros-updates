@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# bro-help: find apps and manage the apps you have
+set -eu
+here=$(dirname "$(dirname "$(readlink -f "$0")")")
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-${here%/*}}
+if [ "$#" -gt 0 ]; then
+    exec python3 -IB "$here/lib/manager.py" "$@"
+fi
+if [[ ${HYPRBRO_NO_LIVE:-} == 1 ]]; then
+    echo "The Apps window is disabled in this test environment." >&2
+    exit 1
+fi
+command -v qs >/dev/null || { echo "The Apps window needs Quickshell." >&2; exit 1; }
+log="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/apps/ui.log"
+mkdir -p "${log%/*}" 2>/dev/null || log=/dev/null
+rc=0
+qs -d -n -p "$here/ui/shell.qml" >"$log" 2>&1 || rc=$?
+if [[ $rc -gt 0 && $rc -lt 128 ]]; then
+    echo "The Apps window closed with an error. See $log." >&2
+fi
+exit "$rc"

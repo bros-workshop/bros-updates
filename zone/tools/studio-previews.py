@@ -1,7 +1,10 @@
-"""Bake Studio loops from the deterministic offscreen saver renderer."""
+"""Bake Studio loops from the deterministic offscreen saver renderer.
+
+Name savers to bake only those (the shuffle sheet is rebuilt only by a full run)."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
+import sys
 
 from PIL import Image, ImageOps
 
@@ -10,9 +13,12 @@ output = zone / "customize/previews"
 with TemporaryDirectory() as scratch:
     root = Path(scratch)
     sheet = Image.new("RGB", (960, 540))
+    only = sys.argv[1:]
     for index, (saver, start) in enumerate([
-        ("starfield", 5), ("plasma", 5), ("burnout", 25), ("glitch", 35)
+        ("starfield", 5), ("plasma", 5), ("burnout", 25), ("glitch", 35), ("nightmarket", 8)
     ]):
+        if only and saver not in only:
+            continue
         frames = root / saver
         frames.mkdir()
         times = ",".join(f"{start + n / 10:.1f}" for n in range(48))
@@ -25,9 +31,9 @@ with TemporaryDirectory() as scratch:
         assert len(images) == 48
         if index < 3:
             sheet.paste(ImageOps.fit(images[20], (320, 540)), (320 * index, 0))
-        if saver == "glitch":
+        if saver in ("glitch", "nightmarket"):
             images[20].resize((480, 270), Image.Resampling.LANCZOS).save(
-                output / "saver-glitch.jpg", quality=87, optimize=True, progressive=True)
+                output / f"saver-{saver}.jpg", quality=87, optimize=True, progressive=True)
         # Overlap the last eight frames with the first eight for a forward loop.
         loop = images[8:40] + [
             Image.blend(images[40+i], images[i], (i+1)/8) for i in range(8)
@@ -40,4 +46,5 @@ with TemporaryDirectory() as scratch:
                 break
         else:
             raise ValueError(f"{path} exceeds the Studio size budget")
-    sheet.save(output / "saver-random.jpg", quality=87)
+    if not only:
+        sheet.save(output / "saver-random.jpg", quality=87)

@@ -44,6 +44,7 @@ cursors)
     exec "$FIT_DIR/lib/cursorcli" "$@"
     ;;
 apply)
+    bro_bailed || fit_cursor_prepare "$HYPRBRO_SEND"
     fit_apply_toolkit "$HYPRBRO_SEND"
     fit_fragment "$HYPRBRO_SEND"
     bro_bailed || fit_cursor_follow "$HYPRBRO_SEND"

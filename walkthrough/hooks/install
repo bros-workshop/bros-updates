@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# walkthrough hooks/install [--uninstall] — user level, no sudo. Puts (recorded in the manifest, removed on uninstall):
+#   ~/.local/share/applications/bros-tutorial.desktop      "BrOS Tutorial" in the app launcher
+#   ~/.local/share/hyprbro/customize/walkthrough.json      the Tutorial page in Customize and Studio
+#   ~/.config/hypr/hyprbro/96-walkthrough.lua              the overlay and the tutorial's windows appear without
+#                                                          the desktop's open animations or Drip effects
+# Nothing runs in the background: the tutorial costs nothing until someone plays it.
+set -euo pipefail
+COMP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$COMP")}"
+# shellcheck source=../../core/lib/hooks.sh
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=walkthrough
+# shellcheck source=../../core/lib/release-path.sh
+. "$HYPRBRO_ROOT/core/lib/release-path.sh"
+bro_stable_root "$HYPRBRO_ROOT"
+XDATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+
+if [ "${1:-}" = --uninstall ]; then
+    pid=$(cat "${XDG_RUNTIME_DIR:-/nonexistent}/hyprbro/walkthrough/director.pid" 2>/dev/null || true)
+    case "$pid" in ''|*[!0-9]*) ;; *) grep -q walkthrough "/proc/$pid/cmdline" 2>/dev/null && kill -TERM "$pid" 2>/dev/null || true ;; esac
+    bro_remove_fragment walkthrough
+    bro_unput_all
+    rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/walkthrough"
+    bro_ok "walkthrough: removed (launcher entry, Customize page, fragment)"
+    exit 0
+fi
+
+command -v python3 >/dev/null || bro_die "walkthrough: python3 is missing"
+command -v jq >/dev/null || bro_die "walkthrough: jq is missing"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/walkthrough-install.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+# the Customize / Studio page: play a part, pace, your turns ({root} = the install root, so previews resolve)
+jq --arg root "$BRO_STABLE_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$COMP/customize/walkthrough.json" |
+    bro_put_text "$XDATA/hyprbro/customize/walkthrough.json"
+
+cat >"$tmp/desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=BrOS Tutorial
+GenericName=Linux tutorial
+Comment=Linux 101 on your own desktop: where everything is, terminal commands, how we fix things
+Exec=$BRO_STABLE_ROOT/walkthrough/bin/bro-tutorial
+Icon=help-contents
+Categories=Education;System;
+Keywords=bro;tutorial;linux;learn;terminal;files;folders;help;
+DESK
+bro_put "$tmp/desktop" "$XDATA/applications/bros-tutorial.desktop"
+bro_fragment 96 walkthrough <"$COMP/hypr/walkthrough.lua"
+bro_ok "walkthrough: bro tutorial ready (launcher: BrOS Tutorial; Customize: Tutorial)"

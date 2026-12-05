@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Prepare Steam
+OnlyShowIn=Hyprland;
+Exec=/usr/lib/bros-install/app-queue first-session
+Terminal=false

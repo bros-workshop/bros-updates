@@ -13,6 +13,39 @@
 -- `connection add` argv against the real nmcli in --offline mode (no daemon contact).
 local M = {}
 
+-- nmcli terse output escapes both colons and backslashes. Keep field
+-- boundaries even for SSIDs that contain either of them.
+function M.scanRow(line)
+  local fields, start, escaped = {}, 1, false
+  for i in line:gmatch("()[:\\]") do
+    if escaped and i == escaped + 1 then
+      escaped = false
+    elseif line:sub(i, i) == "\\" then
+      escaped = i
+    else
+      fields[#fields + 1] = line:sub(start, i - 1):gsub("\\([:\\])", "%1")
+      start, escaped = i + 1, false
+    end
+  end
+  fields[#fields + 1] = line:sub(start):gsub("\\([:\\])", "%1")
+  if #fields ~= 6 or fields[2] == "" then return nil end
+  local signal = tonumber(fields[3])
+  if not signal then return nil end
+  local bssid = fields[6]:lower()
+  if not bssid:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then bssid = nil end
+  return { active = fields[1] == "*", ssid = fields[2], signal = signal, security = fields[4],
+    freq = tonumber(fields[5]:match("^%d+")), bssid = bssid }
+end
+
+function M.band(freq)
+  if not freq then return "Unknown band" end
+  if freq >= 57000 then return "60 GHz" end
+  if freq >= 5925 then return "6 GHz" end
+  if freq >= 4900 then return "5 GHz" end
+  if freq >= 2400 and freq <= 2500 then return "2.4 GHz" end
+  return tostring(freq) .. " MHz"
+end
+
 -- NetworkManager key management for nmcli's SECURITY column ("WPA2", "WPA1 WPA2", "WPA2 WPA3", "WPA3", "WEP",
 -- "WPA2 802.1X", "OWE", "" / "--"); nil = needs more than a password (enterprise, WEP): use the settings app
 function M.keyMgmt(security)

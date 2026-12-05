@@ -43,9 +43,9 @@ struct saver_ops {
     void (*fini)(struct saver_ctx *c);
 };
 
-extern const struct saver_ops saver_starfield, saver_plasma, saver_glitch, saver_burnout, saver_blank;
+extern const struct saver_ops saver_starfield, saver_plasma, saver_glitch, saver_burnout, saver_nightmarket, saver_blank;
 const struct saver_ops *saver_find(const char *name);   // NULL if unknown
-const char *saver_list(void);                           // "starfield plasma burnout glitch"
+const char *saver_list(void);                           // "starfield plasma burnout nightmarket glitch"
 
 // shared helpers (saver_common.c)
 void saver_bind_target(struct saver_view *v);

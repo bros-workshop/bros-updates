@@ -81,6 +81,7 @@ Rectangle {
     property bool ambient: cfg("ambient", "true") === "true"
     property bool awake: true
     property string errorText: ""
+    property var pamMessages: []
     Timer { id: idle; interval: 60000; running: root.ambient; onTriggered: root.awake = false }
     function poke() { root.awake = root.ambient; if (root.ambient) idle.restart() }
 
@@ -564,7 +565,8 @@ Rectangle {
             visible: root.errorText.length > 0
             objectName: "messageTag"
             readonly property real cy: root.kz ? root.my(root.kz.message[1] + root.kz.message[3] / 2) : capsule.y - root.u * 20
-            width: tagText.implicitWidth + root.labelPx * 2.0; height: Math.max(root.labelPx * 2.0, root.kz ? root.ml(root.kz.message[3]) * 0.85 : 30)
+            width: Math.min(root.width * 0.9, tagText.implicitWidth + root.labelPx * 2.0)
+            height: Math.max(tagText.contentHeight + root.labelPx, root.kz ? root.ml(root.kz.message[3]) * 0.85 : 30)
             x: root.width / 2 - width / 2 + capsule.shake; y: cy - height / 2
             cut: height * 0.28
             edge: root.bad
@@ -573,6 +575,12 @@ Rectangle {
                 id: tagText
                 anchors.centerIn: parent
                 text: root.errorText
+                textFormat: Text.PlainText
+                width: Math.min(implicitWidth, root.width * 0.9 - root.labelPx * 2.0)
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
                 color: root.fg
                 font.family: root.fontUi
                 font.pixelSize: root.labelPx
@@ -773,13 +781,26 @@ Rectangle {
     function submit() {
         if (root.phase !== "form") return
         sessionMenu.visible = false
+        root.pamMessages = []
         root.phase = "leaving"
         root.fuseT0 = root.wall(); root.kick(0.4)
         toKeyframe.start()
     }
     Connections {
         target: sddm
-        function onLoginFailed() { loginWatchdog.stop(); root.recover(cfg("error_text", "nope. try again, BrOS.")) }
+        function onInformationMessage(message) {
+            if (root.phase !== "leaving") return
+            // Both PAM notices and the final auth error arrive on this signal.
+            // Keep the latest messages so a translated lockout works too.
+            root.pamMessages.push(String(message).trim().slice(0, 220))
+            if (root.pamMessages.length > 3) root.pamMessages.shift()
+        }
+        function onLoginFailed() {
+            if (root.phase !== "leaving") return
+            loginWatchdog.stop()
+            var notices = root.pamMessages.slice(0, -1).join(" ").trim()
+            root.recover(notices || cfg("error_text", "nope. try again, BrOS."))
+        }
         function onLoginSucceeded() { loginWatchdog.stop() }
     }
 

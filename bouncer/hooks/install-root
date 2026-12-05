@@ -25,7 +25,9 @@ publish() (
 )
 if [ $DRY = 0 ] && [ "$(id -u)" != 0 ]; then echo "bouncer install-root: must run as root (or --dry-run)" >&2; exit 1; fi
 [ -f /etc/pam.d/login ] || [ -f /usr/lib/pam.d/login ] || { echo "bouncer install-root: no 'login' PAM service here; nothing done" >&2; exit 1; }
+policy="$comp/tools/password-policy.py"
 if [ $UNINSTALL = 1 ]; then
+    run "$policy" uninstall
     if [[ -e $bak/hyprbro-bouncer.orig || -L $bak/hyprbro-bouncer.orig ]]; then
         publish "$dst" cp -aT -- "$bak/hyprbro-bouncer.orig"
         echo "bouncer: original PAM service restored"
@@ -35,6 +37,7 @@ if [ $UNINSTALL = 1 ]; then
     fi
     exit 0
 fi
+run "$policy" install
 if [[ -e $dst || -L $dst ]]; then
     if [[ ! -L $dst ]] && cmp -s "$comp/pam/hyprbro-bouncer" "$dst"; then
         if [[ $(stat -c '%a %u %g' -- "$dst") == '644 0 0' ]]; then

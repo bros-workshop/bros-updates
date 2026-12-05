@@ -7,9 +7,8 @@ for ver in gtk-3.0 gtk-4.0; do
     f="${XDG_CONFIG_HOME:-$HOME/.config}/$ver/hyprbro.css"
     [ -f "$f.bailed" ] && mv -f -- "$f.bailed" "$f"
 done
-result=$(fit_apply_toolkit "$HYPRBRO_SEND")
-fit_record_apply "$result"
-fit_fragment "$HYPRBRO_SEND"
+fit_cursor_prepare "$HYPRBRO_SEND"
+fit_publish_files "$HYPRBRO_SEND"
 fit_cursor_follow "$HYPRBRO_SEND"
 read -r theme _size _anim _stance < <(fit_cursor_target "$HYPRBRO_SEND")
 bro_ok "fit: back in the fit ($theme)"

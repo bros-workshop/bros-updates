@@ -1,0 +1,272 @@
+#!/usr/bin/python -I
+"""User-owned Craft jobs and first-session handoff to release-provisioned Steam."""
+from contextlib import contextmanager
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+LIB = Path(__file__).resolve().parent
+# Isolated Python omits the program directory. This directory is root-owned when installed.
+sys.path.insert(0, str(LIB))
+import craft
+
+ACCOUNT = Path("/var/lib/bros-install/account")
+STEAM_NATIVE = Path("/usr/bin/steam")
+STEAM_WRAPPER = Path("/usr/local/bin/steam")
+STEAM_WARM_RULE = 'hl.window_rule({name="bros-steam-warm",enabled=false})'
+STEAM_UNAVAILABLE = "Steam is unavailable on this BrOS installation."
+ACTIVE = {"queued", "installing"}
+
+
+def job_dir():
+    state = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state")
+    if not state.is_absolute():
+        state = Path.home() / ".local/state"
+    return state / "hyprbro/welcome/app-jobs"
+
+
+@contextmanager
+def lock(path):
+    with path.open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        yield
+
+
+def save(path, data):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+        json.dump(data, tmp)
+    os.replace(tmp.name, path)
+
+
+def read(path):
+    try:
+        value = json.loads(path.read_text())
+        return value if isinstance(value, dict) else {}
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def record(path, status, why="", progress=0):
+    save(path, {"state": status, "progress": 1 if status == "done" else progress, "why": why})
+
+
+def unit(app):
+    return "bros-craft-" + app + ".service"
+
+
+def retire_receipts(jobs):
+    # Keep cancellation receipts and Craft's ownership manifests across undo.
+    # Legacy units cannot read the new receipts or invoke the new worker verb.
+    for path in jobs.iterdir():
+        if (re.fullmatch(r"[a-z][a-z0-9-]{0,62}", path.name) and not path.is_symlink() and path.is_file()
+                and read(path).get("state") in {"queued", "downloading", "installing"}):
+            record(path, "canceled", "BrOS retired this app job.")
+
+
+def update_queue(queue, action, apps):
+    for app in sorted(craft.APPS):
+        path = queue / app
+        if read(path).get("state") in ACTIVE:
+            status = subprocess.run(["systemctl", "--user", "show", unit(app), "-p", "ActiveState", "--value"],
+                                    text=True, capture_output=True)
+            if status.stdout.strip() in ("inactive", "failed"):
+                record(path, "failed", "The install job stopped. Select this app to retry.")
+    for app in apps:
+        path = queue / app
+        current = read(path).get("state")
+        if action == "cancel" and current == "queued":
+            record(path, "canceled")
+        if action == "queue" and current not in ACTIVE | {"done"}:
+            if not craft.ARCHIVE.is_file():
+                record(path, "failed", "The Craft installer files are unavailable.")
+                continue
+            record(path, "queued")
+            job = subprocess.run(["systemd-run", "--user", "--collect", "--quiet",
+                                  "--unit=" + unit(app), str(LIB / "app-queue"), "craft-worker", app])
+            if job.returncode:
+                record(path, "failed", "Could not start the user service.")
+
+
+def route_available():
+    if os.environ.get("HYPRBRO_NO_LIVE") == "1":
+        return False
+    for family in ("-4", "-6"):
+        route = subprocess.run(["ip", family, "-j", "route", "show", "default"], capture_output=True, text=True)
+        if route.returncode == 0 and json.loads(route.stdout):
+            return True
+    return False
+
+
+def hypr(code):
+    result = subprocess.run(["hyprctl", "eval", code], capture_output=True, text=True)
+    return result.returncode == 0 and result.stdout.strip() == "ok"
+
+def sign_in():
+    client = steam_executable()
+    if not client:
+        raise ValueError(STEAM_UNAVAILABLE)
+    hypr(STEAM_WARM_RULE)
+    hypr('local active=hl.get_active_workspace(); '
+         'for _,w in ipairs(hl.get_workspace_windows("special:bro-steam") or {}) do '
+         'if w.class=="steam" or w.class=="Steam" or w.class=="steamwebhelper" then '
+         'hl.dispatch(hl.dsp.window.move({window=w,workspace=active,follow=false})); '
+         'hl.dispatch(hl.dsp.focus({window=w})) end end')
+    subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "-p", "StandardOutput=null",
+                    "-p", "StandardError=null", client], check=True)
+
+def system_file(path, *, executable=False):
+    try:
+        info = path.stat()
+    except OSError:
+        return False
+    return (stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022
+            and (not executable or os.access(path, os.X_OK)))
+
+
+def steam_executable():
+    marker = LIB / "steam-profile"
+    if not system_file(marker) or not system_file(STEAM_NATIVE, executable=True):
+        return None
+    return str(STEAM_WRAPPER if system_file(STEAM_WRAPPER, executable=True) else STEAM_NATIVE)
+
+
+def warm_status():
+    path = Path.home() / ".local/share/Steam/logs/bootstrap_log.txt"
+    try:
+        with path.open("rb") as log:
+            log.seek(max(0, path.stat().st_size - 32768))
+            tail = log.read().decode(errors="replace")
+    except OSError:
+        return {}
+    for line in reversed(tail.splitlines()):
+        if "Startup - updater built" in line or "Verification complete" in line:
+            return {"client_phase": "verifying" if "Startup" in line else "ready"}
+        percent = re.search(r"(\d{1,3})%", line)
+        if percent:
+            return {"client_phase": "downloading", "percent": min(100, int(percent[1]))}
+    return {}
+
+def prewarm(client):
+    if not route_available():
+        return "needs-network"
+    if not hypr('hl.window_rule({name="bros-steam-warm",enabled=true,'
+                'match={class="^([Ss]team|steamwebhelper)$"},workspace="special:bro-steam silent",'
+                'no_initial_focus=true,suppress_event="activate activatefocus"})'):
+        return "needs-desktop"
+    warm = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "-p", "Nice=10",
+                           "-p", "StandardOutput=null", "-p", "StandardError=null", client, "-silent"])
+    if warm.returncode:
+        hypr(STEAM_WARM_RULE)
+        return "failed"
+    return "started"
+
+
+
+def worker(jobs, queue, app):
+    # Reuse the old serialization lock so an already running Craft install can finish safely.
+    with lock(jobs / ".worker"):
+        path = queue / app
+        with lock(jobs / ".lock"):
+            if read(path).get("state") != "queued":
+                return
+            record(path, "installing")
+        try:
+            craft.install(app, jobs, lambda amount: record(path, "installing", progress=amount))
+        except (OSError, ValueError, tarfile.TarError) as exc:
+            record(path, "failed", str(exc))
+            return
+        if not any(read(queue / item).get("state") == "queued" for item in craft.APPS):
+            bro = Path.home() / ".local/bin/bro"
+            if bro.is_file() and os.environ.get("HYPRBRO_NO_LIVE") != "1":
+                with (jobs.parent / "apps.log").open("a") as log:
+                    subprocess.run([bro, "fit", "icons"], stdout=log, stderr=subprocess.STDOUT)
+        record(path, "done")
+
+
+def steam_status(queue, *, first_session=False):
+    client = steam_executable()
+    status = {"sign_in": "steam-client", "installed": bool(client),
+              "prewarm": "waiting" if client else "unavailable"}
+    path = queue / "steam"
+    if not client:
+        path.unlink(missing_ok=True)
+        return status
+    warm = read(path).get("prewarm")
+    if (first_session and warm != "started") or warm in ("needs-network", "needs-desktop"):
+        warm = prewarm(client)
+        save(path, {"prewarm": warm})
+    return status | {"prewarm": warm or "waiting"} | warm_status()
+
+
+def first_account():
+    try:
+        return pwd.getpwuid(os.getuid()).pw_name == ACCOUNT.read_text().strip()
+    except (OSError, KeyError):
+        return False
+
+
+def snapshot(queue):
+    items = {app: item for app in sorted(craft.APPS) if (item := read(queue / app))}
+    active = [item for item in items.values() if item.get("state") != "canceled"]
+    return {"backend": "real", "demo": False, "items": items, "total": len(active),
+            "progress": sum(item["progress"] for item in active) / len(active) if active else 0,
+            "done": sum(item.get("state") == "done" for item in active), "steam": steam_status(queue)}
+
+
+def main(argv):
+    if os.geteuid() == 0:
+        raise ValueError("Use a signed-in desktop account.")
+    action, *apps = argv or [""]
+    if not set(apps) <= craft.APPS:
+        raise ValueError(STEAM_UNAVAILABLE if apps == ["steam"] and not steam_executable()
+                         else "Open Apps to find and install more apps.")
+    if action == "catalog" and not apps:
+        source = "stick" if craft.ARCHIVE.is_file() else "stick-missing"
+        print(json.dumps({"steam": {"installed": bool(steam_executable())},
+                          **{app: {"where": source} for app in craft.APPS}}))
+        return
+    if action == "sign-in" and not apps:
+        if os.environ.get("HYPRBRO_NO_LIVE") == "1":
+            raise ValueError("Steam launch is disabled in this session.")
+        sign_in()
+        return
+    if action not in {"first-session", "craft-worker", "uninstall", "queue", "cancel", "status"}:
+        raise ValueError("Expected catalog, queue, status or cancel.")
+    if action in {"first-session", "status"} and apps:
+        raise ValueError("This action takes no app IDs.")
+    if action in {"craft-worker", "uninstall"} and len(apps) != 1:
+        raise ValueError("Choose one Craft app.")
+
+    jobs = job_dir()
+    queue = jobs / ".craft-queue"
+    queue.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if action == "craft-worker":
+        worker(jobs, queue, apps[0])
+    elif action == "uninstall":
+        with lock(jobs / ".worker"), lock(jobs / ".lock"):
+            craft.uninstall(apps[0], jobs)
+            (queue / apps[0]).unlink(missing_ok=True)
+    else:
+        with lock(jobs / ".lock"):
+            retire_receipts(jobs)
+            if action == "first-session":
+                if first_account():
+                    steam_status(queue, first_session=True)
+            else:
+                update_queue(queue, action, apps)
+                print(json.dumps(snapshot(queue)))
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        sys.exit(str(exc))

@@ -1,4 +1,5 @@
 {
+  "settings.tint_app_icons.label": "Tint island app icons",
   "settings.rainbow.label": "Deck rainbow",
   "settings.rainbow.description": "Gradient stops for LED segments and accents (written by HyprBro LongBoard from the deck).",
   "settings.accent.label": "Accent",

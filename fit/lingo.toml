@@ -57,10 +57,11 @@ summary = "the cursor: look, size and left/right-handed stance"
 headline = "Big cursor energy."
 safety = "changes"
 body = """
-Eight looks, every one sharp, big and in both stances: **rainbow** (the spinning deck rainbow), **deck** (your
+Nine looks, every one sharp, big and in both stances: **rainbow** (the spinning deck rainbow), **deck** (your
 deck's two accent colors), **neon** (cyan edges on dark smoked glass), **pink** (solid hot pink), **chrome**
 (calm white), **phosphor** (green-screen phosphor, pixel-sharp, scanlines), **brimstone** (a molten edge on
-charred obsidian) and **ice** (black ice). Every deck pairs one — golden-era rainbow, vaporwave deck,
+charred obsidian), **ice** (black ice) and **crosstalk** (cyan and magenta, out of register; made for Zalgo).
+Every deck pairs one — golden-era rainbow, vaporwave deck,
 hackerman phosphor, hellfire brimstone, hyperborea ice, business chrome — so riding a deck brings its
 cursor along. A look you pick yourself wins on every deck until `bro cursor set deck-default`.
 `bro cursor goofy` gives you the mirrored left-handed set. Sizes: 32, 48
@@ -96,7 +97,7 @@ examples = [["bro cursor list", "what's on offer"]]
 path = "cursor set"
 summary = "pick a cursor look, or deck-default: each deck's own"
 safety = "changes"
-args = [{ name = "LOOK", values = [["rainbow", "the spinning deck rainbow"], ["deck", "your deck's two accent colors"], ["neon", "cyan edges on dark smoked glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor, pixel-sharp, scanlines"], ["brimstone", "a molten edge on charred obsidian"], ["ice", "black ice: frosted, cold white facets"], ["deck-default", "let each deck pick its own"]], summary = "the look (soft / sharp pick the rainbow's style)" }]
+args = [{ name = "LOOK", values = [["rainbow", "the spinning deck rainbow"], ["deck", "your deck's two accent colors"], ["neon", "cyan edges on dark smoked glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor, pixel-sharp, scanlines"], ["brimstone", "a molten edge on charred obsidian"], ["ice", "black ice: frosted, cold white facets"], ["crosstalk", "cyan and magenta, out of register"], ["deck-default", "let each deck pick its own"]], summary = "the look (soft / sharp pick the rainbow's style)" }]
 examples = [["bro cursor set neon", "tron glass"], ["bro cursor set rainbow", "back to the house look"]]
 
 [[command]]
@@ -188,12 +189,12 @@ hidden = true
 [[concept]]
 id = "cursor"
 title = "The cursor"
-names = ["cursor", "pointer", "mouse pointer", "goofy", "stance", "left handed", "HyprBro-Rainbow", "cursor size", "cursor look", "neon cursor", "pink cursor", "chrome cursor", "phosphor cursor", "brimstone cursor", "black ice cursor", "cursor pairing"]
-summary = "big, sharp cursors in eight looks, each deck pairs one"
+names = ["cursor", "pointer", "mouse pointer", "goofy", "stance", "left handed", "HyprBro-Rainbow", "cursor size", "cursor look", "neon cursor", "pink cursor", "chrome cursor", "phosphor cursor", "brimstone cursor", "black ice cursor", "crosstalk cursor", "cursor pairing"]
+summary = "big, sharp cursors in nine looks, each deck pairs one"
 headline = "A big sharp arrow. Left-handed? Go goofy."
 body = """
 HyprBro draws its own cursors: every shape apps ask for (arrow, hand, text beam, busy ring, resize
-arrows…), faceted, with a crisp outline and a glow, 48 px by default. Eight looks:
+arrows…), faceted, with a crisp outline and a glow, 48 px by default. Nine looks:
 - **rainbow** (HyprBro-Rainbow, the house look): a spinning deck rainbow
 - **deck**: your deck's two accent colors, rebuilt when you ride another deck
 - **neon**: electric cyan edges on dark smoked glass
@@ -202,6 +203,7 @@ arrows…), faceted, with a crisp outline and a glow, 48 px by default. Eight lo
 - **phosphor**: green-screen phosphor, pixel-sharp, with scanlines
 - **brimstone**: a molten edge on charred obsidian
 - **ice** (Black Ice): frosted, cold white facets
+- **crosstalk**: cyan and magenta faces pulled slightly out of register, made for Zalgo
 Every deck pairs one (golden-era rainbow, vaporwave deck, hackerman phosphor, hellfire brimstone,
 hyperborea ice, business chrome), so riding a deck brings its cursor along. A look you pick yourself wins on
 every deck until `bro cursor set deck-default`. Every look has the `goofy` stance, a mirrored left-handed set.
@@ -471,8 +473,8 @@ theme = "the look"
 # ======================================================================================= round 7: looks, sizes, stance
 [[slot]]
 name = "cursorlook"
-values = [["rainbow", "the spinning deck rainbow"], ["deck", "the deck's accent colors"], ["neon", "cyan edges on dark glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor"], ["brimstone", "a molten edge on obsidian"], ["ice", "black ice"]]
-synonyms = { "hot pink" = "pink", "magenta" = "pink", "tron" = "neon", "glass" = "neon", "white" = "chrome", "silver" = "chrome", "accent" = "deck", "rgb" = "rainbow", "green" = "phosphor", "green screen" = "phosphor", "matrix" = "phosphor", "fire" = "brimstone", "lava" = "brimstone", "ember" = "brimstone", "frost" = "ice", "black ice" = "ice", "frosty" = "ice" }
+values = [["rainbow", "the spinning deck rainbow"], ["deck", "the deck's accent colors"], ["neon", "cyan edges on dark glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor"], ["brimstone", "a molten edge on obsidian"], ["ice", "black ice"], ["crosstalk", "cyan and magenta"]]
+synonyms = { "hot pink" = "pink", "magenta" = "pink", "tron" = "neon", "glass" = "neon", "white" = "chrome", "silver" = "chrome", "accent" = "deck", "rgb" = "rainbow", "green" = "phosphor", "green screen" = "phosphor", "matrix" = "phosphor", "fire" = "brimstone", "lava" = "brimstone", "ember" = "brimstone", "frost" = "ice", "black ice" = "ice", "frosty" = "ice", "cross talk" = "crosstalk", "cyan and magenta" = "crosstalk", "zalgo" = "crosstalk" }
 sample = "neon"
 
 [[slot]]
@@ -484,7 +486,7 @@ sample = "goofy"
 [[setting]]
 key = "cursor.look"
 command = "cursor set"
-values = ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice"]
+values = ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice", "crosstalk"]
 summary = "the cursor's look; each deck pairs one (bro cursor list shows them)"
 
 [[phrase]]
@@ -606,6 +608,12 @@ say = ["make the cursor|pointer|mouse icy|frosty|ice", "ice cursor|pointer", "bl
 run = "cursor set ice"
 theme = "the look"
 summary = "black ice: frosted, cold white facets (hyperborea)"
+
+[[phrase]]
+say = ["make the cursor|pointer|mouse crosstalk", "crosstalk cursor|pointer", "cross talk cursor", "cyan and magenta cursor|pointer", "magenta and cyan cursor|pointer", "make the cursor|pointer|mouse cyan and magenta", "zalgo cursor|pointer", "give me the zalgo cursor"]
+run = "cursor set crosstalk"
+theme = "the look"
+summary = "cyan and magenta, pulled slightly out of register (made for Zalgo)"
 
 [[phrase]]
 say = ["let the deck pick the cursor", "make the cursor|pointer match the deck", "cursor follows the deck", "each deck its own cursor", "go back to the deck's cursor", "match the cursor to the deck", "deck default cursor"]

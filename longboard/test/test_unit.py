@@ -166,6 +166,26 @@ class Resolve(Sandbox):
         d = deckmod.resolve("root-access")
         self.assertEqual((d["name"], d["_resolved"]["origin"], d["window"]["rounding"]), ("root-access", "user", 1))
 
+    def test_native_multiword_refs_share_the_same_override(self):
+        from longboard import cli
+        for words in (["gamer", "girl"], ["gamer girl"], ["gamer-girl"], ["gamergirl"]):
+            self.assertEqual(cli.main(["set", "--deck", *words, "window.border", "4", "--no-apply"]), 0)
+            self.assertEqual(set(deckmod.read_overrides()["decks"]), {"gamergirl"})
+            self.assertEqual(deckmod.resolve("gamergirl")["window"]["border"], 4)
+        self.assertEqual(cli.main(["unset", "window.border", "--deck", "gamer", "girl", "--no-apply"]), 0)
+        self.assertEqual(deckmod.read_overrides()["decks"], {})
+        for words in (["golden", "era"], ["golden era"], ["golden-era"], ["goldenera"]):
+            self.assertEqual(cli.main(["lint", "--strict", *words]), 0)
+
+    def test_gamer_girl_wallpaper_families(self):
+        from longboard import library
+        pastel = deckmod.resolve("gamergirl", use_overrides=False)["wallpapers"]["variants"]
+        neon = next(item for item in library.collection() if item["id"] == "bros:gamer-girl-neon")
+        self.assertEqual(neon["kind"], "set")
+        self.assertEqual(len(neon["files"]), 2)
+        self.assertTrue(all(Path(name).is_file() for name in pastel + neon["files"]))
+        self.assertTrue(set(pastel).isdisjoint(neon["files"]))
+
     def test_overrides_precedence(self):
         ov = {"version": 1, "all": {"window": {"rounding": 5, "border": 4}},
               "decks": {"hellfire": {"window": {"rounding": 9}, "wallpaper": "~/w.png"}}}

@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Stand-in for the BrOS installer's /usr/lib/bros-install/app-queue (installer/apps/app-queue), same CLI and JSON
-shapes: catalog | queue ID… | cancel ID… | status | sign-in. Records every call in $FAKE_AQ_DIR/calls.log.
-FAKE_AQ_STEAM sets Steam's phase in status: needs-network | downloading | ready (default ready). FAKE_AQ_FAIL=sign-in
-makes that action fail like the real one would (exit 1, a message on stderr)."""
+"""Stand-in for Welcome's Craft jobs and signed-profile Steam handoff."""
 import json
 import os
 import sys
@@ -14,27 +11,30 @@ action, *apps = sys.argv[1:] or ["status"]
 with open(d / "calls.log", "a") as fh:
     fh.write(" ".join([action, *apps]) + "\n")
 if os.environ.get("FAKE_AQ_FAIL") == action:
-    print("Steam is not installed for this user.", file=sys.stderr)
-    sys.exit(1)
+    sys.exit("Steam is not installed for this user.")
+craft = {"wordcraft", "deckcraft", "gridcraft"}
+if not set(apps) <= craft:
+    sys.exit("Only Craft can be queued.")
+phase = (d / "phase").read_text().strip() if (d / "phase").exists() else os.environ.get("FAKE_AQ_STEAM", "ready")
+installed = phase != "unavailable"
 st = json.loads((d / "items.json").read_text()) if (d / "items.json").exists() else {}
 if action == "catalog":
-    print(json.dumps({"steam": {"where": "stick", "size_mb": 251.3}, "firefox": {"where": "network", "size_mb": 111.0},
-                      "thunderbird": {"where": "stick"}}))
+    print(json.dumps({"steam": {"installed": installed}, **{app: {"where": "stick"} for app in craft}}))
 elif action in ("queue", "cancel", "status"):
-    for a in apps:
-        st[a] = {"state": "done" if action == "queue" else "canceled", "progress": 1 if action == "queue" else 0, "why": ""}
-    if "steam" in st and action == "queue":
-        st["steam"]["prewarm"] = "needs-network" if os.environ.get("FAKE_AQ_STEAM") == "needs-network" else "started"
+    for app in apps:
+        st[app] = {"state": "done" if action == "queue" else "canceled",
+                   "progress": 1 if action == "queue" else 0, "why": ""}
     (d / "items.json").write_text(json.dumps(st))
-    steam = st.get("steam", {})
-    phase = (d / "phase").read_text().strip() if (d / "phase").exists() else os.environ.get("FAKE_AQ_STEAM", "ready")
-    extra = {"client_phase": "downloading", "percent": 62} if phase == "downloading" else ({"client_phase": "ready"} if phase == "ready" and steam else {})
-    active = [r for r in st.values() if r["state"] != "canceled"]
+    extra = {"client_phase": phase} if phase in ("ready", "downloading") else {}
+    if phase == "downloading":
+        extra["percent"] = 62
+    active = [row for row in st.values() if row["state"] != "canceled"]
     print(json.dumps({"backend": "real", "demo": False, "items": st, "total": len(active),
-                      "progress": sum(r["progress"] for r in active) / len(active) if active else 0,
-                      "done": sum(r["state"] == "done" for r in st.values()),
-                      "steam": {"sign_in": "steam-client", "package": steam.get("state"), "prewarm": steam.get("prewarm", "waiting"), **extra}}))
-elif action == "sign-in":
+                      "progress": sum(row["progress"] for row in active) / len(active) if active else 0,
+                      "done": sum(row["state"] == "done" for row in active),
+                      "steam": {"sign_in": "steam-client", "installed": installed,
+                                "prewarm": "started" if extra else phase, **extra}}))
+elif action == "sign-in" and installed:
     (d / "signed-in-window").write_text("Steam's window brought forward\n")
 else:
-    sys.exit("Expected queue, status or cancel")
+    sys.exit("Steam is unavailable on this BrOS installation.")

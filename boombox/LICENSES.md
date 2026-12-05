@@ -4,9 +4,13 @@ Boombox’s code, scores, synthesized instrument sounds, interface blips and wav
 
 Python, PyGObject, GLib/Gio, GUdev, PipeWire, NumPy and Pillow are external dependencies used through their installed APIs or binaries. This component bundles none of their code.
 
-The Bro pack uses the original pre-rendered Piper Bryce performance. Bryce Beattie identifies the voice model and its recording dataset as public domain. [Voice author’s terms](https://brycebeattie.com/files/tts/) · [Pinned model card](https://huggingface.co/rhasspy/piper-voices/blob/5ec43b186ef915a195d3ddbcfd9916e76c503c3f/en/en_US/bryce/medium/MODEL_CARD)
+The Bro Voice, Neutral Voice and Schwomp packs are the project owner’s own recordings, captured for BrOS with `boombox/tools/record.py` on 2026-12-04: the spoken lines of the two voice packs and all 25 mouth-made cues of Schwomp. No third-party audio, voice model or sample is part of them. Each pack’s medley is its own cues joined, and the cover art is drawn by `boombox/tools/art.py`.
 
-The Neutral pack uses Kokoro-82M v1.0 and the `bm_george` voice to read HyprBro’s scripts. The upstream model is licensed under Apache 2.0. Generation uses the FP16 ONNX conversion and the v1.0 voice bank. Only the resulting audio and picker assets are required for playback. The developer renderer pins both input files by SHA-256. [Original model and license](https://huggingface.co/hexgrad/Kokoro-82M) · [Upstream voice list](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) · [ONNX renderer and published assets](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0)
+The owner gives these recordings to anyone who wants to use them: “They can be public, creative commons license or whatever’s most permissive. I’m giving it to anyone who wants to use it.” They are dedicated to the public domain under **CC0 1.0 Universal**: copy, change, distribute and perform them, including commercially, without asking and without credit. [CC0 1.0 legal code](https://creativecommons.org/publicdomain/zero/1.0/legalcode)
+
+The files this covers are `packs/voice-bro/*.wav`, `packs/voice-neutral/*.wav` and `packs/schwomp/*.wav`, except the four short interface blips in the two voice packs (`window-open`, `window-close`, `workspace`, `volume-tick`), which are synthesized and stay under the MIT license below.
+
+`boombox/tools/speech.py` remains as a developer tool that can render a synthetic Neutral pack with Kokoro-82M v1.0 (Apache 2.0) and the `bm_george` voice; none of its output ships. [Original model and license](https://huggingface.co/hexgrad/Kokoro-82M)
 
 MIT License
 

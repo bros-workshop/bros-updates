@@ -12,11 +12,12 @@ python3 -I "$HYPRBRO_ROOT/fluid/lib/plasma.py" deck-sync || bro_warn "fluid: cou
 # the mouse effect: this deck's pairing (unless you picked one) in this deck's colors, live
 python3 -I "$HYPRBRO_ROOT/fluid/lib/mouse.py" deck-sync || bro_warn "fluid: couldn't apply this deck's mouse effect"
 grep -q '^adopted=1' "$HYPRBRO_CONFIG/env" 2>/dev/null && [ -z "${HYPRBRO_FORCE_DECK:-}" ] && exit 0  # adopt: your setup rules
+[ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && [ "${HYPRBRO_NO_SYSTEMCTL:-0}" != 1 ] || exit 0
 if [ "$(bro_deck '.plasma.enabled' true)" = false ]; then
     if systemctl --user is-enabled --quiet cursor-fluid.service || systemctl --user is-active --quiet cursor-fluid.service; then
         bro_run systemctl --user disable --now cursor-fluid.service 2>/dev/null || true
     fi
-else
+elif [ "${HYPRBRO_STAGED_UPDATE:-0}" != 1 ] && [ "$(bro_rig '.tier' solid)" != potato ]; then
     systemctl --user is-enabled --quiet cursor-fluid.service || bro_run systemctl --user enable cursor-fluid.service 2>/dev/null || true
 fi
 exit 0

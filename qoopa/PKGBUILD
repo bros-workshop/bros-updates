@@ -1,0 +1,120 @@
+# Based on Arch Linux noctalia 5.6.0-1 (7521eea4751ef76991840b1027b43439aba883af).
+# Build the maintained Qoopa source on generic Arch x86-64.
+# Maintainer: Peter Jung <ptr1337@archlinux.org>
+# Maintainer: Noctalia Team <team@noctalia.dev>
+
+_pkgname=noctalia
+pkgname=bros-qoopa
+pkgver=5.6.0
+pkgrel=1.9
+pkgdesc='BrOS Qoopa, the BrOS Wayland desktop shell'
+arch=('x86_64')
+url='https://github.com/noctalia-dev/noctalia'
+license=('MIT' 'Apache-2.0')
+depends=(
+  'bash'
+  'cairo'
+  'curl'
+  'fontconfig'
+  'freetype2'
+  'git'
+  'glib2'
+  'glibc'
+  'harfbuzz'
+  'hicolor-icon-theme'
+  'jemalloc'
+  'libgcc'
+  'libglvnd'
+  'libical'
+  'libjxl'
+  'libpipewire'
+  'libqalculate'
+  'librsvg'
+  'libsecret'
+  'libsndfile'
+  'libsodium'
+  'libstdc++'
+  'libwebp'
+  'libwireplumber'
+  'libxkbcommon'
+  'libxml2'
+  'md4c'
+  'pam'
+  'polkit'
+  'pango'
+  'sdbus-cpp'
+  'tomlplusplus'
+  'wayland'
+)
+optdepends=(
+  'ddcutil: monitor brightness control'
+  'power-profiles-daemon: power profile management'
+  'upower: battery and power device integration'
+)
+
+makedepends=(
+  'meson'
+  'ninja'
+  'nlohmann-json'
+  'pkgconf'
+  'stb'
+  'wayland-protocols'
+)
+provides=("noctalia=${pkgver}-${pkgrel}")
+conflicts=('noctalia')
+replaces=('noctalia')
+source=("${pkgname}-${pkgver}.tar.gz")
+sha256sums=('76af76a9a8aedd31f4b22a7babc79ec6765b693b4de0d0ff35f4c3d6af02387d')
+
+build() {
+  CFLAGS+=" -march=x86-64 -mtune=generic"
+  CXXFLAGS+=" -march=x86-64 -mtune=generic -Wno-unused-result"
+  # Match Arch's packaging layout without requiring devtools at build time.
+  meson setup "${pkgname}-${pkgver}" build-release \
+    --prefix=/usr --libexecdir=lib --sbindir=bin --buildtype=plain \
+    --auto-features=enabled --wrap-mode=nodownload -Db_pie=true -Dpython.bytecompile=1 \
+    -Db_ndebug=true \
+    -Dtests=disabled
+  meson compile -C build-release -j 3
+  local executable notes
+  for executable in noctalia noctalia-pam-helper; do
+    notes=$(LC_ALL=C readelf -n "build-release/$executable") || return 1
+    if ! grep -Eq 'x86 ISA needed:[[:space:]]*x86-64-baseline[[:space:]]*$' <<< "$notes" ||
+      grep -Eq 'x86 ISA needed:.*x86-64-v[234]' <<< "$notes"; then
+      printf '%s\n' "$executable failed the baseline ELF check. Use a generic Arch build environment." >&2
+      return 1
+    fi
+  done
+  for shell in bash fish zsh; do
+    build-release/noctalia completions "$shell" > "${shell}-completion"
+  done
+}
+
+package() {
+  meson install -C build-release --destdir "${pkgdir}"
+
+  install -Dm644 "${pkgname}-${pkgver}/LICENSE" "${pkgdir}/usr/share/licenses/${_pkgname}/LICENSE"
+  install -Dm644 "${pkgname}-${pkgver}/README.md" "${pkgdir}/usr/share/doc/${_pkgname}/README.md"
+  local source_root="${pkgname}-${pkgver}"
+  local license_dir="${pkgdir}/usr/share/licenses/${pkgname}"
+  install -Dm644 "$source_root/LICENSES.md" "$license_dir/LICENSES.md"
+  install -Dm644 "$source_root/CREDITS.md" "$license_dir/CREDITS.md"
+  install -Dm644 "$source_root/LICENSE" "$license_dir/LICENSE"
+  install -Dm644 "$source_root/lib/assets/fonts/tabler-icons-license.txt" "$license_dir/lib/assets/fonts/tabler-icons-license.txt"
+  local notice
+  for notice in lib/third_party/wuffs/LICENSE-{APACHE,MIT} third_party/fzy/LICENSE \
+    third_party/luau/{LICENSE.txt,lua_LICENSE.txt} third_party/material_color_utilities/LICENSE; do
+    install -Dm644 "$source_root/$notice" "$license_dir/$notice"
+  done
+  # shell completions
+  install -vDm644 bash-completion \
+    "$pkgdir/usr/share/bash-completion/completions/noctalia"
+  install -vDm644 fish-completion \
+    "$pkgdir/usr/share/fish/vendor_completions.d/noctalia.fish"
+  install -vDm644 zsh-completion \
+    "$pkgdir/usr/share/zsh/site-functions/_noctalia"
+  # BrOS capability marker: Top Shelf writes bros_* notification keys only when this lists them
+  # (stock Noctalia warns on unknown keys).
+  printf 'prism_toast 1\nprism_controls 1\n' | install -Dm644 /dev/stdin "${pkgdir}/usr/share/noctalia/bros-capabilities"
+
+}

@@ -1,13 +1,30 @@
 #!/bin/bash
-# bro-help: rain [status|still|auto] — let Hackerman rain fall, or keep the picture still
+# bro-help: Rain Check, desktop petals and phosphor rain
 set -euo pipefail
 source "$HYPRBRO_ROOT/core/lib/hooks.sh"
 bro_env_sane
 bro_installed rain || { echo 'rain: install with bro install --only rain'; exit 1; }
+choice="$HYPRBRO_STATE/rain-choice.json"
 case "${1:-status}" in
-still) touch "$HYPRBRO_STATE/rain.still";;
-auto) rm -f "$HYPRBRO_STATE/rain.still";;
+still|auto|blossoms)
+    mkdir -p -- "$HYPRBRO_STATE"
+    tmp=$(mktemp "$HYPRBRO_STATE/.rain-choice.XXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    printf '{"rain_choice":"%s"}\n' "$1" >"$tmp"
+    mv -f -- "$tmp" "$choice"
+    rm -f -- "$HYPRBRO_STATE/rain.still"
+    ;;
 status)
-    if [[ -e "$HYPRBRO_STATE/rain.still" ]]; then echo 'rain: still'; else echo 'rain: following the deck and Send'; fi;;
-*) echo 'usage: bro rain [status|still|auto]' >&2; exit 2;;
+    if [[ -e "$HYPRBRO_STATE/rain.still" ]]; then
+        mode=still
+    else
+        mode=$(jq -r '.rain_choice // "auto"' "$choice" 2>/dev/null || echo auto)
+    fi
+    case "$mode" in
+    still) echo 'rain: still' ;;
+    blossoms) echo 'rain: cherry blossoms at Full Send' ;;
+    *) echo 'rain: following the deck and Send' ;;
+    esac
+    ;;
+*) echo 'usage: bro rain [status|still|auto|blossoms]' >&2; exit 2;;
 esac

@@ -1,0 +1,283 @@
+# Chapter 1 — Where is everything. Format: data/FORMAT.md.
+[chapter]
+id = "files"
+title = "Where is everything"
+kicker = "Linux 101 · 1 of 3"
+say = "bro where is everything"
+stage = "files"
+next = "terminal"
+blurb = "The whole filesystem as a town, walked in Dolphin."
+
+[[beat]]
+id = "intro"
+kind = "card"
+title = "Where is everything"
+body = "Windows has a C: drive and a D: drive. Linux has one tree, and it starts at /. Let's walk it."
+
+[[beat]]
+id = "town"
+kind = "map"
+map = "*"
+title = "One tree, a few neighborhoods"
+body = "Every folder on this computer hangs off the root. Most of them belong to the system. One of them is yours."
+
+[[beat]]
+id = "root"
+map = "/"
+go = "/"
+title = "The root"
+body = "The top of the tree, written as a single slash. A path reads left to right: /etc/hostname means start at the root, go into etc, find hostname."
+code = "/etc/hostname"
+
+# ---------------------------------------------------------------- yours
+[[beat]]
+id = "home"
+map = "home"
+go = "~"
+title = "Your home"
+body = "Everything that's yours lives in {home}: Downloads, Pictures, your games, your settings. The ~ sign is the shortcut to it."
+code = "~ = {home}"
+
+[[beat]]
+id = "downloads"
+kind = "turn"
+map = "home"
+turn = "~/Downloads"
+needs = { path = "~/Downloads" }
+title = "Your turn: open Downloads"
+body = "Click Downloads in the list on the left, or double-click the folder. I'll do it for you in a few seconds if you'd rather watch."
+done = "Clicking it and typing ~/Downloads take you to the same place. Every folder has an address like that."
+
+[[beat]]
+id = "dotfiles"
+map = "home"
+go = "~"
+actions = ["show_hidden_files"]
+select = ".config"
+title = "Hidden in plain sight"
+body = "A name that starts with a dot is hidden. .config holds your apps' settings, .local/share their data, and .cache anything that can be rebuilt."
+code = "~/.config  ~/.local/share  ~/.cache"
+
+[[beat]]
+id = "brosettings"
+map = "home"
+go = "~/.config/hyprbro"
+needs = { path = "~/.config/hyprbro" }
+title = "Your BrOS settings"
+body = "The deck you ride and every change you've made in Studio are saved here, as plain files. bro where lists them all."
+code = "bro where"
+
+[[beat]]
+id = "steam"
+map = "home"
+go = "{steam}"
+needs = { fact = "steam" }
+title = "Your games"
+body = "Steam keeps its library under your home too. Games, saves and shader caches stay yours: an update to BrOS never touches them."
+code = "{steam_tilde}"
+
+[[beat]]
+id = "unhide"
+kind = "quiet"
+map = "home"
+actions = ["show_hidden_files"]
+
+[[beat]]
+id = "roothome"
+kind = "map"
+map = "roothome"
+title = "/root is not your home"
+body = "It's the home of the admin account, root. It stays locked, and you'll never need to go in."
+
+# ---------------------------------------------------------------- programs
+[[beat]]
+id = "usr"
+map = "usr"
+go = "/usr/bin"
+select = "dolphin"
+title = "/usr: the programs"
+body = "Everything BrOS installs lands in /usr: the commands in /usr/bin ({usr_bin} of them here), their parts in /usr/lib, icons and docs in /usr/share. Even this file browser is a file: /usr/bin/dolphin."
+code = "/usr/bin/dolphin"
+
+[[beat]]
+id = "signposts"
+map = "signposts"
+go = "/"
+select = "bin"
+split = true
+title = "Signposts"
+body = "The little arrow on bin, sbin, lib and lib64 means link. Opened on the right, /bin is really /usr/bin. Old guides still say /bin, so the signs stay up."
+code = "/bin → /usr/bin"
+
+[[beat]]
+id = "unsplit"
+kind = "quiet"
+map = "signposts"
+actions = ["split_view"]
+
+[[beat]]
+id = "opt"
+map = "opt"
+go = "/opt"
+needs = { nonempty = "/opt" }
+title = "/opt: the guest house"
+body = "A few big apps bring all their own parts and move in here instead of /usr."
+
+[[beat]]
+id = "optempty"
+kind = "map"
+map = "opt"
+needs = { empty = "/opt" }
+title = "/opt: the guest house"
+body = "A few big apps bring all their own parts and move in here instead of /usr. On this computer, nobody has."
+
+# ---------------------------------------------------------------- settings
+[[beat]]
+id = "etc"
+map = "etc"
+go = "/etc"
+select = "hostname"
+peek = { file = "/etc/hostname", lines = 1 }
+title = "/etc: the settings"
+body = "Settings for the whole system, written as plain text anyone can read. /etc/hostname is this computer's name: {hostname}."
+code = "/etc/hostname"
+
+[[beat]]
+id = "osrelease"
+map = "etc"
+select = "os-release"
+peek = { file = "/etc/os-release", match = "^(NAME|PRETTY_NAME|VERSION_ID|BUILD_ID)=", lines = 4 }
+title = "What am I running?"
+body = "/etc/os-release says which system this is. When we help you over chat, it's one of the first things we ask about."
+code = "/etc/os-release"
+
+[[beat]]
+id = "fstab"
+map = "etc"
+select = "fstab"
+peek = { file = "/etc/fstab", skip = "^\\s*(#|$)", lines = 4, cut = 72 }
+title = "The drives to connect at startup"
+body = "/etc/fstab lists them, one line each. Anyone can read it; only an admin can change it."
+code = "/etc/fstab"
+
+# ---------------------------------------------------------------- changing
+[[beat]]
+id = "var"
+map = "var"
+go = "/var/log"
+select = "pacman.log"
+peek = { file = "/var/log/pacman.log", tail = 3, cut = 78 }
+needs = { path = "/var/log/pacman.log" }
+title = "/var: things that change"
+body = "Logs, caches and databases grow here while the computer runs. Every install and update is written down in /var/log/pacman.log."
+code = "/var/log/pacman.log"
+
+[[beat]]
+id = "journal"
+kind = "map"
+map = "var"
+title = "The journal"
+body = "Most programs report to the system journal in /var/log/journal. You read it with journalctl, and it's usually how we find out what went wrong. Chapter three shows you."
+code = "journalctl"
+
+[[beat]]
+id = "tmp"
+map = "tmp"
+go = "/tmp"
+title = "/tmp: scratch paper"
+body = "Anything in here is gone at the next restart. {tmp_kind}"
+code = "/tmp"
+
+# ---------------------------------------------------------------- starting up
+[[beat]]
+id = "boot"
+kind = "map"
+map = "boot"
+title = "/boot: the starter"
+body = "The Linux kernel and the boot menu. Only an admin can open it, and bro update looks after it, so you never have to."
+code = "bro update"
+
+[[beat]]
+id = "snapshots"
+kind = "map"
+map = "snapshots"
+needs = { path = "/.snapshots" }
+title = "/.snapshots: the time machine"
+body = "Saved copies of the system, taken before updates, so an update can always be undone."
+
+# ---------------------------------------------------------------- live
+[[beat]]
+id = "dev"
+map = "dev"
+go = "/dev"
+select = "{disk}"
+needs = { fact = "disk" }
+title = "/dev: devices are files"
+body = "Every disk, screen, mouse and sound card shows up here as a file. Your drive is /dev/{disk}, and its parts (partitions) are {parts}."
+code = "/dev/{disk}"
+
+[[beat]]
+id = "proc"
+map = "proc"
+go = "/proc"
+peek = { file = "/proc/cpuinfo", match = "^model name", lines = 1, cut = 72 }
+title = "/proc: not really on disk"
+body = "Linux makes these files up the moment you look. Every numbered folder is a program running right now: {proc_count} of them."
+code = "/proc/cpuinfo"
+
+[[beat]]
+id = "sys"
+map = "sys"
+go = "{battery_dir}"
+select = "capacity"
+peek = { file = "{battery_dir}/capacity", lines = 1, live = true }
+needs = { fact = "battery_dir" }
+title = "/sys: hardware, live"
+body = "Same trick for hardware. Your battery's charge is a file with one number in it: {battery}. Screens, fans and drivers all have files like this."
+code = "{battery_tilde}/capacity"
+
+[[beat]]
+id = "sysnobattery"
+map = "sys"
+go = "/sys/class"
+needs = { nofact = "battery_dir" }
+title = "/sys: hardware, live"
+body = "Same trick for hardware: screens, fans, drivers and batteries each have a folder of one-line files with their state, read the moment you look."
+code = "/sys/class"
+
+[[beat]]
+id = "run"
+kind = "map"
+map = "run"
+title = "/run: right now"
+body = "Notes the system keeps for this session only: what's running, and the sockets apps use to talk to each other. It starts empty at every boot."
+
+# ---------------------------------------------------------------- drives
+[[beat]]
+id = "drives"
+map = "drives"
+focus = "places"
+title = "Other drives are folders too"
+body = "There are no drive letters. Plug in a USB stick and it appears as a folder in /run/media/{user}; Dolphin lists your drives under Devices, on the left."
+code = "/run/media/{user}"
+
+[[beat]]
+id = "srv"
+kind = "map"
+map = "srv"
+title = "/srv and /mnt"
+body = "/srv holds files a server would share; /mnt is a spot for mounting a drive by hand. Both are usually empty on a desktop like this."
+
+# ---------------------------------------------------------------- recap
+[[beat]]
+id = "recap"
+kind = "map"
+map = "*"
+title = "That's the whole town"
+body = "Three places you'll actually visit: your home (~), /etc to read settings, and /var/log when something breaks. Everything else looks after itself."
+
+[[beat]]
+id = "end"
+kind = "end"
+title = "That's where everything is"
+body = "Next: the terminal, where you can go to any of these places by typing."

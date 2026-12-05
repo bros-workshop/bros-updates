@@ -43,11 +43,21 @@ Window {
     QtObject {
         id: sddm
         property bool canSuspend: true; property bool canReboot: true; property bool canPowerOff: true
-        signal loginFailed(); signal loginSucceeded()
+        signal loginFailed(); signal loginSucceeded(); signal informationMessage(string message)
         function login(u, p, s) { console.log("fixture: login", u, "len", p.length, "session", s); if (win.scenario !== "timeout" && win.scenario !== "handover") failT.start() }
         function suspend() {} function reboot() {} function powerOff() {}
     }
-    Timer { id: failT; interval: 400; onTriggered: sddm.loginFailed() }
+    Timer {
+        id: failT; interval: 400
+        onTriggered: {
+            if (win.scenario === "lockout") {
+                sddm.informationMessage("The account is locked due to 6 failed logins.")
+                sddm.informationMessage("(1 minute left to unlock)")
+                sddm.informationMessage("Authentication failure")
+            }
+            sddm.loginFailed()
+        }
+    }
 
     Component.onCompleted: loader.source = "file://" + themeDir + "/Main.qml"
     Loader { id: loader; anchors.fill: parent; focus: true }
@@ -73,6 +83,7 @@ Window {
         "form": [[200, "shot keyframe"], [2200, "shot form"], [2300, "facts"]],
         "typed": [[200, "shot keyframe"], [2000, "type"], [3000, "shot typed"], [3100, "facts"]],
         "error": [[200, "shot keyframe"], [2000, "type"], [2600, "submit"], [4750, "shot error"], [4800, "facts"], [6400, "shot error-settled"]],
+        "lockout": [[2000, "type"], [2600, "submit"], [4750, "shot lockout"], [4800, "facts"]],
         "timeout": [[200, "shot keyframe"], [2000, "type"], [2600, "submit"], [5800, "shot timeout"], [5900, "facts"]],
         "caps": [[200, "shot keyframe"], [2200, "shot caps"], [2300, "facts"]],
         "hyprland": [[2200, "shot form"], [2300, "facts"]],

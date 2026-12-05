@@ -21,7 +21,7 @@ elif [ -f "$TS_TOML" ]; then
 else
     problems+=("topshelf.toml missing"); rc=1; state="no bar layer"
 fi
-if ! bro_bailed && ts_live; then
+if [ "${HYPRBRO_DOCTOR_READ_ONLY:-0}" != 1 ] && ! bro_bailed && ts_live; then
     ts_guard
     repair="noctalia msg plugins disable $TS_ID && noctalia msg plugins enable $TS_ID"
     probe=$(mktemp "$TS_STATE/health.XXXXXXXX" 2>/dev/null) || probe=""
@@ -54,6 +54,15 @@ print(", ".join(issues))
 PYHEALTH
     ) || diagnosis="meters not ticking (Pulse did not answer)"
     if [ -n "$diagnosis" ]; then problems+=("$diagnosis; run $repair"); rc=1; else state="${state%%,*}, Pulse healthy"; fi
+fi
+if [ "${HYPRBRO_DOCTOR_READ_ONLY:-0}" = 1 ] && ! bro_bailed && bro_live_ok &&
+    [ "${HYPRBRO_NO_SYSTEMCTL:-0}" != 1 ] && ! bro_dry_run &&
+    bro_timeout 3 systemctl --user is-active --quiet graphical-session.target; then
+    if ! ts_live; then
+        problems+=("Noctalia is not running"); rc=1
+    elif [[ $(bro_timeout 3 noctalia msg plugin "$TS_ID:pulse" all ping 2>/dev/null) != "ok: dispatched "* ]]; then
+        problems+=("Pulse IPC unavailable"); rc=1
+    fi
 fi
 if [ -f "$TS_NOCT_STATE/settings.toml" ] && ! grep -q "\"$TS_ID\"" "$TS_NOCT_STATE/settings.toml"; then
     problems+=("plugin not enabled (noctalia msg plugins enable $TS_ID)"); rc=1

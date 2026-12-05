@@ -102,6 +102,15 @@
               }
             },
             {
+              "value": "sakura",
+              "label": "Sakura",
+              "help": "More work while cherry petals fall from the moving pointer. They clear when you stop.",
+              "preview": {
+                "image": "{root}/fluid/previews/mouse-sakura.jpg",
+                "loop": "{root}/fluid/previews/mouse-sakura.webp"
+              }
+            },
+            {
               "value": "none",
               "label": "Nothing",
               "help": "nothing follows the mouse (0 W)",
@@ -2822,6 +2831,25 @@
               "--output",
               "{output}"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Sakura",
+      "options": [
+        {
+          "key": "sakura.amount",
+          "label": "Petal amount",
+          "help": "How many petals leave the moving pointer.",
+          "type": "slider",
+          "default": 0.64,
+          "min": 0.15,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-sakura.jpg",
+            "argv": ["bro", "mouse", "preview", "sakura.amount", "{value}", "--output", "{output}"]
           }
         }
       ]

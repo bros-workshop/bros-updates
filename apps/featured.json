@@ -1,0 +1,8 @@
+{
+  "Chat": {"com.discordapp.Discord": ["Discord", "Talk with friends over voice, video, or text"], "org.signal.Signal": ["Signal", "Send private messages and make calls"]},
+  "Music": {"com.spotify.Client": ["Spotify", "Listen to music and podcasts"]},
+  "Browsers": {"org.mozilla.firefox": ["Firefox", "Browse the web"]},
+  "Video": {"org.videolan.VLC": ["VLC", "Play videos, music, and streams"]},
+  "Creative": {"org.kde.krita": ["Krita", "Draw and paint"], "com.obsproject.Studio": ["OBS Studio", "Record or stream your screen"]},
+  "Game tools": {"com.heroicgameslauncher.hgl": ["Heroic Games Launcher", "Play games from Epic, GOG, and Amazon"], "org.prismlauncher.PrismLauncher": ["Prism Launcher", "Play and manage Minecraft"]}
+}

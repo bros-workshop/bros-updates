@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # bro cursor (= bro fit cursors, bro style cursors): the cursor's look, size and stance.
 #   bro cursor list                       every look, size and stance (▶ = yours); also bare `bro cursor`
-#   bro cursor set LOOK                   rainbow | deck | neon | pink | chrome | phosphor | brimstone | ice;
-#                                         deck-default = let each deck pick (its pairing)
+#   bro cursor set LOOK                   rainbow | deck | neon | pink | chrome | phosphor | brimstone | ice |
+#                                         crosstalk; deck-default = let each deck pick (its pairing)
 #   bro cursor size N|bigger|smaller      32 · 48 (default) · 64; any 16-128 works
 #   bro cursor stance regular|goofy       right-handed, or goofy: the mirrored left-handed set
 #   bro cursor goofy | bro cursor regular the same, shorter
@@ -80,12 +80,16 @@ whose() {
 
 # apply: re-resolve the riding deck (no other component's hook runs), write Fit's files, switch the cursor
 apply_now() {
+    rm -f -- "$FIT_STATE/cursor-progress"
     "$LB" ride current --no-hooks >/dev/null 2>&1 || bro_die "cursor: no deck riding yet (bro deck ride golden-era)"
-    local result
-    result=$(fit_apply_toolkit "$HYPRBRO_SEND")
-    fit_record_apply "$result"
-    fit_fragment "$HYPRBRO_SEND"
-    fit_cursor_follow "$HYPRBRO_SEND"
+    fit_cursor_prepare "$HYPRBRO_SEND" || bro_die "cursor: could not draw that set; your pointer stays as it is"
+    fit_publish_files "$HYPRBRO_SEND"
+    FIT_CURSOR_TRACK=1 fit_cursor_follow "$HYPRBRO_SEND"
+    # Wait a moment for a new look to appear, well inside any caller's kill timer. SECONDS counts from our start.
+    if [ "$FIT_CURSOR_STATE" = drawing ]; then
+        fit_cursor_wait "$(( ${FIT_CURSOR_WAIT:-3} - SECONDS ))" ||
+            bro_die "cursor: could not draw that set; your pointer stays as it is (log: $FIT_STATE/cursor-build.log)"
+    fi
     report
 }
 
@@ -94,7 +98,10 @@ report() {
     read -r theme size anim stance style look < <(fit_cursor_target6 "$HYPRBRO_SEND")
     if [ "$look" = - ]; then bro_ok "cursor: $theme @ $size ($stance stance)"; return 0; fi
     title=$(looks_py title "$look")
-    [ "${FIT_CURSOR_LATER:-0}" = 1 ] && note=" — showing the still set now, the animated set will load when the build finishes"
+    case "${FIT_CURSOR_STATE:-shown}" in
+    standin) note=" — on screen now in a first version; the finished set loads by itself" ;;
+    drawing) note=" — still drawing it; your pointer changes by itself in a moment" ;;
+    esac
     bro_bailed && note=" — bailed: you'll see it after bro unbail"
     bro_ok "cursor: $title, $size px, $stance stance ($theme) — $(whose)$note"
 }
@@ -196,7 +203,7 @@ if lean:
     c["lean"] = float(lean)
 json.dump(d, open(dst, "w"), indent=1)
 EOF
-    export HYPRBRO_DECK="$tmp"
+    export HYPRBRO_DECK="$tmp" FIT_CURSOR_SESSION=1   # the worker switches the screen only
     [ "$force" = 1 ] && fit_build_cursors --force
     fit_cursor_follow "$HYPRBRO_SEND"
     report

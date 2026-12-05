@@ -4,6 +4,10 @@
 -- panels read a fixture instead of the machine, so a test can never change real volume, Wi-Fi or brightness.
 local M = {}
 M.TEST = noctalia.getenv("TOPSHELF_TESTBED") == "1"
+if M.TEST then
+  local raw = noctalia.readFile("assets/fixtures/wifi-test-password.json")
+  if raw then M.wifiTestPassword = noctalia.json.decode(raw) end
+end
 
 -- the layout test drops a probe file into the bed's HOME: its content names the fixture ("long" = the longest names
 -- we must survive) and turns on the content-bounds marks (lib/house.luau, tools/clip-check.py)
@@ -34,7 +38,12 @@ end
 -- fakeStdout: what the command would print, for test-bed callbacks that parse it
 function M.act(argv, cb, fakeStdout)
   if M.TEST then
-    noctalia.log("topshelf panel would run: " .. noctalia.json.encode(argv))   -- JSON: names with spaces stay whole
+    local encoded = noctalia.json.encode(argv)   -- JSON: names with spaces stay whole
+    if M.wifiTestPassword and M.wifiTestPassword ~= "" and string.find(encoded, M.wifiTestPassword, 1, true) then
+      noctalia.log("topshelf credential leak: blocked test password in argv")
+      return false
+    end
+    noctalia.log("topshelf panel would run: " .. encoded)
     if cb then cb({ exitCode = 0, stdout = fakeStdout or "", stderr = "" }) end
     return true
   end

@@ -1,0 +1,132 @@
+format = 1
+component = "apps"
+title = "Apps"
+group = "system"
+primary = "apps"
+summary = "find, install, remove, and update apps"
+body = "Apps finds and installs Flathub apps in your account."
+status = "live"
+
+[[command]]
+path = "apps"
+summary = "open the BrOS Apps window"
+body = "Browse or search by name. Open Your apps to run, remove, or update the Flatpaks you installed."
+examples = [
+    ["bro get discord", "install Discord"],
+    ["bro drop discord", "remove Discord"],
+    ["bro what apps do I have", "list your apps"],
+    ["bro update my apps", "update your Flatpak apps"],
+]
+safety = "read"
+say = ["apps", "open apps", "show me the app store"]
+theme = "apps"
+validate = { kind = "source", files = ["apps/lib/manager.py"], subs = "py:ACTIONS", ignore = ["--assumeyes", "--noninteractive", "--appstream", "--show-metadata", "--arch", "--branch", "--if-not-exists", "--user", "--system", "--app", "--columns"] }
+
+[[command]]
+path = "apps browse"
+summary = "list featured apps"
+hidden = true
+safety = "read"
+flags = [{ name = "--json", summary = "stream progress and results" }]
+
+[[command]]
+path = "apps details"
+summary = "show an app's Flathub download size and access"
+hidden = true
+safety = "read"
+args = [{ name = "APP", summary = "name of the app" }]
+flags = [{ name = "--json", summary = "stream progress and results" }, { name = "--scope", arg = "SCOPE", summary = "select an exact app installation" }]
+
+[[command]]
+path = "apps open"
+summary = "open an installed Flatpak app"
+hidden = true
+safety = "changes"
+args = [{ name = "APP", summary = "name of the app" }]
+flags = [{ name = "--json", summary = "stream progress and results" }, { name = "--scope", arg = "SCOPE", summary = "select an exact app installation" }]
+
+[[command]]
+path = "apps search"
+summary = "find apps by name"
+hidden = true
+safety = "read"
+args = [{ name = "APP", summary = "name of the app" }]
+flags = [{ name = "--json", summary = "stream progress and results" }]
+
+[[command]]
+path = "apps add"
+summary = "install an app"
+hidden = true
+safety = "changes"
+args = [{ name = "APP", summary = "name of the app" }]
+flags = [{ name = "--json", summary = "stream progress and results" }, { name = "--scope", arg = "SCOPE", summary = "select an exact app installation" }]
+
+[[command]]
+path = "apps remove"
+summary = "remove an app"
+hidden = true
+safety = "changes"
+args = [{ name = "APP", summary = "name of the app" }]
+flags = [{ name = "--json", summary = "stream progress and results" }, { name = "--scope", arg = "SCOPE", summary = "select an exact app installation" }]
+
+[[command]]
+path = "apps list"
+summary = "show installed apps"
+hidden = true
+safety = "read"
+flags = [{ name = "--json", summary = "stream progress and results" }]
+
+[[command]]
+path = "apps refresh"
+summary = "update installed Flatpak apps"
+hidden = true
+safety = "changes"
+args = [{ name = "APP", optional = true, summary = "name of one installed Flatpak app" }]
+flags = [{ name = "--json", summary = "stream progress and results" }, { name = "--scope", arg = "SCOPE", summary = "select an exact app installation" }]
+
+[[phrase]]
+say = ["get {text}", "get me {text}", "install {text}", "install me {text}"]
+run = "apps add {text}"
+summary = "install an app by name, for example bro get discord"
+theme = "apps"
+
+[[phrase]]
+say = ["drop {text}", "remove {text}", "uninstall {text}"]
+run = "apps remove {text}"
+summary = "remove an app by name, for example bro drop discord"
+theme = "apps"
+
+[[phrase]]
+say = ["what apps do i have", "show my installed apps", "list my apps"]
+run = "apps list"
+theme = "apps"
+
+[[phrase]]
+say = ["update my apps", "update apps"]
+run = "apps refresh"
+theme = "apps"
+
+[[phrase]]
+say = ["update app {text}"]
+run = "apps refresh {text}"
+theme = "apps"
+
+[[phrase]]
+say = ["find app {text}", "search for app {text}"]
+run = "apps search {text}"
+theme = "apps"
+
+[[phrase]]
+say = ["show featured apps"]
+run = "apps browse"
+theme = "apps"
+
+[[phrase]]
+say = ["show app details for {text}"]
+run = "apps details {text}"
+theme = "apps"
+
+[[phrase]]
+say = ["open app {text}"]
+run = "apps open {text}"
+theme = "apps"

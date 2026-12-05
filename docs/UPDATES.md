@@ -8,6 +8,12 @@ If the terminal cannot find `bro`, run `~/.local/bin/bro update check`. If the c
 
 If the desktop acts up, press **Super+Ctrl+Alt+B** to trigger Bail and turn off effects. Run `bro update undo` to reinstall the preceding BrOS release. It can work offline and asks for your administrator password if needed. For a fixed release, undo also restores the system packages and boot files. If the machine can't boot or undo reports a recovery problem, give Mike the Snapper snapshot number printed during the update.
 
+### Update from a drive
+
+On BrOS 12.1 or later, open the USB drive in Files to mount it, then run `bro update` on Stable. Put the signed `BrOS-vYYYY.M.P.bundle` at the top level of the drive. BrOS verifies the newest bundle it finds with the same release key it uses online. If verification fails, BrOS stops and tells you why. Eject the drive to use the usual online update. The first update from BrOS 12.0 uses the configured online source because 12.0's updater cannot read these bundles.
+
+If the drive also contains the release's matching Show Off archive, BrOS checks it before installing the clips. You can still play the classic reel when the new clips are missing. `bro update undo` works the same way after an update from a drive.
+
 ## For Mike
 
 ### Set up the first release
@@ -39,6 +45,17 @@ env -i HOME="$test_home" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 HYPRBRO_NO_LIVE=1 \
 ```
 
 Stable is the default. It selects the newest eligible numbered tag, verifies that the signed tag name matches the advertised name and signed tree's `VERSION`, and rejects unsigned or unknown signers. A bad newest tag fails closed. `bro update --to TAG` explicitly selects a signed release and may downgrade. `bro update set-channel edge` uses the committed HEAD of `~/.local/src/hyprbro` (or `HYPRBRO_REPO`). Edge installs the registered desktop components offline with `--adopt` and takes a Snapper snapshot. It leaves system packages, pacman configuration, and the checkout in place. Commit or put aside changes to install files before applying. `bro update status` compares the running commit with the checkout and the public Stable tag when the local Git history supports it. `bro update undo` restores the preceding desktop release. Run `bro update set-channel stable` to resume signed updates.
+
+### Prepare an update drive
+
+From the reviewed publishing checkout, package the existing signed release tag in a self-contained Git bundle with one ref. For example:
+
+```bash
+tag=v2026.12.2
+git bundle create --version=2 "/path/to/mounted/drive/BrOS-${tag}.bundle" "refs/tags/$tag"
+```
+
+Use a full checkout with the tag's history and keep the bundle within 256 MiB. Copy it to the top level of a mounted removable block volume. If available, put the `showoff-assets-<hash>.tar` named by that release's `showoff/assets.release` beside it. Any required package artifacts must be in the release itself for installation without a connection. Two distinct signed tags for the same newest version are a conflict. Keep only the intended release on the mounted drives.
 
 ### Fixed releases
 

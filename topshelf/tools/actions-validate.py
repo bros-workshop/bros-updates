@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""actions-validate.py LOG [SECRET] - check every action the Top Shelf panels would run against the REAL machine,
+"""actions-validate.py RUNTIME LOG [STDOUT] - check the actions the Top Shelf panels would run against the real machine,
 without running any of them.
 
 Input: the test bed's Noctalia log after test/actions-check.sh pressed every control with the "real" probe (the
@@ -10,9 +10,10 @@ For each logged argv:
   nmcli ...         connection add -> run for real with `nmcli --offline` (NetworkManager's own verify, no daemon);
                     connection up/modify/delete uuid|id -> the profile exists; device wifi connect SSID -> the SSID is
                     in the cached scan; radio / rescan -> syntax
+  setsid ...       the Wi-Fi Hop opens a terminal with the bound Roam request
   noctalia msg ...  the command exists in `noctalia msg --help` and the argument count fits its usage line
   playerctl / sh    the tool exists (Peace Out's sh -c launcher is the power button's own, checked elsewhere)
-SECRET (optional): a test password typed into the Wi-Fi panel - it must not appear in any logged argv.
+The panel loads the test password from a fixture. Any trace of it in the logs fails the test before replay.
 Names and SSIDs are redacted in the output (privacy: the real networks around the machine).
 Read-only: every command this script runs is a query or nmcli --offline.
 """
@@ -22,6 +23,7 @@ import re
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 
 def run(argv):
@@ -72,10 +74,25 @@ def noctalia_cmds():
     return cmds
 
 
+def check_logs(runtime, log_paths):
+    fixture = Path(__file__).resolve().parents[1] / "plugin/assets/fixtures/wifi-test-password.json"
+    secret = json.loads(fixture.read_text())
+    log = [Path(path).read_text(errors="replace") for path in log_paths]
+    if any(secret in content or "topshelf credential leak:" in content for content in log):
+        print("FAIL the test password reached an argument or log")
+        return None
+    if not runtime.is_dir() or any(runtime.glob("topshelf-wifi-*.secret")):
+        print("FAIL missing test runtime or Wi-Fi password file left behind")
+        return None
+    return [l.split("topshelf panel would run: ", 1)[1] for l in log[0].splitlines()
+            if "topshelf panel would run: " in l]
+
+
 def main():
-    log = open(sys.argv[1], errors="replace").read().splitlines()
-    secret = sys.argv[2] if len(sys.argv) > 2 else None
-    lines = [l.split("topshelf panel would run: ", 1)[1] for l in log if "topshelf panel would run: " in l]
+    runtime = Path(sys.argv[1])
+    lines = check_logs(runtime, sys.argv[2:])
+    if lines is None:
+        return 1
     if not lines:
         print("FAIL no logged actions (did the press-all run?)")
         return 1
@@ -83,16 +100,13 @@ def main():
     names, uuids, ssids = nm_state()
     ncmds = noctalia_cmds()
     fake_uuid = re.compile(r"^0{8}-0{4}-4000-8000-0{11}[01]$")
+    secured_join = False
     ok = bad = 0
     seen = set()
     for raw in lines:
         if raw in seen:
             continue
         seen.add(raw)
-        if secret and secret in raw:
-            print("FAIL the test password appears in an argv")
-            bad += 1
-            continue
         try:
             a = json.loads(raw)                  # sys.act logs the argv as JSON
         except ValueError:
@@ -134,9 +148,11 @@ def main():
                     verdict = val in uuids or bool(fake_uuid.match(val))   # fake = the dry run's own fresh profile
                 elif key == "id":
                     verdict = val in names
-                if "passwd-file" in rest:
-                    pf = rest[rest.index("passwd-file") + 1]
-                    verdict &= bool(re.match(r"^/run/user/\d+/topshelf-wifi-[\d-]+\.secret$", pf))
+                if rest[1] == "up" and len(rest) > 4:
+                    pf = Path(rest[5]) if len(rest) == 6 and rest[4] == "passwd-file" else None
+                    verdict &= (pf is not None and pf.parent == runtime
+                                and bool(re.fullmatch(r"topshelf-wifi-\d+-\d+\.secret", pf.name)))
+                    secured_join |= verdict and val == "00000000-0000-4000-8000-000000000000"
                 if rest[1] == "modify":
                     verdict &= rest[4:5] == ["connection.autoconnect"] and rest[5:6][0] in ("yes", "no")
                 why = "" if verdict else "profile not found / bad property"
@@ -150,6 +166,15 @@ def main():
                 verdict = True
             else:
                 verdict, why = False, "unknown nmcli form"
+        elif a[:2] == ["setsid", "-f"]:
+            terminal = a[2:-5]
+            verdict = (terminal in (["kitty", "--hold"], ["alacritty", "--hold", "-e"],
+                                   ["foot", "--hold"], ["xdg-terminal-exec"])
+                       and a[-5] == "env" and a[-4].startswith("HYPRBRO_ROAM_PANEL_TOKEN=")
+                       and (a[-3] == "bro" or a[-3].endswith("/.local/bin/bro"))
+                       and a[-2:] == ["roam", "now"])
+            why = "unexpected Hop command"
+            shown = "Wi-Fi Hop (terminal and bound Roam request)"
         elif a[:2] == ["noctalia", "msg"]:
             cmd, args = a[2], a[3:]
             if cmd not in ncmds:
@@ -166,6 +191,9 @@ def main():
         print(("ok   " if verdict else "FAIL ") + shown + (f"  [{why}]" if why and not verdict else ""))
         ok += verdict
         bad += not verdict
+    if not secured_join:
+        print("FAIL the Wi-Fi password test never reached nmcli connection up with a private password file")
+        bad += 1
     print(f"\nactions: {ok} valid, {bad} invalid ({len(lines)} logged, {len(seen)} distinct)")
     return 0 if bad == 0 else 1
 

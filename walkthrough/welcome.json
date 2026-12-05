@@ -1,0 +1,18 @@
+{
+  "contract": 1,
+  "extend": {
+    "done": {
+      "options": [
+        {
+          "id": "tutorial",
+          "type": "action",
+          "label": {"bro": "New to Linux? Learn the ropes", "plain": "Linux tutorial"},
+          "help": "A short film on this desktop: where everything is, terminal commands, and how we fix things. About twenty minutes; Esc stops it and bro tutorial picks up where you left off.",
+          "run": ["bro", "tutorial"],
+          "detach": true,
+          "needs": {"command": "tutorial"}
+        }
+      ]
+    }
+  }
+}

@@ -37,6 +37,8 @@ proto/%-protocol.c: proto/%.xml
 
 # offscreen self-test (EGL, no compositor): renders 1280x720 and checks the frame is not empty
 test: cursor-fluid
+	$(CC) $(CFLAGS) -o "$(TESTDIR)/cursor-fluid-pause-test" test/pause.c $(PROTO_C) $(LDLIBS)
+	"$(TESTDIR)/cursor-fluid-pause-test"
 	./cursor-fluid --selftest $(TESTDIR)/cursor-fluid-selftest.rgba 20
 	@python3 -I -c 'import sys; d = open(sys.argv[1], "rb").read(); n = sum(1 for i in range(0, len(d), 4096) if any(d[i:i+4096])); sys.exit(0 if len(d) == 1280*720*4 and n > 0 else 1)' $(TESTDIR)/cursor-fluid-selftest.rgba
 	@echo "cursor-fluid selftest: ok"

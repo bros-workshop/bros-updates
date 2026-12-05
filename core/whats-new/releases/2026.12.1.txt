@@ -1,0 +1,90 @@
+BrOS 2026.12.1: Apps, Gamer Girl, new sounds, and a Linux tutorial.
+
+APPS
+  - Find and install apps like Discord from Flathub in your account.
+  - BrOS handles system updates. Apps replaces the stock package managers.
+  - Open Apps from the launcher or SUPER+X → Apps.
+
+GAMER GIRL
+  - Ride a cherry blossom garden with pink glass, a Hot Pink cursor, and rose window
+    fire.
+  - Pick Neon Desk in Wallpapers for a cat-ear headset and pink LED rails.
+  - bro ride gamer girl or SUPER+X → Customize → Decks
+
+WALK THROUGH
+  - Learn the basics of Linux and BrOS in a short guided film.
+  - The tour uses your desktop and adapts to your display scale.
+  - bro tutorial
+
+LOCK SCREEN AND PASSWORDS
+  - You get six tries and then a one-minute wait. It used to be three tries and
+    a ten-minute wait.
+  - The lock screen shows the countdown for the whole wait and tells you when you
+    can try again. The sign-in screen and sudo also tell you when you can retry.
+  - bro set password lockout 10 seconds
+
+RECORDED SOUND PACKS
+  - Bro Voice and Neutral Voice use new recordings.
+  - Schwomp is a full pack of mouth sounds, including the tiny clicks and blips.
+  - bro sound set pack schwomp or SUPER+X → Customize → Sounds
+
+NIGHT MARKET SCREENSAVER
+  - Let the desktop fade into the animated street when you step away.
+  - At the end it holds the last frame until the lock screen takes over.
+  - SUPER+X → Customize → Screensaver
+
+FALLING CHERRY BLOSSOMS
+  - Gamer Girl's gardens have drifting petals.
+  - Add cherry blossoms to the wallpaper on any deck, or keep the picture still.
+    Use bro rain blossoms or SUPER+X → Customize → Wallpapers.
+  - Sakura trails pink cherry petals from your pointer on Gamer Girl.
+    Use bro sakura mode to try it on any deck.
+
+UPDATE FROM A USB DRIVE
+  - BrOS 12.1 can install later signed updates from an opened USB drive.
+  - Open the drive in Files, then run bro update.
+
+SMALLER CHANGES
+  - Pick the cyan and magenta Crosstalk cursor in SUPER+X → Customize → Cursor.
+    Zalgo uses it by default.
+  - Top Shelf tints app icons with your deck color. For the original colors, open
+    SUPER+X → Customize → Top Shelf → App icon colors.
+  - Expand a Wi-Fi network to see its access points, bands, and signal bars.
+    Hop appears when Roam confirms a stronger option.
+  - Welcome’s Pointer chapter lets you try Fit’s current cursor looks, including
+    Crosstalk, and set your pointer size and handedness for every deck.
+  - SUPER+X shows when Caffeine is keeping the screen awake.
+  - The cube-flip sound starts off. Turn it on in SUPER+X → Customize → Sounds.
+  - If you leave out a setting or value in bro deck set, BrOS shows what to enter.
+  - See what changed before an update with bro update check, or later with
+    bro whats new.
+  - Bro Signal's reports and prompts open in BrOS dialogs that follow your deck.
+  - BrOS updates keep compatible replacements for system packages that changed names.
+  - Updates keep your component choices. Undo saves edited Hyprland fragments when it
+    takes out a component.
+
+FIXES
+  - Steam prepares the NVIDIA card before opening on hybrid laptops. Vulkan games
+    can use the NVIDIA card without changing their launch options. If an older
+    OpenGL game runs slowly, put this in its Steam launch options:
+    /usr/bin/prime-run %command%
+  - Harmless sign-in theme warnings no longer stop updates. To turn the BrOS theme
+    back on, run bro boot set greeter true.
+  - Updates check the desktop services they expect to run. Use bro doctor to see
+    which services need attention.
+  - BrOS recognizes the unlock reliably, so desktop sounds can resume after the lock
+    screen closes.
+  - The Screensaver and Power saving pages load in Customize, including your saved
+    power-key choice.
+  - Screensaver previews from Customize or bro zone preview close promptly when
+    asked to stop.
+  - In Studio and SUPER+X → Customize → Sounds, Play auditions cues even when their
+    event switches are off.
+  - The Wi-Fi panel keeps passwords out of the process list and clears its temporary
+    password file after joining.
+  - Mouse effects clear promptly when a game takes over. Find the settings under
+    Mouse effects in Customize.
+  - Print Screen opens the region screenshot selector on keyboards that send SysRq
+    or Selective Screenshot. Tap PrtSc, then drag over the area to copy.
+  - New cursor looks apply when ready. The Cursor page in Customize shows their
+    progress or a drawing error.

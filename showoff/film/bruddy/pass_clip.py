@@ -39,8 +39,9 @@ QN = None                         # set in build(): L / (W + H)
 R = 32.0                          # the sack's radius on film
 IN, OUT = "hackerman", "hellfire"  # incoming (up-left of the front) and outgoing decks
 AX, BX = 600.0, 1500.0            # A starts on the left (Hackerman once the front arrives), B on the right
-AX2, BX2 = 1380.0, 640.0          # where they land after the missed high five (each in the other's deck)
-MEET = (1075.0, 575.0)            # the high five: palms meet on the line (x + y = L)
+AX2, BX2 = 1380.0, 820.0          # where they land after the missed hug (each in the other's deck)
+MEET = (1095.0, 555.0)            # the hug: where their heads meet, on the line (x + y = L)
+HUG_A, HUG_B = 1252.0, 940.0      # where they stand in the hug (pelvis x)
 A_END, B_END = MEET[0] + 255, MEET[0] - 215   # where they come down after it (apart, clear of the sack)
 T_REL = 20.5                      # beat at which the front moves on
 
@@ -65,23 +66,25 @@ EVENTS = [
     (10.5, "cross", OUT, "crosses: fire"),
     (11.0, "kick", None, "right: he sends it sky-high"),
     (11.5, "cross", IN, "on its way up it crosses: code"),
-    (12.0, "leap", None, "they go for a high five instead"),
-    (12.5, "swap", None, "they sail straight past each other over the line, and the line repaints each of them"),
-    (13.0, "land", None, "each lands in the other's deck: the fire burns green, the code glows red"),
-    (13.5, "look", None, "each looks up at his recolored head, completely seriously"),
+    (11.25, "arms", None, "both throw their arms wide (come here): a hug, held through the leap"),
+    (12.0, "leap", None, "they leap at each other, arms wide"),
+    (12.5, "swap", None, "the miss: one sails over the other, arms closing on air; the line repaints each of them"),
+    (13.0, "land", None, "each lands in the other's deck hugging himself, eyes shut, smiling"),
+    (13.5, "look", None, "eyes open on empty arms; then each checks his recolored head, completely seriously"),
     (14.0, "stop", "none", "the sack lands exactly on the line, half code, half fire: the music stops"),
     (14.5, "turn", None, "they turn around and regard each other"),
     (15.5, "nod", None, "a slow approving nod (green fire to red code), returned on 16.0"),
-    (16.5, "windup", "none", "a long, sincere wind-up for the second try (the build)"),
-    (19.0, "leap", None, "they leap"),
-    (20.0, "drop", "both", "the drop: palms meet exactly on the line; fire and code go up together"),
+    (16.5, "windup", "none", "the second try: arms wide again, two slow, sincere steps toward each other (the build)"),
+    (19.5, "pause", None, "a breath: they look at each other"),
+    (20.0, "drop", "both", "the drop: the hug, heads together on the line; fire and code go up together, hearts"),
     (20.25, "type", None, "the code head types \"> nice._\" (through 21.0)"),
     (20.5, "release", IN, "the front moves on and finishes: everything is Hackerman, the code Bruddy green again"),
-    (21.0, "land", None, "they land"),
-    (21.5, "look", None, "the code Bruddy checks his head: green again; a small nod at 22.0"),
+    (20.5, "pats", None, "back pats on 20.5 and 21.0, held until 21.75"),
+    (21.75, "let go", None, "they let go, a small nod each"),
     (22.5, "sit", None, "they sit down on the window, green code beside green fire"),
     (24.0, "end", IN, "end of the clip (the show continues on Hackerman)"),
 ]
+EVENTS.sort(key=lambda e: e[0])
 CROSS = [b for b, kind, _, _ in EVENTS if kind == "cross"]
 
 
@@ -212,35 +215,32 @@ def build():
     k(a, 10.0, kick_pose(a, AX, "header", eyes="closed"))
     k(a, 10.3, stand(a, AX, eyes="open", gaze_x=0.8, gaze_y=0.4, head=-6))
     k(a, 11.0, stand(a, AX, eyes="open", gaze_x=0.5, gaze_y=1.0, head=-24, neck=-8))
-    k(a, 11.4, stand(a, AX, eyes="wide", gaze_x=0.9, gaze_y=0.2, head=0))
-    k(a, 11.5, stand(a, AX, eyes="happy", gaze_x=0.9, gaze_y=0.2, head=0))
-    k(a, 11.85, crouch(a, AX, eyes="focus", gaze_x=0.9))
-    # the leap: dense keys along a ballistic arc (high: he passes over B)
-    leap(a, 12.0, 13.0, AX, AX2, apex=380, arms_fwd=True)
-    k(a, 13.0, crouch(a, AX2, depth=40, eyes="wide", gaze_x=0.6, gaze_y=-0.3, spine=24))
-    k(a, 13.3, stand(a, AX2, eyes="wide", gaze_x=0.2, gaze_y=0.2, head=0, turn=0.5))
-    k(a, 13.5, feel_head(a, AX2, eyes="wide", head=-26, neck=-10))
-    k(a, 14.2, feel_head(a, AX2, eyes="wide", head=-30, neck=-12, dy=-12))
+    # the first try: arms thrown wide ("come here"), held; the leap; the arms close on air; a hug of himself
+    k(a, 11.15, stand(a, AX, eyes="happy", gaze_x=0.9, gaze_y=0.2, head=0))
+    k(a, 11.35, wide(a, AX, eyes="happy", gaze_x=0.9))
+    k(a, 11.85, wide(a, AX, eyes="happy", gaze_x=0.9, depth=18))
+    leap(a, 12.0, 13.0, AX, AX2, apex=470, arms="hug")
+    k(a, 13.0, self_hug(a, AX2, depth=30))
+    k(a, 13.4, self_hug(a, AX2))
+    k(a, 13.5, self_hug(a, AX2, eyes="wide", mouth="none", gaze_y=-0.8, head=14))
+    k(a, 13.75, feel_head(a, AX2, eyes="wide", head=-26, neck=-10))
+    k(a, 14.25, feel_head(a, AX2, eyes="wide", head=-30, neck=-12, dy=-12))
     k(a, 14.4, stand(a, AX2, eyes="open", gaze_x=-0.6, gaze_y=0.0, head=0, turn=0.05))
     turn_to(a, 14.5, AX2, -1)
     k(a, 15.0, stand(a, AX2, p=base(a, facing=-1, eyes="open", gaze_x=0.8, gaze_y=0.1, turn=0.6)))
     k(a, 15.4, stand(a, AX2, p=base(a, facing=-1, eyes="half", gaze_x=0.8, gaze_y=0.1, turn=0.6)))
     k(a, 15.75, stand(a, AX2, p=base(a, facing=-1, eyes="half", gaze_x=0.8, gaze_y=0.4, head=18, turn=0.6)))
     k(a, 16.1, stand(a, AX2, p=base(a, facing=-1, eyes="open", gaze_x=0.8, gaze_y=0.1, head=0, turn=0.6)))
-    windup(a, AX2, -1)
-    leap(a, 19.0, 20.0, AX2, MEET[0] + 140, apex=None, land_y=MEET[1] + 70, high_five=True, face=-1,
-         start_y=G - _hip(base(a)) + 50)
-    k(a, 20.5, hi5(a, MEET[0] + 142, MEET[1] + 72, face=-1, eyes="happy"))
-    leap(a, 20.5, 21.0, MEET[0] + 142, A_END, apex=None, start_y=MEET[1] + 72, face=-1, tuck=0.6)
-    k(a, 21.0, crouch(a, A_END, depth=26, facing=-1, eyes="open", gaze_x=0.6, spine=14, turn=0.6))
-    k(a, 21.4, stand(a, A_END, p=base(a, facing=-1, eyes="wide", gaze_y=1.0, head=-28, neck=-12, turn=0.45)))
-    k(a, 21.9, stand(a, A_END, p=base(a, facing=-1, eyes="wide", gaze_y=1.0, head=-28, neck=-12, turn=0.45)))
-    k(a, 22.1, stand(a, A_END, p=base(a, facing=-1, eyes="happy", gaze_x=0.6, head=14, turn=0.55)))
-    k(a, 22.4, stand(a, A_END, p=base(a, facing=-1, eyes="open", gaze_x=0.8, head=0, turn=0.55)))
-    k(a, 23.3, sit(a, A_END, facing=-1, eyes="happy", mouth="smile", gaze_x=0.5))
-    k(a, 24.0, sit(a, A_END, facing=-1, eyes="happy", mouth="smile", gaze_x=0.5))
+    approach(a, AX2, HUG_A, -1)
+    k(a, 21.75, hug(a, HUG_A, -1, eyes="happy", pat=0.0))
+    k(a, 22.1, stand(a, HUG_A + 40, p=base(a, facing=-1, eyes="happy", gaze_x=0.8, head=10, turn=0.55)))
+    k(a, 22.4, stand(a, HUG_A + 40, p=base(a, facing=-1, eyes="open", gaze_x=0.8, head=0, turn=0.55)))
+    k(a, 23.3, sit(a, HUG_A + 40, facing=-1, eyes="happy", mouth="smile", gaze_x=0.5))
+    k(a, 24.0, sit(a, HUG_A + 40, facing=-1, eyes="happy", mouth="smile", gaze_x=0.5))
     for bb in (2.6, 6.6, 15.2, 18.6, 22.8):
         a.blink(bb)
+    a.mark(12.45, "swish", 0.5, at="hand_n", dx=0.0, dy=0.0)
+    a.mark(20.05, "heart", 1.1, at="head", dx=0.5, dy=1.25)
 
     # ---------------- B (starts right)
     k(b, 0.0, stand(b, BX, p=base(b, base="hands_behind", eyes="half", gaze_x=-0.2, gaze_y=0.3, head=6, turn=0.7)))
@@ -265,34 +265,31 @@ def build():
     k(b, 10.8, kick_pose(b, BX, "big", leg_n=50, knee_n=-60, eyes="focus", gaze_y=0.2), ease="out")
     k(b, 11.0, kick_pose(b, BX, "big", eyes="focus", gaze_x=0.2, gaze_y=0.9))
     k(b, 11.3, stand(b, BX, eyes="open", gaze_x=0.4, gaze_y=1.0, head=-26, neck=-10))
-    k(b, 11.4, stand(b, BX, eyes="wide", gaze_x=0.9, gaze_y=0.2, head=0))
-    k(b, 11.5, stand(b, BX, eyes="happy", gaze_x=0.9, gaze_y=0.2, head=0))
-    k(b, 11.85, crouch(b, BX, eyes="focus", gaze_x=0.9))
-    leap(b, 12.0, 13.0, BX, BX2, apex=700, arms_fwd=True)
-    k(b, 13.0, crouch(b, BX2, depth=40, eyes="wide", gaze_x=0.6, gaze_y=-0.3, spine=24))
-    k(b, 13.3, stand(b, BX2, eyes="wide", gaze_x=0.2, gaze_y=0.2, head=0, turn=0.5))
-    k(b, 13.5, feel_head(b, BX2, eyes="wide", head=-26, neck=-10))
-    k(b, 14.2, feel_head(b, BX2, eyes="wide", head=-30, neck=-12, dy=-12))
+    k(b, 11.3, stand(b, BX, eyes="happy", gaze_x=0.9, gaze_y=0.2, head=0))
+    k(b, 11.5, wide(b, BX, eyes="happy", gaze_x=0.9))
+    k(b, 11.85, wide(b, BX, eyes="happy", gaze_x=0.9, depth=18))
+    leap(b, 12.0, 13.0, BX, BX2, apex=815, arms="hug", dive=True, tuck=0.5)
+    k(b, 13.0, self_hug(b, BX2, depth=30))
+    k(b, 13.4, self_hug(b, BX2))
+    k(b, 13.5, self_hug(b, BX2, eyes="wide", mouth="none", gaze_y=-0.8, head=14))
+    k(b, 13.75, feel_head(b, BX2, eyes="wide", head=-26, neck=-10))
+    k(b, 14.25, feel_head(b, BX2, eyes="wide", head=-30, neck=-12, dy=-12))
     k(b, 14.4, stand(b, BX2, eyes="open", gaze_x=-0.6, gaze_y=0.0, head=0, turn=0.05))
     turn_to(b, 14.5, BX2, -1)
     k(b, 15.0, stand(b, BX2, p=base(b, facing=-1, eyes="open", gaze_x=0.8, gaze_y=0.1, turn=0.6)))
     k(b, 15.25, stand(b, BX2, p=base(b, facing=-1, eyes="half", gaze_x=0.8, gaze_y=0.1, turn=0.6)))
     k(b, 15.5, stand(b, BX2, p=base(b, facing=-1, eyes="half", gaze_x=0.8, gaze_y=0.4, head=18, turn=0.6)))
     k(b, 15.85, stand(b, BX2, p=base(b, facing=-1, eyes="open", gaze_x=0.8, gaze_y=0.1, head=0, turn=0.6)))
-    windup(b, BX2, -1)
-    leap(b, 19.0, 20.0, BX2, MEET[0] - 140, apex=None, land_y=MEET[1] + 70, high_five=True, face=-1,
-         start_y=G - _hip(base(b)) + 50)
-    k(b, 20.5, hi5(b, MEET[0] - 142, MEET[1] + 72, face=-1, eyes="happy"))
-    leap(b, 20.5, 21.0, MEET[0] - 142, B_END, apex=None, start_y=MEET[1] + 72, face=-1, tuck=0.6)
-    k(b, 21.0, crouch(b, B_END, depth=26, facing=-1, eyes="open", gaze_x=0.6, spine=14, turn=0.6))
-    k(b, 21.4, stand(b, B_END, p=base(b, facing=-1, eyes="open", gaze_x=0.8, head=0, turn=0.6)))
-    k(b, 21.75, stand(b, B_END, p=base(b, facing=-1, eyes="open", gaze_x=0.8, head=0, turn=0.6)))
-    k(b, 22.0, stand(b, B_END, p=base(b, facing=-1, eyes="half", gaze_x=0.8, head=16, turn=0.6)))
-    k(b, 22.3, stand(b, B_END, p=base(b, facing=-1, eyes="open", gaze_x=0.8, head=0, turn=0.6)))
-    k(b, 23.3, sit(b, B_END, facing=-1, eyes="closed", mouth="smile", gaze_x=0.5))
-    k(b, 24.0, sit(b, B_END, facing=-1, eyes="closed", mouth="smile", gaze_x=0.5))
-    for bb in (1.2, 4.9, 9.7, 17.1, 21.6):
+    approach(b, BX2, HUG_B, -1)
+    k(b, 21.75, hug(b, HUG_B, -1, eyes="happy", pat=0.0))
+    k(b, 22.1, stand(b, HUG_B - 60, p=base(b, facing=-1, eyes="happy", gaze_x=0.8, head=10, turn=0.6)))
+    k(b, 22.4, stand(b, HUG_B - 60, p=base(b, facing=-1, eyes="open", gaze_x=0.8, head=0, turn=0.6)))
+    k(b, 23.3, sit(b, HUG_B - 60, facing=-1, eyes="closed", mouth="smile", gaze_x=0.5))
+    k(b, 24.0, sit(b, HUG_B - 60, facing=-1, eyes="closed", mouth="smile", gaze_x=0.5))
+    for bb in (1.2, 4.9, 9.7, 17.1, 22.2):
         b.blink(bb)
+    b.mark(12.45, "swish", 0.5, at="hand_n", dx=0.0, dy=0.0)
+    b.mark(20.15, "heart", 1.1, at="head", dx=-0.4, dy=1.3)
     b.mark(2.0, "ticks", 0.6, at="head", dx=0.75, dy=0.85)
 
     a.run(NB)
@@ -326,7 +323,7 @@ def _off(p, dx, dy):
 
 
 def leap(act, b0, b1, x0, x1, apex=None, arms_fwd=False, land_y=None, start_y=None, high_five=False, face=None,
-         tuck=1.0):
+         tuck=1.0, arms=None, dive=False):
     """Dense keys along a ballistic arc for the pelvis from x0 to x1 (screen), peaking at screen y `apex`
     (None: a straight rise to land_y, for the high five). Feet free in the air."""
     pf = {} if face is None else {"facing": face}
@@ -348,7 +345,13 @@ def leap(act, b0, b1, x0, x1, apex=None, arms_fwd=False, land_y=None, start_y=No
             p = hi5(act, x, y, face=face, eyes="happy")
         else:
             ex = dict(eyes="happy" if not high_five else "focus", gaze_x=0.8)
-            if arms_fwd:
+            if arms == "hug":                      # wide until they pass, then closing on nothing
+                c = A.smooth01((u - 0.4) / 0.25)
+                ex.update(turn=0.3, arm_n=100 - 54 * c, elbow_n=14 + 104 * c, arm_f=-100 + 140 * c,
+                          elbow_f=14 + 110 * c, eyes="happy" if u < 0.7 else "closed")
+                if dive:                           # the low one: a lunge, leaning far forward under the other
+                    ex.update(spine=34 * math.sin(u * math.pi), head=-10)
+            elif arms_fwd:
                 ex.update(arm_n=95 - 30 * u, elbow_n=8, arm_f=-50, elbow_f=30)
             elif high_five:
                 ex.update(arm_n=40 + 60 * u, elbow_n=30 - 20 * u, arm_f=-40, elbow_f=30)
@@ -363,6 +366,74 @@ def hi5(act, x, y, face=None, eyes="happy"):
             arm_f=-60, elbow_f=40, **pf)
     act.reach(p, "n", *MEET)
     return p
+
+
+def wide(act, x, depth=0.0, **ch):
+    """Arms thrown wide, up and out: "come here". Turned toward us so both arms read."""
+    sets = dict(turn=0.18, arm_n=100, elbow_n=14, arm_f=-100, elbow_f=14, spine=-4, head=-6)
+    sets.update(ch)
+    p = stand(act, x, p=base(act, **sets))
+    if depth:
+        act.place(p, x, G - _hip(p) + depth)
+        f = act.f * (1 if p.get("facing", 1) >= 0 else -1)
+        act.plant(p, "n", x + f * 15, G)
+        act.plant(p, "f", x - f * 15, G)
+    return p
+
+
+def self_hug(act, x, depth=0.0, **ch):
+    """Landed with his arms wrapped around nothing (himself), eyes shut, smiling: he thinks he got the hug."""
+    sets = dict(turn=0.35, arm_n=46, elbow_n=118, arm_f=40, elbow_f=124, spine=6, head=12, neck=4,
+                eyes="closed", mouth="smile", torso_sq=0.96)
+    sets.update(ch)
+    p = stand(act, x, p=base(act, **sets))
+    if depth:
+        act.place(p, x, G - _hip(p) + depth)
+        f = act.f * (1 if p.get("facing", 1) >= 0 else -1)
+        act.plant(p, "n", x + f * 18, G)
+        act.plant(p, "f", x - f * 18, G)
+    return p
+
+
+def hug(act, x, face, pat=0.0, **ch):
+    """The hug: leaning in, head tilted onto the other's, arms around him; pat 0..1 lifts the near hand for a pat."""
+    sets = dict(facing=face, turn=0.72, spine=11, bend=4, neck=6, head=12, eyes="closed", mouth="smile",
+                arm_n=82 + 30 * pat, elbow_n=52 - 20 * pat, arm_f=74, elbow_f=66, squash=0.93, uarm_n=1.15,
+                farm_n=1.15, uarm_f=1.15, farm_f=1.15)
+    sets.update(ch)
+    return stand(act, x, p=base(act, **sets), spread=17)
+
+
+def approach(act, x0, x1, face):
+    """The second try: arms wide again, two slow, sincere steps toward each other through the build, a pause to look
+    at each other, and the hug on the drop (20.0); hold it with back pats, then let go (21.75)."""
+    k = A.Actor.key
+    xm = (x0 + x1) / 2
+    k(act, 16.5, wide(act, x0, facing=face, eyes="happy", gaze_x=0.9))
+    k(act, 16.9, wide(act, x0, facing=face, eyes="focus", gaze_x=0.9))
+    step(act, 17.0, 17.9, x0, xm, face)
+    step(act, 18.0, 18.9, xm, x1 + (x0 - x1) * 0.12, face)
+    k(act, 19.2, wide(act, x1 + (x0 - x1) * 0.12, facing=face, eyes="open", gaze_x=0.9))
+    k(act, 19.6, wide(act, x1 + (x0 - x1) * 0.12, facing=face, eyes="happy", gaze_x=0.9, spine=-8))
+    k(act, 19.85, wide(act, x1 + (x0 - x1) * 0.06, facing=face, eyes="happy", gaze_x=0.9, spine=4))
+    k(act, 20.0, hug(act, x1, face, fx_impact=0.6), ease="out")
+    k(act, 20.25, hug(act, x1, face))
+    for i, bt in enumerate((20.5, 20.75, 21.0, 21.25)):
+        k(act, bt, hug(act, x1, face, pat=1.0 if i % 2 == 0 else 0.0))
+    k(act, 21.5, hug(act, x1, face))
+
+
+def step(act, b0, b1, x0, x1, face):
+    """One slow step from x0 to x1: the back foot lifts and swings past, the body rises a little, arms stay wide."""
+    k = A.Actor.key
+    f = act.f * face
+    pm = wide(act, (x0 + x1) / 2, facing=face, eyes="focus", gaze_x=0.9)
+    act.place(pm, (x0 + x1) / 2, G - _hip(pm) - 8)
+    act.plant(pm, "n", x0 + f * 15, G)
+    act.free(pm, "f")
+    pm["leg_f"], pm["knee_f"] = 30, -60
+    k(act, (b0 + b1) / 2, pm)
+    k(act, b1, wide(act, x1, facing=face, eyes="focus", gaze_x=0.9))
 
 
 def feel_head(act, x, dy=0.0, **ch):
@@ -630,7 +701,7 @@ def burst_fx(beat):
         rng = np.random.default_rng(4)
         s, c = S.layer()
         u = age / 1.2
-        fl = max(0.0, 1 - age / 0.35)
+        fl = max(0.0, 1 - age / 0.3) * 0.45           # soft: the faces must stay readable through it
         r = 120 * (0.6 + 0.8 * min(1.0, age / 0.25))
         g = S.cairo.RadialGradient(x, y, 0, x, y, r * 1.8)
         g.add_color_stop_rgba(0, 1, 1, 1, 0.95 * fl)
@@ -881,11 +952,37 @@ def pass_json(path, c):
         fh.write("\n")
 
 
+# ------------------------------------------------------------------------------------------ review
+
+CARD = ("PASS · TAKE 2", "What changed",
+        ["The high five didn't read, so it is now a hug.",
+         "First try: arms thrown wide, they leap, miss (one over, one under) and hug the air.",
+         "Second try, on the drop: two slow steps, and they hug on the line.",
+         "Same 6 bars, same flips, same miss and drop for the music."])
+
+
+def review(out, clip, card, name, seconds=4.5):
+    """A 'what changed' card, then the clip, in one encode."""
+    import campfire_clip as C
+    cp = os.path.join(out, ".card-pass.png")
+    C.card_png(cp, card)
+    path = os.path.join(out, name)
+    import subprocess
+    cmd = ["nice", "-n", "10", "ffmpeg", "-loglevel", "error", "-y", "-loop", "1", "-framerate", "60", "-t",
+           str(seconds), "-i", cp, "-i", clip, "-filter_complex",
+           "[0:v]format=yuv420p,setsar=1[c];[1:v]format=yuv420p,setsar=1[v];[c][v]concat=n=2:v=1:a=0[o]",
+           "-map", "[o]", "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p",
+           "-movflags", "+faststart", path]
+    subprocess.run(cmd, check=True)
+    os.remove(cp)
+    return path
+
+
 # ------------------------------------------------------------------------------------------ main
 
 KEY_MOMENTS = {
-    "a-repaint": (0, 60), "b-first-pass": (110, 190), "c-rally": (215, 345), "d-swap": (350, 450),
-    "e-regard": (425, 505), "f-drop": (585, 650), "g-end": (640, 719),
+    "a-repaint": (0, 60), "b-first-pass": (110, 190), "c-rally": (215, 345), "d-the-missed-hug": (330, 430),
+    "e-regard": (425, 505), "f-the-hug": (560, 660), "g-end": (640, 719),
 }
 
 
@@ -939,6 +1036,8 @@ def main():
     A.render_video(frame, NF, path, workers=args.workers, chunk=args.chunk, resume=args.resume)
     print(path, "%.0fs" % (time.time() - t0))
     sheets(path, out, "bruddy-pass", (1920, 1080), alpha=False)
+    rv = review(out, path, CARD, "bruddy-pass-review.mp4")
+    print(rv, "%.0fs" % (time.time() - t0))
 
 
 def sheets(path, out, stem, size, alpha=False, moments=None, nf=NF):

@@ -1,5 +1,5 @@
 """Apply the first freeze and retain the recovery handoff under root ownership."""
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 import base64
 import ctypes
 import fcntl
@@ -10,6 +10,7 @@ from urllib import error as urlerror, parse, request
 import platform
 import pwd
 import re
+import runpy
 import secrets
 import shutil
 import stat
@@ -18,10 +19,11 @@ import tarfile
 import tempfile
 
 from fixed_release import (ANCHOR, LEXAR, PROFILE_FORMAT, PUBLIC_PREDECESSORS, REVISION, ahead_inventory,
-                           authenticate, check_desktop_candidate, closure, desktop_projection, digest, directory,
-                           generation_delta, inspect_payload, make_generation, profile_db_path, profile_differences,
-                           profile_name, read_manifest, require, restore_catalog, select_manifest, validate_successor,
-                           write_blob)
+                           authenticate, check_desktop_candidate, closure, compatible_replacements, desktop_projection,
+                           digest, directory, generation_delta, inspect_payload, make_generation, profile_db_path,
+                           profile_differences,
+                           profile_name, read_manifest, require, restore_catalog, retirement_names,
+                           select_manifest, validate_successor, write_blob)
 from fixed_release_adopter import expected, inventory, load_json, match, SHA, shape
 from fixed_release_alpm import BlockedDependencies, Transaction, compare_versions
 from fixed_release_trust import git
@@ -296,7 +298,8 @@ def copy_frozen_databases(frozen, sync, repository_rows):
     return repos
 
 
-def resolve_compatibility(work, source, frozen, before, after, signed, repairs, extra, repository_rows):
+def resolve_compatibility(work, source, frozen, before, after, signed, repairs, extra, repository_rows,
+                          *, retirements=()):
     """Use the verified sync metadata to close a repair over installed dependencies."""
     root = work / "compatibility-plan"
     database = root / "db"
@@ -313,6 +316,8 @@ def resolve_compatibility(work, source, frozen, before, after, signed, repairs, 
                     additions, removals = preview.prepare_repository_batch(changes, sorted(proposed), eligible_extras=extra)
                 break
             except BlockedDependencies as problem:
+                if any(cause in retirements for _, cause in problem.targets):
+                    raise
                 aside = {name for name, cause in problem.targets if name in extra and cause in problem.removals}
                 if aside - proposed:
                     proposed.update(aside)
@@ -331,7 +336,7 @@ def resolve_compatibility(work, source, frozen, before, after, signed, repairs, 
             continue
         actual = inventory(additions)
         require(actual == changes | {name: signed[name] for name in actual.keys() - changes.keys() if name in signed}
-                and set(expected_removals) <= set(removals) <= set(expected_removals) | extra.keys(),
+                and set(expected_removals) <= set(removals) <= set(expected_removals) | set(extra),
                 "BrOS could not prepare a consistent compatibility repair. The system was left unchanged.")
         after.update(actual)
         repairs.update(actual.keys() - changes.keys())
@@ -339,7 +344,8 @@ def resolve_compatibility(work, source, frozen, before, after, signed, repairs, 
         return repairs
 
 
-def preview_frozen_upgrade(work, source, frozen, payloads, removals, after, repository_rows):
+def preview_frozen_upgrade(work, source, frozen, payloads, removals, after, repository_rows,
+                           *, replacements, retirements=()):
     # Simulate only the local DB write, then ask libalpm for a standard -Su
     # proposal over those projected records and the exact frozen DB bytes.
     root = work / "preview-root"
@@ -347,17 +353,22 @@ def preview_frozen_upgrade(work, source, frozen, payloads, removals, after, repo
     (database / "sync").mkdir(parents=True)
     shutil.copytree(owned(source / "local"), database / "local", symlinks=True)
     with Transaction(root, database, work / "preview.log", db_only=True) as preview:
-        preview.prepare_batch(payloads, removals)
-        preview.apply()
+        preview.prepare_batch(payloads, removals, retirements=retirements)
+        if payloads or removals:
+            preview.apply()
         require(inventory(preview.installed_from_disk()) == after, "Simulated local DB differs from the solver plan.")
     repos = copy_frozen_databases(frozen, database / "sync", repository_rows)
     with Transaction(root, database, work / "preview.log", frozen_repos=repos) as preview:
+        locked = {name: (repository_rows[name]["version"], repository_rows[name]["arch"]) for name in replacements}
+        require(compatible_replacements(preview, locked) == replacements,
+                "BrOS could not retain a compatible replacement in the signed package plan.")
         preview.check_frozen_upgrade()
 
 
-def prepare_packages(transaction, work, database, payloads, removals, extras, before, restore):
+def prepare_packages(transaction, work, database, payloads, removals, extras, before, restore,
+                     *, retirements=()):
     if not extras and not restore:
-        return transaction.prepare_batch(payloads, removals), payloads, {}
+        return transaction.prepare_batch(payloads, removals, retirements=retirements), payloads, {}
 
     # Keep the real DB lock while trying a fresh solve over its exact local
     # records. Only libalpm's own conflict and dependency data nominates extras.
@@ -371,8 +382,11 @@ def prepare_packages(transaction, work, database, payloads, removals, extras, be
         while True:
             with Transaction(root, local, work / "package-plan.log", db_only=True) as preview:
                 try:
-                    return preview.prepare_batch(archives, sorted(proposed), eligible_extras=eligible)
+                    return preview.prepare_batch(archives, sorted(proposed), eligible_extras=eligible,
+                                                 retirements=retirements)
                 except BlockedDependencies as problem:
+                    if any(cause in retirements for _, cause in problem.targets):
+                        raise
                     names = {name for name, cause in problem.targets
                              if name in eligible and cause in problem.removals and name not in proposed}
                     if not names or names != {name for name, _ in problem.targets}:
@@ -389,14 +403,14 @@ def prepare_packages(transaction, work, database, payloads, removals, extras, be
         trial = [*payloads, (path, artifact)]
         try:
             generation_delta(before, before | {name: value})
-            new, out = solve(trial, extras.keys() - expected_add.keys())
+            new, out = solve(trial, set(extras) - expected_add.keys())
         except ValueError:
             continue
         if inventory(new) == expected_add and set(out) <= set(removed) - {name}:
             changes, removed = new, out
             payloads = trial
             restored[name] = value
-    actual = transaction.prepare_batch(payloads, sorted(removed))
+    actual = transaction.prepare_batch(payloads, sorted(removed), retirements=retirements)
     require(inventory(changes) == inventory(actual[0]) and set(removed) == set(actual[1]),
             "BrOS could not reproduce its verified package plan. The system was left unchanged.")
     return actual, payloads, restored
@@ -489,6 +503,18 @@ def checkpoint_dir(state, authorization, *, create=False):
     return owned(checkpoint, private=True)
 
 
+def signed_app_routes(private, commit):
+    directory = "installer/apps"
+    entry = f"{directory}/release-app-routes"
+    if not git(private, "ls-tree", commit, "--", entry):
+        return None
+    scripts = private / "app-routes"
+    scripts.mkdir(mode=0o700)
+    for name in ("release-app-routes", "app-queue", "craft.py", "bros-steam-setup.desktop"):
+        write_blob(private, commit, f"{directory}/{name}", scripts / name, 512 * 1024)
+    return runpy.run_path(str(scripts / "release-app-routes"))
+
+
 def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/lib/bros-fixed-release"),
                       anchor=ANCHOR):
     """Prepare the same transition format from an independently verified later tag."""
@@ -515,18 +541,20 @@ def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/
         for origin in variant["databases"]:
             source = profile_db_path(variant, origin)
             write_blob(work, commit, f"{data}/{source}", prepared / f"{origin}.db", 16 * 1024**2)
-        number = desktop_snapshot(tag, "-", generation=True)
-        plan = {"recovery": pending["recovery"], "snapshot": number, "uid": uid, "predecessor": predecessor}
+        routes = signed_app_routes(work, commit)
         from fixed_release_recovery import protect, recover
-        try:
-            message = apply(prepared, state=state, anchor=anchor, protect=protect,
-                            successor={"authorization": pending, "base": base, "plan": plan})
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, tarfile.TarError, KeyboardInterrupt):
+        with routes["legacy_guard"](Path("/")) if routes else nullcontext():
+            number = desktop_snapshot(tag, "-", generation=True)
+            plan = {"recovery": pending["recovery"], "snapshot": number, "uid": uid, "predecessor": predecessor}
             try:
-                recover(number, uid, state=state, predecessor=predecessor, transition=(commit, tag))
-            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-                raise RuntimeError("BrOS could not restore the previous system generation.") from error
-            raise
+                message = apply(prepared, state=state, anchor=anchor, protect=protect, app_routes=routes,
+                                successor={"authorization": pending, "base": base, "plan": plan})
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, tarfile.TarError, KeyboardInterrupt):
+                try:
+                    recover(number, uid, state=state, predecessor=predecessor, transition=(commit, tag))
+                except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+                    raise RuntimeError("BrOS could not restore the previous system generation.") from error
+                raise
         print(message, flush=True)
         return number
 
@@ -748,7 +776,7 @@ def verify_arch_package(work, signature, archive, *, distro="archlinux"):
 
 
 def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
-          repos=Path("/var/lib/bros-fixed-repos"), anchor=ANCHOR, protect=None, successor=None):
+          repos=Path("/var/lib/bros-fixed-repos"), anchor=ANCHOR, protect=None, successor=None, app_routes=None):
     """Production CLI supplies only stage. Other parameters isolate test worlds."""
     require(os.geteuid() == 0 and platform.machine() == "x86_64", "Run as root on x86_64.")
     state = owned(owned_tree(state), private=True)
@@ -798,6 +826,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 seen = admit_generation(state, pending)
             manifest = select_manifest(manifest, pending["selected"], pending.get("factory"))
             lock, payload = read_manifest(manifest, pending, inputs, work)
+            retired = retirement_names(manifest)
             profile = profile_name(pending["selected"]).replace("+", "-")
             if "lexar_welcome" in manifest:
                 profile = f"lexar-{profile}"
@@ -805,8 +834,11 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
             destination = repos / generation
             frozen = make_generation(inputs, manifest, lock, Path(staging) / generation, destination)
             inspect_payload(payload, manifest["qoopa"], frozen.parent / f"{generation}-bros.db")
-
-            with Transaction(root, database, state / "alpm.log") as transaction:
+            routes = app_routes
+            if protect is not None and manifest.get("root_hooks") and routes is None:
+                routes = signed_app_routes(work, pending["commit"])
+            guard = routes["legacy_guard"](root) if routes and app_routes is None else nullcontext()
+            with guard, Transaction(root, database, state / "alpm.log") as transaction:
                 old = (config.read_bytes() if successor is not None else
                        original_policy(config, pending["pacman_conf_sha256"], work))
                 before = inventory(transaction.installed())
@@ -823,9 +855,15 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                                 after[name] = before[name]
                             else:
                                 del after[name]
-                replacements = transaction.zlib_replacements() if manifest.get("root_hooks") else {}
-                differences = profile_differences(wanted, before, replacements=replacements,
-                                                  allow_ahead=manifest.get("root_hooks") is True)
+                allow_ahead = manifest.get("root_hooks") is True
+                replacements = compatible_replacements(transaction, after) if allow_ahead else {}
+                profile_locked = {name: value for name, value in wanted.items() if name in signed}
+                profile_replacements = compatible_replacements(transaction, profile_locked) if allow_ahead else {}
+                # Prior active inventory (or the factory lock on first use) is
+                # the authority for stock membership. An absent stock package
+                # already meets the target. Later reinstalls are carried extras.
+                differences = profile_differences(wanted, before, replacements=profile_replacements,
+                                                  retired=retired, allow_ahead=allow_ahead)
                 repairs = set()
                 carried = {}
                 if manifest.get("root_hooks"):
@@ -834,7 +872,6 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     carried = {name: before[name] for name in inherited if name in before}
                     carried.update(extras)
                     differences = [item for item in differences if item[0] not in extras and item[0] not in inherited]
-                    replacements = {name: provider for name, provider in replacements.items() if name in signed}
                     for name in replacements:
                         del after[name]
                     carried = {name: value for name, value in carried.items() if name not in after}
@@ -847,9 +884,10 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                             repairs.add("hyprland")
                 if differences:
                     raise ValueError(mismatch_report(state, differences))
+                retiring = retired & (before.keys() - after.keys())
                 ahead = ahead_inventory(before, after) if manifest.get("root_hooks") else {}
                 after.update(ahead)
-                check_libraries = root == Path("/") and bool(ahead or repairs)
+                check_libraries = root == Path("/") and bool(ahead or repairs or replacements.keys() & DESKTOP_PROVIDERS)
                 if check_libraries:
                     issues = desktop_library_issues(root)
                     incompatible_replacements = issues.keys() & replacements.keys()
@@ -862,9 +900,11 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     require(not missing,
                             "BrOS could not find compatible libraries for " + ", ".join(sorted(missing)) + ".")
                     repairs.update(issues.keys() & ahead.keys())
+                eligible_extras = carried.keys() - retired - set(replacements.values())
                 if repairs:
                     resolve_compatibility(work, database, frozen.parent, before, after, signed,
-                                          repairs, carried, repository_rows)
+                                          repairs, eligible_extras, repository_rows, retirements=retiring)
+                    replacements = {name: provider for name, provider in replacements.items() if name not in after}
                 ahead_rows = [{"name": name, "installed_version": value[0], "locked_version": signed[name][0]}
                               for name, value in ahead.items() if after[name] == value]
                 changes, expected_removals = generation_delta(before, after, repairs=repairs)
@@ -874,22 +914,24 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 requests = sorted((deferred | carried.keys()) & catalog.keys())
                 available = package_archives(work, work, pending, catalog, requests, payload)
                 plan, payloads, restored = prepare_packages(transaction, work, database, payloads, expected_removals,
-                                                            carried, before, available)
+                                                            eligible_extras, before, available, retirements=retiring)
                 additions, removals = plan
                 after.update(restored)
                 carried.update(restored)
                 aside = set(removals) - set(expected_removals)
                 require(inventory(additions) == changes | restored and set(expected_removals) <= set(removals)
-                        and aside <= carried.keys(),
+                        and aside <= eligible_extras,
                         "BrOS could not prepare the signed package plan. Nothing was changed.")
                 if aside:
                     for name in aside:
                         del after[name]
                         del carried[name]
-                    generation_delta(before, after, repairs=repairs)
+                require(generation_delta(before, after, repairs=repairs) == (changes | restored, sorted(removals)),
+                        "BrOS could not reproduce the complete package transaction.")
                 concrete = [{key: item[key] for key in ("name", "version", "arch", "sha256")}
                             for _, item in payloads]
-                preview_frozen_upgrade(work, database, frozen.parent, payloads, removals, after, repository_rows)
+                preview_frozen_upgrade(work, database, frozen.parent, payloads, removals, after, repository_rows,
+                                       replacements=replacements, retirements=retiring)
                 require(all(not (sync / db.name).exists() for db in frozen.parent.glob("*.db")),
                         "Fixed generation database paths are occupied.")
                 files = {path.name: digest(path) for path in frozen.parent.iterdir()}
@@ -901,6 +943,16 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                         "manifest_sha256": manifest_hash, "desktop_projection": desktop_projection(work, pending["commit"]),
                         "files": files, "before": rows(before),
                         "after": rows(after), "additions": concrete, "removals": removals}
+                if retired:
+                    data["retirements"] = sorted(retired)
+                    data["retirement_absent"] = sorted(retired - after.keys())
+                pacsave_plan = transaction.retirement_pacsaves
+                if pacsave_plan:
+                    from fixed_release_recovery import shell_evidence
+                    sources = shell_evidence(root, {source for source in pacsave_plan.values() if source})
+                    data["post_retirement_pacsaves"] = {
+                        name: sources[source] if source else None for name, source in sorted(pacsave_plan.items())
+                    }
                 if flatpak_skip:
                     data["flatpak_skipped"] = True
                 if replacements:
@@ -911,9 +963,18 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     data["ahead_packages"] = ahead_rows
                 if repairs:
                     data["compatibility_repairs"] = sorted(repairs)
-                deferred = (deferred | aside) - after.keys()
+                deferred = (deferred | aside) - after.keys() - retired
                 if deferred:
                     data["set_aside_packages"] = sorted(deferred)
+                steam_wrapper = None
+                if routes:
+                    paths = list(routes["PATHS"])
+                    stock_steam_wrapper = routes.get("stock_steam_wrapper")
+                    if protect is not None and stock_steam_wrapper:
+                        steam_wrapper = stock_steam_wrapper(root)
+                        if steam_wrapper:
+                            paths.append(steam_wrapper)
+                    data["app_route_paths"] = sorted(str(path).lstrip("/") for path in paths)
                 recovery_state = state
                 if successor is not None:
                     recovery_state = checkpoint_dir(state, pending, create=True)
@@ -925,6 +986,14 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     protect(root, recovery_state, data, transaction.outgoing_paths, transaction.incoming_paths)
                 atomic(recovery_state / "pacman.conf.before", old)
                 record(journal, data)
+                if routes:
+                    canceled = routes["quiesce"](root)
+                    if canceled:
+                        data["cancelled_app_installs"] = sorted(canceled)
+                        record(journal, data)
+                        print("Canceled queued installs for " + ", ".join(sorted(canceled)) + ".", flush=True)
+                    require(inventory(transaction.installed_from_disk()) == before,
+                            "A previous application install changed the package inventory. Retry the BrOS update.")
                 if flatpak_skip:
                     print(flatpak_skip, flush=True)
                 if ahead_rows:
@@ -942,10 +1011,18 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
 
                 require(all(digest(path) == item["sha256"] and path.stat().st_size == item["size"]
                             for path, item in payloads), "A private package archive changed after preparation.")
-                transaction.apply()
+                if additions or removals:
+                    transaction.apply()
                 require(inventory(transaction.installed_from_disk()) == after, "Installed set differs from the solver plan.")
+                if pacsave_plan:
+                    require(shell_evidence(root, pacsave_plan) == data["post_retirement_pacsaves"],
+                            "Saved package configuration differs from the recovery plan.")
                 if check_libraries:
                     require_desktop_libraries(root)
+                if routes:
+                    routes["activate"](root, "steam" in pending["selected"] and "steam" in after)
+                    if steam_wrapper:
+                        routes["migrate_steam_wrapper"](root)
                 if restored:
                     print("BrOS restored " + ", ".join(sorted(restored)) + " from the frozen package set.", flush=True)
                 flush_packages(root, database)

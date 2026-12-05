@@ -17,7 +17,10 @@ unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 unit="$unit_dir/cursor-fluid.service"
 conf="${XDG_CONFIG_HOME:-$HOME/.config}/cursor-fluid/config"
 legacy="$HOME/.local/bin/cursor-fluid"
-sysu() { bro_run systemctl --user "$@" 2>/dev/null || true; }
+sysu() {
+    [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && [ "${HYPRBRO_NO_SYSTEMCTL:-0}" != 1 ] || return 0
+    bro_run systemctl --user "$@" 2>/dev/null || true
+}
 
 if [ "${1:-}" = --uninstall ]; then
     adopted=0
@@ -33,10 +36,14 @@ if [ "${1:-}" = --uninstall ]; then
 fi
 
 unit_before=$(sha256sum -- "$unit" 2>/dev/null || true)
-render_unit() { # %h (systemd's home) when the lib dir is under $HOME, else the absolute path
+install_unit() { # %h (systemd's home) when the lib dir is under $HOME, else the absolute path
+    if [ -L "$unit" ] && [ "$(readlink -f -- "$unit")" = /dev/null ]; then
+        bro_say "  fluid: kept the systemd mask for cursor-fluid.service"
+        return 0
+    fi
     local path="$lib"
     case "$lib" in "$HOME"/*) path="%h/${lib#"$HOME"/}" ;; esac
-    sed "s|%h/.local/lib/hyprbro/fluid|$path|" "$here/systemd/cursor-fluid.service"
+    sed "s|%h/.local/lib/hyprbro/fluid|$path|" "$here/systemd/cursor-fluid.service" | bro_put_text "$unit"
 }
 
 customize_page() { # Install the Plasma and Mouse effects pages, their headless renderers, Hackerman's atlas.
@@ -59,7 +66,7 @@ if [ "${HYPRBRO_ADOPT:-0}" = 1 ] && [ -x "$legacy" ]; then
         bro_put "$legacy" "$lib/cursor-fluid" 0755
     fi
     bro_put "$here/tools/cursor-fluid-toggle" "$lib/cursor-fluid-toggle" 0755
-    render_unit | bro_put_text "$unit"
+    install_unit
     customize_page
     sysu daemon-reload
     bro_say "  fluid: adopted your running cursor-fluid ($(sha256sum "$legacy" | cut -c1-12)); it keeps running, the copy starts at next login"
@@ -84,14 +91,18 @@ else
 fi
 bro_put "$here/tools/cursor-fluid-toggle" "$lib/cursor-fluid-toggle" 0755
 [ -e "$conf" ] || bro_put "$here/config.default" "$conf"
-render_unit | bro_put_text "$unit"
+install_unit
 customize_page
 [ "$unit_before" = "$(sha256sum -- "$unit")" ] || sysu daemon-reload
 want=1
 [ "$(bro_rig '.tier' solid)" = potato ] && want=0
 [ "$(bro_deck '.plasma.enabled' true)" = false ] && want=0
 if [ "$want" = 1 ]; then
-    systemctl --user is-enabled --quiet cursor-fluid.service 2>/dev/null || sysu enable cursor-fluid.service
+    # Keep the existing enablement on an update, including a person's explicit disable.
+    if [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && [ "${HYPRBRO_NO_SYSTEMCTL:-0}" != 1 ] &&
+        { [ "${HYPRBRO_STAGED_UPDATE:-0}" != 1 ] || [ -z "$unit_before" ] || ! bro_installed fluid; }; then
+        systemctl --user is-enabled --quiet cursor-fluid.service 2>/dev/null || sysu enable cursor-fluid.service
+    fi
 else
     bro_say "  fluid: installed but not enabled (potato rig or the deck turns the plasma off); SUPER+ALT+F starts it"
 fi

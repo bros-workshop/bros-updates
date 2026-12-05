@@ -5,7 +5,7 @@ an anchor moved upstream, so a re-sync never silently drops a change).
     apply-hyprbro-patches.py [cursor-fluid.c]
 
 1. follow_send: while $XDG_STATE_HOME/hyprbro/send says "locked-in" the plasma is suppressed (Send's game
-   detection, any launcher). Read at most every 2 s, only while the cursor moves. `follow_send = false`
+   detection, any launcher). Read at most every 2 s, while the cursor moves or the effect is active. `follow_send = false`
    turns it off, `send_file = PATH` moves it.
 2. level overlay: after ~/.config/cursor-fluid/config, ~/.config/cursor-fluid/config.level is read too
    (same format). fluid/hooks/send writes it for `chill` (lower fps etc.) and removes it otherwise.
@@ -31,6 +31,7 @@ an anchor moved upstream, so a re-sync never silently drops a change).
    subsurface. Hyprland can use the effect child's buffer damage without redrawing the parent's whole box.
 9. cached blur pacing: with a compatible Outline, use covered_fps for cached blur and keep the effect at its own rate.
 10. plasma presentation: use the static layer parent when Outline can refresh tiled-window and xray blur.
+11. effect suppression: check for games while a stroke is active and remove its surface when it pauses.
 """
 import sys
 
@@ -579,5 +580,84 @@ if "if (!fx_on() && !fx_blur_pacing_supported()) return;" not in s:  # 10. plasm
         '    if (!fx_on() && !fx_blur_pacing_supported()) return;\n', "plasma subsurface capability")
     rep('    o->subsurface = role;\n', '    o->subsurface = role;\n'
         '    if (!fx_on()) fx_pass_write();  // the plasma does its own pacing\n', "plasma blur policy")
+if "static void pause_output(" not in s:  # 11. stop rendering when suppression begins
+    rep("// Read at most every 2 s and only while the cursor moves, so idle cost stays zero. Steam detection",
+        "// Read at most every 2 s, while the cursor moves or an effect is active. Steam detection", "Send polling comment")
+    rep('static void frame_done(', '''static void pause_output(struct output *o) {
+    if (o->active) destroy_surface(o);
+    o->has_last = o->pending = false;
+    o->cur_fps = cfg.fps;
+}
+
+static void frame_done(''', "pause an output and discard its previous pointer position")
+    rep(r'''                bool moved = !isnan(last_gx) && (gx != last_gx || gy != last_gy);
+                if (moved && cfg.pause_in_fullscreen && t - last_fullscreen_query > 0.5) refresh_fullscreen();
+                // v5: re-check every 0.5 s while an output is hidden or runs a lowered dye grid (a window
+                // closing there must bring full quality back quickly), else every 2 s as before
+                bool fast = false;
+                wl_list_for_each(o, &outputs, link) fast |= o->hidden || o->hide_seen > 0 || (o->active && o->level >= 2);
+                double every = fast ? 0.5 : 2.0;
+                if (moved && (cfg.pause_for_games || cfg.render_scale == -2.0f || cfg.opacity_scaling) && t - last_game_query > every)
+                    refresh_clients();
+                // v5: while the colors fade (no motion), windows can still move, close or change focus
+                else if (!moved && any_active && cfg.opacity_scaling && t - last_game_query > every)
+                    refresh_clients();
+                if (moved && cfg.follow_send && t - last_level_check > 2.0) refresh_level();
+                bool suppressed = (cfg.pause_in_fullscreen && fullscreen_now && !fx_over_fullscreen()) || (cfg.pause_for_games && game_open) ||
+                                  (cfg.follow_send && send_locked_in) || fx_disabled();  // HyprBro effects: none
+                wl_list_for_each(o, &outputs, link) {
+                    bool inside = o->have_geom && gx >= o->gx && gy >= o->gy && gx < o->gx + o->gw && gy < o->gy + o->gh;
+                    if (o->hidden && o->active && !fx_over_fullscreen()) {  // v5: an opaque fullscreen window hides all of it
+                        destroy_surface(o);
+                        o->active = false;
+                        o->has_last = false;
+                        o->cur_fps = cfg.fps;
+                        if (getenv("CF_DEBUG")) fprintf(stderr, "[%s] hidden by an opaque fullscreen window: surface removed\n", o->name);
+                    }
+                    if (!inside || (o->hidden && !fx_over_fullscreen())) {
+                        o->has_last = false;  // re-entering must not create a jump splat
+                        o->pending = false;
+                        continue;
+                    }
+                    // Map from Hyprland logical coordinates to the surface's canvas coordinates.
+                    double lx = (gx - o->gx) * (o->width > 0 ? o->width / o->gw : 1.0);
+                    double ly = (gy - o->gy) * (o->height > 0 ? o->height / o->gh : 1.0);
+                    if (moved && !suppressed) {
+''',
+        r'''                bool moved = !isnan(last_gx) && (gx != last_gx || gy != last_gy);
+                bool tracking = moved || any_active;
+                if (tracking && cfg.pause_in_fullscreen && t - last_fullscreen_query > 0.5) refresh_fullscreen();
+                // v5: re-check every 0.5 s while an output is hidden or runs a lowered dye grid (a window
+                // closing there must bring full quality back quickly), else every 2 s as before
+                bool fast = false;
+                wl_list_for_each(o, &outputs, link) fast |= o->hidden || o->hide_seen > 0 || (o->active && o->level >= 2);
+                double every = fast ? 0.5 : 2.0;
+                // A game can appear or take focus while the pointer is stationary.
+                if (((tracking && (cfg.pause_for_games || cfg.opacity_scaling)) ||
+                     (moved && cfg.render_scale == -2.0f)) && t - last_game_query > every)
+                    refresh_clients();
+                if (tracking && cfg.follow_send && t - last_level_check > 2.0) refresh_level();
+                bool suppressed = (cfg.pause_in_fullscreen && fullscreen_now && !fx_over_fullscreen()) || (cfg.pause_for_games && game_open) ||
+                                  (cfg.follow_send && send_locked_in) || fx_disabled();  // HyprBro effects: none
+                any_active = false;
+                wl_list_for_each(o, &outputs, link) {
+                    bool inside = o->have_geom && gx >= o->gx && gy >= o->gy && gx < o->gx + o->gw && gy < o->gy + o->gh;
+                    if (suppressed || (o->hidden && !fx_over_fullscreen())) {
+                        if (o->active && getenv("CF_DEBUG"))
+                            fprintf(stderr, "[%s] effect paused: surface removed\n", o->name);
+                        pause_output(o);
+                        continue;
+                    }
+                    any_active |= o->active;
+                    if (!inside) {
+                        o->has_last = false;  // re-entering must not create a jump splat
+                        o->pending = false;
+                        continue;
+                    }
+                    // Map from Hyprland logical coordinates to the surface's canvas coordinates.
+                    double lx = (gx - o->gx) * (o->width > 0 ? o->width / o->gw : 1.0);
+                    double ly = (gy - o->gy) * (o->height > 0 ? o->height / o->gh : 1.0);
+                    if (moved) {
+''', "apply existing suppression to active effects")
 open(path, "w").write(s)
 print("apply-hyprbro-patches: follow_send, level overlay, looks, reload in place, mouse effects")

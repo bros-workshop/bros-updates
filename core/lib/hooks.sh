@@ -99,15 +99,27 @@ bro_component_json() {
 # registered components. Plain files on purpose: Bail reads them without jq or python.
 # $HYPRBRO_STATE/hold/<comp> is an explicit override: registered, but skipped by runtime hooks (an
 # emergency brake; `bro hooks hold|release COMP`).
+_bro_legacy_registry() {
+    [ -f "$HYPRBRO_STATE/installed.json" ] || return 0
+    sed -nE 's/.*"components"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' "$HYPRBRO_STATE/installed.json" | head -n1
+}
 _bro_registry_seed() { # one-time migration from installed.json (written before the registry existed)
+    [ "${HYPRBRO_DOCTOR_READ_ONLY:-0}" != 1 ] || return 0
     local r="$HYPRBRO_STATE/installed" comps c
     [ -d "$r" ] || [ ! -f "$HYPRBRO_STATE/installed.json" ] && return 0
-    comps=$(sed -n 's/.*"components":"\([^"]*\)".*/\1/p' "$HYPRBRO_STATE/installed.json" | head -n1)
+    comps=$(_bro_legacy_registry)
     [ -n "$comps" ] || return 0
     mkdir -p "$r" || return 0
     for c in $comps; do printf 'time=%s\nby=migrated from installed.json\n' "$(date -Is)" >"$r/$c"; done
 }
-bro_installed() { _bro_registry_seed; [ -e "$HYPRBRO_STATE/installed/$1" ]; }
+bro_installed() {
+    if [ "${HYPRBRO_DOCTOR_READ_ONLY:-0}" = 1 ] && [ ! -d "$HYPRBRO_STATE/installed" ]; then
+        [[ " $(_bro_legacy_registry) " == *" $1 "* ]]
+    else
+        _bro_registry_seed
+        [ -e "$HYPRBRO_STATE/installed/$1" ]
+    fi
+}
 # a hold someone put on purpose (not one of the registry's own "not installed" markers below)
 bro_held() { [ -e "$HYPRBRO_STATE/hold/$1" ] && ! grep -qx 'by=registry' "$HYPRBRO_STATE/hold/$1" 2>/dev/null; }
 # Compatibility bridge for runners that don't ask the registry yet but do honor hold markers (send's own
@@ -129,34 +141,52 @@ bro_registry_sync_holds() {
 }
 # bro_register COMP [key=value...] / bro_unregister COMP (the installer calls these; `bro hooks register`)
 bro_register() {
-    local c="$1" r="$HYPRBRO_STATE/installed"
+    local c="$1" r="$HYPRBRO_STATE/installed" tmp instance
     shift
     _bro_registry_seed   # never let a first register skip the one-time migration
     mkdir -p "$r" || return 1
-    local tmp
+    if [ -f "$r/$c" ] && [ ! -e "$HYPRBRO_STATE/removed/$c" ]; then
+        # A refresh keeps the existing instance, including tokenless legacy registrations.
+        instance=$(sed -n 's/^instance=//p' "$r/$c") || return 1
+    elif [ -f "$HYPRBRO_STATE/dormant-components/$c" ] && [ ! -e "$HYPRBRO_STATE/removed/$c" ]; then
+        instance=$(sed -n 's/^instance=//p' "$HYPRBRO_STATE/dormant-components/$c") || return 1
+    else
+        instance=${HYPRBRO_UPDATE_COMPONENT_INSTANCE:-}
+        # Older controllers only know how to undo a tokenless automatic addition.
+        if [ -z "$instance" ] && [ "${HYPRBRO_STAGED_UPDATE:-}" != 1 ]; then
+            IFS= read -r instance </proc/sys/kernel/random/uuid || return 1
+        fi
+    fi
     tmp=$(mktemp "$r/.$c.XXXXXX") || return 1
     {
         printf 'time=%s\n' "$(date -Is)"
+        if [ -n "$instance" ]; then printf 'instance=%s\n' "$instance"; fi
         if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; fi
     } >"$tmp" || { rm -f "$tmp"; return 1; }
     if [ -f "$r/$c" ] && grep -q '^time=' "$r/$c" &&
         cmp -s <(tail -n +2 "$tmp") <(tail -n +2 "$r/$c"); then
         rm -f "$tmp"
     else
-        mv -f "$tmp" "$r/$c"
+        mv -f "$tmp" "$r/$c" || { rm -f "$tmp"; return 1; }
     fi
-    rm -f -- "$HYPRBRO_STATE/removed/$c"
+    rm -f -- "$HYPRBRO_STATE/removed/$c" || return 1
+    if [ "${HYPRBRO_STAGED_UPDATE:-}" != 1 ]; then rm -f -- "$HYPRBRO_STATE/dormant-components/$c"; fi
 }
-bro_unregister() { _bro_registry_seed; rm -f "$HYPRBRO_STATE/installed/$1"; }
+bro_unregister() {
+    _bro_registry_seed
+    rm -f -- "$HYPRBRO_STATE/installed/$1" || return 1
+    if [ "${HYPRBRO_STAGED_UPDATE:-}" != 1 ]; then rm -f -- "$HYPRBRO_STATE/dormant-components/$1"; fi
+}
 bro_record_removal() {
-    mkdir -p -- "$HYPRBRO_STATE/removed"
-    touch -- "$HYPRBRO_STATE/removed/$1"
+    mkdir -p -- "$HYPRBRO_STATE/removed" &&
+        touch -- "$HYPRBRO_STATE/removed/$1" &&
+        rm -f -- "$HYPRBRO_STATE/dormant-components/$1"
 }
 # bro_installed_components: registered component dirs, in run order (honors HYPRBRO_ONLY)
 bro_installed_components() {
     local d
     _bro_registry_seed
-    while IFS= read -r d; do [ -e "$HYPRBRO_STATE/installed/${d##*/}" ] && echo "$d"; done < <(bro_components)
+    while IFS= read -r d; do bro_installed "${d##*/}" && echo "$d"; done < <(bro_components)
     return 0
 }
 # bro_hook_targets HOOK: the component dirs a runtime HOOK runs in: registered, not on hold, hook executable.

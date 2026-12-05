@@ -487,7 +487,7 @@ function M.frame(o, kids)
     ui.row({ gap = 0, flexGrow = 1, paddingV = pad, align = "stretch" }, { content }),
     ui.box({ height = 1, fill = LO }), bottomEdge or ui.box({ height = ew, fill = edge }),
   })
-  return ui.row({ key = o.key, gap = 0, width = o.w, height = o.h, align = "stretch", onClick = o.onClick, onHover = o.onHover,
+  return ui.row({ key = o.key, gap = 0, width = o.w, height = o.h, align = "stretch", onClick = o.onClick, onMiddleClick = o.onMiddleClick, onHover = o.onHover,
     tooltip = o.tooltip, opacity = o.opacity or 1, translateY = o.translateY or 0, scale = o.scale or 1 },
     { side(true), center, side(false) })
 end
@@ -588,13 +588,17 @@ function M.tile(glyph, label, sub, on, onClick, width)
   local hov, sc = anim.hovered[key], pressScale(key)
   local flash = pressing(key)
   local W = width or 104
+  local rainbow = on and M.RAINBOW and not flash
   return M.frame({
+    -- a fresh node per look: the rainbow edges are rows where the plain edges are boxes, and a node reused across
+    -- that change kept its old layout (the bottom rainbow was drawn through the "on" label after a click)
+    key = label .. (if on then ":on" else ":off") .. (if rainbow then ":rb" else ""),
     w = W, h = 58, cut = 9, ew = if on then 1.5 else 1, padH = 2, gap = 3,
     fill = if on and M.RAINBOW then (if hov then "surface_container/0.55" else "surface_container/0.45")
       elseif on then core.alpha(pal.accent, if hov then 0.26 else 0.19) elseif hov then "surface_container/0.40" else FILL,
     edge = if on then core.alpha(pal.accent, 0.45) elseif hov then "outline/0.8" else EDGE,
     lead = if flash then "#ffffff" elseif on then pal.accent elseif hov then core.alpha(pal.accent, 0.7) else EDGE,
-    leadFade = if on then pal.accent else nil, glow = if on then 2.5 else 1, rainbow = on and M.RAINBOW and not flash,
+    leadFade = if on then pal.accent else nil, glow = if on then 2.5 else 1, rainbow = rainbow,
     onClick = click, onHover = hover, translateY = if hov then -1 else 0, scale = sc,
   }, {
     ui.row({ gap = 6, align = "center" }, {
@@ -638,17 +642,19 @@ function M.iconButton(glyph, onClick, on, tip)
 end
 
 -- a list row (devices, networks): selected = a hex tab with the bright leading edge, hover = a faint frame
-function M.listRow(key, on, kids, onClick, h)
+function M.listRow(key, on, kids, onClick, h, accent)
+  local color = accent or pal.accent
+  local rainbow = M.RAINBOW and accent == nil
   local click, hover = interact(key, onClick)
   local hov, flash = anim.hovered[key], pressing(key)
   local clear = "#00000000"
   return M.frame({ key = "row:" .. key,
     h = h or 28, cut = 6, cuts = { tl = true, br = true }, ew = 1, padH = 2, row = true, gap = 8, justify = "start",
-    fill = if on and M.RAINBOW then "surface_container/0.42" elseif on then core.alpha(pal.accent, 0.13)
+    fill = if on and rainbow then "surface_container/0.42" elseif on then core.alpha(color, 0.13)
       elseif hov then "surface_container/0.35" else clear,
-    edge = if on then core.alpha(pal.accent, 0.35) elseif hov then "outline_variant/0.6" else clear,
-    lead = if flash then "#ffffff" elseif on then pal.accent elseif hov then "outline_variant/0.9" else clear,
-    rainbow = on and M.RAINBOW and not flash, glow = if on then 3 else 1,     -- the selection's gentle neon glow
+    edge = if on then core.alpha(color, 0.35) elseif hov then "outline_variant/0.6" else clear,
+    lead = if flash then "#ffffff" elseif on then color elseif hov then "outline_variant/0.9" else clear,
+    rainbow = on and rainbow and not flash, glow = if on then 3 else 1,     -- the selection's gentle neon glow
     onClick = click, onHover = hover, scale = pressScale(key),
   }, kids)
 end

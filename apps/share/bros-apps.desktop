@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Apps
+GenericName=App Store
+Comment=Find and install apps from Flathub
+Exec=bro apps
+Icon=system-software-install
+Terminal=false
+Categories=Settings;PackageManager;
+Keywords=applications;store;install;software;download;discord;flathub;flatpak;
+StartupNotify=false

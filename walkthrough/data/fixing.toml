@@ -1,0 +1,260 @@
+# Chapter 3 — How we fix things. Format: data/FORMAT.md.
+# Troubleshooting commands, run live on this machine. Only commands on the
+# read-only list run (`bro tutorial check`); "changes" and "password" beats are typed, explained and wiped.
+[chapter]
+id = "fixing"
+title = "How we fix things"
+kicker = "Linux 101 · 3 of 3"
+say = "bro how do we fix things"
+stage = "terminal"
+cwd = "~"
+next = ""
+blurb = "The commands we ask you to type when something's off, and what each one tells us."
+
+[[beat]]
+id = "intro"
+kind = "card"
+title = "How we fix things"
+body = "When something's off, we sometimes ask you to type commands that aren't bro ones. Here's what they do, so you always know what you're sending us. Everything this chapter runs only reads."
+
+# ---------------------------------------------------------------- what am I running
+[[beat]]
+id = "osrelease"
+section = "What am I running?"
+run = "cat /etc/os-release"
+badge = "reads"
+title = "Which system, which version"
+body = "The file you met in /etc. The version tells us which BrOS release you have."
+bro = "bro about"
+mark = "^(PRETTY_NAME|VERSION_ID|BUILD_ID)="
+
+[[beat]]
+id = "uname"
+run = "uname -r"
+badge = "reads"
+title = "Which Linux kernel"
+body = "The kernel is the core of Linux. Driver trouble often depends on its version."
+
+[[beat]]
+id = "hyprctl"
+run = "hyprctl version | head -n 3"
+badge = "reads"
+needs = { command = "hyprctl" }
+title = "Which desktop"
+body = "Hyprland draws every window you see; hyprctl talks to it while it runs. hyprctl binds lists every keyboard shortcut."
+bro = "bro keys"
+
+[[beat]]
+id = "pacmanq"
+run = "pacman -Q hyprland kitty"
+badge = "reads"
+title = "Which version of one package"
+body = "When we suspect one program, its exact version is the first thing we compare."
+bro = "bro update status"
+
+# ---------------------------------------------------------------- hardware
+[[beat]]
+id = "lspci"
+section = "What hardware?"
+run = "lspci -k | grep -E -A3 'VGA|3D|Display'"
+badge = "reads"
+title = "Which graphics chip, and which driver"
+body = "lspci lists what's plugged into the board, -k adds the driver Linux picked for each, and grep keeps only the graphics. Kernel driver in use is the line we want."
+mark = "Kernel driver in use: .*"
+explain = { "-A3" = "and the 3 lines After each match", "'VGA|3D|Display'" = "any of these words" }
+
+[[beat]]
+id = "nvidiasmi"
+run = "nvidia-smi"
+badge = "reads"
+needs = { command = "nvidia-smi" }
+title = "Is the NVIDIA card awake?"
+body = "The card, its driver, how warm it runs, and which programs use it. When a game runs on NVIDIA, it's listed at the bottom."
+
+[[beat]]
+id = "glxinfo"
+run = "glxinfo -B | grep -i renderer"
+badge = "reads"
+needs = { command = "glxinfo" }
+title = "Which chip draws the desktop"
+body = "Laptops with two graphics chips draw the desktop on the low-power one."
+mark = "renderer string: .*"
+
+[[beat]]
+id = "primerun"
+run = "prime-run glxinfo -B | grep -i renderer"
+badge = "reads"
+needs = { command = "prime-run" }
+title = "…and which one draws games"
+body = "prime-run asks for the NVIDIA chip. If this line says NVIDIA, games launched with it run there."
+mark = "renderer string: .*"
+
+[[beat]]
+id = "lsblk"
+run = "lsblk"
+badge = "reads"
+title = "Which drives, which parts"
+body = "Every disk and partition as a tree: the names from /dev, their sizes, and the folder each one is connected to (its mount point)."
+
+[[beat]]
+id = "df"
+run = "df -h /home"
+badge = "reads"
+title = "How much space is left"
+body = "-h means human: sizes in G instead of bytes. Avail is what you have left."
+mark = "\\d+(\\.\\d+)?[GMT]?\\s+\\d+%"
+
+[[beat]]
+id = "free"
+run = "free -h"
+badge = "reads"
+title = "How much memory"
+body = "available is what programs can still use. A little swap in use is normal."
+
+# ---------------------------------------------------------------- what went wrong
+[[beat]]
+id = "failed"
+section = "What went wrong?"
+run = "systemctl --failed"
+badge = "reads"
+title = "Did anything fail to start?"
+body = "systemd starts every background service. This lists the ones that crashed. 0 loaded units listed is what you want to see."
+mark = "\\d+ loaded units listed"
+
+[[beat]]
+id = "userstatus"
+run = "systemctl --user status pipewire --no-pager --lines 0"
+badge = "reads"
+needs = { command = "pipewire" }
+title = "Services are helpers in the background"
+body = "Sound, notifications and parts of BrOS run as services for your session (--user). status says whether one is running, and since when."
+mark = "active \\(running\\)"
+
+[[beat]]
+id = "journal"
+run = "journalctl -b -p err --no-pager | tail -n 6"
+badge = "reads"
+title = "The journal: errors since this boot"
+body = "-b means this boot, -p err only errors. A few lines here are normal; we look for the ones that line up with your problem."
+explain = { "-b" = "this boot only", "-p" = "priority:", "err" = "errors and worse" }
+
+[[beat]]
+id = "journalprev"
+run = "journalctl -b -1 -p err --no-pager | tail -n 4"
+badge = "reads"
+title = "…and from the boot before"
+body = "-b -1 is the previous boot: the one that froze, or the one before a crash."
+explain = { "-1" = "the boot before this one" }
+
+[[beat]]
+id = "coredumps"
+run = "coredumpctl list --no-pager | tail -n 4"
+badge = "reads"
+needs = { command = "coredumpctl" }
+title = "What crashed"
+body = "When a program crashes, Linux keeps a note: when, which program, which signal. This is how we tell a crash apart from a freeze."
+
+[[beat]]
+id = "pgrep"
+run = "pgrep -a Hyprland"
+badge = "reads"
+title = "Is it running, and how?"
+body = "Matching programs with their PIDs and the full command that started them."
+
+# ---------------------------------------------------------------- the environment
+[[beat]]
+id = "pathterm"
+section = "Your terminal and your desktop"
+run = "echo $PATH"
+badge = "reads"
+title = "PATH, again"
+body = "When a command works in your terminal but not from a keyboard shortcut, the two usually see different PATHs."
+
+[[beat]]
+id = "pathsession"
+run = "systemctl --user show-environment | grep PATH"
+badge = "reads"
+title = "What your desktop's helpers see"
+body = "Shortcuts and apps that start with your desktop get their settings from your session, not from a terminal. This prints the session's PATH."
+mark = "^PATH=.*"
+
+[[beat]]
+id = "environ"
+run = "tr '\\0' '\\n' < /proc/self/environ | grep '^PATH='"
+badge = "reads"
+title = "Any program's environment"
+body = "Each running program's settings are a file in /proc. < feeds the file in, tr turns its hidden separators into new lines, and grep keeps the PATH line. Swap self for a PID to ask about another program."
+explain = { "tr" = "translate characters:", "'\\0'" = "the hidden separator…", "'\\n'" = "…into a new line", "/proc/self/environ" = "this program's settings" }
+
+[[beat]]
+id = "uwsmenv"
+run = "cat ~/.config/uwsm/env"
+badge = "reads"
+needs = { path = "~/.config/uwsm/env" }
+title = "Where the session's settings start"
+body = "BrOS starts your desktop with UWSM, which reads this file at login. A line added here reaches everything in the session."
+
+[[beat]]
+id = "uwsmfix"
+show = "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.config/uwsm/env"
+badge = "changes"
+title = "The kind of fix we sent once"
+body = ">> appends one line to that file. The single quotes keep $HOME and $PATH as written, so they're filled in at login, not now. It changes a file, so here we only show it."
+
+# ---------------------------------------------------------------- the big paste
+[[beat]]
+id = "bash"
+section = "One paste, many commands"
+run = "bash"
+badge = "reads"
+title = "Big checks come as one paste"
+body = "Your shell is {shell}. Our longer checks are written for bash, so we start bash first."
+
+[[beat]]
+id = "heredoc"
+paste = "bash <<'CHECK'\nfindmnt -no SOURCE,FSTYPE /\ndf -h --output=avail /home | tail -n 1\nCHECK"
+badge = "reads"
+title = "Everything up to CHECK is one script"
+body = "<<'CHECK' hands every line up to the closing CHECK to bash as one script. You paste once, it runs it all, and you send us the answer."
+
+[[beat]]
+id = "exitbash"
+kind = "quiet"
+run = "exit"
+
+# ---------------------------------------------------------------- sudo
+[[beat]]
+id = "sudok"
+section = "sudo"
+show = "sudo -k"
+badge = "password"
+title = "sudo remembers your password for a while"
+body = "For a few minutes after you type it. sudo -k makes it forget right away; we sometimes ask for that before a test."
+
+[[beat]]
+id = "sudorule"
+kind = "card"
+title = "Before you type sudo"
+body = "Ask yourself: do I know why this needs admin? Our instructions always say why. If a stranger online tells you to sudo something, ask us first."
+
+# ---------------------------------------------------------------- the bro way
+[[beat]]
+id = "doctor"
+section = "The bro way"
+run = "bro doctor"
+badge = "reads"
+title = "Most of the time, ask bro first"
+body = "bro doctor checks every part of BrOS at once and says in plain words what's off. Most of what you just saw runs under the hood of commands like this one."
+wait = 1.0
+
+[[beat]]
+id = "brocard"
+kind = "card"
+title = "The bro way"
+body = "bro about: what you're running. bro update status: is there a new release. bro doctor: the checkup. Bro Signal sends us a report, if you said yes to it. And bro bail is the panic button: everything fancy off, right now."
+
+[[beat]]
+id = "end"
+kind = "end"
+title = "That's Linux, bro"
+body = "Play any part again with bro tutorial. When something's off, you'll know what we're asking for, and why."

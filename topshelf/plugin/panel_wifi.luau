@@ -15,8 +15,9 @@ local RUNTIME = noctalia.getenv("XDG_RUNTIME_DIR")
 local secrets = {}   -- secret files still on disk (normally none: each lives only while `nmcli connection up` runs)
 
 local function dropSecret(path)
-  if path and noctalia.fileExists(path) then noctalia.removeFile(path) end
-  secrets[path] = nil
+  if not noctalia.fileExists(path) or noctalia.removeFile(path) then
+    secrets[path] = nil
+  end
 end
 -- leftovers from a crash mid-join: never leave a secret lying around
 if RUNTIME and string.sub(RUNTIME, 1, 1) == "/" then
@@ -30,6 +31,81 @@ local render
 
 local function unescape(s) return (string.gsub(s or "", "\\:", ":")) end
 
+local function bars(signal)
+  return if signal < 10 then 0 else math.clamp(math.floor(signal / 22) + 1, 0, 4)
+end
+
+local function broPath()
+  local bro = (noctalia.getenv("HOME") or "") .. "/.local/bin/bro"
+  return if noctalia.fileExists(bro) then bro else "bro"
+end
+
+local function readRoam(callback)
+  if sys.FAKE() then callback((sys.fixture().wifi or {}).roam or {}); return end
+  local started = noctalia.runAsync({ broPath(), "roam", "@panel" }, function(result)
+    local ok, data = pcall(noctalia.json.decode, result.stdout or "")
+    callback(if result.exitCode == 0 and ok and type(data) == "table" then data else {})
+  end, 2500)
+  if not started then callback({}) end
+end
+
+local function matchesRadio(net, data)
+  if not net.active or not data or type(data.bssid) ~= "string" then return false end
+  for _, ap in ipairs(net.aps or {}) do
+    if ap.active and ap.bssid == data.bssid:lower() then return true end
+  end
+  return false
+end
+
+local function refreshRoam()
+  if not open or st.mode ~= "pick" or not st.enabled then return end
+  local generation = openGeneration
+  for _, net in ipairs(st.nets) do
+    if st.expanded == net.ssid and net.active and #(net.aps or {}) > 0 then
+      if st.roamReading then return end
+      st.roamReading = true
+      readRoam(function(data)
+        st.roamReading = false
+        if not open or generation ~= openGeneration or st.expanded ~= net.ssid then return end
+        st.roam = if matchesRadio(net, data) then data else nil
+        st.roamExpires = noctalia.nowMs() + (tonumber(data.fresh_ms) or 0)
+        render()
+      end)
+      return
+    end
+  end
+  st.roam = nil
+end
+
+local function hop(net, shown)
+  if st.hopReading or (not sys.TEST and noctalia.getenv("HYPRBRO_NO_LIVE") == "1") then return end
+  local generation = openGeneration
+  st.hopReading = true
+  readRoam(function(data)
+    st.hopReading = false
+    if not open or generation ~= openGeneration or st.expanded ~= net.ssid then return end
+    if not data.can_hop or not matchesRadio(net, data) or not data.token
+       or noctalia.json.encode(data.token) ~= noctalia.json.encode(shown.token) then
+      st.note = if matchesRadio(net, data) and not data.can_hop and type(data.reason) == "string" then data.reason
+        else "The Wi-Fi link changed. Check the current access points."
+      refreshRoam()
+      render()
+      return
+    end
+    local argv
+    if noctalia.commandExists("kitty") then argv = { "setsid", "-f", "kitty", "--hold" }
+    elseif noctalia.commandExists("alacritty") then argv = { "setsid", "-f", "alacritty", "--hold", "-e" }
+    elseif noctalia.commandExists("foot") then argv = { "setsid", "-f", "foot", "--hold" }
+    elseif noctalia.commandExists("xdg-terminal-exec") then argv = { "setsid", "-f", "xdg-terminal-exec" } end
+    if not argv then st.note = "Couldn't find a terminal for Hop."; render(); return end
+    for _, word in ipairs({ "env", "HYPRBRO_ROAM_PANEL_TOKEN=" .. noctalia.json.encode(data.token),
+                            broPath(), "roam", "now" }) do table.insert(argv, word) end
+    st.note = nil
+    if not sys.act(argv) then st.note = "Couldn't open a terminal for Hop." end
+    render()
+  end)
+end
+
 local function refresh()
   if sys.FAKE() then
     local w = sys.fixture().wifi or {}
@@ -42,11 +118,12 @@ local function refresh()
         table.insert(st.nets, c)
       end
     end
+    refreshRoam()
     render()
     return
   end
   noctalia.runAsync({ "sh", "-c",
-    "nmcli -t -f WIFI radio; printf '\\036'; nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list --rescan no;"
+    "nmcli -t -f WIFI radio; printf '\\036'; nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY,FREQ,BSSID dev wifi list --rescan no;"
       .. " printf '\\036'; nmcli -t -f NAME,TYPE connection show" }, function(r)
     local parts = {}
     for part in string.gmatch((r.stdout or "") .. "\030", "(.-)\030") do table.insert(parts, part) end
@@ -63,25 +140,30 @@ local function refresh()
     local bySsid, nets = {}, {}
     local observed = nil
     for line in string.gmatch(parts[2] or "", "[^\n]+") do
-      local inuse, rest = string.match(line, "^(.):(.*)$")
-      if rest then
-        local ssid, sig, sec = string.match(rest, "^(.*):(%d+):(.*)$")
-        ssid = unescape(ssid)
-        if ssid and ssid ~= "" then
-          local n = bySsid[ssid]
-          local km = plan.keyMgmt(sec)
-          if n == nil then
-            n = { ssid = ssid, signal = 0, secure = km ~= "none-open" and km ~= "owe", km = km, active = false, known = known[ssid] == true }
-            bySsid[ssid] = n
-            table.insert(nets, n)
+      local ap = plan.scanRow(line)
+      if ap then
+        local n = bySsid[ap.ssid]
+        local km = plan.keyMgmt(ap.security)
+        if n == nil then
+          n = { ssid = ap.ssid, signal = 0, secure = km ~= "none-open" and km ~= "owe", km = km,
+            active = false, known = known[ap.ssid] == true, aps = {}, apIndex = {} }
+          bySsid[ap.ssid] = n
+          table.insert(nets, n)
+        end
+        if ap.bssid then
+          local index = n.apIndex[ap.bssid]
+          if not index then
+            table.insert(n.aps, ap)
+            n.apIndex[ap.bssid] = #n.aps
+          elseif ap.active then
+            n.aps[index] = ap
           end
-          local sg = tonumber(sig) or 0
-          if inuse == "*" then
-            n.inuse, n.signal = true, sg          -- the access point we are on decides the bars
-            observed = ssid
-          elseif not n.inuse and sg > n.signal then
-            n.signal = sg
-          end
+        end
+        if ap.active then
+          n.inuse, n.signal = true, ap.signal       -- the access point we are on decides the bars
+          observed = ap.ssid
+        elseif not n.inuse and ap.signal > n.signal then
+          n.signal = ap.signal
         end
       end
     end
@@ -107,6 +189,7 @@ local function refresh()
       return a.ssid < b.ssid
     end)
     st.nets = nets
+    refreshRoam()
     render()
   end)
 end
@@ -135,26 +218,33 @@ local function joinWithPassword(n, password)
     return joined(n, false, if n.km == "wpa-psk" then "WPA passwords are 8-63 characters" else "password needed")
   end
   local path = plan.secretPath(RUNTIME, string.format("%d-%d", noctalia.nowMs(), math.random(1e9)))
-  if path == nil or noctalia.fileExists(path) then
+  if path == nil then
     return joined(n, false, "can't join: no private runtime dir for the password")
   end
-  if not noctalia.writeFile(path, plan.secretLine(password)) then
-    return joined(n, false, "can't join: couldn't stage the password")
-  end
-  secrets[path] = true
-  sys.act(plan.addArgv(n.ssid, n.km, n.hidden), function(r)
+  local started = sys.act(plan.addArgv(n.ssid, n.km, n.hidden), function(r)
     local uuid = plan.parseUuid(r.stdout)
-    if r.exitCode ~= 0 or uuid == nil then
+    if r.exitCode ~= 0 or uuid == nil then return joined(n, false) end
+    local function failed(reason)
       dropSecret(path)
-      return joined(n, false)
+      sys.act(plan.deleteArgv(uuid))
+      joined(n, false, reason)
     end
-    sys.act(plan.upArgv(uuid, path), function(r2)
+    if noctalia.fileExists(path) then
+      sys.act(plan.deleteArgv(uuid))
+      return joined(n, false, "can't join: couldn't stage the password")
+    end
+    secrets[path] = true
+    if not noctalia.writeFile(path, plan.secretLine(password)) then
+      return failed("can't join: couldn't stage the password")
+    end
+    local activating = sys.act(plan.upArgv(uuid, path), function(r2)
+      if r2.exitCode ~= 0 then return failed("couldn't join " .. n.ssid .. " - wrong password?") end
       dropSecret(path)
-      if r2.exitCode == 0 then return joined(n, true) end
-      sys.act(plan.deleteArgv(uuid))      -- wrong password: don't leave a broken profile behind
-      joined(n, false, "couldn't join " .. n.ssid .. " - wrong password?")
+      joined(n, true)
     end)
+    if not activating then failed("can't join: couldn't start the Wi-Fi command") end
   end, "Connection '" .. n.ssid .. "' (00000000-0000-4000-8000-000000000000) successfully added.")
+  if not started then joined(n, false, "can't join: couldn't start the Wi-Fi command") end
 end
 
 local function connect(n, password)
@@ -270,6 +360,37 @@ local function settingsKids(kids)
   }, { gap = 6 })
 end
 
+local function radioRows(rows, net)
+  local aps = table.clone(net.aps or {})
+  table.sort(aps, function(a, b)
+    if a.active ~= b.active then return a.active end
+    if a.signal ~= b.signal then return a.signal > b.signal end
+    return a.bssid < b.bssid
+  end)
+  for _, ap in ipairs(aps) do
+    rows[#rows + 1] = ui.row({ key = "ap " .. ap.bssid, align = "center", gap = 6, paddingH = 8 }, {
+      H.signal(bars(ap.signal)),
+      H.label(plan.band(ap.freq), 9.5, "on_surface", "bold"),
+      H.label(ap.bssid, 9, "on_surface_variant", "medium"),
+      ui.spacer({ flexGrow = 1 }),
+      if ap.active then H.label("Connected", 9, H.pal.accent, "bold") else ui.spacer({ width = 0 }),
+    })
+  end
+  local data = st.roam
+  if not matchesRadio(net, data) or noctalia.nowMs() >= (st.roamExpires or 0) then return end
+  if data.stronger then
+    local hint = { H.label("Stronger AP available", 10, H.pal.accent, "bold"), ui.spacer({ flexGrow = 1 }) }
+    if data.can_hop then
+      table.insert(hint, H.action("arrow-right", "Hop", function() hop(net, data) end))
+    end
+    rows[#rows + 1] = ui.row({ key = "stronger-ap", align = "center", gap = 6, paddingH = 8 }, hint)
+  end
+  if not data.can_hop and type(data.reason) == "string" then
+    rows[#rows + 1] = ui.label({ key = "roam-reason", text = data.reason, fontSize = 9,
+      color = "on_surface_variant", maxWidth = W - 30, maxLines = 2 })
+  end
+end
+
 render = function()
   if not open then return end
   if sys.TEST and st.mode == "pick" and #st.nets > 0 then
@@ -292,7 +413,9 @@ render = function()
   local kids = { H.header("Wi-Fi", if not st.enabled then "off" elseif active then active.ssid else "not connected", W) }
   kids[#kids + 1] = ui.row({ gap = 8, align = "center" }, {
     H.tile(if st.enabled then "wifi" else "wifi-off", "Wi-Fi", if st.enabled then "radio on" else "radio off", st.enabled, function()
-      st.enabled = not st.enabled; render()
+      st.enabled = not st.enabled
+      st.roam = nil
+      render()
       sys.act({ "nmcli", "radio", "wifi", if st.enabled then "on" else "off" })
     end, 168),
     H.tile("refresh", "Rescan", "ask the radio", false, function()
@@ -304,23 +427,34 @@ render = function()
   if st.enabled then
     local rows = { H.caption(#st.nets .. " networks") }
     for _, n in ipairs(st.nets) do
-      local lvl = math.clamp(math.floor(n.signal / 22) + 1, 0, 4)
-      if n.signal < 10 then lvl = 0 end
       local right = {}
+      local hasDetails = #(n.aps or {}) > 0
+      local function toggleDetails()
+        st.expanded = if st.expanded == n.ssid then nil else n.ssid
+        st.roam, st.note = nil, nil
+        refreshRoam()
+        render()
+      end
       if n.active then table.insert(right, H.frame({ h = 16, cut = 4, cuts = { tl = true, br = true }, ew = 1, row = true,
         padH = 1, gap = 0, fill = core.alpha(H.pal.accent, 0.2), edge = core.alpha(H.pal.accent, 0.5), lead = H.pal.accent },
         { H.label("CONNECTED", 8, H.pal.accent, "heavy") })) end
       if st.busy == n.ssid then table.insert(right, H.label("joining...", 9, H.pal.warn, "bold")) end
       if n.secure then table.insert(right, ui.glyph({ name = "lock", size = 11, color = "on_surface_variant" })) end
+      if hasDetails then
+        table.insert(right, H.iconButton(if st.expanded == n.ssid then "chevron-up" else "chevron-down",
+          toggleDetails, st.expanded == n.ssid, "Access points for " .. n.ssid))
+      end
       rows[#rows + 1] = H.listRow("net " .. n.ssid, n.active, {   -- keyed by SSID (listRow): reorders never remount it
-        H.signal(lvl),
-        H.label(n.ssid, 11, if n.active then "on_surface" else "on_surface_variant", if n.active then "bold" else "medium", W - 150),
+        H.signal(bars(n.signal)),
+        H.label(n.ssid, 11, if n.active then "on_surface" else "on_surface_variant",
+          if n.active then "bold" else "medium", W - (if hasDetails then 176 else 150)),
         ui.spacer({ flexGrow = 1 }),
         ui.row({ gap = 6, align = "center" }, right),
       }, function()
-        if n.active then return end
+        if n.active then if hasDetails then toggleDetails() end; return end
         if n.secure and not n.known then st.asking = n.ssid; st.pw = ""; render() else connect(n) end
       end, 30)
+      if st.expanded == n.ssid then radioRows(rows, n) end
       if st.asking == n.ssid then
         -- the typed password lives in st.pw, not in a render-local: the panel re-renders every 2 s while open
         rows[#rows + 1] = ui.row({ key = "password-" .. n.ssid, gap = 6, align = "center", paddingH = 6 }, {
@@ -350,6 +484,7 @@ function onOpen()
   openGeneration += 1
   H.opened()
   st.asking, st.note, st.mode = nil, nil, "pick"
+  st.expanded, st.roam = nil, nil
   noctalia.setUpdateInterval(5000)
   refresh()
   render()
@@ -361,15 +496,13 @@ end
 
 function onFrameTick() if open then H.tick() end end
 
--- test bed: press a control by its label, or type the password (`type TEXT`): the headless bed has no pointer or
--- keyboard. Only in the bed (H.TEST).
+-- The headless test bed presses named controls. It loads a fixture password locally when opening the prompt.
 function onIpc(event, payload)
   if not H.TEST then return end
   if event == "press-all" then H.pressAll()
   elseif event == "press" then H.press(payload)
   elseif event == "hover" then H.hoverSim(payload)
   elseif event == "refresh" then refresh()
-  elseif event == "type" then st.pw = payload or ""; noctalia.log("topshelf typed " .. #st.pw .. " chars")
   elseif event == "ask" then
     -- open the password prompt on the first secured network we don't know (real networks under the "real" probe)
     local pick = nil
@@ -381,7 +514,7 @@ function onIpc(event, payload)
       pick = { ssid = "topshelf-test-net", signal = 40, secure = true, km = "wpa-psk", known = false, active = false }
       table.insert(st.nets, pick)
     end
-    st.asking, st.pw = pick.ssid, ""
+    st.asking, st.pw = pick.ssid, sys.wifiTestPassword or ""
     render()
   end
 end
@@ -389,7 +522,8 @@ end
 function onClose()
   open = false
   noctalia.setUpdateInterval(3600000)
-  st.pw, st.asking = "", nil
+  st.pw, st.hidden.pw, st.asking = "", "", nil
+  st.expanded, st.roam = nil, nil
 end
 
 function onExit()

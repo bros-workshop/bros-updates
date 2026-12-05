@@ -179,8 +179,11 @@ static int config_main(int argc, char **argv) {
 }
 
 int doctor_main(int argc, char **argv) {
+    struct config cc;
+    config_defaults(&cc);
+    config_load(&cc);
     char svc[64];
-    const char *pam = pam_service_resolve("hyprbro-bouncer", svc, sizeof svc);
+    const char *pam = pam_service_resolve(cc.pam_service, svc, sizeof svc);
     int status = 0;
     char line[512];
     int n = snprintf(line, sizeof line, "bouncer %s%s", BOUNCER_VERSION, is_test_build() ? " TEST BUILD" : "");
@@ -199,9 +202,15 @@ int doctor_main(int argc, char **argv) {
     }
     n += snprintf(line + n, sizeof line - n, ", watcher %s", watching ? "up" : "DOWN (no lock before sleep / lock-session)");
     if (!watching && status < 1) status = 1;
-    struct config cc;
-    config_defaults(&cc);
-    config_load(&cc);
+    time_t until;
+    faillock_status(pam, &until);
+    if (until) {
+        char remaining[48];
+        if (until == -1) snprintf(remaining, sizeof remaining, "administrator reset required");
+        else text_expand("{time} remaining", remaining, sizeof remaining, 0, (int)(until - time(NULL)));
+        n += snprintf(line + n, sizeof line - n, ", password lockout active (%s)", remaining);
+        if (status < 1) status = 1;
+    }
     ui_fonts_init();
     ui_check_fonts(&cc);
     if (config_problems.n) {

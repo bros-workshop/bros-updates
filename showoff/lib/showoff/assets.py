@@ -74,9 +74,22 @@ def _name_fault(name: str) -> str:
     return ""
 
 
+def media_root() -> Path:
+    digest = hashlib.sha256(MANIFEST.read_bytes()).hexdigest()
+    return env.xdg("XDG_DATA_HOME", ".local/share") / "hyprbro" / "showoff-releases" / digest
+
+
 def root() -> Path:
     v = os.environ.get("HYPRBRO_SHOWOFF_ASSETS", "")
-    return Path(v) if v.startswith("/") else env.xdg("XDG_DATA_HOME", ".local/share") / "hyprbro" / "showoff"
+    if v.startswith("/"):
+        return Path(v)
+    try:
+        cached = media_root()
+        if cached.is_dir():
+            return cached
+    except OSError:
+        pass
+    return env.xdg("XDG_DATA_HOME", ".local/share") / "hyprbro" / "showoff"
 
 
 def manifest(path=None) -> dict[str, tuple[int, str]]:
@@ -435,6 +448,21 @@ def unpack(archive_path, dest=None, *, manifest_path=None) -> None:
                     pass
 
 
+def unpack_media(archive) -> None:
+    # A release finds its clips by manifest. Leave the running and previous
+    # releases' directories alone, and publish this one only after validation.
+    dest = media_root()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".showoff-", dir=dest.parent) as scratch:
+        prepared = Path(scratch) / "clips"
+        unpack(archive, prepared)
+        try:
+            prepared.rename(dest)
+        except OSError:
+            if check(base=dest):
+                raise
+
+
 USAGE = """\
 usage: showoff-assets manifest SRC_DIR       rewrite showoff/assets.manifest from the files in SRC_DIR
        showoff-assets pack SRC_DIR ARCHIVE   one reproducible archive of exactly the manifest's files
@@ -449,7 +477,7 @@ def main(argv: list[str]) -> int:
         print(USAGE)
         return 0
     verb, rest = (argv[0], argv[1:]) if argv else ("", [])
-    counts = {"manifest": (1,), "pack": (2,), "unpack": (1, 2), "check": (0, 1), "fetch": (0, 1)}
+    counts = {"manifest": (1,), "pack": (2,), "unpack": (1, 2), "unpack-media": (1,), "check": (0, 1), "fetch": (0, 1)}
     if verb not in counts or len(rest) not in counts[verb] or not all(rest) or (verb == "fetch" and rest not in ([], ["quiet"])):
         print(USAGE, file=sys.stderr)
         return 64
@@ -464,6 +492,8 @@ def main(argv: list[str]) -> int:
         elif verb == "pack":
             digest = pack(rest[0], rest[1])
             print(f"{digest}  {os.path.getsize(rest[1])}  {rest[1]}")
+        elif verb == "unpack-media":
+            unpack_media(rest[0])
         elif verb == "unpack":
             dest = Path(rest[1]) if len(rest) > 1 else root()
             unpack(rest[0], dest)

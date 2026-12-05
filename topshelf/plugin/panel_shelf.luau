@@ -2,7 +2,7 @@
 -- Top Shelf "shelf" panel: the SUPER+X quick menu in the house style (a lighter replacement for Noctalia's
 -- control center home tab, which stays one click away). Quick tiles, LED sliders for volume and brightness, the
 -- playing track with transport, a system strip, and the power row.
--- Reads: `noctalia msg wifi-status / bluetooth-status / notification-dnd-status`, noctalia.nightlight,
+-- Reads: `noctalia msg wifi-status / bluetooth-status / notification-dnd-status / caffeine-status`, noctalia.nightlight,
 -- wpctl, sysfs backlight, noctalia.mediaPlayer(), noctalia.systemStats(). Writes: noctalia IPC only.
 -- Cost: reads on open and every 2 s while open; nothing while closed.
 local core = require("./lib/core.luau")
@@ -13,6 +13,7 @@ local W = 396   -- panel width 424 - 2 x Noctalia's panel padding (14, Style::pa
 local st = { wifi = false, bt = false, dnd = false, night = false, caffeine = false, micmute = false,
   volume = 0, muted = false, brightness = nil, player = nil }
 local open = false
+local openGeneration = 0
 local render
 
 local function readStatus()
@@ -31,12 +32,15 @@ local function readStatus()
   end
   -- tagged lines (a status that prints nothing or two lines can't shift the others) and exact words ("disconnected"
   -- contains "on"); anything the user just changed is held, so a poll catching the old state can't flip it back
+  local generation = openGeneration
   noctalia.runAsync({ "sh", "-c",
     "echo \"WIFI $(noctalia msg wifi-status 2>/dev/null | head -n1)\"; echo \"BT $(noctalia msg bluetooth-status 2>/dev/null | head -n1)\";"
       .. " echo \"DND $(noctalia msg notification-dnd-status 2>/dev/null | head -n1)\";"
+      .. " echo \"CAFFEINE $(noctalia msg caffeine-status 2>/dev/null | head -n1)\";"
       .. " echo \"VOL $(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)\"; echo \"MIC $(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)\";"
       .. " for d in /sys/class/backlight/*; do [ -e \"$d/brightness\" ] && echo \"BL $(cat $d/brightness) $(cat $d/max_brightness)\" && break; done" },
     function(r)
+      if not open or generation ~= openGeneration then return end
       local out = r.stdout or ""
       local f = {}
       for tag, rest in string.gmatch(out, "(%u+) ?([^\n]*)") do f[tag] = noctalia.string.trim(rest) end
@@ -46,6 +50,7 @@ local function readStatus()
       if f.WIFI and f.WIFI ~= "" then put("wifi", word(f.WIFI) == "on" or word(f.WIFI) == "enabled") end
       if f.BT and f.BT ~= "" then put("bt", word(f.BT) == "on" or word(f.BT) == "enabled") end
       if f.DND and f.DND ~= "" then put("dnd", word(f.DND) == "on" or word(f.DND) == "true") end
+      if f.CAFFEINE == "on" or f.CAFFEINE == "off" then put("caffeine", f.CAFFEINE == "on") end
       local v = tonumber(string.match(f.VOL or "", "Volume:%s*([%d%.]+)"))
       if v then put("volume", v); put("muted", string.find(f.VOL, "MUTED", 1, true) ~= nil) end
       if f.MIC and f.MIC ~= "" then put("micmute", string.find(f.MIC, "MUTED", 1, true) ~= nil) end
@@ -76,7 +81,9 @@ local function tiles()
       t("moon", "sun", "Night light", "night", st.night, function()
         if sys.TEST then sys.msg("nightlight-toggle") else noctalia.nightlight.toggle() end
       end),
-      t("coffee", "coffee", "Caffeine", "caffeine", st.caffeine, function() sys.msg("caffeine-toggle") end),
+      t("coffee", "coffee", "Caffeine", "caffeine", st.caffeine, function()
+        sys.msg(if st.caffeine then "caffeine-enable" else "caffeine-disable")
+      end),
       t("microphone-off", "microphone", "Mic mute", "micmute", st.micmute, function() sys.msg("mic-mute") end),
     }),
   })
@@ -164,6 +171,13 @@ local function powerRow()
       end)
     end, H.pal.accent2),
     H.action("bell", "notifications", function() H.closeThen(function() panel.close(); sys.msg("panel-toggle", "hyprbro/topshelf:notifications") end) end),
+    H.action("apps", "Apps", function()
+      H.closeThen(function()
+        panel.close()
+        local bro = (noctalia.getenv("HOME") or "") .. "/.local/bin/bro"
+        sys.act({ if noctalia.fileExists(bro) then bro else "bro", "apps" })
+      end)
+    end),
     H.action("palette", "customize", function() H.closeThen(function() panel.close(); sys.msg("panel-toggle", "hyprbro/topshelf:customize") end) end),
   })
 end
@@ -183,6 +197,8 @@ H.bind(panel, function() render() end)
 
 function onOpen()
   open = true
+  openGeneration += 1
+  sys.hold("shelf-caffeine", 0)
   H.opened()
   noctalia.setUpdateInterval(2000)
   readStatus()

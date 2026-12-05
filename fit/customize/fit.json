@@ -116,6 +116,15 @@
               }
             },
             {
+              "value": "crosstalk",
+              "label": "Crosstalk",
+              "help": "cyan and magenta pulled slightly out of register; made for Zalgo, good on any deck",
+              "preview": {
+                "image": "{root}/fit/customize/previews/cursor-crosstalk.jpg",
+                "loop": "{root}/fit/customize/previews/loop-crosstalk.webp"
+              }
+            },
+            {
               "value": "deck-default",
               "label": "Each deck's own",
               "help": "let every deck bring its pairing (golden-era rainbow, hackerman phosphor, hellfire brimstone…)",

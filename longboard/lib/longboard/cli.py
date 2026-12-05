@@ -42,11 +42,12 @@ def gradient_bar(cols: list[str], width: int = 42) -> str:
 def current_name() -> str | None:
     f = env.state_dir() / "longboard" / "current"
     try:
-        return deckmod.canonical(f.read_text().strip()) or None
+        name = f.read_text().strip()
+        return deckmod.canonical(name) if name else None
     except OSError:
         pass
     try:
-        return json.loads(env.deck_file().read_text())["name"]
+        return deckmod.canonical(json.loads(env.deck_file().read_text())["name"])
     except (OSError, ValueError, KeyError):
         return None
 
@@ -132,6 +133,7 @@ def _classes_of_name(name: str | None) -> list[str]:
 
 def do_ride(name: str, hooks: bool = True, only: list[str] | None = None, quiet: bool = False, yes: bool = False) -> int:
     from . import optin
+    name = deckmod.canonical(name)
     prev = current_name()
     d = deckmod.resolve(name)
     errors, warnings = deckmod.lint_resolved(d)
@@ -354,7 +356,7 @@ def cmd_new(a) -> int:
     if dest.exists():
         warn(f"{dest} already exists")
         return 1
-    base = a.base or current_name() or "golden-era"
+    base = deckmod.canonical(a.base or current_name() or "golden-era")
     deckmod.find(base)
     body = {"name": a.name, "title": a.title or a.name.replace("-", " ").title(),
             "blurb": a.blurb or f"My spin on {base}.", "extends": base}
@@ -379,6 +381,7 @@ def _scope(a) -> tuple[str, str | None]:
     name = a.deck or current_name()
     if not name:
         raise deckmod.DeckError("no current deck: pass --deck NAME or --all")
+    name = deckmod.canonical(name)
     deckmod.find(name)
     return "deck", name
 
@@ -650,9 +653,58 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def join_references(argv):
+    """Join exact deck references before argparse handles the rest of the command."""
+    if not argv:
+        return argv
+    cmd, *words = argv
+    named = {"get": "--deck", "set": "--deck", "unset": "--deck", "new": "--from"}.get(cmd)
+    positional = cmd in ("ride", "show", "preview", "lint", "export")
+    if not (named or positional):
+        return argv
+    out = [cmd]
+    i = 0
+    while i < len(words):
+        word = words[i]
+        attached = named and word.startswith(named + "=")
+        if word == named:
+            out.append(word)
+            i += 1
+            if i == len(words):
+                break
+            word = words[i]
+        elif attached:
+            word = word.split("=", 1)[1]
+        elif not positional or word.startswith("-"):
+            out.append(word)
+            i += 1
+            if word in ("--only", "-o", "--output"):
+                # --only consumes components up to the next option.
+                while i < len(words) and not words[i].startswith("-"):
+                    out.append(words[i])
+                    i += 1
+                    if word != "--only":
+                        break
+            continue
+        for stop in range(len(words), i + 1, -1):
+            parts = [word, *words[i + 1:stop]]
+            if any(p.startswith("-") for p in parts):
+                continue
+            candidate = " ".join(parts)
+            try:
+                deckmod.find(candidate)
+            except deckmod.DeckError:
+                continue
+            word, i = candidate, stop - 1
+            break
+        out.append(f"{named}={word}" if attached else word)
+        i += 1
+    return out
+
+
 def main(argv=None) -> int:
     p = build_parser()
-    a = p.parse_args(argv)
+    a = p.parse_args(join_references(sys.argv[1:] if argv is None else argv))
     if not getattr(a, "fn", None):
         p.print_help()
         return 0

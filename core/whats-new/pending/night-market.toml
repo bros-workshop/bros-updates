@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Night Market screensaver"
+lines = ["Let the desktop fade into the animated street when you step away.", "At the end it holds the last frame until the lock screen takes over."]
+reach = "SUPER+X → Customize → Screensaver"

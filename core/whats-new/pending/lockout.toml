@@ -1,0 +1,2 @@
+type = "small"
+text = "The login screen shows password lockout feedback, and the lock screen keeps the countdown visible on every display until you can try again. Set the wait with bro set password lockout 30 seconds."

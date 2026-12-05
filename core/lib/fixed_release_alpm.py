@@ -1,7 +1,9 @@
 """A locked, repository-free libalpm file transaction (libalpm 16)."""
 import ctypes as C
 from functools import cache
+import hashlib
 import posixpath
+import re
 import stat
 import tarfile
 
@@ -28,6 +30,10 @@ class FileList(C.Structure):
     _fields_ = [("count", C.c_size_t), ("files", C.POINTER(File))]
 
 
+class Backup(C.Structure):
+    _fields_ = [("name", S), ("hash", S)]
+
+
 class Conflict(C.Structure):
     _fields_ = [("first", P), ("second", P), ("reason", P)]
 
@@ -38,6 +44,10 @@ class Question(C.Structure):
 
 class MissingDependency(C.Structure):
     _fields_ = [("target", S), ("dependency", P), ("causing_package", S)]
+
+
+class Dependency(C.Structure):
+    _fields_ = [("name", S), ("version", S), ("desc", S), ("name_hash", C.c_ulong), ("mod", I)]
 
 
 class BlockedDependencies(ValueError):
@@ -58,6 +68,11 @@ QUESTION_REPLACE = 1 << 1
 QUESTION_CONFLICT = 1 << 2
 UNSATISFIED_DEPS = 45
 FROZEN_SIGLEVEL = (1 << 0) | (1 << 10) | (1 << 11)
+DEP_ANY, DEP_EQ, DEP_GE, DEP_LE, DEP_GT, DEP_LT = range(1, 7)
+
+# These distro transitions provide an unversioned package name and a
+# versioned SONAME. Their own pkgver is on a different version line.
+ZLIB_ABIS = {"zlib": b"libz.so=1-64", "lib32-zlib": b"libz.so=1-32"}
 
 SIGNATURES = {
     "initialize": (P, S, S, C.POINTER(I)),
@@ -83,7 +98,7 @@ SIGNATURES = {
     "pkg_get_db": (P, P),
     "pkg_get_provides": (Link, P),
     "pkg_get_replaces": (Link, P),
-    "dep_compute_string": (P, P),
+    "find_satisfier": (P, Link, S),
     "pkg_get_files": (C.POINTER(FileList), P),
     "pkg_get_backup": (Link, P),
     "pkg_has_scriptlet": (I, P),
@@ -150,6 +165,15 @@ PACKAGE_SYSTEM_PATHS = {
         "usr/lib/tmpfiles.d/ostree-tmpfiles.conf",
     ),
 }
+# These paths occur in the retained factory archives. Neither exception
+# authorizes unpacking a package into /etc during an update.
+RETIREMENT_SYSTEM_PATHS = {
+    "cachyos-hello": ("etc/skel/.config/autostart/cachyos-hello.desktop",),
+    "paru": ("etc/paru.conf",),
+}
+RETIREMENT_BACKUPS = {"paru": "etc/paru.conf"}
+
+
 PACKAGE_LINKS = {("ostree", "etc/grub.d/15_ostree"): "usr/lib/libostree/grub2-15_ostree"}
 
 
@@ -170,6 +194,21 @@ def linked(node):
     while node:
         yield node.contents.data
         node = node.contents.next
+
+
+def replacement_matches(declaration, version):
+    if declaration.mod == DEP_ANY:
+        return True
+    if not declaration.version:
+        return False
+    comparison = version_comparator()(version.encode(), declaration.version)
+    return {DEP_EQ: comparison == 0, DEP_GE: comparison >= 0, DEP_LE: comparison <= 0,
+            DEP_GT: comparison > 0, DEP_LT: comparison < 0}.get(declaration.mod, False)
+
+
+def declarations(entries):
+    for entry in linked(entries):
+        yield C.cast(entry, C.POINTER(Dependency)).contents
 
 
 class Transaction:
@@ -273,30 +312,34 @@ class Transaction:
     def installed(self):
         return self.read_local(self.handle)
 
-    def zlib_replacements(self):
-        """Accept the live repository's name changes when it declares the same ABIs."""
-        libc = C.CDLL(None)
-        libc.free.argtypes = (P,)
-
-        def declarations(package, getter):
-            values = set()
-            for dependency in linked(getter(package)):
-                value = self.dep_compute_string(dependency)
-                try:
-                    values.add(C.string_at(value).decode())
-                finally:
-                    libc.free(value)
-            return values
-
-        accepted = {}
+    def compatible_replacements(self, locked):
+        """Match missing locked names using the installed libalpm package records."""
         local = self.get_localdb(self.handle)
-        for name, abi in (("zlib", "libz.so=1-64"), ("lib32-zlib", "libz.so=1-32")):
-            replacement = f"{name}-ng-compat"
-            package = self.db_get_pkg(local, replacement.encode())
-            if (not self.db_get_pkg(local, name.encode()) and package
-                    and {name, abi} <= declarations(package, self.pkg_get_provides)
-                    and name in declarations(package, self.pkg_get_replaces)):
-                accepted[name] = replacement
+        missing = {name.encode(): (version, arch.encode()) for name, (version, arch) in locked.items()
+                   if not self.db_get_pkg(local, name.encode())}
+        accepted = {}
+        if not missing:
+            return accepted
+        for package in linked(self.db_get_pkgcache(local)):
+            for replacement in declarations(self.pkg_get_replaces(package)):
+                target = missing.get(replacement.name)
+                if target is None or self.pkg_get_arch(package) != target[1]:
+                    continue
+                version = target[0]
+                if not replacement_matches(replacement, version):
+                    continue
+                provider = self.pkg_get_name(package).decode()
+                name = replacement.name.decode()
+                single = C.pointer(Node(package))
+                abi = ZLIB_ABIS.get(name)
+                if abi and not self.find_satisfier(single, abi):
+                    continue
+                minimum = f"{name}>={version}".encode()
+                legacy_zlib = abi and provider == f"{name}-ng-compat" and any(
+                    provide.name == replacement.name and provide.mod == DEP_ANY
+                    for provide in declarations(self.pkg_get_provides(package)))
+                if self.find_satisfier(single, minimum) or legacy_zlib:
+                    accepted.setdefault(name, provider)
         return accepted
 
     def installed_from_disk(self):
@@ -310,14 +353,57 @@ class Transaction:
         finally:
             self.release(handle)
 
-    def check_paths(self, package, *, incoming, archive=None):
+    def plan_pacsaves(self, name, backup):
+        path = RETIREMENT_BACKUPS[name]
+        source = self.root / path
+        if not source.exists() and not source.is_symlink():
+            return
+        metadata = source.lstat()
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != self.root.stat().st_uid
+                or metadata.st_mode & 0o022):
+            raise ValueError(f"Unsafe package configuration backup: {source}")
+        with source.open("rb") as stream:
+            original = hashlib.file_digest(stream, lambda: hashlib.md5(usedforsecurity=False)).hexdigest()
+        if original.encode() == backup.hash:
+            return
+
+        # libalpm increments existing numeric suffixes, including when there
+        # are gaps. Bound that rotation and record both sides of each rename.
+        saved = source.with_name(source.name + ".pacsave")
+        prefix = saved.name + "."
+        plan = {str(saved.relative_to(self.root)): path}
+        for sibling in saved.parent.iterdir():
+            suffix = sibling.name.removeprefix(prefix)
+            if sibling == saved:
+                number = 0
+            elif sibling.name.startswith(prefix) and re.fullmatch(r"[1-9][0-9]*", suffix):
+                if len(suffix) > 3:
+                    raise ValueError(f"Package configuration backup rotation exceeds its limit: {sibling}")
+                number = int(suffix)
+            else:
+                continue
+            metadata = sibling.lstat()
+            if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != self.root.stat().st_uid
+                    or metadata.st_mode & 0o022):
+                raise ValueError(f"Unsafe package configuration backup rotation: {sibling}")
+            old = str(sibling.relative_to(self.root))
+            new = str(saved.with_name(f"{saved.name}.{number + 1}").relative_to(self.root))
+            plan.setdefault(old, None)
+            plan[new] = old
+        self.retirement_pacsaves.update(plan)
+
+    def check_paths(self, package, *, incoming, archive=None, retiring=False):
         name = self.row(package)["name"]
         shell = name in {"noctalia", "bros-qoopa"}
-        if self.pkg_has_scriptlet(package) or self.pkg_get_backup(package):
+        backups = [C.cast(entry, C.POINTER(Backup)).contents for entry in linked(self.pkg_get_backup(package))]
+        backup = RETIREMENT_BACKUPS.get(name) if retiring and not incoming else None
+        if self.pkg_has_scriptlet(package) or [entry.name for entry in backups] != ([backup.encode()] if backup else []):
             raise ValueError(f"{name} carries an unsupported package script or configuration backup.")
         listing = self.pkg_get_files(package).contents
         members = listing.files[:listing.count]
         paths = [member.name.decode() for member in members]
+        if backup and (backup not in paths or not re.fullmatch(rb"[0-9a-f]{32}", backups[0].hash or b"")):
+            raise ValueError(f"{name} has invalid package configuration backup metadata.")
         links = {path for path, member in zip(paths, members) if incoming and stat.S_ISLNK(member.mode)}
         if links and archive is not None:
             with tarfile.open(archive, "r|zst") as package_tar:
@@ -350,9 +436,12 @@ class Transaction:
                 allowed = path == "usr/" or (path.startswith(("usr/bin/", "usr/include/", "usr/lib/", "usr/share/"))
                     and not path.startswith(("usr/lib/modules/", "usr/lib/firmware/", "usr/lib/systemd/",
                                              "usr/lib/initcpio/", "usr/share/secureboot/", "usr/share/libalpm/")))
+                system_paths = PACKAGE_SYSTEM_PATHS.get(name, ())
+                if retiring and not incoming:
+                    system_paths += RETIREMENT_SYSTEM_PATHS.get(name, ())
                 allowed |= any(path == item and (not item.endswith("/") or directory)
                                or (directory and item.startswith(path))
-                               for item in PACKAGE_SYSTEM_PATHS.get(name, ()))
+                               for item in system_paths)
             if (not allowed or any(part in {"", ".", ".."} for part in parts)
                     or (incoming and not (directory or stat.S_ISREG(member.mode) or path in checked_links))):
                 raise ValueError(f"Package path is outside the authorized footprint: {path}")
@@ -366,6 +455,8 @@ class Transaction:
                 if (not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != self.root.stat().st_uid
                         or metadata.st_mode & 0o022):
                     raise ValueError(f"Unsafe package parent directory: {current}")
+        if backup and not self.db_only:
+            self.plan_pacsaves(name, backups[0])
         return paths
 
     def prepare(self, payload, artifact):
@@ -374,6 +465,7 @@ class Transaction:
     def begin_batch(self, names, removals, eligible_extras):
         self.incoming_paths = []
         self.outgoing_paths = []
+        self.retirement_pacsaves = {}
         self.incoming_names = {name.encode() for name in names}
         self.eligible_extras = {name.encode() for name in eligible_extras}
         self.blocked_conflicts.clear()
@@ -387,7 +479,7 @@ class Transaction:
                 self.checked(self.remove_pkg, package)
         return local
 
-    def prepare_batch(self, payloads, removals, *, eligible_extras=()):
+    def prepare_batch(self, payloads, removals, *, eligible_extras=(), retirements=()):
         local = self.begin_batch((artifact["name"] for _, artifact in payloads), removals, eligible_extras)
         for payload, artifact in payloads:
             package = P()
@@ -407,7 +499,7 @@ class Transaction:
             except BaseException:
                 self.pkg_free(package)
                 raise
-        return self.finish_batch(check_paths=True)
+        return self.finish_batch(check_paths=True, retirements=retirements)
 
     def prepare_repository_batch(self, names, removals, *, eligible_extras=()):
         """Resolve against verified metadata without opening packages or changing files."""
@@ -416,7 +508,7 @@ class Transaction:
             self.checked(self.add_pkg, self.sync_packages[name])
         return self.finish_batch(check_paths=False)
 
-    def finish_batch(self, *, check_paths):
+    def finish_batch(self, *, check_paths, retirements=()):
         details = Link()
         if self.trans_prepare(self.handle, C.byref(details)) != 0:
             error = self.errno(self.handle)
@@ -436,9 +528,10 @@ class Transaction:
         additions = [self.row(pkg) for pkg in linked(self.trans_get_add(self.handle))]
         removed = []
         for package in linked(self.trans_get_remove(self.handle)):
-            removed.append(self.row(package)["name"])
+            name = self.row(package)["name"]
+            removed.append(name)
             if check_paths:
-                self.outgoing_paths.extend(self.check_paths(package, incoming=False))
+                self.outgoing_paths.extend(self.check_paths(package, incoming=False, retiring=name in retirements))
         return additions, removed
 
     def check_frozen_upgrade(self):

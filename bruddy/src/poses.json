@@ -1,0 +1,96 @@
+{
+  "standing": {
+    "turn": 0,
+    "spine": 0,
+    "neck": 0,
+    "head": 0,
+    "arm_n": 19,
+    "arm_f": -19,
+    "elbow_n": -4,
+    "elbow_f": 4,
+    "leg_n": 7,
+    "leg_f": -7,
+    "knee_n": -5,
+    "knee_f": 5
+  },
+  "left": {
+    "turn": 0,
+    "head": -19,
+    "gaze_x": -0.9
+  },
+  "right": {
+    "turn": 0,
+    "head": 19,
+    "gaze_x": 0.9
+  },
+  "sleep": {
+    "base": "floor_sit",
+    "eyes": "closed",
+    "fx_sleep": 1,
+    "head": 15,
+    "root_y": 5,
+    "spine": -6,
+    "neck": 0,
+    "turn": 0.62,
+    "ik_foot_n": [
+      18,
+      3.8
+    ],
+    "ik_foot_f": [
+      25,
+      3.8
+    ],
+    "ik_foot_n_w": 1,
+    "ik_foot_f_w": 1,
+    "ik_hand_n": [
+      -14,
+      -1.4
+    ],
+    "ik_hand_f": [
+      11,
+      6.5
+    ],
+    "foot_n": -28,
+    "foot_f": -12
+  },
+  "held": {
+    "turn": 0,
+    "eyes": "half",
+    "head": 6,
+    "arm_n": 9,
+    "arm_f": -9,
+    "elbow_n": 4,
+    "elbow_f": -4,
+    "leg_n": 15,
+    "leg_f": -15,
+    "knee_n": -22,
+    "knee_f": 9,
+    "lift": 17
+  },
+  "idle": {
+    "clip": "shoe",
+    "frames": 94
+  },
+  "rising": {
+    "turn": 0,
+    "eyes": "half",
+    "head": 6,
+    "arm_n": 9,
+    "arm_f": -9,
+    "elbow_n": 4,
+    "elbow_f": -4,
+    "leg_n": 15,
+    "leg_f": -15,
+    "knee_n": -22,
+    "knee_f": 9,
+    "lift": 9
+  },
+  "eye_left": {
+    "turn": 0,
+    "gaze_x": -0.95
+  },
+  "eye_right": {
+    "turn": 0,
+    "gaze_x": 0.95
+  }
+}

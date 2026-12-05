@@ -304,7 +304,7 @@ def deck_choices(m: dict) -> tuple[list, object]:
         items = json.loads(r.out) if r.ok else []
     except ValueError:
         items = []
-    order = ["golden-era", "sunset-cruise", "hellfire", "brain-freeze", "root-access", "business"]
+    order = ["golden-era", "vaporwave", "hellfire", "hyperborea", "hackerman", "gamergirl", "business"]
     items.sort(key=lambda d: (order.index(d["name"]) if d.get("name") in order else 99, d.get("name", "")))
     for d in items:
         if d.get("error"):

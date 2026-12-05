@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Test the Apps entry points with no access to live command endpoints."""
+from hashlib import sha256
+import json
+import os
+import platform
+import signal
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+ARCH = platform.machine()
+HERE = ROOT / "apps/test"
+STUBS = ("hyprctl", "systemctl", "loginctl", "paru", "yay", "makepkg", "cachyos-pi", "sudo", "pkexec", "pacman", "pacman-conf",
+         "reboot", "poweroff", "shutdown", "notify-send", "bootctl", "snapper", "limine",
+         "limine-snapper-sync", "limine-update", "mkinitcpio", "grub-install", "grub-mkconfig",
+         "efibootmgr", "btrfs", "systemd-run", "dracut", "kernel-install", "ukify", "sbctl", "plymouth")
+DISCORD = f"app/com.discordapp.Discord/{ARCH}/stable"
+VLC = f"app/org.videolan.VLC/{ARCH}/stable"
+
+
+def make_world(home):
+    home.mkdir()
+    bin_dir = home / "bin"
+    bin_dir.mkdir()
+    for name in STUBS:
+        path = bin_dir / name
+        code = 1 if name == "sudo" else 0
+        path.write_text(f'#!/bin/sh\nprintf "%s\\n" "$0 $*" >>"$HOME/blocked.log"\nexit {code}\n')
+        path.chmod(0o755)
+    for name in ("flatpak", "bro-apps-system"):
+        (bin_dir / name).symlink_to(HERE / "stub-tool.py")
+    return {"HOME": str(home), "PATH": f"{bin_dir}:/usr/bin:/bin", "HYPRBRO_NO_LIVE": "1",
+            "HYPRBRO_ROOT": str(ROOT), "LANG": "C.UTF-8",
+            **{f"XDG_{key}_HOME": str(home / key.lower()) for key in ("CONFIG", "DATA", "CACHE", "STATE")}}
+
+
+class AppsTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="apps-cli-", dir=os.environ["APPS_TEST_SCRATCH"])
+        self.addCleanup(scratch.cleanup)
+        self.home = Path(scratch.name) / "home"
+        self.env = make_world(self.home)
+
+    def tearDown(self):
+        log = self.home / "calls.jsonl"
+        if log.exists():
+            for tool, action, *args in self.calls():
+                self.assertEqual(tool, "flatpak")
+                self.assertIn(action, {"remote-add", "remote-info", "remotes", "list",
+                                       "install", "uninstall", "update", "run"})
+                if action in {"remote-add", "install", "uninstall", "update"}:
+                    self.assertEqual([arg for arg in args if arg in {"--user", "--system"}], ["--user"])
+        self.assertFalse((self.home / "blocked.log").exists())
+
+    def run_cmd(self, argv, status=0):
+        result = subprocess.run(argv, env=self.env, text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.assertFalse((self.home / "blocked.log").exists())
+        return result.stdout + result.stderr
+
+    def bro(self, *words, status=0):
+        return self.run_cmd([ROOT / "bin/bro", *words], status)
+
+    def calls(self):
+        return [json.loads(line) for line in (self.home / "calls.jsonl").read_text().splitlines()]
+
+    def test_search_install_list_remove(self):
+        self.assertIn("Discord Canary", self.bro("apps", "search", "discord"))
+        self.assertIn("Discord is installed.", self.bro("get", "discord"))
+        self.assertIn("Discord is already installed.", self.bro("get", "me", "discord"))
+        self.assertIn("Discord", self.bro("what", "apps", "do", "I", "have"))
+        self.assertIn("Discord was removed.", self.bro("drop", "discord"))
+        self.assertIn("No apps installed yet", self.bro("what", "apps", "do", "I", "have"))
+        self.assertIn("No installed app matched", self.bro("remove", "discord", status=1))
+        calls = self.calls()
+        self.assertEqual(sum(call[:2] == ["flatpak", "install"] for call in calls), 1)
+        self.assertEqual(sum(call[:2] == ["flatpak", "remote-add"] for call in calls), 1)
+
+    def test_not_found_and_unsafe_native_package(self):
+        unavailable = "This app is not available on this BrOS release."
+        self.assertIn(unavailable, self.bro("get", "nonexistent", status=1))
+        self.assertIn(unavailable, self.bro("get", "nativeexample", status=1))
+        for action in ("add", "remove", "refresh", "open", "details"):
+            self.assertIn(unavailable, self.bro("apps", action, "--scope", "native", "nativeexample", status=1))
+        self.assertFalse(any(call[1] in {"install", "uninstall"} for call in self.calls()))
+
+    def test_details_and_featured(self):
+        events = [json.loads(line) for line in self.bro("apps", "browse", "--json").splitlines()]
+        rows = events[-1]["rows"]
+        self.assertEqual({row["category"] for row in rows}, {"Chat", "Music", "Browsers", "Video", "Creative", "Game tools"})
+        firefox = next(row for row in rows if row["name"] == "Firefox")
+        self.assertTrue(firefox["verified"])
+        self.assertEqual(firefox["publisher"], "Mozilla")
+        self.assertTrue(list((self.home / "cache/hyprbro/apps/icons").glob("*.png")))
+        events = [json.loads(line) for line in self.bro("apps", "details", "--json", "discord").splitlines()]
+        discord = events[-1]["rows"][0]
+        self.assertEqual(discord["size"], "97.4 MB")
+        self.assertEqual(discord["publisher"], "Discord Inc.")
+        self.assertFalse(discord["verified"])
+        self.assertEqual(discord["access"], "Can access the internet, sound and microphone.")
+        self.assertEqual(sum(call[1] == "update" and "--appstream" in call for call in self.calls()), 1)
+
+    def test_offline_and_download_failure(self):
+        (self.home / "offline").touch()
+        self.assertIn("Flathub is unreachable", self.bro("apps", "search", "discord", status=1))
+        self.assertIn("Discord", self.bro("apps", "browse"))
+        (self.home / "offline").unlink()
+        self.assertIn("Discord", self.bro("apps", "search", "discord"))
+        (self.home / "offline").touch()
+        self.assertIn("Flathub is unreachable", self.bro("apps", "details", "discord", status=1))
+        (self.home / "offline").unlink()
+        (self.home / "no-space").touch()
+        self.assertIn("not enough disk space", self.bro("get", "discord", status=1))
+        self.assertFalse((self.home / "installed").exists())
+        (self.home / "no-space").unlink()
+        events = [json.loads(line) for line in self.bro("apps", "add", "--json", "discord").splitlines()]
+        self.assertTrue(any(event["progress"] and event["percent"] == 18 for event in events))
+        self.assertIn("Opened Discord", self.bro("apps", "open", "discord"))
+
+    def test_cancel_download_and_retry(self):
+        (self.home / "slow").touch()
+        # Test runners launched as background jobs can inherit SIGINT ignored.
+        argv = ["env", "--default-signal=INT", ROOT / "bin/bro", "apps", "add", "--json", "discord"]
+        events = []
+        with subprocess.Popen(argv, env=self.env, stdout=subprocess.PIPE, text=True) as worker:
+            for line in worker.stdout:
+                event = json.loads(line)
+                events.append(event)
+                if event["percent"] == 18:
+                    worker.send_signal(signal.SIGINT)
+            self.assertEqual(worker.wait(timeout=5), 1)
+        self.assertTrue(events[-1]["error"])
+        self.assertIn("Download canceled", events[-1]["message"])
+        self.assertFalse((self.home / "installed").exists())
+        self.assertIn("Discord is installed.", self.bro("get", "discord"))
+
+    def test_system_flatpaks_are_read_only(self):
+        system = self.home / "system-installed"
+        system.write_text(DISCORD)
+        self.assertIn("Discord", self.bro("apps", "list"))
+        self.assertIn("already installed", self.bro("get", "discord"))
+        self.assertIn("Opened Discord", self.bro("apps", "open", "--scope", "system", DISCORD))
+        for action in ("remove", "refresh"):
+            self.assertIn("your account", self.bro("apps", action, "--scope", "system", DISCORD, status=1))
+        self.assertIn("No Flatpak apps in your account", self.bro("apps", "refresh"))
+        self.assertEqual(system.read_text(), DISCORD)
+
+    def test_launcher_hook_retires_its_legacy_masks(self):
+        hook = ROOT / "apps/hooks/install"
+        autostart = self.home / "config/autostart"
+        usb = autostart / "cachyos-hello.desktop"
+        autostart.mkdir(parents=True)
+        usb.write_text("[Desktop Entry]\nExec=bros-install\n")
+        desktop = self.home / "data/applications"
+        desktop.mkdir(parents=True)
+        mask = ROOT / "apps/share/hidden.desktop"
+        old = desktop / "octopi.desktop"
+        old.write_bytes(mask.read_bytes())
+        edited = desktop / "cachyos-pi.desktop"
+        edited.write_text("My edited launcher")
+        backup = desktop / "octopi.desktop.bak-hyprbro-fixture"
+        backup.write_text("My prior Octopi launcher")
+        digest = sha256(mask.read_bytes()).hexdigest()
+        manifest = self.home / "state/hyprbro/manifest/apps.tsv"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(f"{old}\trestore\t{backup}\n{digest}\tfile\t{old}\n{digest}\tfile\t{edited}\n")
+        for _ in range(2):
+            self.run_cmd([hook])
+        self.assertIn("Exec=bro apps", (desktop / "bros-apps.desktop").read_text())
+        self.assertEqual(old.read_text(), "My prior Octopi launcher")
+        self.assertEqual(edited.read_text(), "My edited launcher")
+        self.assertFalse(backup.exists())
+        self.assertFalse((desktop / "octopi-repoeditor.desktop").exists())
+        self.assertIn("Exec=bros-install", usb.read_text())
+        self.run_cmd([hook, "--uninstall"])
+        self.assertTrue(old.exists())
+
+    def test_existing_system_flathub_does_not_satisfy_user_remote(self):
+        (self.home / "system-flathub").touch()
+        self.assertIn("Discord is installed.", self.bro("get", "discord"))
+        self.assertTrue((self.home / "system-flathub").exists())
+        self.assertTrue((self.home / "flathub").exists())
+        self.assertEqual([call for call in self.calls() if call[1] == "remote-add"][0][2], "--user")
+
+    def test_missing_flatpak(self):
+        empty = self.home / "limited"
+        empty.mkdir()
+        self.env["PATH"] = str(empty)
+        output = self.run_cmd([sys.executable, "-IB", ROOT / "apps/lib/manager.py", "list"], 1)
+        self.assertEqual(output, "Flatpak is missing on this BrOS installation.\n")
+
+    def test_flatpak_refresh(self):
+        (self.home / "installed").write_text(f"{DISCORD}\n{VLC}\n")
+        self.assertIn("Discord is up to date", self.bro("apps", "refresh", "discord"))
+        self.assertIn("App 2 of 2", self.bro("apps", "refresh"))
+        updates = [call[-1] for call in self.calls() if call[:2] == ["flatpak", "update"] and "--appstream" not in call]
+        self.assertEqual(updates, [DISCORD, DISCORD, VLC])
+
+    def test_catalog_only_for_install_uninstall_and_update_sentences(self):
+        # Resolve tokens without invoking the dispatcher or running any move.
+        script = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from lingo import catalog, grammar
+cat = catalog.load()
+cases = {
+    "install me discord": ["apps", "add", "discord"],
+    "install discord": ["apps", "add", "discord"],
+    "uninstall discord": ["apps", "remove", "discord"],
+    "update my apps": ["apps", "refresh"],
+    "update app discord": ["apps", "refresh", "discord"],
+    "get me discord": ["apps", "add", "discord"],
+    "get discord": ["apps", "add", "discord"],
+    "get discord canary": ["apps", "add", "discord canary"],
+    "open apps": ["apps"],
+    "what apps do I have": ["apps", "list"],
+}
+for phrase, expected in cases.items():
+    matches, status = grammar.resolve(phrase, cat, fuzzy=False)
+    assert status == "ok" and matches[0].argv == expected, (phrase, matches, status)
+"""
+        self.run_cmd([sys.executable, "-IB", "-c", script, ROOT / "lingo/lib"])
+
+
+if __name__ == "__main__":
+    unittest.main()

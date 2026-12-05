@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Walk Through"
+lines = ["Learn the basics of Linux and BrOS in a short guided film.", "The tour uses your desktop and adapts to your display scale."]
+reach = "bro tutorial"

@@ -137,7 +137,8 @@ if test $__bro_cosmetic = 1; and test "$TERM" = xterm-kitty
 end
 
 # ---- the welcome, only in the HyprBro terminal: terminal art sized to this window, the prompt on the last line
-if test $__bro_cosmetic = 1
+# (HYPRBRO_NO_WELCOME: a HyprBro terminal opened for something else, like the tutorial's practice terminal)
+if test $__bro_cosmetic = 1; and not set -q HYPRBRO_NO_WELCOME
     set -g __bro_welcome_cache (set -q XDG_CACHE_HOME; and echo $XDG_CACHE_HOME; or echo $HOME/.cache)/hyprbro/lingo/welcome
 
     # LINGO_WELCOME_TRACE=FILE: one line per welcome write (tests, bug reports)
@@ -266,5 +267,21 @@ if test $__bro_cosmetic = 1
         end
         set -e __bro_welcome_drawn
         functions -e __bro_welcome_stop __bro_welcome_resize
+    end
+end
+
+# ---- "Next up": a sentence a finished command left for this terminal (bro tutorial's next part), typed at the
+# next prompt so Enter plays it. Only a fresh one (2 min), only for this tty, only `bro` and plain words.
+if test $__bro_cosmetic = 1
+    function __bro_next_command --on-event fish_postexec
+        set -l f (set -q XDG_RUNTIME_DIR; and echo $XDG_RUNTIME_DIR; or echo /tmp/hyprbro-(id -u))/hyprbro/lingo/next-command
+        test -e $f; or return
+        set -l l (cat $f 2>/dev/null)
+        test "$l[1]" = (tty 2>/dev/null); or return
+        rm -f $f
+        test (count $l) -ge 3; or return
+        test (math (date +%s) - $l[2]) -lt 120 2>/dev/null; or return
+        string match -qr -- "^bro [a-z' ]+\$" $l[3]; or return
+        commandline -r -- $l[3]
     end
 end

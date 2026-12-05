@@ -111,12 +111,19 @@ def collection() -> list[dict]:
         return []
     out = []
     for w in d.get("wallpapers") or []:
+        if w.get("files"):
+            files = [collection_dir() / name for name in w["files"]]
+            if len(files) >= 2 and all(f.is_file() for f in files):
+                out.append({"id": "bros:" + w["id"], "kind": "set", "group": "collection", "mode": "variants",
+                            "title": w["title"], "blurb": w.get("blurb", ""), "pick": bool(w.get("pick")),
+                            "files": [str(f.resolve()) for f in files]})
+            continue
         f = collection_dir() / str(w.get("file", ""))
         if not f.is_file():
             continue
         out.append({"id": "bros:" + str(w.get("id") or f.stem), "kind": "picture", "group": "collection",
                     "title": w.get("title") or f.stem, "blurb": w.get("blurb", ""), "credit": w.get("credit", ""),
-                    "license": w.get("license", ""), "pick": bool(w.get("pick")), "file": str(f)})
+                    "license": w.get("license", ""), "pick": bool(w.get("pick")), "file": str(f.resolve())})
     return out
 
 
@@ -273,6 +280,12 @@ def find(ref: str, pool: list[dict] | None = None) -> dict | None:
     for it in pool:
         if it["id"] == ref:
             return it
+    deck_ref = ref.removeprefix("deck:")
+    canonical = deckmod.canonical(deck_ref)
+    if canonical != deck_ref:
+        for it in pool:
+            if it["id"] == "deck:" + canonical:
+                return it
     p = expand(ref)
     if p.is_file() and store.is_image(p):
         try:

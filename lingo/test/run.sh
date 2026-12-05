@@ -82,14 +82,28 @@ grep -q "commands" "$W/check.txt" && ok || no "check summary missing"
 check "generated command repair files match their sources" J "$H" python3 -B "$lingo/tools/compile-rescue.py" --check
 check "shipped repairs survive failed and stalled providers" J "$H" python3 -B "$lingo/test/rescue_providers.py"
 check "generated command preflight is valid Bash" bash -n "$lingo/catalog/rescue.bash"
+# Native settings readers must win over Lingo's "<area> settings" shorthand.
+if J "$H" "$repo/bin/bro" zone settings >"$W/zone-settings.json"; then
+    check "Zone returns the settings used by Customize" jq -e 'has("zone.power_key") and has("ac.idle")' "$W/zone-settings.json"
+else
+    no "bro zone settings reaches its native reader"
+fi
+if J "$H" "$repo/bin/bro" send settings >"$W/send-settings.json"; then
+    check "Send reads both its own and Zone settings" jq -e 'has("send") and has("zone.power_key")' "$W/send-settings.json"
+else
+    no "bro send settings reaches its native reader"
+fi
+J "$H" "$repo/bin/bro" lock settings | grep -q "^bro set lock " && ok || no "lock settings still explores Lingo options"
 check "command-miss report has catalog-driven routes and labels" J "$H" python3 -B "$here/miss_report.py"
 check "command preflight preserves valid flags and catches argparse errors" J "$H" bash -c '
     source "$1"
     bro_usage_miss deck set --all &&
+    bro_usage_miss deck set --all window.rounding &&
     bro_usage_miss deck list --json=false &&
     bro_usage_miss deck pick --ui invalid &&
     bro_usage_miss sound set typo off &&
     ! bro_usage_miss deck set --deck=hellfire wallpapers.mode continuation &&
+    ! bro_usage_miss deck set --deck Gamer Girl window.rounding 20 &&
     ! bro_usage_miss deck ride current --only drip fit &&
     ! bro_usage_miss deck pick --ui=gtk &&
     ! bro_usage_miss fx help &&

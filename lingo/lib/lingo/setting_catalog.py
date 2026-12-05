@@ -403,7 +403,7 @@ def compile_index(cat):
             actions.pop("reset", None)
         if name == "wallpaper" and tail == "moving":
             actions = {"get": ["rain", "status"], "set": ["rain", PLACEHOLDER], "reset": ["rain", "auto"]}
-            opts = ["auto", "still"]
+            opts = ["auto", "still", "blossoms"]
         if name == "wallpaper" and tail == "follow_deck":
             actions["set"] = [*cmd, PLACEHOLDER]
             actions["reset"] = ["wallpaper", "follow-deck", "on"]
@@ -478,12 +478,18 @@ def compile_index(cat):
         for alias, value in targets.get(tuple(target), {}).items():
             if value in opts:
                 value_aliases.setdefault(alias, value)
+        if full_key == "zone.saver":   # the same everyday words the sentences take ("night market", "stars")
+            from . import grammar
+            value_aliases.update({alias: value for alias, value in grammar.SAVER_SYN.items() if value in opts})
         put(name, full_key, short, aliases, opts, schema, source, summary, actions,
             provider, value_aliases, current, try_values, legacy)
         # The explicit deck area retains deck-override scope when an area uses
         # a component's local settings command for the same conceptual key.
         if name != "deck" and deck_setting and actions != _deck_actions(full_key):
             put("deck", full_key, full_key, [], opts, schema, source, summary, _deck_actions(full_key))
+        if full_key == "zone.saver" and "deck" in areas:
+            # "set deck nightmarket" meant the lock screen's scene before it was also a screensaver, and stays so
+            areas["deck"]["keys"][full_key]["keyed_values"] = ["nightmarket"]
 
     built_in_decks = sorted(path.name if path.is_dir() else path.stem for path in (env.ROOT / "longboard/decks").iterdir()
                             if (path / "deck.json" if path.is_dir() else path).is_file())
@@ -521,6 +527,8 @@ def _populate_canonical(area_name, keys):
             if _abbreviatable_row(row, verb):
                 options = set(_static_choices(row, verb))
                 options.update(alias for alias, value in row["value_aliases"].items() if value in options)
+                options -= {value for value in options
+                            if row["value_aliases"].get(value, value) in row.get("keyed_values", ())}
                 for value in options:
                     if _abbreviatable_word(value) and words(value) not in keys:
                         candidates[verb, value].add(row["key"])
@@ -597,6 +605,8 @@ def abbreviated(index, area_name, value, verb="set"):
         if not _abbreviatable_row(row, verb):
             continue
         typed = row["value_aliases"].get(value, value)
+        if typed in row.get("keyed_values", ()):
+            continue   # this setting takes the value only with its key said
         static = _static_choices(row, verb)
         if typed in static or (row.get("provider") and typed in choices(row, verb)):
             found.append(row)

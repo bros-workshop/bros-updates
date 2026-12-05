@@ -111,6 +111,46 @@ class Test(unittest.TestCase):
             self.assertEqual(args[4].unpack(), ("/profile/1", "/device/1", self.f.other.get_path()))
             self.run_cmd.assert_not_called()
 
+    def test_panel_validates_fresh_candidate_and_owner(self):
+        first, _ = r.sample({}, "check")
+        with patch.object(r, "state", return_value=first):
+            self.assertFalse(r.panel_status()["stronger"])
+        self.f.scan(115)
+        report, _ = r.sample(first, "check")
+        with patch.object(r, "state", return_value=report):
+            data = r.panel_status()
+            self.assertEqual(data["bssid"], self.f.ap.get_bssid())
+            self.assertTrue(data["stronger"])
+            self.assertTrue(data["can_hop"])
+            self.assertEqual(data["token"], [report["context"], "2", "seamless"])
+            report["attempt"] = self.f.now
+            cooling = r.panel_status()
+            self.assertTrue(cooling["stronger"])
+            self.assertFalse(cooling["can_hop"])
+            self.assertIn("cooling", cooling["reason"])
+            report["attempt"] = -10000
+            with patch.object(r, "paused", return_value=True):
+                self.assertEqual(r.panel_status(), {})
+            with patch.dict(os.environ, HYPRBRO_NO_LIVE="1"):
+                self.assertEqual(r.panel_status(), {})
+            self.f.client.get_dbus_name_owner.return_value = ":1.2"
+            self.assertEqual(r.panel_status(), {})
+            self.f.client.get_dbus_name_owner.return_value = ":1.1"
+            self.f.other.get_strength.return_value = 44
+            self.assertFalse(r.panel_status()["stronger"])
+            self.f.now = 145
+            self.assertEqual(r.panel_status(), {})
+        self.run_cmd.assert_not_called()
+
+    def test_terminal_rechecks_the_panels_candidate(self):
+        with patch.object(r, "evaluate", return_value=("Ready", (["new owner"], "7", "seamless"))) as check, \
+                patch.dict(os.environ, HYPRBRO_ROAM_PANEL_TOKEN='[["old owner"],"7","seamless"]'), \
+                patch.object(sys, "argv", ["bro-roam", "now"]), patch("builtins.print") as output:
+            r.main()
+        check.assert_called_once_with("check")
+        self.assertIn("candidate changed", output.call_args.args[0])
+        self.run_cmd.assert_not_called()
+
     def test_old_observation(self):
         self.sample()
         self.f.scan(115)

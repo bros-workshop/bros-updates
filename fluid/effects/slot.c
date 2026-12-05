@@ -13,8 +13,9 @@
 #include "dryice.c"
 #include "adhd.c"
 #include "zalgo.c"
+#include "sakura.c"
 
-static const struct fx_effect *const fx_registry[] = {&fx_probe, &fx_hackerman, &fx_hellfire, &fx_dryice, &fx_adhd, &fx_zalgo};
+static const struct fx_effect *const fx_registry[] = {&fx_probe, &fx_hackerman, &fx_hellfire, &fx_dryice, &fx_adhd, &fx_zalgo, &fx_sakura};
 #define FX_N ((int)(sizeof fx_registry / sizeof fx_registry[0]))
 // Effects that exist in the catalog (fluid/effects/*.toml) but may not be compiled into this build yet: their keys
 // are accepted quietly, and picking one falls back to the plasma until a build has it.
@@ -118,6 +119,7 @@ static bool fx_config_key(const char *k, const char *v) {
         return true;
     }
     if (!strcmp(k, "effect")) {
+        if (!strcmp(v, "petals")) v = "sakura";
         snprintf(fx_name, sizeof fx_name, "%s", v);
         fx_cur = NULL;
         for (int i = 0; i < FX_N; i++)
@@ -139,6 +141,7 @@ static bool fx_config_key(const char *k, const char *v) {
         snprintf(fx_data_dir, sizeof fx_data_dir, "%s", v);
         return true;
     }
+    if (!strcmp(k, "petals.amount")) k = "sakura.amount";
     const char *dot = strchr(k, '.');
     if (!dot) return false;
     size_t plen = (size_t)(dot - k);

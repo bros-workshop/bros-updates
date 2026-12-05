@@ -23,6 +23,17 @@ OBJ     := $(COMMON:%=build/common/%.o) $(ZONE:%=build/zone/%.o) $(PROTOS:%=buil
 HDR     := $(wildcard src/common/*.h src/zone/*.h) $(PROTO_H)
 PREFIX  ?= $(HOME)/.local/lib/hyprbro/zone
 
+# The Night Market saver is the lock screen's own renderer, "show only" (../bouncer/src/show.h): Bouncer's
+# scene engine, shaders and settings reader compiled from its sources into one object that exports nothing but
+# bouncer_show_* (both sides have their own log, state-dir and deck code under overlapping names).
+BOUNCER := ../bouncer
+LOCKSRC := show scene config toml prism_mesh util
+LOCKOBJ := $(LOCKSRC:%=build/lock/%.o)
+LOCKGEN := build/lockproto/scanlines_glsl.h build/lockproto/scenes_gen.h build/lockproto/prism_digits.h
+LOCKCC   = $(CC) $(CFLAGS) -fno-lto -std=gnu11 $(WARN) $(HARDEN) -fno-strict-aliasing \
+           $(shell pkg-config --cflags $(PKGS)) -I$(BOUNCER)/src -Ibuild/lockproto
+SCENES  := $(sort $(filter-out $(BOUNCER)/shaders/scene_prelude.glsl,$(wildcard $(BOUNCER)/shaders/scene_*.glsl)))
+
 all: build/hyprbro-zone
 
 build/proto/%-client-protocol.h: proto/%.xml
@@ -39,7 +50,28 @@ build/common/%.o: src/common/%.c $(HDR)
 build/zone/%.o: src/zone/%.c $(HDR)
 	@mkdir -p build/zone
 	$(CC) $(CFLAGS) $(BASE) -c -o $@ $<
-build/hyprbro-zone: $(OBJ)
+build/lockproto/scanlines_glsl.h: $(BOUNCER)/shaders/scanlines.glsl
+	@mkdir -p $(@D)
+	sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' $< > $@
+build/lockproto/scenes_gen.h: $(SCENES) $(BOUNCER)/shaders/scene_prelude.glsl $(BOUNCER)/shaders/scanlines.glsl $(BOUNCER)/tools/glsl2c.sh
+	@mkdir -p $(@D)
+	sh $(BOUNCER)/tools/glsl2c.sh $(BOUNCER)/shaders/scanlines.glsl $(BOUNCER)/shaders/scene_prelude.glsl $(SCENES) > $@
+build/lockproto/prism_digits.h: $(BOUNCER)/shaders/prism_digits.png
+	@mkdir -p $(@D)
+	{ echo 'static const unsigned char prism_digits_png[] = {'; \
+	  od -An -v -tu1 $< | awk '{ for (i=1;i<=NF;i++) printf "%s,", $$i; print "" }'; \
+	  echo '};'; } > $@
+build/lock/%.o: $(BOUNCER)/src/%.c $(wildcard $(BOUNCER)/src/*.h) $(LOCKGEN)
+	@mkdir -p $(@D)
+	$(LOCKCC) -c -o $@ $<
+build/lock.o: $(LOCKOBJ)
+	$(CC) -r -nostdlib -o $@.tmp $^
+	objcopy --wildcard --keep-global-symbol='bouncer_show_*' $@.tmp $@
+	@rm -f $@.tmp
+build/zone/nightmarket.o: BASE += -I$(BOUNCER)/src
+build/zone/nightmarket.o: $(BOUNCER)/src/show.h
+
+build/hyprbro-zone: $(OBJ) build/lock.o
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 test: build/hyprbro-zone

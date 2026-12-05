@@ -51,7 +51,7 @@ bind -x '"\C-@": __bro_palette_bash'
 bro() {
   if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then "$__bro_lingo/bin/bro-palette"; else command bro "$@"; fi
 }
-if [[ $__bro_cosmetic == 1 ]]; then  # the welcome: art sized to this window, the prompt on the last line
+if [[ $__bro_cosmetic == 1 && -z ${HYPRBRO_NO_WELCOME:-} ]]; then  # the welcome: art sized to this window, the prompt on the last line
   __cfg=${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}
   __pref=; [[ -r $__cfg/lingo/welcome ]] && read -r __pref <"$__cfg/lingo/welcome"
   if [[ $__pref != off ]]; then
@@ -63,4 +63,22 @@ if [[ $__bro_cosmetic == 1 ]]; then  # the welcome: art sized to this window, th
     (LINGO_NO_ANIM=1 "$__bro_lingo/bin/bro-lingo" welcome --after --cols "$COLUMNS" --rows "$LINES" --reserve "$__r" >/dev/null 2>&1 &)
   fi
   unset __cfg __pref __p __n __r __c
+fi
+
+# ---- "Next up": a sentence a finished command left for this terminal (bro tutorial's next part). bash can't
+# pre-type a line, so it goes into the history: the up arrow brings it back. Fresh (2 min), this tty, `bro` only.
+if [[ $__bro_cosmetic == 1 ]]; then
+  __bro_next_command() {
+    local f=${XDG_RUNTIME_DIR:-/tmp/hyprbro-$UID}/hyprbro/lingo/next-command
+    local -a l=()
+    [[ -r $f ]] || return 0
+    mapfile -t l <"$f"
+    [[ ${l[0]:-} == "$(tty 2>/dev/null)" ]] || return 0
+    rm -f -- "$f"
+    (( $(date +%s) - ${l[1]:-0} < 120 )) || return 0
+    [[ ${l[2]:-} =~ ^bro\ [a-z\'\ ]+$ ]] || return 0
+    history -s -- "${l[2]}"
+    printf '\e[2m(up arrow: %s)\e[0m\n' "${l[2]}"
+  }
+  PROMPT_COMMAND="__bro_next_command${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
 fi

@@ -1,22 +1,4 @@
-"""Apps: the catalog (welcome/data/apps.json) + the install backend.
-
-Interface (what the UI and the real backend share):
-    catalog()              bundles with items: installed?, size (exact on this machine when pacman can say),
-                           where it comes from (on the stick / needs internet), BrOS pick
-    queue(ids)             add items to the install queue (returns the queue)
-    status()               {"items": {id: {"state": queued|downloading|installing|done|failed|canceled,
-                           "progress": 0..1, "why": str}}, "backend": "stub"|"real", "steam": {...}}
-    cancel(id)
-
-Two backends behind one interface:
-- **real**: the BrOS installer's `/usr/lib/bros-install/app-queue` (installer/apps/: per-user systemd jobs, pkexec for
-  the signed package closure, the stick's cache first, Craft from the stick, Steam's `-silent` pre-warm on a hidden
-  special workspace, `sign-in` = Steam's own window brought forward). Used whenever it is installed.
-- **stub**: everywhere else (a dev machine, tests): simulates progress from each item's size, labeled "demo", installs
-  nothing. `WELCOME_APPS_BACKEND=stub|real` forces one; `WELCOME_APP_QUEUE` points the tests at a stand-in.
-
-Steam sign-in is Steam's: Welcome only brings Steam's own login window forward (`app-queue sign-in`, or `steam` on a
-machine without the backend). It never shows a password field, never sees, stores or logs a Steam credential."""
+"""Welcome's release-provisioned Steam handoff and user-owned Craft installer."""
 from __future__ import annotations
 
 import json
@@ -28,6 +10,8 @@ from pathlib import Path
 from . import env, picks as pickdata, runner
 
 APP_QUEUE = "/usr/lib/bros-install/app-queue"
+CRAFT = {"wordcraft", "deckcraft", "gridcraft"}
+STEAM_UNAVAILABLE = "Steam is unavailable on this BrOS installation."
 
 STUB_MBPS = 18.0          # simulated download speed
 STUB_INSTALL_S = 1.5      # simulated install time per item
@@ -35,16 +19,6 @@ STUB_INSTALL_S = 1.5      # simulated install time per item
 
 def catalog_data() -> dict:
     return json.loads((env.DATA / "apps.json").read_text())
-
-
-def _installed_packages(names: list[str]) -> set[str]:
-    if not names or not runner.which("pacman"):
-        return set()
-    try:
-        p = subprocess.run(["pacman", "-Qq", *names], capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        return set()
-    return set(p.stdout.split())
 
 
 def app_queue() -> str:
@@ -64,59 +38,47 @@ def _aq(*args: str, timeout: float = 60):
 
 def _craft_installed(it: dict) -> bool:
     bindir = env.home() / ".local" / "bin"
-    return all((Path("/usr/local/bin") / f).exists() or (bindir / f).exists() for f in it.get("files", []))
-
-
-def stick_dir() -> Path | None:
-    """The BrOS stick's payload dir when it is mounted (first-boot mounts it read-only)."""
-    for base in (os.environ.get("BROS_STICK"), f"/run/media/{os.environ.get('USER', '')}/BrOS"):
-        if base and Path(base, "bros").is_dir():
-            return Path(base, "bros")
-    media = Path("/var/lib/bros-install/media")
-    return media if media.is_dir() and not os.environ.get("HYPRBRO_TEST") else None
+    return all((bindir / f).is_file() for f in it["files"])
 
 
 def catalog() -> dict:
     data = catalog_data()
-    pkgs = [p for b in data["bundles"] for it in b["items"] for p in it.get("packages", [])]
-    have = _installed_packages(pkgs)
-    stick = stick_dir()
+    backend = backend_name()
     picks = set(pickdata.value(pickdata.load(), "apps", "items") or data.get("picks", []))
     real = {}
-    if backend_name() == "real":
+    if backend == "real":
         try:
             real = _aq("catalog")
         except (RuntimeError, ValueError):
-            real = {}
+            pass
     out = []
-    for b in data["bundles"]:
+    for bundle in data["bundles"]:
         items = []
-        for it in b["items"]:
-            if it.get("source") == "stick":
-                inst = _craft_installed(it)
-                where = "stick" if stick else "stick-missing"
+        for it in bundle["items"]:
+            app = it["id"]
+            if app not in CRAFT | {"steam"}:
+                continue
+            entry = real.get(app, {})
+            if app == "steam":
+                installed = entry.get("installed") is True
+                available = installed or backend == "stub"
+                where = "release"
             else:
-                inst = bool(it.get("packages")) and all(p in have for p in it["packages"])
-                where = "network" if it.get("network_only") else ("stick" if stick and _in_cache(stick, it) else "network")
-            items.append({**it, "installed": inst, "where": where, "pick": it["id"] in picks, **real.get(it["id"], {})})
-        out.append({**{k: v for k, v in b.items() if k != "items"}, "items": items})
-    return {"bundles": out, "backend": backend_name(), "stick": str(stick) if stick else None}
-
-
-def _in_cache(stick: Path, it: dict) -> bool:
-    lst = stick / "offline-packages.list"
-    try:
-        names = set(lst.read_text().split())
-    except OSError:
-        return False
-    return all(p in names for p in it.get("packages", []))
+                installed = _craft_installed(it)
+                where = entry.get("where", "stick" if backend == "stub" else "stick-missing")
+                available = installed or where == "stick"
+            items.append({**it, "installed": installed, "available": available, "where": where,
+                          "pick": app in picks and available})
+        if items:
+            out.append({**bundle, "items": items})
+    return {"bundles": out, "backend": backend}
 
 
 def backend_name() -> str:
     forced = os.environ.get("WELCOME_APPS_BACKEND")
     if forced in ("real", "stub"):
         return forced
-    return "real" if Path(app_queue()).is_file() and os.access(app_queue(), os.X_OK) else "stub"
+    return "real" if Path(app_queue()).is_file() and os.access(app_queue(), os.X_OK) else "unavailable"
 
 
 def _qfile() -> Path:
@@ -124,7 +86,10 @@ def _qfile() -> Path:
 
 
 def _load() -> dict:
-    return env.read_json(_qfile(), {"items": {}, "order": []}) or {"items": {}, "order": []}
+    value = env.read_json(_qfile(), {}) or {}
+    known = CRAFT | {"steam"}
+    items = {app: item for app, item in value.get("items", {}).items() if app in known}
+    return {"items": items, "order": [app for app in value.get("order", []) if app in items]}
 
 
 def _items_by_id() -> dict:
@@ -132,8 +97,16 @@ def _items_by_id() -> dict:
 
 
 def queue(ids: list[str]) -> dict:
-    if backend_name() == "real":
+    backend = backend_name()
+    if not set(ids) <= CRAFT | {"steam"}:
+        raise ValueError("Open Apps to find and install more apps.")
+    if "steam" in ids and backend != "stub":
+        raise ValueError(STEAM_UNAVAILABLE if not status()["steam"]["installed"]
+                         else "Use Steam’s sign-in button to open Steam.")
+    if backend == "real":
         return with_signin(_aq("queue", *ids))
+    if backend != "stub":
+        raise ValueError("The Craft installer is unavailable on this BrOS installation.")
     q = _load()
     known = _items_by_id()
     now = time.time()
@@ -146,15 +119,19 @@ def queue(ids: list[str]) -> dict:
         if i not in q["order"]:
             q["order"].append(i)
     # Steam first: its own first-run download is the slow part
-    q["order"].sort(key=lambda x: (0 if known.get(x, {}).get("steam") else 1 if known.get(x, {}).get("default_with") == "steam" else 2))
+    q["order"].sort(key=lambda app: app != "steam")
     env.write_json(_qfile(), q)
     runner.log("apps queue " + " ".join(ids))
     return status()
 
 
 def cancel(i: str) -> dict:
-    if backend_name() == "real":
+    if i not in CRAFT | {"steam"}:
+        raise ValueError("Open Apps to manage other apps.")
+    if backend_name() == "real" and i in CRAFT:
         return with_signin(_aq("cancel", i))
+    if backend_name() != "stub":
+        return status()
     q = _load()
     if i in q["items"] and q["items"][i]["state"] in ("queued", "downloading"):
         q["items"][i]["state"] = "canceled"
@@ -171,43 +148,40 @@ def steam_signed_in() -> bool:
         return False
 
 
-def steam_installed() -> bool:
-    return bool(runner.which("steam"))
-
-
 def with_signin(st: dict) -> dict:
     steam = dict(st.get("steam") or {})
-    steam["signed_in"] = steam_signed_in()
-    steam["installed"] = steam_installed() or (st.get("items", {}).get("steam", {}).get("state") == "done")
+    steam["installed"] = steam.get("installed") is True
+    steam["signed_in"] = steam["installed"] and not st.get("demo") and steam_signed_in()
     st["steam"] = steam
     return st
 
 
 def sign_in() -> dict:
-    """Bring Steam's own sign-in window forward. Steam takes the username and password; Welcome never does."""
-    if backend_name() == "real":
-        p = subprocess.run([app_queue(), "sign-in"], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-        if p.returncode:
-            raise RuntimeError("Couldn't open Steam: " + ((p.stderr or "").strip().splitlines() or ["the app installer said no"])[-1])
+    """Steam itself opens its sign-in window."""
+    backend = backend_name()
+    if backend == "real":
+        if not status()["steam"]["installed"]:
+            raise RuntimeError(STEAM_UNAVAILABLE)
+        _aq("sign-in")
         return {"opened": "app-queue"}
-    if steam_installed():
-        if not env.live_allowed():
-            return {"opened": "dry"}
-        pid = runner.spawn(["systemd-run", "--user", "--quiet", "--collect", "steam"] if runner.which("systemd-run") else ["steam"])
-        return {"opened": "steam", "pid": pid}
-    raise RuntimeError("Install Steam first (Gaming, above).")
+    if backend == "stub" and status()["steam"]["installed"]:
+        return {"opened": "dry"}
+    raise RuntimeError(STEAM_UNAVAILABLE)
 
 
 def status() -> dict:
-    if backend_name() == "real":
+    backend = backend_name()
+    if backend == "real":
         return with_signin(_aq("status"))
-    return with_signin(_stub_status())
+    if backend == "stub":
+        return with_signin(_stub_status())
+    return with_signin({"backend": backend, "items": {}, "total": 0, "done": 0, "progress": 0,
+                        "steam": {"prewarm": "unavailable"}})
 
 
 def _stub_status() -> dict:
     """Stub: progress simulated from size and time, one item at a time, in queue order."""
     q = _load()
-    t0 = None
     out = {}
     clock = None
     for i in q["order"]:
@@ -229,13 +203,12 @@ def _stub_status() -> dict:
             st, pr = "done", 1.0
         out[i] = {"state": st, "progress": round(pr, 3), "why": ""}
         clock = start + dur
-        t0 = t0 or start
     total = len([v for v in out.values() if v["state"] != "canceled"])
     done = len([v for v in out.values() if v["state"] == "done"])
     steam = {"sign_in": "steam-client"}
     if "steam" in out:
         s = out["steam"]
-        steam["package"] = s["state"]
+        steam.update(package=s["state"], installed=s["state"] == "done")
         if s["state"] == "done":
             # the demo walks through the real backend's phases so the card can be seen (nothing is started)
             since = time.time() - (q["items"]["steam"]["queued_at"] + q["items"]["steam"]["size_mb"] / STUB_MBPS + STUB_INSTALL_S)

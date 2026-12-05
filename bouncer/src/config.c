@@ -897,8 +897,8 @@ static void load_deck(struct config *c) {
     }
     const char *motif = jstr(root, "motif");
     if (motif) {
-        static const char *const M[] = {"ring", "star", "flame", "grid"};
-        for (int i = 0; i < 4; i++)
+        static const char *const M[] = {"ring", "star", "flame", "grid", "blossom"};
+        for (size_t i = 0; i < sizeof M / sizeof M[0]; i++)
             if (!strcasecmp(motif, M[i])) c->motif = (enum motif)i;
     }
     json_object *fit = jget(root, "fit");

@@ -1,0 +1,2 @@
+type = "small"
+text = "From this release onward, bro update check and completed updates show what changed in each release you skipped."

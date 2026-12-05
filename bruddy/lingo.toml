@@ -1,0 +1,128 @@
+format = 1
+component = "bruddy"
+title = "Bruddy"
+group = "look"
+summary = "a little companion who lives on the BrOS desktop"
+headline = "A quiet bit of company."
+body = "Bruddy wears the deck's head, finds a clear edge, and gets out of your way. He is optional and everything stays on this machine."
+names = ["bruddy", "desktop companion"]
+status = "live"
+see = ["bro bruddy"]
+
+[[command]]
+path = "bruddy"
+summary = "see your Bruddy settings"
+body = "See Bruddy's local settings, or change them in Studio and SUPER+X Customize. On an open desktop he finds a clear edge. He hides while you play, lock the screen, or use fullscreen."
+safety = "read"
+validate = { kind = "argparse", lib = "bruddy/src", module = "bruddy_settings", parser = "build_parser" }
+
+[[command]]
+path = "bruddy get"
+summary = "see a Bruddy setting"
+safety = "read"
+args = [{ name = "KEY", optional = true, values = ["enabled", "height", "idle_moments", "motion"] }]
+
+[[command]]
+path = "bruddy set"
+summary = "change a Bruddy setting"
+safety = "changes"
+args = [{ name = "KEY", values = ["enabled", "height", "idle_moments", "motion"] }, { name = "VALUE" }]
+examples = [["bro set bruddy enabled on", "bring Bruddy onto the desktop"]]
+
+[[command]]
+path = "bruddy pick"
+summary = "gently pick up Bruddy for a moment"
+safety = "changes"
+
+[[command]]
+path = "bruddy hide"
+summary = "hide Bruddy for this session"
+safety = "changes"
+
+[[command]]
+path = "bruddy return"
+summary = "let Bruddy come back"
+safety = "changes"
+
+[[setting]]
+key = "bruddy.enabled"
+summary = "whether Bruddy visits your desktop"
+values = ["off", "on"]
+command = "bruddy set enabled"
+first_run = true
+
+[[setting]]
+key = "bruddy.height"
+summary = "Bruddy's size in logical pixels"
+values = ["64", "72", "80"]
+command = "bruddy set height"
+
+[[setting]]
+key = "bruddy.idle_moments"
+summary = "little things Bruddy does in his own time"
+values = ["on", "off"]
+command = "bruddy set idle_moments"
+
+[[setting]]
+key = "bruddy.motion"
+summary = "how much Bruddy moves"
+values = ["normal", "reduced"]
+command = "bruddy set motion"
+
+[[phrase]]
+say = ["turn bruddy on", "bring bruddy onto my desktop"]
+run = "bruddy set enabled on"
+summary = "bring Bruddy onto the desktop"
+theme = "the look"
+
+[[phrase]]
+say = ["turn bruddy off", "take bruddy off my desktop"]
+run = "bruddy set enabled off"
+theme = "the look"
+
+[[phrase]]
+say = ["pick up bruddy"]
+run = "bruddy pick"
+theme = "the look"
+
+[[phrase]]
+say = ["hide bruddy for now"]
+run = "bruddy hide"
+theme = "the look"
+
+[[phrase]]
+say = ["bring bruddy back"]
+run = "bruddy return"
+theme = "the look"
+
+[[slot]]
+name = "bruddy_height"
+values = ["64", "72", "80"]
+
+[[slot]]
+name = "bruddy_motion"
+values = ["normal", "reduced"]
+
+[[slot]]
+name = "bruddy_toggle"
+values = ["on", "off"]
+
+[[phrase]]
+say = ["what are my bruddy settings"]
+run = "bruddy get"
+theme = "the look"
+
+[[phrase]]
+say = ["make bruddy {bruddy_height} pixels tall"]
+run = "bruddy set height {bruddy_height}"
+theme = "the look"
+
+[[phrase]]
+say = ["set bruddy motion to {bruddy_motion}"]
+run = "bruddy set motion {bruddy_motion}"
+theme = "the look"
+
+[[phrase]]
+say = ["turn bruddy idle moments {bruddy_toggle}"]
+run = "bruddy set idle_moments {bruddy_toggle}"
+theme = "the look"

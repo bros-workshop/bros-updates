@@ -156,6 +156,25 @@ class Scene:
         self.d.rounded_rectangle((102, 129, 290, 162), 6, fill="#343853")
         self.d.rounded_rectangle((350, 135, 625, 162), 6, fill="#2c304a")
 
+    def app_icons(self, value):
+        self.header("App icon colors")
+        self.text(735, 40, value_label("app_icon_style", value), 18, MUTED, anchor="rm")
+        with Image.open(ASSETS / "examples/app-icon-samples.webp") as sheet:
+            y = 0 if value == "deck" else 128
+            icons = [sheet.crop((x, y, x + 128, y + 128)) for x in (0, 128, 256)]
+        self.text(52, 107, "Active window", 17, MUTED)
+        self.text(556, 107, "Tray", 17, MUTED)
+        self.box((42, 140, 726, 212), "#242740", EDGE, 14)
+        self.image(icons[0], (58, 151, 109, 202))
+        self.text(125, 176, "Browser", 22, bold=True)
+        self.image(icons[1], (552, 151, 603, 202))
+        self.image(icons[2], (619, 151, 670, 202))
+        self.text(136, 257, "Island notification", 17, MUTED)
+        self.box((124, 281, 644, 376), "#242740", EDGE, 24)
+        self.image(icons[1], (143, 295, 209, 361))
+        self.text(228, 314, "Chat", 17, MINT, bold=True)
+        self.text(228, 345, "New message", 22, bold=True)
+
     def closeup(self, key, value):
         v = str(value).lower()
         name = f"{key}-{v}"
@@ -541,7 +560,9 @@ def render(key, value, phase=1):
             raise ValueError(f"Invalid numeric candidate for {key}")
         value = round(value)
     s = Scene()
-    if key in ("profile", "rack_split"):
+    if key == "app_icon_style":
+        s.app_icons(value)
+    elif key in ("profile", "rack_split"):
         s.layout(key, value)
     elif key.startswith("extra_"):
         s.widgets(key, value)

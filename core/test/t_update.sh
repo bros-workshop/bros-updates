@@ -3,11 +3,13 @@ T_NAME=update
 . "$(dirname "$0")/lib.sh"
 set -euo pipefail
 python3 -IB "$(dirname "$0")/test_update_snapshots.py"
+python3 -IB "$(dirname "$0")/test_service_readiness.py"
 python3 -IB "$(dirname "$0")/test_update_edge.py"
 python3 -IB "$(dirname "$0")/test_fixed_release_update.py"
 python3 -IB "$(dirname "$0")/test_fixed_generation_protocol.py"
 python3 -IB "$(dirname "$0")/t_fixed_release_desktop.py"
 python3 -IB "$(dirname "$0")/test_update_transport.py"
+python3 -IB "$(dirname "$0")/test_update_media.py"
 t_world update
 # The synthetic publisher below cuts ordinary Stable releases, even when its
 # source checkout already contains the first-freeze overlay.
@@ -168,6 +170,7 @@ check_not 'snapshot failure prevents install' u
 check 'snapshot failure retains checkout and link' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$base:${base:0:12}"
 rm "$HOME/snapshot-fails"
 u >"$W/apply.log" 2>&1 || { cat "$W/apply.log"; exit 1; }
+check 'successful apply shows the signed tag notes' contains "$W/apply.log" 'A fix for Oz in 2026.11.1'
 check 'apply selects signed commit and flips stable link' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
 check 'installed files came from the new release' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^fixed$'
 check 'record contains old commit and new release' jq -e --arg old "$base" '.current.tag == "v2026.11.1" and .previous.commit == $old' "${status%/*}/releases.json"
@@ -179,7 +182,8 @@ u >"$W/repeat.log"
 check 'repeat is idempotent' contains "$W/repeat.log" 'up to date'
 
 cut_release 2026.11.2 release broken
-check_not 'failed install is reported' u
+u >"$W/broken.log" 2>&1 && no 'failed install must be reported'
+check_not 'failed install prints no release notes' contains "$W/broken.log" 'A fix for Oz in 2026.11.2'
 check 'failed install flips back and restores checkout' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
 check 'failed install removes newly managed files' test ! -e "$XDG_CONFIG_HOME/hyprbro/new-in-failed-update"
 check 'failed install reinstalled previous files' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^fixed$'
@@ -196,6 +200,7 @@ check_not 'a valid signature under a different tag name is refused' u
 check 'rejected releases leave checkout and active snapshot alone' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
 
 u undo >"$W/undo.log" 2>&1 || { cat "$W/undo.log"; exit 1; }
+check_not 'undo prints no release notes' contains "$W/undo.log" 'A fix for Oz'
 check 'undo reinstalls the previous checkout' test "$(g rev-parse HEAD)" = "$base"
 check 'undo reapplies the previous installed files' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^baseline$'
 u --to v2026.11.1 >"$W/explicit.log" 2>&1 || { cat "$W/explicit.log"; exit 1; }
@@ -267,11 +272,43 @@ p.write_text(json.dumps(manifest))
 PYFIX
 )
 p add core/update
-cut_release 2026.11.9 release packaged
+notes="$publisher/core/whats-new/releases"
+printf 'Already installed note\n' >"$notes/2026.11.1.txt"
+printf 'Skipped two \033[31mwith \342\200\256controls\n' >"$notes/2026.11.2.txt"
+ln -s 2026.11.1.txt "$notes/2026.11.4.txt"
+mkdir "$notes/2026.11.5.txt"
+printf 'Bad UTF-8 \377\n' >"$notes/2026.11.6.txt"
+printf 'Oversized note %32768s\n' '' >"$notes/2026.11.7.txt"
+printf 'Skipped ten\n' >"$notes/2026.11.10.txt"
+printf 'Unreleased later note\n' >"$notes/2026.11.13.txt"
+printf 'Offered tree note loses to its signed tag message\n' >"$notes/2026.11.12.txt"
+printf 'Nested note\n' >"$notes/2026.11.5.txt/child.txt"
+p add core/whats-new/releases
+cut_release 2026.11.12 release packaged
 packaged=$(p rev-parse HEAD)
-u check >"$W/packaged-check.log"
+GIT_TRACE_PACKET="$W/packaged-packets.log" u check >"$W/packaged-check.log"
+check 'notes fetch only the offered release' test "$(grep -c 'fetch> want ' "$W/packaged-packets.log")" -eq 1
+printf 'Skipped two [31mwith controls\n\nSkipped ten\n\nA fix for Oz in 2026.11.12\n' >"$W/expected-notes"
+sed -n '/^Skipped two /,/^System package:/{ /^System package:/!p; }' "$W/packaged-check.log" >"$W/check-notes"
+check 'check shows the signed range in numeric order with sanitized text' cmp "$W/expected-notes" "$W/check-notes"
+check_not 'check skips invalid, installed, and future notes and the offered tree copy' contains \
+    "$W/packaged-check.log" 'Already installed note\|Nested note\|Bad UTF-8\|Oversized note\|Unreleased later note\|Offered tree note'
+cache="${status%/*}/verified.json"
+check 'verified cache holds only the historical and signed offered notes' jq -e \
+    '.candidate.release_notes | keys == ["v2026.11.1", "v2026.11.10", "v2026.11.12", "v2026.11.2"]' "$cache"
+check 'a pre-upgrade updater can still display the signed note from this cache' jq -e \
+    '.candidate.notes == "A fix for Oz in 2026.11.12"' "$cache"
+GIT_TRACE_PACKET="$W/cached-packets.log" u check >"$W/packaged-cached.log"
+check 'cached check shows the same notes' cmp "$W/packaged-check.log" "$W/packaged-cached.log"
+check_not 'cached check fetches no objects' contains "$W/cached-packets.log" 'fetch> want '
 check 'signed package appears in the planned release' contains "$W/packaged-check.log" 'System package: bros-test-package 1.0-1'
 check 'package info appears in status' jq -e '.packages == ["bros-test-package 1.0-1"]' "$status"
+cp "$trust_file" "$W/fixture-signers"
+printf 'bros namespaces="git" ssh-ed25519 %s\n' "$forged_pub" >"$trust_file"
+u check >"$W/signer-changed.log" 2>&1 && no 'changed signer must invalidate the note cache'
+check 'changed signer requires fresh authentication' contains "$W/signer-changed.log" 'has no valid signature'
+check_not 'changed signer never serves the cached notes' contains "$W/signer-changed.log" 'Skipped two'
+cp "$W/fixture-signers" "$trust_file"
 : >"$CALLS"
 touch "$HOME/package-fails"
 u >"$W/packaged-fail.log" 2>&1 && no 'package failure must stop the release'
@@ -301,6 +338,8 @@ check 'the finishing transaction is recorded for recovery' contains "$W/packaged
 rm -f "$HOME/package-version"
 : >"$CALLS"
 u >"$W/packaged-apply.log" 2>&1 || { cat "$W/packaged-apply.log"; exit 1; }
+sed -n '/^Skipped two /,$p' "$W/packaged-apply.log" >"$W/apply-notes"
+check 'successful apply shows the same verified range as check' cmp "$W/expected-notes" "$W/apply-notes"
 check 'package release promoted after installation' test "$(g rev-parse HEAD)" = "$packaged"
 check 'package install follows the root snapshot' awk '
     /snapper --no-dbus/ { snapshot=1 }
@@ -312,21 +351,38 @@ check 'the package version is installed' contains "$HOME/package-version" '1.0-1
 u >"$W/packaged-repeat.log"
 check 'package update repeat is idempotent' contains "$W/packaged-repeat.log" 'up to date'
 rm "$HOME/package-version"
+u check >"$W/packaged-same-release-check.log"
+check 'package-only check still explains the available package' contains "$W/packaged-same-release-check.log" 'System package:'
+check_not 'package-only check does not replay notes' contains "$W/packaged-same-release-check.log" 'Skipped two\|A fix for Oz'
 u >"$W/packaged-same-release.log" 2>&1 || { cat "$W/packaged-same-release.log"; exit 1; }
 check 'an installed desktop tag can complete package delivery later' contains "$HOME/package-version" '1.0-1'
+check_not 'package-only apply does not replay notes' contains "$W/packaged-same-release.log" 'Skipped two\|A fix for Oz'
 check 'package-only retry preserves the previous desktop' jq -e --arg prior "$good" '.previous.commit == $prior' "${status%/*}/releases.json"
 u undo >"$W/packaged-undo.log" 2>&1 || { cat "$W/packaged-undo.log"; exit 1; }
+check_not 'package release undo does not replay notes' contains "$W/packaged-undo.log" 'Skipped two\|A fix for Oz'
 check 'undo restores the previous desktop' test "$(g rev-parse HEAD)" = "$good"
 check 'desktop undo leaves system packages installed' contains "$HOME/package-version" '1.0-1'
 rm "$HOME/package-version"
 printf 'test signaturE\n' >"$publisher/core/update/packages/archive.sig"
 p add core/update/packages/archive.sig
-cut_release 2026.11.10 release corrupt
+cut_release 2026.11.13 release corrupt
 : >"$CALLS"
 u >"$W/packaged-corrupt.log" 2>&1 && no 'corrupt artifacts must not install'
 check 'corrupt asset is refused before administrator authorization' contains "$W/packaged-corrupt.log" 'SHA-256 or size mismatch'
 check_not 'corrupt asset performs no sudo call' contains "$CALLS" '^sudo '
 check 'corrupt asset leaves installed release alone' test "$(g rev-parse HEAD)" = "$good"
+
+p rm -qr core/whats-new/releases
+p rm -qr core/update/packages core/update/system-packages.json
+printf '2026.11.14 Fixture\n' >"$publisher/VERSION"
+p add VERSION
+p commit -qm 'Cut a release without notes'
+p -c gpg.format=ssh -c "user.signingkey=$HOME/.ssh/release" tag -s -m '' v2026.11.14
+p push -q --atomic origin main refs/tags/v2026.11.14
+u check >"$W/no-notes.log"
+check 'a release without notes is still offered' contains "$W/no-notes.log" '^Update available: v2026.11.14$'
+check 'a release without notes prints only the check and availability lines' test "$(wc -l <"$W/no-notes.log")" -eq 2
+check 'an empty verified notes map is cached' jq -e '.candidate.release_notes == {}' "$cache"
 
 u auto on
 echo yes >"$HOME/metered"

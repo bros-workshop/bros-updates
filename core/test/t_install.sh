@@ -22,6 +22,8 @@ H="$W/sandbox"
 mkdir -p "$H/.config" && echo keep >"$H/.config/unrelated"
 mkdir -p "$H/.config/uwsm"
 printf '%s\n' 'export PLAYER=personal' >"$H/.config/uwsm/env"
+mkdir -p "$H/.config/hyprbro"
+printf '%s\n' '{"monitors":[{"connector":"eDP-1","suggested_scale":1.25}]}' >"$H/.config/hyprbro/rig-overrides.json"
 snapshot "$H" >"$W/before"
 out=$("$R/bin/bro" install --home "$H" --only alpha,bravo 2>&1)
 rc=$?
@@ -35,7 +37,7 @@ fi
 check "A: base hyprland.lua" grep -q "HyprBro base config" "$H/.config/hypr/hyprland.lua"
 check "A: loader" test -f "$H/.config/hypr/hyprbro.lua"
 check "A: rig fragment" test -f "$H/.config/hypr/hyprbro/05-rig.lua"
-check "A: local monitors from rig" grep -q "hl.monitor" "$H/.config/hypr/local/monitors.lua"
+check "A: local monitors from rig" grep -Fq 'hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 1.25 })' "$H/.config/hypr/local/monitors.lua"
 check "A: bro on PATH" test -L "$H/.local/bin/bro"
 uwsm_path="$H/.config/uwsm/env.d/90-hyprbro-path"
 check "A: installed the UWSM PATH fragment" cmp "$R/core/session/90-hyprbro-path" "$uwsm_path"
@@ -259,6 +261,7 @@ t_fake_component lamps 80
 H="$W/sandbox"
 state="$H/.local/state/hyprbro"
 "$R/longboard/bin/bro-longboard" --home "$H" ride vaporwave --no-hooks >"$W/seed.log" 2>&1 || no "could not select the fixture deck"
+cp "$state/longboard/current" "$W/selected-deck.before"
 # Older installations can have a resolved deck without the name cache.
 rm -f "$state/longboard/current"
 cat >"$R/lamps/hooks/deck" <<'HOOK'
@@ -271,8 +274,7 @@ touch "$H/fail-lamps"
 check "look: an incomplete deck application fails the install" test $? -ne 0
 check "look: original hook error reaches the install log" contains "$W/failed.log" "lamps: deck hook failed"
 check "look: only the saved deck was applied" diff -u <(echo vaporwave) "$CALLS.decks"
-# The cache uses the legacy alias so the preceding release can still read it.
-check "look: failure preserves the saved selection" grep -qx sunset-cruise "$state/longboard/current"
+check "look: failure preserves the saved selection" cmp -s "$W/selected-deck.before" "$state/longboard/current"
 check "look: failed application has a resume checkpoint" test -f "$state/install/progress"
 rm -f "$H/fail-lamps"
 "$R/bin/bro" install --home "$H" --only longboard,lamps >"$W/retry.log" 2>&1

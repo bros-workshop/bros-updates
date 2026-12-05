@@ -3,6 +3,57 @@
 from PIL import Image, ImageDraw
 
 
+def mouth(im, color):
+    """Schwomp's cover motif, drawn at four times the size: its curves and tapered whoosh need the smoothing."""
+    zoom = 4
+    big = im.resize((im.width * zoom, im.height * zoom), Image.NEAREST)
+    draw = ImageDraw.Draw(big)
+
+    def scaled(points):
+        return [(x * zoom, y * zoom) for x, y in points]
+
+    def oval(box, **style):
+        if "width" in style:
+            style["width"] *= zoom
+        draw.ellipse([v * zoom for v in box], **style)
+
+    def curve(start, bend, bend2, end, steps=96):
+        return [tuple((1 - s) ** 3 * a + 3 * (1 - s) ** 2 * s * b + 3 * (1 - s) * s ** 2 * c + s ** 3 * d
+                      for a, b, c, d in zip(start, bend, bend2, end)) for s in (i / steps for i in range(steps + 1))]
+
+    def line(points, fill, width):
+        draw.line(scaled(points), fill=fill, width=round(width * zoom), joint="curve")
+        for x, y in (points[0], points[-1]):
+            oval((x - width / 2, y - width / 2, x + width / 2, y + width / 2), fill=fill)
+
+    # An open mouth: a cupid's bow over a round lower lip.
+    lips = (curve((36, 70), (46, 57), (56, 37), (69, 42)) + curve((69, 42), (75, 44), (78, 46), (82, 42))
+            + curve((82, 42), (96, 36), (106, 57), (116, 70)) + curve((116, 70), (108, 119), (44, 119), (36, 70)))
+    line(lips + lips[:4], "#30385a", 10)
+    draw.polygon(scaled(lips), fill="#3b2756")
+    oval((53, 57, 99, 96), fill="#0d0a18", outline="#7c5bb0", width=1)
+    draw.chord([v * zoom for v in (62, 69, 90, 94)], 22, 158, fill="#e5739b")
+    line(lips + lips[:4], color, 4)
+    # One long "schw" leaves thin and breathy, swells, and drops onto the "omp".
+    whoosh = curve((125, 70), (146, 26), (176, 26), (188, 93), 220)
+    for halo, fill in ((3, "#30385a"), (0, color)):
+        for i, (x, y) in enumerate(whoosh):
+            radius = .6 + 4.4 * (i / (len(whoosh) - 1)) ** 1.6 + halo
+            oval((x - radius, y - radius, x + radius, y + radius), fill=fill)
+    # The landing: a squashed drop and its ripples on the floor.
+    for rx, ry, shade, width in ((34, 11, "#5d4691", 1), (23, 8, "#9c78d4", 2)):
+        draw.arc([v * zoom for v in (188 - rx, 103 - ry, 188 + rx, 103 + ry)], -12, 192, fill=shade,
+                 width=width * zoom)
+    oval((175, 90, 201, 105), fill=color)
+    oval((181, 93, 190, 98), fill="#fff4ff")
+    for x, y, dx, dy in ((164, 91, -9, -5), (212, 91, 9, -5), (207, 77, 7, -8)):
+        line([(x, y), (x + dx, y + dy)], color, 2)
+    # Pops.
+    for x, y, radius in ((207, 38, 7), (222, 56, 3.5), (126, 98, 4), (141, 110, 2.5)):
+        oval((x - radius, y - radius, x + radius, y + radius), outline=color, width=2)
+    return big.resize(im.size, Image.BOX)
+
+
 def cover(path, pack, color):
     width, height = 256, 144
     im = Image.new("RGB", (width, height), "#090d19")
@@ -89,6 +140,8 @@ def cover(path, pack, color):
         for x, height in enumerate((3, 9, 15, 11, 4, 5, 13, 18, 8, 4, 9, 5)):
             xpos = 67 + 11 * x
             draw.line((xpos, 67 - height, xpos, 67 + height), fill=color, width=4)
+    elif pack == "schwomp":
+        im = mouth(im, color)
     else:
         edge([(99, 61), (118, 61), (140, 42), (140, 104), (118, 86), (99, 86), (99, 61)])
         edge([(154, 58), (178, 88)], 3)

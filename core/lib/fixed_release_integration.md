@@ -157,8 +157,8 @@ command. A normal pacman operation still enforces package OpenPGP signatures.
 Only the repo-free libalpm file transaction uses the preverified SSH-authorized
 Qoopa archive without OpenPGP.
 
-The helper refuses mismatches with the signed installed inventory. It accepts
-only Noctalia 5.6.0-1 x86_64 as the package being replaced. The helper uses the
+The helper checks the installed inventory against the signed package set.
+The shell migration replaces the Noctalia 5.6.0-1 x86_64 lock entry. The helper uses the
 same libalpm transaction for preparation and commit so the solver and package
 lock stay in force. The archive can write only the shell footprint and must
 carry no install scriptlets, links, special files or elevated file modes.
@@ -169,6 +169,16 @@ package hooks. It does not disable hooks for ordinary pacman operations. A
 second solver run in a disposable copy of the DB verifies that the exact
 frozen databases offer zero system upgrades or replacements after the
 transition.
+
+System generations can keep an installed provider for a missing locked
+package when its architecture matches, its versioned `provides` meets the
+locked version and its `replaces` covers that version. The legacy
+`zlib-ng-compat` and `lib32-zlib-ng-compat` packages can use their unversioned
+package names with the corresponding versioned 64-bit and 32-bit SONAMEs.
+Boot, foundation, graphics driver and shell package identities retain their
+existing policy. The solver uses the actual installed and frozen metadata,
+and BrOS checks the retained replacements against the projected local DB.
+Desktop library replacements also go through the runtime ABI checks.
 
 ## Recovery handoff
 
@@ -239,6 +249,13 @@ checks for a committed legacy desktop record and restores interrupted
 package changes. The desktop controller can then complete managed-file
 recovery through its ordinary undo path.
 
+The signed migration can report desktop service problems during the legacy
+controller's final refresh. The legacy updater must still receive a successful
+refresh result so it can save its completion record and let the root service
+commit. Its final success line is fixed in the installed legacy updater and
+may follow a service warning. Native apply and undo check service readiness
+after the transaction commits and before printing their own success lines.
+
 If a desktop attempt ends before the package journal exists, a new legacy
 update may reuse the identical authenticated stage with a fresh Snapper
 checkpoint. Reauthorization after a package rollback requires an
@@ -281,3 +298,34 @@ through the installed package recovery helper. The first production transition
 must ship the guard and the journal support together. An older installed
 verifier or an active journal missing its tree projection refuses a later
 desktop update pending a separately authenticated upgrade of the root runtime.
+
+## Native package retirements
+
+A system generation can declare a signed `retirements` list for the
+five reviewed legacy packages. Use `--retire-package` once per intended
+retirement when building a profile matrix. Keep the historical factory lock
+and its digests intact. The target databases omit the declared packages for
+every profile. The same names cannot appear in signed additions or the
+restore catalog. Carry retirement declarations forward in later generations.
+
+On the first application, the authenticated lock supplies the factory package
+identities. Later applications use the previous active root journal to
+distinguish installed stock from carried packages. Stock packages that are
+already absent satisfy the transition. If someone installs a retired name
+after a generation recorded it absent, the updater carries it as an extra.
+Before the first recorded absence, an identical manual reinstall is
+indistinguishable from the factory package. The updater treats it as stock.
+It does not consult pacman logs to establish package provenance.
+
+libalpm prepares the exact removal batch under the package lock. A required
+dependency that would break blocks the whole batch, including when the
+dependent is a user-installed package. Package hooks and scriptlets stay
+disabled. The factory CachyOS Hello archive requires the removal-only
+exception for `etc/skel/.config/autostart/cachyos-hello.desktop`. The retained
+Paru archive declares only `etc/paru.conf` as a configuration backup. When
+libalpm needs to save a modified copy, the updater checkpoints the original,
+the exact `.pacsave` and supported numbered rotation paths. It verifies the
+saved bytes before activation and replays the same paths during recovery.
+Unexpected backup metadata, unsafe rotation paths and changes to the saved
+config after activation are refused. This uses the existing root package
+checkpoint alongside the independent desktop recovery snapshot.

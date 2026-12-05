@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Pipe Up for shell callers (not a bro move; components call it by path):
+#   answer=$("$HYPRBRO_ROOT/pipeup/libexec/pipeup" line SOURCE TITLE PROMPT)       exit 1 when canceled
+#   "$HYPRBRO_ROOT/pipeup/libexec/pipeup" secret SOURCE TITLE PROMPT | consumer   prints only into a pipe
+#   some-report | "$HYPRBRO_ROOT/pipeup/libexec/pipeup" text SOURCE TITLE
+# Exit 3 with the reason on stderr when the dialog cannot be shown. See pipeup/README.md.
+exec python3 -I "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../lib/pipeup.py" "$@"

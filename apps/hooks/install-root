@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Publish the root-only package boundary and its pinned core bindings together.
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+[[ $(id -u) == 0 ]] || exit 1
+base=/usr/local/lib/hyprbro
+target=$base/apps
+if [[ ${1:-} == --uninstall ]]; then
+    rm -f "$target/system_packages.py" "$target/fixed_release_alpm.py" "$target/fixed_release_adopter.py"
+    rmdir "$target" 2>/dev/null || true
+    exit 0
+fi
+install -d -m 0755 "$target" /var/lib/hyprbro
+staging=$(mktemp -d "$base/.apps.XXXXXX")
+trap 'rm -rf -- "$staging"' EXIT
+install -m 0755 "$HYPRBRO_ROOT/apps/lib/system_packages.py" "$staging/system_packages.py"
+for module in fixed_release_alpm fixed_release_adopter; do
+    install -m 0644 "$HYPRBRO_ROOT/core/lib/$module.py" "$staging/$module.py"
+done
+mv -f "$staging/"*.py "$target/"

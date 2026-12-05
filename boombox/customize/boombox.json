@@ -524,7 +524,7 @@
           "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
           "label": "Cube flip",
           "type": "toggle",
-          "default": true
+          "default": false
         },
         {
           "key": "sound-kickflip",

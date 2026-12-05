@@ -31,6 +31,13 @@ Item {
     signal said(string text, bool bad)
 
     function refresh() { Engine.call("apps_status", {}, function (r) { if (r.ok) apps.status = r.status; }); }
+    function openApps() {
+        if (Quickshell.env("HYPRBRO_NO_LIVE") === "1") {
+            apps.said("(test) Apps would open here", false);
+            return;
+        }
+        Quickshell.execDetached([Quickshell.env("WELCOME_DIR") + "/../apps/bin/bro-apps"]);
+    }
     function signIn() {
         signingIn = true;
         Engine.call("steam_sign_in", {}, function (r) {
@@ -51,26 +58,25 @@ Item {
         });
     }
     function toggle(b, it) {
-        if (it.installed) return;
+        if (it.installed || !it.available) return;
         var c = Object.assign({}, chosen);
         if (!b.multi) b.items.forEach(function (x) { if (!x.installed) delete c[x.id]; });
         if (c[it.id]) delete c[it.id]; else c[it.id] = true;
-        if (it.steam && c[it.id]) b.items.forEach(function (x) { if (x.default_with === "steam" && !x.installed) c[x.id] = true; });
         chosen = c;
     }
     function picksOnly() {
         var c = {};
-        catalog.bundles.forEach(function (b) { b.items.forEach(function (it) { if (it.pick || it.installed) c[it.id] = true; }); });
+        catalog.bundles.forEach(function (b) { b.items.forEach(function (it) { if ((it.pick && it.available) || it.installed) c[it.id] = true; }); });
         chosen = c;
     }
     function total() {
         var mb = 0, n = 0;
-        catalog.bundles.forEach(function (b) { b.items.forEach(function (it) { if (chosen[it.id] && !it.installed) { mb += it.size_mb || 0; n++; } }); });
+        catalog.bundles.forEach(function (b) { b.items.forEach(function (it) { if (chosen[it.id] && it.available && !it.installed) { mb += it.size_mb || 0; n++; } }); });
         return { mb: mb, n: n };
     }
     function install() {
         var ids = [];
-        catalog.bundles.forEach(function (b) { b.items.forEach(function (it) { if (chosen[it.id] && !it.installed) ids.push(it.id); }); });
+        catalog.bundles.forEach(function (b) { b.items.forEach(function (it) { if (chosen[it.id] && it.available && !it.installed) ids.push(it.id); }); });
         if (!ids.length) return;
         Engine.call("apps_queue", { items: ids }, function (r) { if (r.ok) { status = r.status; queued = true; apps.changed() } });
     }
@@ -90,6 +96,11 @@ Item {
             id: col
             width: fl.width
             spacing: 18
+            NeonButton {
+                text: "Open Apps"
+                glyph: G.g("apps")
+                onClicked: apps.openApps()
+            }
             Repeater {
                 model: apps.catalog.bundles
                 Column {
@@ -114,6 +125,7 @@ Item {
                         demo: !!apps.status.demo
                         busy: apps.signingIn
                         onSignIn: apps.signIn()
+                        onOpenApps: apps.openApps()
                     }
                     Flow {
                         width: parent.width
@@ -187,11 +199,11 @@ Item {
                                     }
                                     Text {
                                         width: parent.width
-                                        text: app.it.installed ? "already here" :
+                                        text: app.it.installed ? "already here" : !app.it.available ? "not included" :
                                               (app.st ? (app.st.state === "done" ? "installed" + (apps.status.demo ? " (demo)" : "") : app.st.state + " " + Math.round(app.st.progress * 100) + " %")
                                                       : apps.fmt(app.it.size_mb || 0) + (app.it.where === "stick" ? "  ·  on the stick" : "  ·  needs internet"))
                                         font.family: Theme.fontUi; font.pixelSize: 11 * Theme.ts
-                                        color: app.it.installed ? Theme.good : (app.it.where === "stick" ? Theme.accent : Theme.muted)
+                                        color: app.it.installed ? Theme.good : app.it.available && app.it.where === "stick" ? Theme.accent : Theme.muted
                                         elide: Text.ElideRight
                                     }
                                 }

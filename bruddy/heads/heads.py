@@ -1129,8 +1129,120 @@ class Glitch:
         pass
 
 
+
+class CatHeadset:
+    """A rose headset worn over the ordinary face, in the head's local frame."""
+
+    def back(self, ctx, g):
+        r = g.r
+        accent = hexrgb(g.pal["accent"])
+        if r >= 28:
+            glow = .075 + .10*g.excite - .060*g.sleep
+            halo(ctx, 0, -r*.32, r*.62, r*1.55, accent, glow)
+
+    def live(self, ctx, g):
+        r = g.r
+        accent = hexrgb(g.pal["accent"])
+        blush = hexrgb(g.pal["accent2"])
+        face = hexrgb(g.pal["fg"])
+        dark = hexrgb(g.pal["surface"])
+        muted = mix(accent, hexrgb("#BB6A9D"), .56*g.sleep)
+        small = r < 27
+        ball(ctx, g, muted, rim_a=.30, shade=(.18,.075,.13))
+
+        ctx.save()
+        ctx.scale(r, r)
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+
+        def tube(width, col):
+            ctx.set_source_rgba(*OUTLINE)
+            ctx.set_line_width(width+.085)
+            ctx.stroke_preserve()
+            ctx.set_source_rgba(*col)
+            ctx.set_line_width(width)
+            ctx.stroke()
+
+        for side in (-1, 1):
+            ctx.save()
+            ctx.translate(.09 * g.turn, 0)
+            if side < 0:
+                ctx.scale(1 - .12 * g.turn, 1 - .08 * g.turn)
+            ctx.move_to(side*.75,-.77)
+            ctx.curve_to(side*.72,-.92,side*.82,-1.22,side*.82,-1.53)
+            ctx.curve_to(side*.81,-1.58,side*.77,-1.59,side*.73,-1.55)
+            ctx.line_to(side*.25,-1.03)
+            ctx.close_path()
+            if small:
+                ctx.set_source_rgba(*muted)
+                ctx.fill()
+                ctx.restore()
+                continue
+            ctx.set_source_rgba(*dark)
+            ctx.fill_preserve()
+            tube(.12, muted)
+            ctx.move_to(side*.69,-.94)
+            ctx.line_to(side*.70,-1.27)
+            ctx.line_to(side*.48,-.98)
+            ctx.close_path()
+            inner = cairo.LinearGradient(0,-1.28,0,-.92)
+            inner.add_color_stop_rgba(0,*blush)
+            inner.add_color_stop_rgba(1,*muted)
+            ctx.set_source(inner)
+            ctx.fill()
+            ctx.restore()
+        ctx.move_to(-.97,.02)
+        ctx.curve_to(-1.11,-.61,-.72,-1.12,0,-1.12)
+        ctx.curve_to(.72,-1.12,1.11,-.61,.97,.02)
+        tube(.125 if small else .083, blush)
+
+        for side in (-1,1):
+            far = g.turn if side < 0 else 0
+            x = side * (.937 - .14 * far)
+            ctx.save()
+            ctx.translate(x, .04 - .055 * far)
+            ctx.scale(.17 * (1 - .51*far), .284 * (1 - .32*far))
+            ctx.arc(0,0,1,0,TAU)
+            ctx.restore()
+            if small:
+                ctx.set_source_rgba(*muted)
+                ctx.fill()
+                continue
+            ctx.set_source_rgba(*dark)
+            ctx.fill_preserve()
+            tube(.075, muted)
+            ctx.move_to(x+.055*side,-.09)
+            ctx.line_to(x+.067*side,.14)
+            tube(.061, blush)
+
+        # The mic follows the head but stays just beyond the expressive eye and mouth area.
+        if not small:
+            ctx.move_to(.978,.25)
+            ctx.curve_to(.965,.42,.85,.55,.74,.59)
+            tube(.063, blush)
+            ctx.move_to(.70,.60)
+            ctx.line_to(.79,.57)
+            tube(.10, muted)
+        ctx.restore()
+        if g.sleep > .95:
+            # Relaxed lids match across the face, even when viewed obliquely.
+            x,y,spread,_,_ = eye_layout(r,g.turn,0,0)
+            ctx.set_source_rgba(*face)
+            ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+            ctx.set_line_width(max(.076*r,1.15))
+            for side in (-1,1):
+                c = x+side*spread*.54
+                ctx.move_to(c-r*.133,y+r*.10)
+                ctx.curve_to(c-r*.048,y+r*.173,c+r*.048,y+r*.173,c+r*.133,y+r*.10)
+                ctx.stroke()
+        else:
+            draw_face(ctx,r,g.pose,g.turn,face)
+
+    def front(self, ctx, g):
+        pass
+
 STYLES = {"ring": Ring(), "fire": Fire(), "aurora": Aurora(), "terminal": Terminal(),
-          "sun": Sun(), "mullet": Mullet(), "tie": Tie(), "glitch": Glitch()}
+          "sun": Sun(), "mullet": Mullet(), "tie": Tie(), "glitch": Glitch(), "cat_headset": CatHeadset()}
 
 
 # ---------------------------------------------------------------- dispatcher

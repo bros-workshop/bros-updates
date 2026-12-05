@@ -475,19 +475,22 @@ class Apps(unittest.TestCase):
         reset_world()
 
     def test_catalog_and_stub_queue(self):
+        self.enterContext(patch.dict(os.environ, {"WELCOME_APPS_BACKEND": "stub"}))
         cat = apps.catalog()
         ids = [it["id"] for b in cat["bundles"] for it in b["items"]]
-        self.assertIn("thunderbird", ids)
+        self.assertIn("steam", ids)
         self.assertTrue(any(it.get("pick") for b in cat["bundles"] for it in b["items"]))
-        st = apps.queue(["firefox", "steam", "thunderbird"])
-        self.assertEqual(list(st["items"])[0], "steam")            # Steam first: its own download is the slow part
+        self.assertNotIn("firefox", ids)
+        self.assertNotIn("flathub", ids)
+        st = apps.queue(["steam"])
+        self.assertEqual(list(st["items"]), ["steam"])
         self.assertTrue(st["demo"])
         with self.assertRaises(ValueError):
             apps.queue(["not-an-app"])
         apps.STUB_MBPS = 1e6
         apps.STUB_INSTALL_S = 0.01
         time.sleep(0.1)
-        self.assertEqual(apps.status()["done"], 3)
+        self.assertEqual(apps.status()["done"], 1)
 
 
 class RealBackend(unittest.TestCase):
@@ -509,12 +512,20 @@ class RealBackend(unittest.TestCase):
         self.assertEqual(apps.backend_name(), "real")
         cat = apps.catalog()
         steam = next(it for b in cat["bundles"] for it in b["items"] if it["id"] == "steam")
-        self.assertEqual((steam["where"], steam["size_mb"]), ("stick", 251.3))    # the backend's exact numbers win
+        self.assertEqual((steam["where"], steam["installed"]), ("release", True))
         self.assertEqual(cat["backend"], "real")
 
     def test_queue_status_and_steam_block(self):
-        st = apps.queue(["steam", "firefox"])
+        with self.assertRaisesRegex(ValueError, "Open Apps"):
+            apps.queue(["steam", "firefox"])
+        with self.assertRaisesRegex(ValueError, "Open Apps"):
+            apps.queue(["flathub"])
+        self.assertFalse((self.aq / "calls.log").exists())
+        with self.assertRaisesRegex(ValueError, "sign-in"):
+            apps.queue(["steam"])
+        st = apps.queue(["wordcraft"])
         self.assertEqual(st["backend"], "real")
+        self.assertEqual(set(st["items"]), {"wordcraft"})
         self.assertEqual(st["steam"]["prewarm"], "started")
         self.assertEqual(st["steam"]["client_phase"], "ready")
         self.assertFalse(st["steam"]["signed_in"])
@@ -539,7 +550,31 @@ class RealBackend(unittest.TestCase):
 
     def test_needs_network(self):
         os.environ["FAKE_AQ_STEAM"] = "needs-network"
-        self.assertEqual(apps.queue(["steam"])["steam"]["prewarm"], "needs-network")
+        self.assertEqual(apps.status()["steam"]["prewarm"], "needs-network")
+
+    def test_steam_unavailable_ignores_stale_login_and_path_client(self):
+        os.environ["FAKE_AQ_STEAM"] = "unavailable"
+        vdf = HOME / ".local/share/Steam/config/loginusers.vdf"
+        vdf.parent.mkdir(parents=True, exist_ok=True)
+        vdf.write_text('"AccountName" "sample-player"')
+        with patch.object(runner, "which", return_value="/some/other/steam"):
+            steam = apps.status()["steam"]
+            self.assertFalse(steam["installed"])
+            self.assertFalse(steam["signed_in"])
+            with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                apps.sign_in()
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                apps.queue(["steam"])
+        self.assertNotIn("sign-in", (self.aq / "calls.log").read_text())
+        self.assertEqual(apps.queue(["gridcraft"])["items"]["gridcraft"]["state"], "done")
+
+    def test_missing_backend_is_unavailable(self):
+        os.environ["WELCOME_APP_QUEUE"] = str(self.aq / "missing")
+        self.assertFalse(apps.status()["steam"]["installed"])
+        self.assertFalse(apps.catalog()["bundles"][0]["items"][0]["available"])
+        with self.assertRaisesRegex(RuntimeError, "unavailable"):
+            apps.sign_in()
+
 
 
 class Flow(unittest.TestCase):

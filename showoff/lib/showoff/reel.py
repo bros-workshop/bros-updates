@@ -27,7 +27,7 @@ from pathlib import Path
 from . import env
 
 # The regular rotation starts with the deck you ride and excludes opt-in decks.
-DECK_ORDER = ["golden-era", "hellfire", "brain-freeze", "sunset-cruise", "root-access", "business"]
+DECK_ORDER = ["golden-era", "gamergirl", "hellfire", "hyperborea", "vaporwave", "hackerman", "business"]
 SAFE_OPEN = ("stardust", "liquid", "portal")
 SAFE_CLOSE = ("burn", "scatter")
 FIRES = ("inferno", "hellfire", "spirit", "palette")
@@ -50,6 +50,7 @@ def deck_names(first: str | None = None, want: int = 4, *, showcase: bool = Fals
     """Pick the regular rotation and optionally append the stage-only Zalgo showcase."""
     deck, _hypr, optin = _lb()
     have = {e["name"] for e in deck.all_decks()}
+    first = deck.canonical(first) if first else None
     names = []
     for n in ([first] if first else []) + DECK_ORDER + sorted(have):
         if n and n != "zalgo" and n in have and n not in names:
@@ -78,9 +79,11 @@ def deck_card(name: str) -> dict:
     """What the UI needs from a deck: title, blurb, palette, wallpapers, drip + kickflip bits."""
     deck, _hypr, _optin = _lb()
     d = deck.resolve(name, use_overrides=False)
+    name = d["name"]
     pal = d.get("palette") or {}
     wp = d.get("wallpaper") or ""
-    walls = [w for w in ((d.get("wallpapers") or {}).get("continuation") or []) if isinstance(w, str)]
+    sets = d.get("wallpapers") or {}
+    walls = [w for w in (sets.get("continuation") or sets.get("variants") or []) if isinstance(w, str)]
     walls = [w for w in walls if Path(w).is_file()] or ([wp] if wp else [])
     dr = d.get("drip") or {}
     kf = d.get("kickflip") or {}
@@ -151,6 +154,10 @@ def build(*, motion: str = "full", length: str = "full", level: str = "full-send
             say="any key ends the show")
     cue(s, "deck", deck=first["name"])
 
+    def ride_caption(card):
+        name = card["title"].lower() if card["name"] in ("gamergirl", "golden-era") else card["name"]
+        return f"bro ride {name}"
+
     # ------------------------------------------------------------------ decks: windows arrive, the deck changes under them
     ride = regular[: (3 if short else 4) if wanted("decks") else 1]
     drip_ok = has.get("drip", False) and not less
@@ -158,7 +165,7 @@ def build(*, motion: str = "full", length: str = "full", level: str = "full-send
     if wanted("decks"):
         hold = (6.5 if less else 4.2) if not short else (5.0 if less else 3.4)
         s = act("decks", 3.2 + hold * len(ride), kicker="LongBoard", title=first["title"],
-                line=_clip(first["blurb"]), say=f"bro ride the {first['name']} deck")
+                line=_clip(first["blurb"]), say=ride_caption(first))
         for i, w in enumerate(WINDOWS):
             cue(s + 0.4 + i * (1.0 if not less else 0.6), "open", win=w, fx=open_fx[i % 3] if drip_ok else "none",
                 close="burn")
@@ -166,7 +173,7 @@ def build(*, motion: str = "full", length: str = "full", level: str = "full-send
             at = s + 3.2 + hold * i - (0.0 if less else 0.3)
             cue(at, "deck", deck=d["name"])
             cue(at, "caption", kicker="LongBoard", title=d["title"], line=_clip(d["blurb"]),
-                say=f"bro ride the {d['name']} deck")
+                say=ride_caption(d))
     else:
         # no deck act: the windows arrive behind the wordmark, so later acts have something to show
         s = acts[0]["start"]
