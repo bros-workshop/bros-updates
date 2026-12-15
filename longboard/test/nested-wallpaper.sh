@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # Wallpaper library, end to end, in a NESTED Hyprland (spawned hidden by the live session, renders the headless
 # output HBRO) with its own ISOLATED Noctalia (sandbox HOME, NOCTALIA_*_HOME, private D-Bus, socket keyed on the
 # nested display) running Top Shelf's plugin, so HyprBro Customize's Wallpapers page renders from the sandbox.
@@ -12,8 +13,6 @@ export TMPDIR="${TMPDIR_LB:-$HOME/.cache/hyprbro/tmp/longboard}"
 OUT="$TMPDIR/nested-wall-$(date +%H%M%S)"
 mkdir -p "$OUT" "$lb/shots"
 . "$here/nested-lib.sh"
-. "$here/canary.sh"
-canary_start "$OUT/canary"
 pass=0 fail=0 NOCT_PID=""
 ok() { pass=$((pass + 1)); printf '  ok   %s\n' "$*"; }
 no() { fail=$((fail + 1)); printf '  FAIL %s\n' "$*"; }
@@ -166,6 +165,5 @@ for name in ("window", "page-wallpapers-1", "page-wallpapers-2", "page-wallpaper
 PY
 
 kill -0 "$NPID" 2>/dev/null && ok "nested Hyprland alive" || no "nested Hyprland died"
-canary_check "$OUT/canary" && ok "canary: real home + live Noctalia untouched" || no "canary: real home changed"
 echo "nested wallpaper: $pass passed, $fail failed  (artifacts: $OUT)"
 [ "$fail" -eq 0 ]

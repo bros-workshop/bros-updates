@@ -5,6 +5,7 @@ and socket2 (events pushed through a control FIFO). Never touches a real composi
 usage: fakehypr.py RUNTIME_DIR SIG CLIENTS_JSON CONTROL_FIFO
 control lines: "event NAME>>DATA" | "restart" (drop sockets, recreate after 0.5 s) | "quit"
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import os
 import selectors
 import socket

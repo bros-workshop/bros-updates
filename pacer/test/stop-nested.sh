@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Stop the nested test instance (SIGTERM = clean shutdown, plugins unloaded gracefully).
 set -uo pipefail
 STATE="${PACER_TEST_STATE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr-pacer-test.env}"

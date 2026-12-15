@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 T_NAME=health
 # shellcheck source=core/test/lib.sh
 . "$(dirname "$0")/lib.sh"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # kickflip/test/nested-test.sh - exercise hypr-kickflip.so in a NESTED Hyprland.
 #
 #   test/nested-test.sh [--so PATH] [--keep] SCENARIO...      (default: basic)
@@ -8,8 +9,7 @@
 # Safety (CHARTER rule 1): talks ONLY to the instance it starts (hyprctl -i <its signature>,
 # WAYLAND_DISPLAY=<its socket>), disables the nested window's output, never exports environment to
 # systemd/dbus (HYPRLAND_NO_SD_*), no Xwayland, no autostart, cursor:sync_gsettings_theme=false, every
-# client gets a scratch XDG_* environment, and only PIDs it started are killed. Refuses to run while a
-# Steam game runs in the live session. One nested compositor at a time.
+# client gets a scratch XDG_* environment, and only PIDs it started are killed. One nested compositor at a time.
 # Frames: plugin:kickflip:debug_dump writes every cube frame as PPM; they are turned into PNG strips in
 # $OUTROOT/<scenario>/ (contact sheets: strip-*.png).
 set -uo pipefail
@@ -40,18 +40,6 @@ mkdir -p "$OUTROOT" "$SANDBOX"/{.config,.cache,.local/share,.local/state} "$SAND
 # harness can wait for / stop exactly the process it started
 SBX=(env -u DISPLAY HOME="$SANDBOX" XDG_CONFIG_HOME="$SANDBOX/.config" XDG_CACHE_HOME="$SANDBOX/.cache"
      XDG_DATA_HOME="$SANDBOX/.local/share" XDG_STATE_HOME="$SANDBOX/.local/state")
-REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
-CANARY="$TMPDIR/.canary"
-canary_start() { touch "$CANARY"; }
-canary_check() { # anything a harness process could have written into the real home since canary_start
-    local hits
-    # ~/.cache/hyprbro is the agents' shared scratch root (this harness's own TMPDIR lives there): not config
-    hits=$(find "$REAL_HOME/.config" "$REAL_HOME/.local/share" "$REAL_HOME/.local/state" "$REAL_HOME/.cache" -maxdepth 3 \
-        -path "$REAL_HOME/.cache/hyprbro" -prune -o -newer "$CANARY" \
-        \( -iname '*kickflip*' -o -iname '*hyprbro*' -o -iname 'quickshell' -o -iname 'hyprland' -o -iname 'kf-test*' -o -path '*/hypr/*' \) -print 2>/dev/null)
-    if [ -n "$hits" ]; then log "CANARY: check these real-home paths (live session or harness?):"; echo "$hits" | sed 's/^/    /'
-    else log "canary: nothing harness-like written under the real home"; fi
-}
 
 LIVE_SIG=${HYPRLAND_INSTANCE_SIGNATURE:-}
 NPID=""; NSIG=""; NSOCK=""; OUT=""
@@ -60,9 +48,6 @@ CLIENT_PIDS=()
 log() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
 
 preflight() {
-    if [ -n "$LIVE_SIG" ] && hyprctl -i "$LIVE_SIG" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-        log "a Steam game is running in your session - not starting a nested Hyprland"; exit 3
-    fi
     [ -f "$SO" ] || { log "missing $SO (make build)"; exit 1; }
     if pgrep -u "$(id -u)" -f "Hyprland -c $CFG" >/dev/null; then log "another kickflip nested Hyprland is running"; exit 3; fi
 }
@@ -1558,7 +1543,6 @@ for s in "${SCENARIOS[@]}"; do
     fi
 done
 preflight
-canary_start
 for s in "${SCENARIOS[@]}"; do
     OUT="$OUTROOT/$s"
     case "$OUT" in "$TMPDIR"/?*) [ -d "$OUT" ] && rm -rf -- "$OUT" ;; *) log "refusing to clear $OUT"; exit 1 ;; esac
@@ -1593,5 +1577,4 @@ for s in "${SCENARIOS[@]}"; do
     [ "$KEEP" = 1 ] && { log "--keep: nested instance $NSIG left running (pid $NPID)"; trap - EXIT; exit 0; }
     stop_nested
 done
-canary_check
 log "done: $OUTROOT"

@@ -1,4 +1,5 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Test-only stand-in for /usr/bin/cp inside t_root_sandbox.sh's user namespace: uid 0 there cannot chown
 # to the host's (unmapped) root, so drop ownership preservation and keep everything else.
 # @CPREAL@ is replaced with the path of a copy of the real cp.

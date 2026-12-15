@@ -780,14 +780,25 @@ def active_evidence(root):
     return {"local": tree(root / DB / "local"), "config": describe(root / CONFIG)}
 
 
+def verify_restored_generation(journal, previous, root, saved):
+    # The root generation can differ from the desktop commit. Compare its
+    # authorization to the protected predecessor and its files to the actual
+    # snapshot, including packages installed between the two updates.
+    expected = {"local": saved["database"]["local"], "config": saved["config"]}
+    require(journal["phase"] == "active" and journal["authorization"] == previous["authorization"]
+            and active_evidence(root) == expected,
+            "Could not confirm the restored BrOS system generation.")
+
+
 def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
             check_processes=no_package_process, failure=False, check_only=False,
-            predecessor=None, transition=None):
+            predecessor=None, transition=None, active_only=False, before_restore=None):
     from fixed_release_apply import checkpoint_dir
     discovery = number is None
     require((discovery and check_only and predecessor and transition)
             or (isinstance(number, str) and re.fullmatch(r"[1-9][0-9]*", number)),
             "Invalid recovery snapshot number.")
+    require(not active_only or discovery, "Active verification only supports discovery.")
     if predecessor is not None:
         require(OID.fullmatch(predecessor), "Invalid predecessor commit.")
     if transition is not None:
@@ -831,6 +842,9 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
         if journal.get("root_hooks") and journal["phase"] != "restored":
             protected_boot(checkpoint, saved)
         if check_only:
+            if active_only:
+                require(journal["phase"] == "active" and journal.get("active_evidence") == active_evidence(root),
+                        "The recorded BrOS package generation is not fully active.")
             require(re.fullmatch(r"[1-9][0-9]*", saved["snapshot"]), "Invalid recorded recovery snapshot.")
             return saved["snapshot"]
         database = owned_tree(root / DB)
@@ -863,6 +877,8 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                 require(shell_evidence(root, pacsaves) == pacsaves,
                         "Saved package configuration changed since the update.")
             if journal["phase"] != "restored":
+                if before_restore:
+                    before_restore(journal)
                 journal["phase"] = "restoring"
                 record(journal_path, journal)
                 restore_shell(root, before, regular)
@@ -896,6 +912,8 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                                "tag": auth["tag"], "active": previous["authorization"]["commit"]}
                     record(state / f"restored-{auth['commit']}.json", receipt)
                     record(journal_path, previous)
+                    if before_restore:
+                        verify_restored_generation(read(journal_path), previous, root, saved)
                 else:
                     journal["phase"] = "restored"
                     record(journal_path, journal)

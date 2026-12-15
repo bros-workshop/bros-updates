@@ -24,7 +24,7 @@ DRIP_NS_BEGIN namespace config {
     // ---- current values, sanitized (clamped, defaults on garbage). Cheap; safe to call every frame.
     bool        enabled();
     const SEffectSelection& selection(bool open);
-    int         fire();          // 0 inferno, 1 spirit, 2 hellfire, 3 palette
+    const SFire& fire();
     float       openDuration();  // seconds, 0 = the effect's own default
     float       closeDuration();
     bool        glitchOptIn();   // glitch / glitch-out may be picked by `random`

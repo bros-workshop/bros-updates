@@ -1,6 +1,7 @@
 """Test driver for the nested shots: opens one of Bro Signal's real dialogs and records what came back.
 
 usage: python3 -I drive.py line|secret|text|blank RESULT.json"""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import hashlib
 import json
 from pathlib import Path

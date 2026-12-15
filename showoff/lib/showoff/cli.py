@@ -9,6 +9,9 @@ from pathlib import Path
 
 from . import director, env, reel
 
+sys.path.insert(0, str(env.COMP_DIR.parent / "core/lib"))
+from product_names import DESKTOP_PET
+
 
 def _size(s: str) -> tuple[int, int]:
     try:
@@ -57,13 +60,13 @@ def print_new_plan(as_json: bool) -> int:
     from . import live
     if str(live.FILM) not in sys.path:
         sys.path.insert(0, str(live.FILM))
-    import sheet                                             # the beat sheet with Bruddy's switches applied
+    import sheet                                             # the beat sheet with the pet’s switches applied
     shots = sheet.load()
     names = {d["id"]: d for d in json.loads((live.FILM / "names.json").read_text())["decks"]}
     total = shots["bars"] * 2.0
     rows = [{"start": (s["bar"] - 1) * 2.0, "seconds": s["bars"] * 2.0, "id": s["id"],
              "title": names.get(s["id"], {}).get("title", {"coldopen": "Cold open", "intro": "Boot", "arcade": "Arcade",
-                                                           "roulette": "Every deck, a bar each", "outro": "Peace out", "pass": "Bruddy: Pass"}.get(s["id"], s["id"])),
+                                                           "roulette": "Every deck, a bar each", "outro": "Peace out", "pass": f"{DESKTOP_PET}: Pass"}.get(s["id"], s["id"])),
              "track": names.get(s["id"], {}).get("track", "")} for s in shots["sections"]]
     if as_json:
         print(json.dumps({"show": "new", "why": "", "total": total, "bars": shots["bars"], "sections": rows}, indent=1))

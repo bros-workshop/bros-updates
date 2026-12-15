@@ -5,6 +5,7 @@ source literals). Nothing here imports another component's code or touches the d
 """
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from . import env
@@ -133,7 +134,8 @@ def drip_close():
 
 def drip_fire():
     return [("inferno", "classic orange fire (default)"), ("spirit", "blue"), ("hellfire", "green"),
-            ("palette", "the deck's rainbow, white-hot cores")]
+            ("palette", "the deck's colors"), ("rainbow", "the same rainbow on every deck"),
+            ("custom", "your own colors from the hot core to the ember edge")]
 
 
 def drip_effects():
@@ -226,9 +228,11 @@ def things():
             if it.get("hidden"):
                 continue
             if len(it["path"].split()) == 1:
-                out.append((it["path"], it.get("summary", "")))
+                name = env.products.DESKTOP_PET.lower() if it["path"] == "bruddy" else it["path"]
+                out.append((name, it.get("summary", "")))
         elif it["kind"] in ("concept", "component"):
-            out.append((it["id"].split(":", 1)[1], it.get("summary") or it.get("headline", "")))
+            name = it["title"].lower() if it["id"] in ("component:bruddy", "concept:lil-bro") else it["id"].split(":", 1)[1]
+            out.append((name, it.get("summary") or it.get("headline", "")))
     seen, uniq = set(), []
     for v, d in out:
         if v not in seen:
@@ -297,14 +301,66 @@ def gtk_themes():
     return sorted(out.items())
 
 
+@lru_cache(maxsize=1)
+def _person_rows():
+    """[(full_key, area, area data, row)] for every person-scoped deck key that has a spoken name (a row outside the deck area)."""
+    from . import setting_catalog
+    out, seen = [], set()
+    for area_name, data in setting_catalog.load()["areas"].items():
+        if area_name == "deck":
+            continue
+        for row in data["keys"].values():
+            key = row.get("full_key", "")
+            if key and key not in seen and setting_catalog._scope(key) == "person":
+                seen.add(key)
+                out.append((key, area_name, data, row))
+    return out
+
+
+def _spoken(text: str) -> str:
+    return " ".join(text.replace(".", " ").replace("_", " ").replace("-", " ").split())
+
+
+def person_settings():
+    """The deck keys that belong to the person on every deck (deck schema x-scope person) and have a spoken name."""
+    return [(key, _spoken(f"{area} {row['key']}")) for key, area, _data, row in _person_rows()]
+
+
+def person_setting_words():
+    """(spoken words, key): the row's area and key ("cursor lean"), its aliases, its area's aliases, and the key
+    words alone when only one person key has them ("lean")."""
+    rows = _person_rows()
+    bare = {}
+    for key, _area, _data, row in rows:
+        bare.setdefault(_spoken(row["key"]), set()).add(key)
+    out = []
+    for key, area, data, row in rows:
+        words = [f"{area} {row['key']}", *row.get("aliases", [])]
+        words += [f"{alias} {row['key']}" for alias in data.get("aliases", [])]
+        if len(bare[_spoken(row["key"])]) == 1:
+            words.append(row["key"])
+        out.extend((spoken, key) for spoken in dict.fromkeys(_spoken(w) for w in words))
+    return out
+
+
+def spoken_person_setting(key: str) -> str:
+    """How a person says one of those keys ("cursor lean"); the key with spaces for one without a row."""
+    return next((spoken for k, spoken in person_settings() if k == key), _spoken(key))
+
+
 PROVIDERS = {
     "cursor-themes": cursor_themes, "icon-themes": icon_themes, "gtk-themes": gtk_themes,
     "decks": decks, "components": components, "installed-components": installed_components,
     "send-levels": send_levels, "drip-open": drip_open, "drip-close": drip_close, "drip-fire": drip_fire,
     "drip-effects": drip_effects, "lift-scenarios": lift_scenarios, "lift-specs": lift_specs,
     "dropin-acts": dropin_acts, "dropin-entrance": dropin_entrance, "deck-keys": deck_keys, "hooks": hooks,
-    "things": things, "moves": moves, "recipes": recipes, "places": places, "key-groups": key_groups, "shells": shells,
+    "person-settings": person_settings, "person-setting-words": person_setting_words, "things": things, "moves": moves, "recipes": recipes, "places": places, "key-groups": key_groups, "shells": shells,
 }
+
+
+def slot_synonyms(raw) -> dict:
+    """A [[slot]]'s `synonyms`: a table, or a provider ("@person-setting-words") of (spoken words, value) pairs."""
+    return dict(provide(raw)) if isinstance(raw, str) else dict(raw or {})
 
 
 def schema_node(key: str) -> dict:

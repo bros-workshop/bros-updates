@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # t_root_sandbox.sh [WORKDIR] — run dropin/hooks/install-root for real, as "root" inside a bwrap user
 # namespace, against scratch copies of every system path it writes:
 #   /boot (fixture limine.conf + whatever limine-mkinitcpio adds), /etc/plymouth, /usr/share/plymouth/themes,

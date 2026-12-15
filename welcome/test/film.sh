@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Short clips of Welcome's best moments, recorded from the hidden nested Hyprland (wf-recorder on the headless
 # output) and turned into animated WebP for welcome/shots/. Never touches the live session.
 #   test/film.sh [SCENE…]   scenes: hello deck glass moves cheer done (default: all)

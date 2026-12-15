@@ -45,9 +45,12 @@ restart_services() {
 switch_to() { # ID: make release/current point at ID (atomic), remember what it was
     local was
     was=$(current)
+    /usr/bin/sync -f -- "$rel/$1" || return 1
     ln -sfn "$1" "$rel/current.new" && mv -Tf "$rel/current.new" "$rel/current" || return 1
-    [ -n "$was" ] && [ "$was" != "$1" ] && echo "$was" >"$rel/previous"
-    return 0
+    if [ -n "$was" ] && [ "$was" != "$1" ]; then
+        printf '%s\n' "$was" >"$rel/previous.new" && mv -Tf "$rel/previous.new" "$rel/previous" || return 1
+    fi
+    /usr/bin/sync -f -- "$rel"
 }
 prune() { # keep current, previous, and roots still used by installed files
     local c p d referenced
@@ -99,8 +102,10 @@ make_release() {
     fi
     if [ -d "$tmp" ]; then
         printf 'commit=%s\ntime=%s\nfrom=%s\n' "$id" "$(date -Is)" "$repo" >"$tmp/.hyprbro-release"
+        /usr/bin/sync -f -- "$tmp"
         rm -rf -- "${rel:?}/$id"
         mv -T "$tmp" "$rel/$id"
+        /usr/bin/sync -f -- "$rel"
     fi
     if [ -n "${HYPRBRO_STAGE_COMMIT:-}" ]; then printf '%s\n' "$id"; return 0; fi
     if [ "$(current)" = "$id" ]; then say "release $id is current"; else switch_to "$id"; say "release $id is current (was: $(cat "$rel/previous" 2>/dev/null || echo none))"; fi
@@ -149,7 +154,16 @@ case "$cmd" in
                     # Its final success line belongs to the installed legacy updater.
                     /usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/service_readiness.py" after-update ||
                         bro_warn "could not check desktop services — see bro doctor"
+                elif [ "${HYPRBRO_UPDATE_WAITS_FOR_SERVICES:-}" != 1 ]; then
+                    # Published 12.1 samples once after restart. Finish the
+                    # target's service handoff before returning to that gate.
+                    /usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/service_readiness.py" prepare-update
                 fi
+                # Published predecessors run this final hook before their own
+                # completion record. The first switch used their older helper.
+                python3 -IB "$HYPRBRO_ROOT/core/lib/release_durability.py" "$repo" "$rel" "$HOME" \
+                    "$HYPRBRO_STATE" "$HYPRBRO_CONFIG" "$HYPRBRO_HYPR" \
+                    "${XDG_CONFIG_HOME:-$HOME/.config}" "${XDG_DATA_HOME:-$HOME/.local/share}"
             fi
             exit
         fi

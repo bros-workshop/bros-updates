@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # scroll-test.sh - HyprBro Customize scrolls (bug: "the Customize sub-menu needs to support scrolling down for
 # overflow menus"). Needs a running test bed (test/testbed.sh start [--two]); touches only the bed's sandbox HOME.
 #

@@ -7,6 +7,7 @@
 # /var/cache/hyprpm/<user>/headersRoot, so the Hyprland include dirs are given explicitly
 # here and pkg-config is only used for the dependencies.
 
+BUILD ?= build
 HYPRLAND_INCLUDE ?= /usr/include/hyprland
 CXX              ?= g++
 HYPRBRO_LIB      ?= $(HOME)/.local/lib/hyprbro
@@ -25,18 +26,26 @@ CXXFLAGS += -DPACER_ALLOWED_MINORS='"$(ALLOWED)"'
 LDFLAGS  += -shared -Wl,--no-undefined-version
 
 SRC := $(wildcard src/*.cpp)
-OBJ := $(patsubst src/%.cpp,build/%.o,$(SRC))
-SO  := build/hypr-pacer.so
+OBJ := $(patsubst src/%.cpp,$(BUILD)/%.o,$(SRC))
+SO  := $(BUILD)/hypr-pacer.so
+
+# test guard (docs/TEST-GUARD.md): refuse test targets outside a disposable home, before any prerequisite builds
+ifneq ($(filter test%,$(MAKECMDGOALS)),)
+$(if $(shell "$(CURDIR)/../tools/testguard" check >/dev/null 2>&1 && echo ok),,$(error hyprbro test guard: refusing to run outside a disposable home; run it as: tools/testguard run make $(MAKECMDGOALS)))
+endif
 
 all: $(SO)
 build: $(SO)
 
+test: check-install
+	@"$(CURDIR)/../tools/testguard" check
+
 # safe to dlopen into the installed Hyprland? (exports, headers == binary, every symbol resolves)
-test: $(SO)
+check-install: $(SO)
 	$(CHECK) $(SO)
 
-build/%.o: src/%.cpp src/Pacer.hpp src/Access.hpp install/tested-minors
-	@mkdir -p build
+$(BUILD)/%.o: src/%.cpp src/Pacer.hpp src/Access.hpp install/tested-minors
+	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(SO): $(OBJ)
@@ -47,7 +56,7 @@ $(SO): $(OBJ)
 # has the old .so mapped keeps working and a config parse never reads a half-written loader.
 # A running Hyprland can never load a new build from a path it already dlopen()ed (C++ plugins stay
 # mapped after unload), hence the per-build file names. The 4 newest builds are kept.
-install: $(SO)
+install: check-install
 	install -d $(PREFIX)
 	install -m 0644 install/pacer-loader.lua $(PREFIX)/loader.lua.new
 	install -m 0644 install/tested-minors $(PREFIX)/tested-minors.new
@@ -64,6 +73,6 @@ uninstall:
 	-rmdir $(PREFIX) 2>/dev/null
 
 clean:
-	rm -rf -- build
+	rm -rf -- $(BUILD)
 
-.PHONY: all build test install uninstall clean
+.PHONY: all build check-install test install uninstall clean

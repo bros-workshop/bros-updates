@@ -219,6 +219,40 @@ bro_release_root() {
     if [ -f "$HYPRBRO_LIB/release/current/.hyprbro-release" ]; then echo "$HYPRBRO_LIB/release/current"; else echo "$HYPRBRO_ROOT"; fi
 }
 
+# bro_build_dir COMP: print a fresh, empty build directory for COMP's install; the staged release tree is read-only
+# source, so every build or generated output goes here, never into "$comp/build". It is
+# $XDG_CACHE_HOME/hyprbro/build/COMP/<commit>.<pid>; directories of earlier attempts whose pid is gone (a cut, a kill)
+# are removed first, and nothing from them is reused. Call it once per COMP per process, then
+# make BUILD="$dir"; call bro_build_done "$dir" after the artifacts are installed (a failed build is kept for
+# inspection until the next attempt). Needs a few hundred MB free there.
+bro_build_dir() {
+    local comp="$1" base id d p dir avail
+    base="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/build/$comp"
+    id=$(sed -n 's/^commit=//p' "$HYPRBRO_ROOT/.hyprbro-release" 2>/dev/null | head -n1)
+    dir="$base/${id:-tree}.$$"
+    # Record only parents we create under the user's home. Uninstall can then
+    # remove them once empty, including after adopting an existing installation.
+    if [[ "$base" == "$HOME/"* ]]; then _bro_mkdirs "$base"; fi
+    mkdir -p -- "$base" 2>/dev/null || { bro_warn "$comp: cannot write ${base/#$HOME/\~}; the install needs a few hundred MB of free space there"; return 1; }
+    for d in "$base"/*.*; do
+        [ -d "$d" ] || continue
+        p=${d##*.}
+        case "$p" in '' | *[!0-9]*) continue ;; esac   # not ours: leave it
+        kill -0 "$p" 2>/dev/null && continue            # a live attempt
+        rm -rf --one-file-system -- "$d"
+    done
+    avail=$(df -Pk -- "$base" 2>/dev/null | awk 'NR==2 {print int($4 / 1024)}')
+    if [ "${avail:-0}" -lt 300 ] || ! mkdir -- "$dir" 2>/dev/null; then
+        bro_warn "$comp: no room to build in ${base/#$HOME/\~} (${avail:-0} MB free); the install needs a few hundred MB of free space there"
+        return 1
+    fi
+    printf '%s\n' "$dir"
+}
+# bro_build_done DIR: remove a build directory bro_build_dir made (only under hyprbro/build).
+bro_build_done() {
+    case "$1" in */hyprbro/build/*/*) rm -rf --one-file-system -- "$1" ;; esac
+}
+
 # bro_run_hook HOOK [ARGS...]: run a runtime HOOK (deck, send, bail, unbail, lift, doctor, rebuilt, ...) in
 # every registered, not-held component that has it, in order. A failing hook is reported and does not stop
 # the others. Returns the number of failures (capped at 124); 125 = refused (half-sandboxed environment).
@@ -333,6 +367,23 @@ bro_live_ok() {
     local real
     real=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)
     [ -n "$real" ] && [ "$(realpath -m "$HOME")" = "$(realpath -m "$real")" ]
+}
+# bro_test_fence PATH: test fence. With HYPRBRO_NO_LIVE=1 or a non-empty HYPRBRO_TEST_SANDBOX, refuse to write
+# any PATH whose realpath lies under the invoking user's real home, unless it also lies under HYPRBRO_TEST_SANDBOX.
+bro_test_fence() {
+    [ "${HYPRBRO_NO_LIVE:-0}" = 1 ] || [ -n "${HYPRBRO_TEST_SANDBOX:-}" ] || return 0
+    local real target
+    real=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)
+    real=$(realpath -m -- "${real:-$HOME}")
+    target=$(realpath -m -- "$1")
+    case "$target/" in "$real/"*) ;; *) return 0 ;; esac
+    if [ -n "${HYPRBRO_TEST_SANDBOX:-}" ]; then
+        local box
+        box=$(realpath -m -- "$HYPRBRO_TEST_SANDBOX")
+        case "$target/" in "$box/"*) return 0 ;; esac
+    fi
+    echo "hyprbro: test fence refused write to $1" >&2
+    return 1
 }
 _bro_eval() {
     bro_live_ok || return 0
@@ -450,6 +501,7 @@ bro_backup() {
 # A different existing DST is backed up first. Unchanged files are left alone (no mtime churn).
 bro_install_file() {
     local src="$1" dst="$2" mode="${3:-0644}"
+    bro_test_fence "$dst" || return 1
     _bro_mkdirs "$(dirname -- "$dst")"
     if [ -f "$dst" ] && cmp -s -- "$src" "$dst"; then
         chmod "$mode" -- "$dst"
@@ -462,6 +514,7 @@ bro_install_file() {
 # bro_write DST [MODE] < content: like bro_install_file, content from stdin.
 bro_write() {
     local dst="$1" mode="${2:-0644}" tmp
+    bro_test_fence "$dst" || return 1
     _bro_mkdirs "$(dirname -- "$dst")"
     tmp="$dst.hyprbro-new.$$"
     cat >"$tmp" || { rm -f -- "$tmp"; return 1; }
@@ -524,6 +577,7 @@ _bro_backup_for_restore() {
 #   not ours (never recorded) → backed up (DST.bak-hyprbro-<time>) and replaced; uninstall restores it
 bro_put() {
     local src="$1" dst="$2" mode="${3:-0644}" new cur old
+    bro_test_fence "$dst" || return 1
     new=$(_bro_sha "$src")
     _bro_mkdirs "$(dirname -- "$dst")"
     if [ -e "$dst" ] || [ -L "$dst" ]; then
@@ -627,6 +681,7 @@ bro_unput_all() {
 bro_fragment() {
     local order="$1" comp="$2" dst tmp luac=""
     dst="$HYPRBRO_HYPR/hyprbro/$order-$comp.lua"
+    bro_test_fence "$dst" || return 1
     _bro_mkdirs "$HYPRBRO_HYPR/hyprbro"
     tmp="$dst.hyprbro-new.$$"
     _bro_generated_text >"$tmp" || { rm -f -- "$tmp"; return 1; }

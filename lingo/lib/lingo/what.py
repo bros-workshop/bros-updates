@@ -40,6 +40,10 @@ def tip(cat, advance: bool = False) -> str | None:
 
 
 # ------------------------------------------------------------------------------------------- overview
+def idea_name(item):
+    return env.products.TUTORIAL_GUIDE.lower() if item["id"] == "concept:lil-bro" else item["id"].split(":", 1)[1]
+
+
 def overview(cat, p) -> list[str]:
     W = _w(p)
     out = [""]
@@ -98,8 +102,9 @@ def overview(cat, p) -> list[str]:
             mv = next((t for t in moves if t["path"] == prim), moves[0] if moves else None)
             label = c.get("title", c["comp"])
             if mv:
-                mtxt = p.accent(term.truncate("bro " + mv["path"], mw - 1))
-                mlen = swidth("bro " + mv["path"])
+                move = env.products.command("bro " + mv["path"])
+                mtxt = p.accent(move if mv["path"] == "bruddy" else term.truncate(move, mw - 1))
+                mlen = swidth(move)
             elif c.get("status") == "building":
                 mtxt, mlen = p.dim("soon"), 4
             else:
@@ -111,7 +116,7 @@ def overview(cat, p) -> list[str]:
                 out.append(" " * (3 + tw + mw) + x)
         out.append("")
     # ideas
-    ideas = [it["id"].split(":", 1)[1] for it in cat.of_kind("concept")]
+    ideas = [idea_name(it) for it in cat.of_kind("concept")]
     out.append(ui.header(p, "words worth knowing", "concept", W))
     out += ui.chips(p, "bro what", ideas, W, indent=3)
     out.append("")
@@ -148,7 +153,7 @@ def _usage(cat, it) -> str:
         parts.append(f"[{n}]" if a.get("optional") else n)
     if it.get("flags"):
         parts.append("[options]")
-    return " ".join(parts)
+    return env.products.command(" ".join(parts))
 
 
 def _values_line(a) -> str:
@@ -179,7 +184,7 @@ def render_item(cat, it, p, others=None) -> list[str]:
         lines.append(p.bold(p.fg(p.mutedc, title.upper())) if p.color else title.upper())
 
     def pairs(rows, maxleft=30):
-        rows = [(command(left), right) for left, right in rows]
+        rows = [(env.products.command(command(left)), right) for left, right in rows]
         lines.extend(ui.twocol(p, rows, inner, indent=0, maxleft=maxleft))
 
     title, right = "", ""
@@ -188,6 +193,7 @@ def render_item(cat, it, p, others=None) -> list[str]:
         if title != "bro " + it["path"]:
             from .settings import help_lines
             return help_lines(title.split()[1:])
+        title = env.products.command(title)
         right = {"read": "just looks", "changes": "changes things", "careful": "careful"}.get(it.get("safety"), "")
         if it.get("hidden"):
             right = "plumbing"
@@ -255,7 +261,7 @@ def render_item(cat, it, p, others=None) -> list[str]:
                 lines.append(ui.keycaps(p, k["chord"]) + "  " + p.markup(k.get("summary", "")))
         if ideas:
             sub("ideas")
-            lines += ui.chips(p, "bro what", [c["id"].split(":", 1)[1] for c in ideas], inner, indent=0)
+            lines += ui.chips(p, "bro what", [idea_name(c) for c in ideas], inner, indent=0)
     elif kind == "recipe":
         title = it.get("task", "")
         if it.get("body"):
@@ -294,7 +300,9 @@ def render_item(cat, it, p, others=None) -> list[str]:
                 form = row["canonical"]["set"]
                 options = form.get("values", {})
                 example = next(iter(options.values()), form["argv"])
-                lines.append(p.accent("bro " + " ".join(example).replace("{value}", "<value>")))
+                if name == "bruddy" or it["key"].startswith("boombox.bruddy-"):
+                    title = env.products.command("bro set " + name + " " + row["key"]).removeprefix("bro set ")
+                lines.append(p.accent(env.products.command("bro " + " ".join(example).replace("{value}", "<value>"))))
                 break
     elif kind == "place":
         title = it.get("thing", "")
@@ -313,7 +321,7 @@ def render_item(cat, it, p, others=None) -> list[str]:
         if it.get("try"):
             sub("try")
             pairs([(c, d) for c, d in it["try"]], maxleft=34)
-    see = [ui.ref_label(cat, r) for r in it.get("see", [])]
+    see = [env.products.command(ui.ref_label(cat, r)) for r in it.get("see", [])]
     if see:
         blank()
         lines += ui.chips(p, "see also", see, inner, indent=0)
@@ -329,14 +337,14 @@ def render_item(cat, it, p, others=None) -> list[str]:
 
 def _others_label(cat, it):
     if it["kind"] == "command":
-        return "bro " + it["path"]
+        return env.products.command("bro " + it["path"])
     if it["kind"] == "key":
         return it["chord"]
     if it["kind"] == "recipe":
         return "how " + it["id"].split(":", 1)[1]
     if it["kind"] == "place":
         return "where " + it["id"].split(":", 1)[1]
-    return it["id"].split(":", 1)[1]
+    return idea_name(it)
 
 
 def _bound(live: list, chord: str):
@@ -384,7 +392,7 @@ def explain(cat, words: list[str], p, as_json=False) -> tuple[list[str], int]:
         return ([json.dumps(exact, indent=2, ensure_ascii=False)] if as_json else render_item(cat, exact, p)), 0
     if len(query) > 2 and (form := sc.shortest(query)) and not as_json:
         from .settings import help_lines
-        return ["bro " + " ".join(form), *help_lines(form)], 0
+        return [env.products.command("bro " + " ".join(form)), *help_lines(form)], 0
     q = " ".join(words)
     kinds = None
     if words and words[0] == "bro" and len(words) > 1:  # `bro what bro deck` = the move, not the idea
@@ -395,6 +403,10 @@ def explain(cat, words: list[str], p, as_json=False) -> tuple[list[str], int]:
     elif q.startswith("where ") and len(words) > 1:
         kinds = {"place"}
         q = q[6:]
+    # A bare name asks about the character. An explicit command still names the old move.
+    if kinds is None and q.casefold() in env.products.spellings(env.products.TUTORIAL_GUIDE):
+        if guide := cat.get("concept:lil-bro"):
+            return ([json.dumps(guide, indent=2, ensure_ascii=False)] if as_json else render_item(cat, guide, p)), 0
     hits = cat.search(q, kinds=kinds, limit=8, include_hidden=True)
     if not hits or hits[0][0] < 200:
         return not_found(cat, q, p), 1
@@ -413,7 +425,7 @@ def listing(cat, kind_word: str, p) -> tuple[list[str], int]:
     W = _w(p)
     out = ["", ui.header(p, kind_word, kind, W)]
     if kind == "command":
-        rows = [("bro " + it["path"], it.get("summary", "")) for it in cat.live_commands()]
+        rows = [(env.products.command("bro " + it["path"]), it.get("summary", "")) for it in cat.live_commands()]
     elif kind == "key":
         rows = [(it["chord"], it.get("summary", "")) for it in cat.of_kind("key")]
     elif kind == "recipe":
@@ -421,9 +433,9 @@ def listing(cat, kind_word: str, p) -> tuple[list[str], int]:
     elif kind == "place":
         rows = [(it["id"].split(":", 1)[1], it.get("thing", "")) for it in cat.of_kind("place")]
     elif kind == "component":
-        rows = [(it["comp"], it.get("summary", "")) for it in cat.of_kind("component")]
+        rows = [(it["title"] if it["comp"] == "bruddy" else it["comp"], it.get("summary", "")) for it in cat.of_kind("component")]
     else:
-        rows = [(it["id"].split(":", 1)[1], it.get("summary") or it.get("headline", "")) for it in cat.of_kind(kind)]
+        rows = [(idea_name(it), it.get("summary") or it.get("headline", "")) for it in cat.of_kind(kind)]
     out += ui.twocol(p, rows, W, indent=3, maxleft=30)
     out.append("")
     return out, 0

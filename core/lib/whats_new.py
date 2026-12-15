@@ -6,14 +6,14 @@ import re
 import sys
 import tomllib
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_names import load_display_names, notes_heading, release_tag
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def version_id(value):
-    match = re.fullmatch(r"v?([0-9]{4}\.[0-9]{2}\.[0-9]+)", value)
-    if not match:
-        raise ValueError(f"Invalid BrOS release version {value!r}")
-    return match[1]
+    return release_tag(value)[1:]
 
 
 def plain_line(value):
@@ -49,8 +49,8 @@ def load_pending(directory):
     return entries
 
 
-def assemble(version, entries):
-    sections = [f"BrOS {version_id(version)}"]
+def assemble(version, entries, *, root=ROOT):
+    sections = [notes_heading(version, load_display_names(root))]
     small = []
     for entry in entries:
         if entry["type"] == "feature":
@@ -64,12 +64,17 @@ def assemble(version, entries):
 
 
 def release_text(root, version):
-    version = version_id(version)
-    path = root / "core/whats-new/releases" / f"{version}.txt"
-    try:
-        return path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        raise ValueError(f"No what's-new notes are available for BrOS {version}.") from None
+    # Older notes tooling used a padded month. Keep those archived paths
+    # readable while giving the canonical updater version priority.
+    version = version_id(re.sub(r"^(v?20[0-9]{2}\.)0([1-9]\.)", r"\1\2", version))
+    year, month, patch = version.split(".")
+    directory = root / "core/whats-new/releases"
+    for name in dict.fromkeys((version, f"{year}.{month.zfill(2)}.{patch}")):
+        try:
+            return (directory / f"{name}.txt").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue
+    raise ValueError(f"No what's-new notes are available for BrOS {version}.")
 
 
 def installed(argv, root=ROOT):
@@ -107,6 +112,7 @@ def main():
                     raise ValueError("No pending what's-new entries to assemble.")
                 sys.stdout.write(assemble(args.version, entries))
             else:
+                load_display_names(ROOT)
                 print(f"What's-new entries: {len(entries)} valid")
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")

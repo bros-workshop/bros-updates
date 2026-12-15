@@ -14,6 +14,11 @@
 #                       limine/ (gen_limine.py output), initramfs.img (mkinitcpio with hyprbro-plymouth-test)
 set -euo pipefail
 work=$(readlink -f "$1") scen=$2 secs=${3:-20}
+if [[ -e /etc/bros-workspace.active || -L /etc/bros-workspace.active ]]; then
+    /usr/local/libexec/bros-workspace check "$work"
+elif [[ -d /srv/agent-workspace/${USER:?}/scratch && -z ${BROS_WORKSPACE_LEGACY_NOTICE:-} ]]; then
+    printf '%s\n' 'BrOS workspace manager is not active on this host; using legacy scratch and VM lock.' >&2
+fi
 kver=${KVER:-$(uname -r)}
 kernel=/usr/lib/modules/$kver/vmlinuz
 shots="$work/shots-$scen"; mkdir -p "$shots"
@@ -116,7 +121,19 @@ mcopy -i "$disk@@$off" "$kernel" ::/vmlinuz
 mcopy -i "$disk@@$off" "$work/initramfs.img" ::/initramfs.img
 
 # ---------------------------------------------------------------- run
-mon="$work/mon-$scen.sock"
+# Long workspace and scenario names can exceed AF_UNIX's 107-byte limit.
+mon_dir=$(mktemp -d "${HYPRBRO_TEST_RUNTIME:-/tmp}/dropin.XXXXXXXX")
+mon="$mon_dir/monitor.sock"
+qpid=
+cleanup() {
+    if [ -n "$qpid" ]; then
+        kill "$qpid" 2>/dev/null || true
+        wait "$qpid" 2>/dev/null || true
+    fi
+    rm -f "$mon"
+    rmdir "$mon_dir"
+}
+trap cleanup EXIT
 extra=()
 [ "$scen" = luks ] && extra+=(-drive "file=$work/luks.img,format=raw,if=virtio")
 res=${RES:-1920x1080}
@@ -124,13 +141,13 @@ nice -n 10 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 1536 -smp 2 \
     -drive if=pflash,format=raw,readonly=on,file="$ovmf_code" \
     -drive if=pflash,format=raw,file="$work/vars-$scen.fd" \
     -drive file="$disk",format=raw,if=virtio "${extra[@]}" \
-    -device VGA,edid=on,xres=${res%x*},yres=${res#*x} -display none -no-reboot \
+    -device VGA,edid=on,xres=${res%x*},yres=${res#*x} -display none -nic none -no-reboot \
     -monitor unix:"$mon",server,nowait -serial file:"$work/serial-$scen.log" &
 qpid=$!
-trap 'kill $qpid 2>/dev/null || true' EXIT
 mcmd() { printf '%s\n' "$1" | socat - UNIX-CONNECT:"$mon" >/dev/null 2>&1 || true; }
 type_text() { local s=$1 i c; for ((i = 0; i < ${#s}; i++)); do c=${s:i:1}; mcmd "sendkey $c"; sleep 0.15; done; }
 for _ in $(seq 50); do [ -S "$mon" ] && break; sleep 0.1; done
+[ -S "$mon" ] || { echo "QEMU monitor did not start" >&2; exit 1; }
 start=$(date +%s%3N)
 n=0
 while :; do
@@ -155,7 +172,8 @@ while :; do
     sleep 0.5
 done
 mcmd quit
-wait $qpid 2>/dev/null || true
+wait "$qpid"
+qpid=
 # FULL=1 keeps a full-resolution PNG of every dump in shots-SCENARIO/full/ (pixel comparisons)
 [ "${FULL:-0}" = 1 ] && mkdir -p "$shots/full"
 for f in "$shots"/*.ppm; do

@@ -1,10 +1,14 @@
-"""Bruddy's only persistent state is the person's choices."""
+"""The desktop pet's only persistent state is the person's choices."""
 import argparse
 import fcntl
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "core/lib"))
+from product_names import DESKTOP_PET
 
 DEFAULTS = {
     "enabled": "off",
@@ -53,16 +57,16 @@ def save(path, values):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="bro bruddy")
+    parser = argparse.ArgumentParser(prog=f"bro {DESKTOP_PET.lower()}")
     sub = parser.add_subparsers(dest="action")
-    get = sub.add_parser("get", help="see a Bruddy setting")
+    get = sub.add_parser("get", help=f"see a {DESKTOP_PET} setting")
     get.add_argument("key", nargs="?", choices=VALUES)
-    set_ = sub.add_parser("set", help="change a Bruddy setting")
+    set_ = sub.add_parser("set", help=f"change a {DESKTOP_PET} setting")
     set_.add_argument("key", choices=VALUES)
     set_.add_argument("value")
-    sub.add_parser("pick", help="pick up Bruddy for a moment")
-    sub.add_parser("hide", help="hide Bruddy for this session")
-    sub.add_parser("return", help="bring Bruddy back")
+    sub.add_parser("pick", help=f"pick up {DESKTOP_PET} for a moment")
+    sub.add_parser("hide", help=f"hide {DESKTOP_PET} for this session")
+    sub.add_parser("return", help=f"bring {DESKTOP_PET} back")
     return parser
 
 
@@ -86,6 +90,6 @@ def main():
             runtime = Path(os.environ["XDG_RUNTIME_DIR"]) / "hyprbro"
             signature = os.getenv("HYPRLAND_INSTANCE_SIGNATURE", "")
             if not signature or "/" in signature:
-                parser.error("Bruddy needs a running desktop")
+                parser.error(f"{DESKTOP_PET} needs a running desktop")
             runtime.mkdir(mode=0o700, exist_ok=True)
             save(runtime / f"bruddy-action.{signature}", {"action": args.action})

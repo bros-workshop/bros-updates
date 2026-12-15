@@ -3,6 +3,7 @@
     welcome_check.py OUT NAME PIECE TRACE LINGO      -> prints findings, exit 0 when the run is clean
     welcome_check.py --shots OUT DST PREFIX          -> window crops of every run as small WebPs in DST
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import os
 import re
 import sys

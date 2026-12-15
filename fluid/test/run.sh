@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # fluid/test/run.sh [SUITE...] — Fluid's offline tests. Everything runs from `env -i` in throwaway homes under
 # ~/.cache/hyprbro/tmp/fluid/test: no Wayland, no Hyprland, no D-Bus, no real systemctl (a fake one records calls),
-# HYPRBRO_NO_LIVE=1 except where the live path is tested against the fake. A canary checks the real
-# ~/.config/cursor-fluid before/after. Renders use tools/lookbook (EGL surfaceless): no compositor, no window.
+# HYPRBRO_NO_LIVE=1 except where the live path is tested against the fake.
+# Renders use tools/lookbook (EGL surfaceless): no compositor, no window.
 #   patches  the committed cursor-fluid.c == the patch script applied to the pre-looks source (and to upstream, if
 #            ~/.local/src/cursor-fluid is here); the script is idempotent
 #   classic  classic renders bit-identical to the pre-looks build (two cursor paths, 20 frames)
@@ -32,8 +33,6 @@ want() { [ ${#SUITES[@]} -eq 0 ] || [[ " ${SUITES[*]} " == *" $1 "* ]]; }
 SUITES=("$@")
 
 REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
-canary() { find "$REAL_HOME/.config/cursor-fluid" "$REAL_HOME/.local/lib/hyprbro/fluid" -maxdepth 1 -type f -printf '%p %s %T@\n' 2>/dev/null | sort; }
-canary >"$W/canary.before"
 
 # a throwaway home with fluid "installed": your config = config.default, the repo build in $HYPRBRO_LIB
 home_new() { # NAME -> path
@@ -242,8 +241,8 @@ if want cli; then
     B set look silk >"$W/set2.txt" 2>&1
     check "idempotent: already silk" grep -q "already silk" "$W/set2.txt"
     check "idempotent: file not rewritten" test "$(stat -c %Y.%s "$h/.config/cursor-fluid/config.look")" = "$m1"
-    check "unknown look refused" sh -c "! $(printf '%q ' env -i PATH=/usr/bin:/bin HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_STATE_HOME="$h/.local/state" XDG_DATA_HOME="$h/.local/share" XDG_CACHE_HOME="$h/.cache" HYPRBRO_NO_LIVE=1 "$repo/bin/bro" plasma set look tornado)"
     B set look tornado >"$W/bad.txt" 2>&1
+    check "unknown look refused" test "$?" -ne 0
     check "unknown look: says which exist" grep -q "looks: classic, silk, storm, ink, neon" "$W/bad.txt"
     check "unknown look: file unchanged" test "$(stat -c %Y.%s "$h/.config/cursor-fluid/config.look")" = "$m1"
     B set swirl more >/dev/null 2>&1
@@ -555,8 +554,6 @@ if want preview; then
     fi
 fi
 
-canary >"$W/canary.after"
-if cmp -s "$W/canary.before" "$W/canary.after"; then ok; else no "the real ~/.config/cursor-fluid or lib changed during the tests!"; diff "$W/canary.before" "$W/canary.after"; fi
 find "$fluid/lib" -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null
 printf 'fluid tests: %d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
 [ "$FAIL" = 0 ]

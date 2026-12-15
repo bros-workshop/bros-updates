@@ -14,6 +14,9 @@ import sys
 import tempfile
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import roles
+
 MANIFEST = "core/update/system-packages.json"
 BUNDLE = "core/update/packages"
 MAX_MANIFEST = 128 * 1024
@@ -172,6 +175,10 @@ def needed(manifest, runner=subprocess.run, pacman=("pacman",), vercmp="vercmp")
 def check_pins(entries, *trees):
     pins = {line.split()[0] for tree in trees for line in (tree / "core/pin/versions.lock").read_text().splitlines()
             if line.split() and not line.startswith("#")}
+    for name in tuple(pins):
+        role = roles.role_of(name)
+        if role:
+            pins |= set(roles.names(role))
     overlap = pins & {entry["name"] for entry in entries}
     if overlap:
         raise PackageError(f"A change to {', '.join(sorted(overlap))} requires a coordinated Hyprland system upgrade.")

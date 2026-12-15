@@ -55,7 +55,7 @@
           "set": [
             "bro",
             "update",
-            "set-source",
+            "source",
             "{value}"
           ],
           "preview": {
@@ -72,7 +72,7 @@
           "set": [
             "bro",
             "update",
-            "set-channel",
+            "channel",
             "{value}"
           ],
           "choices": [

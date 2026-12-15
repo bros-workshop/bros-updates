@@ -45,9 +45,14 @@ def chooser(app, window, folder=False, image=False):
     dialog.present()
 
 
-def color_chooser(app, mode):
+def color_chooser(app, mode, initial):
     alpha = mode == "color-alpha"
     dialog = Gtk.ColorChooserDialog(title="Choose a color", application=app, modal=True, use_alpha=alpha)
+
+    if initial:
+        color = Gdk.RGBA()
+        if color.parse(initial):
+            dialog.set_rgba(color)
 
     def selected(dialog, response):
         if response == Gtk.ResponseType.OK:
@@ -61,9 +66,9 @@ def color_chooser(app, mode):
     dialog.present()
 
 
-def activate(app, mode):
+def activate(app, mode, initial):
     if mode in ("color", "color-alpha"):
-        color_chooser(app, mode)
+        color_chooser(app, mode, initial)
         return
     if mode in ("folder", "image"):
         chooser(app, None, folder=mode == "folder", image=mode == "image")
@@ -87,5 +92,5 @@ def activate(app, mode):
 
 if __name__ == "__main__":
     app = Gtk.Application(application_id="org.hyprbro.CustomizePicker", flags=Gio.ApplicationFlags.NON_UNIQUE)
-    app.connect("activate", activate, sys.argv[1])
+    app.connect("activate", activate, sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
     sys.exit(app.run([sys.argv[0]]))

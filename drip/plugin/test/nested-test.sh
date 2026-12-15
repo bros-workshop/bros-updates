@@ -1,15 +1,16 @@
 #!/bin/bash
+. "$(dirname "$0")/../../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # plugin/test/nested-test.sh - test hypr-drip in a NESTED Hyprland (a window on your screen).
 #
 #   plugin/test/nested-test.sh [--so PATH] SCENARIO...     (default SCENARIO: basic)
 #   scenarios: basic open-stardust open-liquid open-portal open-glitch close-scatter close-glitch-out close-burn-spirit
 #              openclose rapid wsswitch perapp reload unload floatfs monitor excluded liquid-float keep-popin silent
-#              inert-shader inert-symbol damageprobe slowopen slowopen2 pace xray shuffle hot-swap
+#              inert-shader inert-symbol damageprobe slowopen slowopen2 pace xray shuffle hot-swap fire-presets
 #
 # Safety: talks to the nested instance ONLY (hyprctl -i <its signature>, WAYLAND_DISPLAY=<its socket>).
 # It never loads/dispatches anything into your real session, never exports environment to systemd/dbus
 # (a nested Hyprland has no seat session, and HYPRLAND_NO_SD_VARS is set on top), runs no autostart,
-# and only ever kills the Hyprland PID it started itself. Refuses to start while a Steam game runs.
+# and only ever kills the Hyprland PID it started itself.
 # Frames land in out/plugin-nested/<scenario>/*.png, the nested Hyprland log next to them.
 # The nested instance runs with HYPRBRO_SENTINEL=off and a scratch HYPRBRO_DRIP_STATE_DIR, so a crash of the
 # test instance can never trip the real session's crash guard.
@@ -37,10 +38,6 @@ GRIM_PIDS=(); CLIENT_PIDS=()
 log() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
 
 preflight() {
-    # read-only look at the live session: do not pop a window over a game
-    if [ -n "$LIVE_SIG" ] && hyprctl -i "$LIVE_SIG" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-        log "a Steam game is running in your session - not starting a nested Hyprland"; exit 3
-    fi
     [ -f "$SO" ] || { log "missing $SO (run make plugin)"; exit 1; }
     env -u DISPLAY "${JAIL[@]}" HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_TARGET=1 Hyprland --verify-config -c "$CFG" 2>&1 | grep -q "^config ok" \
         || { log "nested config does not verify"; exit 1; }
@@ -372,6 +369,103 @@ sc_close-scatter() { close_effect scatter; }
 sc_close-glitch-out() { close_effect glitch-out; }
 sc_close-burn-spirit() { load_plugin; cfg 'fire = "spirit"'; open_term dripA; open_term dripB; sleep 1.0; close_cls dripA; burn_sequence C 0.3 0.6 0.9 1.3; finish_shots; }
 
+cfgfor_fire-presets() (
+    set -e
+    local fire
+    fire=$(jq -er '.drip.fire' "$ROOT/../longboard/decks/golden-era/deck.json")
+    local path="$NH/fire-presets.lua"
+    printf 'dofile([==[%s]==])\n' "$CFG" > "$path"
+    printf 'if hl.get_config("plugin.drip.fire") ~= nil then hl.config({plugin={drip={fire="%s",sound=false}}}) end\n' "$fire" >> "$path"
+    printf '%s\n' "$path"
+)
+
+# Render real closes from a pristine plugin. The immediate close after a
+# setting change exercises the Inferno fallback on a cold program cache.
+sc_fire-presets() (
+    set -e
+    load_plugin
+    hc plugin list | grep -F 'hypr-drip'
+    local golden="$ROOT/../longboard/decks/golden-era/deck.json"
+    local zalgo="$ROOT/../longboard/decks/zalgo/deck.json"
+    local preset fire variant frame palette custom
+    palette=$(jq -er '.palette.rainbow | join(" ")' "$zalgo")
+    custom=$(jq -er '.drip.fire | join(" ")' "$zalgo")
+    cfg "open = \"none\", close = \"burn\", sound = false, blur = false, close_duration = 1.2, debug_seed = 0.4, palette = \"$palette\""
+
+    capture_close() {
+        local label=$1 cls=$2
+        shot_sync "$label-before"
+        close_cls "$cls"
+        # Close is a request to the Wayland client. Begin timing the captures
+        # only when Drip actually owns the closing snapshot.
+        local started=false
+        for _ in {1..70}; do
+            if hc rollinglog | grep -F "burn $cls:" >/dev/null; then
+                started=true
+                break
+            fi
+            sleep .02
+        done
+        if ! "$started"; then log "Drip did not adopt $cls before capture"; return 1; fi
+        for frame in {1..5}; do
+            sleep .12
+            shot_sync "$label-burn-$frame"
+        done
+        sleep .8
+        shot_sync "$label-after"
+        finish_shots
+        python3 -I "$ROOT/plugin/test/fire-frames.py" "$OUT" "$label"
+    }
+
+    shot_sync cold-zalgo-backdrop
+    open_static dripFireCold -o background='#596773' -o foreground='#ffffff'
+    hc clients -j | jq -e 'any(.[]; .class == "dripFireCold" and .mapped)' >/dev/null
+    cfg "fire = \"$custom\""
+    capture_close cold-zalgo dripFireCold
+
+    for preset in ${DRIP_FIRE_PRESETS:-golden-era zalgo inferno spirit hellfire palette custom}; do
+        case "$preset" in
+            golden-era) variant=3; fire=$(jq -er '.drip.fire' "$golden") ;;
+            rainbow) variant=3; fire=rainbow ;;
+            zalgo) variant=4; fire=$custom ;;
+            custom)
+                variant=4
+                fire=$(jq -er '.sections[].options[] | select(.key == "fire_colors") | .default | join(" ")' "$ROOT/customize/drip.json") ;;
+            inferno) variant=0; fire=$preset ;;
+            spirit) variant=1; fire=$preset ;;
+            hellfire) variant=2; fire=$preset ;;
+            palette) variant=3; fire=$preset ;;
+            *) log "unknown Fire preset $preset"; return 1 ;;
+        esac
+        cfg "fire = \"$fire\""
+        log "close $preset with fire $fire"
+        # Query the plugin without needing damage, a new frame, or stderr.
+        local fire_status ready=false deadline=$((SECONDS + 7))
+        while (( SECONDS < deadline )); do
+            fire_status=$(hc -j dripfire)
+            if jq -e --argjson variant "$variant" '.variant == $variant and .status == "ready"' <<<"$fire_status" >/dev/null; then
+                ready=true
+                break
+            fi
+            if jq -e --argjson variant "$variant" '.variant == $variant and .status == "failed"' <<<"$fire_status" >/dev/null; then
+                log "fire $preset failed to prepare ($fire_status)"
+                return 1
+            fi
+            sleep .05
+        done
+        if ! "$ready"; then log "fire $preset readiness timed out ($fire_status)"; return 1; fi
+        shot_sync "$preset-backdrop"
+        open_static "dripFire-$preset" -o background='#596773' -o foreground='#ffffff'
+        hc clients -j | jq -e --arg cls "dripFire-$preset" 'any(.[]; .class == $cls and .mapped)' >/dev/null
+        capture_close "$preset" "dripFire-$preset"
+    done
+    {
+        cat "$XDG_RUNTIME_DIR/hypr/$NSIG/hyprland.log"
+        hc rollinglog
+    } > "$OUT/fire-events.txt"
+    python3 -I "$ROOT/plugin/test/fire-frames.py" --timing "$OUT/fire-events.txt" ${DRIP_FIRE_PRESETS:-golden-era zalgo inferno spirit hellfire palette custom}
+)
+
 sc_openclose() { # open, then close while the drop-in still plays; then close another one right after it mapped
     load_plugin
     open_term dripA
@@ -604,7 +698,7 @@ sc_hot-swap() (
 )
 
 for s in "${SCENARIOS[@]}"; do
-    if [[ "$s" == shuffle || "$s" == hot-swap ]]; then
+    if [[ "$s" == shuffle || "$s" == hot-swap || "$s" == fire-presets ]]; then
         if [[ "$(realpath "$XDG_RUNTIME_DIR")" == "/run/user/$(id -u)" ||
               "${WAYLAND_DISPLAY:-}" == */* || ! -S "$XDG_RUNTIME_DIR/${WAYLAND_DISPLAY:-}" || -n "$LIVE_SIG" ]]; then
             log "$s requires a private parent compositor and runtime directory"; exit 1
@@ -620,6 +714,10 @@ for s in "${SCENARIOS[@]}"; do
     start_nested
     "sc_$s"
     scenario_status=$?
+    if [[ "$scenario_status" != 0 && "$s" == fire-presets ]]; then
+        hc rollinglog > "$OUT/fire-events.txt" || true
+        exit "$scenario_status"
+    fi
     if [[ "$scenario_status" != 0 && ( "$s" == shuffle || "$s" == hot-swap ) ]]; then exit "$scenario_status"; fi
     sleep 0.3
     alive_check

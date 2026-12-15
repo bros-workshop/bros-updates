@@ -1,10 +1,12 @@
 """Settings, release assets and event-policy tests with no audio."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 
 import contextlib
 import hashlib
 import io
 import json
 import os
+import socket
 import sys
 import tempfile
 import unittest
@@ -14,7 +16,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from boombox_cli import preview
+from boombox_cli import await_ready, preview
 from daemon import Watcher
 from events import CHIMES, EVENTS, MEDLEY, PACKS, RECORDED_PACKS
 from first_boot import Arrival, consume, eligible
@@ -23,6 +25,27 @@ from settings import CONFIG_FILE, GOOD_CONFIG, STATE, PlaybackSettings, config_s
 from tools.render import RATE, join_cues, synth, true_peak
 
 import numpy as np
+
+
+class StartupTests(unittest.TestCase):
+    def test_startup_waits_for_a_listening_socket_without_playing_anything(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as temporary, socket.socket(
+            socket.AF_UNIX, socket.SOCK_DGRAM
+        ) as listener:
+            state = Path(temporary)
+            endpoint = state / "control"
+
+            def start_listener(_seconds):
+                listener.bind(str(endpoint))
+
+            with (patch("boombox_cli.STATE", state), patch("boombox_cli.SOCKET", endpoint),
+                  patch("boombox_cli.load", return_value={"pack": "glass"}),
+                  patch("boombox_cli.time.sleep", side_effect=start_listener) as wait):
+                self.assertEqual(await_ready(), 0)
+                wait.assert_called_once()
+            listener.setblocking(False)
+            with self.assertRaises(BlockingIOError):
+                listener.recv(1)
 
 
 class SettingsTests(unittest.TestCase):

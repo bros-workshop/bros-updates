@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# topshelf/tools/compose-r2.sh - round-2 boards in topshelf/shots/ from the test-bed captures (test/r2-proof.sh,
+# topshelf/tools/compose-r2.sh - round-2 boards in topshelf/shots/ from the test-bed captures (test/r2-proof.sh, since retired; test/testbed.sh is the current test bed,
 # test/shoot.sh r2bar r2charge r2notify r2panels vizstill). Every pixel is a real test-bed screenshot.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

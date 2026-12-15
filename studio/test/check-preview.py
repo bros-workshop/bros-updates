@@ -1,4 +1,5 @@
 """Exercise preview evidence without running a renderer or owner setter."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import hashlib
 import json
 from pathlib import Path
@@ -166,8 +167,16 @@ class PreviewEvidence(TestCase):
     def test_missing_volume_evidence_creates_an_actionable_finding(self):
         evidence = check.runtime_evidence()
         evidence.pop(("boombox", "volume", "null"), None)
+        pages = check.source_pages()
+        # Volume also ships a poster. Exercise the gap with both sources absent.
+        for _, page in pages:
+            if page["id"] == "boombox":
+                for option in check.raw_options(page):
+                    if option["key"] == "volume":
+                        option.pop("preview", None)
         rows = []
-        with patch.object(check, "runtime_evidence", return_value=evidence):
+        with (patch.object(check, "runtime_evidence", return_value=evidence),
+              patch.object(check, "source_pages", return_value=pages)):
             _, findings = check.audit(rows)
         row = next(r for r in rows if r["subject"] == "boombox.volume")
         self.assertEqual(row["status"], "unverified_runtime")

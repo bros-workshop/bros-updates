@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # Plays the tutorial for real in a HIDDEN nested Hyprland and keeps a screenshot of every explanation.
 #
 #   walkthrough/test/nested.sh [files|terminal|fixing|all] [SPEED]      SPEED < 1 plays faster (default 0.35)
@@ -8,7 +9,7 @@
 # - a sandbox HOME (all XDG dirs inside) with a few folders to show; stubs first on PATH for pacman, systemctl,
 #   journalctl, coredumpctl, bootctl, sudo and bro (system tools never run on the host from a test);
 # - checks afterwards: the tutorial's windows are gone, the practice folder is gone, the guest Dolphin profile
-#   never wrote into the sandbox's own Dolphin config, and the real home's Dolphin config is untouched.
+#   never wrote into the sandbox's own Dolphin config.
 # Artifacts: ${TMPDIR:-/tmp}/bros-walkthrough/nested-HHMMSS/{shots,contact.png,*.log}
 set -uo pipefail
 # The whole script is one block: bash reads all of it before running any, so an edit while it runs can't
@@ -29,9 +30,6 @@ no() { fail=$((fail + 1)); printf '  FAIL %s\n' "$*"; }
 nlog() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
 
 REAL_HOME="$(getent passwd "$(id -u)" | cut -d: -f6)"
-canary() { for p in "$REAL_HOME/.config/dolphinrc" "$REAL_HOME/.local/state/dolphinstaterc" "$REAL_HOME/.local/share/user-places.xbel"; do
-    if [ -e "$p" ]; then stat -c '%n %s %Y' "$p"; else echo "absent $p"; fi; done; ls -d "$REAL_HOME"/bro-practice* 2>/dev/null; }
-canary >"$OUT/canary.before"
 
 # ---- sandbox home: folders worth showing
 mkdir -p "$SB"/{Downloads,Documents,Pictures,Music,Videos,Desktop} "$SB/.config/hyprbro" "$SB/.config/fish" "$SB/.config/uwsm" \
@@ -61,9 +59,6 @@ STUBPATH="$OUT/stubs"
 
 # ---- the nested compositor, hidden, with a private bus
 [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || { nlog "needs a live Hyprland to host the hidden nested one"; exit 3; }
-if hyprctl -i "$HYPRLAND_INSTANCE_SIGNATURE" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-    nlog "a Steam game is running in the live session - not starting a nested Hyprland"; exit 3
-fi
 NPID="" NSIG="" NSOCK=""
 cleanup() {
     if [ -n "$NPID" ] && kill -0 "$NPID" 2>/dev/null; then
@@ -165,8 +160,6 @@ ls -d "$SB"/bro-practice* >/dev/null 2>&1 && no "practice folder left behind" ||
 [ "$(sha256sum "$SB/.config/dolphinrc" 2>/dev/null | cut -c1-16)" = "$sbrc_before" ] && ok "your Dolphin settings untouched (guest profile)" || no "the sandbox dolphinrc changed"
 layers=$(nhc layers -j 2>/dev/null | grep -c bro-tutorial)
 [ "$layers" = 0 ] && ok "the overlay is gone" || no "overlay layer still mapped"
-canary >"$OUT/canary.after"
-diff -q "$OUT/canary.before" "$OUT/canary.after" >/dev/null && ok "real home untouched" || { no "real home changed"; diff "$OUT/canary.before" "$OUT/canary.after"; }
 grep -E "using D-Bus|quit:" "$OUT/director.log" 2>/dev/null | head -5
 
 # ---- a contact sheet

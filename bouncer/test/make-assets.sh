@@ -1,4 +1,5 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # test/make-assets.sh OUTDIR - builds a fake "desktop" (for the lock animation's capture) from the
 # synthetic drip test assets, and picks a wallpaper. Nothing personal ends up in test renders.
 set -euo pipefail

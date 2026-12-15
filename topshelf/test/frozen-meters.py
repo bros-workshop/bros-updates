@@ -2,6 +2,7 @@
 """Run inside a fresh TS-1 cockpit test bed: topshelf/test/testbed.sh run python3 -B topshelf/test/frozen-meters.py.
 Requires the Bouncer test binaries. Only the Noctalia and Hyprland owned by this sandbox may be used.
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 from pathlib import Path

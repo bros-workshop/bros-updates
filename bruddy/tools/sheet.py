@@ -60,7 +60,7 @@ def main(out):
     rig.set_body()
     W = 1900
     sheet = Image.new("RGBA", (W, 3000), BG)
-    sheet = text(sheet, "Bruddy  ·  character sheet  ·  round 4", 30, 46, 26, (0.93, 0.94, 0.97, 1), True)
+    sheet = text(sheet, "Little Bro  ·  character sheet  ·  round 4", 30, 46, 26, (0.93, 0.94, 0.97, 1), True)
     sheet = text(sheet, "chubby 0.2 (the house default; see bodies.webp for 0..1). Heads ARE the deck effect, and the face is made of it. "
                  "96 px = feet to the top of the effect at 1x.", 30, 72, 13)
     # A body

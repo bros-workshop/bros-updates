@@ -1,5 +1,6 @@
 """The installed protocol for authenticating and launching a Stable release."""
 from contextlib import contextmanager
+import errno
 import hashlib
 import io
 import os
@@ -14,13 +15,28 @@ ANCHOR = (
     'bros namespaces="git" ssh-ed25519 '
     'AAAAC3NzaC1lZDI1NTE5AAAAIKiTNZiynu5HGwgZc5DM58gZyRaTeANaygXyXs6VJj/R\n'
 )
-BUNDLE_LIMIT = 256 * 1024**2
+# A sanity ceiling for the one-commit pack staged for the root helper, not a
+# product limit (4 GiB - 1, the FAT32 file limit). Machines still running the
+# 12.0 or 12.1 root helper keep that helper's own fixed 256 MiB cap.
+STAGED_PACK_CEILING = 4 * 1024**3 - 1
+SPACE_MARGIN = 256 * 1024**2
+NO_SPACE = "There isn't enough free space on this computer to prepare the update. Free up some space and try again."
 DIRECTORY = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_RDONLY
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def free_bytes(path):
+    stats = os.statvfs(path)
+    return stats.f_bavail * stats.f_frsize
+
+
+def require_space(path, size):
+    """Refuse plainly when `path`'s disk cannot hold `size` bytes and a margin."""
+    require(free_bytes(path) >= size + SPACE_MARGIN, NO_SPACE)
 
 
 def digest(path):
@@ -43,7 +59,7 @@ def directory(path):
         os.close(fd)
 
 
-def copy_input(stage_fd, name, destination, *, limit, sha256=None, size=None):
+def copy_input(stage_fd, name, destination, *, limit, sha256=None, size=None, check_space=False):
     require(re.fullmatch(r"[A-Za-z0-9_.:-]+", name) and name not in {".", ".."},
             "Invalid staged filename.")
     fd = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=stage_fd)
@@ -51,12 +67,18 @@ def copy_input(stage_fd, name, destination, *, limit, sha256=None, size=None):
         metadata = os.fstat(fd)
         require(stat.S_ISREG(metadata.st_mode) and metadata.st_size <= limit,
                 f"Invalid staged file: {name}")
-        with open(f"/proc/self/fd/{fd}", "rb") as source, destination.open("xb") as target:
-            remaining = limit
-            while chunk := source.read(min(remaining + 1, 1024 * 1024)):
-                remaining -= len(chunk)
-                require(remaining >= 0, f"Staged file exceeds its authorized size: {name}")
-                target.write(chunk)
+        if check_space:
+            require_space(destination.parent, metadata.st_size)
+        try:
+            with open(f"/proc/self/fd/{fd}", "rb") as source, destination.open("xb") as target:
+                remaining = limit
+                while chunk := source.read(min(remaining + 1, 1024 * 1024)):
+                    remaining -= len(chunk)
+                    require(remaining >= 0, f"Staged file exceeds its authorized size: {name}")
+                    target.write(chunk)
+        except OSError as exc:
+            require(exc.errno != errno.ENOSPC, NO_SPACE)
+            raise
     finally:
         os.close(fd)
     if sha256 is not None:
@@ -98,7 +120,8 @@ def authenticate_tag(private, stage_fd, pending, anchor=ANCHOR):
     require(isinstance(tag, str) and TAG.fullmatch(tag)
             and isinstance(pending["commit"], str) and OID.fullmatch(pending["commit"]),
             "Invalid root transition identity.")
-    copy_input(stage_fd, "release.bundle", private / "release.bundle", limit=BUNDLE_LIMIT)
+    copy_input(stage_fd, "release.bundle", private / "release.bundle",
+               limit=STAGED_PACK_CEILING, check_space=True)
     (private / "allowed_signers").write_text(anchor)
     git(private, "init", "--bare", "--template=", ".")
     # The legacy controller imports only a depth-one candidate. Its bundle

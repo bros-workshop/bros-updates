@@ -26,7 +26,18 @@ Kept as they are (already verbs/questions): `send` (send it), `spot` (spot me), 
 `lock`, `peace` (peace out), `zone` (zone out), `bail`/`unbail`, `pin` (pin a version), `doctor`, `install`,
 `update`, `uninstall`, `help`, `term`, `palette`, `what`, `why`, `how`, `where`, `keys`, `sup`, `oops`, `rig`,
 `say`, `battery`, `heat`, `load`, `hogs`, `changes`, `undo`, `kill`.
-Reserved, not used: `big bro`, `lil bro` (IDEAS.md).
+The tutorial guide and desktop pet use `tutorial_guide` and `desktop_pet` in
+[`core/product-names.json`](../core/product-names.json). Use `@tutorial_guide` and `@desktop_pet` as words
+in Lingo sentence patterns. In a sentence like `bro turn NAME on` or `bro bring NAME back`, the current
+name decides which character responds. For the guide this changes the Welcome preference. For the pet
+it changes desktop presence. Scripts can still use `bro bruddy get enabled` and `bro bruddy set enabled on`
+for the desktop pet. The stored Welcome guide remains `lilbro`. Big Bro remains reserved.
+
+For a rename, change the registry once and run `python3 -IB tools/product-names.py --write` in the
+source checkout. Review the changed copy, regenerate the Lingo catalog and snapshots, and verify with
+`python3 -IB tools/product-names.py --check`. The check covers text only. When the guide changes,
+recapture both Welcome guide tiles on the hello screen in an isolated desktop and refresh
+`welcome/customize/previews/guide-lilbro.jpg` and `guide-plain.jpg`. Keep the filenames stable.
 
 ## Why wrappers in lingo (for now)
 

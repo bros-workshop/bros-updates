@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Test the Apps entry points with no access to live command endpoints."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 from hashlib import sha256
 import json
 import os
 import platform
 import signal
 from pathlib import Path
+from runpy import run_path
 import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 ARCH = platform.machine()
@@ -40,7 +44,7 @@ def make_world(home):
 
 class AppsTest(unittest.TestCase):
     def setUp(self):
-        scratch = tempfile.TemporaryDirectory(prefix="apps-cli-", dir=os.environ["APPS_TEST_SCRATCH"])
+        scratch = tempfile.TemporaryDirectory(prefix="apps-cli-", dir=os.environ.get("APPS_TEST_SCRATCH"))
         self.addCleanup(scratch.cleanup)
         self.home = Path(scratch.name) / "home"
         self.env = make_world(self.home)
@@ -51,7 +55,7 @@ class AppsTest(unittest.TestCase):
             for tool, action, *args in self.calls():
                 self.assertEqual(tool, "flatpak")
                 self.assertIn(action, {"remote-add", "remote-info", "remotes", "list",
-                                       "install", "uninstall", "update", "run"})
+                                       "install", "uninstall", "update", "run", "info"})
                 if action in {"remote-add", "install", "uninstall", "update"}:
                     self.assertEqual([arg for arg in args if arg in {"--user", "--system"}], ["--user"])
         self.assertFalse((self.home / "blocked.log").exists())
@@ -88,6 +92,51 @@ class AppsTest(unittest.TestCase):
             self.assertIn(unavailable, self.bro("apps", action, "--scope", "native", "nativeexample", status=1))
         self.assertFalse(any(call[1] in {"install", "uninstall"} for call in self.calls()))
 
+    def test_native_steam_route(self):
+        run = run_path(str(ROOT / "apps/lib/manager.py"))["run"]
+        launcher = self.home / "steam-wrapper"
+        client = self.home / "steam-client"
+        wake = self.home / "lspci"
+        wake.write_text("#!/bin/sh\ntouch \"$HOME/steam-wake\"\n")
+        wake.chmod(0o755)
+        routes = run_path(str(ROOT / "installer/apps/release-app-routes"))
+        launcher.write_text(routes["HYBRID_STEAM_WRAPPER"].decode()
+                            .replace("/dev/dri/bros-nvidia", "/dev/null")
+                            .replace("/usr/bin/lspci", str(wake))
+                            .replace("/usr/bin/steam", str(client)))
+        launcher.chmod(0o755)
+        events = []
+
+        def call(action, args=(), scope=None):
+            return run(SimpleNamespace(action=action, scope=scope, app=args, json=True),
+                       lambda message="", **event: events.append((message, event)))
+
+        with patch.dict(os.environ, {k: v for k, v in self.env.items() if k != "HYPRBRO_NO_LIVE"}, clear=True), \
+                patch.dict(run.__globals__, STEAM=launcher, STEAM_CLIENT=client):
+            with self.assertRaisesRegex(run.__globals__["AppError"], "native client is unavailable"):
+                call("open", ["steam"], "native")
+            self.assertFalse((self.home / "steam-opened").exists())
+            client.write_text('#!/bin/sh\nprintf "%s %s %s\n" "$#" "$__NV_PRIME_RENDER_OFFLOAD" '
+                              '"$__VK_LAYER_NV_optimus" > "$HOME/steam-opened"\n')
+            client.chmod(0o755)
+            call("list")
+            self.assertEqual([(row["ref"], row["scope"]) for row in events[-1][1]["rows"]],
+                             [("steam", "native")])
+            (self.home / "installed").write_text(f"app/com.valvesoftware.Steam/{ARCH}/stable\n")
+            call("list")
+            self.assertEqual([row["scope"] for row in events[-1][1]["rows"]], ["native", "user"])
+            call("search", ["Steam"])
+            self.assertEqual(len(events[-1][1]["rows"]), 1)
+            call("add", ["steam"])
+            self.assertEqual(events[-1][0], "Steam is already installed.")
+            call("open", ["steam"], "native")
+            self.assertEqual(events[-1][0], "Opening Steam…")
+            self.assertEqual((self.home / "steam-opened").read_text(), "0 1 NVIDIA_only\n")
+            self.assertTrue((self.home / "steam-wake").exists())
+            with self.assertRaisesRegex(run.__globals__["AppError"], "not available"):
+                call("remove", ["steam"], "native")
+        self.assertTrue(all(call[1] in {"list", "remotes"} for call in self.calls()))
+
     def test_details_and_featured(self):
         events = [json.loads(line) for line in self.bro("apps", "browse", "--json").splitlines()]
         rows = events[-1]["rows"]
@@ -101,12 +150,19 @@ class AppsTest(unittest.TestCase):
         self.assertEqual(discord["size"], "97.4 MB")
         self.assertEqual(discord["publisher"], "Discord Inc.")
         self.assertFalse(discord["verified"])
-        self.assertEqual(discord["access"], "Can access the internet, sound and microphone.")
+        self.assertEqual(discord["access"],
+                         "Can access the internet, sound and microphone, other app windows (X11).")
         self.assertEqual(sum(call[1] == "update" and "--appstream" in call for call in self.calls()), 1)
 
     def test_offline_and_download_failure(self):
         (self.home / "offline").touch()
-        self.assertIn("Flathub is unreachable", self.bro("apps", "search", "discord", status=1))
+        offline = self.bro("apps", "search", "discord")
+        self.assertIn("Flathub is unreachable", offline)
+        self.assertIn("Discord", offline)
+        (self.home / "installed").write_text(f"{VLC}\n")
+        self.assertIn("VLC", self.bro("apps", "search", "videos"))
+        self.assertIn("your home folder", self.bro("apps", "details", "vlc"))
+        (self.home / "installed").unlink()
         self.assertIn("Discord", self.bro("apps", "browse"))
         (self.home / "offline").unlink()
         self.assertIn("Discord", self.bro("apps", "search", "discord"))
@@ -120,6 +176,17 @@ class AppsTest(unittest.TestCase):
         events = [json.loads(line) for line in self.bro("apps", "add", "--json", "discord").splitlines()]
         self.assertTrue(any(event["progress"] and event["percent"] == 18 for event in events))
         self.assertIn("Opened Discord", self.bro("apps", "open", "discord"))
+
+    def test_search_ranking_uses_local_index(self):
+        self.bro("apps", "browse")
+        stamp = self.home / "cache/hyprbro/apps/flathub.refreshed"
+        os.utime(stamp, (0, 0))
+        (self.home / "offline").touch()
+        self.assertTrue(self.bro("apps", "search", "discord").startswith("Discord  "))
+        self.assertIn("Obsidian", self.bro("apps", "search", "markdown"))
+        self.assertIn("Discord", self.bro("apps", "search", "chat voice"))
+        self.assertEqual(sum(call[1] == "update" and "--appstream" in call for call in self.calls()), 1)
+        self.assertTrue((self.home / "cache/hyprbro/apps/catalog-flathub.json").is_file())
 
     def test_cancel_download_and_retry(self):
         (self.home / "slow").touch()
@@ -137,6 +204,44 @@ class AppsTest(unittest.TestCase):
         self.assertIn("Download canceled", events[-1]["message"])
         self.assertFalse((self.home / "installed").exists())
         self.assertIn("Discord is installed.", self.bro("get", "discord"))
+
+    def test_portable_import_and_remove_preserve_app_data(self):
+        selected = self.home / "Local Game.AppImage"
+        selected.write_bytes(b"\x7fELF" + bytes(4) + b"AI\x02")
+        cmd = [ROOT / "apps/bin/bro-apps", "import", "--portable-kind", "appimage", selected.as_uri()]
+        self.assertIn("Local Game is installed", self.run_cmd(cmd))
+        rows = json.loads(self.bro("apps", "list", "--json").splitlines()[-1])["rows"]
+        app, = rows
+        self.assertEqual((app["scope"], app["name"]), ("portable", "Local Game"))
+        installed = self.home / "data/hyprbro/portable" / app["id"]
+        desktop = self.home / "data/applications" / (app["id"] + ".desktop")
+        self.assertTrue(desktop.is_symlink())
+        self.assertIn(f"Exec=bro apps open --scope portable -- {app['id']}", desktop.read_text())
+        self.assertTrue(os.access(installed / "payload" / selected.name, os.X_OK))
+        state = installed.parent / "data" / app["id"]
+        state.mkdir(parents=True)
+        saved = state / "save"
+        saved.write_text("keep")
+        self.assertIn("Your app data was kept", self.bro("drop", "Local Game"))
+        self.assertFalse(installed.exists())
+        self.assertFalse(desktop.is_symlink())
+        self.assertEqual(saved.read_text(), "keep")
+        self.assertTrue(selected.is_file())
+
+    def test_portable_folder_rejects_escaping_link(self):
+        folder = self.home / "unpacked"
+        folder.mkdir()
+        executable = folder / "AppRun"
+        executable.write_text("#!/bin/sh\n")
+        executable.chmod(0o755)
+        (folder / "escaping").symlink_to("../outside")
+        cmd = [ROOT / "apps/bin/bro-apps", "import", "--portable-kind", "folder", executable]
+        self.assertIn("outside the selected folder", self.run_cmd(cmd, 1))
+        self.assertIn("No apps installed yet", self.bro("apps", "list"))
+        (folder / "escaping").unlink()
+        (folder / "internal").symlink_to("AppRun")
+        self.assertIn("unpacked is installed", self.run_cmd(cmd))
+        self.assertIn("unpacked", self.bro("apps", "list"))
 
     def test_system_flatpaks_are_read_only(self):
         system = self.home / "system-installed"
@@ -196,9 +301,10 @@ class AppsTest(unittest.TestCase):
     def test_flatpak_refresh(self):
         (self.home / "installed").write_text(f"{DISCORD}\n{VLC}\n")
         self.assertIn("Discord is up to date", self.bro("apps", "refresh", "discord"))
-        self.assertIn("App 2 of 2", self.bro("apps", "refresh"))
-        updates = [call[-1] for call in self.calls() if call[:2] == ["flatpak", "update"] and "--appstream" not in call]
-        self.assertEqual(updates, [DISCORD, DISCORD, VLC])
+        self.assertIn("Your Flatpak apps are up to date", self.bro("apps", "refresh"))
+        updates = [call[call.index("--") + 1:] for call in self.calls()
+                   if call[:2] == ["flatpak", "update"] and "--appstream" not in call]
+        self.assertEqual(updates, [[DISCORD], [DISCORD, VLC]])
 
     def test_catalog_only_for_install_uninstall_and_update_sentences(self):
         # Resolve tokens without invoking the dispatcher or running any move.

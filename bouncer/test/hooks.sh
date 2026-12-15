@@ -1,6 +1,7 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # test/hooks.sh - bouncer's hooks against a throwaway HOME (env -i, HOME + all four XDG dirs sandboxed,
-# HYPRBRO_NO_SYSTEMCTL=1, HYPRBRO_NO_LIVE=1). Checks results, and that nothing under the real home changed.
+# HYPRBRO_NO_SYSTEMCTL=1, HYPRBRO_NO_LIVE=1). Checks results.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 COMP=$PWD
@@ -8,7 +9,6 @@ ROOT=$(dirname "$COMP")
 SB=${SB:-$HOME/.cache/hyprbro/tmp/bouncer/hooksb}
 rm -rf "$SB"
 mkdir -p "$SB"/{.config,.local/share,.local/state,.cache,run}
-touch "$SB.canary"
 pass=0 fail=0
 ok() { echo "PASS $*"; pass=$((pass + 1)); }
 bad() { echo "FAIL $*"; fail=$((fail + 1)); }
@@ -44,8 +44,8 @@ grep -q 'class = "^(hyprbro-bouncer-preview)$" }, float = true' "$frag" && ok "t
 grep -q "ExecStart=$bin watch" "$unit" 2>/dev/null && ok "watcher unit points at the installed binary" || bad "unit wrong/missing"
 # refusing a test build: point the install at a fake build dir holding the test binary
 fake="$SB/fakecomp"
-mkdir -p "$fake/build" && cp -r "$COMP/hooks" "$COMP/hypr" "$COMP/systemd" "$fake/" && cp "$COMP/build/bouncer-test" "$fake/build/bouncer"
-printf 'build/bouncer:\n\t@true\n' >"$fake/Makefile"
+mkdir -p "$fake" && cp -r "$COMP/hooks" "$COMP/hypr" "$COMP/systemd" "$fake/" && cp "$COMP/build/bouncer-test" "$fake/test-binary"
+printf '$(BUILD)/bouncer:\n\t@mkdir -p $(BUILD) && cp test-binary $@\n' >"$fake/Makefile"
 if run env HYPRBRO_ROOT="$ROOT" "$fake/hooks/install" >"$SB/fake.out" 2>&1; then bad "install accepted a TEST build"
 else grep -q "refusing to install a TEST build" "$SB/fake.out" && ok "install refuses a TEST build" || bad "test build refused for another reason: $(tail -1 "$SB/fake.out")"; fi
 out=$(run "$COMP/hooks/doctor" 2>&1); rc=$?
@@ -117,7 +117,5 @@ run "$COMP/hooks/install" --uninstall >/dev/null 2>&1 && ok "uninstall exits 0" 
 if env -i HOME="$SB" XDG_CONFIG_HOME="$HOME/.config" PATH="$PATH" HYPRBRO_ROOT="$ROOT" HYPRBRO_NO_SYSTEMCTL=1 HYPRBRO_NO_LIVE=1 \
     "$COMP/hooks/install" >/dev/null 2>&1; then bad "install ran in a half-sandboxed env"; else ok "install refuses a half-sandboxed env"; fi
 "$COMP/hooks/install-root" --dry-run >"$SB/root.out" 2>&1 && grep -Eq "would run: install -m 0644|PAM service .* is current" "$SB/root.out" && ok "install-root --dry-run plans the PAM file" || bad "install-root dry run: $(cat "$SB/root.out")"
-leak=$(find "$HOME/.config/hypr" "$HOME/.config/systemd/user" "$HOME/.local/lib/hyprbro" "$HOME/.local/state/hyprbro" -newer "$SB.canary" 2>/dev/null | head -5)
-[ -z "$leak" ] && ok "real home untouched" || bad "real home changed: $leak"
 echo "hooks: $pass passed, $fail failed"
 [ $fail = 0 ]

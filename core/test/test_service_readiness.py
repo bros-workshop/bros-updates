@@ -1,4 +1,5 @@
 """Exercise desktop service policy using a fake systemd user manager."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 from pathlib import Path
@@ -21,12 +22,17 @@ class ServiceReadiness(unittest.TestCase):
         for path in (self.state / "installed", self.config, self.runtime):
             path.mkdir(parents=True)
         self.enterContext(patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.runtime)}, clear=True))
-        self.enterContext(patch.object(readiness.time, "sleep"))
+        self.clock = 0
+        self.enterContext(patch.object(readiness.time, "monotonic", side_effect=lambda: self.clock))
+        self.enterContext(patch.object(readiness.time, "sleep", side_effect=self.sleep))
         self.calls = []
         self.units = {readiness.GRAPHICAL: {
             "LoadState": "loaded", "ActiveState": "active", "ActiveEnterTimestampMonotonic": "42"}}
         self.start_failures = set()
         self.enterContext(patch.object(readiness, "manager", side_effect=self.manager))
+
+    def sleep(self, seconds):
+        self.clock += seconds
 
     def register(self, *components):
         for component in components:
@@ -75,6 +81,21 @@ class ServiceReadiness(unittest.TestCase):
         self.assertEqual({(status, unit) for status, unit, _ in rows}, {(1, readiness.FLUID)})
         self.assertIn("failed/failed (exit-code)", rows[0][2])
         self.assertIn("process exited", rows[1][2])
+        self.assertEqual(self.clock, readiness.SETTLE_SECONDS)
+
+    def test_a_service_in_auto_restart_can_settle_without_a_second_start(self):
+        self.register("fluid")
+        self.unit(readiness.FLUID, ActiveState="activating", SubState="auto-restart")
+
+        def advance(seconds):
+            self.sleep(seconds)
+            if self.clock >= 2:
+                self.unit(readiness.FLUID, active=True)
+
+        with patch.object(readiness.time, "sleep", side_effect=advance):
+            self.assertEqual(self.check(repair=True), [(0, readiness.FLUID, "active")])
+        self.assertLess(self.clock, readiness.SETTLE_SECONDS)
+        self.assertNotIn(("start", readiness.FLUID), self.calls)
 
     def test_fluid_suppression_and_new_login(self):
         self.register("fluid")

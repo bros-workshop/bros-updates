@@ -23,6 +23,8 @@ EFFECTS = {
     "close": ("burn", "scatter", "glitch-out", "shatter", "slime"),
 }
 OPEN_ALIASES = {"pebbles": "spiral", "ink": "smoke"}
+FIRE_STYLES = ("inferno", "spirit", "hellfire", "palette", "rainbow")
+DEFAULT_FIRE_COLORS = ("#2affaa", "#a039ff")
 SHATTER_FORCE = {"calm": 0.0, "punchy": 0.5, "violent": 1.0}
 DEFAULTS = {
     "open": "stardust", "close": "burn", "fire": "inferno", "per_app": {}, "combo": 1, "shatter_force": 0.5,
@@ -99,13 +101,24 @@ def normalize(key, value):
         if value and key in {"exclude_class", "exclude_title"}:
             native_check(value, "--regex")
         return value
-    if key == "fire" and value in ("inferno", "spirit", "hellfire", "palette"):
-        return value
+    if key == "fire":
+        if value == "custom":
+            return list(DEFAULT_FIRE_COLORS)
+        if value in FIRE_STYLES:
+            return value
+        return fire_colors(value)
     if key.startswith("random_") and isinstance(value, str):
         return value
     if key == "per_app" and isinstance(value, dict):
         return value
     raise ValueError(f"invalid {key} value")
+
+
+def fire_colors(value):
+    if (isinstance(value, list) and 2 <= len(value) <= 4
+            and all(isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in value)):
+        return [color.lower() for color in value]
+    raise ValueError("Choose a fire style or enter two to four #RRGGBB colors from core to edge.")
 
 
 def check_sound_file(value):
@@ -356,10 +369,31 @@ def members(direction, settings):
 
 
 def view(settings):
-    return settings | {d + "_pool": members(d, settings) for d in EFFECTS} | {
+    fire = settings["fire"]
+    colors = fire if isinstance(fire, list) else list(DEFAULT_FIRE_COLORS)
+    return settings | {"fire_style": "custom" if isinstance(fire, list) else fire, "fire_colors": colors} | {d + "_pool": members(d, settings) for d in EFFECTS} | {
         **{"weighted_" + d: settings[d] == "random" for d in EFFECTS},
         "app_rules": {matcher: editable_rule(rule) for matcher, rule in settings["per_app"].items()}
     }
+
+
+def studio_facts():
+    settings = view(resolved())
+    facts = {key: settings[key] for key in ("fire_style", "fire_colors")}
+    signature = os.environ.get("HYPRBRO_HYPR_SIG") or os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if signature and env.live_allowed():
+        try:
+            result = subprocess.run(["hyprctl", "-i", signature, "-j", "dripfire"], check=True,
+                                    capture_output=True, text=True, timeout=.3)
+            status = json.loads(result.stdout).get("status")
+        except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+            status = None
+        if status == "preparing":
+            facts["fire_preparing"] = True
+            facts["fire_notice"] = "Preparing flame colors…"
+        elif status == "failed":
+            facts["fire_notice"] = "Could not prepare these flame colors. Closing windows use Inferno."
+    print(json.dumps(facts))
 
 
 def fragment():
@@ -393,6 +427,8 @@ def command(cmd, args):
     key = args[0].removeprefix("weighted_") if weighted_toggle else args[0]
     if key in ("open_pool", "close_pool"):
         key = key.removesuffix("_pool")
+    if key == "fire_colors":
+        key = "fire"
     if key not in DEFAULTS:
         raise ValueError(f"unknown Drip setting {key!r}")
     lock_path = env.state_dir() / "drip" / "settings.lock"
@@ -434,6 +470,17 @@ def command(cmd, args):
                     return 0
                 weighted = value
                 value = "random" if weighted else "shuffle"
+            if args[0] == "fire_colors":
+                if isinstance(value, str):
+                    sys.path.insert(0, str(env.ROOT / "lingo/lib"))
+                    from lingo.grammar import normalize as spoken_words, slot_fire_colors
+
+                    match = slot_fire_colors(spoken_words(value))
+                    if match:
+                        value = json.loads(match[0])
+                value = fire_colors(value)
+            elif key == "fire" and value == "custom":
+                value = view(resolved())["fire_colors"]
             value = normalize(key, "random" if weighted else value)
             if key == "sound_file" and value:
                 check_sound_file(value)
@@ -455,6 +502,8 @@ if __name__ == "__main__":
     try:
         if sys.argv[1] == "fragment":
             fragment()
+        elif sys.argv[1] == "studio-facts":
+            studio_facts()
         else:
             sys.exit(command(sys.argv[1], sys.argv[2:]))
     except (ValueError, OSError, KeyError, deck.DeckError) as e:

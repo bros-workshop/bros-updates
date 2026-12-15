@@ -57,8 +57,8 @@ required = ["bouncer.text.success"]
 # Welcome’s chapter contract also supplies tour-local keys without CLI setters.
 [uncataloged]
 "update.auto" = { command = "update auto" }
-"update.channel" = { command = "update set-channel" }
-"update.source" = { command = "update set-source" }
+"update.channel" = { command = "update channel" }
+"update.source" = { command = "update source" }
 "update.trust" = { command = "update trust" }
 "welcome.route" = { command = "welcome --route" }
 "welcome.guide" = { command = "welcome --guide" }

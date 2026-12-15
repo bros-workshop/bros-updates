@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Drive the real Quickshell window offscreen with the same package stubs as run.py."""
+"""Drive the real Quickshell window with the same package stubs as run.py."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 from pathlib import Path
@@ -88,10 +89,20 @@ INSTRUMENT = """
                 app.showTab(true);
             } else if (step === 5 && app.rows.length === 2) {
                 app.capture("your-apps", () => {
-                    app.dispatch("remove", app.rows[0].ref, "user", false);
+                    app.selectInstalled(app.rows[0]);
                     app.captureStep = 6;
                 });
-            } else if (step === 6 && app.rows.length === 1 && app.status.includes("was removed")) {
+            } else if (step === 6 && app.selected?.access) {
+                app.capture("manage", () => {
+                    removeButton.clicked();
+                    app.captureStep = 7;
+                });
+            } else if (step === 7 && app.confirmingRemoval && backButton.activeFocus) {
+                app.capture("remove", () => {
+                    removeButton.clicked();
+                    app.captureStep = 8;
+                });
+            } else if (step === 8 && app.rows.length === 1 && app.status.includes("was removed")) {
                 Qt.quit();
             } else {
                 console.error("Unexpected Apps render state: " + step + " " + app.status + " " + app.error);
@@ -106,7 +117,7 @@ def main():
     destination = Path(sys.argv[1]).resolve()
     destination.mkdir(parents=True, exist_ok=True)
     for scenario, names in {
-        "normal": ("discover", "search", "details", "downloading", "installed", "your-apps"),
+        "normal": ("discover", "search", "details", "downloading", "installed", "your-apps", "manage", "remove"),
         "offline": ("offline",), "empty": ("nothing-found",), "failure": ("failed",),
     }.items():
         render(destination, scenario, names)
@@ -133,9 +144,18 @@ def render(destination, scenario, names):
         palette = {"bg": "#0c101e", "surface": "#181e30", "fg": "#eef2ff",
                    "muted": "#a6b0ca", "accent": "#54f4da", "accent2": "#ac88ff", "warn": "#ffcc76"}
         deck.write_text(json.dumps({"palette": palette}))
-        env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
-                   QT_QUICK_CONTROLS_STYLE="Basic", XDG_RUNTIME_DIR="/proc/self/cwd/runtime",
-                   HYPRBRO_DECK=str(deck), APPS_SHOTS=str(destination))
+        runtime = os.environ.get("APPS_TEST_RUNTIME")
+        if runtime:
+            display = os.environ["APPS_TEST_SOCKET"]
+            server = Path(runtime) / display
+            if (not server.is_socket() or not server.resolve().is_relative_to(
+                    Path(os.environ["APPS_TEST_SCRATCH"]).resolve())):
+                raise ValueError("Use an isolated compositor socket under APPS_TEST_SCRATCH.")
+            env.update(QT_QPA_PLATFORM="wayland", XDG_RUNTIME_DIR=runtime, WAYLAND_DISPLAY=display)
+        else:
+            env.update(QT_QPA_PLATFORM="offscreen", XDG_RUNTIME_DIR="/proc/self/cwd/runtime")
+        env.update(QT_QUICK_BACKEND="software", QT_QUICK_CONTROLS_STYLE="Basic",
+                   HYPRBRO_DECK=os.environ.get("APPS_TEST_DECK", str(deck)), APPS_SHOTS=str(destination))
         ui = path / "ui"
         shutil.copytree(ROOT / "apps/ui", ui)
         shell = ui / "shell.qml"

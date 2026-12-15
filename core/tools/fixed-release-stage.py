@@ -15,12 +15,15 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from fixed_release import (
-    LEXAR, LEXAR_WELCOME_LOCK, NATIVE_RETIREMENTS, OID, PROFILE_FORMAT, PUBLIC_PREDECESSORS, RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest,
+    HOUSE_DIRECTORY, LEXAR, LEXAR_WELCOME_LOCK, NATIVE_RETIREMENTS, OID, PROFILE_FORMAT, PUBLIC_PREDECESSORS,
+    RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest, house_rows,
     directory, inspect_payload, lexar_welcome_profiles, make_generation, payload_metadata,
     profile_db_path, profile_lock, profile_name, profiles,
-    read_manifest, require, select_manifest, verify_database, verify_lexar_evidence,
+    read_manifest, require, select_manifest, verify_database, verify_lexar_evidence, write_blob,
 )
 from fixed_release_adopter import expected, load_json
+from update import (ORIGIN_FILE, PUBLIC_STABLE, SOURCE_MIGRATION_FILE, UpdateError, signed_origin,
+                    signed_source_migration)
 
 
 def pin(path):
@@ -63,6 +66,15 @@ def archive_caches(origin, arch_date):
     return [f"https://archive.archlinux.org/repos/{literal}/{origin}/os/x86_64"]
 
 
+def package_desc(row, metadata):
+    fields = {RESOLVER_FIELDS[key]: values for key, values in metadata.items() if key in RESOLVER_FIELDS}
+    for field, key in (("NAME", "name"), ("VERSION", "version"), ("ARCH", "arch"),
+                       ("FILENAME", "filename"), ("CSIZE", "size"), ("SHA256SUM", "sha256")):
+        fields[field] = [str(row[key])]
+    desc = "\n\n".join(f"%{field}%\n" + "\n".join(values) for field, values in fields.items())
+    return (desc + "\n").encode()
+
+
 def build(args, output):
     require(args.sequence > 0, "Use a positive release sequence.")
     lock = load_json(args.lock.read_bytes())
@@ -92,12 +104,7 @@ def build(args, output):
         require(digest(source) == args.pins[origin], f"Source database SHA-256 differs for {origin}.")
         wanted = {(row["sha256"],) for row in all_rows.values() if row["origin"] == origin}
         by_origin[origin] = records(source, wanted)
-    fields = {RESOLVER_FIELDS[key]: values for key, values in metadata.items() if key in RESOLVER_FIELDS}
-    for field, key in (("NAME", "name"), ("VERSION", "version"), ("ARCH", "arch"),
-                       ("FILENAME", "filename"), ("CSIZE", "size"), ("SHA256SUM", "sha256")):
-        fields[field] = [str(all_rows["bros-qoopa"][key])]
-    desc = "\n\n".join(f"%{field}%\n" + "\n".join(values) for field, values in fields.items())
-    by_origin["bros"] = {(qoopa["sha256"],): (desc + "\n").encode()}
+    by_origin["bros"] = {(qoopa["sha256"],): package_desc(all_rows["bros-qoopa"], metadata)}
     for groups in profiles():
         name = profile_name(groups)
         variant = output / name
@@ -160,6 +167,127 @@ def candidate(args, output):
     (update / "fixed-release-predecessors.json").write_text(json.dumps(policy, sort_keys=True, indent=2) + "\n")
 
 
+def build_file(receipt, item):
+    name = item["name"]
+    require(isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+:-]*", name),
+            "Invalid filename in house build receipt.")
+    path = receipt.parent / name
+    require(path.is_file() and not path.is_symlink() and pin(path) == {k: item[k] for k in ("sha256", "size")},
+            f"{name} differs from the house build receipt.")
+    return path
+
+
+def house_candidate(args, output):
+    source = args.base / HOUSE_DIRECTORY
+    matrix = output / HOUSE_DIRECTORY
+    update_path = source.parent / "fixed-release.json"
+    before = load_json(update_path.read_bytes())
+    require(before["format"] == PROFILE_FORMAT and before.get("root_hooks") is True
+            and before["sequence"] < args.sequence and 1 <= args.minimum_base <= before["sequence"],
+            "Use a prior stock or house system-generation overlay and an advancing sequence.")
+    lock = load_json((source / "lock.json").read_bytes())
+    require(pin(source / "lock.json") == before["lock"], "Base overlay lock differs from its manifest.")
+    manifest = load_json(update_path.read_bytes())
+    manifest.update(sequence=args.sequence, minimum_base=args.minimum_base)
+    houses = manifest.setdefault("house_packages", {})
+    require(houses or args.house_package, "Provide at least one house package or carry forward a house generation.")
+    shutil.copytree(source, matrix)
+    policy = update_path.with_name("fixed-release-predecessors.json")
+    if policy.is_file():
+        shutil.copyfile(policy, matrix.parent / policy.name)
+    reviewed, found = {}, set()
+    for selection, build_path in args.house_package:
+        stock, _, name = selection.partition("=")
+        name = name or f"bros-{stock}"
+        require(stock not in reviewed, f"Duplicate house submission for {stock}.")
+        receipt = Path(build_path)
+        build_info = load_json(receipt.read_bytes())
+        require(build_info.get("reproduced") is True or args.allow_unreproduced_qa,
+                "Supply a reproduced build receipt. --allow-unreproduced-qa is for disposable guests only.")
+        pattern = re.compile(rf"{re.escape(name)}-[^-]+-[^-]+-(?:x86_64|any)[.]pkg[.]tar[.]zst")
+        choices = [item for item in build_info["packages"] if pattern.fullmatch(item["name"])]
+        require(len(choices) == 1, f"Select one {name} package from the build receipt.")
+        archive = build_file(receipt, choices[0])
+        source_pin = {key: build_info["source"][key] for key in ("name", "size", "sha256")}
+        corresponding = build_file(receipt, source_pin)
+        fields = payload_metadata(archive, house=True)
+        row = {key: fields[field][0] for key, field in (("name", "pkgname"), ("version", "pkgver"), ("arch", "arch"))}
+        row |= pin(archive) | {"origin": "bros", "filename": archive.name}
+        houses[stock] = {key: build_info[key] for key in ("fork_commit", "builder_sha256", "source_date_epoch")}
+        houses[stock].update(package=row, source=source_pin)
+        house_rows(manifest)
+        for kind, path in (("packages", archive), ("sources", corresponding)):
+            destination = matrix / kind / path.name
+            destination.parent.mkdir(exist_ok=True)
+            require(not destination.exists() or pin(destination) == pin(path), f"Conflicting house artifact {path.name}.")
+            if not destination.exists():
+                shutil.copyfile(path, destination)
+        reviewed[stock] = row, package_desc(row, fields), archive
+
+    def regenerate(groups, factory, origins):
+        base = select_manifest(before, groups, factory)
+        target = select_manifest(manifest, groups, factory)
+        old = closure(profile_lock(lock, base), base)
+        new = closure(profile_lock(lock, target), target)
+        require({row["origin"] for row in old.values()} == {row["origin"] for row in new.values()},
+                "House replacements must keep the signed profile's repository set.")
+        for origin in origins:
+            relative = Path(profile_db_path(target, origin))
+            variant = profile_name(groups)
+            database = source / relative
+            pinned = base["databases"][origin]
+            require(pin(database) == {key: pinned[key] for key in ("size", "sha256")},
+                    f"Base database {relative} differs from its pin.")
+            verify_database(database, origin, old)
+            rows = {name: row for name, row in new.items() if row["origin"] == origin}
+            if origin == "bros":
+                for stock, (row, _, _) in reviewed.items():
+                    if row["name"] in rows:
+                        found.add(stock)
+            unchanged = {name: row for name, row in old.items() if row["origin"] == origin}
+            if rows == unchanged:
+                continue
+            wanted = {(row["sha256"],) for row in rows.values()}
+            contents = records(database, wanted)
+            contents.update({(row["sha256"],): data for row, data, _ in reviewed.values()})
+            path = matrix / relative
+            path.unlink()
+            write_db(path, {f"{name}-{row['version']}": contents[(row["sha256"],)] for name, row in rows.items()})
+            verify_database(path, origin, new)
+            replacement = pin(path) | {"cache": pinned["cache"]}
+            if factory == LEXAR:
+                manifest["lexar_welcome"]["extra_databases"][variant] = replacement
+            else:
+                manifest["profiles"][variant][origin] = replacement
+        if factory == LEXAR:
+            verify_database(matrix / profile_db_path(target, "bros"), "bros", new)
+        if "bros" in origins:
+            for stock, (row, _, archive) in reviewed.items():
+                if row["name"] in new:
+                    inspect_payload(archive, row, matrix / profile_db_path(target, "bros"), stock=stock)
+
+    for groups in profiles():
+        regenerate(list(groups), None, before["profiles"][profile_name(groups)].keys())
+        if "lexar_welcome" in before and "welcome" in groups:
+            regenerate(list(groups), LEXAR, ["extra"])
+    require(found == reviewed.keys(), "Every submitted house package must replace a package in a signed profile.")
+    (matrix.parent / "fixed-release.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
+    inherited = args.base / ORIGIN_FILE
+    text = inherited.read_text() if inherited.is_file() else None
+    current = signed_origin(text) or PUBLIC_STABLE
+    url = args.origin or current
+    if url != current:
+        require(args.move_source_from == current, "Use --move-source-from with the predecessor's signed update URL.")
+        migration = json.dumps({"from": current, "to": url}, sort_keys=True) + "\n"
+        signed_source_migration(migration)
+        (output / SOURCE_MIGRATION_FILE).write_text(migration)
+    else:
+        require(args.move_source_from is None, "A source move needs a different URL in --origin.")
+    origin = json.dumps({"source": url}, sort_keys=True) + "\n"
+    signed_origin(origin)
+    (output / ORIGIN_FILE).write_text(origin)
+
+
 def assemble(args, output):
     groups = args.profile.split("+") if args.profile != "base" else []
     require(tuple(groups) in set(profiles()), "Choose a factory profile using sorted group names.")
@@ -185,7 +313,17 @@ def assemble(args, output):
         with directory(output) as completed_stage:
             config = make_generation(completed_stage, manifest, lock, work / "repo", work / "repo")
         try:
-            inspect_payload(payload, manifest["qoopa"], config.parent / "repo-bros.db")
+            database = config.parent / "repo-bros.db"
+            inspect_payload(payload, manifest["qoopa"], database)
+            for stock, entry in house_rows(manifest).items():
+                package = entry["package"]
+                if package["name"] not in rows:
+                    continue
+                archive = write_blob(work, args.commit, f"{HOUSE_DIRECTORY}/packages/{package['filename']}",
+                                     work / package["filename"], package["size"])
+                require(pin(archive) == {key: package[key] for key in ("sha256", "size")},
+                        f"The signed bundle carries a different archive for {package['name']}.")
+                inspect_payload(archive, package, database, stock=stock)
         finally:
             config.parent.chmod(0o700)
 
@@ -208,6 +346,15 @@ def main():
         command.add_argument("--arch-date", type=date.fromisoformat, required=True,
                              help="qualified Arch Linux Archive date (YYYY-MM-DD)")
     assembler = commands.add_parser("assemble", help="verify signed bundle and assemble one profile")
+    house = commands.add_parser("house", help="assemble the next generation with pinned house package replacements")
+    house.add_argument("--base", type=Path, required=True, help="qualified predecessor tree with a fixed package matrix")
+    house.add_argument("--sequence", type=int, required=True)
+    house.add_argument("--minimum-base", type=int, required=True)
+    house.add_argument("--house-package", nargs=2, action="append", default=[], metavar=("STOCK[=HOUSE]", "RECEIPT"))
+    house.add_argument("--origin", help="set the signed anonymous HTTPS Git update URL")
+    house.add_argument("--move-source-from", help="authorize migration from the predecessor's exact update URL")
+    house.add_argument("--allow-unreproduced-qa", action="store_true")
+    house.add_argument("destination", type=Path)
     assembler.add_argument("--bundle", type=Path, required=True)
     assembler.add_argument("--anchor", type=Path, required=True)
     assembler.add_argument("--matrix", type=Path, required=True)
@@ -236,6 +383,8 @@ def main():
                     "Arch archive date differs from the reviewed oz5 inputs.")
             args.pins = inputs["databases"]
             (build if args.command == "build" else candidate)(args, output)
+        elif args.command == "house":
+            house_candidate(args, output)
         else:
             assemble(args, output)
         output.rename(destination)
@@ -244,5 +393,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, KeyError, TypeError, UpdateError, tarfile.TarError, subprocess.SubprocessError) as error:
         sys.exit(f"Fixed release stage: {error}")

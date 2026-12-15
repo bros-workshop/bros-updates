@@ -29,7 +29,7 @@ ShellRoot {
         if (req !== null) return
         let r = null
         try { r = JSON.parse(line) } catch (e) { r = null }
-        if (!r || r.version !== 1 || ["line", "secret", "text"].indexOf(r.kind) < 0) {
+        if (!r || r.version !== 1 || ["line", "secret", "text", "ticket"].indexOf(r.kind) < 0) {
             fail("The dialog request could not be read.")
             return
         }
@@ -61,17 +61,20 @@ ShellRoot {
             property bool leaving: false
             readonly property var r: app.req
             readonly property bool viewer: app.kind === "text"
+            readonly property bool ticket: app.kind === "ticket"
+            readonly property bool choosingFolder: ticketLoader.item ? ticketLoader.item.choosingFolder : false
             readonly property real sw: screen ? screen.width : 1280
             readonly property real sh: screen ? screen.height : 720
             readonly property real margin: 56          // room for the halo around the card
             WlrLayershell.namespace: "bro-pipeup"
             WlrLayershell.layer: viewer ? WlrLayer.Top : WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+            WlrLayershell.keyboardFocus: choosingFolder ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
             exclusionMode: ExclusionMode.Ignore
             color: "transparent"
             implicitWidth: card.width + 2 * margin
             implicitHeight: card.height + 2 * margin
-            mask: Region { item: card }
+            mask: Region { item: win.choosingFolder ? passThrough : card }
+            Item { id: passThrough }
             onClosed: if (!leaving) app.cancel()      // the compositor took the card away: that is a cancel
 
             FocusScope {
@@ -79,30 +82,37 @@ ShellRoot {
                 anchors.fill: parent
                 focus: true
                 Keys.onEscapePressed: win.viewer ? app.accept("") : app.cancel()
-                Keys.onReturnPressed: win.viewer ? app.accept("") : prompt.item.submit()
-                Keys.onEnterPressed: win.viewer ? app.accept("") : prompt.item.submit()
+                Keys.onReturnPressed: if (win.viewer) app.accept(""); else if (prompt.item) prompt.item.submit()
+                Keys.onEnterPressed: if (win.viewer) app.accept(""); else if (prompt.item) prompt.item.submit()
 
                 Card {
                     id: card
                     x: win.margin; y: win.margin
-                    width: win.viewer ? Math.min(880, win.sw - 2 * win.margin) : Math.min(600, win.sw - 2 * win.margin)
-                    height: win.viewer ? Math.min(680, win.sh - 2 * win.margin)
+                    width: win.ticket ? Math.min(880, win.sw - 80) : win.viewer ? Math.min(880, win.sw - 2 * win.margin) : Math.min(600, win.sw - 2 * win.margin)
+                    height: win.ticket ? Math.min(win.r.page === "compose" ? 625 : 730, win.sh - 100) : win.viewer ? Math.min(680, win.sh - 2 * win.margin)
                                        : card.bodyItem.y + (prompt.item ? prompt.item.implicitHeight : 0) + Theme.pad - 4
                     source: win.r.source || ""
                     title: win.r.title || ""
                     meta: win.viewer && viewer.item ? viewer.item.meta : ""
                     transformOrigin: Item.Center
-                    opacity: win.leaving ? 0 : 1
+                    opacity: win.leaving || win.choosingFolder ? 0 : 1
                     scale: win.leaving ? 0.97 : 1
                     Behavior on opacity { NumberAnimation { duration: Theme.fade; easing.type: Easing.OutCubic } }
                     Behavior on scale { NumberAnimation { duration: Theme.fade; easing.type: Easing.OutCubic } }
 
                     Loader {
                         id: prompt
-                        active: !win.viewer
+                        active: !win.viewer && !win.ticket
                         width: parent.width
-                        focus: !win.viewer
+                        focus: active
                         sourceComponent: Prompt { request: win.r; onAccepted: value => app.accept(value); onCanceled: app.cancel() }
+                    }
+                    Loader {
+                        id: ticketLoader
+                        active: win.ticket
+                        anchors.fill: parent
+                        focus: active
+                        sourceComponent: Ticket { request: win.r; onAction: value => app.accept(JSON.stringify(value)); onCanceled: app.cancel() }
                     }
                     Loader {
                         id: viewer

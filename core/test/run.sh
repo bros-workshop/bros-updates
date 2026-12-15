@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # core/test/run.sh [NAME...] — every core test (or the named ones: loader bail spot hypr install dispatch).
+# drivebundle is the release size gate: it builds the one-commit pack and the drive bundle (about 1 GB of scratch, a few minutes).
+# pinbuilds is a release-only selector (real Pacer/Fluid rebuild and rollback): it runs only when named.
 # Everything runs in throwaway homes under ~/.cache/hyprbro/tmp/core; nothing touches the live desktop
 # (the live Hyprland socket lives in the real /run/user/<uid>, which tests never point at).
 set -uo pipefail
@@ -9,7 +12,8 @@ export TMPDIR_TESTS="$HOME/.cache/hyprbro/tmp/core"
 mkdir -p "$TMPDIR_TESTS"
 unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=(loader dispatch registry reload identity release update packages daily errtrap bail spot hypr install health pin usb shellcheck spelling)
+[ ${#names[@]} -gt 0 ] || names=(loader dispatch registry reload identity release update packages daily bail spot hypr install staged_build_torn health pin usb fixed_release drivebundle shellcheck spelling)
+if [ "$#" -eq 0 ] && [ -f "$repo/outline/Makefile" ]; then names+=(install_paths); fi
 failed=()
 for n in "${names[@]}"; do
     case "$n" in
@@ -17,13 +21,16 @@ for n in "${names[@]}"; do
             t=$(mktemp -d "$TMPDIR_TESTS/lua-XXXX")
             lua5.5 "$here/lua/test_loader.lua" "$repo" "$t" || failed+=("$n")
             rm -rf "$t" ;;
+        install_paths) python3 -IB "$repo/tools/test/t_install_paths.py" || failed+=("$n") ;;
+        drivebundle) python3 -IB "$here/test_update_drive_bundle.py" || failed+=("$n") ;;
         shellcheck)
             if command -v shellcheck >/dev/null; then
                 # Check BrOS scripts, including Qoopa packaging, outside the imported Noctalia tree.
-                mapfile -t files < <(cd "$repo" && { ls bin/bro core/libexec/bro-* core/lib/*.sh core/hooks/* core/tools/* core/pin/*.sh \
+                mapfile -t files < <(cd "$repo" && { ls -d bin/bro core/libexec/bro-* core/lib/*.sh core/hooks/* core/tools/* core/pin/*.sh \
                     pacer/hooks/* fluid/hooks/* fluid/tools/cursor-fluid-toggle usb/*.sh \
-                    qoopa/packaging/*.sh qoopa/packaging/tests/*.sh 2>/dev/null; } | grep -v '\.py$' | sort -u |
+                    qoopa/packaging/*.sh qoopa/packaging/tests/*.sh 2>/dev/null; } | grep -Ev '\.(py|json)$' | sort -u |
                     while IFS= read -r f; do  # a hook may be Python without the suffix (fluid/hooks/lift)
+                        [ -f "$f" ] || continue  # skip directories such as core/tools/builder-pins
                         head -n1 "$f" | grep -Eq '^#!.*(python|lua)' || printf '%s\n' "$f"
                     done)
                 if (cd "$repo" && shellcheck -x -e SC1091 "${files[@]}"); then echo "shellcheck: ${#files[@]} scripts clean"; else failed+=("$n"); fi

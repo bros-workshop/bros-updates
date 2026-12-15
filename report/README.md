@@ -10,6 +10,10 @@ For maintainers, `bro signal list` lists enrolled machine IDs and `bro signal sh
 
 The preview, the maintainer inbox, the machine ID prompt and the token prompt open as BrOS dialogs drawn by [Pipe Up](../pipeup/README.md), in the riding deck's colors. The token travels from Pipe Up's masked field to this process over a private pipe and from here only to the keyring's standard input. When no dialog can be shown (no desktop session), a terminal gets the same prompt or text instead.
 
+## One-time support tickets
+
+Say `bro report a problem` or open **SUPER+X → Report a problem**. Saved tickets stay local until you export or separately queue one for your own private ticket repository. See [BrOS support tickets](TICKETS.md) for enrollment and the maintainer intake.
+
 ## Local verification
 
 From the checkout in a disposable home with all XDG directories isolated, run:

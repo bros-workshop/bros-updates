@@ -1,4 +1,5 @@
 """Check the installed verifier's generation handoff with actual signed bundles."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import copy
 from contextlib import redirect_stderr
 from io import StringIO
@@ -278,13 +279,26 @@ class GenerationDelta(unittest.TestCase):
         self.assertEqual(generation_delta(after, after), ({}, []))
 
     def test_refuses_changes_to_foundation_packages(self):
-        for package in ("linux-cachyos", "linux-cachyos-headers", "limine", "limine-mkinitcpio",
+        for package in ("linux-cachyos", "linux-cachyos-headers", "limine", "limine-mkinitcpio", "bros-limine",
                         "shim-signed", "sbctl", "nvidia-utils", "hyprland", "pacman", "glibc"):
             old, new = {package: ("1-1", "x86_64")}, {package: ("2-1", "x86_64")}
             for action, before, after in (("add", {}, new), ("remove", old, {}), ("upgrade", old, new)):
                 with self.subTest(package=package, action=action):
                     with self.assertRaisesRegex(ValueError, "foundation"):
                         generation_delta(before, after)
+
+    def test_house_compositor_and_loader_swaps_stay_refused_while_gated(self):
+        stock, house = ("0.57.2-2", "x86_64"), ("0.57.2-2.1", "x86_64")
+        for before, after in (({"hyprland": stock}, {"bros-halfpipe": house}),
+                              ({}, {"bros-halfpipe": house}), ({"bros-halfpipe": house}, {}),
+                              ({"limine": stock}, {"bros-limine": house})):
+            with self.subTest(before=sorted(before), after=sorted(after)):
+                with self.assertRaisesRegex(ValueError, "foundation"):
+                    generation_delta(before, after)
+        with self.assertRaisesRegex(ValueError, "foundation"):
+            generation_delta({"hyprland": stock}, {"hyprland": house})
+        self.assertEqual(generation_delta({"hyprland": stock}, {"hyprland": house}, repairs={"hyprland"}),
+                         ({"hyprland": house}, []))
 
 
 if __name__ == "__main__":

@@ -103,7 +103,7 @@ def header(g: dict) -> list[str]:
 
 def table(g: dict) -> str:
     if not g or not g.get("scenarios"):
-        return "bro lift: no gains yet — run `bro lift quick` (2-3 min, hands off) or `bro lift` (the full set)."
+        return "Lift has no measurements yet. Open Lift in Studio or say `bro lift` for the four-minute check."
     rows = [("effect", "cost", "GPU (compositor)", "fps A→B", "per frame / event")]
     skipped = []
     for sid, r in _ordered(g["scenarios"]):

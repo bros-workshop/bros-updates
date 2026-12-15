@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A small 'widget factory' for Fit screenshots: icons from the active icon theme, UI + mono fonts,
 suggested/destructive buttons, switches, entry, slider.  fit_demo.py 3|4  (GTK3 or GTK4 + libadwaita)."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import sys
 
 VER = sys.argv[1] if len(sys.argv) > 1 else "4"

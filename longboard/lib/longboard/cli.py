@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import archive, colors, deck as deckmod, env, schema
+from . import archive, colors, deck as deckmod, env, parked, schema
 
 USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
 
@@ -18,6 +18,16 @@ def say(msg: str = "") -> None:
 
 def warn(msg: str) -> None:
     print(f"bro deck: {msg}", file=sys.stderr, flush=True)
+
+
+_SAID: set[str] = set()
+
+
+def warn_once(msg: str) -> None:
+    """One line per command run, however many rides it takes."""
+    if msg not in _SAID:
+        _SAID.add(msg)
+        warn(msg)
 
 
 def swatch(c: str, width: int = 2) -> str:
@@ -50,6 +60,53 @@ def current_name() -> str | None:
         return deckmod.canonical(json.loads(env.deck_file().read_text())["name"])
     except (OSError, ValueError, KeyError):
         return None
+
+
+def default_deck() -> str:
+    """The deck a missing current deck falls back to: the built-in one tagged "default" (golden-era)."""
+    for e in deckmod.all_decks(include_user=False):
+        try:
+            if "default" in (deckmod.load_json(e["path"]).get("tags") or []):
+                return e["name"]
+        except deckmod.DeckError:
+            pass
+    return "golden-era"
+
+
+def _title_of(name: str) -> str:
+    try:
+        return deckmod.resolve(name, use_overrides=False)["title"]
+    except deckmod.DeckError:
+        return name
+
+
+def riding_now(park: bool = False) -> str | None:
+    """The current deck, or the default deck (said once) when this release does not have the one that was riding.
+    `park`: this is a ride, so the missing deck is also remembered (parked.json) for a release that has it."""
+    name = current_name()
+    if not name:
+        return None
+    try:
+        deckmod.find(name)
+        return name
+    except deckmod.DeckError:
+        pass
+    fallback = default_deck()
+    title = _title_of(fallback)
+    if park:
+        parked.park_deck(name, fallback=fallback)
+    warn_once(f"the deck you were riding ({name}) is not in this release; riding {title} instead "
+              f"(your settings for it are kept)")
+    return fallback
+
+
+def riding_current() -> str | None:
+    """The deck "ride current" rides: first whatever was parked for a release that has it again, else riding_now."""
+    back = parked.restore(say, current_name())
+    if back:
+        say(f"{_title_of(back)} is back in this release; riding it again")
+        return back
+    return riding_now(park=True)
 
 
 # ------------------------------------------------------------------------------------- hooks
@@ -131,18 +188,41 @@ def _classes_of_name(name: str | None) -> list[str]:
         return []
 
 
-def do_ride(name: str, hooks: bool = True, only: list[str] | None = None, quiet: bool = False, yes: bool = False) -> int:
+def _cannot_ride(name: str, d: dict) -> str:
+    """Whose deck file is wrong and what to ride meanwhile, in the words a person says."""
+    from . import optin
+    titles = _deck_titles()
+    other = next((n for n in [default_deck()] + optin.rotation(deckmod.all_decks(include_user=False), deckmod.resolve)
+                  if n != name), "golden-era")
+    title = d.get("title") or titles.get(name, name)
+    ride = f"bro ride {_deck_words(other, titles)}"
+    try:
+        path, _dir, origin = deckmod.find(name)
+    except deckmod.DeckError:
+        path, origin = None, "builtin"
+    if origin == "user":
+        shown = str(path).replace(str(env.home()), "~", 1)
+        return f"your deck file {shown} has a problem (above), so {title} can't ride; fix that line, or ride another deck: {ride}"
+    return f"this release's {title} deck has a problem (above), which is our bug; ride another deck: {ride}"
+
+
+def do_ride(name: str, hooks: bool = True, only: list[str] | None = None, quiet: bool = False, yes: bool = False,
+            explicit: bool = False) -> int:
     from . import optin
     name = deckmod.canonical(name)
     prev = current_name()
-    d = deckmod.resolve(name)
-    errors, warnings = deckmod.lint_resolved(d)
+    d, errors, warnings, left_out = deckmod.resolve_for_ride(name)
+    for w in d["_resolved"]["set_aside"]:
+        warn_once(f"warning: {w}")
     for w in warnings:
         warn(f"warning: {w}")
+    if left_out:
+        warn_once(f"warning: your saved settings for {' and '.join(left_out)} do not work with {d['title']} "
+                  f"({name}), so it rides without them for now (nothing was deleted; see them with: bro deck overrides)")
     if errors:
         for e in errors:
             warn(f"error: {e}")
-        warn(f"not riding {name!r}: fix the errors above (bro deck lint {name})")
+        warn(_cannot_ride(name, d))
         return 2
     classes = optin.deck_classes(d)
     sess = optin.session()
@@ -166,12 +246,14 @@ def do_ride(name: str, hooks: bool = True, only: list[str] | None = None, quiet:
         ov, restored = optin.restore(ending, deckmod.read_overrides(), classes)
         if restored:
             deckmod.write_overrides(ov)
-            d = deckmod.resolve(name)
+            d = deckmod.resolve_for_ride(name)[0]
     if classes:
         glitchy = sorted({p[0] for p in optin.hits(d, classes)})
         optin.begin(name, classes, came_from, deckmod.read_overrides(),
                     [c for c in _runnable_components() if c in glitchy])
     p = write_current(d)
+    if explicit:
+        parked.clear_deck()
     if not quiet:
         say(f"🛹 riding {d['title']} ({name})  — {d['blurb']}")
         if classes:
@@ -254,17 +336,18 @@ def cmd_surprise(a) -> int:
     if a.dry_run:
         say(pick_)
         return 0
-    return do_ride(pick_)
+    return do_ride(pick_, explicit=True)
 
 
 def cmd_ride(a) -> int:
     name = a.deck
-    if name in ("current", "."):
-        name = current_name()
+    current = name in ("current", ".")
+    if current:
+        name = riding_current()
         if not name:
             warn("no current deck yet")
             return 1
-    return do_ride(name, hooks=not a.no_hooks, only=a.only, yes=a.yes)
+    return do_ride(name, hooks=not a.no_hooks, only=a.only, yes=a.yes, explicit=not current)
 
 
 def cmd_current(a) -> int:
@@ -283,6 +366,10 @@ def cmd_current(a) -> int:
     say(f"{d['name']}: {d['title']} — {d['blurb']}")
     say(f"  chain: {' → '.join(r.get('chain', []))}   overrides: {', '.join(r.get('overrides') or []) or 'none'}")
     say(f"  file:  {p}   (resolved {r.get('at', '?')})")
+    try:
+        deckmod.find(d["name"])
+    except deckmod.DeckError:
+        say(f"  note:  this release has no deck called {d['name']}; bro deck ride current rides {default_deck()} instead")
     return 0
 
 
@@ -293,14 +380,45 @@ def cmd_show(a) -> int:
 
 
 def cmd_get(a) -> int:
-    d = deckmod.resolve(a.deck or current_name() or "golden-era")
+    which = a.deck or riding_now() or "golden-era"
+    d = deckmod.resolve(which)
     try:
         v = deckmod.get_path(d, a.key)
     except KeyError:
         warn(f"no key {a.key}")
         return 1
     say(json.dumps(v) if not isinstance(v, str) else v)
+    _say_source(which, a.key)
     return 0
+
+
+def _say_source(deck_name, key) -> None:
+    """One line on stderr: whose value this is (the deck's own layer wins over every-deck, as the resolver does)."""
+    try:
+        deck_name = deckmod.canonical(deck_name)
+        ov = deckmod.read_overrides()
+        mine = ov["decks"].get(deck_name) or {}
+        title = next((e.get('title') or e['name'] for e in deckmod.all_decks() if e['name'] == deck_name), deck_name)
+        every, own = _in_layer(ov["all"], key), _in_layer(mine, key)
+        if own is not _NONE:
+            hidden = f" (your every-deck value {json.dumps(every)} is hidden here)" if every is not _NONE else ""
+            warn(f"from: your setting for {title} only{hidden}")
+        elif every is not _NONE:
+            warn("from: your setting for every deck")
+        else:
+            warn(f"from: {title}'s default")
+    except Exception:
+        pass
+
+
+_NONE = object()
+
+
+def _in_layer(layer, key):
+    try:
+        return deckmod.get_path(layer, key)
+    except KeyError:
+        return _NONE
 
 
 def _preview_image(name: str) -> Path | None:
@@ -378,7 +496,7 @@ def scope_flags(parser):
 def _scope(a) -> tuple[str, str | None]:
     if a.all:
         return "all", None
-    name = a.deck or current_name()
+    name = a.deck or riding_now()
     if not name:
         raise deckmod.DeckError("no current deck: pass --deck NAME or --all")
     name = deckmod.canonical(name)
@@ -386,25 +504,87 @@ def _scope(a) -> tuple[str, str | None]:
     return "deck", name
 
 
+def _spoken_setting(key: str) -> str:
+    """How a person says a deck key: its area and key words in the setting index ("cursor lean"), found the way
+    lingo's `@person-settings` finds them (first row outside the deck area); the key with spaces if it has none."""
+    try:
+        areas = json.loads((env.ROOT / "lingo" / "catalog" / "setting-index.json").read_text())["areas"]
+        for area, data in areas.items():
+            if area == "deck":
+                continue
+            for row in data["keys"].values():
+                if row.get("full_key") == key:
+                    return f"{area} {row['key']}".replace("-", " ").replace("_", " ")
+    except (OSError, ValueError, KeyError, AttributeError):
+        pass
+    return key.replace(".", " ").replace("_", " ").replace("-", " ")
+
+
+def _deck_titles() -> dict:
+    """Deck name -> the title its deck file gives it ("golden-era" -> "Golden Era"); the name when there is none."""
+    out = {}
+    for entry in deckmod.all_decks():
+        try:
+            title = deckmod.load_json(entry["path"]).get("title")
+        except (deckmod.DeckError, OSError):
+            title = None
+        out[entry["name"]] = title if isinstance(title, str) and title else entry["name"]
+    return out
+
+
+def _deck_words(deck_name: str, titles: dict) -> str:
+    """A deck's name as a person says it ("golden era")."""
+    return titles.get(deck_name, deck_name).lower().replace("-", " ").replace("_", " ")
+
+
+def _note_copies(overrides: dict, keys: list) -> None:
+    """Say which decks keep their own copy of a key just saved or cleared for every deck (never touches them)."""
+    titles = _deck_titles()
+    for deck_name, layer in sorted(overrides["decks"].items()):
+        for key in keys:
+            if isinstance(layer, dict) and _in_layer(layer, key) is not _NONE:
+                spoken = _spoken_setting(key)
+                say(f"  note: {titles.get(deck_name, deck_name)} keeps its own {spoken} ({json.dumps(_in_layer(layer, key))}), "
+                    f"which wins while you ride it. To give it yours: bro let {_deck_words(deck_name, titles)} follow my {spoken}")
+
+
+def _refused_save(values: dict) -> str:
+    shown = ", ".join(f"{k} {json.dumps(v)}" for k, v in values.items())
+    return f"{shown} {'doesn' if len(values) == 1 else 'don'}'t work here (above); nothing was saved"
+
+
 def save_values(a, values: dict) -> int:
     scope, name = _scope(a)
     overrides = deckmod.read_overrides()
     layer = overrides["all"] if scope == "all" else overrides["decks"].setdefault(name, {})
+    # lint: what is already saved is checked the way a ride reads it (sanitized), the new values exactly as given,
+    # and only an error the new values add refuses the save. The file keeps every stored value as it was.
+    titles = {e["name"]: e.get("title") or e["name"] for e in deckmod.all_decks()}
+    trial = deckmod.sanitized_overrides(overrides, titles)
+    tlayer = trial["all"] if scope == "all" else trial["decks"].setdefault(name, {})
+    for key, value in values.items():
+        deckmod.set_path(tlayer, key, value)
     for key, value in values.items():
         deckmod.set_path(layer, key, value)
     check = [name] if name else [entry["name"] for entry in deckmod.all_decks()]
     for deck_name in check:
-        errors, _ = deckmod.lint_resolved(deckmod.resolve(deck_name, overrides=overrides))
+        errors, _ = deckmod.lint_resolved(deckmod.resolve(deck_name, overrides=trial, strict_overrides=True))
+        if errors:
+            before = deckmod.sanitized_overrides(deckmod.read_overrides(), titles)
+            had, _ = deckmod.lint_resolved(deckmod.resolve(deck_name, overrides=before, strict_overrides=True))
+            errors = [e for e in errors if e not in had]
         if errors:
             for error in errors:
                 warn(f"error: {error}")
-            warn("override not saved")
+            warn(_refused_save(values))
             return 2
     deckmod.write_overrides(overrides)
     label = "every deck" if scope == "all" else name
     for key, value in values.items():
         say(f"set {key} = {json.dumps(value)} ({label})")
-    current = current_name()
+    if scope == "all":
+        _note_copies(overrides, [k for k in values if schema.scope(k) == "person"])
+    current = riding_now(park=not a.no_apply)
     if not a.no_apply and current and (scope == "all" or name == current):
         return do_ride(current, quiet=True)
     return 0
@@ -463,13 +643,18 @@ def cmd_unset(a) -> int:
     ov = deckmod.read_overrides()
     layer = ov["all"] if scope == "all" else ov["decks"].get(name, {})
     if not deckmod.unset_path(layer, a.key):
-        warn(f"no override {a.key} ({'all' if scope == 'all' else name})")
+        if scope == "deck" and schema.scope(a.key) == "person":
+            warn(f"{_deck_titles().get(name, name)} already follows your {_spoken_setting(a.key)}")
+        else:
+            warn(f"no override {a.key} ({'all' if scope == 'all' else name})")
         return 1
     if scope == "deck" and not layer:
         ov["decks"].pop(name, None)
     deckmod.write_overrides(ov)
     say(f"unset {a.key}")
-    cur = current_name()
+    if scope == "all" and schema.scope(a.key) == "person":
+        _note_copies(ov, [a.key])
+    cur = riding_now(park=not a.no_apply)
     if not a.no_apply and cur and (scope == "all" or name == cur):
         return do_ride(cur, quiet=True)
     return 0
@@ -519,7 +704,7 @@ def cmd_import(a) -> int:
         warn(f"warning: {w}")
     say(f"imported {name} → {dest}")
     if a.ride:
-        return do_ride(name)
+        return do_ride(name, explicit=True)
     say(f"  ride it: bro deck ride {name}")
     return 0
 
@@ -533,7 +718,7 @@ def cmd_reapply(a) -> int:
     from . import noctalia
     if a.if_pending and not noctalia.pending():
         return 0
-    cur = current_name()
+    cur = riding_current()
     if not cur:
         return 0 if a.if_pending else 1
     return do_ride(cur, quiet=True)
@@ -543,6 +728,12 @@ def cmd_doctor(a) -> int:
     cur = current_name()
     if not cur:
         say("longboard: no deck riding (bro deck ride golden-era)")
+        return 1
+    try:
+        deckmod.find(cur)
+    except deckmod.DeckError:
+        say(f"longboard: the deck you were riding ({cur}) is not in this release; "
+            f"bro deck ride current rides {default_deck()} instead (your settings for it are kept)")
         return 1
     try:
         errors, warnings = deckmod.lint(cur)

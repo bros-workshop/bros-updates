@@ -1,7 +1,14 @@
 // Orchestration + shared GL helpers. Owned by the integrator; pass authors should not need to edit it.
 #include "Pass.hpp"
 
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string_view>
+#include <unistd.h>
 #include <string>
 #include <vector>
 
@@ -82,59 +89,189 @@ static bool expandIncludes(const std::string& src, std::string& out, std::string
     return true;
 }
 
-static GLuint compileStage(GLenum type, const char* name, std::string& err, const std::string& defines) {
+static bool stageSource(const char* name, const std::string& defines, std::string& source, std::string& err) {
     const char* common = shaderSource("common.glsl");
     const char* raw = shaderSource(name);
     if (!common || !raw) {
         err = std::string("missing shader source: ") + (raw ? "common.glsl" : name);
-        return 0;
+        return false;
     }
     std::string body;
     if (!expandIncludes(raw, body, err)) {
         err = std::string(name) + ": " + err;
-        return 0;
+        return false;
     }
-    const char* parts[] = {"#version 300 es\n", defines.c_str(), common, "\n", body.c_str()};
-    GLuint s = glCreateShader(type);
-    glShaderSource(s, 5, parts, nullptr);
-    glCompileShader(s);
+    source = "#version 300 es\n" + defines + common + "\n" + body;
+    return true;
+}
+
+static GLuint compileStage(GLenum type, const char* name, const std::string& source, std::string& err) {
+    const char* data = source.c_str();
+    GLuint shader = glCreateShader(type);
+    glShaderSource(shader, 1, &data, nullptr);
+    glCompileShader(shader);
     GLint ok = 0;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
     if (!ok) {
-        char log[4096] = {0};
-        glGetShaderInfoLog(s, sizeof log, nullptr, log);
+        char log[4096] = {};
+        glGetShaderInfoLog(shader, sizeof log, nullptr, log);
         err = std::string(name) + ": " + log;
-        glDeleteShader(s);
+        glDeleteShader(shader);
         return 0;
     }
-    return s;
+    return shader;
+}
+
+namespace {
+    constexpr GLint maxProgramBinary = 8 * 1024 * 1024;
+    struct ProgramBinaryHeader {
+        uint64_t fingerprint = 0;
+        uint32_t format = 0;
+        uint32_t size = 0;
+    };
+
+    uint64_t hashBytes(uint64_t hash, std::string_view value) {
+        for (const unsigned char c : value)
+            hash = (hash ^ c) * 1099511628211ULL;
+        return (hash ^ 0xff) * 1099511628211ULL;
+    }
+
+    constexpr uint64_t hashOffset = 14695981039346656037ULL;
+
+    std::filesystem::path fireCache(const char* vertex, const char* fragment, const std::string& defines) {
+        GLint formats = 0;
+        glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
+        if (formats < 1)
+            return {};
+        std::filesystem::path dir;
+        if (const char* cache = std::getenv("XDG_CACHE_HOME"); cache && cache[0] == '/')
+            dir = cache;
+        else if (const char* home = std::getenv("HOME"); home && home[0] == '/')
+            dir = std::filesystem::path(home) / ".cache";
+        else
+            return {};
+        dir /= "hyprbro/drip/programs-v1";
+        // Keep software previews from replacing the hardware compositor's
+        // cache. A driver update invalidates the header in the same slot.
+        uint64_t renderer = hashOffset;
+        for (const GLenum id : {GL_VENDOR, GL_RENDERER})
+            if (const auto* value = glGetString(id))
+                renderer = hashBytes(renderer, reinterpret_cast<const char*>(value));
+        const char variant = defines.empty() ? '0' : defines[defines.size() - 2];
+        return dir / (std::to_string(renderer) + "-" + vertex + "-" + fragment + "-" + variant + ".bin");
+    }
+
+    uint64_t fingerprint(const std::string& vertex, const std::string& fragment) {
+        uint64_t hash = hashOffset;
+        for (const GLenum id : {GL_VENDOR, GL_RENDERER, GL_VERSION, GL_SHADING_LANGUAGE_VERSION}) {
+            if (const auto* value = glGetString(id))
+                hash = hashBytes(hash, reinterpret_cast<const char*>(value));
+        }
+        return hashBytes(hashBytes(hash, vertex), fragment);
+    }
+
+    GLuint readProgram(const std::filesystem::path& path, uint64_t key) {
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error))
+            return 0;
+        const auto size = std::filesystem::file_size(path, error);
+        if (error || size <= sizeof(ProgramBinaryHeader) || size > sizeof(ProgramBinaryHeader) + maxProgramBinary)
+            return 0;
+        std::ifstream input(path, std::ios::binary);
+        ProgramBinaryHeader header;
+        if (!input.read(reinterpret_cast<char*>(&header), sizeof header) || header.fingerprint != key ||
+            header.size != size - sizeof header)
+            return 0;
+        std::vector<char> binary(header.size);
+        if (!input.read(binary.data(), binary.size()))
+            return 0;
+        GLuint program = glCreateProgram();
+        glProgramBinary(program, header.format, binary.data(), binary.size());
+        GLint linked = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (linked)
+            return program;
+        glDeleteProgram(program);
+        glGetError(); // an unreadable binary is a cache miss
+        return 0;
+    }
+
+    void cacheProgram(const std::filesystem::path& path, uint64_t key, GLuint program) {
+        GLint capacity = 0;
+        glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &capacity);
+        if (capacity <= 0 || capacity > maxProgramBinary)
+            return;
+        std::vector<char> binary(capacity);
+        GLenum format = 0;
+        GLsizei size = 0;
+        glGetProgramBinary(program, capacity, &size, &format, binary.data());
+        if (size <= 0)
+            return;
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        if (error)
+            return;
+        auto temp = path.string() + ".XXXXXX";
+        const int fd = mkstemp(temp.data()); // also lets Studio and the compositor safely share the cache
+        if (fd < 0)
+            return;
+        FILE* output = fdopen(fd, "wb");
+        if (output) {
+            const ProgramBinaryHeader header{key, format, static_cast<uint32_t>(size)};
+            const bool written = fwrite(&header, sizeof header, 1, output) == 1 &&
+                                 fwrite(binary.data(), 1, size, output) == static_cast<size_t>(size);
+            if (fclose(output) == 0 && written)
+                std::filesystem::rename(temp, path, error);
+        } else {
+            close(fd);
+        }
+        std::filesystem::remove(temp, error);
+    }
 }
 
 GLuint buildProgram(const char* vertName, const char* fragName, std::string& err, const std::string& defines) {
-    GLuint vs = compileStage(GL_VERTEX_SHADER, vertName, err, defines);
+    std::string vertex, fragment;
+    if (!stageSource(vertName, defines, vertex, err) || !stageSource(fragName, defines, fragment, err))
+        return 0;
+    // Inferno supplies the default program for each Burn pass. Other effects
+    // also use this builder, but keep their existing driver-managed caching.
+    const bool burn = !defines.empty() || std::string_view(fragName) == "surface.frag" ||
+                      std::string_view(fragName) == "flames_back.frag" || std::string_view(fragName) == "flames_front.frag" ||
+                      std::string_view(fragName) == "particles.frag";
+    const auto cache = burn ? fireCache(vertName, fragName, defines) : std::filesystem::path{};
+    const auto key = cache.empty() ? 0 : fingerprint(vertex, fragment);
+    if (!cache.empty())
+        if (const GLuint program = readProgram(cache, key))
+            return program;
+
+    GLuint vs = compileStage(GL_VERTEX_SHADER, vertName, vertex, err);
     if (!vs) return 0;
-    GLuint fs = compileStage(GL_FRAGMENT_SHADER, fragName, err, defines);
+    GLuint fs = compileStage(GL_FRAGMENT_SHADER, fragName, fragment, err);
     if (!fs) {
         glDeleteShader(vs);
         return 0;
     }
-    GLuint p = glCreateProgram();
-    glAttachShader(p, vs);
-    glAttachShader(p, fs);
-    glBindAttribLocation(p, 0, "aCorner");
-    glLinkProgram(p);
+    GLuint program = glCreateProgram();
+    if (!cache.empty())
+        glProgramParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glBindAttribLocation(program, 0, "aCorner");
+    glLinkProgram(program);
     glDeleteShader(vs);
     glDeleteShader(fs);
     GLint ok = 0;
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
     if (!ok) {
-        char log[4096] = {0};
-        glGetProgramInfoLog(p, sizeof log, nullptr, log);
+        char log[4096] = {};
+        glGetProgramInfoLog(program, sizeof log, nullptr, log);
         err = std::string(vertName) + "+" + fragName + " link: " + log;
-        glDeleteProgram(p);
+        glDeleteProgram(program);
         return 0;
     }
-    return p;
+    if (!cache.empty())
+        cacheProgram(cache, key, program);
+    return program;
 }
 
 void setCommonUniforms(GLuint prog, const FrameInput& in) {

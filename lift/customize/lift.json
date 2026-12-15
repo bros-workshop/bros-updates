@@ -1,0 +1,51 @@
+{
+  "contract": 1,
+  "id": "lift",
+  "title": "Lift",
+  "icon": "activity",
+  "order": 88,
+  "store": {},
+  "sections": [
+    {
+      "title": "Measure effect costs",
+      "options": [
+        {
+          "key": "start",
+          "label": "Start Lift · 4 min",
+          "help": "A short check of the border, glass, mouse and window effects.",
+          "type": "action",
+          "scope": "machine",
+          "argv": ["bro", "lift", "open"],
+          "preview": {"image": "{root}/lift/customize/previews/start.webp"}
+        },
+        {
+          "key": "deep",
+          "label": "Deep Lift · about 1 hour",
+          "help": "More time for individual effects, mouse variants and more precise readings.",
+          "type": "action",
+          "scope": "machine",
+          "argv": ["bro", "lift", "open", "deep"],
+          "preview": {"image": "{root}/lift/customize/previews/deep.webp"}
+        },
+        {
+          "key": "resume",
+          "label": "Resume Lift",
+          "help": "Pick up from your last saved measurement.",
+          "type": "action",
+          "scope": "machine",
+          "argv": ["bro", "lift", "open", "resume"],
+          "preview": {"image": "{root}/lift/customize/previews/paused.webp"}
+        },
+        {
+          "key": "report",
+          "label": "View results",
+          "help": "See your latest measurements, including a paused run. Preview shows example readings.",
+          "type": "action",
+          "scope": "machine",
+          "argv": ["bro", "lift", "open", "report"],
+          "preview": {"image": "{root}/lift/customize/previews/results.webp"}
+        }
+      ]
+    }
+  ]
+}

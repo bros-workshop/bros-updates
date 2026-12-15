@@ -10,6 +10,7 @@ Prints mean |diff| and p99 over the center square (ring + bloom, 0.5 S), the mea
 Exit 1 when center mean > 2/255, p99 > 20/255 or word box mean > 3/255 (Drop In's thresholds). (Center p99 is
 ~15/255: the tube core is identical; the 2-3 px glow band next to it is ~10% brighter because ringart derives
 that glow from its blurred ring pieces, while every GLSL stage (Drop In's entrance, ours) uses the analytic tube.)"""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import os
 import sys
 

@@ -120,6 +120,8 @@ safety = "read"
 
 [[command]]
 path = "update undo"
+args = [{ name = "RELEASE", optional = true, summary = "the one previous release BrOS kept" }]
+examples = [["bro go back to v2026.12.0", "confirm a return to the release BrOS kept"]]
 flags = [{ name = "--confirm", summary = "ask for graphical confirmation before restoring the release" }]
 summary = "reinstall the previous BrOS release"
 safety = "careful"
@@ -132,22 +134,19 @@ safety = "read"
 flags = [{ name = "--json", summary = "machine-readable status" }]
 
 [[command]]
-path = "update set-source"
-summary = "set the public HTTPS Git update URL"
+path = "update source"
+legacy_aliases = ["update set-source"]
+summary = "set an HTTPS update source or return to the signed source"
+usage = "bro set the update source to URL"
 safety = "changes"
-args = [{ name = "URL" }]
+args = [{ name = "URL_OR_DEFAULT" }]
 
 [[command]]
 path = "update channel"
+legacy_aliases = ["update set-channel"]
 summary = "show or select stable or edge"
 safety = "careful"
 args = [{ name = "CHANNEL", values = ["stable", "edge"], optional = true }]
-
-[[command]]
-path = "update set-channel"
-summary = "choose signed Stable releases or local Edge commits"
-safety = "changes"
-args = [{ name = "CHANNEL", values = ["stable", "edge"] }]
 
 [[command]]
 path = "update trust"
@@ -237,6 +236,8 @@ args = [{ name = "COMMIT", optional = true }]
 [[command]]
 path = "daily undo"
 summary = "restore the previous workbench desktop and installed files"
+body = "If a failed promotion already restored the desktop, plain undo stops and shows the full command for returning to the earlier commit."
+flags = [{ name = "--to", arg = "COMMIT", summary = "select the full commit ID of the one previous workbench desktop" }]
 safety = "careful"
 no_sentence = "Recovery requires an explicit command."
 
@@ -251,15 +252,22 @@ args = [{ name = "SETTING", values = ["on", "off"] }]
 path = "ship"
 no_sentence = "Publishing is a maintainer command that needs an explicit destination."
 summary = "cut and publish a signed BrOS release"
-body = "Mike runs this after committing the release version and notes. It tests the checkout and signs a release tag. Use `--local` to sign before publishing."
+body = "Use `bro ship test` for unsigned preflight. Make a release plan with `bro ship release --plan FILE`, then use `bro ship release` from the qualified public checkout to test, sign, publish and verify. Use `--local` for a standalone tag without publishing."
 safety = "careful"
-usage = "bro ship keygen | bro ship --local [--notes FILE] | bro ship [--push] REMOTE"
+usage = "bro ship test [--release-checks FILE] | bro ship release --plan FILE [--assets DIRECTORY] [--remote REMOTE] | bro ship release --qualification FILE [--assets DIRECTORY] [--secret-file FILE] [--remote REMOTE] [--resume] | bro ship keygen | bro ship --local [--notes FILE] | bro ship [--push] REMOTE"
 validate = { kind = "argparse", lib = "core/lib", module = "ship" }
 args = [{ name = "DESTINATION", optional = true }]
 flags = [
     { name = "--local", summary = "test and sign without publishing" },
     { name = "--push", summary = "publish the existing signed tag" },
     { name = "--notes", arg = "FILE", summary = "use these release notes" },
+    { name = "--qualification", arg = "FILE", summary = "accepted exact publisher qualification receipt" },
+    { name = "--remote", arg = "REMOTE", summary = "choose the configured public publishing remote" },
+    { name = "--assets", arg = "DIRECTORY", summary = "read the pinned release attachments from this directory" },
+    { name = "--secret-file", arg = "FILE", summary = "use one private signing prompt file" },
+    { name = "--resume", summary = "resume a retained release cut" },
+    { name = "--plan", arg = "FILE", summary = "write an unsigned plan for the exact publisher tree" },
+    { name = "--release-checks", arg = "FILE", summary = "run the release-only checks and write their receipt" },
     { name = "--help", summary = "show help" },
 ]
 
@@ -971,7 +979,14 @@ say = ["undo the update", "go back to the previous release"]
 run = "update undo"
 
 theme = "system"
-summary = "pull the latest HyprBro and re-install"
+summary = "restore the previous BrOS release"
+
+[[phrase]]
+say = ["go back to {word}", "go back to release {word}"]
+run = "update undo -- {word}"
+theme = "system"
+summary = "confirm a return to the previous BrOS release"
+risk = "changes" # The updater names the exact release and asks once, even with --yes.
 
 [[phrase]]
 say = ["install hyprbro", "set it all up", "set everything up", "install everything"]
@@ -1173,12 +1188,12 @@ summary = "check for BrOS updates automatically"
 
 [[setting]]
 key = "update.source"
-command = "update set-source"
+command = "update source"
 summary = "the public HTTPS address used for BrOS updates"
 
 [[setting]]
 key = "update.channel"
-command = "update set-channel"
+command = "update channel"
 values = ["stable", "edge"]
 summary = "choose signed Stable releases or local Edge commits"
 
@@ -1204,20 +1219,25 @@ run = "update channel"
 theme = "system"
 
 [[phrase]]
-say = ["use the stable update channel", "put me on the stable channel"]
-run = "update set-channel stable"
+say = ["use the stable update channel", "put me on the stable channel", "set (the) update channel (to) stable"]
+run = "update channel stable"
 theme = "system"
 risk = "changes"
 
 [[phrase]]
-say = ["use the edge update channel", "put me on the edge channel"]
-run = "update set-channel edge"
+say = ["use the edge update channel", "put me on the edge channel", "set (the) update channel (to) edge"]
+run = "update channel edge"
 theme = "system"
 risk = "careful"
 
 [[phrase]]
-say = ["set the update source to https {text}"]
-run = "update set-source https:{text}"
+say = ["set (the) update source (to) {url}", "use (the) update source {url}", "set {url} as (the) update source"]
+run = "update source {url}"
+theme = "system"
+
+[[phrase]]
+say = ["use the signed update source", "set (the) update source (to) default"]
+run = "update source default"
 theme = "system"
 
 [[command]]

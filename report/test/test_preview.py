@@ -1,13 +1,16 @@
 """Exercise support report collection with isolated paths and fake local probes."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 
 import json
 import os
 from pathlib import Path
 from datetime import datetime, timezone
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from preview import _elf_tools, build_report, render_report
 
 

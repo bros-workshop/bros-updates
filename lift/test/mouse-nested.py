@@ -4,6 +4,7 @@
 Build lift, fluid and outline first, then pass a scratch directory to this script.
 LIFT_OUTLINE_SO can point to a compatible Outline build.
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import fcntl
 import json
 import os
@@ -79,8 +80,7 @@ def check_restore(t, scratch):
                 if run.poll() is None:
                     run.terminate()
         if kind == "SIGKILL":
-            assert E.restore_file().exists()
-            subprocess.run([BRO, "lift", "restore"], check=True)
+            until(lambda: not E.restore_file().exists())
         badge.unlink(missing_ok=True)
         until(lambda: not effect_drawing())
         assert config.read_bytes() == original and config.stat().st_mode & 0o777 == 0o600

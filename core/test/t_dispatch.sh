@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # The bro dispatcher: help, version, unknown moves, component bin/ dispatch, alias, bail before the library.
 T_NAME=dispatch
 . "$(dirname "$0")/lib.sh"
@@ -62,7 +63,15 @@ check "bro version = bro --version" test "$("$R/bin/bro" version)" = "$("$R/bin/
 "$R/bin/bro" about >"$W/about.out" 2>&1
 check "bro about: BrOS is the OS, HyprBro its desktop layer, kernel line" bash -c "grep -q '^BrOS .*the OS. HyprBro is its desktop layer' '$W/about.out' && grep -q '^  kernel ' '$W/about.out'"
 "$R/bin/bro" about --json >"$W/about.json" 2>&1
-check "bro about --json parses" jq -e '.bros.version and .kernel and (.components | type == "array")' "$W/about.json"
+check "bro about --json keeps the machine version and uses it by default" jq -e \
+    '.bros.version and .bros.display_version == .bros.version and .kernel and (.components | type == "array")' "$W/about.json"
+printf '2027.1.0 Full Send\n' >"$R/VERSION"
+printf '{"v2027.1.0": "1.69"}\n' >"$R/core/update/display-names.json"
+"$R/bin/bro" about >"$W/about.out" 2>&1
+check "bro about shows the named version and canonical tag" grep -Fq 'BrOS 1.69 (v2027.1.0)' "$W/about.out"
+"$R/bin/bro" about --json >"$W/about.json" 2>&1
+check "bro about exposes the named version without changing its machine version" jq -e \
+    '.bros.version == "2027.1.0" and .bros.display_version == "1.69" and .bros.codename == "Full Send"' "$W/about.json"
 check "help header says BrOS" bash -c "'$R/bin/bro' help | head -n1 | grep -q '^bro — BrOS'"
 
 workspaces="$XDG_CONFIG_HOME/hyprbro/workspaces.count"

@@ -1,10 +1,10 @@
 # shellcheck shell=bash
+# testguard: not-an-entry-point (sourced helper)
 # zone/test/lib-nested.sh - nested Hyprland helpers shared by zone/test/nested.sh and peaceout/test/nested.sh.
 #
 # Safety (CHARTER): every process starts from `env -i` with HOME and all four XDG dirs inside the scenario
 # sandbox ($SB), HYPRBRO_STATE/CONFIG/RUNTIME inside $OUT; only XDG_RUNTIME_DIR (sockets) and PATH are
 # kept. Everything talks to its own nested instance only (hyprctl -i <sig>, WAYLAND_DISPLAY=<its socket>).
-# A canary reports any change under the real ~/.config / ~/.local/state/hyprbro during the run.
 NPID=""; NSIG=""; NSOCK=""
 GRIM_PIDS=(); CLIENT_PIDS=(); BG_PIDS=()
 REAL_WAYLAND=${WAYLAND_DISPLAY:-}
@@ -30,22 +30,6 @@ setup_sandbox() { # OUT dir
     TPATH="$OUT/bin:/usr/local/bin:/usr/bin"
     mkdir -p "$OUT/bin"
     : >"$OUT/result.txt"
-}
-
-canary_start() { touch "$OUTROOT/.canary"; }
-canary_check() {
-    local hits
-    hits=$(find "$HOME/.config" "$HOME/.local/state/hyprbro" "$HOME/.local/share/hyprbro" \
-        \( -path "$HOME/.config/T3*" -o -path "$HOME/.config/t3*" -o -path "$HOME/.config/pulse*" \) -prune \
-        -o -newer "$OUTROOT/.canary" -print 2>/dev/null | head -20)
-    if [ -n "$hits" ]; then log "canary: files under the real home changed during the run (check they are not ours):"; echo "$hits"
-    else log "canary: real ~/.config and ~/.local/state/hyprbro untouched"; fi
-}
-
-preflight_live() {
-    if grep -qs -e 'SteamLaunch' -e 'steam_app_' /proc/[0-9]*/cmdline 2>/dev/null; then
-        log "a Steam game is running in your session - not starting a nested Hyprland"; exit 3
-    fi
 }
 
 start_nested() { # CONFIG.lua [extra env...]

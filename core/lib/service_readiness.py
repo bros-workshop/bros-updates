@@ -13,6 +13,7 @@ GRAPHICAL = "graphical-session.target"
 UNIT = re.compile(r"[A-Za-z0-9_.:@-]+\.(service|timer|path)")
 ENABLED = {"enabled", "enabled-runtime"}
 PROPERTIES = "LoadState,ActiveState,SubState,UnitFileState,Type,Result,ActiveEnterTimestampMonotonic"
+SETTLE_SECONDS = 6
 
 
 def json_file(path):
@@ -232,13 +233,22 @@ def check(tree, state, config, *, repair=False, restart=False):
         return rows
     # Type=simple jobs can complete just before the process exits. Recheck all
     # policy after starts and restarts, since Send can change another unit's state.
-    time.sleep(.3)
-    settled = check(tree, state, config)
+    deadline = time.monotonic() + SETTLE_SECONDS
+    watched = {name for name, _, _ in verify}
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(.3, remaining))
+        settled = check(tree, state, config)
+        unresolved = {name for status, name, _ in settled if status}
+        if not unresolved & watched or time.monotonic() >= deadline:
+            break
     successful_starts = {name for name, action, error in verify if action == "start" and not error}
     for index, (status, name, reason) in enumerate(settled):
         if name in successful_starts and status == 0 and reason == "active":
             settled[index] = (status, name, "started")
-    errors = [(1, name, f"{action} failed ({error})") for name, action, error in verify if error]
+    errors = [(1, name, f"{action} failed ({error})") for name, action, error in verify
+              if error and name in unresolved]
     reload_errors = [row for row in rows if row[0] and row[1] == "services"]
     return settled + errors + reload_errors
 
@@ -250,20 +260,23 @@ def environment():
             Path(os.environ.get("HYPRBRO_CONFIG") or home / ".config/hyprbro"))
 
 
-def report_after_update(tree, state, config, *, restart=False):
+def report_after_update(tree, state, config, *, restart=False, quiet=False):
     try:
         rows = check(tree, state, config, repair=True, restart=restart)
     except (OSError, ValueError, TypeError, AttributeError) as error:
         rows = [(1, "services", f"could not complete service checks ({error})")]
     problems = [(name, reason) for status, name, reason in rows if status]
     for status, name, reason in rows:
-        if status or reason == "started" or name == GRAPHICAL:
+        if not quiet and (status or reason == "started" or name == GRAPHICAL):
             print(f"  {name}: {reason}", file=sys.stderr if status else sys.stdout, flush=True)
     return bool(problems)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["after-update"]:
+    if sys.argv[1:] == ["prepare-update"]:
+        # The published 12.1 controller still owns the final readiness verdict.
+        report_after_update(*environment(), restart=True, quiet=True)
+    elif sys.argv[1:] == ["after-update"]:
         # A legacy controller still owns the journal and must receive success.
         if report_after_update(*environment(), restart=True):
             print("Desktop service checks need attention. See bro doctor.", file=sys.stderr, flush=True)

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Welcome's test world and wallpaper, with Top Shelf's hidden parent-output configuration.
 # Run all states, or pass state names to capture a subset. STUDIO_SHOTS can override the output directory.
 set -euo pipefail
@@ -17,7 +18,6 @@ shots=${STUDIO_SHOTS:-$here/../shots}
 mkdir -p "$shots"
 printf 'Session evidence in %s\n' "$out"
 
-canary "$out/canary.before"
 # Isolate the initial deck resolution as well as all subsequent owner calls.
 mkdir -m 700 "$out/setup-runtime"
 XDG_RUNTIME_DIR="$out/setup-runtime" world_setup "$out/world"
@@ -50,8 +50,6 @@ cleanup() {
         cp "$runtime/hypr/$signature/hyprland.log" "$out/hyprland-runtime.log" 2>/dev/null || true
     fi
     rm -rf -- "$runtime"
-    canary "$out/canary.after"
-    cmp -s "$out/canary.before" "$out/canary.after" || { echo "Live HOME canary changed" >&2; result=1; }
     exit "$result"
 }
 trap cleanup EXIT

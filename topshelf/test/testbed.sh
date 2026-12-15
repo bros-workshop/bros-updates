@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # topshelf/test/testbed.sh - a NESTED Hyprland + a second, fully isolated Noctalia for Top Shelf tests.
 #
-#   testbed.sh start [--profile P] [--two] [--force]   P = current | hud | island | cockpit (default cockpit)
+#   testbed.sh start [--profile P] [--two]   P = current | hud | island | cockpit (default cockpit)
 #                                 env TS_PLUGIN=DIR: run that plugin tree instead of ../plugin (e.g. a HEAD export)
 #                                 env TS_NOCTALIA_BIN=PATH: run a candidate shell instead of the installed binary
 #   testbed.sh profile P          swap the test bar layout (hot reload, no restart)
@@ -18,8 +19,7 @@
 # to the live Hyprland, not even a hyprctl read: the nested compositor connects to the parent display as a plain
 # Wayland client (the parent socket is passed explicitly; HYPRLAND_INSTANCE_SIGNATURE never is) and its own output
 # on the parent (WAYLAND-1) is disabled before it draws, so it maps no window there (Lift's method, lift/NOTES.md);
-# everything renders on headless outputs inside it. Refuses to start while a Steam game or a measurement runs,
-# unless --force.
+# everything renders on headless outputs inside it.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TS_ROOT="$(dirname "$HERE")"
@@ -60,18 +60,8 @@ guard_test_display() {
 }
 
 preflight() {
-    local force=$1
     command -v dbus-run-session >/dev/null || die "dbus-run-session missing"
     [ -n "$LIVE_WL" ] || die "no parent Wayland display"
-    if [ "$force" != 1 ]; then
-        # a game (Steam's reaper / SteamLaunch) - read from /proc, never from the live compositor
-        if grep -qs -e 'SteamLaunch' -e 'steam_app_' /proc/[0-9]*/cmdline 2>/dev/null; then
-            die "a Steam game seems to be running - not starting (use --force)"
-        fi
-        if pgrep -f 'glass-lab/media|live-ab\.sh|gpusample\.py|bro-lift|lift/bin' >/dev/null; then
-            die "a measurement seems to be running in the live session - not starting (use --force)"
-        fi
-    fi
     hidden_config
     Hyprland --verify-config -c "$TS_OUT/nested-hidden.lua" 2>&1 | grep -q "config ok" || die "nested config does not verify"
 }
@@ -167,11 +157,11 @@ EOF
 
 # ----------------------------------------------------------------------------------------------- lifecycle
 start() {
-    local profile=cockpit force=0 two=0
+    local profile=cockpit two=0
     while [ $# -gt 0 ]; do case "$1" in
-        --profile) profile=$2; shift ;; --force) force=1 ;; --two) two=1 ;; *) die "unknown arg $1" ;; esac; shift; done
+        --profile) profile=$2; shift ;; --two) two=1 ;; *) die "unknown arg $1" ;; esac; shift; done
     [ -e "$STATE" ] && die "already running? ($STATE) - run: $0 stop"
-    preflight "$force"
+    preflight
     make_sandbox "$profile"
     mkdir -p "$TS_OUT/fake-bat"
     [ -f "$TS_OUT/fake-bat/uevent" ] || printf 'POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=64\nPOWER_SUPPLY_ENERGY_NOW=33000000\nPOWER_SUPPLY_ENERGY_FULL=51000000\nPOWER_SUPPLY_POWER_NOW=9000000\n' > "$TS_OUT/fake-bat/uevent"

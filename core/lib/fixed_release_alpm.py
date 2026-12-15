@@ -7,6 +7,7 @@ import re
 import stat
 import tarfile
 
+import roles
 from fixed_release_adopter import identity, inventory
 
 P = C.c_void_p
@@ -137,7 +138,7 @@ SHELL_TREES = (
 
 
 PACKAGE_SYSTEM_PATHS = {
-    "hyprland": ("usr/lib/systemd/user/hyprland-session.target",),
+    **{name: ("usr/lib/systemd/user/hyprland-session.target",) for name in roles.names("compositor")},
     "flatpak": (
         "etc/profile.d/flatpak-bindir.sh", "etc/profile.d/flatpak.csh", "etc/profile.d/flatpak.sh",
         "usr/lib/systemd/system-environment-generators/60-flatpak-system-only",
@@ -392,7 +393,7 @@ class Transaction:
             plan[new] = old
         self.retirement_pacsaves.update(plan)
 
-    def check_paths(self, package, *, incoming, archive=None, retiring=False):
+    def check_paths(self, package, *, incoming, archive=None, retiring=False, allow_lib32=False):
         name = self.row(package)["name"]
         shell = name in {"noctalia", "bros-qoopa"}
         backups = [C.cast(entry, C.POINTER(Backup)).contents for entry in linked(self.pkg_get_backup(package))]
@@ -405,6 +406,7 @@ class Transaction:
         if backup and (backup not in paths or not re.fullmatch(rb"[0-9a-f]{32}", backups[0].hash or b"")):
             raise ValueError(f"{name} has invalid package configuration backup metadata.")
         links = {path for path, member in zip(paths, members) if incoming and stat.S_ISLNK(member.mode)}
+        library_paths = ("usr/lib/", "usr/lib32/") if allow_lib32 else ("usr/lib/",)
         if links and archive is not None:
             with tarfile.open(archive, "r|zst") as package_tar:
                 checked_links = set()
@@ -415,7 +417,7 @@ class Transaction:
                     target = posixpath.normpath(posixpath.join(posixpath.dirname(path), member.linkname)).lstrip("/")
                     allowed_target = PACKAGE_LINKS.get((name, path))
                     target_ok = (target == allowed_target if allowed_target is not None else
-                                 path.startswith("usr/") and target.startswith(("usr/bin/", "usr/lib/", "usr/share/")))
+                                 path.startswith("usr/") and target.startswith(("usr/bin/", "usr/share/", *library_paths)))
                     if not member.issym() or not target_ok:
                         raise ValueError(f"Package symbolic link is outside the authorized footprint: {path}")
                     checked_links.add(path)
@@ -433,7 +435,7 @@ class Transaction:
                 if directory:
                     allowed |= any(item.startswith(path) for item in (*SHELL_TREES, *SHELL_FILES))
             else:
-                allowed = path == "usr/" or (path.startswith(("usr/bin/", "usr/include/", "usr/lib/", "usr/share/"))
+                allowed = path == "usr/" or (path.startswith(("usr/bin/", "usr/include/", "usr/share/", *library_paths))
                     and not path.startswith(("usr/lib/modules/", "usr/lib/firmware/", "usr/lib/systemd/",
                                              "usr/lib/initcpio/", "usr/share/secureboot/", "usr/share/libalpm/")))
                 system_paths = PACKAGE_SYSTEM_PATHS.get(name, ())

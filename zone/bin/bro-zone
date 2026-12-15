@@ -22,9 +22,16 @@ case "$cmd" in
         fi
         if [ "${1:-}" = --json ] || ! command -v jq >/dev/null; then echo "$out"; exit 0; fi
         jq -r '"zoned: \(.state) (\(.since_s)s)  ·  \(.profile) profile  ·  Send \(.level)\(if .bailed then "  ·  BAILED (plain lock, no saver)" else "" end)",
-               "pipeline: idle \(.idle_s)s -> \(.saver) saver \(.saver_s)s -> lock -> screens off +\(.screen_off_s)s\(if .suspend_s > 0 then " -> suspend at \(.suspend_s)s" else "" end)",
+               "pipeline: idle \(.idle_s)s -> \(if .saver == "deck" then "the deck\u0027s" else .saver end) saver \(.saver_s)s -> lock -> screens off +\(.screen_off_s)s\(if .suspend_s > 0 then " -> suspend at \(.suspend_s)s" else "" end)",
                "holding it: \(if .inhibit.user_s != 0 then "bro zone inhibit " else "" end)\(if .inhibit.dbus > 0 then "\(.inhibit.dbus) app(s) via ScreenSaver " else "" end)\(if (.inhibit.logind_block|test("idle")) then "a logind idle inhibitor" else "" end)\(if .blocked != "" then " [\(.blocked)]" else "" end)",
-               "power key -> \(.power_key)  ·  savers run \(.counters.savers), locks \(.counters.straight_locks), screens off \(.counters.screens_off)"' <<<"$out" ;;
+               "power key -> \(.power_key)  ·  savers run \(.counters.savers), locks \(.counters.straight_locks), screens off \(.counters.screens_off)"' <<<"$out"
+        # zone.toml's [zone] saver line is retired (the deck key zone.saver is the one store); say so if one is still there
+        zcfg="${ZONE_CONFIG:-${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/zone.toml}"
+        if [ -r "$zcfg" ] && awk '/^[ \t]*\[/ { sec = $0; gsub(/[ \t]/, "", sec); next }
+                sec == "" || sec == "[zone]" { if ($0 ~ /^[ \t]*saver[ \t]*=/) found = 1 }
+                END { exit !found }' "$zcfg"; then
+            echo "note: zone.toml's [zone] saver line is no longer read; your screensaver is the one in Studio's Screensaver page (bro set screensaver night market)"
+        fi ;;
     now | reload | dismiss) exec "$bin" "$cmd" ;;
     inhibit)
         if [ "${1:-}" = -- ]; then
@@ -47,7 +54,7 @@ burnout    the desktop smoulders into embers; a fuse spark lights the ring
 night market  the lock screen's wet neon street, scene only (value: nightmarket; about twice starfield's graphics work)
 glitch     OPT-IN: the screen glitches in waves until the picture breaks into static
 random     starfield, plasma or burnout          none   straight to the lock
-Pick one: bro set screensaver night market   (or [zone] saver = "…" in ~/.config/hyprbro/zone.toml)
+Pick one: bro set screensaver night market   (or Studio's Screensaver page)
 TXT
         ;;
     -h | --help | help)

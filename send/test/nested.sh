@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Send live test in a NESTED Hyprland: levels applied with hyprctl eval are read back, then bro-sendd follows
 # the nested instance's socket2 and reacts to a fake game window (kitty --class steam_app_4242).
 # Nothing touches the live session: sandbox HOME, HYPRBRO_HYPR_SIG = the nested signature, fake sysfs
@@ -12,8 +13,6 @@ export TMPDIR="${TMPDIR_SEND:-$HOME/.cache/hyprbro/tmp/send}"
 OUT="$TMPDIR/nested-$(date +%H%M%S)"
 mkdir -p "$OUT" "$send/shots"
 . "$repo/longboard/test/nested-lib.sh"
-. "$repo/longboard/test/canary.sh"
-canary_start "$OUT/canary"
 pass=0 fail=0 DPID=""
 ok() { pass=$((pass + 1)); printf '  ok   %s\n' "$*"; }
 no() { fail=$((fail + 1)); printf '  FAIL %s\n' "$*"; }
@@ -147,6 +146,5 @@ from PIL import Image
 Image.open('$OUT/$f.png').convert('RGB').resize((960, 540), Image.LANCZOS).save('$send/shots/nested-$f.webp', quality=85)" 2>/dev/null
 done
 kill -0 "$NPID" 2>/dev/null && ok "nested Hyprland alive" || no "nested Hyprland died"
-canary_check "$OUT/canary" && ok "canary: real home untouched" || no "canary: real home changed"
 echo "nested send: $pass passed, $fail failed  (artifacts: $OUT)"
 [ "$fail" -eq 0 ]

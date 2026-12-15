@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Bail / unbail, including the failure paths (no Hyprland, broken hooks, no jq/python, no helper lib,
 # read-only state dir).
 T_NAME=bail

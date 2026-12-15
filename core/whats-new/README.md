@@ -33,6 +33,13 @@ only the pending entries shipped in that release. Keep prior release
 files in the tree so updates can show releases a person skipped.
 `bro whats new` uses the version in the active tree's `VERSION`.
 
+The first token of `VERSION`, the Git tag, and the notes filename stay
+numeric. To give a release a distinct name, add its canonical tag and
+display name to [the display map](../update/display-names.json) before
+assembling the notes. Leave the map empty to keep the numeric names.
+The notes heading includes the canonical tag when an alternate name is
+set. Keep already published notes unchanged.
+
 ## Updater integration after v2026.12.0
 
 The updater reads historical notes from regular files in the signed

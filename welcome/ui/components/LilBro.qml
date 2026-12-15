@@ -3,13 +3,34 @@ import QtQuick.Shapes
 import QtQuick.Effects
 import qs
 
-// lil bro: the BrOS ring with a visor. Blinks, leans toward what you hover, bounces when a pick lands, spins and
-// throws sparks when you nail a move. Lives only in the coach card's corner. One switch removes it.
+// The tutorial guide blinks, leans toward hovered controls and cheers. The opening ring shares the visor.
 Item {
     id: lb
     property real size: 46
     property real lean: 0            // -1..1, toward the hovered control
     width: size; height: size
+
+    // the visor: two white-hot LED dashes
+    component Visor: Row {
+        id: eyes
+        required property real size
+        property real openness: 1
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: -eyes.size * 0.02
+        spacing: eyes.size * 0.14
+        Repeater {
+            model: 2
+            Rectangle {
+                width: eyes.size * 0.12; height: eyes.size * 0.20 * eyes.openness
+                radius: width / 2
+                color: Theme.hot
+                anchors.verticalCenter: parent.verticalCenter
+                layer.enabled: true
+                layer.effect: MultiEffect { shadowEnabled: true; shadowColor: Theme.accent; shadowBlur: 0.4; shadowOpacity: 1
+                                            shadowHorizontalOffset: 0; shadowVerticalOffset: 0; blurMax: 8; autoPaddingEnabled: true }
+            }
+        }
+    }
 
     function bounce() { if (!Theme.calm) bounceAnim.restart() }
     function cheer() { if (Theme.calm) { blinkAnim.restart(); return } cheerAnim.restart(); sparks.burst() }
@@ -47,27 +68,11 @@ Item {
             }
         }
         QtObject { id: ringTurn; property real angle: 0 }
-        // the visor: two white-hot LED dashes
-        Row {
-            id: eyes
-            anchors.centerIn: parent
+        Visor {
+            id: visor
+            size: lb.size
             anchors.horizontalCenterOffset: lb.lean * lb.size * 0.08
-            anchors.verticalCenterOffset: -lb.size * 0.02
-            spacing: lb.size * 0.14
-            Repeater {
-                model: 2
-                Rectangle {
-                    width: lb.size * 0.12; height: lb.size * 0.20 * eyeScale.y
-                    radius: width / 2
-                    color: Theme.hot
-                    anchors.verticalCenter: parent.verticalCenter
-                    layer.enabled: true
-                    layer.effect: MultiEffect { shadowEnabled: true; shadowColor: Theme.accent; shadowBlur: 0.4; shadowOpacity: 1
-                                                shadowHorizontalOffset: 0; shadowVerticalOffset: 0; blurMax: 8; autoPaddingEnabled: true }
-                }
-            }
         }
-        QtObject { id: eyeScale; property real y: 1 }
     }
     Behavior on lean { SpringAnimation { spring: 2.5; damping: 0.3 } }
 
@@ -76,8 +81,8 @@ Item {
     Timer { interval: 4200; repeat: true; running: lb.visible; onTriggered: blinkAnim.restart() }
     SequentialAnimation {
         id: blinkAnim
-        NumberAnimation { target: eyeScale; property: "y"; to: 0.12; duration: 70 }
-        NumberAnimation { target: eyeScale; property: "y"; to: 1; duration: 110 }
+        NumberAnimation { target: visor; property: "openness"; to: 0.12; duration: 70 }
+        NumberAnimation { target: visor; property: "openness"; to: 1; duration: 110 }
     }
     SequentialAnimation {
         id: bounceAnim

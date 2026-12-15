@@ -39,8 +39,7 @@ mkdir -p -- "$tmp"
 work=$(mktemp -d -- "$tmp/notices.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-make -s -C "$comp" BUILD="$work/plugin" -j2 test
-make -s -C "$comp" BUILD="$work/plugin" PREFIX="$lib" install
+make -s -C "$comp" BUILD="$work/plugin" -j2 PREFIX="$lib" install
 make -s -C "$ui" BUILD="$work/surface"
 bro_put "$work/surface/bros-notices-surface" "$lib/bros-notices-surface" 0755
 

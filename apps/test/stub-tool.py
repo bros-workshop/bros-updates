@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -IB
 """Flatpak stand-in. Every operation is local to the fixture."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.realpath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,7 @@ with (home / "calls.jsonl").open("a") as log:
     print(json.dumps([tool, action, *args]), file=log)
 assert tool == "flatpak", "Apps reached the dormant native helper"
 if "--system" in args:
-    assert action in {"list", "run"}
+    assert action in {"info", "list", "run"}
 else:
     assert "--user" in args
 
@@ -28,6 +29,7 @@ apps = [
     ("VLC", "Play music, videos, and streams", "org.videolan.VLC"),
     ("Obsidian", "Write notes and connect your ideas", "md.obsidian.Obsidian"),
     ("Firefox", "Browse the web", "org.mozilla.firefox"),
+    ("Steam", "Play games from your Steam library", "com.valvesoftware.Steam"),
 ]
 apps = [(name, description, f"app/{app_id}/{arch}/stable") for name, description, app_id in apps]
 if action == "remotes":
@@ -49,25 +51,36 @@ elif action == "update" and "--appstream" in args:
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    pixels = b"".join(b"\0" + b"".join(
-        bytes((95, 55, 220, 255)) if abs(x - 32) + abs(y - 32) < 29 else bytes(4)
-        for x in range(64)) for y in range(64))
-    (icons / "fixture.png").write_bytes(
-        b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 6, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
-    )
+    for name, color, circle in [("discord.png", (95, 82, 220, 255), False),
+                                ("firefox.png", (255, 138, 61, 255), True)]:
+        def visible(x, y):
+            if circle:
+                return (x - 32) ** 2 + (y - 32) ** 2 < 28 ** 2
+            return abs(x - 32) + abs(y - 32) < 29
+
+        pixels = b"".join(b"\0" + b"".join(bytes(color) if visible(x, y) else bytes(4)
+                                         for x in range(64)) for y in range(64))
+        (icons / name).write_bytes(
+            b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
+        )
     xml = []
     for name, description, ref in apps:
         extras = ('<developer id="mozilla.org"><name>Mozilla</name></developer>'
                   '<custom><value key="flathub::verification::verified">true</value></custom>'
-                  '<icon type="cached" width="64" height="64">fixture.png</icon>') if name == "Firefox" else ""
+                  '<icon type="cached" width="64" height="64">firefox.png</icon>') if name == "Firefox" else ""
+        if name == "Obsidian":
+            extras = "<keywords><keyword>markdown</keyword></keywords>"
         if name == "Discord":
             extras = ('<developer_name>Discord Inc.</developer_name>'
-                      '<icon type="cached" width="64" height="64">fixture.png</icon>')
+                      '<icon type="cached" width="64" height="64">discord.png</icon>')
         xml.append(f'<component type="desktop-application"><name>{escape(name)}</name>'
                    f'<summary>{escape(description)}</summary><bundle type="flatpak">{ref}</bundle>'
                    f'{extras}</component>')
     (path / "appstream.xml").write_text("<components>" + "".join(xml) + "</components>")
+elif action == "info":
+    assert "--show-metadata" in args
+    print("[Application]\nname=org.videolan.VLC\n\n[Context]\nfilesystems=home;")
 elif action == "remote-info":
     if (home / "offline").exists():
         sys.exit("error: Could not resolve host: dl.flathub.org")
@@ -86,7 +99,7 @@ elif action in {"list", "install", "uninstall", "update"}:
             if row[2] in refs:
                 print(*row, "flathub", sep="\t")
     else:
-        assert "--assumeyes" in args and args[-2] in ("--", "flathub")
+        assert "--assumeyes" in args and "--" in args
         ref = args[-1]
         assert ref in {row[2] for row in apps}
         if (home / "no-space").exists():
@@ -97,7 +110,7 @@ elif action in {"list", "install", "uninstall", "update"}:
         elif action == "uninstall":
             refs.remove(ref)
         else:
-            assert ref in refs
+            assert set(args[args.index("--") + 1:]).issubset(refs)
         print("Installing 1/2… ███ 37%  2 MB/s", flush=True)
         if (home / "slow").exists():
             time.sleep(0.35)

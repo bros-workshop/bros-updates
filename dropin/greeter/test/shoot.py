@@ -2,6 +2,7 @@
 """shoot.py THEME_DIR OUT_PREFIX WxH SCENARIO [ICON]: render the generated SDDM theme in the offscreen Qt
 fixture (Fixture.qml) with dummy users/sessions and save timed PNG frames (OUT_PREFIX-<tag>.png). WxH is logical;
 FIXTURE_SCALE=2 renders it on a 2x (HiDPI) screen. Prints the fixture's "fixture: fact" lines."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json, os, re, subprocess, sys, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))

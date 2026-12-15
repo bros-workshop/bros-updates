@@ -65,6 +65,8 @@ class Target:
         self.restore_path = None
         self.pending_hooks = []  # component restores registered before changing state
         self.services = []       # user units lift stopped (started again by restore)
+        self.paused_processes = []
+        self.hidden_bars = []
         self.baseline = {}       # run-wide overrides every scenario starts from (e.g. pacer's idle pause off)
 
     # -------------------------------------------------------------------------------------- hyprctl
@@ -74,6 +76,8 @@ class Target:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         except (OSError, subprocess.TimeoutExpired) as e:
             return None if js else f"error: {e}"
+        if r.returncode:
+            return None if js else f"error: {(r.stderr or r.stdout).strip()}"
         if js:
             try:
                 return json.loads(r.stdout)
@@ -84,7 +88,7 @@ class Target:
     def eval(self, lua: str) -> tuple[bool, str]:
         out = self.hyprctl("eval", lua) or ""
         low = out.lower()
-        return (not out or out == "ok" or not ("error" in low or "fail" in low)), out
+        return (bool(out) and not ("error" in low or "fail" in low)), out
 
     def dispatch(self, lua: str) -> str:
         return self.hyprctl("dispatch", lua) or ""
@@ -134,20 +138,14 @@ class Target:
                         problems.append(f"{k}: {out1}")
         if self.saved_cursor:
             self.hyprctl("setcursor", *self.saved_cursor)
-        for unit in list(self.services):
-            try:
-                subprocess.run(["systemctl", "--user", "start", unit], timeout=10)
-                self.services.remove(unit)
-            except (OSError, subprocess.TimeoutExpired) as e:
-                problems.append(f"{unit}: {e}")
+        from .quiet import restore_effects
+        problems += restore_effects(self)
         self.saved = {}
         self.baseline = {}
         self.saved_cursor = None
-        if self.restore_path and not problems and not self.pending_hooks:
-            try:
-                Path(self.restore_path).unlink()
-            except OSError:
-                pass
+        self.services = []
+        self.paused_processes = []
+        self.hidden_bars = []
         return problems
 
     def note_hook(self, component):
@@ -174,8 +172,8 @@ class Target:
         if self.restore_path:
             old = E.read_json(Path(self.restore_path), {}) or {}
             old.update({"sig": self.sig, "options": self.saved, "cursor": self.saved_cursor, "services": self.services,
-                        "hooks": self.pending_hooks, "time": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
-            E.write_json(Path(self.restore_path), old)
+                        "hooks": self.pending_hooks, "processes": self.paused_processes, "bars": self.hidden_bars})
+            E.write_json(Path(self.restore_path), old, durable=True)
 
     # -------------------------------------------------------------------------------------- queries
     def monitors(self):
@@ -236,7 +234,9 @@ class Target:
         return e
 
     def spawn(self, argv, extra_env=None, stdout=subprocess.DEVNULL, text=False, stderr=subprocess.DEVNULL,
-              tied=False):
+              tied=None):
+        if tied is None:
+            tied = self.kind == "live"
         if tied:
             argv = tied_command(argv, death_signal="KILL")
         p = subprocess.Popen(argv, env=self.client_env(extra_env), stdin=subprocess.PIPE, stdout=stdout,

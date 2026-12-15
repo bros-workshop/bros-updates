@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # lift/test/run.sh — everything that runs without a compositor: unit tests (probe fixtures for rigs we
 # don't have, statistics on synthetic series, the runner, the hooks/lift contract with fake hooks, gains/
 # report/budget/recommend), the CLI and hooks in a throwaway HOME, shellcheck. Every command starts from
-# `env -i` with HOME and all four XDG_* dirs inside the sandbox; a canary checks the real home after.
+# `env -i` with HOME and all four XDG_* dirs inside the sandbox.
 # The nested-compositor test is separate: test/nested.sh.
 set -uo pipefail
 LIFT=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,13 +25,6 @@ mkdir -p "$T/run"
 bro() { "${SB[@]}" "$REPO/bin/bro" "$@"; }
 ST="$H/.local/state/hyprbro"
 
-canary() {
-    find "$REAL_HOME/.config/hypr" "$REAL_HOME/.config/hyprbro" "$REAL_HOME/.local/state/hyprbro" \
-        "$REAL_HOME/.local/lib/hyprbro" "$REAL_HOME/.config/cursor-fluid" -printf '%p %T@\n' 2>/dev/null |
-        grep -v '/__pycache__/' | sort
-}
-canary >"$T/canary.before"
-
 # ------------------------------------------------------------------------------------------- unit tests
 if "${SB[@]}" python3 -I "$LIFT/test/test_lift.py" >"$T/unit.log" 2>&1; then
     ok "unit tests: $(grep -Eo 'Ran [0-9]+ tests' "$T/unit.log")"
@@ -39,16 +33,16 @@ else
 fi
 
 # ------------------------------------------------------------------------------------------- CLI
-out=$(bro lift --help 2>&1); grep -q 'do you even lift' <<<"$out" && ok "help" || no "help: $out"
+out=$(bro lift --help 2>&1); grep -q 'Measure the main effects' <<<"$out" && ok "help" || no "help: $out"
 out=$(bro lift list 2>&1); grep -q '^border ' <<<"$out" && grep -q '^plasma ' <<<"$out" && ok "list shows built-ins" || no "list: $out"
 out=$(bro lift list --json 2>&1); python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert any(x["id"]=="look" for x in d)' "$out" 2>/dev/null && ok "list --json" || no "list --json"
 out=$(bro lift probes --json 2>&1); python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert "rapl" in d["probes"] and "context" in d' "$out" 2>/dev/null && ok "probes --json" || no "probes --json: $out"
-out=$(bro lift estimate quick 2>&1); m=$(grep -Eo 'about [0-9.]+ min' <<<"$out" | grep -Eo '[0-9.]+'); awk -v m="$m" 'BEGIN{exit !(m>=2 && m<=4)}' && ok "quick is ~2-4 min ($m)" || no "quick estimate: $out"
+out=$(bro lift estimate 2>&1); [[ $out == *'3.6 min hands off'* ]] && ok "standard Lift estimates 3.6 min" || no "Lift estimate: $out"
 out=$(bro lift doctor 2>&1); rc=$?; [ $rc = 0 ] && grep -q 'no gains yet' <<<"$out" && ok "doctor without gains: 0 + hint" || no "doctor no gains: $rc $out"
 bro lift report >/dev/null 2>&1; [ $? = 1 ] && ok "report without gains: exit 1" || no "report without gains"
-out=$(bro lift quick 2>&1); rc=$?; [ $rc = 1 ] && grep -q 'HYPRBRO_NO_LIVE' <<<"$out" && ok "live run refused under HYPRBRO_NO_LIVE" || no "live refusal: $rc $out"
+out=$(bro lift quick 2>&1); rc=$?; [ $rc = 1 ] && grep -q 'Live interaction is disabled' <<<"$out" && ok "live run refused under HYPRBRO_NO_LIVE" || no "live refusal: $rc $out"
 out=$(bro lift no-such-thing 2>&1); [ $? = 64 ] && ok "unknown scenario: 64" || no "unknown scenario: $out"
-out=$(bro lift restore 2>&1); grep -q 'nothing to restore' <<<"$out" && ok "restore with nothing to do" || no "restore: $out"
+out=$(bro lift restore 2>&1) && [ ! -e "$ST/lift/restore.json" ] && ok "restore with nothing to do" || no "restore: $out"
 out=$("${SB[@]}" XDG_CONFIG_HOME="$REAL_HOME/.config" "$REPO/lift/bin/bro-lift" recommend 2>&1); rc=$?
 [ $rc != 0 ] && ok "a half-sandboxed env is refused or harmless (rc $rc)" || no "split home not refused: $out"
 
@@ -92,15 +86,13 @@ out=$(bro lift restore 2>&1); [ ! -f "$ST/lift/restore.json" ] && grep -q 'gone'
 mkdir -p "$H/.local/lib"
 "${SB[@]}" HYPRBRO_DRY_RUN=1 "$LIFT/hooks/install" >"$T/inst-dry.out" 2>&1
 [ ! -e "$H/.local/lib/hyprbro/lift/lift-helper" ] && grep -q 'would build' "$T/inst-dry.out" && ok "install --dry-run: nothing written, says what it would build" || no "install dry: $(cat "$T/inst-dry.out")"
-if [ -x "$LIFT/build/lift-helper" ]; then
-    "${SB[@]}" "$LIFT/hooks/install" >"$T/inst.out" 2>&1
-    [ -x "$H/.local/lib/hyprbro/lift/lift-helper" ] && grep -q 'bro lift quick' "$T/inst.out" && [ -f "$ST/lift/offer.json" ] &&
-        ok "install: helper in \$HYPRBRO_LIB/lift + offers bro lift quick (no prompt)" || no "install: $(cat "$T/inst.out")"
-    "${SB[@]}" "$LIFT/hooks/install" --uninstall >/dev/null 2>&1
-    [ ! -e "$H/.local/lib/hyprbro/lift/lift-helper" ] && ok "install --uninstall removes the helper" || no "uninstall"
-else
-    no "install: build lift-helper first (make -C lift)"
-fi
+# The install hook builds the helper in TMPDIR on a clean checkout.
+"${SB[@]}" "$LIFT/hooks/install" >"$T/inst.out" 2>&1 &&
+    [ -x "$H/.local/lib/hyprbro/lift/lift-helper" ] && grep -q 'bro lift' "$T/inst.out" &&
+    jq -e '.offer == "bro lift" and .minutes == 4' "$ST/lift/offer.json" >/dev/null &&
+    ok "install: helper in \$HYPRBRO_LIB/lift and offers bro lift" || no "install: $(cat "$T/inst.out")"
+"${SB[@]}" "$LIFT/hooks/install" --uninstall >/dev/null 2>&1
+[ ! -e "$H/.local/lib/hyprbro/lift/lift-helper" ] && ok "install --uninstall removes the helper" || no "uninstall"
 RP="$T/root"; mkdir -p "$RP"
 "${SB[@]}" LIFT_ROOT_PREFIX="$RP" "$LIFT/hooks/install-root" >/dev/null 2>&1
 [ ! -e "$RP/etc/udev/rules.d/99-hyprbro-rapl.rules" ] && ok "install-root without the opt-in does nothing" || no "install-root not opt-in"
@@ -119,12 +111,9 @@ if command -v shellcheck >/dev/null; then
     if shellcheck -x -e SC1091,SC2015 "$LIFT"/hooks/* "$LIFT/bin/bro-lift" "$LIFT/test/run.sh" "$LIFT/test/nested.sh" >"$T/sc.log" 2>&1; then ok "shellcheck"
     else no "shellcheck ($T/sc.log)"; head -n 20 "$T/sc.log"; fi
 fi
-python3 -m py_compile "$LIFT"/lib/lift/*.py && ok "python compiles" || no "py_compile"
+PYTHONPYCACHEPREFIX="$T/pycache" python3 -m py_compile "$LIFT"/lib/lift/*.py && ok "python compiles" || no "py_compile"
 check "lift-helper builds clean (-Wall -Wextra)" bash -c "make -s -C '$LIFT' B='$T/build' '$T/build/lift-helper' 2>&1 | (! grep -q warning)"
 
-canary >"$T/canary.after"
-if diff "$T/canary.before" "$T/canary.after" >"$T/canary.diff"; then ok "nothing in the real home changed"
-else no "the real home changed during the test (another agent's live install, or a leak?): $(grep '^>' "$T/canary.diff" | cut -c3- | cut -d' ' -f1 | head -n 6 | xargs)"; fi
 [ -z "$(git -C "$REPO" status --porcelain -- lift/gains 2>/dev/null)" ] && ok "repo lift/gains untouched" || no "lift/gains changed by tests"
 
 echo "lift: $pass passed, $fail failed (sandbox: $T)"

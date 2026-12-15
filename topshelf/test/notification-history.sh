@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Exercise the real Noctalia manager and Top Shelf panel in the private testbed.
 # Usage: notification-history.sh NOCTALIA_BINARY ABSOLUTE_SCRATCH_DIR
 set -euo pipefail

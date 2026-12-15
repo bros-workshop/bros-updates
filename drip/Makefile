@@ -14,51 +14,76 @@
 #   make plugin                just the .so
 #   make nested S="basic ..."  nested-Hyprland scenarios (plugin/test/nested-test.sh; a window on your screen)
 #   make shots                 refresh drip/shots/ (contact sheets of every effect)
+BUILD ?= build
 CXX      ?= g++
 CXXFLAGS ?= -O2 -g
-CXXFLAGS += -Wall -Wextra -std=c++20 -fPIC
-EFFECT_SRC := effect/BurnEffect.cpp effect/Effects.cpp effect/Kinds.cpp effect/passes/surface.cpp effect/passes/flames.cpp effect/passes/particles.cpp build/shaders.gen.cpp
+CXXFLAGS += -Wall -Wextra -std=c++23 -fPIC
+EFFECT_SRC := effect/BurnEffect.cpp effect/Effects.cpp effect/Kinds.cpp effect/passes/surface.cpp effect/passes/flames.cpp effect/passes/particles.cpp $(BUILD)/shaders.gen.cpp
 EFFECT_HDR := effect/BurnEffect.hpp effect/Effects.hpp effect/Pass.hpp effect/PebbleMesh.hpp effect/ShatterMesh.hpp effect/SmokeTheme.hpp
 PREFIX   ?=
+PLUGIN_VARS := BUILD=$(BUILD) SHADERS_GEN=$(BUILD)/shaders.gen.cpp
 KEEP     ?= 4
 export TMPDIR ?= $(HOME)/.cache/hyprbro/tmp/drip
 
+# test guard (docs/TEST-GUARD.md): refuse test targets outside a disposable home, before any prerequisite builds
+ifneq ($(filter test%,$(MAKECMDGOALS)),)
+$(if $(shell "$(CURDIR)/../tools/testguard" check >/dev/null 2>&1 && echo ok),,$(error hyprbro test guard: refusing to run outside a disposable home; run it as: tools/testguard run make $(MAKECMDGOALS)))
+endif
+
 all: build
 
-build/shaders.gen.cpp: FORCE
+$(BUILD)/shaders.gen.cpp: FORCE
 	@# The generator preserves mtime when its inputs are identical.
-	@mkdir -p build
+	@mkdir -p $(BUILD)
 	python3 tools/embed_shaders.py effect/glsl $@
 
-build/harness: harness/harness.cpp $(EFFECT_SRC) $(EFFECT_HDR)
-	$(CXX) $(CXXFLAGS) -o $@ harness/harness.cpp $(EFFECT_SRC) $(shell pkg-config --cflags --libs egl glesv2)
+$(BUILD)/harness: harness/harness.cpp plugin/rules.cpp plugin/rules.hpp $(EFFECT_SRC) $(EFFECT_HDR)
+	$(CXX) $(CXXFLAGS) -o $@ harness/harness.cpp plugin/rules.cpp $(EFFECT_SRC) $(shell pkg-config --cflags --libs egl glesv2)
 
-harness: build/harness
+harness: $(BUILD)/harness
 
-plugin: build/shaders.gen.cpp
+$(BUILD)/test-fire-context: tools/test_fire_context.cpp effect/FireContext.hpp $(EFFECT_SRC) $(EFFECT_HDR)
+	$(CXX) $(CXXFLAGS) -o $@ tools/test_fire_context.cpp $(EFFECT_SRC) $(shell pkg-config --cflags --libs egl glesv2 gbm)
+
+test-fire-context: $(BUILD)/test-fire-context
+	@"$(CURDIR)/../tools/testguard" check
+	@passed=0; for backend in surfaceless device gbm; do \
+		if $(BUILD)/test-fire-context "$$backend"; then passed=1; \
+		elif [ $$? -eq 77 ]; then echo "SKIP $$backend: unavailable EGL backend or robust context"; \
+		else exit 1; fi; \
+	done; test "$$passed" = 1
+
+plugin: $(BUILD)/shaders.gen.cpp
 	@mkdir -p $(TMPDIR)
-	$(MAKE) $(if $(filter 1,$(REBUILD_PLUGIN)),-B) -f plugin/plugin.mk
+	$(MAKE) $(if $(filter 1,$(REBUILD_PLUGIN)),-B) -f plugin/plugin.mk $(PLUGIN_VARS)
 
-build/check-rules: tools/check_rules.cpp plugin/rules.cpp plugin/rules.hpp effect/Kinds.cpp effect/Effects.hpp
-	@mkdir -p build "$(TMPDIR)"
+$(BUILD)/check-rules: tools/check_rules.cpp plugin/rules.cpp plugin/rules.hpp effect/Kinds.cpp effect/Effects.hpp
+	@mkdir -p $(BUILD) "$(TMPDIR)"
 	$(CXX) -std=c++23 -O2 -o $@ tools/check_rules.cpp plugin/rules.cpp effect/Kinds.cpp
 
-build: plugin build/check-rules
-	$(MAKE) -f plugin/plugin.mk check
+build: check-install
 
-test: build/check-rules
+# Check the real binary before staging it. The mock desktop, crash simulations
+# and shader regression suite belong to the developer target below.
+check-install: plugin $(BUILD)/check-rules
+	$(MAKE) -f plugin/plugin.mk $(PLUGIN_VARS) check
+	@marker=$$(python3 -I tools/embed_shaders.py --source-id) && test -n "$$marker" && \
+	    LC_ALL=C grep -aFq -- "$$marker" "$(BUILD)/hypr-drip.so"
+
+test: $(BUILD)/check-rules
+	@"$(CURDIR)/../tools/testguard" check
 	@mkdir -p $(TMPDIR)
-	tools/run_tests.sh
+	BUILD=$(BUILD) tools/run_tests.sh
 
 # stage: the per-build copy + its builds line (file, Hyprland commit, version, time), next to whatever is live;
 # `current` (what HyprBro's loader loads) is NOT touched, so nothing changes in a running session.
-stage: build/hypr-drip.so
+stage: check-install
 	@test -n "$(PREFIX)" || { echo "make stage/install: PREFIX=<dir> required (hooks/install passes \$$HYPRBRO_LIB/drip)" >&2; exit 2; }
 	@install -d "$(PREFIX)"
-	@V=$$(sha256sum build/hypr-drip.so | cut -c1-12); F=hypr-drip-$$V.so; \
-	C=$$(strings -a build/hypr-drip.so | sed -n 's/^HYPRDRIP_BUILDINFO commit=\([0-9a-f]*\).*/\1/p' | head -n1); \
-	T=$$(strings -a build/hypr-drip.so | sed -n 's/^HYPRDRIP_BUILDINFO .* tag=v\{0,1\}\([^ ]*\).*/\1/p' | head -n1); \
-	install -m 0644 build/hypr-drip.so "$(PREFIX)/$$F.new" && mv -f "$(PREFIX)/$$F.new" "$(PREFIX)/$$F" && \
+	@V=$$(sha256sum $(BUILD)/hypr-drip.so | cut -c1-12); F=hypr-drip-$$V.so; \
+	C=$$(strings -a $(BUILD)/hypr-drip.so | sed -n 's/^HYPRDRIP_BUILDINFO commit=\([0-9a-f]*\).*/\1/p' | head -n1); \
+	T=$$(strings -a $(BUILD)/hypr-drip.so | sed -n 's/^HYPRDRIP_BUILDINFO .* tag=v\{0,1\}\([^ ]*\).*/\1/p' | head -n1); \
+	install -m 0644 $(BUILD)/hypr-drip.so "$(PREFIX)/$$F.new" && mv -f "$(PREFIX)/$$F.new" "$(PREFIX)/$$F" && \
 	{ awk -F'\t' -v f="$$F" '$$1 != f' "$(PREFIX)/builds" 2>/dev/null; printf '%s\t%s\t%s\t%s\n' "$$F" "$$C" "$$T" "$$(date +%s)"; } >"$(PREFIX)/builds.new" && \
 	mv -f "$(PREFIX)/builds.new" "$(PREFIX)/builds" && \
 	echo "staged $(PREFIX)/$$F (Hyprland commit $${C:0:12})"
@@ -75,7 +100,7 @@ swap:
 
 # install = stage + swap to it + prune (hooks/install and Pin use this)
 install: stage
-	@V=$$(sha256sum build/hypr-drip.so | cut -c1-12); $(MAKE) -s swap PREFIX="$(PREFIX)" TO=hypr-drip-$$V.so >/dev/null && \
+	@V=$$(sha256sum $(BUILD)/hypr-drip.so | cut -c1-12); $(MAKE) -s swap PREFIX="$(PREFIX)" TO=hypr-drip-$$V.so >/dev/null && \
 	echo "installed $(PREFIX)/hypr-drip-$$V.so (current)"
 	@# keep the $(KEEP) newest builds (a running Hyprland keeps its mapped copy even if a file goes away)
 	@cur=$$(cat "$(PREFIX)/current"); ls -1t "$(PREFIX)"/hypr-drip-*.so 2>/dev/null | grep -v "/$$cur$$" | tail -n +$(KEEP) | xargs -r rm -f --
@@ -87,7 +112,7 @@ uninstall:
 	rm -f "$(PREFIX)"/hypr-drip-*.so "$(PREFIX)/current" "$(PREFIX)/builds"
 	-rmdir "$(PREFIX)" 2>/dev/null
 
-build/hypr-drip.so: plugin
+$(BUILD)/hypr-drip.so: plugin
 
 nested: plugin
 	plugin/test/nested-test.sh $(S)
@@ -96,6 +121,6 @@ shots: harness
 	tools/make_shots.sh
 
 clean:
-	rm -rf build/*
+	rm -rf $(BUILD)
 
-.PHONY: FORCE all harness plugin build test stage swap install uninstall nested shots clean
+.PHONY: FORCE all harness plugin build check-install test test-fire-context stage swap install uninstall nested shots clean

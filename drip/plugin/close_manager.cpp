@@ -16,6 +16,7 @@
 #include <hyprland/src/desktop/view/window/WindowBackend.hpp>
 #include <hyprland/src/desktop/view/window/WindowMetadata.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
+#include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/output/Monitor.hpp>
@@ -39,6 +40,8 @@
 DRIP_NS_BEGIN
 
     CBurnManager* g_burns = nullptr;
+    static constexpr auto BURN_EVENT = "hyprbro:drip:burn";
+    static SP<Event::CEventBus::CCustomEvent> burnEvent;
 
     using Clock = std::chrono::steady_clock;
 
@@ -62,9 +65,17 @@ DRIP_NS_BEGIN
         return t * t * (3.F - 2.F * t);
     }
 
-    CBurnManager::CBurnManager() : m_rng(std::random_device{}()) {}
+    CBurnManager::CBurnManager() : m_rng(std::random_device{}()) {
+        using EventType = Event::CEventBus::CCustomEvent;
+        auto event = makeShared<EventType>(BURN_EVENT, std::vector{EventType::TYPE_WINDOW});
+        if (Event::bus()->addPluginEvent(event)) burnEvent = std::move(event);
+    }
 
     CBurnManager::~CBurnManager() {
+        if (burnEvent) {
+            (void)Event::bus()->removePluginEvent(BURN_EVENT);
+            burnEvent.reset();
+        }
         // The timer's callback lives in our .so: it must be out of Hyprland's list before dlclose.
         if (m_timer) {
             if (g_pEventLoopManager)
@@ -362,6 +373,9 @@ DRIP_NS_BEGIN
             if (frameLog())
                 LOG(Log::DEBUG, "[hypr-drip] slime close heading {:.3f} combo {}", b.slashAngle, b.combo);
         }
+        b.fire     = fx::fireForClose();
+        if (frameLog() && b.kind == drip::Kind::BURN)
+            LOG(Log::DEBUG, "[hypr-drip] close fire variant {} (requested {})", b.fire.variant, config::fire().variant);
         b.duration = CHOICE.duration;
         b.start    = Clock::now();
         b.what     = std::format("{}: {}", META.appID(), META.title());
@@ -377,8 +391,10 @@ DRIP_NS_BEGIN
         m_burns.emplace_back(std::move(b));
         damageBurn(m_burns.back()); // also schedules the first frame
         armTimer();
-        if (KIND == drip::Kind::BURN)
+        if (KIND == drip::Kind::BURN) {
+            if (burnEvent) (void)burnEvent->emit({PHLWINDOWREF{window}});
             playFwoosh();
+        }
         // the layout already re-tiled the neighbors: make them wait for the effect instead of rushing in
         // (the burn uses neighbor_delay as is; shorter effects hold proportionally shorter)
         if (!reduced && PLANE == Desktop::FADEOUT_PLANE_WINDOW_TILED) {
@@ -503,6 +519,7 @@ DRIP_NS_BEGIN
             SBurnDrawData d;
             d.burnId   = b.id;
             d.kind     = b.kind;
+            d.fire     = b.fire;
             d.fb       = FB;
             d.srcPx    = b.burnPx;
             d.drawPx   = b.burnPx.copy().translate(offsetPx);
@@ -532,6 +549,8 @@ DRIP_NS_BEGIN
             return;
 
         // lazy init (plugin loaded before GL was up): we are inside Hyprland's frame, context is current
+        const auto drawStarted = Clock::now();
+        const bool coldLibrary = !fx::lib();
         std::string err;
         if (!fx::ensure(err)) {
             goInert("effects failed to initialize: " + err);
@@ -565,8 +584,7 @@ DRIP_NS_BEGIN
             LOG(Log::DEBUG, "[hypr-drip] burn draw p {:.3f} a {:.2f} box {} fb {}x{}", d.progress, d.alpha, str(box.x, box.y, box.w, box.h), vp[2], vp[3]);
 
         drip::FrameInput in;
-        fx::fillCommon(in);
-        fx::prepareFire(in.fire);
+        fx::fillCommon(in, kind == drip::Kind::BURN ? &d.fire : nullptr);
         in.windowTex = TEX->m_texID;
 
         // window-local uv (0..1, top-left) -> snapshot texture coords. Hyprland FB textures have row 0 =
@@ -636,6 +654,20 @@ DRIP_NS_BEGIN
             return;
         }
 
+        // Preserve the close clock if GL was unavailable at plugin load or
+        // the driver still does one-time work on the first use of a program.
+        const unsigned variant = kind == drip::Kind::BURN ? 1u << in.fire : 0;
+        const bool firstFireDraw = variant & ~m_drawnFire;
+        m_drawnFire |= variant;
+        if (coldLibrary || firstFireDraw) {
+            const auto warmup = Clock::now() - drawStarted;
+            for (auto& burn : m_burns)
+                burn.start += warmup;
+            if (frameLog())
+                LOG(Log::DEBUG, "[hypr-drip] close clocks paused for {:.1f}ms during first draw",
+                    std::chrono::duration<float, std::milli>(warmup).count());
+        }
+
         // the next step at the monitor's refresh, never faster (pacing.hpp; see open_manager.cpp). Same pixels per
         // frame as before; only when frames come is decided by the pacer.
         if (in.progress < 1.F && g_pacer)
@@ -645,6 +677,9 @@ DRIP_NS_BEGIN
         drip::effectBounds(kind, in, bounds);
         for (auto& b : m_burns) {
             if (b.id == d.burnId) {
+                if (frameLog() && kind == drip::Kind::BURN && b.lastDrawnBounds.w <= 0)
+                    LOG(Log::DEBUG, "[hypr-drip] first close draw for {} variant {} took {:.2f}ms", b.what, in.fire,
+                        std::chrono::duration<float, std::milli>(Clock::now() - drawStarted).count());
                 b.lastDrawnBounds = CBox{bounds[0], bounds[1], bounds[2], bounds[3]};
                 break;
             }

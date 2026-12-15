@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Exercise the real greeter stage with SDDM diagnostic fixtures and a disposable root.
 set -eu
 dropin=$(cd "$(dirname "$0")/.." && pwd)
@@ -46,7 +47,7 @@ apply() {
         --setenv HYPRBRO_USER_HOME /fixture/home --setenv DROPIN_VARLIB /fixture/varlib \
         --setenv DROPIN_BACKUP /fixture/backup --setenv BROS_VERIFIED_SYSTEM_INSTALL 1 \
         --setenv FIXTURE_STATUS "$status" --setenv PYTHON /fixture/bin/fixture-python \
-        /src/dropin/hooks/install-root --only greeter >"$work/apply.log" 2>&1
+        /src/dropin/hooks/install-root >"$work/apply.log" 2>&1
 }
 
 main='Loading file://THEME/Main.qml...'
@@ -67,6 +68,7 @@ LOG
 apply || { cat "$work/apply.log"; exit 1; }
 grep -q '^Current=hyprbro$' "$conf"
 grep -q '^fixture theme$' "$theme"
+jq -e '.boot_hash | type == "string"' "$work/varlib/installed.json" >/dev/null
 echo 'PASS warning-only theme installed (binding loop and location, deprecation, missing face)'
 echo 'previous theme' >"$theme"
 
@@ -74,15 +76,12 @@ reject() {
     local label=$1 status=$2
     shift 2
     printf '%s\n' "$@" >"$work/probe.log"
-    if apply "$status"; then
-        cat "$work/apply.log"
-        echo "FAIL: accepted $label" >&2
-        exit 1
-    fi
-    grep -q 'FAILED: the greeter' "$work/apply.log" || { cat "$work/apply.log"; exit 1; }
+    apply "$status" || { cat "$work/apply.log"; exit 1; }
+    grep -Fq 'deferred (keeping existing sign-in)' "$work/apply.log" || { cat "$work/apply.log"; exit 1; }
     grep -q '^previous theme$' "$theme"
     grep -q '^Current=hyprbro$' "$conf"
-    echo "PASS rejected $label and preserved installed theme"
+    jq -e '.boot_hash == null' "$work/varlib/installed.json" >/dev/null
+    echo "PASS rejected $label and preserved installed theme without failing the hook"
 }
 reject 'syntax error mixed with a warning' 124 "$main" "$warn" "$at" 'file://THEME/Glass.qml:42:11: Expected token' "$view"
 reject 'unavailable type' 124 "$main" 'file://THEME/Main.qml:2:1: MissingType is not a type' "$view"

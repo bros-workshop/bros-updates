@@ -73,11 +73,11 @@ BASE_FLAGS   := -std=$(HB_STD) -fPIC $(GNU_UNIQUE) $(OPT) -Wall -Wextra -Wno-unu
 EFFECT_FLAGS := $(BASE_FLAGS) -fvisibility=hidden -fvisibility-inlines-hidden -Ieffect $(shell $(PKG_CONFIG) --cflags glesv2) $(EXTRA_CXXFLAGS)
 PLUGIN_FLAGS := $(BASE_FLAGS) -DWLR_USE_UNSTABLE -Iplugin -Ieffect $(HYPR_INC) $(DEP_CFLAGS) $(EXTRA_CXXFLAGS)
 
-# Link only GLESv2. Everything else (hyprutils, aquamarine, lua, ...) is resolved from the libraries the
+# Link only EGL and GLESv2. Everything else (hyprutils, aquamarine, lua, ...) is resolved from the libraries the
 # running Hyprland already has loaded; adding DT_NEEDED entries for them could pull a second, different
 # soname of e.g. libhyprutils into the compositor after an upgrade. tools/check_so.sh verifies every
 # undefined symbol is provided by $(HYPRLAND_BIN) + its libraries.
-LDLIBS := $(shell $(PKG_CONFIG) --libs glesv2)
+LDLIBS := $(shell $(PKG_CONFIG) --libs egl glesv2)
 # -z now: every symbol we need is resolved at dlopen; a missing one fails the LOAD cleanly instead of killing the
 # compositor at the first call (Hyprland dlopen()s plugins RTLD_LAZY).
 LDFLAGS_SO := -shared -Wl,-z,now -Wl,-z,relro $(EXTRA_LDFLAGS)

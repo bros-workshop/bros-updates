@@ -20,7 +20,8 @@ DECK_ACTIONS = ("set", "unset")
 
 
 def _run_words(ph) -> list[str]:
-    return ph.run.split()
+    # `deck set --all KEY` covers KEY like `deck set KEY` does (the scope flag is not a word of the move)
+    return [word for word in ph.run.split() if word != "--all"]
 
 
 def _primary(cat):
@@ -150,7 +151,7 @@ def report(cat) -> dict:
             nvals += 1
             ok = any(val is not None and _value_in(v, [val]) for _tpl, val, _ph in mine)
             if not ok and s.get("command"):
-                ok = any(_value_in(v, ph.run.split()[len(s["command"].split()):]) for _t, _v, ph in mine)
+                ok = any(_value_in(v, _run_words(ph)[len(s["command"].split()):]) for _t, _v, ph in mine)
             if not ok:
                 missing_vals.append((s["key"], v))
     return {"phrases": len(phs), "patterns": sum(len(p.patterns) for p in phs),

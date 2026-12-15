@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
@@ -58,4 +59,15 @@ with socket.socket(socket.AF_UNIX) as server:
         assert client.wait(timeout=3) == 0
     subprocess.run(args, env=env, timeout=3, check=True)
 PYTEST
+# status: a leftover [zone] saver line is reported as retired; timings' saver lines are not
+stub="$tmp/lib/zone"; mkdir -p "$stub"
+printf '%s\n' '#!/bin/sh' "echo '{\"state\":\"idle\",\"since_s\":1,\"profile\":\"ac\",\"level\":\"full\",\"bailed\":false,\"idle_s\":300,\"saver\":\"deck\",\"saver_s\":60,\"screen_off_s\":15,\"suspend_s\":0,\"inhibit\":{\"user_s\":0,\"dbus\":0,\"logind_block\":\"\"},\"blocked\":\"\",\"power_key\":\"menu\",\"counters\":{\"savers\":0,\"straight_locks\":0,\"screens_off\":0}}'" >"$stub/hyprbro-zone"
+chmod +x "$stub/hyprbro-zone"
+printf '[ac]\nsaver = 60\n' >"$ZONE_CONFIG"
+out=$(HYPRBRO_LIB="$tmp/lib" "$zone" status)
+grep -F "the deck's saver 60s" <<<"$out" >/dev/null
+if grep -F 'no longer read' <<<"$out" >/dev/null; then exit 1; fi
+printf '[zone]\nsaver = "plasma"\n[ac]\nsaver = 60\n' >"$ZONE_CONFIG"
+out=$(HYPRBRO_LIB="$tmp/lib" "$zone" status)
+grep -F "zone.toml's [zone] saver line is no longer read" <<<"$out" >/dev/null
 echo 'Zone timing checks passed'

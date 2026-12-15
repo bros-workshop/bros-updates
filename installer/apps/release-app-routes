@@ -54,6 +54,9 @@ LEGACY_LOCK = Path("/run/bros-app-install.lock")
 APP_ID = re.compile(r"[a-z][a-z0-9-]{0,62}")
 APP_UNIT = re.compile(r"bros-app-([a-z][a-z0-9-]{0,62})\.service")
 TIMEOUT = 120
+RETRY_UPDATE = "Wait for any Welcome installs to finish, then run bro update again."
+INSTALL_TIMEOUT = f"The Welcome app installer did not finish within {TIMEOUT} seconds. {RETRY_UPDATE}"
+CANCEL_TIMEOUT = f"BrOS could not cancel the old Welcome app jobs. {RETRY_UPDATE}"
 _guard = None
 
 
@@ -186,10 +189,10 @@ def legacy_processes(proc=Path("/proc")):
             yield int(process.name), result
 
 
-def remaining(deadline):
+def remaining(deadline, message=CANCEL_TIMEOUT):
     left = deadline - time.monotonic()
     if left <= 0:
-        raise ValueError("BrOS paused the update because the previous app installer is still running.")
+        raise ValueError(message)
     return left
 
 
@@ -223,7 +226,7 @@ def legacy_guard(root):
             if not announced:
                 print("Waiting for the previous app installer to finish.", flush=True)
                 announced = True
-            time.sleep(min(0.2, remaining(deadline)))
+            time.sleep(min(0.2, remaining(deadline, INSTALL_TIMEOUT)))
         _guard = fd
         yield
     finally:
@@ -275,11 +278,18 @@ def user_endpoint(uid):
 
 
 def legacy_unit(info, app):
-    if "Transient=yes" not in info or "ExecStop=" not in info or "ExecStopPost=" not in info:
+    if "Transient=yes" not in info or "LoadState=loaded" not in info:
+        return False
+    # Systemd may omit empty properties even with --all. A custom stop hook
+    # still disqualifies the unit, since stopping it would execute that hook.
+    stop_fields = ("ExecStop=", "ExecStopPost=")
+    if any(row.startswith(stop_fields) and row not in stop_fields for row in info):
         return False
     queue = "/" + str(OLD_QUEUE)
-    return any(re.fullmatch(rf"ExecStart=\{{ path={re.escape(queue)} ; argv\[\]={re.escape(queue)} "
-                            rf"worker {re.escape(app)} ; ignore_errors=no ; [^{{}}]*\}}", row) for row in info)
+    starts = [row for row in info if row.startswith("ExecStart=")]
+    return len(starts) == 1 and re.fullmatch(
+        rf"ExecStart=\{{ path={re.escape(queue)} ; argv\[\]={re.escape(queue)} "
+        rf"worker {re.escape(app)} ; ignore_errors=no ; [^{{}}]*\}}", starts[0]) is not None
 
 
 def stop_legacy_units(uid, deadline):
@@ -390,7 +400,10 @@ def quiesce(root):
         return []
     for path in (OLD_INSTALL, OLD_QUEUE, *LEGACY_POLICIES, AUTOSTART, STEAM_PROFILE):
         remove(root, path)
-    canceled = disarm(time.monotonic() + TIMEOUT) if root == Path("/") else set()
+    try:
+        canceled = disarm(time.monotonic() + TIMEOUT) if root == Path("/") else set()
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(CANCEL_TIMEOUT) from exc
     for path in LEGACY_DATA:
         remove(root, path)
     return sorted(canceled)

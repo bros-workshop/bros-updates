@@ -1,4 +1,5 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # test/glint.sh - the arrival glint's privacy test on a private session bus (dbus-run-session): crafted Notify
 # calls with secret strings through the real monitor path; the state, stdout/stderr and the log must not hold
 # them. Writes only in a sandbox.

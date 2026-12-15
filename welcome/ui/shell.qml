@@ -436,6 +436,11 @@ ShellRoot {
                             visible: root.stage === "ring"
                             size: card.compact ? 76 : 150
                             anchors.horizontalCenter: parent.horizontalCenter
+                            LilBro.Visor {
+                                id: helloVisor
+                                size: heroRing.size
+                                visible: root.cur === "hello" && Theme.guide === "lilbro" && heroRing.sweep === 360
+                            }
                         }
                         Row {
                             spacing: 12

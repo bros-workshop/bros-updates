@@ -1,8 +1,9 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # zone/test/hooks.sh - install / runtime hooks / uninstall of zone AND peaceout in a throwaway HOME.
 # Everything runs from `env -i` with HOME + all four XDG dirs in the sandbox, HYPRBRO_NO_LIVE=1, no
-# XDG_RUNTIME_DIR (so systemctl --user / the watcher socket can't reach the live session). The real ~/.config
-# is checked with a canary. Uninstall must leave the sandbox HOME byte-identical.
+# XDG_RUNTIME_DIR (so systemctl --user / the watcher socket can't reach the live session).
+# Uninstall must leave the sandbox HOME byte-identical.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 REPO=$PWD
@@ -10,7 +11,6 @@ OUT="${OUTROOT:-$HOME/.cache/hyprbro/tmp/zone}/hooks"
 rm -rf "$OUT"
 SB="$OUT/home"
 mkdir -p "$SB/.config/hypr" "$SB/.local/state/hyprbro/installed" "$SB/.cache"
-touch "$OUT/.canary"
 pass=0 fail=0
 ok() { echo "PASS $1"; pass=$((pass + 1)); }
 no() { echo "FAIL $1${2:+ ($2)}"; fail=$((fail + 1)); }
@@ -66,12 +66,5 @@ rm -rf "$SB/.local/state/hyprbro/reload" "$SB/.local/state/hyprbro/reload.log" "
 snap "$OUT/after.txt"
 if diff -q "$OUT/before.txt" "$OUT/after.txt" >/dev/null; then ok "uninstall leaves HOME byte-identical"
 else no "uninstall leaves HOME identical" "$(diff "$OUT/before.txt" "$OUT/after.txt" | head -8 | tr '\n' ' ')"; fi
-# canary: everything zone/peaceout hooks could write in the REAL home (both are installed live since round 2,
-# so other components and services legitimately write elsewhere under ~/.config and ~/.local/state/hyprbro)
-hits=$(find "$HOME/.config/hypr/hyprbro" "$HOME/.config/systemd/user" "$HOME/.local/lib/hyprbro/zone" \
-    "$HOME/.local/lib/hyprbro/peaceout" "$HOME/.local/state/hyprbro/manifest" "$HOME/.config/hyprbro" \
-    \( -name '6[23]-*' -o -name 'hyprbro-zone*' -o -path '*/hyprbro/zone/*' -o -path '*/hyprbro/peaceout/*' \
-       -o -name 'zone.tsv' -o -name 'peaceout.tsv' -o -name 'zone.toml' \) -newer "$OUT/.canary" -print 2>/dev/null | head -5)
-[ -z "$hits" ] && ok "canary: the real home's zone/peaceout files untouched" || no "canary" "$hits"
 echo "hooks: $pass passed, $fail failed (logs in $OUT)"
 [ "$fail" = 0 ]

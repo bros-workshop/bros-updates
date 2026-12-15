@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Toolkit layer round trip against a throwaway HOME seeded with copies of the real configs:
 # apply -> apply (must be a no-op) -> restore (must be byte-exact). gsettings run on the in-memory
 # backend, so the live dconf is never touched.
@@ -17,8 +18,6 @@ run() {
     env -i PATH="$PATH" HOME="$T/home" LANG=C.UTF-8 GSETTINGS_BACKEND=memory \
         HYPRBRO_STATE="$T/home/.local/state/hyprbro" python3 "$FIT/toolkit/fitapply.py" "$@"
 }
-. "$FIT/tests/canary.sh"
-CANARY=$(fit_canary)
 run apply >"$T/apply1.json"
 run apply >"$T/apply2.json"
 python3 - "$T/apply2.json" <<'EOF'
@@ -41,7 +40,6 @@ grep -q 'left_handed = true' < <(run fragment --deck "$T/appearance.json")
 printf '%s\n' '{"cursor":{"buttons":"righty"}}' >"$T/appearance.json"
 grep -q 'left_handed = false' < <(run fragment --deck "$T/appearance.json")
 run restore >"$T/restore.txt"
-[ "$(fit_canary)" = "$CANARY" ] || { echo "toolkit: REAL HOME CHANGED during the test"; exit 1; }
 rm -rf "$T/home/.local"
 if diff -r "$T/before" "$T/home" >"$T/diff.txt"; then
     echo "toolkit: apply idempotent, restore exact ($(wc -l <"$T/restore.txt") undo steps)"

@@ -1,24 +1,16 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Unit and hook tests, with no connection to a live desktop.
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$repo"
-sandbox=$(mktemp -d /tmp/boombox-tests.XXXXXX)
+sandbox=$(mktemp -d "$HYPRBRO_TEST_SANDBOX/boombox-tests.XXXXXX")
 trap 'rm -rf -- "$sandbox"' EXIT
-real=$(getent passwd "$(id -u)" | cut -d: -f6)
-canary() {
-    for file in "$real/.config/hyprbro/boombox.toml" "$real/.config/hypr/hyprbro/76-boombox.lua" \
-                "$real/.config/systemd/user/hyprbro-fx-boombox.service" \
-                "$real/.local/share/hyprbro/customize/boombox.json" "$real/.local/share/hyprbro/boombox/first-welcome" \
-                "$real/.local/state/hyprbro/manifest/boombox.tsv" "$real/.local/lib/hyprbro/boombox/default-pack"; do
-        if [ -f "$file" ]; then sha256sum "$file"; else printf 'Absent %s\n' "$file"; fi
-    done
-}
-canary > "$sandbox/live.before"
 jail() {
     env -i HOME="$home" PATH=/usr/bin:/bin XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" \
         XDG_CACHE_HOME="$home/cache" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$home/run" \
-        HYPRBRO_NO_LIVE=1 HYPRBRO_ROOT="$repo" nice -n 10 "$@"
+        HYPRBRO_NO_LIVE=1 HYPRBRO_ROOT="$repo" HYPRBRO_TEST_SANDBOX="$HYPRBRO_TEST_SANDBOX" \
+        HYPRBRO_TEST_RUNTIME="$HYPRBRO_TEST_RUNTIME" TMPDIR="$TMPDIR" nice -n 10 "$@"
 }
 snapshot() {
     (cd "$home" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum && find . -printf '%y %p %l\n' | sort) >"$1"
@@ -92,6 +84,10 @@ upgrade boombox/hooks/install
 printf '\n# fixture local unit change\n' >> "$home/config/systemd/user/hyprbro-fx-boombox.service"
 upgrade boombox/hooks/install
 [ "$(grep -c 'try-restart.*hyprbro-fx-boombox' "$home/systemctl.log")" = 3 ]
+ln -sfn 1 "$lib/release/current"
+upgrade env HYPRBRO_STAGED_UPDATE=1 boombox/hooks/install
+[ "$(grep -c 'try-restart.*hyprbro-fx-boombox' "$home/systemctl.log")" = 3 ]
+grep -q '^ExecStartPost=.* @await-ready$' "$home/config/systemd/user/hyprbro-fx-boombox.service"
 ! grep -Eq -- '--user (start|restart) ' "$home/systemctl.log"
 mkdir -p "$home/state/hyprbro/installed"
 touch "$home/state/hyprbro/installed/boombox"
@@ -108,6 +104,4 @@ home="$sandbox/customize"
 mkdir "$home"
 jail env HYPRBRO_ADOPT=1 boombox/hooks/install
 jail python3 -IB boombox/test/customize.py
-canary > "$sandbox/live.after"
-cmp "$sandbox/live.before" "$sandbox/live.after"
-printf 'Boombox unit tests, adopted and fresh hook round trips, and live-home canary passed.\n'
+printf 'Boombox unit tests and both hook round trips passed.\n'

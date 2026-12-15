@@ -20,6 +20,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import roles  # noqa: E402
+
 SPOTTER_VERSION = "1"
 ROOT = "/"
 LIVE = True
@@ -107,20 +110,31 @@ def kv_file(path):
     return out
 
 
-def installed():
-    """pacman's local database: {pkgname: version}. Readable by every user."""
+def installed_full():
+    """pacman's local database: {pkgname: (version, provides)}. Readable by every user."""
     pkgs = {}
     for d in ls("/var/lib/pacman/local/*/desc"):
         name = ver = None
+        provides = []
         lines = (read(unroot(d)) or "").splitlines()
+        section = None
         for i, line in enumerate(lines):
             if line == "%NAME%" and i + 1 < len(lines):
                 name = lines[i + 1]
             elif line == "%VERSION%" and i + 1 < len(lines):
                 ver = lines[i + 1]
+            if line.startswith("%") and line.endswith("%"):
+                section = line
+            elif line.strip() and section == "%PROVIDES%":
+                provides.append(line.strip())
         if name:
-            pkgs[name] = ver
+            pkgs[name] = (ver, tuple(provides))
     return pkgs
+
+
+def installed():
+    """pacman's local database: {pkgname: version}."""
+    return {name: ver for name, (ver, _) in installed_full().items()}
 
 
 # ------------------------------------------------------------------------------------------ EDID
@@ -220,11 +234,21 @@ def nvidia_details(g):
 _PKG = None
 
 
+_FULL = None
+
+
 def installed_cache():
-    global _PKG
+    global _PKG, _FULL
     if _PKG is None:
-        _PKG = installed()
+        _FULL = installed_full()
+        _PKG = {name: ver for name, (ver, _) in _FULL.items()}
     return _PKG
+
+
+def compositor():
+    """roles.Provider for the compositor role from the (possibly --root) pacman DB, or None."""
+    installed_cache()
+    return roles.resolve("compositor", {n: (v or "", p) for n, (v, p) in _FULL.items()})
 
 
 def cpu_info():
@@ -397,6 +421,7 @@ def detect_boot(pk):
 
 
 def detect_session(pk):
+    comp = compositor()
     dm = link_base("/etc/systemd/system/display-manager.service")
     dm = dm[:-len(".service")] if dm and dm.endswith(".service") else dm
     audio = None
@@ -405,7 +430,8 @@ def detect_session(pk):
     elif "pulseaudio" in pk:
         audio = "pulseaudio"
     return {"display_manager": dm, "uwsm": "uwsm" in pk, "audio": audio,
-            "hyprland": (pk.get("hyprland") or "").split("-")[0] or None,
+            "hyprland": (comp.provided if comp else "").split("-")[0] or None,
+            "compositor_package": comp.name if comp else None,
             "noctalia": (pk.get("noctalia") or "").split("-")[0] or None,
             "quickshell": (pk.get("quickshell") or "").split("-")[0] or None}
 

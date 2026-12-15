@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # actions-check.sh - the panels' real actions against the real pactl / nmcli, read-only (needs test/testbed.sh start).
 # The "real" probe makes the bed's panels run their READ-ONLY queries against the machine (real sinks, sources,
 # apps, saved connections, the cached Wi-Fi scan); every action stays dry (logged, not run). Then every control of

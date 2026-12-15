@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 T_NAME=update
 . "$(dirname "$0")/lib.sh"
 set -euo pipefail
@@ -6,14 +7,21 @@ python3 -IB "$(dirname "$0")/test_update_snapshots.py"
 python3 -IB "$(dirname "$0")/test_service_readiness.py"
 python3 -IB "$(dirname "$0")/test_update_edge.py"
 python3 -IB "$(dirname "$0")/test_fixed_release_update.py"
+python3 -IB "$(dirname "$0")/test_update_undo.py"
 python3 -IB "$(dirname "$0")/test_fixed_generation_protocol.py"
+python3 -IB "$(dirname "$0")/test_promotion_recovery.py"
+python3 -IB "$(dirname "$0")/test_legacy_undo_record.py"
+python3 -IB "$(dirname "$0")/test_bounded_update_record.py"
+python3 -IB "$(dirname "$0")/test_update_record_headroom.py"
 python3 -IB "$(dirname "$0")/t_fixed_release_desktop.py"
 python3 -IB "$(dirname "$0")/test_update_transport.py"
 python3 -IB "$(dirname "$0")/test_update_media.py"
+python3 -IB "$(dirname "$0")/t_whats_new.py"
+python3 -IB "$(dirname "$0")/test_ship_release.py"
 t_world update
 # The synthetic publisher below cuts ordinary Stable releases, even when its
 # source checkout already contains the first-freeze overlay.
-rm -f -- "$R/core/update/fixed-release.json" "$R/core/update/fixed-release-predecessors.json"
+rm -f -- "$R/core/update/fixed-release.json" "$R/core/update/fixed-release-predecessors.json" "$R/core/update/route.json"
 rm -rf -- "$R/core/update/fixed-release-data"
 lib="$HOME/.local/lib/hyprbro"
 status="$XDG_STATE_HOME/hyprbro/updates/status.json"
@@ -65,7 +73,17 @@ cat >"$W/stubs/nmcli" <<'STUB'
 cat "$HOME/metered"
 STUB
 chmod +x "$W/stubs"/{sudo,pacman,nmcli}
-check 'unconfigured check succeeds with setup help' bash -c '"$1" update check >"$2" && grep -q "bro update set-source" "$2"' _ "$R/bin/bro" "$W/unconfigured.log"
+# The compositor is read through core/lib/roles.py from a fixture pacman database, not through pacman.
+pacman_entry() { # root name version [provides...]
+    local d="$1/var/lib/pacman/local/$2-$3"; mkdir -p "$d"
+    printf '%%NAME%%\n%s\n\n%%VERSION%%\n%s\n\n' "$2" "$3" >"$d/desc"
+    if [[ $# -gt 3 ]]; then printf '%%PROVIDES%%\n' >>"$d/desc"; printf '%s\n' "${@:4}" >>"$d/desc"; fi
+}
+pacman_entry "$W/pacman-stock" hyprland 0.57.2-2
+pacman_entry "$W/pacman-house" bros-halfpipe 0.57.2-1 hyprland=0.57.2-2
+mkdir -p "$W/pacman-none/var/lib/pacman/local"
+export HYPRBRO_PACMAN_ROOT="$W/pacman-stock"
+check 'unconfigured check succeeds with setup help' bash -c '"$1" update check >"$2" && grep -q "bro set the update source" "$2"' _ "$R/bin/bro" "$W/unconfigured.log"
 t_fake_component alpha 10 noreg
 cat >"$R/alpha/hooks/install" <<'HOOK'
 #!/usr/bin/env bash
@@ -82,7 +100,10 @@ printf 'bros namespaces="git" ssh-ed25519 %s\n' "$fixture_pub" >"$R/core/update/
 # The releases cut below must stay ahead of this fixture, independent of the source VERSION.
 printf '2026.11.0 Fixture\n' >"$R/VERSION"
 g init -q -b main
-g add bin core hypr pacer fluid alpha VERSION
+# The installed updater imports core/lib/roles.py. Give the synthetic
+# checkout the release's own ignore rules for Python bytecode.
+cp "$REPO/.gitignore" "$R/"
+g add .gitignore bin core hypr pacer fluid alpha VERSION
 g commit -qm baseline
 base=$(g rev-parse HEAD)
 g clone --quiet --bare "$R" "$host"
@@ -92,8 +113,10 @@ b() { env -u HYPRBRO_ROOT "$HOME/.local/bin/bro" "$@"; }
 u() { b update "$@"; }
 
 check 'installer persisted the update source' contains "$XDG_CONFIG_HOME/hyprbro/updates/config.json" "$host"
-u set-source "$host"
+check 'legacy source spelling still works' u set-source "$host"
+check 'source uses a space-separated update command' u source "$host"
 check 'stable is the default' test "$(u channel)" = stable
+check 'legacy channel spelling still works' u set-channel stable
 check 'source appears in about JSON' bash -c 'echo "$1" | jq -e --arg src "$2" ".updates.source == \$src"' _ "$(b about --json)" "$host"
 u trust "$HOME/.ssh/release.pub"
 fingerprint=$(ssh-keygen -lf "$HOME/.ssh/release.pub" | awk '{print $2}')
@@ -181,6 +204,25 @@ check 'successful rollback checkpoint is kept in the release record' jq -e '.sna
 u >"$W/repeat.log"
 check 'repeat is idempotent' contains "$W/repeat.log" 'up to date'
 
+# A record written by old code: three nested releases of 1200 managed paths each, which old code also copied into
+# its pending entry. Fixed code must heal it on read and keep working.
+record="${status%/*}/releases.json"
+fatten() {
+    python3 -I - "$record" <<'PY'
+import json, sys
+path = sys.argv[1]
+record = json.load(open(path))
+def level(seed, **extra):
+    managed = [f"/home/oz/.local/share/hyprbro/{seed}/{index:04d}-".ljust(76, "x") for index in range(1200)]
+    return {"id": f"{seed:02x}" * 6, "commit": f"{seed:02x}" * 20, "tag": f"v2026.12.{seed}", "managed": managed} | extra
+record["previous"]["restore_previous"] = level(3, restore_previous=level(2, restore_previous=level(1)))
+json.dump(record, open(path, "w"), separators=(",", ":"))
+PY
+}
+size_of() { stat -c %s "$record"; }
+cp "$record" "$W/before-failure.json"
+fatten
+check 'the fattened record is past what old readers accept once copied into a pending entry' test "$(( $(size_of) * 2 ))" -gt 524288
 cut_release 2026.11.2 release broken
 u >"$W/broken.log" 2>&1 && no 'failed install must be reported'
 check_not 'failed install prints no release notes' contains "$W/broken.log" 'A fix for Oz in 2026.11.2'
@@ -188,6 +230,9 @@ check 'failed install flips back and restores checkout' test "$(g rev-parse HEAD
 check 'failed install removes newly managed files' test ! -e "$XDG_CONFIG_HOME/hyprbro/new-in-failed-update"
 check 'failed install reinstalled previous files' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^fixed$'
 check 'rollback cleared recovery journal' jq -e 'has("pending") | not' "${status%/*}/releases.json"
+check 'a failed apply on an oversized record restores and leaves it small' test "$(size_of)" -lt 262144
+check 'the oversized record kept one release to go back to and dropped the nested chain' jq -e \
+    '(.previous.managed | length) > 0 and (.previous | has("restore_previous") | not) and (.previous.history | keys == ["commit", "id", "tag"])' "$record"
 sed -i '/new-in-failed-update/d; /exit 19/d' "$publisher/alpha/hooks/install"
 cut_release 2026.11.3 unsigned unsigned
 check_not 'unsigned annotated tag refuses update' u
@@ -199,7 +244,20 @@ p push -q origin refs/tags/v2026.11.1:refs/tags/v2026.11.6
 check_not 'a valid signature under a different tag name is refused' u
 check 'rejected releases leave checkout and active snapshot alone' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
 
+u undo >"$W/already-restored.log" 2>&1 && no 'undo after a failed apply must not roll back another release'
+check 'undo explains that BrOS already restored the desktop' contains "$W/already-restored.log" 'already put back v2026.11.1'
+check 'undo preserves the retained release without changing the desktop' jq -e --arg base "$base" --arg good "$good" \
+    '.previous.commit == $base and .current.commit == $good and .failed_attempt.from == $good and .failed_attempt.tag == "v2026.11.2"' "$record"
+check 'refusal leaves checkout and active snapshot alone' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
+# Independently exercise ordinary undo with the successful fixture from above.
+cp "$W/before-failure.json" "$record"
+fatten
 u undo >"$W/undo.log" 2>&1 || { cat "$W/undo.log"; exit 1; }
+check 'undo of an oversized record leaves it small, with no second level' test "$(size_of)" -lt 262144
+check 'undo leaves nothing to go back to and says it went back' jq -e '(has("previous") | not) and .undone == .current.commit' "$record"
+u undo >"$W/undo-twice.log" 2>&1 && no 'a second undo in a row must refuse'
+check 'second undo says BrOS keeps one release and how to move forward' contains "$W/undo-twice.log" \
+    "BrOS keeps one release to go back to, and you've already gone back to it. To move forward again, run bro update."
 check_not 'undo prints no release notes' contains "$W/undo.log" 'A fix for Oz'
 check 'undo reinstalls the previous checkout' test "$(g rev-parse HEAD)" = "$base"
 check 'undo reapplies the previous installed files' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^baseline$'
@@ -214,6 +272,18 @@ u >"$W/guard.log" 2>&1 && no 'Hyprland guard should fail'
 check 'guard explains supported Hyprland' contains "$W/guard.log" 'supports Hyprland 0.58.1'
 check 'guard protects release and checkout' test "$(g rev-parse HEAD)" = "$good"
 
+sed -i 's/^hyprland .*hold/hyprland 0.57.2 hold/' "$publisher/core/pin/versions.lock"
+hl() { HYPRBRO_PACMAN_ROOT="$1" python3 -IB -c 'import sys; sys.path.insert(0, sys.argv[1] + "/core/lib"); import update; from pathlib import Path
+try:
+    update.check_hyprland(Path(sys.argv[2]))
+except update.UpdateError as e:
+    print(e); sys.exit(1)' "$REPO" "$publisher" 2>&1; }
+check 'stock compositor passes the Hyprland check' hl "$W/pacman-stock"
+check 'house compositor providing hyprland=0.57.2-2 passes the Hyprland check' hl "$W/pacman-house"
+check_not 'no compositor provider fails the Hyprland check' hl "$W/pacman-none"
+check 'no provider message names the role' contains <(hl "$W/pacman-none" || true) 'no package providing the compositor'
+sed -i 's/^hyprland .*hold/hyprland 0.58.1 hold/' "$publisher/core/pin/versions.lock"
+check 'house mismatch keeps the supported-version wording and names the package' contains <(hl "$W/pacman-house" || true) 'supports Hyprland 0.58.1. This machine has 0.57.2 (package bros-halfpipe)'
 sed -i 's/^hyprland .*hold/hyprland 0.57.2 hold/' "$publisher/core/pin/versions.lock"
 read -r _type forged_pub _comment <"$HOME/.ssh/forged.pub"
 printf 'bros namespaces="git" ssh-ed25519 %s\n' "$forged_pub" >"$publisher/core/update/allowed_signers"

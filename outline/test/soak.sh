@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Long desktop and plugin lifecycle test. Run explicitly; each effect gets its own nested compositor.
 # soak.sh WALLPAPER BUILD [adhd|hellfire|zalgo ...]
 set -euo pipefail

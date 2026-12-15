@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # fluid/test/zalgo.sh — Zalgo's offscreen checks (headless fxbook in a throwaway home; nothing live).
 #
 #   fluid/test/zalgo.sh [FXBOOK]     default: fluid/tools/fxbook (built here with `make -C fluid fxbook`)
@@ -6,20 +7,17 @@
 # Manifest == compiled params, presets in range; the pass buffers (ZALGO_VIEW=distort|glitch, raw RGBA, exactly what
 # Outline's plugin receives) are neutral outside the reach, carry only legal mode/op/arg bytes, smooth where they
 # should be; the resting sequence turns, winds down, shimmers and settles to nothing on time at its own frame rates;
-# the ring and the orbit; a hidden cursor fades it; GPU budget; a canary on the real ~/.config/cursor-fluid.
+# the ring and the orbit; a hidden cursor fades it; GPU budget.
 # Exit 0 = all passed.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 fluid=$(dirname "$here")
-REAL_HOME=$HOME
 FXB=${1:-$fluid/tools/fxbook}
 if [ -z "${1:-}" ]; then nice -n 10 make -s -C "$fluid" fxbook >/dev/null || { echo "zalgo: fxbook build failed"; exit 2; }; fi
 W=$(mktemp -d "${TMPDIR:-/tmp}/zalgo-test.XXXXXX")
 [ -n "${KEEP:-}" ] || trap 'rm -rf "$W"' EXIT
 pass=0 fail=0
 check() { local what=$1; shift; if "$@" >/dev/null 2>&1; then pass=$((pass + 1)); echo "  ok   $what"; else fail=$((fail + 1)); echo "  FAIL $what"; fi; }
-canary() { find "$REAL_HOME/.config/cursor-fluid" -maxdepth 1 -type f -printf '%p %s %T@\n' 2>/dev/null | sort; }
-canary >"$W/canary.before"
 h=$W/home
 mkdir -p "$h/.config" "$h/.local/state" "$h/.cache" "$h/.local/share"
 F() { local view=$1 out=$2; shift 2; mkdir -p "$out"; env -i PATH=/usr/bin:/bin HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_STATE_HOME="$h/.local/state" \
@@ -486,7 +484,5 @@ for k, p in want.items():
 assert d["effect_choice"]["value"] == "zalgo"
 EOF
 
-canary >"$W/canary.after"
-check "real ~/.config/cursor-fluid untouched" cmp -s "$W/canary.before" "$W/canary.after"
 echo "zalgo tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

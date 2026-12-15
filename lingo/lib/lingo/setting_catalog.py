@@ -89,8 +89,31 @@ def _action(backend, verb, key):
     return [backend, verb, key] + ([PLACEHOLDER] if verb == "set" else [])
 
 
-def _deck_actions(key):
-    actions = {verb: _action("deck", action, key) for action, verb in ALIAS_VERBS.items()}
+@lru_cache(maxsize=1)
+def _schema_root():
+    try:
+        return json.loads((env.ROOT / "longboard" / "schema" / "deck.schema.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _scope(key):
+    """"person" or "deck": the nearest x-scope on the way down the deck schema (LongBoard's schema.scope)."""
+    node = _schema_root()
+    found = node.get("x-scope", "deck")
+    for part in key.split("."):
+        node = (node.get("properties") or {}).get(part)
+        if not isinstance(node, dict):
+            break  # a key the schema does not list (cursor.displaylink_cap) keeps its parent's scope
+        found = node.get("x-scope", found)
+    return "person" if found == "person" else "deck"
+
+
+def _deck_actions(key, per_deck=False):
+    """LongBoard's own actions for a key. A person's key (cursor, fit) is saved for every deck, as Studio does."""
+    flag = ["--all"] if not per_deck and _scope(key) == "person" else []
+    actions = {verb: ["deck", action, *(flag if verb != "get" else []), key] + ([PLACEHOLDER] if verb == "set" else [])
+               for action, verb in ALIAS_VERBS.items()}
     if key == "opt_in":  # LongBoard requires this opt-in in a deck file.
         return {"get": actions["get"]}
     return actions
@@ -138,12 +161,15 @@ def compile_index(cat):
     arcade_text = (env.ROOT / "arcade/bin/bro-arcade").read_text()
     arcade_defaults = dict(re.findall(r'"([a-z.]+) = ([a-z0-9]+)"',
                                        arcade_text.split("defaults() {", 1)[1].split("}", 1)[0]))
-    deck_targets = {target[2] for phrase in cat.of_kind("phrase") if len(target := shlex.split(phrase["run"])) >= 3
+    runs = [[word for word in shlex.split(phrase["run"]) if word != "--all"] for phrase in cat.of_kind("phrase")]
+    deck_targets = {target[2] for target in runs if len(target) >= 3
                     and target[:2] in (["deck", "set"], ["deck", "unset"]) and "{" not in target[2]}
-    slots = {slot["name"]: slot.get("synonyms", {}) for slot in cat.of_kind("slot")}
+    # a provider of synonyms ("@person-setting-words") reads this index, so it cannot feed it
+    slots = {slot["name"]: ({} if isinstance(slot.get("synonyms"), str) else dict(slot.get("synonyms") or {}))
+             for slot in cat.of_kind("slot")}
     targets = defaultdict(dict)
     for phrase in cat.of_kind("phrase"):
-        pattern = phrase["run"].split()
+        pattern = [word for word in phrase["run"].split() if word != "--all"]
         if pattern:
             targets[tuple(pattern[:-1])].update(slots.get(pattern[-1].strip("{}"), {}))
     seen_aliases = defaultdict(dict)
@@ -303,7 +329,6 @@ def compile_index(cat):
             if tail == "look":
                 actions["reset"] = ["cursor", "set", "deck-default"]
             if tail == "size":
-                schema = {**schema, "type": "integer", "minimum": 16, "maximum": 128}
                 actions["reset"] = ["cursor", "size", "default"]
             if tail == "stance":
                 actions["reset"] = ["deck", "unset", full_key, "--all"]
@@ -352,6 +377,10 @@ def compile_index(cat):
             if tail in cube_info.get("CHOICES", {}) | cube_info.get("BOOLEANS", {}) | cube_info.get("NUMBERS", {}):
                 actions = {verb: _action("kickflip", action, tail) for action, verb in ALIAS_VERBS.items()}
                 current = {"kind": "json", "path": "$HYPRBRO_DECK", "key": full_key}
+        if full_key == "welcome.guide":
+            value_aliases.update(dict.fromkeys(env.products.spellings(env.products.TUTORIAL_GUIDE), "lilbro"))
+        if name == "sound" and short.startswith("bruddy "):
+            aliases.extend(form + short[6:] for form in env.products.spellings(env.products.DESKTOP_PET))
         if name == "sound" and "set" in actions:
             actions["reset"] = ["sound", "set", tail, "default"]
             config_file = "$HYPRBRO_CONFIG/boombox.toml"
@@ -366,6 +395,9 @@ def compile_index(cat):
             if tail in sound_events:
                 sound_sources.append(["toml", config_file, "events." + tail])
                 schema = {**schema, "default": "on" if sound_events[tail] else "off"}
+            if tail == "bruddy-level":
+                actions["try"] = ["boombox", "preview", tail, PLACEHOLDER]
+                try_values = [value for value in opts if value != "off"]
             if tail.startswith("sound-") or tail.endswith("_chime"):
                 actions["try"] = ["sound", "preview", tail, PLACEHOLDER]
                 schema = {**schema, "default": "pack"}
@@ -474,7 +506,7 @@ def compile_index(cat):
             low, high = {"brush": (0.1, 3), "swirl": (0, 120), "linger": (1.5, 15), "brightness": (30, 300)}[tail]
             schema = {"type": "number", "minimum": low, "maximum": high}
         # Slots are optional catalog spelling hints only when attached to this exact setting.
-        target = actions.get("set", [])[:-1]
+        target = [word for word in actions.get("set", [])[:-1] if word != "--all"]
         for alias, value in targets.get(tuple(target), {}).items():
             if value in opts:
                 value_aliases.setdefault(alias, value)
@@ -485,11 +517,14 @@ def compile_index(cat):
             provider, value_aliases, current, try_values, legacy)
         # The explicit deck area retains deck-override scope when an area uses
         # a component's local settings command for the same conceptual key.
-        if name != "deck" and deck_setting and actions != _deck_actions(full_key):
-            put("deck", full_key, full_key, [], opts, schema, source, summary, _deck_actions(full_key))
+        if name != "deck" and deck_setting and actions != (per_deck := _deck_actions(full_key, per_deck=True)):
+            put("deck", full_key, full_key, [], opts, schema, source, summary, per_deck)
         if full_key == "zone.saver" and "deck" in areas:
             # "set deck nightmarket" meant the lock screen's scene before it was also a screensaver, and stays so
             areas["deck"]["keys"][full_key]["keyed_values"] = ["nightmarket"]
+        if full_key == "drip.fire":
+            # Keep "set deck rainbow" mapped to the existing cursor setting.
+            areas["deck"]["keys"][full_key]["keyed_values"] = ["rainbow"]
 
     built_in_decks = sorted(path.name if path.is_dir() else path.stem for path in (env.ROOT / "longboard/decks").iterdir()
                             if (path / "deck.json" if path.is_dir() else path).is_file())

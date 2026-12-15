@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Exercise the real hook's bookkeeping in a user namespace. This fixture has no
 # supported boot loader or display manager and cannot reach the host's boot files.
 set -eu

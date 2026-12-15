@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline contract checks. Every owner command runs against a throwaway HOME."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 from pathlib import Path
@@ -97,6 +98,7 @@ class Contract(unittest.TestCase):
 
     def command(self, *args, ok=True):
         process = subprocess.run([*MODEL, *args], env=self.env, capture_output=True, text=True, timeout=5)
+        self.assertTrue(process.stdout.strip(), process.stderr)
         result = json.loads(process.stdout)
         self.assertIs(result["ok"], ok, (result, process.stderr))
         self.assertEqual(process.returncode, 0 if ok else 1)

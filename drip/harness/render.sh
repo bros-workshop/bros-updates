@@ -9,7 +9,7 @@
 #     --effect E      burn (default) scatter glitch-out stardust liquid portal glitch spiral smoke slime shatter
 #     --force F       Shatter force 0..1 (0 calm, 0.5 punchy, 1 violent)
 #     --combo N       Slime cut count, 1–3
-#     --fire F        burn colors: inferno (default) spirit hellfire palette
+#     --fire F        burn colors: inferno (default) spirit hellfire palette rainbow or quoted hex stops
 #     --quality Q     1 = full-send, 0.5 = chill;  --opacity/--radius/--power: window look for drop-ins
 #     --noglass       drop-ins: skip the blurred-glass background emulation
 #     --name NAME     output folder name under out/ (default: <window>-<only>-<seed>)

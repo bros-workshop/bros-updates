@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # arcade/test/nested.sh - the arcade windowed, in a HIDDEN nested Hyprland (docs/perf/lift-method.md §3):
 # the nested compositor is spawned on special:arcadetest (silent, no focus) and renders a headless output
-# ARC1 (1920x1080 @ 1.5). Everything inside runs from `env -i` with a sandbox HOME + XDG dirs; a canary
-# reports any change under the real ~/.config / ~/.local/state/hyprbro. Captures go to $OUT.
+# ARC1 (1920x1080 @ 1.5). Everything inside runs from `env -i` with a sandbox HOME + XDG dirs. Captures go to $OUT.
 #   test/nested.sh [OUT]          stills + clips + stats + the focus-pause check
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,8 +14,6 @@ mkdir -p "$SB/.config" "$SB/.local/state" "$SB/.local/share" "$SB/.cache" "$OUT"
 LIVE="${HYPRLAND_INSTANCE_SIGNATURE:?run from a Hyprland session}"
 REALWL="${WAYLAND_DISPLAY:?}"
 log() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*" | tee -a "$OUT/log.txt"; }
-touch "$OUT/.canary"
-if hyprctl -i "$LIVE" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then log "a game is running - not starting"; exit 3; fi
 
 sbenv() { local wd=$1; shift
     env -i HOME="$SB" XDG_CONFIG_HOME="$SB/.config" XDG_DATA_HOME="$SB/.local/share" XDG_CACHE_HOME="$SB/.cache" \
@@ -44,9 +42,6 @@ cleanup() {
     nn dispatch 'hl.dsp.exit()' >/dev/null 2>&1 || true
     sleep 1
     kill "$NPID" 2>/dev/null || true
-    hits=$(find "$HOME/.config" "$HOME/.local/state/hyprbro" \( -path "$HOME/.config/T3*" -o -path "$HOME/.config/t3*" -o -path "$HOME/.config/pulse*" \) -prune -o -newer "$OUT/.canary" -print 2>/dev/null | head)
-    if [ -n "$hits" ]; then log "canary: files under the real home changed (check they're not ours):"; echo "$hits" | tee -a "$OUT/log.txt"
-    else log "canary: real ~/.config and ~/.local/state/hyprbro untouched"; fi
 }
 trap cleanup EXIT
 log "nested up: sig=$NSIG socket=$NSOCK pid=$NPID (hidden on special:arcadetest)"

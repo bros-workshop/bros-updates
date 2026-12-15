@@ -42,6 +42,8 @@ def key_matches(rows, words):
 def value_for(row, value, verb="set"):
     if not value:
         return None
+    if row.get("full_key") == "welcome.guide":
+        value = env.products.guide_value(value)
     if row["type"] in ("enum", "boolean"):
         alias = row["value_aliases"].get(value, value)
         return next((v for v in sc.choices(row, verb) if norm(v) == norm(alias)), None)
@@ -79,6 +81,23 @@ def value_text(value):
 
 
 def menu(verb, name=None, row=None):
+    title, options = _menu(verb, name, row)
+    pet = env.products.DESKTOP_PET.lower()
+    guide = env.products.TUTORIAL_GUIDE.lower()
+
+    def display(text):
+        if name == "welcome" and (row is None or row["key"] == "guide"):
+            return text.replace("lilbro", guide)
+        if name == "bruddy":
+            return re.sub(r"\bbruddy\b", pet, text).replace("screen-awareness", "screen awareness")
+        if text == "bruddy" or name == "sound" and (text.startswith("bruddy ") or row and row["key"].startswith("bruddy ")):
+            return re.sub(r"\bbruddy\b", pet, text)
+        return text
+
+    return display(title), [(key, display(label)) for key, label in options]
+
+
+def _menu(verb, name=None, row=None):
     index = sc.load()
     if name is None:
         areas = [area for area, data in index["areas"].items() if keys(data, verb)]
@@ -182,6 +201,8 @@ def cli(verb, argv):
 def resolve(verb, argv):
     from .rescue import similarity
     index = sc.load()
+    spoken_argv = argv
+    argv = env.products.pet_args(argv)
     words = [verb, *argv]
     if argv and argv[-1] in ("--help", "-h"):
         print("\n".join(help_lines([verb, *argv[:-1]])))
@@ -191,7 +212,7 @@ def resolve(verb, argv):
     name = sc.area(index, argv[0])
     if name is None:
         from .say import try_sentence
-        status = try_sentence(verb, argv, allow_bare_slot=verb == "get")
+        status = try_sentence(verb, spoken_argv, allow_bare_slot=verb == "get")
         if status is not None:
             return status
         found = []
@@ -309,7 +330,7 @@ def resolve(verb, argv):
                 found.append((0, short(verb, area, row, rest[0]), description(row, verb, area)))
     if not found or verb not in WRITES_VALUE:
         from .say import try_sentence
-        status = try_sentence(verb, argv)
+        status = try_sentence(verb, spoken_argv)
         if status is not None:
             return status
     message = f"Lost me at {quoted(rest[0])}, bro."
@@ -332,10 +353,15 @@ def execute(row, verb, value=None):
 
 def completions(words, cur):
     index = sc.load()
+    words = [words[0], *env.products.pet_args(words[1:])]
     verb = words[0]
     name = sc.area(index, words[1]) if len(words) > 1 else None
+    pet = env.products.DESKTOP_PET.lower().split()
     if len(words) == 1:
-        options = [(n, "settings for " + n) for n, a in index["areas"].items() if keys(a, verb)]
+        options = [(pet[0], "settings for " + env.products.DESKTOP_PET) if n == "bruddy" else (n, "settings for " + n)
+                   for n, a in index["areas"].items() if keys(a, verb)]
+    elif not name and len(words) <= len(pet) and words[1:] == pet[:len(words)-1]:
+        options = [(pet[len(words)-1], "settings for " + env.products.DESKTOP_PET)]
     elif not name:
         options = []
     else:
@@ -350,12 +376,20 @@ def completions(words, cur):
                             if sc.abbreviated(index, name, v, verb) is r]
         else:
             options = []
+    if name == "welcome":
+        options = [(env.products.TUTORIAL_GUIDE.lower() if w == "lilbro" else w, d) for w, d in options]
+    elif name == "bruddy":
+        options = [(w.replace("-", " "), d) for w, d in options]
+    elif name == "sound":
+        options = [(w.replace("bruddy ", " ".join(pet) + " ", 1) if w.startswith("bruddy ") else w, d)
+                   for w, d in options]
     return [(w, d, "value") for w, d in dict(options).items() if w.startswith(cur)]
 
 
 
 def help_lines(words):
     index = sc.load()
+    words = [words[0], *env.products.pet_args(words[1:])]
     verb = words[0]
     name = sc.area(index, words[1]) if len(words) > 1 else None
     rows = keys(index["areas"][name], verb) if name else []

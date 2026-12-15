@@ -2,7 +2,7 @@ format = 1
 component = "walkthrough"
 title = "Walk Through"
 group = "lingo"
-summary = "Linux 101 as a short film on your own desktop"
+summary = "Linux 101 with Bruddy on your desktop"
 headline = "Learn the ropes, bro."
 body = """
 `bro tutorial` plays a short film about Linux on your real desktop. Dolphin walks the folders it talks about, a
@@ -23,10 +23,10 @@ tips = ["New to Linux? `bro tutorial` walks the whole thing in about twenty minu
 
 [[command]]
 path = "tutorial"
-summary = "Linux 101 as a short film on your desktop"
+summary = "Linux 101 with Bruddy on your desktop"
 headline = "Learn the ropes, bro."
 body = """
-The whole tutorial, or one part of it: `files` (where everything is), `terminal` (terminal commands) or `fixing`
+Join Bruddy for the whole tutorial or one part of it: `files` (where everything is), `terminal` (terminal commands) or `fixing`
 (how we fix things). It plays on the monitor you're looking at with the real apps and picks up where you stopped;
 `again` starts over. `--text` gives you the same tutorial as text in this terminal.
 """
@@ -99,7 +99,7 @@ command = "tutorial set turns"
 
 # ---------------------------------------------------------------- sentences
 [[phrase]]
-say = ["(the) linux tutorial", "teach me linux", "linux 101", "walk me through linux", "explain linux (to me)",
+say = ["tutorial with @tutorial_guide", "learn linux with @tutorial_guide", "(the) linux tutorial", "teach me linux", "linux 101", "walk me through linux", "explain linux (to me)",
        "(play|start) the tutorial", "how does linux work", "show me how linux works", "learn the ropes", "learn linux"]
 run = "tutorial"
 theme = "help"

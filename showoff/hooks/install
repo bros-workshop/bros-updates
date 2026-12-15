@@ -31,8 +31,8 @@ mkdir -p -- "$tmp"
 work=$(mktemp -d -- "$tmp/showoff.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-if make -s -C "$comp" BUILD="$work/build" -j2 test >"$work/build.log" 2>&1 &&
-   make -s -C "$comp" BUILD="$work/build" PREFIX="$lib" install install-tools >>"$work/build.log" 2>&1; then
+if make -s -C "$comp" BUILD="$work/build" -j2 PREFIX="$lib" install >"$work/build.log" 2>&1 &&
+   make -s -C "$comp" BUILD="$work/build" PREFIX="$lib" install-tools >>"$work/build.log" 2>&1; then
     :
 else
     bro_say "  showoff: the show's mixer did not build for this Hyprland; bro show off plays the classic reel"

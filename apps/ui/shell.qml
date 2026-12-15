@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -15,6 +16,8 @@ ShellRoot {
     readonly property color accent: palette.accent || "#45ded7"
     readonly property color accent2: palette.accent2 || "#ae79ff"
     readonly property color problem: palette.warn || "#ffcf65"
+    readonly property color danger: actionTone(palette.bad || "#ff8585")
+    readonly property color caution: contrast(problem, panel) >= 4.5 ? problem : ink
     property string face: "Inter"
     property bool yours: false
     property string submitted: Quickshell.env("HYPRBRO_APPS_QUERY")
@@ -34,7 +37,35 @@ ShellRoot {
     property string activeRef: ""
     property string activeScope: ""
     property bool preserveStatus: false
-    readonly property bool changing: ["add", "remove", "refresh"].includes(operation)
+    readonly property bool changing: ["add", "remove", "refresh", "import"].includes(operation)
+
+    function luminance(color) {
+        const linear = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+    }
+
+    function contrast(a, b) {
+        const x = luminance(a);
+        const y = luminance(b);
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    }
+
+    function actionTone(preferred: color): color {
+        const gap = Math.abs(accent.hslHue - preferred.hslHue);
+        if ((accent.hslSaturation < 0.2 || Math.min(gap, 1 - gap) >= 0.12) &&
+                contrast(preferred, Qt.tint(panel, Qt.alpha(preferred, 0.15))) >= 4.5)
+            return preferred;
+        // Warm amber remains distinct from the pink and red deck accents.
+        return "#ffe38a";
+    }
+
+    function portableSize(bytes) {
+        if (bytes < 1000)
+            return bytes + " B";
+        if (bytes < 1000000)
+            return Math.round(bytes / 1000) + " KB";
+        return (bytes / 1000000).toFixed(1) + " MB";
+    }
 
     function deckPath() {
         const state = Quickshell.env("HYPRBRO_STATE") ||
@@ -63,11 +94,12 @@ ShellRoot {
     }
 
     function selectInstalled(entry) {
-        app.selected = entry;
+        app.selected = Object.assign({}, app.selected ?? {}, entry);
         app.ready = false;
         app.confirmingRemoval = false;
         app.error = "";
         app.status = "";
+        dispatch("details", entry.ref, entry.scope, false);
     }
 
     function closeDetails() {
@@ -100,7 +132,7 @@ ShellRoot {
         reloadRows(false);
     }
 
-    function reloadRows(keep) {
+    function reloadRows(keep, reloadCatalog = false) {
         if (!keep)
             offline = false;
         if (!keep) {
@@ -111,12 +143,12 @@ ShellRoot {
         if (yours)
             dispatch("list", "", "", keep);
         else if (submitted)
-            dispatch("search", submitted, "", keep);
+            dispatch("search", submitted, "", keep, reloadCatalog);
         else
-            dispatch("browse", "", "", keep);
+            dispatch("browse", "", "", keep, reloadCatalog);
     }
 
-    function dispatch(action, ref, scope, keep) {
+    function dispatch(action, ref, scope, keep, reloadCatalog = false) {
         if (worker.running)
             return;
         operation = action;
@@ -132,7 +164,9 @@ ShellRoot {
             status = "";
         }
         worker.command = [root + "/apps/bin/bro-apps", action, "--json"]
-            .concat(scope ? ["--scope", scope] : []).concat(ref ? ["--", ref] : []);
+            .concat(reloadCatalog ? ["--reload-catalog"] : [])
+            .concat(action === "import" ? ["--portable-kind", scope] : scope ? ["--scope", scope] : [])
+            .concat(ref ? ["--", ref] : []);
         worker.running = true;
     }
 
@@ -147,11 +181,11 @@ ShellRoot {
                     if (event.rows !== null) {
                         if (app.operation === "details") {
                             const entry = event.rows[0];
-                            if (entry.installed) {
+                            if (entry.installed && !app.selected) {
                                 app.selected = null;
                                 Qt.callLater(() => app.reloadRows(false));
                             } else {
-                                app.selected = entry;
+                                app.selected = Object.assign({}, app.selected ?? {}, entry);
                             }
                         } else {
                             app.rows = event.rows;
@@ -205,6 +239,88 @@ ShellRoot {
                 Qt.quit();
         }
 
+        FileDialog {
+            id: portableFile
+            property string kind: "appimage"
+            title: kind === "appimage" ? "Choose an AppImage" : "Choose the app’s executable"
+            nameFilters: kind === "appimage" ? ["AppImages (*.AppImage *.appimage)"] : ["All files (*)"]
+            onAccepted: app.dispatch("import", selectedFile.toString(), kind, false)
+        }
+
+        Shortcut {
+            sequences: ["Return", "Escape"]
+            enabled: app.confirmingRemoval && app.selected?.scope === "portable"
+            onActivated: app.confirmingRemoval = false
+        }
+
+        Popup {
+            id: portablePicker
+            anchors.centerIn: Overlay.overlay
+            width: Math.min(win.width - 48, 460)
+            padding: 20
+            modal: true
+            dim: true
+            focus: true
+            Overlay.modal: Rectangle { color: Qt.alpha(app.base, 0.75) }
+            background: Rectangle {
+                color: app.panel
+                border.color: app.accent
+            }
+            contentItem: ColumnLayout {
+                spacing: 12
+                Text {
+                    Layout.fillWidth: true
+                    color: app.ink
+                    font.family: app.face
+                    font.pixelSize: 20
+                    font.weight: Font.DemiBold
+                    text: "Add a portable app"
+                }
+                Text {
+                    Layout.fillWidth: true
+                    color: app.muted
+                    font.family: app.face
+                    font.pixelSize: 14
+                    wrapMode: Text.WordWrap
+                    text: "Apps copies the app into your account. It runs with its own files and no network access."
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    text: "Choose an AppImage"
+                    accent: app.accent; ink: app.ink
+                    prominent: true
+                    onClicked: {
+                        portablePicker.close();
+                        portableFile.kind = "appimage";
+                        portableFile.open();
+                    }
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    text: "Choose an executable"
+                    accent: app.accent; ink: app.ink
+                    onClicked: {
+                        portablePicker.close();
+                        portableFile.kind = "folder";
+                        portableFile.open();
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    color: app.muted
+                    font.family: app.face
+                    font.pixelSize: 13
+                    wrapMode: Text.WordWrap
+                    text: "For an unpacked app, Apps copies its entire folder."
+                }
+                AppButton {
+                    text: "Cancel (Esc)"
+                    accent: app.accent; ink: app.ink
+                    onClicked: portablePicker.close()
+                }
+            }
+        }
+
         Rectangle {
             id: content
             anchors.fill: parent
@@ -228,12 +344,12 @@ ShellRoot {
                     }
                     AppButton {
                         text: "Discover"; accent: app.accent; ink: app.ink
-                        prominent: !app.yours; enabled: !worker.running
+                        prominent: !app.yours; selected: !app.yours; enabled: !worker.running
                         onClicked: app.showTab(false)
                     }
                     AppButton {
                         text: "Your apps"; accent: app.accent; ink: app.ink
-                        prominent: app.yours; enabled: !worker.running
+                        prominent: app.yours; selected: app.yours; enabled: !worker.running
                         onClicked: app.showTab(true)
                     }
                 }
@@ -259,7 +375,7 @@ ShellRoot {
                         Layout.preferredHeight: 41
                         font.family: app.face
                         font.pixelSize: 15
-                        placeholderText: "Search by app name"
+                        placeholderText: "Search apps by name or purpose"
                         placeholderTextColor: app.muted
                         color: app.ink
                         selectByMouse: true
@@ -291,7 +407,13 @@ ShellRoot {
                         text: app.rows.length === 1 ? "1 installed app" : app.rows.length + " installed apps"
                     }
                     AppButton {
-                        text: "Check and update apps"; accent: app.accent; ink: app.ink
+                        text: "Add portable app"; accent: app.accent; ink: app.ink
+                        selected: portablePicker.opened
+                        enabled: !worker.running
+                        onClicked: portablePicker.open()
+                    }
+                    AppButton {
+                        text: "Check and update Flatpak apps"; accent: app.accent; ink: app.ink
                         prominent: true; enabled: !worker.running && app.rows.some(row => row.scope === "user")
                         onClicked: app.dispatch("refresh", "", "", false)
                     }
@@ -306,177 +428,221 @@ ShellRoot {
                         font.family: app.face
                         color: app.problem
                         font.pixelSize: 14
-                        text: "You’re offline. Apps you already have still open. Getting new ones needs a connection."
+                        text: "Offline. You can open installed apps. Connect to install or refresh."
                     }
                     AppButton {
                         text: "Try again"; accent: app.accent; ink: app.ink
                         enabled: !worker.running
-                        onClicked: app.reloadRows(false)
+                        onClicked: app.reloadRows(false, true)
                     }
                 }
 
-                Rectangle {
+                ScrollView {
+                    id: detailView
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     visible: !!app.selected
-                    color: app.panel
-                    border.color: Qt.alpha(app.accent, 0.32)
+                    contentWidth: availableWidth
+                    clip: true
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-                    ColumnLayout {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.margins: 18
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: app.lineSpacing
-                        RowLayout {
-                            spacing: 12
-                            Image {
-                                visible: status === Image.Ready
-                                Layout.preferredWidth: 42
-                                Layout.preferredHeight: 42
-                                source: app.selected?.icon || ""
-                                fillMode: Image.PreserveAspectFit
+                    Rectangle {
+                        width: Math.max(0, Math.min(680, detailView.availableWidth - 12))
+                        height: detailContent.implicitHeight + 44
+                        color: app.panel
+                        border.color: Qt.alpha(app.ink, 0.16)
+
+                        ColumnLayout {
+                            id: detailContent
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.margins: 22
+                            spacing: app.lineSpacing
+                            RowLayout {
+                                spacing: 12
+                                Image {
+                                    visible: status === Image.Ready
+                                    Layout.preferredWidth: 42
+                                    Layout.preferredHeight: 42
+                                    source: app.selected?.icon || ""
+                                    fillMode: Image.PreserveAspectFit
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    font.family: app.face
+                                    font.pixelSize: 23
+                                    font.weight: Font.DemiBold
+                                    color: app.ink
+                                    textFormat: Text.PlainText
+                                    text: app.selected?.name || ""
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                color: app.ink
+                                font.family: app.face
+                                font.pixelSize: 15
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.PlainText
+                                text: app.selected?.description || ""
                             }
                             Text {
                                 Layout.fillWidth: true
                                 font.family: app.face
-                                font.pixelSize: 23
-                                font.weight: Font.DemiBold
-                                color: app.ink
+                                font.pixelSize: 14
+                                color: app.muted
                                 textFormat: Text.PlainText
-                                text: app.selected?.name || ""
+                                wrapMode: Text.WordWrap
+                                visible: !app.selected?.installed || !!app.selected?.publisher
+                                text: (app.selected?.publisher || "Publisher not listed") + " · Flathub"
+                                    + (app.selected?.verified ? " verified" : "")
                             }
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            color: app.ink
-                            font.family: app.face
-                            font.pixelSize: 15
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
-                            text: app.selected?.description || ""
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            font.family: app.face
-                            font.pixelSize: 14
-                            color: app.muted
-                            textFormat: Text.PlainText
-                            wrapMode: Text.WordWrap
-                            visible: !app.selected?.installed || !!app.selected?.publisher
-                            text: (app.selected?.publisher || "Publisher not listed") + " · Flathub"
-                                + (app.selected?.verified ? " verified" : "")
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            color: app.ink
-                            font.family: app.face
-                            font.pixelSize: 14
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
-                            visible: !!app.selected?.size || (!!app.selected && !app.selected.installed)
-                            text: app.selected?.size
-                                ? app.selected.size + " app download. The first app may take longer to download."
-                                : "Download size unavailable."
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            color: app.muted
-                            font.family: app.face
-                            font.pixelSize: 14
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
-                            visible: !!app.selected?.access
-                            text: app.selected?.access || ""
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            visible: !!app.selected && (!app.selected.installed || app.ready)
-                            color: app.ink
-                            font.family: app.face
-                            font.pixelSize: 14
-                            wrapMode: Text.WordWrap
-                            text: "Installs in your account. No system changes or password."
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            visible: !!text
-                            color: app.error || app.confirmingRemoval ? app.problem : app.accent
-                            font.family: app.face
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                            wrapMode: Text.WordWrap
-                            textFormat: Text.PlainText
-                            text: app.error || app.detail || (app.confirmingRemoval
-                                ? "Remove " + (app.selected?.name || "") + "? Your app data will be kept."
-                                : app.ready ? (app.selected?.name || "") + " is ready." : app.status)
-                        }
-                        ProgressBar {
-                            Layout.fillWidth: true
-                            visible: app.changing
-                            indeterminate: app.changing && app.percent < 0
-                            from: 0
-                            to: 100
-                            value: Math.max(0, app.percent)
-                            palette.base: app.base
-                            palette.highlight: app.accent
-                        }
-                        RowLayout {
-                            Item { Layout.fillWidth: true }
-                            AppButton {
-                                text: app.confirmingRemoval ? "Keep app" : "Back"
-                                accent: app.accent; ink: app.ink
-                                enabled: !worker.running
-                                onClicked: {
-                                    if (app.confirmingRemoval)
-                                        app.confirmingRemoval = false;
-                                    else
-                                        app.closeDetails();
+                            Text {
+                                Layout.fillWidth: true
+                                color: app.ink
+                                font.family: app.face
+                                font.pixelSize: 14
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.PlainText
+                                visible: !!app.selected?.size || (!!app.selected && !app.selected.installed)
+                                text: app.selected?.size
+                                    ? app.selected.size + " app download. The first app may take longer to download."
+                                    : "Download size unavailable."
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                color: app.muted
+                                font.family: app.face
+                                font.pixelSize: 14
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.PlainText
+                                visible: !!app.selected?.access || app.selected?.scope === "portable"
+                                text: app.selected?.scope === "portable"
+                                    ? "Portable app · " + (app.selected.kind === "appimage" ? "AppImage" : "App folder") +
+                                        " · " + app.portableSize(app.selected.size_bytes)
+                                    : app.selected?.access ? "Declared access · " + app.selected.access : ""
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: !!app.selected?.installed && !!app.selected?.access &&
+                                    app.selected.scope !== "portable"
+                                color: app.muted
+                                font.family: app.face
+                                font.pixelSize: 13
+                                wrapMode: Text.WordWrap
+                                text: "Your settings and permissions granted while using the app can change its access."
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: !!app.selected && (!app.selected.installed || app.ready)
+                                color: app.ink
+                                font.family: app.face
+                                font.pixelSize: 14
+                                wrapMode: Text.WordWrap
+                                text: "Installs in your account. No system changes or password."
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: !!text
+                                color: app.error || app.confirmingRemoval ? app.caution : app.accent
+                                font.family: app.face
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.PlainText
+                                text: app.error || app.detail || (app.confirmingRemoval
+                                    ? "Remove " + (app.selected?.name || "") + "? " +
+                                        (app.selected?.scope === "portable"
+                                            ? "Apps removes its copy and launcher. Your app data stays in your account."
+                                            : "Your app data will be kept.")
+                                    : app.ready ? (app.selected?.name || "") + " is ready." : app.status)
+                            }
+                            ProgressBar {
+                                Layout.fillWidth: true
+                                visible: app.changing
+                                indeterminate: app.changing && app.percent < 0
+                                from: 0
+                                to: 100
+                                value: Math.max(0, app.percent)
+                                palette.base: app.base
+                                palette.highlight: app.accent
+                            }
+                            RowLayout {
+                                Layout.topMargin: 10
+                                spacing: 8
+                                AppButton {
+                                    visible: !app.confirmingRemoval && !app.canCancelDownload &&
+                                        !(app.cancelPending && worker.running)
+                                    text: app.selected?.installed ? "Open" : app.error ? "Try again" : "Install"
+                                    accent: app.accent; ink: app.ink
+                                    prominent: true
+                                    enabled: !worker.running
+                                    onClicked: {
+                                        if (app.selected.installed)
+                                            app.dispatch("open", app.selected.ref, app.selected.scope, false);
+                                        else
+                                            app.dispatch("add", app.selected.ref, "user", false);
+                                    }
                                 }
-                            }
-                            AppButton {
-                                visible: app.yours && app.selected?.scope === "user" && !app.confirmingRemoval
-                                text: "Check and update"; accent: app.accent; ink: app.ink
-                                enabled: !worker.running
-                                onClicked: app.dispatch("refresh", app.selected.ref, "user", false)
-                            }
-                            AppButton {
-                                visible: app.yours && app.selected?.scope === "user"
-                                text: "Remove"; accent: app.accent; ink: app.ink
-                                enabled: !worker.running
-                                onClicked: {
-                                    if (app.confirmingRemoval)
-                                        app.dispatch("remove", app.selected.ref, "user", false);
-                                    else {
-                                        app.error = "";
-                                        app.status = "";
-                                        app.confirmingRemoval = true;
+                                AppButton {
+                                    visible: app.yours && app.selected?.scope === "user" && !app.confirmingRemoval
+                                    text: "Check and update"; accent: app.accent; ink: app.ink
+                                    enabled: !worker.running
+                                    onClicked: app.dispatch("refresh", app.selected.ref, "user", false)
+                                }
+                                AppButton {
+                                    id: backButton
+                                    text: app.confirmingRemoval ? "Keep app" : "Back"
+                                    prominent: app.confirmingRemoval
+                                    selected: app.confirmingRemoval && activeFocus
+                                    accent: app.accent; ink: app.ink
+                                    enabled: !worker.running
+                                    onClicked: {
+                                        if (app.confirmingRemoval)
+                                            app.confirmingRemoval = false;
+                                        else
+                                            app.closeDetails();
+                                    }
+                                }
+                                AppButton {
+                                    visible: app.canCancelDownload || app.cancelPending && worker.running
+                                    text: "Cancel"; accent: app.accent; ink: app.ink
+                                    enabled: !app.cancelPending
+                                    onClicked: {
+                                        app.cancelPending = true;
+                                        app.detail = "Canceling download…";
+                                        worker.signal(2);
+                                    }
+                                }
+                                Item { Layout.fillWidth: true }
+                                AppButton {
+                                    id: removeButton
+                                    visible: app.yours && ["user", "portable"].includes(app.selected?.scope)
+                                    text: app.confirmingRemoval ? "Remove" : "Remove app…"
+                                    accent: app.danger; ink: app.danger
+                                    prominent: app.confirmingRemoval && app.selected?.scope !== "portable"
+                                    enabled: !worker.running
+                                    onClicked: {
+                                        if (app.confirmingRemoval)
+                                            app.dispatch("remove", app.selected.ref, app.selected.scope, false);
+                                        else {
+                                            app.error = "";
+                                            app.status = "";
+                                            app.confirmingRemoval = true;
+                                            backButton.forceActiveFocus(Qt.TabFocusReason);
+                                        }
                                     }
                                 }
                             }
-                            AppButton {
-                                visible: app.canCancelDownload || app.cancelPending && worker.running
-                                text: "Cancel"; accent: app.accent; ink: app.ink
-                                enabled: !app.cancelPending
-                                onClicked: {
-                                    app.cancelPending = true;
-                                    app.detail = "Canceling download…";
-                                    worker.signal(2);
-                                }
-                            }
-                            AppButton {
-                                visible: !app.confirmingRemoval && !app.canCancelDownload &&
-                                    !(app.cancelPending && worker.running)
-                                text: app.selected?.installed ? "Open" : app.error ? "Try again" : "Install"
-                                accent: app.accent; ink: app.ink
-                                prominent: true
-                                enabled: !worker.running
-                                onClicked: {
-                                    if (app.selected.installed)
-                                        app.dispatch("open", app.selected.ref, app.selected.scope, false);
-                                    else
-                                        app.dispatch("add", app.selected.ref, "user", false);
-                                }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: app.confirmingRemoval && app.selected?.scope === "portable"
+                                text: "Enter or Esc keeps the app."
+                                color: app.muted
+                                font.family: app.face
+                                font.pixelSize: 13
                             }
                         }
                     }
@@ -501,7 +667,9 @@ ShellRoot {
                         readonly property var entry: modelData
                         readonly property bool working: app.changing && app.activeRef === entry.ref &&
                             app.activeScope === entry.scope
-                        width: results.width - 12
+                        readonly property bool openingNative: entry.scope === "native" && app.activeScope === "native" &&
+                            app.activeRef === entry.ref && app.operation === "open"
+                        width: results.width - (results.contentHeight > results.height ? 12 : 0)
                         height: 68
                         color: working ? Qt.tint(app.panel, Qt.alpha(app.accent, 0.09)) : app.panel
 
@@ -512,14 +680,15 @@ ShellRoot {
                             spacing: 13
 
                             Rectangle {
+                                readonly property color tone: (tile.entry.id.length % 2) ? app.accent2 : app.accent
                                 Layout.preferredWidth: 38
                                 Layout.preferredHeight: 38
-                                color: Qt.alpha(app.accent, 0.08)
-                                border.color: Qt.alpha(app.accent, 0.31)
+                                color: Qt.alpha(tone, 0.08)
+                                border.color: Qt.alpha(tone, 0.31)
                                 Text {
                                     anchors.centerIn: parent
                                     visible: icon.status !== Image.Ready
-                                    color: app.accent
+                                    color: parent.tone
                                     font.family: app.face
                                     font.pixelSize: 18
                                     font.weight: Font.DemiBold
@@ -568,22 +737,27 @@ ShellRoot {
                                     font.pixelSize: 12
                                     elide: Text.ElideRight
                                     textFormat: Text.PlainText
-                                    text: tile.entry.scope === "system" ? "System Flatpak"
+                                    text: tile.entry.scope === "native" ? (app.activeScope === "native" && app.activeRef === tile.entry.ref
+                                        && app.status ? "BrOS app · " + app.status : "BrOS app")
+                                        : tile.entry.scope === "system" ? "System Flatpak"
+                                        : tile.entry.scope === "portable" ? "Portable app"
+                                        : tile.entry.id === "com.valvesoftware.Steam" && tile.entry.installed ? "Flatpak"
                                         : [tile.entry.category, tile.entry.publisher,
                                            tile.entry.verified ? "Flathub verified" : ""].filter(Boolean).join(" · ")
                                 }
                             }
                             AppButton {
-                                visible: app.yours && tile.entry.scope === "user"
+                                visible: app.yours && ["user", "system", "portable"].includes(tile.entry.scope)
                                 text: "Manage"; accent: app.accent; ink: app.ink
                                 enabled: !worker.running
                                 onClicked: app.selectInstalled(tile.entry)
                             }
                             AppButton {
-                                text: tile.entry.installed ? "Open" : "Details"
+                                text: tile.openingNative ? "Opening…" : tile.entry.installed ? "Open" : "Details"
                                 accent: app.accent; ink: app.ink
                                 prominent: true
-                                enabled: !worker.running && (tile.entry.installed || !app.offline)
+                                visible: tile.entry.installed || !app.offline
+                                enabled: !worker.running
                                 onClicked: {
                                     if (tile.entry.installed)
                                         app.dispatch("open", tile.entry.ref, tile.entry.scope, false);
@@ -654,12 +828,13 @@ ShellRoot {
                     Layout.fillWidth: true
                     Layout.minimumHeight: 22
                     visible: !app.selected && !!text
-                    color: app.error ? app.problem : worker.running ? app.accent : app.muted
+                    color: app.error ? app.caution : worker.running ? app.accent : app.muted
                     font.family: app.face
                     font.pixelSize: 13
                     wrapMode: Text.WordWrap
                     text: app.offline || (!worker.running && !app.rows.length) ? "" :
-                        app.error || app.detail || app.status || (worker.running ? "Working…" : "")
+                        app.error || app.detail || (app.activeScope === "native" ? "" : app.status) ||
+                        (worker.running && app.activeScope !== "native" ? "Working…" : "")
                     textFormat: Text.PlainText
                     Accessible.role: Accessible.StatusBar
                 }

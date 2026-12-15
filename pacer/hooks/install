@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pacer hooks/install [--uninstall | --fragment] — build + install hypr-pacer and write fragment 40-pacer.lua.
-#   (default)   build from source (make build test install) unless a build for the installed Hyprland
+#   (default)   build from source (make build install) unless a build for the installed Hyprland
 #               exists, then write the fragment
 #   --fragment  only rewrite the fragment (deck/send hooks use this; Hyprland auto-reloads on it)
 #   --uninstall remove the fragment and $HYPRBRO_LIB/pacer (an adopted legacy install is never touched)
@@ -119,16 +119,17 @@ elif [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then
 fi
 if [ "$need_build" = 1 ]; then
     if bro_dry_run; then
-        echo "would build: make -C $here build test install PREFIX=$lib (1-3 minutes)" >&2
+        echo "would build: make -C $here build install PREFIX=$lib (1-3 minutes)" >&2
     else
         export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/pacer"
         mkdir -p "$TMPDIR"
         jobs=$(nproc 2>/dev/null || echo 2)
         [ "$jobs" -gt 4 ] && jobs=4
         bro_say "  pacer: building hypr-pacer for your Hyprland (1-3 minutes)..."
-        nice -n 10 make -s -C "$here" build -j"$jobs" || bro_die "pacer: build failed (output above)"
-        make -s -C "$here" test || bro_die "pacer: the build failed the load-safety check (above); not installed"
-        make -s -C "$here" install PREFIX="$lib" || bro_die "pacer: make install failed"
+        bdir=$(bro_build_dir pacer) || exit 1   # the staged tree is read-only: build elsewhere, fresh
+        nice -n 10 make -s -C "$here" BUILD="$bdir" build -j"$jobs" || bro_die "pacer: build failed (output above)"
+        make -s -C "$here" BUILD="$bdir" install PREFIX="$lib" || bro_die "pacer: make install failed"
+        bro_build_done "$bdir"
     fi
 fi
 write_fragment

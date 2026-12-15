@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # lift/test/nested.sh — lift against a REAL Hyprland, nested and invisible: its own output on your
 # session is disabled (no window appears there), it renders on a headless LIFT-1. Checks:
 #   1. `bro lift --nested` runs scenarios end to end and writes provisional gains (sandbox HOME)
 #   2. the effects show up where they must (compositor GPU time for the glass look, frames for the border)
 #   3. the overlay comes up, waits for a quiet moment and stops at the first input — the input is a
 #      virtual pointer INSIDE the nested instance (your real pointer never moves)
-#   4. the live session is untouched: no new client, the same option values, nothing in the real home
+#   4. the live session is untouched: no new client, the same option values
 # Needs: Hyprland, a parent Wayland session, `make -C lift` (lift-helper), ideally `make -C pacer build`.
 # Takes ~3-4 min (MACHINE NOT QUIET is fine: this checks mechanics, not numbers).
 set -uo pipefail
@@ -37,11 +38,6 @@ live_writes() {  # calls aimed at the live instance with a verb that isn't a rea
     grep -E -- "(--instance|-i) $LIVE_SIG" "$T/hyprctl.log" |
         grep -Ev -- "(--instance|-i) $LIVE_SIG (-j )?(clients|monitors|version|instances|getoption|layers|activewindow|cursorpos|pacer|plugin list)( |$)" || true
 }
-canary() {
-    find "$REAL_HOME/.config/hypr" "$REAL_HOME/.config/hyprbro" "$REAL_HOME/.local/state/hyprbro" \
-        "$REAL_HOME/.local/lib/hyprbro" "$REAL_HOME/.config/cursor-fluid" -printf '%p %T@\n' 2>/dev/null |
-        grep -v '/__pycache__/' | sort
-}
 live_state() {
     [ -n "$LIVE_SIG" ] || return 0
     hyprctl -i "$LIVE_SIG" clients -j | jq -r '[.[] | select(.class != "aquamarine") | .class] | sort | join(",")'
@@ -60,7 +56,6 @@ watch_live() {
         sleep 2
     done
 }
-canary >"$T/canary.before"
 live_state >"$T/live.before"
 
 # ------------------------------------------------------------------------------------------- 1+2: a run
@@ -146,9 +141,6 @@ w=$(live_writes); [ -z "$w" ] && ok "every hyprctl call lift made to the live in
 live_state >"$T/live.after"
 if diff "$T/live.before" "$T/live.after" >"$T/live.diff"; then ok "live session: same clients, same option values"
 else no "live session changed (another agent, or us?): $(head -n 6 "$T/live.diff")"; fi
-canary >"$T/canary.after"
-if diff "$T/canary.before" "$T/canary.after" >/dev/null; then ok "nothing in the real home changed"
-else no "the real home changed during the test (another agent's live install, or a leak?): $(diff "$T/canary.before" "$T/canary.after" | grep '^>' | cut -c3- | cut -d' ' -f1 | head -n 6 | xargs)"; fi
 pgrep -f "$T" >/dev/null && no "processes from this test still running: $(pgrep -af "$T" | head -3)" || ok "no leftover processes"
 echo "lift nested: $pass passed, $fail failed (sandbox: $T)"
 [ "$fail" -eq 0 ]

@@ -45,7 +45,9 @@ ColumnLayout {
     function commit() {
         const value = edit.text;
         if (!value || (colorList && !value.trim())) {
-            if (option.empty_is_value === true || option.can_unset)
+            if (colorList && option.min_items)
+                invalid("Enter at least " + option.min_items + " colors.");
+            else if (option.empty_is_value === true || option.can_unset)
                 submit("");
             else
                 invalid("Enter a value.");
@@ -68,8 +70,8 @@ ColumnLayout {
     function pick(index) {
         pickerIndex = index;
         const value = colorList ? (colors[index] || "") : edit.text;
-        keepAlpha = option.format === "color-alpha" || /^#[\da-f]{8}$/i.test(value);
-        allowAlpha = colorList || keepAlpha;
+        keepAlpha = option.color_alpha !== false && (option.format === "color-alpha" || /^#[\da-f]{8}$/i.test(value));
+        allowAlpha = (colorList && option.color_alpha !== false) || keepAlpha;
         colorPicker.selectedColor = /^#[\da-f]{8}$/i.test(value) ? "#" + value.slice(7, 9) + value.slice(1, 7) :
             /^#[\da-f]{6}$/i.test(value) ? value : fallbackColor;
         colorPicker.open();

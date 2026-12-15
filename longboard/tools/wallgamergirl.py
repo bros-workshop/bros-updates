@@ -661,7 +661,7 @@ def desk(cv, keyboard=False):
     mask = Image.new("L", (cv.w,cv.h))
     d = ImageDraw.Draw(mask)
     w, h = cv.w, cv.h
-    cx, cy = .69*w, .46*h
+    cx, cy = round(.69*w), round(.46*h)
     unit = .23*h
     line = max(2, round(h*.006))
 
@@ -670,57 +670,144 @@ def desk(cv, keyboard=False):
 
     if not keyboard:
         # Construct one half of the headset, then mirror each ear and cup around the band center.
-        d.arc((cx-unit, cy-unit, cx+unit, cy+unit), 180, 360, fill=255, width=line)
-        def rounded_tube(points, width=line, level=255):
-            path(points,width,level)
-            for u,v in (points[0],points[-1]):
-                x0,y0 = cx+u*unit,cy+v*unit
-                r = width/2
-                d.ellipse((x0-r,y0-r,x0+r,y0+r),fill=level)
+        def ring(u, v, rx, ry, width=line, level=255):
+            box = (cx + (u - rx) * unit, cy + (v - ry) * unit,
+                   cx + (u + rx) * unit, cy + (v + ry) * unit)
+            d.ellipse(box, outline=level, width=width)
 
-        for sign in (-1,1):
-            for shape in [[(.79,-.70),(.96,-1.23),(.94,-1.29),(.88,-1.31),(.34,-.98)],
-                          [(1,.045),(1,.13),(.92,.21)], [(1,.13),(1.10,.21)]]:
-                rounded_tube([(u*sign,v) for u,v in shape])
-            rounded_tube([(u*sign,v) for u,v in [(.74,-.77),(.86,-1.16),(.52,-.93)]],
-                         max(1, line//2),level=153)
-            cup = sorted((round(cx+sign*.77*unit),round(cx+sign*1.24*unit)))
-            cap = (cup[0],round(cy+.24*unit),cup[1],round(cy+.80*unit))
-            d.rounded_rectangle(cap,radius=round(.11*unit),outline=255,width=line)
-            inset = round(.06*unit)
-            d.rounded_rectangle((cap[0]+inset,cap[1]+inset,cap[2]-inset,cap[3]-inset),
-                                radius=max(1,round(.08*unit)),outline=135,width=max(1,line//2))
-            rounded_tube([(.95*sign,.46),(1.07*sign,.46)],max(1,line//2),level=227)
-        # A pivot in the cup carries a single sweep, with the same tubing as the yoke.
-        px, py = round(cx+.93*unit), round(cy+.91*unit)
-        pivot = max(2,round(.091*unit))
-        d.ellipse((px-pivot,py-pivot,px+pivot,py+pivot),outline=255,width=line)
-        boom = [(.348 + .58*math.cos(a), .92 + .31*math.sin(a))
-                for a in np.linspace(.12, math.pi/2, 64)]
-        path(boom, width=max(2,round(line*.9)))
-        x0, y0 = round(cx+.10*unit), round(cy+1.146*unit)
-        x1, y1 = round(cx+.385*unit), round(cy+1.312*unit)
-        d.rounded_rectangle((x0,y0,x1,y1), radius=max(1,(y1-y0)//2),outline=255,width=line)
-        path([(.201,1.196),(.201,1.254)],width=max(1,line//3),level=168)
+        def rounded_tube(points, width=line, level=255):
+            path(points, width, level)
+            for u, v in (points[0], points[-1]):
+                x0, y0 = cx + u * unit, cy + v * unit
+                r = width / 2
+                d.ellipse((x0 - r, y0 - r, x0 + r, y0 + r), fill=level)
+
+        rounded_tube([(math.cos(a), -math.sin(a)) for a in np.linspace(0, math.pi, 145)])
+        yoke = [(1 + (.253 + .037 * math.sin(a)) * math.cos(a), .498 - .353 * math.sin(a))
+                for a in np.linspace(.095, math.pi - .095, 65)]
+        ear_tip = [(.949 * (1-t)**2 + 2 * .994 * t * (1-t) + .855 * t*t,
+                    -1.228 * (1-t)**2 - 2 * 1.374 * t * (1-t) - 1.298 * t*t)
+                   for t in np.linspace(0, 1, 16)]
+        ear = [(.79, -.70), *ear_tip, (.34, -.98)]
+        for sign in (-1, 1):
+            for shape in (ear, [(1, .050), (1, .142)], yoke):
+                rounded_tube([(u * sign, v) for u, v in shape])
+            rounded_tube([(u * sign, v) for u, v in [(.74, -.77), (.86, -1.16), (.52, -.93)]],
+                         max(1, line // 2), level=153)
+            for hinge in (.747, 1.253):
+                ring(hinge * sign, .498, .034, .034)
+            ring(sign, .498, .234, .238)
+            ring(sign, .498, .183, .187, max(1, line // 2), 152)
+
+        # A short tab carries the pivot from the cup rim without crossing the cushion.
+        rounded_tube([(.848, .678), (.793, .723)], line, 210)
+        ring(.747, .750, .061, .061)
+        boom = [(.343 + .375 * math.cos(a), .791 + .260 * math.sin(a))
+                for a in np.linspace(.03, math.pi / 2, 45)]
+        rounded_tube(boom)
+        x0, y0 = round(cx + .105 * unit), round(cy + .970 * unit)
+        x1, y1 = round(cx + .353 * unit), round(cy + 1.131 * unit)
+        d.rounded_rectangle((x0, y0, x1, y1), radius=max(1, (y1 - y0) // 2), outline=255, width=line)
+        path([(.194, 1.022), (.194, 1.079)], width=max(1, line // 3), level=168)
     else:
-        cx, cy = .67*w, .55*h
-        path([(-1.06,-.52),(1.27,-.52),(1.07,.45),(-1.42,.45),(-1.06,-.52)])
-        for row in range(4):
-            for col in range(10):
-                u = -1.01+col*.21-row*.053
-                v = -.40+row*.224
-                path([(u,v),(u+.145,v),(u+.126,v+.125),(u-.02,v+.125),(u,v)],
-                     width=max(2,line//3),level=255 if row==3 or col in (0,9) else 150)
+        cx, cy = .72*w, .475*h
+        unit = .257*h
+        faces = Image.new("L", mask.size)
+        face_draw = ImageDraw.Draw(faces)
+        sides = Image.new("L", mask.size)
+        side_draw = ImageDraw.Draw(sides)
+        legends = Image.new("L", mask.size)
+        legend_draw = ImageDraw.Draw(legends)
+
+        def project(u, v):
+            return -1.33 + 2.49*u - .40*v, -.61 + 1.20*v
+
+        def pixel(u, v):
+            x, y = project(u, v)
+            return round(cx + x*unit), round(cy + y*unit)
+
+        def board(points, width, level):
+            path([project(u, v) for u, v in points], width, level)
+
+        perimeter = [(0,0),(1,0),(1,1),(0,1),(0,0)]
+        board(perimeter, max(2,line//2), 109)
+        lx, ly = pixel(0, 1)
+        rx, ry = pixel(1, 1)
+        lip = round(.074 * unit)
+        d.line([(lx,ly),(lx,ly+lip),(rx,ry+lip),(rx,ry)],
+               width=max(1,line//3), fill=82, joint="curve")
+        rows = [
+            [*[(k,1) for k in "1234567890-="], ("Backspace",3)],
+            [("Tab",1.5), *[(k,1) for k in "QWERTYUIOP[]"], ("Backslash",1.5)],
+            [("Caps",1.75), *[(k,1) for k in "ASDFGHJKL;'"], ("Enter",2.25)],
+            [("Shift",2.25), *[(k,1) for k in "ZXCVBNM,./"], ("Shift",2.75)],
+            [("Ctrl",1.25),("Meta",1.25),("Alt",1.25),("Space",6.25),
+             ("Alt",1.25),("Fn",1.25),("Menu",1.25),("Ctrl",1.25)],
+        ]
+        mark = {
+            "W": [(.06,.07),(.22,.92),(.47,.34),(.72,.92),(.93,.07)],
+            "A": [(.03,.96),(.48,.04),(.93,.96)],
+            "S": [(.93,.06),(.20,.06),(.08,.31),(.30,.47),(.77,.47),(.93,.72),(.77,.94),(.05,.94)],
+            "D": [(.12,.05),(.12,.95),(.55,.95),(.91,.71),(.91,.30),(.55,.05),(.12,.05)],
+        }
+        for row, keys in enumerate(rows):
+            v = .065 + .174*row
+            pos = 0
+            for name, width in keys:
+                x0 = .040 + (pos+.055)*.92/15
+                x1 = .040 + (pos+width-.055)*.92/15
+                y0, y1 = v, v+.132
+                hot = name in mark
+                cap = [(x0,y0),(x1,y0),(x1,y1),(x0,y1)]
+                corners = [pixel(a, b) for a, b in cap]
+                depth = max(2, round(.010 * unit))
+                left, right = corners[3], corners[2]
+                side_draw.polygon([left, right, (right[0], right[1] + depth),
+                                   (left[0], left[1] + depth)], fill=185 if hot else 138)
+                face_draw.polygon(corners, fill=224 if hot else 92)
+                board([*cap, cap[0]], max(1, line // 4), 173 if hot else 86)
+                board(cap[:2], max(1, line // 3), 221 if hot else 130)
+                if hot:
+                    strokes = [mark[name]]
+                    if name == "A":
+                        strokes.append([(.23,.62),(.73,.62)])
+                    mx,my = pixel((x0+x1)/2,(y0+y1)/2)
+                    cap_width=(x1-x0)*2.49*unit
+                    cap_height=(y1-y0)*1.20*unit
+                    for stroke in strokes:
+                        legend_draw.line([(round(mx + (a - .5) * cap_width * .52),
+                                           round(my + (b - .5) * cap_height * .65))
+                                          for a, b in stroke], fill=255,
+                                         width=max(2, round(line * .54)), joint="curve")
+                pos += width
     rail = Image.new("L", mask.size)
     rd = ImageDraw.Draw(rail)
-    for i in range(1 if not keyboard else 3):
-        rd.line([(int(u*w),int((v+i*.026)*h)) for u,v in ((.10,.89),(.35,.89),(.44,.807),(.985,.807))],
-                fill=190-i*38, width=max(1,line//3), joint="curve")
+    if keyboard:
+        route = ((.10,.89),(.38,.89),(.48,.807),(1.02,.807))
+        for i in range(3):
+            rd.line([(int(u*w),int((v+i*.026)*h)) for u,v in route],
+                    fill=190-i*38, width=max(1,line//3), joint="curve")
+    else:
+        # The bevel catches the pink from the tube above the desk's right side.
+        edge = [(round(u*w), round(v*h)) for u, v in ((.12, .889), (.601, .889), (.69, .816), (1.01, .816))]
+        bevel = [(x0, y0 + round(.013*h)) for x0, y0 in edge]
+        rd.polygon(edge + bevel[::-1], fill=23)
+        rd.line(bevel, fill=76, width=max(1, line // 5), joint="curve")
+        rd.line(edge, fill=185, width=max(1, line // 3), joint="curve")
     core = np.asarray(mask, dtype=np.float32)/255
+    if keyboard:
+        flat_faces = np.asarray(faces, dtype=np.float32)/255
+        cap_sides = np.asarray(sides, dtype=np.float32)/255
+        lettering = np.asarray(legends, dtype=np.float32)/255
+        art += flat_faces[...,None]*L("#A54070")*.81
+        art += cap_sides[...,None]*L("#632B4D")*.72
+        art += lettering[...,None]*L("#FFF2F8")*2.1
+        art += cv.blur(lettering,.009)[...,None]*L("#FF468F")*.66
     rails = np.asarray(rail, dtype=np.float32)/255
     art += core[...,None]*L("#FFB5D7")*1.55 + rails[...,None]*L("#FF579F")
-    art += cv.blur(np.maximum(core,rails),.014)[...,None]*L("#FF2181")*2.1
-    art += cv.blur(np.maximum(core,rails),.042)[...,None]*L("#C53288")*1.5
+    emission = np.maximum(core,rails)
+    art += cv.blur(emission,.014 if keyboard else .011)[...,None]*L("#FF2181")*(1.43 if keyboard else 1.68)
+    art += cv.blur(emission,.042 if keyboard else .032)[...,None]*L("#C53288")*(1.18 if keyboard else 1.0)
     return finish(cv,tonemap(base+art),grain=.004,vignette=.23)
 
 

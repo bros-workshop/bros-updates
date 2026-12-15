@@ -15,8 +15,11 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import portable
 
 MISSING = "Flatpak is missing on this BrOS installation."
 UNAVAILABLE = "This app is not available on this BrOS release."
@@ -25,8 +28,11 @@ FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 APP_REF = re.compile(r"(?:app/)?([\w-]+(?:\.[\w-]+){2,})/([\w-]+)/([\w.-]+)", re.ASCII)
 REMOTE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
 CONTROL = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x1f\x7f]")
-ACTIONS = ["browse", "search", "details", "add", "remove", "list", "refresh", "open"]
+ACTIONS = ["browse", "search", "details", "add", "remove", "list", "refresh", "open", "import"]
 FEATURED = Path(__file__).resolve().parents[1] / "featured.json"
+STEAM = Path("/usr/local/bin/steam")
+STEAM_CLIENT = Path("/usr/bin/steam")
+STEAM_FLATPAK = "com.valvesoftware.Steam"
 
 
 class AppError(Exception):
@@ -50,11 +56,12 @@ def emitter(as_json):
             for row in rows:
                 print(row["name"] + (f"  —  {row['description']}" if row["description"] else ""))
                 if "access" in row:
-                    publisher = row["publisher"] or "Publisher not listed"
-                    verification = " · Flathub verified" if row["verified"] else ""
-                    print(f"  {publisher}{verification}")
-                    print("  " + (row["size"] + " app download." if row["size"] else "Download size unavailable."))
-                    print("  " + row["access"])
+                    if not row["installed"]:
+                        publisher = row.get("publisher") or "Publisher not listed"
+                        verification = " · Flathub verified" if row.get("verified") else ""
+                        print(f"  {publisher}{verification}")
+                        print("  " + (row["size"] + " app download." if row["size"] else "Download size unavailable."))
+                    print("  Declared access · " + row["access"])
             if message:
                 print(message)
         elif message:
@@ -80,8 +87,8 @@ def flatpak_tool():
 
 
 def flatpak(action, *args, scope="user"):
-    # The only system-scope operations here read the list or launch an installed app.
-    if scope != "user" and not (scope == "system" and action in {"list", "run"}):
+    # System-scope operations read metadata or launch an installed app.
+    if scope != "user" and not (scope == "system" and action in {"info", "list", "run"}):
         raise AppError("Apps can only change Flatpaks installed in your account.")
     return [flatpak_tool(), action, "--" + scope, *args]
 
@@ -179,6 +186,15 @@ def installed_apps():
     return rows
 
 
+def native_steam():
+    if os.environ.get("HYPRBRO_NO_LIVE") == "1":
+        return None
+    if all(path.is_file() and os.access(path, os.X_OK) for path in (STEAM, STEAM_CLIENT)):
+        return {"id": "steam", "ref": "steam", "name": "Steam", "description": "Open your Steam library",
+                "branch": "", "source": "BrOS", "scope": "native", "installed": True}
+    return None
+
+
 def appstream_path(remote):
     arch = platform.machine()
     directory = xdg("DATA", Path.home() / ".local/share") / "flatpak/appstream" / remote / arch / "active"
@@ -186,10 +202,10 @@ def appstream_path(remote):
     return xml if xml.is_file() else directory / "appstream.xml.gz"
 
 
-def catalog(remote, emit):
+def catalog(remote, emit, *, force=False):
     path = appstream_path(remote)
     stamp = cache_dir() / (remote + ".refreshed")
-    if not path.is_file() or not stamp.exists() or time.time() - stamp.stat().st_mtime > 86400:
+    if force or not path.is_file() or not stamp.exists() or time.time() - stamp.stat().st_mtime > 86400:
         emit("Getting the Flathub catalog…", progress=True)
         try:
             read(flatpak("update", "--appstream", "--noninteractive", "--", remote),
@@ -204,10 +220,8 @@ def catalog(remote, emit):
     return path, None
 
 
-def cached_icon(component, directory, ref):
-    for node in component.findall("icon[@type='cached']"):
-        name = node.text or ""
-        size = node.get("width", "64")
+def cached_icon(icons, directory, ref):
+    for size, name in icons:
         if size not in {"64", "128"} or not re.fullmatch(r"[\w.+-]+\.png", name):
             continue
         src = directory / "icons" / f"{size}x{size}" / name
@@ -246,28 +260,88 @@ def matches(row, term):
     return term and any(term in key for key in keys(row))
 
 
-def catalog_rows(path, term="", *, ids=None):
-    rows = []
+def search_rank(row, term):
+    if term in keys(row):
+        return 0
+    name = normalize(row["name"])
+    words = term.split()
+    if all(any(token.startswith(word) for token in name.split()) for word in words):
+        return 1
+    if matches(row, term):
+        return 2
+    metadata = set(normalize(row["description"] + " " + row.get("keywords", "")).split())
+    if all(word in metadata or word in name.split() for word in words):
+        return 3
+    return None
+
+
+def parse_catalog(path):
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rb") as source:
+        events = ET.iterparse(source, events=("start", "end"))
+        _, document = next(events)
+        for event, component in events:
+            if event != "end" or component.tag != "component":
+                continue
+            ref = component.findtext("bundle[@type='flatpak']", "")
+            if APP_REF.fullmatch(ref) and ref.startswith("app/"):
+                row = row_for(ref, component.findtext("name", ""), component.findtext("summary", ""))
+                publisher = component.findtext("developer/name") or component.findtext("developer_name", "")
+                row.update(publisher=display(publisher),
+                           verified=component.findtext(
+                               "custom/value[@key='flathub::verification::verified']") == "true",
+                           keywords=" ".join(node.text or "" for node in component.findall("keywords/keyword")),
+                           icons=[(node.get("width", "64"), node.text or "")
+                                  for node in component.findall("icon[@type='cached']")])
+                yield row
+            document.remove(component)
+
+
+def catalog_index(path):
+    # Flatpak switches the active AppStream deployment. The inode distinguishes
+    # deployments even when the XML inside each has the same timestamp.
+    info = path.stat()
+    version = [1, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+    index = cache_dir() / ("catalog-" + path.parents[2].name + ".json")
     try:
-        opener = gzip.open if path.suffix == ".gz" else open
-        with opener(path, "rb") as source:
-            for _, component in ET.iterparse(source, events=("end",)):
-                if component.tag != "component":
-                    continue
-                ref = component.findtext("bundle[@type='flatpak']", "")
-                if APP_REF.fullmatch(ref) and ref.startswith("app/"):
-                    row = row_for(ref, component.findtext("name", ""), component.findtext("summary", ""))
-                    if (row["id"] in ids if ids is not None else matches(row, term)):
-                        publisher = component.findtext("developer/name") or component.findtext("developer_name", "")
-                        row.update(publisher=display(publisher),
-                                   verified=component.findtext(
-                                       "custom/value[@key='flathub::verification::verified']") == "true",
-                                   icon=cached_icon(component, path.parent, ref))
-                        rows.append(row)
-                component.clear()
+        cached = json.loads(index.read_bytes())
+        if cached["version"] == version:
+            return cached["rows"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    rows = list(parse_catalog(path))
+    try:
+        index.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=index.parent, mode="w", delete=False) as file:
+            temp = Path(file.name)
+            try:
+                json.dump({"version": version, "rows": rows}, file, separators=(",", ":"))
+                file.close()
+                temp.replace(index)
+            finally:
+                temp.unlink(missing_ok=True)
+    except OSError:
+        pass  # Read-only cache still allows discovery.
+    return rows
+
+
+def ranking(row, term):
+    rank = search_rank(row, term)
+    return (rank if rank is not None else 4, row["branch"] != "stable", row["name"].casefold(), row["ref"])
+
+
+def catalog_rows(path, term="", *, ids=None):
+    try:
+        rows = catalog_index(path)
     except (OSError, EOFError, ET.ParseError) as exc:
         raise AppError("Could not read the Flathub catalog. Try again.") from exc
-    return rows
+    if ids is None:
+        matches = (row for row in rows if search_rank(row, term) is not None)
+        rows = sorted(matches, key=lambda row: ranking(row, term))[:100]
+    else:
+        rows = [row for row in rows if row["id"] in ids]
+    return [{**{k: v for k, v in row.items() if k != "icons"},
+             "icon": cached_icon(row["icons"], path.parent, row["ref"])} for row in rows]
 
 
 def featured_rows(picks, rows):
@@ -285,30 +359,52 @@ def featured_rows(picks, rows):
     return output
 
 
-def discover(action, query, installed, emit, *, show_early=False):
-    picks = json.loads(FEATURED.read_text()) if action == "browse" else {}
+def discover(action, query, installed, emit, *, show_early=False, force=False):
+    picks = json.loads(FEATURED.read_text())
     ids = {app_id for group in picks.values() for app_id in group}
+    browse = action == "browse"
     term = normalize(query)
-    if picks and show_early:
-        emit(rows=featured_rows(picks, installed))
+
+    def results(catalog_rows, *, include_picks):
+        have = {row["ref"]: row for row in reversed(installed)}
+        found = {row["ref"]: {**row, **have.get(row["ref"], {})} for row in catalog_rows}
+        found.update({ref: row for ref, row in have.items() if ref not in found and
+                      (row["id"] in ids if browse else search_rank(row, term) is not None)})
+        if browse:
+            return featured_rows(picks, found.values())
+        rows = list(found.values())
+        if include_picks:
+            existing = {row["id"] for row in rows}
+            rows.extend(row for row in featured_rows(picks, []) if row["id"] not in existing
+                        and search_rank(row, term) is not None)
+        return sorted(rows, key=lambda row: ranking(row, term))[:100]
+
+    if not browse and not term:
+        return [], None
+    remote, missing = matching_remote()
+    path = appstream_path(remote)
+    search_ids = ids if browse else None
+    local = []
+    if not missing and path.is_file():
+        try:
+            local = catalog_rows(path, term, ids=search_ids)
+        except AppError:
+            pass  # Try a refreshed catalog and fall back to local app data.
+    early = results(local, include_picks=show_early)
+    if not browse and local and not force:
+        return early, None
+    if show_early:
+        emit(rows=early)
     emit("Searching Flathub…" if term else "Loading Discover…", progress=True)
     problem = None
     try:
         with lock("catalog"):
             remote = flathub(emit)
-            path, problem = catalog(remote, emit)
-            rows = catalog_rows(path, term, ids=ids if picks else None)
+            path, problem = catalog(remote, emit, force=force)
+            local = catalog_rows(path, term, ids=search_ids)
     except AppError as exc:
-        if not picks:
-            raise
-        rows, problem = [], exc
-    have = {row["ref"]: row for row in reversed(installed)}
-    found = {row["ref"]: {**row, **have.get(row["ref"], {})} for row in rows}
-    found.update({ref: row for ref, row in have.items() if ref not in found and
-                  (row["id"] in ids if picks else matches(row, term))})
-    if picks:
-        return featured_rows(picks, found.values()), problem
-    return sorted(found.values(), key=lambda row: (term not in keys(row), row["name"].casefold(), row["branch"])), problem
+        problem = exc
+    return results(local, include_picks=browse or show_early or problem is not None), problem
 
 
 def installed_metadata(rows):
@@ -379,6 +475,8 @@ def access(metadata):
         requested.append("some connected devices")
     if "x11" in sockets:
         requested.append("other X11 windows")
+    elif "fallback-x11" in sockets:
+        requested.append("other app windows (X11)")
     if sockets & {"session-bus", "system-bus"}:
         requested.append("system or desktop services")
     elif any(value == "talk" for section in ("Session Bus Policy", "System Bus Policy")
@@ -436,19 +534,18 @@ def change(argv, emit, action, name):
 
 def change_app(action, row, emit):
     name, scope, ref = row["name"], row["scope"], row["ref"]
+    if scope == "portable":
+        if action == "open":
+            return open_app([sys.executable, "-IB", portable.__file__, ref], name, emit)
+        if action == "remove":
+            portable.remove(ref)
+            emit(f"{name} was removed. Your app data was kept.")
+            return
+        raise AppError("To update a portable app, import its new file.")
     if action == "open":
         _, arch, branch = APP_REF.fullmatch(ref).groups()
-        with open(os.devnull, "rb") as stdin:
-            job = subprocess.Popen(flatpak("run", "--arch=" + arch, "--branch=" + branch, "--", row["id"],
-                                           scope=scope), stdin=stdin, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL, start_new_session=True)
-            try:
-                status = job.wait(timeout=0.5)
-            except subprocess.TimeoutExpired:
-                status = 0
-            if status:
-                raise AppError(f"Could not open {name}. Try again.")
-        emit(f"Opened {name}.")
+        open_app(flatpak("run", "--arch=" + arch, "--branch=" + branch, "--", row["id"], scope=scope),
+                 name, emit)
         return
     commands = {"add": "install", "remove": "uninstall", "refresh": "update"}
     if scope != "user":
@@ -463,35 +560,99 @@ def change_app(action, row, emit):
     emit(f"{name} " + {"add": "is installed.", "remove": "was removed.", "refresh": "is up to date."}[action])
 
 
+def open_app(argv, name, emit, *, launching=False):
+    error = f"Could not open {name}. Try again."
+    try:
+        job = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, start_new_session=True)
+        if job.wait(timeout=0.5):
+            raise AppError(error)
+    except subprocess.TimeoutExpired:
+        pass
+    except OSError as exc:
+        raise AppError(error) from exc
+    emit(f"Opening {name}…" if launching else f"Opened {name}.")
+
+
 def run(args, emit):
-    flatpak_tool()
+    steam = native_steam()
+    query = " ".join(args.app)
+    if args.action == "import":
+        location = urlsplit(query)
+        if location.scheme == "file" and not location.netloc:
+            query = unquote(location.path)
+        emit("Copying the portable app…", progress=True)
+        row = portable.import_app(args.portable_kind, query)
+        emit(f"{row['name']} is installed. Open it here or from the launcher.")
+        return
     if args.scope == "native":
-        raise AppError(UNAVAILABLE)
+        if args.action != "open" or query != "steam":
+            raise AppError(UNAVAILABLE)
+        if not steam:
+            raise AppError("The BrOS Steam launcher or native client is unavailable.")
+        open_app([STEAM], steam["name"], emit, launching=True)
+        return
+    if steam and not args.scope and normalize(query) == "steam":
+        if args.action == "open":
+            open_app([STEAM], steam["name"], emit, launching=True)
+            return
+        if args.action in {"search", "details"}:
+            emit(rows=[steam])
+            return
+        if args.action == "add":
+            emit("Steam is already installed.")
+            return
+    if args.scope == "portable":
+        if args.action not in {"details", "open", "remove"}:
+            raise AppError("Choose a portable app in Your apps.")
+        row = portable.read_row(query)
+        if args.action == "details":
+            emit(rows=[row])
+        else:
+            change_app(args.action, row, emit)
+        return
     if args.action in {"add", "remove", "refresh"}:
+        flatpak_tool()
         with lock("operation"):
-            perform(args, emit)
+            perform(args, emit, steam)
     else:
-        perform(args, emit)
+        perform(args, emit, steam)
 
 
-def perform(args, emit):
-    installed = installed_apps()
+def perform(args, emit, steam):
     action = args.action
     query = " ".join(args.app)
     interactive = not args.json and sys.stdin.isatty()
+    portables = portable.list_apps()
+    try:
+        installed = [*installed_apps(), *portables]
+    except AppError as exc:
+        if action != "list" or not (steam or portables):
+            raise
+        emit(str(exc), rows=[steam, *portables] if steam else portables)
+        return
     if action == "list":
-        emit("" if installed else "No apps installed yet.", rows=installed_metadata(installed))
+        rows = installed_metadata(installed)
+        if steam:
+            rows = [steam, *rows]
+        emit("" if rows else "No apps installed yet.", rows=rows)
         return
     if action in {"browse", "search"}:
-        rows, notice = discover(action, query, installed, emit, show_early=args.json)
+        rows, notice = discover(action, query, installed, emit, show_early=args.json, force=getattr(args, "reload_catalog", False))
+        if steam and action == "search":
+            rows = [row for row in rows if row["id"] != STEAM_FLATPAK]
+            if matches(steam, normalize(query)):
+                rows.insert(0, steam)
         emit(str(notice) if notice else "", rows=rows, offline=isinstance(notice, Offline))
         return
     if action == "refresh" and not query:
         rows = [row for row in installed if row["scope"] == "user"]
-        for index, row in enumerate(rows, 1):
-            emit(f"App {index} of {len(rows)}", progress=True)
-            change_app(action, row, emit)
-        emit("Your Flatpak apps are up to date." if rows else "No Flatpak apps in your account to update.")
+        if rows:
+            change(flatpak("update", "--assumeyes", "--", *(row["ref"] for row in rows)),
+                   emit, action, "your Flatpak apps")
+            emit("Your Flatpak apps are up to date.")
+        else:
+            emit("No Flatpak apps in your account to update.")
         return
 
     def select(rows, exact):
@@ -503,12 +664,23 @@ def perform(args, emit):
     if action in {"add", "details"} and not row:
         rows, notice = discover("search", query, installed, emit)
         row = select(rows, True)
-        if not row:
+        if not row or not row["ref"]:
             raise notice or AppError(UNAVAILABLE)
     if not row:
         raise AppError("No installed app matched.")
     if action == "details":
-        emit(rows=[details(row, emit) if not row["installed"] else row])
+        if row["scope"] == "portable":
+            emit(rows=[row])
+        elif row["installed"]:
+            try:
+                metadata = read(flatpak("info", "--show-metadata", "--", row["ref"], scope=row["scope"]),
+                                "Access details unavailable.")
+                row = {**row, "access": access(metadata)}
+            except AppError as exc:
+                row = {**row, "access": str(exc)}
+            emit(rows=[row])
+        else:
+            emit(rows=[details(row, emit)])
     elif action == "add" and row["installed"]:
         emit(f"{row['name']} is already installed.")
     else:
@@ -519,18 +691,22 @@ def main():
     parser = argparse.ArgumentParser(prog="bro apps", description="Find apps and manage your installed apps.")
     parser.add_argument("action", choices=ACTIONS)
     parser.add_argument("--json", action="store_true", help="stream app results and progress as JSON")
-    parser.add_argument("--scope", choices=("user", "system", "native"), help="select an exact app installation")
+    parser.add_argument("--reload-catalog", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--portable-kind", choices=("appimage", "folder"), help=argparse.SUPPRESS)
+    parser.add_argument("--scope", choices=("user", "system", "native", "portable"), help="select an exact app installation")
     parser.add_argument("app", nargs="*")
     args = parser.parse_intermixed_args()
     if (args.action in {"search", "details", "add", "remove", "open"} and not args.app
-            or args.action in {"list", "browse"} and args.app or args.scope and len(args.app) != 1):
+            or args.action in {"list", "browse"} and args.app or args.scope and len(args.app) != 1
+            or args.action == "import" and (len(args.app) != 1 or not args.portable_kind or args.scope)
+            or args.action != "import" and args.portable_kind):
         parser.error("Enter an app name for this action.")
     emit = emitter(args.json)
     try:
         run(args, emit)
     except (BrokenPipeError, KeyboardInterrupt):
         return 130
-    except AppError as exc:
+    except (AppError, ValueError, RecursionError) as exc:
         emit(str(exc), error=True, offline=isinstance(exc, Offline))
         return 1
     except OSError:

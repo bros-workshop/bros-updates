@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bro-help: Linux 101 as a short film on your desktop: where everything is, terminal commands, how we fix things (bro tutorial [files|terminal|fixing])
+# bro-help: Linux 101 with Bruddy on your desktop: where everything is, terminal commands, how we fix things (bro tutorial [files|terminal|fixing])
 # bro tutorial                 the whole thing (picks up where you stopped)    bro tutorial again   from the top
 # bro tutorial files|terminal|fixing   one chapter    --text   the same in this terminal    stop | status | check
 set -euo pipefail

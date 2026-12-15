@@ -26,7 +26,7 @@ SUBCOMMANDS = ["stop", "status", "set", "get", "unset", "check", "plan"]   # lin
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="bro tutorial", description="Linux 101 as a short film on your own desktop.",
+    p = argparse.ArgumentParser(prog="bro tutorial", description=f"Linux 101 with {chapters.TUTORIAL_GUIDE} on your desktop.",
                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     p.add_argument("words", nargs="*", help="files | terminal | fixing | all | again, or stop / status / set / get / "
                                             "unset / check / plan")

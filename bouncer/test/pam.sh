@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Exercise the privileged hook on a private PAM directory with no host writes.
 set -euo pipefail
 comp=$(realpath "$(dirname "$0")/..")
@@ -7,6 +8,8 @@ if [[ ${1:-} != --inside && ${1:-} != --bad-visudo ]]; then
     trap 'rm -rf -- "$work"' EXIT
     mkdir -p "$work"/{etc/pam.d,etc/security,etc/sudoers.d,state,shims}
     touch "$work/etc/pam.d/login"
+    # The jail's /etc is replaced, so the guard (getent passwd) needs the host's account files inside it.
+    cp /etc/passwd /etc/group "$work/etc/"
     world=(bwrap --unshare-all --uid 0 --gid 0 --ro-bind / / --dev /dev --proc /proc
         --bind "$work/etc" /etc --tmpfs /run --bind "$work/state" /var/lib --bind "$work" "$work")
     "${world[@]}" -- "$0" --inside "$work"

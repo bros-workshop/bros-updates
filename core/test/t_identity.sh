@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # BrOS system identity (core/brand/bros-identity.sh) on fake root filesystems: the real CachyOS files of the dev
 # machine (os-release, lsb-release, /etc/default/limine; limine.conf = drop in's sanitized fixture shape), plain
 # Arch (os-release is a symlink), CachyOS's own branding hook running after an update, opt-in boot entry rename.

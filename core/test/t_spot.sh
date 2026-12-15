@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Spotter against generated fixture roots (hardware we don't have) + schema sanity on this machine.
 T_NAME=spot
 . "$(dirname "$0")/lib.sh"
@@ -19,6 +20,13 @@ mkdir -p "$nvidia_root/proc/driver/nvidia"
 printf '%s\n' 'NVRM version: NVIDIA UNIX x86_64 Kernel Module  570.86.16' >"$nvidia_root/proc/driver/nvidia/version"
 python3 -I "$REPO/core/spotter/spot.py" --root "$nvidia_root" --out "$out/nvidia-running.json"
 check "loaded proprietary driver overrides the open package" jq -e '.gpus[] | select(.vendor == "nvidia") | .nvidia.flavor == "proprietary"' "$out/nvidia-running.json"
+# house-only compositor: bros-halfpipe provides hyprland, stock absent
+house="$out/house/root"
+mkdir -p "$house/var/lib/pacman/local/bros-halfpipe-0.57.2-1"
+printf '%%NAME%%\nbros-halfpipe\n\n%%VERSION%%\n0.57.2-1\n\n%%PROVIDES%%\nhyprland=0.57.2-2\n' >"$house/var/lib/pacman/local/bros-halfpipe-0.57.2-1/desc"
+python3 -I "$REPO/core/spotter/spot.py" --root "$house" --out "$out/house.json"
+check "house compositor reported as hyprland version" jq -e '.session.hyprland == "0.57.2" and .session.compositor_package == "bros-halfpipe"' "$out/house.json"
+check "stock rig reports compositor_package hyprland" jq -e '.session.compositor_package == "hyprland" and .session.hyprland != null' "$out/amd-desktop-144/rig.json"
 # live (read-only) run must produce the documented top-level keys
 if python3 -I "$REPO/core/spotter/spot.py" --no-live --out "$out/live.json" 2>"$out/live.err"; then
     for k in schema tier caps machine cpu memory gpus gpu monitors power input rapl os boot session; do

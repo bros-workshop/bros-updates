@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # t_limine_menu.sh [WORKDIR]: the neon boot menu in the REAL Limine (QEMU + OVMF, user only, throwaway ESP).
 # For each panel size the generated ESP is booted and the menu's framebuffer is compared with limlayout's
 # prediction (the wallpaper was drawn around that prediction): pixel-exact, or it fails. Also: the snapshot list
@@ -13,6 +14,12 @@ fails=0
 ok() { echo "ok   $*"; }
 bad() { echo "FAIL $*"; fails=$((fails + 1)); }
 command -v qemu-system-x86_64 >/dev/null && [ -f /usr/share/edk2/x64/OVMF_CODE.4m.fd ] || { echo "skip: qemu/ovmf missing"; exit 0; }
+# Only the qemu-lock opt-out provides both KVM and the shared VM lock.
+if [[ ! -c /dev/kvm ]] || ! exec {vm_lock}<"$HOME/.cache/hyprbro/qemu/vm.lock"; then
+    echo "Run with HYPRBRO_TEST_ALLOW=qemu-lock tools/testguard run bash dropin/test/t_limine_menu.sh on a KVM host." >&2
+    exit 3
+fi
+flock -n "$vm_lock" || { echo "Another guest has the VM lock. Try again later." >&2; exit 3; }
 deck=${DECK:-}
 boot() { # SIZE SCENARIO TAG [ENV...]: build WORK/qSIZE (once), boot in WORK/qSIZE-TAG, echo the last full-res dump
     local size=$1 scen=$2 tag=$3; shift 3
@@ -20,7 +27,10 @@ boot() { # SIZE SCENARIO TAG [ENV...]: build WORK/qSIZE (once), boot in WORK/qSI
     [ -f "$base/limine-block.conf" ] || python3 "$dropin/limine/gen_limine.py" "$base" ${deck:+--deck "$deck"} --size "$size" >/dev/null
     mkdir -p "$q"; printf x > "$q/initramfs.img"; rm -rf "${q:?}/limine"; cp -a "$base" "$q/limine"
     rm -rf "$q/shots-$scen"
-    env "$@" RES="$size" FULL=1 TMPDIR="$W" timeout 120 bash "$dropin/tools/qemu/boottest.sh" "$q" "$scen" 8 >/dev/null 2>&1
+    env "$@" RES="$size" FULL=1 TMPDIR="$W" timeout 120 bash "$dropin/tools/qemu/boottest.sh" "$q" "$scen" 8 >"$q/boot.log" 2>&1 || {
+        cat "$q/boot.log" >&2
+        return 1
+    }
     ls "$q/shots-$scen/full/"*.png 2>/dev/null | grep -v -e '-sim' -e '-diff' | tail -1
 }
 match() { python3 "$dropin/tools/qemu/menu_match.py" "$@" | sed 's/^/     /'; return "${PIPESTATUS[0]}"; }

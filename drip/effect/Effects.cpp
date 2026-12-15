@@ -258,7 +258,7 @@ EffectLibrary::~EffectLibrary() {
     delete m_glitch;
 }
 
-bool EffectLibrary::init(std::string& err, std::string& warnings) {
+bool EffectLibrary::init(std::string& err, std::string& warnings, bool burnOnly) {
     if (m_ready) return true;
     std::string e;
     if (!m_burn->init(e)) {
@@ -271,6 +271,10 @@ bool EffectLibrary::init(std::string& err, std::string& warnings) {
         return false;
     }
     m_ok[(int)Kind::BURN] = true;
+    if (burnOnly) {
+        m_ready = true;
+        return true;
+    }
     auto one = [&](auto* fx, std::initializer_list<Kind> kinds, const char* name) {
         std::string fe;
         const bool  ok = fx->init(fe);

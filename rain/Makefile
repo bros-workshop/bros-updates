@@ -4,10 +4,16 @@ LOCK = /usr/share/hyprland-protocols/protocols/hyprland-lock-notify-v1.xml
 POWER = ../zone/proto/wlr-output-power-management-unstable-v1.xml
 PKGS = wayland-client cairo
 CXXFLAGS += -O2 -Wall -Wextra -std=c++17
+# test guard (docs/TEST-GUARD.md): refuse test targets outside a disposable home, before any prerequisite builds
+ifneq ($(filter test%,$(MAKECMDGOALS)),)
+$(if $(shell "$(CURDIR)/../tools/testguard" check >/dev/null 2>&1 && echo ok),,$(error hyprbro test guard: refusing to run outside a disposable home; run it as: tools/testguard run make $(MAKECMDGOALS)))
+endif
+
 all: $(BUILD)/rain $(BUILD)/atlas.bin
 .PHONY: all build test
 build: all
 test: all
+	@"$(CURDIR)/../tools/testguard" check
 	test/sandbox python3 -IB test/policy.py
 	test/sandbox bash -ec 'frames=$$(mktemp -d "$$TMPDIR/test.XXXXXX"); trap "rm -rf -- $$frames" EXIT; $(BUILD)/rain --selftest $(BUILD)/atlas.bin "$$frames" 16; ! cmp -s "$$frames/000.png" "$$frames/015.png"'
 	test/sandbox test/hooks

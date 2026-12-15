@@ -3,6 +3,7 @@ routing.
 
     python3 -I showoff/test/test_unit.py        (no compositor, no display; runs in a throwaway HOME)
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 
 import fcntl
 import hashlib
@@ -646,7 +647,8 @@ class NewShowFiles(unittest.TestCase):
         import sheet
         now = sheet.load()                                   # the sheet as Bruddy's switches stand today
         self.assertEqual((j["show"], j["bars"]), ("new", now["bars"]))
-        self.assertEqual("Bruddy: Pass" in self._cli("off", "--plan").stdout, bool(now["bruddy"]["pass"]))
+        pet = json.loads((ROOT / "core/product-names.json").read_text())["desktop_pet"]
+        self.assertEqual(f"{pet}: Pass" in self._cli("off", "--plan").stdout, bool(now["bruddy"]["pass"]))
         self.assertIn("would play the new show", self._cli("status").stdout)
         r = self._cli("off", "--plan", HYPRBRO_MOTION="less")    # less motion: the classic reel, and it says so
         self.assertIn("the classic reel", r.stdout.splitlines()[0])

@@ -10,6 +10,7 @@ import stat
 import subprocess
 import tarfile
 
+import roles
 from fixed_release_trust import ANCHOR, OID, TAG, authenticate_tag, copy_input, digest, directory, git, require, write_blob
 
 from fixed_release_adopter import (expected, GROUPS, identity, load_json, match,
@@ -31,6 +32,9 @@ LEXAR_WELCOME_LOCK = "f545f647e65042391a2ac1a1869d5eac3408b637172765521ac925c86a
 LEXAR_WELCOME_PIN = "7eb878717da6b9b142415cc6a0749b42ad8ea7c36b5291c5b67aa97f2d0dfb22"
 ORIGINS = {"core", "extra", "multilib", "cachyos", "bros"}
 QOOPA_LIMIT = 128 * 1024**2
+HOUSE_DIRECTORY = "core/update/fixed-release-data"
+HOUSE_BINARY_LIMIT = 64 * 1024**2
+HOUSE_SOURCE_LIMIT = 64 * 1024**2
 NATIVE_RETIREMENTS = frozenset({
     "cachyos-hello", "cachyos-kernel-manager", "cachyos-packageinstaller", "octopi", "paru",
 })
@@ -70,6 +74,7 @@ ROOT_DISPATCH = {
     b"bin/bro", b"core/hooks/install-root", b"core/lib/hooks.sh",
     b"core/lib/root-hooks.sh", b"core/lib/release-path.sh", b"core/lib/update.py",
     b"core/lib/update_packages.py", b"core/lib/update_snapshots.py", b"core/lib/fixed_desktop_outputs.py",
+    b"core/lib/roles.py",
     b"core/libexec/bro-install", b"core/libexec/bro-release", b"core/libexec/bro-uninstall",
     b"core/libexec/bro-update", b"core/update/protocol",
 }
@@ -147,7 +152,7 @@ def validate_successor(previous, pending, manifest):
 
 def ahead_inventory(actual, target):
     """Keep same-architecture packages already ahead of the signed release."""
-    return {name: actual[name] for name in sorted((actual.keys() & target.keys()) - {"hyprland"})
+    return {name: actual[name] for name in sorted((actual.keys() & target.keys()) - COMPOSITOR)
             if actual[name][1] == target[name][1] and actual[name][0] != target[name][0]
             and compare_versions(actual[name][0], target[name][0]) > 0}
 
@@ -163,8 +168,9 @@ def profile_differences(wanted, actual, *, allow_ahead=False, replacements=(), r
     return differences
 
 
+COMPOSITOR = frozenset(roles.names("compositor"))
 SYSTEM_FOUNDATION = re.compile(
-    r"(?:linux(?:$|-)|limine(?:$|-)|grub(?:$|-)|shim(?:$|-)|sbctl$|mkinitcpio(?:$|-)|"
+    r"(?:linux(?:$|-)|(?:" + "|".join(re.escape(name) for name in roles.names("bootloader")) + r")(?:$|-)|grub(?:$|-)|shim(?:$|-)|sbctl$|mkinitcpio(?:$|-)|"
     r"(?:lib32-)?nvidia(?:$|-)|pacman$|(?:lib32-)?glibc$|eglexternalplatform$)"
 )
 DRIVER_DOWNGRADES = re.compile(r"(?:lib32-)?(?:mesa(?:$|-)|vulkan(?:$|-)|xf86-video-)")
@@ -173,7 +179,7 @@ DRIVER_DOWNGRADES = re.compile(r"(?:lib32-)?(?:mesa(?:$|-)|vulkan(?:$|-)|xf86-vi
 def compatible_replacements(transaction, locked):
     return transaction.compatible_replacements({
         name: value for name, value in locked.items()
-        if name not in {"noctalia", "bros-qoopa", "hyprland"}
+        if name not in COMPOSITOR | frozenset(roles.names("shell"))
         and not SYSTEM_FOUNDATION.match(name) and not DRIVER_DOWNGRADES.match(name)
     })
 
@@ -186,7 +192,7 @@ def generation_delta(before, after, *, repairs=()):
     protected = sorted(name for name in downgrades
                        if SYSTEM_FOUNDATION.match(name) or DRIVER_DOWNGRADES.match(name))
     require(not protected, "BrOS would have to downgrade protected system packages: " + ", ".join(protected) + ".")
-    require(not any(SYSTEM_FOUNDATION.match(name) or (name == "hyprland" and name not in repairs)
+    require(not any(SYSTEM_FOUNDATION.match(name) or (name in COMPOSITOR and name not in repairs)
                     for name in changed),
             "This update changes the boot or system foundation and cannot be installed here.")
     require(not downgrades - set(repairs),
@@ -232,13 +238,46 @@ def retirement_names(manifest):
     return set(names)
 
 
+def house_rows(manifest):
+    """Validate the signed stock-to-house declarations before selecting a closure."""
+    houses = manifest.get("house_packages", {})
+    require(isinstance(houses, dict) and len(houses) <= 32
+            and (not houses or manifest.get("root_hooks") is True),
+            "Invalid signed house package collection.")
+    assigned = set()
+    for stock, entry in houses.items():
+        require(re.fullmatch(r"[a-z0-9][a-z0-9@+_.-]*", stock) and not stock.startswith("bros-")
+                and stock not in {"noctalia", "hyprland"}
+                and not SYSTEM_FOUNDATION.match(stock) and not DRIVER_DOWNGRADES.match(stock),
+                f"House packages cannot replace {stock} in this transaction.")
+        shape(entry, {"package", "source", "fork_commit", "builder_sha256", "source_date_epoch"},
+              "house package declaration")
+        package, source = entry["package"], entry["source"]
+        shape(package, {"name", "version", "arch", "origin", "filename", "sha256", "size"}, "house package pin")
+        name, _ = identity(package)
+        require(name.startswith("bros-") and name != "bros-qoopa" and name not in assigned,
+                f"Invalid house package identity for {stock}.")
+        validate_repository_rows({name: package}, houses={name})
+        artifact(package, HOUSE_BINARY_LIMIT)
+        shape(source, {"name", "sha256", "size"}, "corresponding source pin")
+        require(isinstance(source["name"], str)
+                and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]*[.]tar[.]gz", source["name"]),
+                "Use a regular, versioned corresponding-source archive.")
+        artifact(source, HOUSE_SOURCE_LIMIT)
+        require(match(OID, entry["fork_commit"]) and match(SHA, entry["builder_sha256"])
+                and type(entry["source_date_epoch"]) is int and entry["source_date_epoch"] > 0,
+                "Invalid signed house build provenance.")
+        assigned.add(name)
+    return houses
+
+
 def select_manifest(manifest, selected, factory=None):
     use_lexar = factory == LEXAR and "welcome" in selected
     if not isinstance(manifest, dict) or manifest.get("format") != PROFILE_FORMAT:
         require(not use_lexar, "Lexar Welcome requires a signed profile matrix.")
         return manifest
     optional = {"lexar_welcome", "minimum_base", "additions", "additional_packages", "restore_catalog",
-                "root_hooks", "retirements"} & manifest.keys()
+                "root_hooks", "retirements", "house_packages"} & manifest.keys()
     shape(manifest, {"format", "sequence", "revision", "lock", "qoopa", "profiles"} | optional,
           "fixed-release profile manifest")
     require(isinstance(selected, list) and all(isinstance(group, str) for group in selected)
@@ -254,6 +293,8 @@ def select_manifest(manifest, selected, factory=None):
         result["root_hooks"] = True
     if "retirements" in optional:
         result["retirements"] = sorted(retirement_names(manifest))
+    if "house_packages" in optional:
+        result["house_packages"] = house_rows(manifest)
     if "minimum_base" in optional:
         result["minimum_base"] = manifest["minimum_base"]
     if "additions" in optional:
@@ -354,7 +395,7 @@ def read_manifest(manifest, pending, stage_fd, private):
     supplement = {"lexar_welcome"} if use_lexar else set()
     shape(manifest, {"format", "sequence", "revision", "selected", "lock", "qoopa", "databases"}
           | supplement | ({"minimum_base", "additions", "root_hooks", "supplemental_packages",
-                           "restore_catalog", "retirements"} & manifest.keys()),
+                           "restore_catalog", "retirements", "house_packages"} & manifest.keys()),
           "fixed-release manifest")
     require(manifest["format"] == FORMAT and type(manifest["sequence"]) is int
             and manifest["sequence"] == pending["sequence"]
@@ -409,21 +450,31 @@ def closure(lock, manifest):
         require(lock["groups"]["base"][name] == old.get("sha256"),
                 f"Retired package has an invalid factory lock entry: {name}")
         validate_repository_rows({name: old})
+    installed_houses = set()
+    for stock, entry in house_rows(manifest).items():
+        require(stock not in retired, f"House replacement also retires {stock}.")
+        if stock in rows:
+            old = rows.pop(stock)
+            package = entry["package"]
+            require(package["arch"] in {old["arch"], "any"} and package["name"] not in rows,
+                    f"House replacement does not match the profile for {stock}.")
+            rows[package["name"]] = package
+            installed_houses.add(package["name"])
     qoopa = manifest["qoopa"]
     rows["bros-qoopa"] = {
         **qoopa, "origin": "bros",
         "filename": f"bros-qoopa-{qoopa['version']}-x86_64.pkg.tar.zst",
     }
-    validate_repository_rows(rows)
+    validate_repository_rows(rows, houses=installed_houses)
     restore_catalog(manifest, rows)
     return rows
 
 
-def validate_repository_rows(rows):
+def validate_repository_rows(rows, *, houses=()):
     for name, row in rows.items():
         require(identity(row)[0] == name, "Package name differs from its signed identity.")
         require(row["origin"] in ORIGINS and
-                (row["origin"] == "bros") == (row["name"] == "bros-qoopa") and
+                (row["origin"] == "bros") == (name == "bros-qoopa" or name in houses) and
                 row["filename"] == f"{row['name']}-{row['version']}-{row['arch']}.pkg.tar.zst",
                 "Invalid frozen package filename or origin.")
         artifact(row, 8 * 1024**3)
@@ -432,7 +483,7 @@ def validate_repository_rows(rows):
 def restore_catalog(manifest, required):
     rows = manifest.get("restore_catalog", {})
     require(isinstance(rows, dict) and len(rows) <= 64 and not rows.keys() & required.keys()
-            and not rows.keys() & ({"noctalia", "bros-qoopa"} | retirement_names(manifest)),
+            and not rows.keys() & ({"noctalia", "bros-qoopa"} | retirement_names(manifest) | house_rows(manifest).keys()),
             "Invalid signed package recovery catalog.")
     validate_repository_rows(rows)
     return rows
@@ -534,7 +585,7 @@ RESOLVER_FIELDS = {"depend": "DEPENDS", "optdepend": "OPTDEPENDS", "provides": "
                    "conflict": "CONFLICTS", "replaces": "REPLACES", "group": "GROUPS"}
 
 
-def payload_metadata(payload):
+def payload_metadata(payload, *, house=False):
     """Read .PKGINFO and check archive member types."""
     process = subprocess.Popen(["/usr/bin/zstd", "-dcq", "--", str(payload)],
                                stdout=subprocess.PIPE, env={"PATH": "/usr/bin", "LC_ALL": "C"})
@@ -546,10 +597,10 @@ def payload_metadata(payload):
                 name = member.name.removeprefix("./").rstrip("/")
                 require(name not in names and name and
                         all(part not in {"", ".", ".."} for part in name.split("/"))
-                        and (member.isdir() or member.isfile())
-                        and not (member.mode & 0o7022) and not member.sparse
-                        and member.pax_headers.keys() <= {"path", "size", "mtime", "atime", "ctime"},
-                        f"Unsafe member in Qoopa archive: {name}")
+                        and (member.isdir() or member.isfile() or (house and member.issym()))
+                        and (member.issym() or not (member.mode & 0o7022)) and not member.sparse
+                        and member.pax_headers.keys() <= {"path", "linkpath", "size", "mtime", "atime", "ctime"},
+                        f"Unsafe member in BrOS package archive: {name}")
                 names.add(name)
                 if name == ".PKGINFO":
                     require(member.isfile() and 0 < member.size <= 65536, "Invalid .PKGINFO.")
@@ -560,11 +611,11 @@ def payload_metadata(payload):
                             fields.setdefault(key, []).append(value)
                 elif name.startswith("."):
                     require(name in {".BUILDINFO", ".MTREE"} and member.isfile(),
-                            f"Unsupported Qoopa package metadata: {name}")
+                            f"Unsupported BrOS package metadata: {name}")
         # Drain the decoder so truncation and invalid compressed trailers fail.
         while process.stdout.read(1024 * 1024):
             pass
-        require(process.wait() == 0 and fields is not None, "Cannot read Qoopa archive metadata.")
+        require(process.wait() == 0 and fields is not None, "Cannot read BrOS package metadata.")
     finally:
         if process.poll() is None:
             process.kill()
@@ -573,17 +624,19 @@ def payload_metadata(payload):
     return fields
 
 
-def inspect_payload(payload, qoopa, database):
+def inspect_payload(payload, package, database, *, stock="noctalia"):
     """Check archive identity and cross-check BrOS resolver metadata against .PKGINFO."""
-    fields = payload_metadata(payload)
+    fields = payload_metadata(payload, house=stock != "noctalia")
     for field, key in (("pkgname", "name"), ("pkgver", "version"), ("arch", "arch")):
-        require(fields.get(field) == [qoopa[key]], f"Qoopa package identity differs in {field}.")
-    require(fields.get("provides") == [f"noctalia={qoopa['version']}"]
-            and fields.get("conflict") == fields.get("replaces") == ["noctalia"],
-            "Qoopa must provide the versioned Noctalia shell and conflict with and replace only Noctalia.")
+        require(fields.get(field) == [package[key]], f"BrOS package identity differs in {field}.")
+    require(fields.get("provides") == [f"{stock}={package['version']}"]
+            and fields.get("conflict") == [stock]
+            and fields.get("replaces", []) in ([[stock]] if stock == "noctalia" else [[], [stock]]),
+            f"{package['name']} must provide, conflict with, and replace only {stock}.")
     with tarfile.open(database) as archive:
-        record = next(entry for entry in archive if entry.isfile())
+        path = f"{package['name']}-{package['version']}/desc"
+        record = next(member for member in archive if member.name.removeprefix("./") == path)
         desc = db_fields(archive.extractfile(record).read())
     for key, label in RESOLVER_FIELDS.items():
         require(sorted(fields.get(key, [])) == sorted(desc.get(f"%{label}%", [])),
-                f"Qoopa sync DB and archive differ in {key}.")
+                f"BrOS sync DB and archive differ for {package['name']} in {key}.")

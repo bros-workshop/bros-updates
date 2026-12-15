@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Walk Through offline tests (~20 s): unit tests, bro tutorial check, the text version, lingo's check and the
 # tutorial's sentences, Studio's audit, the hooks (install -> uninstall leaves HOME byte-identical), shellcheck.
 # Everything runs in a throwaway HOME from env -i, with HYPRBRO_NO_LIVE=1. The real thing on screen:
@@ -18,7 +19,8 @@ ok() { pass=$((pass + 1)); printf '  ok   %s\n' "$*"; }
 no() { fail=$((fail + 1)); printf '  FAIL %s\n' "$*"; }
 SBX=(env -i HOME="$H" XDG_CONFIG_HOME="$H/.config" XDG_STATE_HOME="$H/.local/state" XDG_CACHE_HOME="$H/.cache"
      XDG_DATA_HOME="$H/.local/share" XDG_RUNTIME_DIR="$T/run" PATH=/usr/bin LANG=C.UTF-8 HYPRBRO_NO_LIVE=1
-     HYPRBRO_ROOT="$repo")
+     HYPRBRO_ROOT="$repo" HYPRBRO_TEST_SANDBOX="${HYPRBRO_TEST_SANDBOX-}" HYPRBRO_TEST_RUNTIME="${HYPRBRO_TEST_RUNTIME-}"
+     TMPDIR="${TMPDIR-}")
 mkdir -p "$T/run"
 
 out=$("${SBX[@]}" python3 -I "$here/test_unit.py" 2>&1) && ok "unit tests ($(echo "$out" | grep -o 'Ran [0-9]* tests'))" || { no "unit tests"; echo "$out" | tail -25; }
@@ -50,8 +52,8 @@ how do we fix things|bro tutorial fixing
 teach me linux|bro tutorial
 show me the folders|bro tutorial files
 what were those commands|bro tutorial fixing
-make the tutorial slower|bro tutorial set pace relaxed
-skip my turns in the tutorial|bro tutorial set turns off
+make the tutorial slower|bro set tutorial relaxed
+skip my turns in the tutorial|bro set tutorial turns off
 stop the tutorial|bro tutorial stop
 S
 out=$("${SBX[@]}" "$repo/bin/bro" where is everything 2>&1 | head -8)

@@ -4,6 +4,7 @@ Files (all under $HYPRBRO_STATE):
   send        the global level, one word (core's hooks.sh reads it into $HYPRBRO_SEND)
   send.json   the last decision: level, mode, reasons, inputs, per-component levels, time
   send.pin    present = pinned level (bro send full-send|chill|locked-in); removed by `bro send auto`
+  send-desktop.json   level and game flag for consumers that need no application metadata
 """
 import fcntl
 import json
@@ -144,6 +145,11 @@ def apply(decision: dict | None, cfg: dict, by: str = "cli", inputs: dict | None
             state["hook_failures"] = prev["hook_failures"]
         if not level_file().is_file() or level_file().read_text() != level + "\n":
             env.atomic_write(level_file(), level + "\n")
+        desktop_path = sd / "send-desktop.json"
+        desktop_state = json.dumps({"level": level, "mode": state["mode"],
+                                    "game": bool(state["inputs"].get("games"))}) + "\n"
+        if not desktop_path.is_file() or desktop_path.read_text() != desktop_state:
+            env.atomic_write(desktop_path, desktop_state)
         if state != prev:
             env.atomic_write(json_file(), json.dumps(state, indent=2) + "\n")
         if not run_hooks or (not changed and not force and not prev.get("hook_failures")):

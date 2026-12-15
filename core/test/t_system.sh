@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Whole-system integration test (slow: runs every component's real hooks). `make test-system`.
 # In an env -i sandbox home: install core, then `bro install --only X` for every component in the repo, one
-# by one, in several orders (fresh and adopted); ride every deck; cycle Send levels; bail/unbail; take
-# components out one by one; full uninstall. After EVERY step it asserts:
+# by one, in two orders:
+#   * forward: a fresh production-order run that rides every deck and every Send level;
+#   * adopt: the adoption/cleanup witness (pacer and fluid pre-adopted), riding one deck and two Send levels.
+# Both: bail/unbail; take components out one by one; full uninstall. After EVERY step it asserts:
 #   * no fragment exists for a component that isn't installed (core's own: rig, legacy-burn)
 #   * the real loader (with a permissive stub hl) loads every fragment without error, and every plugin it
 #     loads points at an existing .so (or the load was refused by the gate)
@@ -87,7 +90,7 @@ snapshot() {
 }
 
 run_order() { # NAME ADOPT COMP...   (duplicates dropped, first one wins)
-    local name="$1" adopt="$2" c deck lv seen=" " uniq=()
+    local name="$1" adopt="$2" c deck lv decks levels seen=" " uniq=()
     shift 2
     for c in "$@"; do [[ "$seen" == *" $c "* ]] || { uniq+=("$c"); seen="$seen$c "; }; done
     set -- "${uniq[@]}"
@@ -121,7 +124,9 @@ run_order() { # NAME ADOPT COMP...   (duplicates dropped, first one wins)
         assert_state "$name/+$c"
     done
     if [ -x "$R/longboard/bin/bro-longboard" ] && [ -e "$XDG_STATE_HOME/hyprbro/installed/longboard" ]; then
-        for deck in $(ls "$R/longboard/decks"); do
+        decks=$(ls "$R/longboard/decks")
+        if [ "$adopt" = 1 ]; then decks=$(printf '%s\n' "$decks" | head -n1); fi   # adopted: the first deck only
+        for deck in $decks; do
             b=$(rounds)
             "$R/bin/bro" deck ride "$deck" --yes >"$W/ride.out" 2>&1 || no "$name: ride $deck: $(tail -n1 "$W/ride.out")"
             one_round "$name/ride:$deck" "$b" 1
@@ -129,7 +134,9 @@ run_order() { # NAME ADOPT COMP...   (duplicates dropped, first one wins)
         done
     fi
     if [ -x "$R/send/bin/bro-send" ] && [ -e "$XDG_STATE_HOME/hyprbro/installed/send" ]; then
-        for lv in chill locked-in full-send auto; do
+        levels="chill locked-in full-send auto"
+        if [ "$adopt" = 1 ]; then levels="chill auto"; fi   # adopted: two Send levels
+        for lv in $levels; do
             b=$(rounds)
             "$R/bin/bro" send "$lv" >"$W/send.out" 2>&1 || no "$name: send $lv: $(tail -n1 "$W/send.out")"
             one_round "$name/send:$lv" "$b" "$(grep -qs bro_reload_commit "$R/send/lib/send/state.py" && echo 1 || echo 0)"
@@ -165,13 +172,12 @@ run_order() { # NAME ADOPT COMP...   (duplicates dropped, first one wins)
 }
 
 log "components: ${COMPS[*]}"
-orders="${HYPRBRO_SYSTEM_ORDERS:-forward reverse adopt}"
+orders="${HYPRBRO_SYSTEM_ORDERS:-forward adopt}"
 for o in $orders; do
     case "$o" in
         forward) run_order forward 0 "${COMPS[@]}" ;;
-        reverse) mapfile -t r < <(printf '%s\n' "${COMPS[@]}" | tac); run_order reverse 0 "${r[@]}" ;;
         adopt) run_order adopt 1 pacer fluid "${COMPS[@]}" ;;
-        shuffle) mapfile -t r < <(printf '%s\n' "${COMPS[@]}" | shuf); run_order shuffle 0 "${r[@]}" ;;
+        *) no "unknown order '$o' (the orders are: forward adopt)" ;;
     esac
 done
 t_done

@@ -94,9 +94,9 @@ CHAPTERS = [("hello", "00 · hello — the star on Ride it like Mike"), ("apps-s
 if __name__ == "__main__":
     board(CHAPTERS, 3, 600, "BrOS Welcome — the first run, every chapter",
           "storyboard", "captured from the real UI in a hidden nested Hyprland (test/nested.sh): the desktop behind the card is the live preview")
-    board([("hello", "guide: lil bro (default)"), ("hello-plain", "guide: just the facts"),
-           ("deck-lilbro", "lil bro: the ring with a visor + the bro line"), ("deck-plain", "just the facts: plain headline, no mascot")],
-          2, 800, "The guide, on and off (one switch)", "lilbro-vs-plain", "lil bro lives only in Welcome's card; `bro welcome --guide plain` or \"just the facts\" on the hello screen")
+    board([("hello", "guide: Bruddy (default)"), ("hello-plain", "guide: just the facts"),
+           ("deck-lilbro", "Bruddy: the ring with a visor + the bro line"), ("deck-plain", "just the facts: plain headline, no mascot")],
+          2, 800, "The guide, on and off (one switch)", "lilbro-vs-plain", "Bruddy’s avatar stays inside Welcome; `bro welcome --guide plain` or \"just the facts\" on the hello screen")
     board([("hello", "hello: \"don't show this again\" starts checked; the star on Ride it like Mike"),
            ("apps-steam-warming", "apps first: Steam installs first and updates itself in the background"),
            ("apps-steam-ready", "sign in to Steam now: Steam's own window takes username + password"),

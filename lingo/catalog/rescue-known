@@ -1077,6 +1077,8 @@ drip get enabled
 drip get exclude_class
 drip get exclude_title
 drip get fire
+drip get fire_colors
+drip get fire_style
 drip get glitch_opt_in
 drip get keep_popin
 drip get less_motion
@@ -1138,9 +1140,11 @@ drip set close_duration 0.0
 drip set combo 1
 drip set enabled false
 drip set enabled true
+drip set fire custom
 drip set fire hellfire
 drip set fire inferno
 drip set fire palette
+drip set fire rainbow
 drip set fire spirit
 drip set glitch_opt_in false
 drip set glitch_opt_in true
@@ -1189,6 +1193,7 @@ drip unset enabled
 drip unset exclude_class
 drip unset exclude_title
 drip unset fire
+drip unset fire_colors
 drip unset glitch_opt_in
 drip unset keep_popin
 drip unset max_concurrent
@@ -1291,6 +1296,8 @@ fx get enabled
 fx get exclude_class
 fx get exclude_title
 fx get fire
+fx get fire_colors
+fx get fire_style
 fx get glitch_opt_in
 fx get keep_popin
 fx get less_motion
@@ -1352,9 +1359,11 @@ fx set close_duration 0.0
 fx set combo 1
 fx set enabled false
 fx set enabled true
+fx set fire custom
 fx set fire hellfire
 fx set fire inferno
 fx set fire palette
+fx set fire rainbow
 fx set fire spirit
 fx set glitch_opt_in false
 fx set glitch_opt_in true
@@ -1403,6 +1412,7 @@ fx unset enabled
 fx unset exclude_class
 fx unset exclude_title
 fx unset fire
+fx unset fire_colors
 fx unset glitch_opt_in
 fx unset keep_popin
 fx unset max_concurrent
@@ -1427,6 +1437,7 @@ fx unset weighted_close
 fx unset weighted_open
 get
 get discord
+go back to v2026.12.0
 heat
 help
 hogs
@@ -1546,6 +1557,7 @@ lift compare last ref
 lift compare ref last
 lift compare ref ref
 lift cursor
+lift deep
 lift doctor
 lift drip
 lift estimate
@@ -1581,6 +1593,7 @@ lift report
 lift report last
 lift report ref
 lift restore
+lift resume
 lift setup-rapl
 lift shadow
 lift ship
@@ -2512,7 +2525,6 @@ send thermal on --step full-send
 send thermal on --step locked-in
 send why
 set
-set bruddy enabled on
 set mouse effect default
 set mouse effect hackerman
 shelf
@@ -2994,7 +3006,13 @@ term unset motion
 term unset pink_bias
 term unset text
 term unset welcome
+ticket
+ticket connect
+ticket list
+ticket service
+ticket update
 try
+turn Little Bro on
 tutorial
 tutorial --text
 tutorial again
@@ -3028,8 +3046,6 @@ update channel edge
 update channel stable
 update check
 update my apps
-update set-channel edge
-update set-channel stable
 update status
 update undo
 version

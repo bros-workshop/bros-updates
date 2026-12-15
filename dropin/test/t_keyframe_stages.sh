@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # t_keyframe_stages.sh [WORKDIR]: every stage hands over on the same picture, the shared keyframe (ring +
 # bloom + "BrOS", tools/keyframe.py). Compares, at 1920x1080 in the house palette:
 #   splash   the frame Plymouth retains for the greeter (plyshot, real engine, `hyprbro:handover` message)

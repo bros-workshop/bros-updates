@@ -2,6 +2,7 @@
 """fake-tray.py [N [FIRST]] - N StatusNotifierItems on the session bus (the test bed's PRIVATE bus), registered with the
 StatusNotifierWatcher (Noctalia's), so the bar's tray is populated like a busy machine. Icons from the theme.
 Run inside the test bed only (test/testbed.sh bg python3 test/fake-tray.py 4); Ctrl-C / kill ends it."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import os
 import sys
 

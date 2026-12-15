@@ -1,6 +1,7 @@
 """lift unit tests: probes on fixture rigs, statistics on synthetic series (incl. noisy/negative cases),
 the runner on fake targets, the hooks/lift contract with fake hooks, gains/report/budget/recommend.
 Run through test/run.sh (sandboxed HOME, env -i)."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 import random
@@ -16,14 +17,46 @@ sys.path.insert(0, str(HERE.parent / "lib"))
 sys.path.insert(0, str(HERE / "fixtures"))
 
 import rigs  # noqa: E402
+from lift import cli  # noqa: E402
 from lift import gains as G  # noqa: E402
 from lift import probes as P  # noqa: E402
+from lift import presentation as UI  # noqa: E402
 from lift import recommend as R  # noqa: E402
 from lift import report as RP  # noqa: E402
 from lift import runner as RU  # noqa: E402
 from lift import scenarios as SC  # noqa: E402
 from lift import stats as S  # noqa: E402
 from lift.meter import Abort, Reading  # noqa: E402
+
+
+class ConsoleResultTests(unittest.TestCase):
+    def test_resume_ignores_transient_probe_status(self):
+        before = {"nvidia": {"available": True, "gpus": ["GPU (suspended)"]}}
+        after = {"nvidia": {"available": True, "gpus": ["GPU (active)"]}}
+        self.assertEqual(cli.probe_capabilities(before), cli.probe_capabilities(after))
+        self.assertNotEqual(cli.probe_capabilities(before), cli.probe_capabilities(
+            {"nvidia": {"available": True, "partial": True}}))
+
+    def test_battery_time_uses_whole_system_idle_and_delta(self):
+        effect = {"id": "look", "kind": "continuous", "metrics": {
+            "watts": {"mean": 1.0, "ci95": .1, "verdict": "measured"},
+            "battery_w": {"mean": 2.0, "ci95": .2, "verdict": "measured"},
+        }}
+        idle = {"watts": {"mean": 4.0}, "battery_w": {"mean": 8.0}}
+        self.assertEqual(UI.reading(effect, idle), ("+1.00 ± 0.10 W", "Heavy · About 20% less battery time while active"))
+        self.assertEqual(UI.reading(effect, {"watts": idle["watts"]}), ("+1.00 ± 0.10 W", "Heavy"))
+        effect["windows"] = [{"flags": ["battery-coarse"]}]
+        self.assertEqual(UI.reading(effect, idle), ("+1.00 ± 0.10 W", "Heavy"))
+
+    def test_queued_now_and_result_use_the_same_stage_name(self):
+        reg, _ = SC.registry()
+        pending = UI.rows_for(["look"], reg, {}, "full-send", "look", None)
+        result = {"id": "look", "title": reg["look"]().title, "kind": "continuous",
+                  "metrics": {"watts": {"mean": 0.1, "ci95": 0.2, "verdict": "below-noise", "bound": 0.3}}}
+        completed = UI.rows_for(["look"], reg, {"look": result}, "full-send", None, None)
+        self.assertEqual(pending[0][1], completed[0][1])
+        self.assertIn(completed[0][1], UI.desktop_report({"scenarios": {"look": result}}))
+        self.assertEqual(completed[0][2], "<0.3 W")
 
 
 class Clock:
@@ -460,8 +493,32 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("fake", res)
 
     def test_estimate(self):
-        c = RU.Config("quick")
-        self.assertLess(c.estimate_s(SC.QUICK, {"window-fx": 2.0}), 240)
+        reg, _ = SC.registry()
+        periods, timings = SC.periods(reg), SC.timings(reg)
+        quick = RU.Config("quick")
+        self.assertEqual(quick.estimate_s(SC.QUICK, periods, timings), 195.5)
+        self.assertEqual(quick.estimate_s(SC.QUICK, periods, timings, retries=True), 247.5)
+        live = [sid for sid in SC.groups(reg)["full"] if reg[sid]().live_ok]
+        deep = RU.Config("full")
+        self.assertEqual(deep.estimate_s(live, periods, timings), 2856)
+        self.assertEqual(deep.estimate_s(live, periods, timings, max_rounds=True), 4395)
+
+    def test_resume_does_not_repeat_complete_ab_pairs_or_busy_retries(self):
+        state, records = {}, {}
+        meter = FakeMeter(state, busy={1}, abort_at=6)
+        runner = make_runner(state, meter, "full", min_rounds=3, max_rounds=3)
+        runner.recorded, runner.checkpoint = records, lambda _: None
+        with self.assertRaises(Abort):
+            runner.run_one("fake")
+        self.assertEqual([pair["rejected"] for pair in records["fake"]], [True, False])
+        self.assertEqual(runner.cfg.estimate_s(["fake"], recorded=records), 33)
+        meter = FakeMeter(state)
+        resumed = make_runner(state, meter, "full", min_rounds=3, max_rounds=3)
+        resumed.recorded, resumed.checkpoint = records, lambda _: None
+        result = resumed.run_one("fake")
+        self.assertEqual(meter.i, 4)
+        self.assertEqual(result["redone"], 1)
+        self.assertEqual(result["rounds"], 3)
 
     def test_chill_level_only_lowers(self):
         vals = {"decoration.blur.passes": 4, "decoration.glow.range": 6, "plugin.pacer.border_fps": 15,

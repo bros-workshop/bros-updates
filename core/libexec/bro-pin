@@ -2,7 +2,7 @@
 # bro-help: Pin — Hyprland version safety: status, verify, rebuild plugins, optional pacman hold
 # bro pin status            what runs, what's installed, what was tested, what's built, hold on/off
 # bro pin verify            exit 0 only if plugins match the running Hyprland and it is on the allowlist
-# bro pin rebuild [COMP..]  rebuild plugin components for the INSTALLED Hyprland (make build/test/install)
+# bro pin rebuild [COMP..]  rebuild plugin components for the INSTALLED Hyprland (make build/install)
 #                           --from-hook: as run by the pacman hook (builds the committed HEAD, never fails)
 # bro pin record COMP       remember which Hyprland COMP's current build was made for
 # bro pin hold | release    hold / release the tested Hyprland stack in pacman (needs sudo; off by default)
@@ -13,7 +13,7 @@
 # 90-hyprbro-rebuild.hook rebuilds every plugin component for it — or, if it is untested, builds nothing
 # and the loader keeps plugins off — and the user gets a plain-words note at the next login.
 # A plugin component is a component whose component.json has "plugin": true; it must provide
-# `make build`, `make install` (per-build .so + `current` in $HYPRBRO_LIB/<comp>/) and optionally `make test`;
+# `make build` and `make install` (check the .so before publishing it and `current` in $HYPRBRO_LIB/<comp>);
 # an optional `hooks/rebuilt` runs after a successful rebuild (e.g. to point the fragment at the new build).
 set -euo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
@@ -36,7 +36,38 @@ minor_allowed() { # VERSION ALLOW...
     done
     return 1
 }
-installed_version() { pacman -Q "$1" 2>/dev/null | awk '{ v = $2; sub(/^[0-9]+:/, "", v); sub(/-[^-]*$/, "", v); print v }'; }
+# Role helper (core/lib/roles.py): a name that fills a role (hyprland, bros-halfpipe, ...) is answered by
+# whichever package provides it, so a house compositor behaves like stock.
+ROLES_PY="$HYPRBRO_ROOT/core/lib/roles.py"
+roles_root() { # test-only: a fake pacman DB root, honored only inside the test sandbox (docs/TEST-GUARD.md)
+    local r="${HYPRBRO_ROLES_ROOT:-}" sb="${HYPRBRO_TEST_SANDBOX:-}"
+    [ -n "$r" ] && [ -n "$sb" ] || return 0
+    r=$(realpath -e -- "$r" 2>/dev/null) && sb=$(realpath -e -- "$sb" 2>/dev/null) || return 0
+    case "$r" in "$sb"/*) printf '%s\n' "$r" ;; esac
+}
+role_py() { # ARGS...: roles.py CLI (python -I), with the test root when valid
+    local root
+    root=$(roles_root)
+    python3 -I "$ROLES_PY" ${root:+--root "$root"} "$@"
+}
+role_of_name() { # NAME -> its role, or nothing
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import roles; print(roles.role_of(sys.argv[2]) or "")' \
+        "${ROLES_PY%/*}" "$1" 2>/dev/null
+}
+role_names() { # ROLE -> every package name of the role, stock first
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import roles; print(*roles.names(sys.argv[2]))' \
+        "${ROLES_PY%/*}" "$1" 2>/dev/null
+}
+strip_ver() { awk '{ v = $1; sub(/^[0-9]+:/, "", v); sub(/-[^-]*$/, "", v); print v }'; }
+installed_version() { # NAME: upstream version of the package (or, for a role name, of its provider)
+    local role
+    role=$(role_of_name "$1")
+    if [ -n "$role" ]; then
+        role_py provider "$role" 2>/dev/null | awk -F'\t' '{ print $3 }' | strip_ver
+        return 0
+    fi
+    pacman -Q "$1" 2>/dev/null | awk '{ print $2 }' | strip_ver
+}
 hypr_json() { # installed Hyprland's facts (the binary on disk, not necessarily the running one)
     if [ -n "${HYPRBRO_HYPRLAND_JSON:-}" ]; then cat "$HYPRBRO_HYPRLAND_JSON"; else Hyprland --version-json 2>/dev/null; fi
 }
@@ -52,7 +83,6 @@ plugin_components() { # installed (registered) components with "plugin": true
     done < <(bro_installed_components)
     return 0
 }
-has_target() { make -C "$1" -n "$2" >/dev/null 2>&1; }
 
 write_allow() {
     allow_list >"$PIN/allow.new" && mv -f "$PIN/allow.new" "$PIN/allow"
@@ -130,12 +160,8 @@ rebuild() { # [--from-hook] [COMP...]
             notice+=("$name didn't build")
             failed=$((failed + 1)); continue
         fi
-        if has_target "$d" test && ! (cd "$d" && nice -n 10 timeout 600 make test) >>"$log" 2>&1; then
-            say "!! $name: make test failed — not installed"
-            notice+=("$name failed its tests")
-            failed=$((failed + 1)); continue
-        fi
-        if ! (cd "$d" && make install) >>"$log" 2>&1; then
+        # The install target checks its own artifact before publishing. Developer tests require a jail.
+        if ! (cd "$d" && make install PREFIX="$HYPRBRO_LIB/$name") >>"$log" 2>&1; then
             say "!! $name: make install failed"
             notice+=("$name didn't install")
             failed=$((failed + 1)); continue
@@ -166,7 +192,15 @@ hold_active() { [ -f "$HOLD_CONF" ] && grep -q "^Include = $HOLD_CONF" "$PACMAN_
 
 hold() {
     local pkgs tmpd
+    local n m role expanded=""
     pkgs=$(awk '!/^#/ && NF >= 3 && $3 == "hold" { print $1 }' "$LOCK" | xargs)
+    for n in $pkgs; do   # a role's lock name holds every name of the role (stock and house)
+        role=$(role_of_name "$n")
+        for m in $([ -n "$role" ] && role_names "$role" || echo "$n"); do
+            [[ " $expanded " == *" $m "* ]] || expanded+="${expanded:+ }$m"
+        done
+    done
+    pkgs=$expanded
     tmpd=$(mktemp -d "${TMPDIR:-/tmp}/hold.XXXXXX")
     printf '# Written by "bro pin hold" (HyprBro). "bro pin release" removes it (and its Include line).\nIgnorePkg = %s\n' "$pkgs" >"$tmpd/hold.conf"
     # validate the exact pacman.conf we'll install, with pacman's own parser, before touching anything

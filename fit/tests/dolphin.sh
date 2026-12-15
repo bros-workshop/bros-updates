@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # fit/tests/dolphin.sh — Dolphin with the Fit (folders v5, live folder previews, HyprBro colors) inside a
 # NESTED Hyprland, throwaway HOME, headless 1920x1080@1.5 output. Same safety model as tests/nested.sh:
-# env -i everywhere, apps in dbus-run-session with keyfile GSettings, real-home canary before/after.
+# env -i everywhere, apps in dbus-run-session with keyfile GSettings.
 #
 #   tests/dolphin.sh            -> fit/tests/out/dolphin/*.png
 # Scenes: dark deck at preview sizes 96/160/256, light deck at 160, and a liveness check (a new photo is
@@ -13,17 +14,10 @@ OUT="$FIT/tests/out/dolphin"
 T="${TMPDIR:-$HOME/.cache/hyprbro/tmp/fit}/dolphin"
 rm -rf "$OUT" "$T"; mkdir -p "$OUT" "$T/home/.config" "$T/tmp"
 H="$T/home"
-# shellcheck source=canary.sh
-. "$FIT/tests/canary.sh"
-CANARY=$(fit_canary)
 NPID="" NSIG="" NSOCK=""
 CLIENTS=()
 log() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
 command -v dolphin >/dev/null || { log "dolphin not installed"; exit 2; }
-LIVE_SIG=${HYPRLAND_INSTANCE_SIGNATURE:-}
-if [ -n "$LIVE_SIG" ] && hyprctl -i "$LIVE_SIG" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-    log "a Steam game is running - not starting a nested Hyprland"; exit 3
-fi
 
 # ---- 1. throwaway HOME with generated sample files and default desktop settings
 mkdir -p "$H/.local/share" "$H/.config/uwsm" && : >"$H/.config/uwsm/env"
@@ -202,6 +196,5 @@ EOF
 dolphin_shot light-home-160 160; close_dolphin
 stop_nested
 trap - EXIT
-[ "$(fit_canary)" = "$CANARY" ] && log "real ~/.config untouched (canary)" || log "WARNING: REAL HOME CHANGED during the test"
 log "shots in $OUT"
 ls "$OUT"/*.png

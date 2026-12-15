@@ -155,10 +155,13 @@ def validate_text(opt: dict, value):
         return
     if format_name == "color-list":
         limit = opt.get("max_items", 8 if opt["key"] == "palette.rainbow" else 10)
-        if (not isinstance(value, list) or not 1 <= len(value) <= limit
-                or not all(isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?", color)
-                           for color in value)):
-            raise ValueError(f"Enter one to {limit} colors in #RRGGBB or #RRGGBBAA format.")
+        minimum = opt.get("min_items", 1)
+        alpha = opt.get("color_alpha", True)
+        color_pattern = r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?" if alpha else r"#[0-9a-fA-F]{6}"
+        if (not isinstance(value, list) or not minimum <= len(value) <= limit
+                or not all(isinstance(color, str) and re.fullmatch(color_pattern, color) for color in value)):
+            formats = "#RRGGBB or #RRGGBBAA" if alpha else "#RRGGBB"
+            raise ValueError(f"Enter {minimum} to {limit} colors in {formats} format.")
         return
     if not isinstance(value, str):
         raise ValueError(f"{opt['key']} expects text")
@@ -327,6 +330,8 @@ class Catalog:
         if isinstance(opt.get("notice_from"), str):
             notice = field(facts, opt["notice_from"])[0]
             result["notice"] = notice if isinstance(notice, str) else ""
+        if isinstance(opt.get("facts_waiting_from"), str):
+            result["facts_waiting"] = field(facts, opt["facts_waiting_from"])[0] is True
         if opt.get("inherited_choices_key"):
             inherited = field(facts, opt["inherited_choices_key"])[0]
             result["inherits_choices"] = value is None and isinstance(inherited, list)
@@ -559,8 +564,11 @@ def render_candidate(page: dict, path: Path, opt: dict, value) -> dict:
     if not snapshot.is_file():
         with tempfile.TemporaryDirectory(prefix="render-", dir=snapshot.parent) as temporary:
             shot = Path(temporary) / "candidate.png"
+            timeout = opt["preview"].get("timeout", 1)
+            if type(timeout) not in (float, int) or not 1 <= timeout <= 3:
+                timeout = 1
             apply([str(shot) if arg == "{output}" else arg for arg in argv], "candidate preview",
-                  timeout=1, cancel_with_parent=True)
+                  timeout=timeout, cancel_with_parent=True)
             check_frame(shot)
             save_preview(shot, snapshot)
     return {"image": str(snapshot)}
@@ -622,6 +630,12 @@ def boombox_control(page: dict, key: str):
     return key if key in ("volume", "enabled", "import-directory") else None
 
 
+def pet_sound(owner, key: str) -> bool:
+    # Stable releases can carry Studio before the optional companion sound bank.
+    bank = getattr(owner, "bruddy_foley", None)
+    return bank is not None and key in bank.DEFAULTS
+
+
 def boombox_audition(page: dict, opt: dict, value=None):
     if page["id"] != "boombox":
         return None
@@ -629,6 +643,9 @@ def boombox_audition(page: dict, opt: dict, value=None):
     if settings is None:
         return None
     key = opt["key"]
+    if pet_sound(settings, key):
+        chosen = value if value is not None else settings.load()[key]
+        return [key, chosen]
     if key == "pack":
         return ["pack", value] if isinstance(value, str) and settings.NAME.fullmatch(value) else None
     if key in ("enabled", "import-directory"):
@@ -658,6 +675,8 @@ def waveform(page: dict, opt: dict, value=None) -> dict:
         playable = value != 0
     if key == "volume" and value == 0:
         return {"silent_reason": "Boombox volume is zero."}
+    if pet_sound(settings, key) and args[1] in ("off", False):
+        return {"silent_reason": f"This {settings.bruddy_foley.DESKTOP_PET} sound is off."}
     # Explicit auditions use Boombox's preview source even when automatic cues are off.
     if key in settings.EVENTS and not playable:
         return {"silent_reason": "Boombox volume is zero."}
@@ -881,6 +900,9 @@ def dispatch(args) -> dict:
         cue_args = boombox_audition(page, opt, value)
         if not cue_args:
             raise ValueError("This option has no sound cue")
+        if page["id"] == "boombox" and pet_sound(boombox_settings(), control):
+            choice = str(cue_args[1]).lower()
+            return apply(["bro", "boombox", "preview", control, choice], control, timeout=15)
         template = try_template(page, opt)
         if value is not None and valid_argv(template) and opt.get("type") == "choice":
             return apply(substitute(template, opt["key"], value), opt["key"], timeout=15)
@@ -904,7 +926,7 @@ def dispatch(args) -> dict:
         elif opt.get("type") in SETTING_TYPES:
             template = opt.get("set", page["store"].get("set"))
             if opt["type"] == "text":
-                if value == "" and opt.get("empty_is_value") is not True:
+                if value == "" and opt.get("empty_is_value") is not True and not opt.get("min_items"):
                     template = unset_template(page, opt)
                 else:
                     validate_text(opt, value)

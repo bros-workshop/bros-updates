@@ -228,7 +228,7 @@ class Model:
     def resolved(self) -> str:
         """For the footer: the move a sentence resolves to."""
         m, st = self.sentence()
-        return m.canonical if (m and st == "ok") else ""
+        return env.products.command(m.canonical) if (m and st == "ok") else ""
 
 
 # ------------------------------------------------------------------------------------------- view
@@ -375,7 +375,7 @@ class View:
         if not it:
             return []
         out = []
-        out.append(p.gradient("bro " + it["path"], bold=True))
+        out.append(p.gradient(env.products.command("bro " + it["path"]), bold=True))
         if val:
             out += self._lines_value(node, val, w)
         else:
@@ -394,7 +394,7 @@ class View:
                 out.append("")
                 for c, d in ex[:3]:
                     from .setting_text import command
-                    out.append(p.accent(truncate(command(c), w)))
+                    out.append(p.accent(truncate(env.products.command(command(c)), w)))
                     if d and len(out) < h - 1:
                         out.append("  " + p.dim(truncate(d, w - 2)))
         if len(out) > h:
@@ -434,6 +434,8 @@ class View:
         out += p.wrap(f.get("summary", ""), w)
         vs = values.provide(f.get("values"))
         if vs:
+            if node["path"] == "welcome" and f.get("arg") == "GUIDE":
+                vs = [(env.products.TUTORIAL_GUIDE if v == "lilbro" else v, d) for v, d in vs]
             out.append("")
             out.append(p.dim("values: ") + p.accent(" ".join(v for v, _ in vs[:12])))
         return out[:h]

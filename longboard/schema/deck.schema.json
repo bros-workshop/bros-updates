@@ -161,7 +161,11 @@
         "close": { "type": "string", "examples": ["burn", "scatter", "glitch-out", "shatter", "slime", "shuffle", "random", "none", "off"], "default": "burn", "x-pool": true,
                    "x-opt-in": { "class": "glitch", "values": ["glitch-out"] },
                    "description": "One effect or a pool \"a|b\" (drip picks one per window). glitch-out needs opt_in glitch." },
-        "fire": { "type": "string", "examples": ["inferno", "spirit", "hellfire", "palette"], "default": "inferno" },
+        "fire": { "default": "inferno", "examples": ["inferno", "spirit", "hellfire", "palette", "rainbow", "custom"],
+                  "description": "Named fire or 2–4 RGB stops ordered from hot core to ember edge.",
+                  "anyOf": [{ "type": "string" },
+                            { "type": "array", "minItems": 2, "maxItems": 4,
+                              "items": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" } }] },
         "combo": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1, "description": "Number of Slime cuts." },
         "shatter_force": { "default": 0.5, "description": "Shatter throw strength. Calm is 0, Punchy is 0.5, and Violent is 1.",
                            "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 },
@@ -204,14 +208,14 @@
       }
     },
     "cursor": {
-      "type": "object", "additionalProperties": true,
+      "type": "object", "x-scope": "person", "additionalProperties": true,
       "properties": {
         "theme": { "type": "string", "default": "HyprBro-Rainbow",
                    "description": "Any installed cursor theme; a HyprBro-<Look> name selects that look (fit)." },
         "look": { "type": "string", "enum": ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice", "crosstalk"],
                   "default": "rainbow",
                   "description": "The deck's cursor look (fit). A look you pick with `bro cursor set` wins on every deck until `bro cursor set deck-default`." },
-        "size": { "type": "integer", "minimum": 8, "maximum": 256, "default": 48,
+        "size": { "type": "integer", "minimum": 16, "maximum": 128, "default": 48,
                   "description": "House style: big cursor. HyprBro-Rainbow has exact 48 px frames." },
         "stance": { "type": "string", "enum": ["regular", "goofy"], "default": "regular",
                     "description": "goofy = left-handed mirrored set (fit: theme HyprBro-Rainbow-Goofy)." },
@@ -240,7 +244,8 @@
                                      "description": "rain: falling phosphor glyphs over Hackerman's rain picture (rain/README.md). Shows only while the picture on screen is the deck's own rain art; another panel or your own pick stays still. blossoms: drifting cherry petals." } }
     },
     "fit": {
-      "type": "object", "additionalProperties": true,
+      "type": "object", "x-scope": "person", "additionalProperties": true,
+      "$comment": "x-scope person matches what Studio has saved since release (every deck); whether fonts, icons and app themes follow the person or the deck is an open owner taste call (2026-12-13).",
       "properties": {
         "icons": { "type": "string", "default": "HyprBro" },
         "gtk": { "type": "string", "default": "HyprBro" },

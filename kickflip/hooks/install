@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # kickflip hooks/install [--uninstall | --fragment] — build + install hypr-kickflip and write fragment 50-kickflip.lua.
-#   (default)   build from source (make build test install) unless a build for the installed Hyprland exists,
+#   (default)   build from source (make install) unless a build for the installed Hyprland exists,
 #               then write the fragment
 #   --fragment  only rewrite the fragment (deck/send hooks use this; HyprBro's loader auto-reloads on it)
 #   --uninstall remove the fragment and $HYPRBRO_LIB/kickflip
@@ -11,7 +11,7 @@
 # tier (potato: like chill).
 # A build is reused only if it was made for the installed Hyprland AND from the current kickflip sources
 # ($lib/source): a code update always rebuilds, then asks for one config reload so the loader swaps the plugin.
-# HYPRBRO_NO_LIVE=1 (tests): never talk to a running Hyprland. HYPRBRO_KICKFLIP_SKIP_TESTS=1 skips `make test`.
+# HYPRBRO_NO_LIVE=1 (tests): never talk to a running Hyprland. HYPRBRO_KICKFLIP_RELEASE_TESTS=1 also runs `make test`.
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
@@ -234,18 +234,23 @@ if [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then
 fi
 if [ "$need_build" = 1 ]; then
     if bro_dry_run; then
-        echo "would build: make -C $here build test install PREFIX=$lib (1-2 minutes)" >&2
+        echo "would build: make -C $here install PREFIX=$lib (1-2 minutes)" >&2
     else
         export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/kickflip"
         mkdir -p "$TMPDIR"
         jobs=$(nproc 2>/dev/null || echo 2)
         [ "$jobs" -gt 4 ] && jobs=4
         bro_say "  kickflip: building hypr-kickflip for your Hyprland (1-2 minutes)..."
-        nice -n 10 make -s -C "$here" build -j"$jobs" || bro_die "kickflip: build failed (output above)"
-        if [ "${HYPRBRO_KICKFLIP_SKIP_TESTS:-0}" != 1 ]; then
-            make -s -C "$here" test >"$TMPDIR/install-tests.log" 2>&1 || bro_die "kickflip: tests failed, not installed (log: $TMPDIR/install-tests.log)"
+        bdir=$(bro_build_dir kickflip) || exit 1   # the staged tree is read-only: build elsewhere, fresh
+        # The optional physics, hook and lint suite runs separately from the required .so check.
+        if [ "${HYPRBRO_KICKFLIP_RELEASE_TESTS:-0}" = 1 ]; then
+            # Expand TMPDIR inside the jail so the test cannot write to the staged source.
+            # shellcheck disable=SC2016
+            (cd "$HYPRBRO_ROOT" && tools/testguard run sh -c 'exec make -s -C kickflip BUILD="$TMPDIR/kickflip-tests" test') \
+                >"$TMPDIR/install-tests.log" 2>&1 || bro_die "kickflip: tests failed, not installed (log: $TMPDIR/install-tests.log)"
         fi
-        make -s -C "$here" install PREFIX="$lib" || bro_die "kickflip: make install failed"
+        nice -n 10 make -s -C "$here" BUILD="$bdir" -j"$jobs" install PREFIX="$lib" || bro_die "kickflip: make install failed"
+        bro_build_done "$bdir"
         built=1
     fi
 fi

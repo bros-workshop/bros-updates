@@ -449,12 +449,12 @@ def generate():
     }
     template = (ROOT / "lingo/tools/rescue.bash.in").read_text()
     guard = re.sub(r"%([A-Z_]+)%", lambda match: replacements[match[1]], template)
-    slot_aliases = {item["name"]: item.get("synonyms", {}) for item in data["items"] if item["kind"] == "slot"}
+    slot_aliases = {item["name"]: values.slot_synonyms(item.get("synonyms")) for item in data["items"] if item["kind"] == "slot"}
     synonyms = set()
     for phrase in data["items"]:
         if phrase["kind"] != "phrase":
             continue
-        words = tuple(shlex.split(phrase["run"]))
+        words = tuple(word for word in shlex.split(phrase["run"]) if word != "--all")  # scope is not part of the move
         if not words or not re.fullmatch(r"\{\w+\}", words[-1]):
             continue
         for spoken, value in slot_aliases.get(words[-1][1:-1], {}).items():

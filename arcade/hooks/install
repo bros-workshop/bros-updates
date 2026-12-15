@@ -31,15 +31,17 @@ done
 mkdir -p "$TMPDIR"
 cleanup_tmp() { local d; for d in "${made_tmp[@]}"; do rmdir "$d" 2>/dev/null || true; done; }
 trap cleanup_tmp EXIT
-src="$comp/build/hyprbro-arcade"
+src=""
 if bro_dry_run; then
-    echo "would build: nice -n 10 make -C $comp -j3 build/hyprbro-arcade" >&2
+    echo "would build: nice -n 10 make -C $comp -j3 BUILD=<fresh build dir>" >&2
 else
-    nice -n 10 make -s -C "$comp" -j3 build/hyprbro-arcade >/dev/null || bro_die "arcade: build failed (needs sdl3, mesa, pango, json-c: see component.json)"
+    bdir=$(bro_build_dir arcade) || exit 1   # the staged tree is read-only: build elsewhere, fresh
+    src="$bdir/hyprbro-arcade"
+    nice -n 10 make -s -C "$comp" BUILD="$bdir" -j3 "$src" >/dev/null || bro_die "arcade: build failed (needs sdl3, mesa, pango, json-c: see component.json)"
     [ -x "$src" ] || bro_die "arcade: build failed ($src missing)"
     "$src" --version >/dev/null 2>&1 || bro_die "arcade: the built binary does not run"
 fi
-[ -x "$src" ] && bro_put "$src" "$lib/hyprbro-arcade" 0755
+[ -x "$src" ] && { bro_put "$src" "$lib/hyprbro-arcade" 0755; bro_build_done "$bdir"; }
 for f in "$comp"/fonts/*/*; do
     [ -f "$f" ] && bro_put "$f" "$lib/fonts/${f#"$comp"/fonts/}" 0644
 done

@@ -1,0 +1,214 @@
+#!/usr/bin/python3 -IB
+"""testguard launcher: run test commands inside a disposable hyprbro test home.
+
+  tools/testguard run [--write-dir DIR] <command...>   run under a fresh sandbox inside the bubblewrap test jail
+  tools/testguard list               print test entry points, one per line
+  tools/testguard check              exit 0 if the environment is a valid sandbox
+  tools/testguard clean [BASE]       remove sandboxes under BASE whose owner has exited
+"""
+import os
+import pwd
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import testguard_check as tg  # noqa: E402
+
+REPO = os.path.dirname(HERE)
+INHERIT = ("PATH", "LANG", "USER", "WAYLAND_DISPLAY")
+USAGE = "usage: tools/testguard {run [--write-dir DIR] <command...> | list | check | clean [BASE]}"
+
+
+def default_base():
+    scratch = os.environ.get("HYPRBRO_TEST_SCRATCH")
+    if scratch:
+        return scratch
+    user = os.environ.get("USER") or pwd.getpwuid(os.getuid()).pw_name
+    workspace = "/srv/agent-workspace/%s/scratch" % user
+    return workspace if os.path.isdir(workspace) else "/tmp"
+
+
+REFUSAL = b"hyprbro test guard: refusing"
+LOST = ("hyprbro test guard: a child process lost the disposable environment "
+        "(see the refusal above); the runner must pass the sandbox into its jail")
+
+
+def call_watched(cmd, env):
+    """Run cmd with env, pass its stderr through line by line, and report whether a guard refusal went by."""
+    try:
+        proc = subprocess.Popen(cmd, env=env, stderr=subprocess.PIPE)
+    except OSError as err:
+        print("tools/testguard: %s: %s" % (cmd[0], err), file=sys.stderr)
+        return 127, False
+    lost = False
+    for line in proc.stderr:
+        sys.stderr.buffer.write(line)
+        sys.stderr.buffer.flush()
+        if REFUSAL in line:
+            lost = True
+    proc.stderr.close()
+    rc = proc.wait()
+    return (rc if rc >= 0 else 128 - rc), lost
+
+
+def run(cmd):
+    outputs = []
+    try:
+        while cmd[:1] == ["--write-dir"] and len(cmd) >= 2:
+            outputs.append(tg.write_dir(cmd[1]))
+            cmd = cmd[2:]
+    except (OSError, ValueError) as err:
+        print("hyprbro test guard: %s" % err, file=sys.stderr)
+        return 3
+    if not cmd or cmd[0] == "--write-dir":
+        print(USAGE, file=sys.stderr)
+        return 2
+    # Cleared for every command, including one passed straight through inside a sandbox.
+    for var in tg.GIT_LOCAL_VARS:
+        os.environ.pop(var, None)
+    try:
+        names = tg.allowed_names(os.environ)
+    except ValueError as err:
+        print("hyprbro test guard: %s" % err, file=sys.stderr)
+        return 3
+    if tg.violation(os.environ) is None and tg.sandbox_problem(os.environ) is None:
+        if outputs:
+            print("hyprbro test guard: --write-dir must be requested before entering the jail", file=sys.stderr)
+            return 3
+        rc, lost = call_watched(cmd, dict(os.environ))
+        return verdict(rc, lost)
+    activity = tg.busy_machine()
+    if activity:
+        print("%s is running, so try the tests again later." % activity, file=sys.stderr)
+        return 3
+    # Fail closed: no sandbox is made unless the jail can be built.
+    bwrap, reason = tg.find_jail(os.environ)
+    if reason:
+        print("hyprbro test guard: cannot build the test jail (%s); refusing to run unjailed" % reason,
+              file=sys.stderr)
+        return 3
+    display = os.environ.get("WAYLAND_DISPLAY", "")
+    parent_runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    parent_socket = ""
+    if "wayland" in names:
+        # A relative WAYLAND_DISPLAY names a socket under the parent's runtime dir.
+        parent_socket = display if display.startswith("/") else os.path.join(parent_runtime, display)
+        # A plain opt-out on a desktop shell would otherwise forward the live session.
+        # Resolve the directory too, so /var/run and indirect parent paths follow the same rule.
+        if tg._inside(os.path.realpath(parent_socket), "/run/user"):
+            print("hyprbro test guard: wayland requires a private test compositor outside /run/user",
+                  file=sys.stderr)
+            return 3
+        try:
+            is_socket = stat.S_ISSOCK(os.lstat(parent_socket).st_mode)
+        except OSError:
+            is_socket = False
+        if not display or not is_socket:
+            print("hyprbro test guard: HYPRBRO_TEST_ALLOW=wayland needs a parent WAYLAND_DISPLAY socket "
+                  "(found: %r); refusing to run" % (parent_socket or display), file=sys.stderr)
+            return 3
+    if "qemu-lock" in names:
+        lock = os.path.join(tg._real_home(), ".cache/hyprbro/qemu/vm.lock")
+        if not os.path.isfile(lock) or os.path.realpath(lock) != lock:
+            print("hyprbro test guard: qemu-lock needs an existing regular vm.lock file", file=sys.stderr)
+            return 3
+    base = default_base()
+    try:
+        sandbox = tg.make_sandbox(base)
+    except (OSError, ValueError) as err:
+        print("tools/testguard: cannot make sandbox: %s" % err, file=sys.stderr)
+        return 2
+    root = sandbox["HYPRBRO_TEST_SANDBOX"]
+    runtime = sandbox["HYPRBRO_TEST_RUNTIME"]
+    try:
+        env = {k: os.environ[k] for k in INHERIT if k in os.environ}
+        # Without the wayland opt-out the parent's compositor name means nothing in the jail.
+        env.pop("WAYLAND_DISPLAY", None)
+        env.update(sandbox)
+        env[tg.JAIL_VAR] = "1"
+        env["DBUS_SYSTEM_BUS_ADDRESS"] = "unix:path=%s" % os.path.join(runtime, tg.DBUS_SYSTEM_SOCKET)
+        env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=%s" % os.path.join(runtime, tg.DBUS_SESSION_SOCKET)
+        wayland = None
+        if "wayland" in names:
+            wayland = parent_socket
+            env["WAYLAND_DISPLAY"] = os.path.join(runtime, os.path.basename(parent_socket))
+        repo = tg.repo_top(os.getcwd(), REPO)
+        gitdir = tg.git_common_dir(repo)
+
+        def argv_for(argv_cmd):
+            return tg.jail_argv(bwrap, root, runtime, os.getuid(), repo=repo, gitdir=gitdir, net="net" in names,
+                                wayland=wayland, qemu_lock="qemu-lock" in names, marker=marker, cmd=argv_cmd, outputs=outputs)
+
+        # The jail sees only the read-only bind. Its private /tmp hides the writable source.
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir="/tmp") as fh:
+            marker = fh.name
+            fh.write(",".join(sorted(names)) + "\n" + root + "\n" + runtime + "\n")
+            fh.flush()
+            # Probe the same binds as the real run.
+            probe = subprocess.run(argv_for(["true"]), env=env, capture_output=True, text=True, timeout=60)
+            if probe.returncode != 0:
+                tail = (probe.stderr.strip().splitlines() or ["exit %d" % probe.returncode])[-1]
+                print("hyprbro test guard: cannot build the test jail (%s); refusing to run unjailed" % tail,
+                      file=sys.stderr)
+                return 3
+            rc, lost = call_watched(argv_for(cmd), env)
+    finally:
+        if os.environ.get("HYPRBRO_TEST_KEEP") != "1":
+            shutil.rmtree(root, ignore_errors=True)
+            shutil.rmtree(runtime, ignore_errors=True)
+        else:
+            print("hyprbro test guard: kept sandbox %s (runtime %s); remove it with: tools/testguard clean %s"
+                  % (root, runtime, os.path.realpath(base)), file=sys.stderr)
+    return verdict(rc, lost)
+
+
+def clean_cmd(args):
+    if len(args) > 1:
+        print(USAGE, file=sys.stderr)
+        return 2
+    base = args[0] if args else default_base()
+    if not os.path.isdir(base):
+        print("tools/testguard: not a directory: %s" % base, file=sys.stderr)
+        return 2
+    removed, notes = tg.clean(base)
+    for line in notes:
+        print(line)
+    for path in removed:
+        print("removed %s" % path)
+    return 0
+
+
+def verdict(rc, lost):
+    """A child that refused inside the jail means the runner dropped the sandbox: fail even if it exited 0."""
+    if lost:
+        print(LOST, file=sys.stderr)
+        return 3
+    return rc
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(USAGE, file=sys.stderr)
+        return 2
+    verb = argv[1]
+    if verb == "run":
+        return run(argv[2:])
+    if verb == "list":
+        for path in tg.entry_points(REPO):
+            print(path)
+        return 0
+    if verb == "check":
+        tg.guard()
+        return 0
+    if verb == "clean":
+        return clean_cmd(argv[2:])
+    print(USAGE, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

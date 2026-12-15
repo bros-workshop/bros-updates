@@ -86,6 +86,32 @@ namespace hyprdrip {
         return true;
     }
 
+    std::optional<SFire> parseFire(const std::string& src) {
+        const auto name = lower(trim(src));
+        SFire fire;
+        if (name == "inferno")
+            return fire;
+        if (name == "spirit" || name == "blue")
+            fire.variant = 1;
+        else if (name == "hellfire" || name == "green")
+            fire.variant = 2;
+        else if (name == "palette" || name == "deck" || name == "rainbow") {
+            fire.variant = 3;
+            fire.rainbow = name == "rainbow";
+        } else {
+            const auto colors = name == "custom" ? "#2affaa #a039ff" : name;
+            const auto stops = splitAny(colors, " \t,");
+            if (stops.size() < 2 || stops.size() > 4 ||
+                std::ranges::any_of(stops, [](const auto& stop) {
+                    return stop.size() != 7 || stop.front() != '#' ||
+                           stop.find_first_not_of("0123456789abcdef", 1) != std::string::npos;
+                }) || !parsePalette(colors, fire.stops))
+                return std::nullopt;
+            fire.variant = 4;
+        }
+        return fire;
+    }
+
     std::optional<SEffectSelection> parseSelection(const std::string& src, bool open) {
         const auto S = lower(trim(src));
         SEffectSelection selection;

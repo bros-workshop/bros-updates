@@ -1,26 +1,52 @@
 # BrOS updates
 
-## For Oz
+## Update an installed desktop
 
-The update badge, when available in Top Shelf, means Mike has a new BrOS release. Open a terminal and type `bro update check` to read what changed, then `bro update` to install it. BrOS verifies Mike's signature first. If it asks for an administrator password, use the password for your laptop. You don't need an account on the update host. You can turn on daily checks with `bro update auto on`. The check only looks for a release.
+The update badge, when available in Top Shelf, means a new BrOS release is available. Open a terminal and type `bro update check` to read what changed, then `bro update` to install it. BrOS verifies the release signature first. If it asks for an administrator password, use the password for your laptop. You don't need an account on the update host. You can turn on daily checks with `bro update auto on`. The check only looks for a release.
 
-If the terminal cannot find `bro`, run `~/.local/bin/bro update check`. If the check says it couldn't look up the update host, test the connection by opening the host in your browser. Complete any Wi-Fi sign-in or try a different network. If BrOS can read the release list but the download stalls, retry on another connection. Send Mike the exact error if it persists.
+If the terminal cannot find `bro`, run `~/.local/bin/bro update check`. If the check says it couldn't look up the update host, test the connection by opening the host in your browser. Complete any Wi-Fi sign-in or try a different network. If BrOS can read the release list but the download stalls, retry on another connection. Save the exact error if it persists.
 
-If the desktop acts up, press **Super+Ctrl+Alt+B** to trigger Bail and turn off effects. Run `bro update undo` to reinstall the preceding BrOS release. It can work offline and asks for your administrator password if needed. For a fixed release, undo also restores the system packages and boot files. If the machine can't boot or undo reports a recovery problem, give Mike the Snapper snapshot number printed during the update.
+If the desktop acts up, press **Super+Ctrl+Alt+B** to trigger Bail and turn off effects. Run `bro update undo` to reinstall the preceding BrOS release. It can work offline and asks for your administrator password if needed. For a fixed release, undo also restores the system packages and boot files. If the machine can't boot or undo reports a recovery problem, save the Snapper snapshot number printed during the update.
+
+When you undo from 12.2, BrOS saves decks and settings the older release can't use. For example, if you go back to 12.0 while riding Gamer Girl, you'll ride Golden Era there. When you update again, BrOS can bring back Gamer Girl and saved settings such as the Crosstalk cursor. If you choose a different deck on the older release, that deck stays selected. A replacement setting you chose there also takes priority.
+
+If undo stops while installing the older desktop, some files may come from each release. Look for a sign-in warning or run `bro update status`. In Studio, open **Updates**. If **Current version** says **Undo interrupted**, read the warning under **Last check**. Open a terminal and run `bro update` to finish recovery. Enter your administrator password if asked. Before the system switch, this puts back the desktop you were leaving. If the switch already started, BrOS verifies the system checkpoint before finishing the return. While the system version is unconfirmed, the desktop version alone cannot tell you which packages are installed.
+
+Starting with the 12.2 updater, if an update fails and BrOS has already restored your release, `bro update undo` tells you what happened. To try again, run `bro update`. To go back one release further, use the exact name BrOS shows, for example `bro go back to v2026.12.0`. In Studio, **Undo last update** can also offer that older release. Confirm only if you want to go back to the version shown. BrOS keeps only one release to go back to. On 12.0 and 12.1, undo after a failed update can still go back one more release.
 
 ### Update from a drive
 
-On BrOS 12.1 or later, open the USB drive in Files to mount it, then run `bro update` on Stable. Put the signed `BrOS-vYYYY.M.P.bundle` at the top level of the drive. BrOS verifies the newest bundle it finds with the same release key it uses online. If verification fails, BrOS stops and tells you why. Eject the drive to use the usual online update. The first update from BrOS 12.0 uses the configured online source because 12.0's updater cannot read these bundles.
+On 12.0 or 12.1, eject the update drive and run `bro update` online. 12.0 has no drive reader. The 12.1 reader cannot load the new bundle. Once you have 12.2 or later, you can use a drive for future updates.
+
+On Stable, put the signed `BrOS-vYYYY.M.P.bundle` at the top level of the USB drive.
+Open the drive in Files to mount it, then run `bro update`. BrOS verifies the newest
+bundle with the same release key it uses online. If verification fails, BrOS stops
+and tells you why. Eject the drive to return to online updates.
+
+### Updates that need an intermediate release
+
+BrOS 12.2 can install a required intermediate release and continue to your
+requested release in one update. The updater verifies the entire signed
+route and asks you to confirm it once. The system may still ask for your
+administrator password at each protected step. On a drive, put the signed
+bundle for each named release beside the final bundle. BrOS will tell you
+which bundle is missing before installing anything.
+
+If a route stops between releases, run `bro update` again to continue
+without another confirmation. If a release was interrupted mid-install,
+follow the updater's recovery message first. `bro update undo` cancels
+remaining steps and restores one release at a time. Each step has its own
+system checkpoint. Published 12.0 and 12.1 can install 12.2 directly.
 
 If the drive also contains the release's matching Show Off archive, BrOS checks it before installing the clips. You can still play the classic reel when the new clips are missing. `bro update undo` works the same way after an update from a drive.
 
-## For Mike
+## For release maintainers
 
 ### Set up the first release
 
 1. Start with a reviewed public checkout and a clean baseline. Follow `docs/PUBLISHING.md` in the private repository. Create the public Git account and an empty repo. Use its anonymous HTTPS clone URL as the single update source. Set a separate authenticated push URL if needed.
 2. Run `bin/bro ship keygen` in that checkout. SSH asks for a passphrase. The private key lives under `${XDG_STATE_HOME:-$HOME/.local/state}/hyprbro/updates/signing/`. Back it up offline. Commit only `core/update/allowed_signers`, the public trust file. Match the key fingerprint on the USB to your original with `ssh-keygen -lf <key.pub>`. Treat this signing key and the firmware signing keys as separate things.
-3. Build Oz's stick using the committed, vetted baseline. Its bundle and initial installed release must represent the same commit. For an installer with a known source, pass `--update-source "$public_https_clone_url"` to `bro install`. Otherwise use `bro update set-source "$public_https_clone_url"` on first login. `bro about` reports the channel and source. If this baseline predates the committed signers file, give Oz your public key independently and use `bro update trust <key.pub>`. Changing the URL does not change an established trust anchor. If the anchor file is lost after an update, re-enroll the key from your verified copy.
+3. Build the stick using the committed, vetted baseline. Its bundle and initial installed release must represent the same commit. For an installer with a known source, pass `--update-source "$public_https_clone_url"` to `bro install`. Otherwise use `bro set the update source to "$public_https_clone_url"` on first login. `bro about` reports the channel and source. If this baseline predates the committed signers file, give the recipient your public key independently and use `bro update trust <key.pub>`. Changing the URL does not change an established trust anchor. If the anchor file is lost after an update, re-enroll the key from your verified copy.
 
 ### Cut and test a release
 
@@ -35,8 +61,8 @@ If the drive also contains the release's matching Show Off archive, BrOS checks 
    gh release edit v2026.12.0 --repo bros-workshop/bros-updates --draft=false --verify-tag
    curl -fsSL https://github.com/bros-workshop/bros-updates/releases/download/v2026.12.0/showoff-assets-6c666ba05cdb.tar | sha256sum   # 6c666ba05cdb08aaccc9c0fb0cb9f24a26b650e841230815fc12403efedb185d
    ```
-3. To rehearse without a host, run the local-bare-repository updater suite shown below. Use another checkout and an update-capable test installation to dogfood. After publishing, use `bro update check` and `bro update --to v2026.11.1` there before telling Oz to apply. Check `bro about` and `bro doctor` after loading the desktop, try `bro update undo`, and reinstall the candidate. Exercise boot and snapshot recovery on each edition you plan to support. Keep your publishing checkout on its branch.
-4. Set the publisher's public fetch URL with `bin/bro update set-source "$public_https_clone_url"`. With the remote named `public`, run `bin/bro ship --push public` to publish the tag you already cut. It verifies the tag at HEAD and pushes the branch and exact tag together. The host must support atomic pushes. For a one-command cut and push after normal qualification, use `bin/bro ship public --notes "$notes"`. Keep earlier public release commits and tags reachable so existing installations can negotiate from their signed base and download only missing objects.
+3. To rehearse without a host, run the local-bare-repository updater suite shown below. Use another checkout and an update-capable test installation to dogfood. After publishing, use `bro update check` and `bro update --to v2026.11.1` there before recommending the update. Check `bro about` and `bro doctor` after loading the desktop, try `bro update undo`, and reinstall the candidate. Exercise boot and snapshot recovery on each edition you plan to support. Keep your publishing checkout on its branch.
+4. Set the publisher's public fetch URL with `bin/bro set the update source to "$public_https_clone_url"`. With the remote named `public`, run `bin/bro ship --push public` to publish the tag you already cut. It verifies the tag at HEAD and pushes the branch and exact tag together. The host must support atomic pushes. For a one-command cut and push after normal qualification, use `bin/bro ship public --notes "$notes"`. Keep earlier public release commits and tags reachable so existing installations can negotiate from their signed base and download only missing objects.
 
 ```bash
 test_home=$(mktemp -d)
@@ -44,18 +70,18 @@ env -i HOME="$test_home" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 HYPRBRO_NO_LIVE=1 \
   bash core/test/run.sh update release
 ```
 
-Stable is the default. It selects the newest eligible numbered tag, verifies that the signed tag name matches the advertised name and signed tree's `VERSION`, and rejects unsigned or unknown signers. A bad newest tag fails closed. `bro update --to TAG` explicitly selects a signed release and may downgrade. `bro update set-channel edge` uses the committed HEAD of `~/.local/src/hyprbro` (or `HYPRBRO_REPO`). Edge installs the registered desktop components offline with `--adopt` and takes a Snapper snapshot. It leaves system packages, pacman configuration, and the checkout in place. Commit or put aside changes to install files before applying. `bro update status` compares the running commit with the checkout and the public Stable tag when the local Git history supports it. `bro update undo` restores the preceding desktop release. Run `bro update set-channel stable` to resume signed updates.
+Stable is the default. It selects the newest eligible numbered tag, verifies that the signed tag name matches the advertised name and signed tree's `VERSION`, and rejects unsigned or unknown signers. A bad newest tag fails closed. `bro update --to TAG` explicitly selects a signed release and may downgrade. `bro use the edge update channel` uses the committed HEAD of `~/.local/src/hyprbro` (or `HYPRBRO_REPO`). Edge installs the registered desktop components offline with `--adopt` and takes a Snapper snapshot. It leaves system packages, pacman configuration, and the checkout in place. Commit or put aside changes to install files before applying. `bro update status` compares the running commit with the checkout and the public Stable tag when the local Git history supports it. `bro update undo` restores the preceding desktop release. Run `bro use the stable update channel` to resume signed updates.
 
 ### Prepare an update drive
 
-From the reviewed publishing checkout, package the existing signed release tag in a self-contained Git bundle with one ref. For example:
+From the reviewed publishing checkout at the signed release commit, package its tag in a self-contained Git bundle with one ref:
 
 ```bash
-tag=v2026.12.2
+tag=$(git describe --exact-match --match 'v[0-9]*' HEAD)
 git bundle create --version=2 "/path/to/mounted/drive/BrOS-${tag}.bundle" "refs/tags/$tag"
 ```
 
-Use a full checkout with the tag's history and keep the bundle within 256 MiB. Copy it to the top level of a mounted removable block volume. If available, put the `showoff-assets-<hash>.tar` named by that release's `showoff/assets.release` beside it. Any required package artifacts must be in the release itself for installation without a connection. Two distinct signed tags for the same newest version are a conflict. Keep only the intended release on the mounted drives.
+Use a full checkout with the tag's history (not a shallow clone). A machine on 12.2 or later accepts a drive bundle of up to 4,294,967,295 bytes, and the online update's one-commit pack of the same size; it needs free space on the computer of about twice the bundle plus a safety margin, and says so plainly if it is short. `core/test/test_update_drive_bundle.py` builds this bundle with the command above on every release check. Copy it to the top level of a mounted removable block volume. If available, put the `showoff-assets-<hash>.tar` named by that release's `showoff/assets.release` beside it. Any required package artifacts must be in the release itself for installation without a connection. Two distinct signed tags for the same newest version are a conflict. Keep only the intended release on the mounted drives.
 
 ### Fixed releases
 
@@ -73,6 +99,20 @@ flatpak install --user flathub APP_ID
 ```
 
 Run `bro update undo` to restore the previous desktop, packages, system files and boot files together. You can apply the same release or a newer one afterward. Your documents and Steam library stay in place.
+
+The update record (`~/.local/state/hyprbro/updates/releases.json`) keeps one release to go back to, so it stays the same size however many updates run, and a second `bro update undo` in a row refuses. If an update, an undo or the sign-in repair ever stops with "Unsupported desktop checkpoint file" naming that file, the record grew too large on a release before 12.2. Compact it with the line below, then run the sign-in repair again (`systemctl --user restart bros-promotion-login.service`, or sign out and back in), then run `bro update`:
+
+```bash
+f=~/.local/state/hyprbro/updates/releases.json; jq -c 'del(.previous.restore_previous, .pending.old.restore_previous, .current.managed)' "$f" > "$f.new" && chmod 600 "$f.new" && mv "$f.new" "$f"
+```
+
+On a release before 12.2, if an update retried after a power cut prints many compile errors while installing Bouncer (in `src/wl.c`) and then says "Update failed. Restored the previous BrOS release.", the cut left Bouncer's half-built files behind. Remove that build folder, then run `bro update` again:
+
+```bash
+rm -rf ~/.local/lib/hyprbro/release/*/bouncer/build
+```
+
+On 12.0 or 12.1, if `bro update undo` stops while installing LongBoard with "no deck called …" or "… is not one of …", you chose something on the newer release that the older one does not have: a deck, or a setting value such as a cursor look. Choose one the older release has: ride a deck it lists (for example `bro ride golden era`), or set that setting to one of the values the message lists (for example `bro cursor set rainbow`). That command may complain that the desktop did not respond; the choice is still saved, so ignore the complaint. Then run `bro update undo` again. A forward `bro update` works again afterward.
 
 When the original stick updater rolls back a failed first update, it reruns its own hooks and regenerates its boot files. Fixed-release undo restores the saved boot files byte for byte before you restart.
 

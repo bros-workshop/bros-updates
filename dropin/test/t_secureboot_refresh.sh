@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Exercise the real Limine install and removal paths with a disposable ESP and signing tools.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)

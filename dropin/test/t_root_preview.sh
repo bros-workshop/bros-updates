@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # The core preview calls the root hook without --dry-run, in a user namespace.
 # Its theme trees can be mountpoints and its uid 0 cannot read the real root's private ESP.
 set -euo pipefail

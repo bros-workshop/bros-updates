@@ -601,6 +601,7 @@ local function swatch(kind)
   if kind == "heat" then cols = { H.pal.good, H.pal.warn, H.pal.bad }
   elseif kind == "accent" then cols = { H.pal.accent, H.pal.accent2 }
   elseif kind == "split" then cols = { H.pal.rainbow[7], H.pal.rainbow[5], H.pal.rainbow[3], H.pal.rainbow[1] }
+  elseif type(kind) == "string" and string.match(kind, "^#%x%x%x%x%x%x$") then cols = { kind }
   else cols = H.pal.rainbow end
   local segs = {}
   for i, c in ipairs(cols) do segs[i] = ui.box({ width = 22 / #cols, height = 6, fill = c, softness = 1 }) end
@@ -879,10 +880,11 @@ local function outputControl(opt, pg)
   return ui.column({ gap = 5 }, rows)
 end
 
-local function playEvent(key)
+local function playEvent(key, choice)
   if st.playingEvent then return end
   st.note, st.playingEvent = nil, true
-  local ok = noctalia.runAsync(bro({ "bro", "boombox", "try", key }), H.guarded("audition sound", function(r)
+  local args = if choice == nil then { "bro", "boombox", "try", key } else { "bro", "boombox", "preview", key, choice }
+  local ok = noctalia.runAsync(bro(args), H.guarded("audition sound", function(r)
     st.playingEvent = false
     if r.exitCode ~= 0 then st.note = errLine(r, "couldn't play this sound") end
     if open then render() end
@@ -900,8 +902,11 @@ local function control(opt)
   local idx = opt._idx
   -- `"try": false` on an option: no play buttons on its choices even when the page can try
   local canTry = st.live ~= nil or (type(m.try) == "table" and opt.try ~= false)
+  local bruddySound = pg.id == "boombox" and string.sub(opt.key, 1, 7) == "bruddy-"
   local function previewChoice(c)
-    if st.live then liveDraft(opt.key, c.value, true) else try(opt, c, idx) end
+    if bruddySound then playEvent(opt.key, c.value)
+    elseif st.live then liveDraft(opt.key, c.value, true)
+    else try(opt, c, idx) end
   end
   if opt.type == "toggle" then
     local on = v == true
@@ -911,7 +916,9 @@ local function control(opt)
       table.insert(items, H.star(12))
       table.insert(items, H.label(if pick then "BrOS pick: On" else "BrOS pick: Off", 9, "on_surface_variant", "medium"))
     end
-    if pg.id == "boombox" and opt.key ~= "enabled" then
+    if bruddySound then
+      table.insert(items, H.iconButton("player-play", function() playEvent(opt.key, "on") end, false, "Play " .. tostring(opt.label)))
+    elseif pg.id == "boombox" and opt.key ~= "enabled" then
       table.insert(items, H.iconButton("player-play", function() playEvent(opt.key) end, false, "Play " .. tostring(opt.label)))
     end
     return ui.row({ gap = 6, align = "center" }, items)
@@ -1191,7 +1198,7 @@ local function control(opt)
         end, colors[i])
       end
       for i, color in ipairs(colors) do
-        swatches[i] = chip(key .. ":color:" .. i, color, false, function() pickStop(i) end, nil,
+        swatches[i] = chip(key .. ":color:" .. i, color, false, function() pickStop(i) end, { swatch = color },
           if i == 1 then "Pick core color" elseif i == #colors then "Pick edge color" else "Pick middle color")
       end
       if #colors < opt.max_items then

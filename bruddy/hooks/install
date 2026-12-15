@@ -22,7 +22,7 @@ root=$(bro_release_root)
 bro_put "$HYPRBRO_ROOT/bruddy/customize/bruddy.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/bruddy.json"
 bro_put_text "$units/$unit" <<UNIT
 [Unit]
-Description=Bruddy desktop companion
+Description=Little Bro desktop companion
 PartOf=graphical-session.target
 After=graphical-session-pre.target
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # topshelf/test/notify-style-test.sh - who shows notifications (notify_style) and the Prism toast wiring, offline.
 #   generator: capability absent / marker / status flag x every notify_style; island snapshots; migration; no island filter under Prism; the marker parser
 #   bro shelf: notify_style validation, the island_events chip kept in step, Studio facts (notice, migration)
@@ -9,12 +10,9 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$(dirname "$HERE")")"
-REAL_HOME="$(getent passwd "$(id -un)" | cut -d: -f6)"
-export TMPDIR="$REAL_HOME/.cache/hyprbro/tmp/topshelf"
-mkdir -p "$TMPDIR"
 SB="${TS_NOTIFYTEST:-$TMPDIR/notifytest}"
 rm -rf "$SB"; mkdir -p "$SB/home/.config/noctalia" "$SB/bin" "$SB/st/hold/peaceout"
-RUN=$(mktemp -d "$TMPDIR/rt.XXXX")   # a short path: AF_UNIX socket paths stop at 108 bytes
+RUN=$(mktemp -d "$HYPRBRO_TEST_RUNTIME/ts.XXXX")   # a short path: AF_UNIX socket paths stop at 108 bytes
 trap 'rm -rf "$RUN"' EXIT
 H="$SB/home"; GEN="$ROOT/topshelf/tools/gen-noctalia.py"; FIX="$HERE/fixtures/notify-style"
 DECK="$HERE/fixtures/deck-spirit.json"

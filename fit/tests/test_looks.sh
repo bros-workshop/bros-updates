@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # fit/tests/test_looks.sh — the cursor looks and `bro cursor`, in a throwaway HOME (env -i, all XDG_* inside it).
-# No compositor: builds run synchronously (HYPRBRO_NO_LIVE=1). The live flip is tests/nested_flip.sh.
+# No compositor: builds run synchronously (HYPRBRO_NO_LIVE=1). The live animation witness is tests/nested_animation.sh.
 #   - every look builds both stances, every shape loads through libXcursor + libhyprcursor
 #   - goofy = mirrored hotspot (decoded from the files), both motion variants keep the hotspot fixed
 #   - list / set / size / stance / get / status, the old flag form (+ session-only without --save)
 #   - choices count for every deck (a per-deck override is replaced), survive a ride to another deck
 #   - env drop-in, X11 fallback, GTK settings.ini and the Hyprland fragment name the new theme
-#   - the rainbow keeps its names; uninstall removes every look; canary on the real home
+#   - the rainbow keeps its names; uninstall removes every look
 set -uo pipefail
 FIT="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(dirname "$FIT")"
 T="$HOME/.cache/hyprbro/tmp/fit/looks"
 rm -rf "$T"; mkdir -p "$T/home" "$T/tmp"
 H="$T/home" C="$T/home/.config" I="$T/home/.local/share/icons"
-. "$FIT/tests/canary.sh"
-CANARY=$(fit_canary)
 P=0 F=0
 ok() { P=$((P + 1)); echo "  ok   $*"; }
 bad() { F=$((F + 1)); echo "  FAIL $*"; }
@@ -168,6 +167,5 @@ env -i PATH="/usr/bin:/bin" HOME="$H" XDG_CONFIG_HOME=/tmp/elsewhere HYPRBRO_ROO
 "${E[@]}" "$FIT/hooks/install" --uninstall >/dev/null 2>&1
 left=$(find "$I" -maxdepth 1 -name 'HyprBro*' -printf '%f ' 2>/dev/null || true)
 [ -z "$left" ] && ok "uninstall removes every look" || bad "left after uninstall: $left"
-[ "$(fit_canary)" = "$CANARY" ] && ok "real ~/.config untouched (canary)" || bad "REAL HOME CHANGED"
 echo "== $P ok, $F failed"
 exit $(( F > 0 ))

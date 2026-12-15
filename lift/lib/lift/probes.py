@@ -354,6 +354,24 @@ class Battery:
             return None
         return {p.name: self.h.read(p / "status") or "Unknown" for p in bats}
 
+    def remaining_wh(self):
+        """Energy remaining at the current charge, where every pack reports a usable value."""
+        packs = self._batteries()
+        if not packs or not any(self.h.read(p / "status") == "Discharging" for p in packs):
+            return None
+        total = 0.0
+        for pack in packs:
+            energy = self.h.read_int(pack / "energy_now")
+            if energy is not None and energy >= 0:
+                total += energy / 1e6
+                continue
+            charge = self.h.read_int(pack / "charge_now")
+            voltage = self.h.read_int(pack / "voltage_now")
+            if charge is None or voltage is None or charge < 0 or voltage <= 0:
+                return None
+            total += charge * voltage / 1e12
+        return total or None
+
     def detect(self):
         bats = self._batteries()
         if not bats:
@@ -444,9 +462,11 @@ class DrmClients:
                 if not drv:
                     continue
                 cid = kv.get("drm-client-id", fd)
-                if (drv, cid) in seen:
+                device = kv.get("drm-pdev")
+                client = (drv, device, cid)
+                if client in seen:
                     continue
-                seen.add((drv, cid))
+                seen.add(client)
                 ent = res.setdefault(int(pid), {"comm": self.h.read(pdir / "comm", "?"), "clients": {}})
                 eng, cyc, tot = {}, {}, {}
                 for k, v in kv.items():
@@ -459,7 +479,7 @@ class DrmClients:
                         cyc[k[len("drm-cycles-"):]] = int(num)
                     elif k.startswith("drm-total-cycles-"):
                         tot[k[len("drm-total-cycles-"):]] = int(num)
-                ent["clients"][(drv, cid)] = {"driver": drv, "pdev": kv.get("drm-pdev"), "eng": eng, "cyc": cyc, "tot": tot}
+                ent["clients"][client] = {"driver": drv, "pdev": device, "eng": eng, "cyc": cyc, "tot": tot}
         return res
 
     def detect(self):
@@ -479,6 +499,8 @@ class DrmClients:
     @staticmethod
     def busy_ns(c0, c1, dt):
         """(gfx_ns, all_ns) spent between two snapshots of one client."""
+        if c1["driver"] in ("nvidia", "nvidia-drm"):
+            return 0.0, 0.0
         gfx_names = GFX_ENGINES.get(c1["driver"])
         gfx = alln = 0.0
         for e, v in c1["eng"].items():

@@ -1,25 +1,22 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # fluid/test/hellfire.sh — Hellfire's offscreen checks (headless fxbook in a throwaway home; nothing live).
 #
 #   fluid/test/hellfire.sh [FXBOOK]     default: fluid/tools/fxbook (built here with `make -C fluid fxbook`)
 #
 # Manifest == compiled params, presets in range, renders (torch, plume, wake, scorch), settles with the torch off once
 # the trail has healed, pilot light drops to 8 fps, chill is cheaper, the distortion strip has no hard edges, GPU budget,
-# previews exist,
-# and a canary on the real ~/.config/cursor-fluid. Exit 0 = all passed.
+# previews exist. Exit 0 = all passed.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 fluid=$(dirname "$here")
 repo=$(dirname "$fluid")
-REAL_HOME=$HOME
 FXB=${1:-$fluid/tools/fxbook}
 if [ -z "${1:-}" ]; then nice -n 10 make -s -C "$fluid" fxbook >/dev/null || { echo "hellfire: fxbook build failed"; exit 2; }; fi
 W=$(mktemp -d "${TMPDIR:-/tmp}/hellfire-test.XXXXXX")
 [ -n "${KEEP:-}" ] || trap 'rm -rf "$W"' EXIT
 pass=0 fail=0
 check() { local what=$1; shift; if "$@" >/dev/null 2>&1; then pass=$((pass + 1)); echo "  ok   $what"; else fail=$((fail + 1)); echo "  FAIL $what"; fi; }
-canary() { find "$REAL_HOME/.config/cursor-fluid" -maxdepth 1 -type f -printf '%p %s %T@\n' 2>/dev/null | sort; }
-canary >"$W/canary.before"
 h=$W/home
 mkdir -p "$h/.config" "$h/.local/state" "$h/.cache" "$h/.local/share"
 python3 -I -c 'import sys; from PIL import Image; Image.new("RGB", (1920, 1080)).save(sys.argv[1])' "$W/black.png"
@@ -167,7 +164,5 @@ for p in re.findall(r"\{root\}/(fluid/previews/[^\"]+)", s):
     assert os.path.exists(os.path.join(os.path.dirname(f), p)), p
 PY
 
-canary >"$W/canary.after"
-check "real ~/.config/cursor-fluid untouched" cmp -s "$W/canary.before" "$W/canary.after"
 echo "hellfire tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

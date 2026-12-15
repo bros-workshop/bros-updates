@@ -9,6 +9,7 @@ import argparse
 import ast
 import glob
 import importlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -272,7 +273,58 @@ def check(cat=None) -> list[str]:
         if it["id"] in seen:
             probs.add(it["src"], f"duplicate id {it['id']} (also in {seen[it['id']]})")
         seen[it["id"]] = it["src"]
+    check_scope(probs, phrases=cat.of_kind("phrase"))
     return list(probs)
+
+
+def _studio_all_deck_keys(pages) -> dict:
+    """{full deck key: page file} for every Studio option whose effective `bro deck set` template saves with --all."""
+    found = {}
+    for path, page in pages:
+        store = page.get("store") or {}
+        for section in page.get("sections") or []:
+            for opt in (section.get("options") or []) if isinstance(section, dict) else []:
+                if not isinstance(opt, dict) or not isinstance(opt.get("key"), str) or opt.get("type") in ("action", "readonly"):
+                    continue
+                template = opt.get("set", store.get("set"))
+                if (isinstance(template, list) and template[:3] == ["bro", "deck", "set"] and "--all" in template
+                        and len(template) > 3 and isinstance(template[3], str)):
+                    found[template[3].replace("{key}", opt["key"])] = path
+    return found
+
+
+def check_scope(probs, pages=None, index=None, scope=None, phrases=()):
+    """Studio saves some deck keys for every deck: the deck schema must call them person-scoped, and every
+    `bro set|reset AREA NAME` row that runs `deck set|unset` on a person-scoped key must say --all too."""
+    from . import setting_catalog
+    scope = scope or setting_catalog._scope
+    if pages is None:
+        pages = [(p, json.loads(p.read_text())) for p in sorted(env.ROOT.glob("*/customize/*.json"))]
+    index = index or setting_catalog.load()
+    keys = _studio_all_deck_keys(pages)
+    for key, path in sorted(keys.items()):
+        where = env.tilde(path)
+        if scope(key) != "person":
+            probs.add(where, f"Studio saves {key} for every deck but the deck schema does not declare it person-scoped (x-scope)")
+    for area_name, data in index["areas"].items():
+        if area_name == "deck":
+            continue
+        for row in data["keys"].values():
+            for verb, command in (("set", "set"), ("reset", "unset")):
+                argv = row["actions"].get(verb) or []
+                if argv[:2] != ["deck", command] or len(argv) < 3:
+                    continue
+                key = next(word for word in argv[2:] if word != "--all")
+                if (key in keys or scope(key) == "person") and "--all" not in argv:
+                    probs.add(f"setting-index {area_name} {row['key']}",
+                              f"Studio saves {key} for every deck but `bro {verb} {area_name} {row['key']}` saves it for one deck")
+    for phrase in phrases:
+        words = phrase.get("run", "").split()
+        rest = [word for word in words[2:] if word != "--all"]
+        if words[:2] in (["deck", "set"], ["deck", "unset"]) and rest and "--deck" not in words and "--all" not in words:
+            if rest[0] in keys or scope(rest[0]) == "person":
+                probs.add(f"{phrase.get('src', '?')} phrase {(phrase.get('say') or ['?'])[0]!r}",
+                          f"`{phrase['run']}` saves {rest[0]} for one deck, but it is yours on every deck: add --all")
 
 
 def _check_source(cat, p, it, spec, files, by_file, probs):
@@ -364,8 +416,13 @@ def _check_argparse(cat, p, it, tree, exe, probs):
 
     def rec(path: str, node: dict, item: dict):
         doc_subs = {c["path"].split()[-1]: c for c in cat.children(path, include_hidden=True)}
+        legacy = {alias.rsplit(" ", 1)[-1]: c for c in doc_subs.values() for alias in c.get("legacy_aliases", [])
+                  if alias.rpartition(" ")[0] == path}
         for name, sub in node["subs"].items():
             c = doc_subs.get(name)
+            if not c and name in node["hidden"] and name in legacy:
+                rec(f"{path} {name}", sub, legacy[name])
+                continue
             if not c:
                 probs.add(where, f"the CLI has `bro {path} {name}`, the catalog doesn't document it")
                 continue

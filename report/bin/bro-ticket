@@ -1,0 +1,12 @@
+#!/usr/bin/env -S python3 -IB
+# bro-help: report a problem or find your saved BrOS tickets
+import os
+from pathlib import Path
+import sys
+
+root = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(root / directory) for directory in ("report/tickets", "report/lib", "pipeup/lib")]
+from app import CATEGORIES, main
+
+category = os.environ.get("HYPRBRO_TICKET_CATEGORY", "general")
+raise SystemExit(main(category=category if category in CATEGORIES else "general"))

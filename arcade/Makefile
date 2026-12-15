@@ -1,8 +1,9 @@
 # BrOS Arcade - native C11 + SDL3 + GLES3 + pangocairo.
-#   make            build/hyprbro-arcade
+#   make            $(BUILD)/hyprbro-arcade
 #   make test       logic unit tests + a headless render smoke test (SDL offscreen + EGL)
 #   make shots      re-render the stills/animations in shots/ (needs ffmpeg + img2webp/magick)
 #   make install PREFIX=$(HYPRBRO_LIB)/arcade
+BUILD ?= build
 PKGS    := sdl3 glesv2 egl pangocairo fontconfig json-c
 CC      ?= cc
 CFLAGS  ?= -O2 -g
@@ -15,14 +16,19 @@ PREFIX  ?= $(HOME)/.local/lib/hyprbro/arcade
 
 LOGIC   := grind_logic night_logic shatter_logic skate_logic
 APP     := main gfx store fx sfx icons grind night shatter skate
-LOBJ    := $(LOGIC:%=build/obj/%.o)
-AOBJ    := $(APP:%=build/obj/%.o)
+LOBJ    := $(LOGIC:%=$(BUILD)/obj/%.o)
+AOBJ    := $(APP:%=$(BUILD)/obj/%.o)
 HDR     := $(wildcard src/*.h)
 
-all: build/hyprbro-arcade
+# test guard (docs/TEST-GUARD.md): refuse test targets outside a disposable home, before any prerequisite builds
+ifneq ($(filter test%,$(MAKECMDGOALS)),)
+$(if $(shell "$(CURDIR)/../tools/testguard" check >/dev/null 2>&1 && echo ok),,$(error hyprbro test guard: refusing to run outside a disposable home; run it as: tools/testguard run make $(MAKECMDGOALS)))
+endif
+
+all: $(BUILD)/hyprbro-arcade
 
 # Older builds wrote directly to these paths and could leave a newer, empty target.
-empty_outputs := $(shell for f in $(AOBJ) $(LOBJ) build/hyprbro-arcade build/test_logic; do \
+empty_outputs := $(shell for f in $(AOBJ) $(LOBJ) $(BUILD)/hyprbro-arcade $(BUILD)/test_logic; do \
     if test -f "$$f" && ! test -s "$$f"; then echo "$$f"; fi; done)
 ifneq ($(strip $(empty_outputs)),)
 $(empty_outputs): force-rebuild
@@ -35,27 +41,28 @@ define build_output
     $(CC) $(CFLAGS) $(1) -o "$$tmp"; test -s "$$tmp"; mv -f "$$tmp" "$@"
 endef
 
-build/obj/%.o: src/%.c $(HDR)
-	@mkdir -p build/obj
+$(BUILD)/obj/%.o: src/%.c $(HDR)
+	@mkdir -p $(BUILD)/obj
 	$(call build_output,$(BASE) $(shell pkg-config --cflags $(PKGS)) -c $<)
 
-build/hyprbro-arcade: $(AOBJ) $(LOBJ)
+$(BUILD)/hyprbro-arcade: $(AOBJ) $(LOBJ)
 	$(call build_output,$(LDFLAGS) $(AOBJ) $(LOBJ) $(shell pkg-config --libs $(PKGS)) -lm)
 
-build/test_logic: test/test_logic.c $(LOBJ) $(HDR)
+$(BUILD)/test_logic: test/test_logic.c $(LOBJ) $(HDR)
 	$(call build_output,$(BASE) test/test_logic.c $(LOBJ) -lm)
 
-test: build/test_logic build/hyprbro-arcade
+test: $(BUILD)/test_logic $(BUILD)/hyprbro-arcade
+	@"$(CURDIR)/../tools/testguard" check
 	./build/test_logic
 	python3 -I test/test_send_rules.py
 	./test/test_icons.sh
 	./test/render_smoke.sh
 
-install: build/hyprbro-arcade
-	install -Dm755 build/hyprbro-arcade $(PREFIX)/hyprbro-arcade
+install: $(BUILD)/hyprbro-arcade
+	install -Dm755 $(BUILD)/hyprbro-arcade $(PREFIX)/hyprbro-arcade
 	for f in fonts/*/*; do install -Dm644 "$$f" "$(PREFIX)/$$f"; done
 
 clean:
-	rm -rf build
+	rm -rf $(BUILD)
 
 .PHONY: all test install clean

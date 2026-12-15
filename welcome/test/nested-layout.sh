@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Every chapter, every options page, at 1280x720 logical (1920x1080 at scale 1.5) and at 1920x1080 logical:
 # no option label may be covered by the coach card's header, lil bro, the gem rail, the footer, the pager or a toast,
 # cut off by the options area, elided, or off screen (test/layout_check.py on Welcome's own `measure` snapshot).
@@ -16,7 +17,6 @@ fails=0 checks=0
 ok() { printf '  ✓ %s\n' "$*"; }
 no() { printf '  ✗ %s\n' "$*"; fails=$((fails + 1)); }
 world_setup "$OUT/world"
-canary "$OUT/canary.before"
 nested_start "$OUT" "$SB" "$here/nested.lua" 1920x1080 1.5 || exit 1
 trap 'nested_stop' EXIT
 N=(WAYLAND_DISPLAY="$NSOCK" HYPRLAND_INSTANCE_SIGNATURE="$NSIG" HYPRBRO_HYPR_SIG="$NSIG" HYPRBRO_NO_LIVE=0)
@@ -123,8 +123,6 @@ echo "== 1920x1080 at scale 1"
 size 1920x1080 1; sweep 1920x1080
 ipc quit >/dev/null 2>&1; sleep 0.8
 while IFS= read -r line; do no "QML: $line"; done < <(grep -m5 -E "TypeError|ReferenceError|Cannot read|unavailable" "$OUT/welcome.log")
-canary "$OUT/canary.after"
-cmp -s "$OUT/canary.before" "$OUT/canary.after" && ok "canary: the real home is untouched" || no "CANARY CHANGED"
 echo
 [ $fails = 0 ] && echo "welcome layout: all $checks snapshots passed" || echo "welcome layout: $fails failed ($checks snapshots)"
 exit $((fails > 0))

@@ -12,7 +12,7 @@ struct zprofile {
 
 struct zconf {
     struct zprofile ac, battery;
-    char saver[24];      // deck | starfield | plasma | burnout | nightmarket | glitch | random | none
+    char saver[24];      // --saver override only (default "deck"); zone.toml's [zone] saver is retired, the deck key zone.saver is the store
     char lock_cmd[512];
     char chill[16];      // half | skip  (what Send's chill level does to the saver)
     char power_key[16];  // menu (the power key opens Peace Out; logind ignores it while we run) | logind

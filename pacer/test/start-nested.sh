@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Start a nested Hyprland test instance as a floating, never-focused window on a live
 # output (default DVI-I-1, an evdi/DisplayLink output). The spawn goes through a one-shot
 # exec rule (float + no_initial_focus) so the live session's focus, cursor and tiling

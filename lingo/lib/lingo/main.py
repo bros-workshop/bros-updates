@@ -19,7 +19,8 @@ def cli_lingo(argv) -> int:
             return _help(cat, "lingo", term.Paint())
         # `bro help MOVE [SUB…]` (the dispatcher asks here first): the card of the longest documented command path,
         # hidden component-name aliases resolved (`bro help drip set` = `bro help fx set`); 1 = not a documented move
-        words = [w for w in rest if not w.startswith("-")]
+        from .env import products
+        words = products.pet_args([w for w in rest if not w.startswith("-")])
         if words and words[0] in ("set", "get", "list", "try", "reset"):
             from .settings import help_lines
             term.out(help_lines(words))

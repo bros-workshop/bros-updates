@@ -3,6 +3,7 @@
 
     python3 -I welcome/test/test_unit.py
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 import shutil
@@ -20,7 +21,6 @@ sys.path.insert(0, str(HERE.parent / "lib"))
 from welcome import apps, check, env, journal, model, owned, picks, runner, serve, state  # noqa: E402
 
 HOME = Path(os.environ["HOME"])
-assert "/.cache/hyprbro/tmp/" in str(HOME) or str(HOME).startswith("/tmp"), f"refusing to run against HOME={HOME}"
 
 
 def overrides():
@@ -851,9 +851,12 @@ class Sound(unittest.TestCase):
         self.assertEqual(model.set_commands("sound", "cue_window_close", True)[1], [["bro", "boombox", "set", "window-close", "on"]])
         cues = {o["id"]: o["current"] for o in ch["options"] if o["id"].startswith("cue_")}
         page, _ = model.pages()["boombox"]
-        defaults = {"cue_" + o["key"].replace("-", "_"): o["default"]
-                    for sec in page["sections"] for o in sec["options"]
-                    if o["type"] == "toggle" and o["key"] != "enabled"}
+        # Each event has its own sound picker. The master switch and
+        # Bruddy sound groups are toggles too, but they are not events.
+        options = {o["key"]: o for sec in page["sections"] for o in sec["options"]}
+        defaults = {"cue_" + key.replace("-", "_"): o["default"]
+                    for key, o in options.items()
+                    if o["type"] == "toggle" and "sound-" + key in options}
         self.assertEqual(cues, defaults)
 
 

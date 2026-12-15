@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # wifi-hold.sh - the round-4 live bug "the Wi-Fi menu doesn't hold the connected network": open the Wi-Fi panel with
 # the REAL nmcli (read-only queries; probe "real"), refresh it every 0.4 s for 12 s, and count how often the
 # connected row appears/disappears (panel log; no SSIDs are logged). Needs test/testbed.sh start. Never shoots in this

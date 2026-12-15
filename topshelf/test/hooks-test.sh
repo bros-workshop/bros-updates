@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # topshelf/test/hooks-test.sh - run every Top Shelf hook against a throwaway HOME (never the live one).
 # Seeds the sandbox with a copy of Noctalia config.toml and synthetic plugin settings, checks file effects, validates
 # the merged Noctalia config with `noctalia config validate`, and that uninstall leaves the user's files alone.
@@ -13,15 +14,6 @@ rm -rf "$SB"; mkdir -p "$SB/.config/noctalia" "$SB/.local/state/noctalia"
 cp "$REAL_HOME/.config/noctalia/config.toml" "$SB/.config/noctalia/" 2>/dev/null || : > "$SB/.config/noctalia/config.toml"
 printf '[plugins]\nenabled = [ "fixture/other" ]\n' > "$SB/.local/state/noctalia/settings.toml"
 cfg_sha=$(sha256sum "$SB/.config/noctalia/config.toml" | cut -c1-64)
-
-# canary: the real Noctalia config dir and HyprBro state dir must be byte-identical after the run
-canary() {
-    { ls -la --time-style=+%s "$REAL_HOME/.config/noctalia" 2>/dev/null
-      sha256sum "$REAL_HOME/.config/noctalia"/*.toml 2>/dev/null
-      ls -la --time-style=+%s "$REAL_HOME/.local/state/hyprbro" "$REAL_HOME/.local/share/noctalia/plugins" 2>/dev/null
-      ls -la --time-style=+%s "$REAL_HOME/.config/hypr/hyprbro" 2>/dev/null; } | sha256sum | cut -c1-64
-}
-CANARY=$(canary)
 
 pass=0 fail=0
 ok() { echo "  ok   $*"; pass=$((pass + 1)); }
@@ -158,9 +150,6 @@ rm -rf "$OUTSIDE"
 echo "notify_style + Prism wiring (test/notify-style-test.sh)"
 if out="$(TS_NOTIFYTEST="$SB-notify" bash "$ROOT/topshelf/test/notify-style-test.sh" 2>&1)"; then ok "notify-style: $(echo "$out" | tail -1 | sed 's/^== //')"
 else bad "notify-style: $(echo "$out" | grep FAIL | head -3 | tr '\n' ' ')"; fi
-
-if [ "$(canary)" = "$CANARY" ]; then ok "real ~/.config/noctalia, ~/.local/state/hyprbro, plugins, hypr/hyprbro untouched"
-else bad "CANARY CHANGED: something wrote outside the sandbox"; fi
 
 echo "== $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

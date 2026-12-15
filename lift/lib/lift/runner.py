@@ -8,6 +8,7 @@ A window is "busy" when processes outside the target compositor and lift's own c
 A round with a busy window is redone (up to max_redo times per scenario); in dev mode it is kept and
 flagged instead (the numbers are then provisional anyway).
 """
+from copy import deepcopy
 import math
 import time
 
@@ -22,7 +23,8 @@ BUSY_FLAGS = ("busy-cpu", "busy-gpu", "gpu-throttled", "power-source-changed", "
 
 PROFILES = {
     # window_s, settle_s, warm_s, min_rounds, max_rounds, null_rounds
-    "quick": dict(window_s=4.0, settle_s=1.5, warm_s=1.5, min_rounds=3, max_rounds=3, null_rounds=2, idle_windows=2),
+    "quick": dict(window_s=4.0, settle_s=1.5, warm_s=1.5, min_rounds=3, max_rounds=3, null_rounds=2, idle_windows=2,
+                  max_redo=1),
     "full": dict(window_s=8.0, settle_s=2.5, warm_s=2.5, min_rounds=5, max_rounds=8, null_rounds=4, idle_windows=4),
     "dev": dict(window_s=5.0, settle_s=2.0, warm_s=2.0, min_rounds=3, max_rounds=4, null_rounds=2, idle_windows=2),
 }
@@ -51,28 +53,36 @@ class Config:
     def as_dict(self):
         return {k: v for k, v in self.__dict__.items()}
 
-    def estimate_s(self, scenarios, periods=None, timings=None, max_rounds=False) -> float:
+    def estimate_s(self, scenarios, periods=None, timings=None, max_rounds=False, recorded=None, retries=False) -> float:
         """Minimum hands-off time (adaptive rounds can add to it). periods: {id: event period}."""
         periods = periods or {}
         timings = timings or {}
         rounds = self.max_rounds if max_rounds else self.min_rounds
+        recorded = recorded or {}
         per_window = self.window_s + self.settle_s
         t = 0.0
         for s in scenarios:
+            done = len(recorded.get(s, ()))
             if s == "null":
-                t += self.warm_s + self.null_rounds * 2 * per_window
+                t += self.warm_s + max(0, self.null_rounds - done) * 2 * per_window
             elif s == "idle":
-                t += self.warm_s + self.idle_windows * per_window
+                t += self.warm_s + max(0, self.idle_windows - done) * per_window
             else:
                 w = max(self.window_s, 4 * periods[s]) if periods.get(s) else self.window_s
                 settle, cap = timings.get(s, (0, math.inf))
-                t += 2 * max(self.warm_s, settle) + rounds * 2 * (min(w, cap) + max(self.settle_s, settle)) + 1
+                rejected = sum(pair["rejected"] for pair in recorded.get(s, ()))
+                credited = done - rejected
+                window = w if periods.get(s) else min(w, cap)
+                pairs = max(0, rounds - credited)
+                if retries and not self.dev:
+                    pairs += max(0, self.max_redo - rejected)
+                t += 2 * max(self.warm_s, settle) + pairs * 2 * (window + max(self.settle_s, settle)) + 1
         return t + self.startup_s
 
 
 class Runner:
     def __init__(self, target, probeset, cfg: Config, registry: dict, ctx: Ctx, log=print, abort=None,
-                 background=None, sleep=time.sleep, progress=None):
+                 background=None, sleep=time.sleep, progress=None, recorded=None, checkpoint=None, stage=None):
         self.t = target
         self.ps = probeset
         self.cfg = cfg
@@ -83,6 +93,10 @@ class Runner:
         self.background = background or set()
         self.sleep = sleep
         self.progress = progress
+        self.recorded = recorded if recorded is not None else {}
+        self.checkpoint = checkpoint
+        self.stage = stage
+        self.current = None
         self.meter = Meter(probeset, frames=target.fps if target else None, sleep=sleep,
                            frames_total=getattr(target, "frames_total", None) if target else None)
         self.floor = {}     # metric -> noise floor (from the null scenario)
@@ -163,6 +177,23 @@ class Runner:
             result["applied"] = applied
         return result
 
+    def _capture(self, scn, index, *phases, redo=0):
+        """Persist whole paired samples. An interrupted arm is measured with its partner again."""
+        history = self.recorded.setdefault(scn.id, [])
+        if index < len(history):
+            sample = deepcopy(history[index])
+            self.headline_method = self.headline_method or sample["readings"][0].get("method")
+            return sample
+        readings = [self._phase(scn, phase) for phase in phases]
+        if scn.kind in ("continuous", "event"):
+            self._rail_jump(*readings)
+        sample = {"readings": readings, "rejected": self._busy(*readings) and not self.cfg.dev and redo < self.cfg.max_redo
+                  and scn.kind in ("continuous", "event")}
+        if self.checkpoint:
+            history.append(deepcopy(sample))
+            self.checkpoint(self)
+        return sample
+
     # -------------------------------------------------------------------------------------- scenarios
     def run_one(self, sid):
         fac = self.reg.get(sid)
@@ -211,8 +242,7 @@ class Runner:
         diffs, wins, flags = {}, [], []
         self._settle(self.cfg.warm_s)
         for r in range(self.cfg.null_rounds):
-            a1 = self._phase(scn, "A")
-            a2 = self._phase(scn, "A")
+            a1, a2 = self._capture(scn, r, "A", "A")["readings"]
             wins += [self._slim(a1, r, "A"), self._slim(a2, r, "A'")]
             if self._busy(a1, a2):
                 flags.append(f"busy-round-{r + 1}")
@@ -238,7 +268,7 @@ class Runner:
         vals, wins, flags = {}, [], []
         self._settle(self.cfg.warm_s)
         for i in range(self.cfg.idle_windows):
-            r = self._phase(scn, "A")
+            r = self._capture(scn, i, "A")["readings"][0]
             wins.append(self._slim(r, i, "A"))
             if self._busy(r):
                 flags.append(f"busy-window-{i + 1}")
@@ -264,13 +294,11 @@ class Runner:
         rounds = redo = 0
         while rounds < cfg.max_rounds:
             order = ("A", "B") if rounds % 2 == 0 else ("B", "A")
-            got = {}
-            for ph in order:
-                got[ph] = self._phase(scn, ph)
-            self._rail_jump(got["A"], got["B"])
+            sample = self._capture(scn, rounds + redo, *order, redo=redo)
+            got = dict(zip(order, sample["readings"]))
             busy = self._busy(got["A"], got["B"])
             wins += [self._slim(got[ph], rounds, ph, busy) for ph in order]
-            if busy and not cfg.dev and redo < cfg.max_redo:
+            if sample["rejected"]:
                 redo += 1
                 flags.append(f"redo-busy-{redo}")
                 continue
@@ -344,9 +372,16 @@ class Runner:
         for sid in order(ids):
             self.log(f"lift: {sid} ...")
             t0 = time.monotonic()
+            self.current = sid
+            if self.stage:
+                self.stage(sid)
             res = self.run_one(sid)
             res["seconds"] = round(time.monotonic() - t0, 1)
             self.results[self.key(sid)] = res
+            self.recorded.pop(sid, None)
+            self.current = None
+            if self.checkpoint:
+                self.checkpoint(self)
             if "skipped" in res:
                 self.log(f"lift: {sid}: skipped — {res['skipped']}")
         if "idle" not in self.results and self.null_abs and getattr(self.ctx, "level", "full-send") == "full-send":
@@ -355,4 +390,6 @@ class Runner:
                                     "kind": "absolute", "source": "builtin", "level": self.ctx.level,
                                     "metrics": self.null_abs, "rounds": n.get("rounds"), "flags": n.get("flags", []),
                                     "method": f"the {2 * (n.get('rounds') or 0)} A/A windows of the noise-floor check"}
+        if self.checkpoint:
+            self.checkpoint(self)
         return self.results

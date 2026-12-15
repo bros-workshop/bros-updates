@@ -113,7 +113,10 @@ prepare_source() {
 
 first_boot() {
     unset HYPRBRO_ROOT HYPRBRO_REPO
-    prepare_packages
+    if [[ ${BROS_FACTORY_FIXED_PACKAGES:-0} != 1 || $release != 1 ||
+          ! -x /usr/lib/bros/fixed-release/bro-fixed-release.py ]]; then
+        prepare_packages
+    fi
     launcher="$dest/bin/bro"
     if [ "$release" = 1 ]; then
         "$launcher" release make --quiet

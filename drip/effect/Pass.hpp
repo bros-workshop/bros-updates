@@ -32,7 +32,6 @@ GLuint noiseTexture();  // tiled FBM shared with Smoke
 
 // Fire color variants are compile-time (DRIP_FIRE, see common.glsl): every pass keeps one program per
 // variant, built on first use. Variant 0 (inferno) is the approved look and is always built by init().
-constexpr int kFireVariants = 4;
 inline int fireIndex(int fire) { return fire < 0 || fire >= kFireVariants ? 0 : fire; }
 std::string fireDefines(int fire);
 

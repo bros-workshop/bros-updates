@@ -1,13 +1,13 @@
-# Bruddy in the show (film only)
+# Little Bro in the show (film only)
 
-Bruddy's moments in `bro show off`, rendered offline at film quality with the real rig. The owner chose these
+Little Bro's moments in `bro show off`, rendered offline at film quality with the real rig. The owner chose these
 from the concept boards: **Pass** is the hero clip; **Roulette** shows his heads back to back; **Campfire** is a
 quieter beat on the Hellfire desk.
 
 | clip | what | where in the show | file |
 |---|---|---|---|
-| Pass (take 2) | Two Bruddies pass a hacky sack across the Prism front, stopped halfway across the desk like a net between Hackerman and Hellfire. The music flips mix each time the sack crosses. They throw their arms wide for a hug and leap at each other: they miss (one over, one under) and each lands hugging the air in the other's world. On the drop they walk up slowly and hug on the line. (Take 1's high five didn't read; see below.) | 6 added bars between the Hellfire and Hackerman sections; the Prism from Hellfire to Hackerman happens inside the clip, so the Hackerman desk after it arrives by cut | `bruddy-pass.mp4`, full frame |
-| Roulette | One Bruddy keeps the sack up through the six-deck roulette. Each wipe repaints his head and the sack where its front passes over them. On Golden Era the sack lands on his ring head and stays (bar 76, beat 3). On the outro's downbeat (bar 77) he tips it into his hand, it pops away, and he gives a small nod to himself. | bars 71-77 of the 82-bar sheet (the roulette and one bar of the outro), over the live desktop | `bruddy-roulette.mov`, overlay with alpha |
+| Pass (take 2) | Two actors pass a hacky sack across the Prism front, stopped halfway across the desk like a net between Hackerman and Hellfire. The music flips mix each time the sack crosses. They throw their arms wide for a hug and leap at each other: they miss (one over, one under) and each lands hugging the air in the other's world. On the drop they walk up slowly and hug on the line. (Take 1's high five didn't read; see below.) | 6 added bars between the Hellfire and Hackerman sections; the Prism from Hellfire to Hackerman happens inside the clip, so the Hackerman desk after it arrives by cut | `bruddy-pass.mp4`, full frame |
+| Roulette | One Little Bro keeps the sack up through the six-deck roulette. Each wipe repaints his head and the sack where its front passes over them. On Golden Era the sack lands on his ring head and stays (bar 76, beat 3). On the outro's downbeat (bar 77) he tips it into his hand, it pops away, and he gives a small nod to himself. | bars 71-77 of the 82-bar sheet (the roulette and one bar of the outro), over the live desktop | `bruddy-roulette.mov`, overlay with alpha |
 | Campfire (take 2) | He reads on the terminal by the light of the burning pointer. When the pointer goes for the close button he holds a marshmallow up into the window; Drip's burn sets it alight and it ends up as charcoal. The burning pointer swoops past him and comes to rest under him, and he toasts a fresh one over it, slowly, while the window comes back. First bite. | the recorded Hellfire tail, show bars 27-32 of the 92-bar sheet (720 frames), over the recorded desk; he sits on the terminal's bottom edge at x 1400 | `bruddy-campfire.mov`, overlay with alpha; `bruddy-campfire-review.mp4` |
 
 ## Re-rendering
@@ -52,13 +52,13 @@ about 15 (overlay and preview) and Campfire about 10.
 
 ## Who is who, in Pass
 
-Identity is the head's shape: one Bruddy is code, the other is fire, the whole clip through. The deck is the
+Identity is the head's shape: one Little Bro is code, the other is fire, the whole clip through. The deck is the
 head's colors, and it follows the side of the line he is on, because the Prism front repaints him the way it
-repaints everything else. So the fire Bruddy burns green in Hackerman's world, and the code Bruddy glows red in
+repaints everything else. So the fire Little Bro burns green in Hackerman's world, and the code Little Bro glows red in
 Hellfire's.
 
 A first motion test swapped the heads outright as they crossed (the deck's own head on each side). Nobody could
-tell who was who: after the missed high five, the left Bruddy wore code and the right one fire, exactly as before
+tell who was who: after the missed high five, the left Little Bro wore code and the right one fire, exactly as before
 the leap, so it read as if nothing had happened. The owner's suggestion, green fire and red code, keeps the
 story's continuity and still shows the world repainting them. The roulette is where the heads change outright,
 back to back.
@@ -113,11 +113,11 @@ saying what changed.
   with every envelope as a parameter. The front can stop halfway and stand as a net for four bars, then move on.
   While it holds there is no seed star and no exit fan. The line shimmers along its length, its nuclei twinkle,
   and it brightens on every beat and on each crossing. The real wipe would need the same (below).
-- **The sack**: arcs between contacts read off the Bruddies' bones, timed so each crossing lands exactly on its
+- **The sack**: arcs between contacts read off the actors’ bones, timed so each crossing lands exactly on its
   beat; a material for every deck; spin, squash, trail.
 - **The rest of Pass**: the high-five burst, the crossing flashes, and the typed `> nice._`, drawn by the film so
   it is never mirrored.
-- **The overlays' layers**: Bruddy, the sack, the marshmallow and stick, shadows, head light and bloom on
+- **The overlays' layers**: Little Bro, the sack, the marshmallow and stick, shadows, head light and bloom on
   transparency.
 - **The previews**: plain stand-in desks for the overlays, with a stand-in burn and portal for Campfire. Drip's
   real burn replaces these in the show.

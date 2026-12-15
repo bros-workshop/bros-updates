@@ -1,0 +1,8 @@
+[Unit]
+Description=Deliver reviewed BrOS support tickets
+
+[Service]
+Type=oneshot
+Environment="HYPRBRO_STATE=@STATE@"
+ExecStart="@ROOT@/report/tickets/retry"
+NoNewPrivileges=yes

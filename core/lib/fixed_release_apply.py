@@ -18,9 +18,10 @@ import subprocess
 import tarfile
 import tempfile
 
-from fixed_release import (ANCHOR, LEXAR, PROFILE_FORMAT, PUBLIC_PREDECESSORS, REVISION, ahead_inventory,
+import roles
+from fixed_release import (ANCHOR, HOUSE_DIRECTORY, LEXAR, PROFILE_FORMAT, PUBLIC_PREDECESSORS, REVISION, ahead_inventory,
                            authenticate, check_desktop_candidate, closure, compatible_replacements, desktop_projection,
-                           digest, directory, generation_delta, inspect_payload, make_generation, profile_db_path,
+                           digest, directory, generation_delta, house_rows, inspect_payload, make_generation, profile_db_path,
                            profile_differences,
                            profile_name, read_manifest, require, restore_catalog, retirement_names,
                            select_manifest, validate_successor, write_blob)
@@ -133,7 +134,29 @@ def sync_dir(path):
         os.fsync(fd)
 
 
+def _test_fence(path):
+    """Test fence: with HYPRBRO_NO_LIVE=1 or HYPRBRO_TEST_SANDBOX set, refuse writes under the real home
+    unless the target also lies under HYPRBRO_TEST_SANDBOX."""
+    import pwd
+    import sys
+    if os.environ.get("HYPRBRO_NO_LIVE") != "1" and not os.environ.get("HYPRBRO_TEST_SANDBOX"):
+        return
+    real = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    target = os.path.realpath(str(path))
+
+    def under(p, root):
+        return p == root or p.startswith(root.rstrip(os.sep) + os.sep)
+
+    sandbox = os.environ.get("HYPRBRO_TEST_SANDBOX", "")
+    if not under(target, real) or (sandbox and under(target, os.path.realpath(sandbox))):
+        return
+    msg = f"hyprbro: test fence refused write to {path}"
+    print(msg, file=sys.stderr)
+    raise PermissionError(msg)
+
+
 def atomic(path, content, mode=0o600):
+    _test_fence(path)
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".fixed-", delete=False) as stream:
         scratch = Path(stream.name)
         try:
@@ -543,8 +566,17 @@ def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/
             write_blob(work, commit, f"{data}/{source}", prepared / f"{origin}.db", 16 * 1024**2)
         routes = signed_app_routes(work, commit)
         from fixed_release_recovery import protect, recover
+        from promotion_recovery import arm, install_boot_runtime, validate_request
         with routes["legacy_guard"](Path("/")) if routes else nullcontext():
-            number = desktop_snapshot(tag, "-", generation=True)
+            marker = {"undo": False, "uid": uid, "snapshot": None, "predecessor": predecessor,
+                      "commit": commit, "tag": tag, "system_before": base["commit"]}
+            with exclusive(state):
+                require(load_json(owned(state / "journal.json", private=True, file=True).read_bytes()) == previous,
+                        "The system generation changed before this update began.")
+                validate_request(state, marker)
+                install_boot_runtime(work, commit, state)
+                number = desktop_snapshot(tag, "-", generation=True)
+                arm(state, marker | {"snapshot": number})
             plan = {"recovery": pending["recovery"], "snapshot": number, "uid": uid, "predecessor": predecessor}
             try:
                 message = apply(prepared, state=state, anchor=anchor, protect=protect, app_routes=routes,
@@ -612,7 +644,7 @@ def install_signed_runtime(signed):
         replacement = Path(swap) / "runtime"
         replacement.mkdir(mode=0o755)
         for name in ("fixed_release", "fixed_release_adopter", "fixed_release_alpm", "fixed_release_trust",
-                     "fixed_release_apply", "fixed_release_recovery"):
+                     "fixed_release_apply", "fixed_release_recovery", "promotion_recovery", "roles"):
             shutil.copy2(signed / "core/lib" / (name + ".py"), replacement / (name + ".py"), follow_symlinks=False)
         for name in ("bro-fixed-release.py", "bro-fixed-release-bootstrap.py", "bro-fixed-release-recover.py"):
             shutil.copy2(signed / "core/libexec" / name, replacement / name, follow_symlinks=False)
@@ -627,6 +659,7 @@ def exchange_runtime(replacement, install):
     require(libc.renameat2(-100, os.fsencode(replacement), -100, os.fsencode(install), 2) == 0,
             "BrOS could not safely replace its installed verifier.")
     sync_dir(install.parent)
+    sync_dir(replacement.parent)
 
 
 def official_archive_url(url, filename):
@@ -646,6 +679,11 @@ def locate_repair_archive(artifact, destination):
         if cached.stat().st_size == artifact["size"] and digest(cached) == artifact["sha256"]:
             shutil.copyfile(cached, destination)
             return destination
+    if os.environ.get("BROS_FIXED_RELEASE_OFFLINE") == "1":
+        raise ValueError(f"The update drive and local cache are missing the signed archive for {artifact['name']}. "
+                         "Get a complete update drive from BrOS support, or run bro update undo to cancel "
+                         "the route before ejecting the drive and updating online.")
+
     class ArchiveRedirect(request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             require(official_archive_url(newurl, filename), "Unexpected repair archive redirect.")
@@ -727,7 +765,8 @@ def flatpak_boot_skip(root, runner=subprocess.run):
     return "BrOS skipped Flatpak because it could not verify this machine’s boot setup."
 
 
-def package_archives(work, private, pending, target, changes, qoopa, *, repairs=()):
+def package_archives(work, private, pending, target, changes, qoopa, *, repairs=(), house_packages=None,
+                     bros_database=None):
     batches = []
     for name in changes:
         artifact = target[name]
@@ -735,11 +774,17 @@ def package_archives(work, private, pending, target, changes, qoopa, *, repairs=
             archive = qoopa
         else:
             filename = artifact["filename"]
-            source = f"core/update/fixed-release-data/packages/{filename}"
-            if name in repairs and not git(private, "ls-tree", pending["commit"], "--", source):
+            source = f"{HOUSE_DIRECTORY}/packages/{filename}"
+            if name in repairs and artifact["origin"] != "bros" and not git(private, "ls-tree", pending["commit"], "--", source):
                 archive = locate_repair_archive(artifact, work / filename)
             else:
                 archive = write_blob(private, pending["commit"], source, work / filename, artifact["size"])
+        require(digest(archive) == artifact["sha256"] and archive.stat().st_size == artifact["size"],
+                "A package archive differs from the signed lock.")
+        house = artifact["origin"] == "bros" and name != "bros-qoopa"
+        if house:
+            inspect_payload(archive, artifact, bros_database, stock=house_packages[name])
+        elif artifact["origin"] != "bros":
             signature = artifact["signature"]
             adjacent = archive.with_name(filename + ".sig")
             adjacent.write_bytes(base64.b64decode(signature["base64"], validate=True))
@@ -748,9 +793,7 @@ def package_archives(work, private, pending, target, changes, qoopa, *, repairs=
                 verify_arch_package(work, adjacent, archive, distro="cachyos")
             else:
                 verify_arch_package(work, adjacent, archive)
-        require(digest(archive) == artifact["sha256"] and archive.stat().st_size == artifact["size"],
-                "A package archive differs from the signed lock.")
-        links = name in repairs or name in FLATPAK_PACKAGES
+        links = house or name in repairs or name in FLATPAK_PACKAGES
         batches.append((archive, artifact | {"compatibility_archive": True} if links else artifact))
     return batches
 
@@ -833,7 +876,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
             generation = f"bros-fixed-{pending['sequence']}-{manifest_hash[:16]}-{profile}"
             destination = repos / generation
             frozen = make_generation(inputs, manifest, lock, Path(staging) / generation, destination)
-            inspect_payload(payload, manifest["qoopa"], frozen.parent / f"{generation}-bros.db")
+            bros_database = frozen.parent / f"{generation}-bros.db"
+            inspect_payload(payload, manifest["qoopa"], bros_database)
             routes = app_routes
             if protect is not None and manifest.get("root_hooks") and routes is None:
                 routes = signed_app_routes(work, pending["commit"])
@@ -845,6 +889,18 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 wanted = inventory(previous["after"]) if successor is not None else expected(lock, pending["selected"])
                 repository_rows = closure(lock, manifest)
                 signed = {name: (item["version"], item["arch"]) for name, item in repository_rows.items()}
+                houses = {entry["package"]["name"]: stock for stock, entry in house_rows(manifest).items()
+                          if entry["package"]["name"] in signed}
+                house_pins = {name: repository_rows[name]["sha256"] for name in houses}
+                prior_pins = previous.get("house_packages", {}) if successor is not None else {}
+                require(prior_pins.keys() <= houses.keys(), "This release drops an active BrOS house package.")
+                for name in houses:
+                    require(name in prior_pins or name not in before,
+                            f"Remove the independently installed {name} before applying this BrOS generation.")
+                    require(wanted.get(name) != signed[name] or prior_pins.get(name) == house_pins[name],
+                            f"{name} changes its signed bytes without a new package version.")
+                    require(name not in ahead_inventory(before, {name: signed[name]}),
+                            f"The installed {name} is ahead of its signed BrOS version.")
                 after = dict(signed)
                 flatpak_skip = ""
                 if root == Path("/") and FLATPAK_PACKAGES <= signed.keys():
@@ -856,7 +912,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                             else:
                                 del after[name]
                 allow_ahead = manifest.get("root_hooks") is True
-                replacements = compatible_replacements(transaction, after) if allow_ahead else {}
+                replacements = compatible_replacements(transaction, {name: value for name, value in after.items()
+                                                                       if name not in houses}) if allow_ahead else {}
                 profile_locked = {name: value for name, value in wanted.items() if name in signed}
                 profile_replacements = compatible_replacements(transaction, profile_locked) if allow_ahead else {}
                 # Prior active inventory (or the factory lock on first use) is
@@ -876,12 +933,13 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                         del after[name]
                     carried = {name: value for name, value in carried.items() if name not in after}
                     after.update(carried)
-                    compositor = before.get("hyprland")
-                    if (successor is not None and compositor and "hyprland" in signed
-                            and compositor[1] == signed["hyprland"][1] and compositor != wanted.get("hyprland")):
-                        differences = [item for item in differences if item[0] != "hyprland"]
-                        if compositor != signed["hyprland"]:
-                            repairs.add("hyprland")
+                    compositor_stock = roles.ROLES["compositor"].stock
+                    compositor = before.get(compositor_stock)
+                    if (successor is not None and compositor and compositor_stock in signed
+                            and compositor[1] == signed[compositor_stock][1] and compositor != wanted.get(compositor_stock)):
+                        differences = [item for item in differences if item[0] != compositor_stock]
+                        if compositor != signed[compositor_stock]:
+                            repairs.add(compositor_stock)
                 if differences:
                     raise ValueError(mismatch_report(state, differences))
                 retiring = retired & (before.keys() - after.keys())
@@ -908,7 +966,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 ahead_rows = [{"name": name, "installed_version": value[0], "locked_version": signed[name][0]}
                               for name, value in ahead.items() if after[name] == value]
                 changes, expected_removals = generation_delta(before, after, repairs=repairs)
-                payloads = package_archives(work, work, pending, repository_rows, changes, payload, repairs=repairs)
+                payloads = package_archives(work, work, pending, repository_rows, changes, payload, repairs=repairs,
+                                            house_packages=houses, bros_database=bros_database)
                 deferred = set(previous.get("set_aside_packages", ())) if successor is not None else set()
                 catalog = restore_catalog(manifest, repository_rows)
                 requests = sorted((deferred | carried.keys()) & catalog.keys())
@@ -943,6 +1002,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                         "manifest_sha256": manifest_hash, "desktop_projection": desktop_projection(work, pending["commit"]),
                         "files": files, "before": rows(before),
                         "after": rows(after), "additions": concrete, "removals": removals}
+                if house_pins:
+                    data["house_packages"] = house_pins
                 if retired:
                     data["retirements"] = sorted(retired)
                     data["retirement_absent"] = sorted(retired - after.keys())
@@ -1043,6 +1104,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     destination.chmod(0o555)
                     sync_dir(destination)
                     sync_dir(repos)
+                    sync_dir(frozen.parent.parent)
                 for db in destination.glob("*.db"):
                     atomic(sync / db.name, db.read_bytes(), 0o644)
                 atomic(config, (destination / "pacman.conf").read_bytes(), 0o644)
@@ -1059,14 +1121,20 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                                               verifier=owned(Path("/usr/bin/sbverify"), file=True),
                                               loader_enrollment=enrollment)
                         data["post_boot"] = boot_evidence(root)
+                        # The package barrier preceded the signed hooks. Their
+                        # boot and system changes must also precede the journal.
+                        subprocess.run(["/usr/bin/sync", "-f", "--", root / "boot", root / "usr",
+                                        root / "etc", root / "var/lib"], env={"PATH": "/usr/bin", "LC_ALL": "C"},
+                                       check=True)
                     else:
                         verify_boot(root, recovery_state)
                     data["active_evidence"] = active_evidence(root)
+                if data.get("root_hooks"):
+                    install_signed_runtime(signed)
                 record(state / "highest-generation.json", seen)
                 data["phase"] = "active"
                 record(journal, data)
                 if data.get("root_hooks"):
-                    install_signed_runtime(signed)
                     # The committed generation remains usable if reclamation fails.
                     with suppress(OSError, ValueError):
                         prune_boot_backups(state, data)

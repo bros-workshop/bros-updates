@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pass: Bruddy's hero clip. Two Bruddies, one hacky sack, the Prism front stopped halfway across the desk as a
+"""Pass: Little Bro's hero clip. Two actors, one hacky sack, the Prism front stopped halfway across the desk as a
 net between Hackerman (up and left of it) and Hellfire (down and right). Whichever side of the line you are on,
-that is your deck: the sack, and the Bruddies too (the front repaints them the way it repaints everything else).
+that is your deck: the sack, and the actors too (the front repaints them the way it repaints everything else).
 Six bars at 120 BPM: 720 frames at 60 fps, 1920x1080.
 
 usage: nice -n 10 python3 -I -B pass_clip.py OUTDIR [--quick] [--frames 0,300,600] [--json PATH]
@@ -48,8 +48,8 @@ T_REL = 20.5                      # beat at which the front moves on
 # the beat map (beats from the clip's start; events for the score are generated from it, see pass_json())
 EVENTS = [
     (0.0, "start", OUT, "the Prism front sets off from the top-left corner; on the Hellfire desk a code-headed "
-                        "Bruddy (red code) and a fire-headed one"),
-    (0.5, "repaint", IN, "the front passes over the code Bruddy and the sack in his hand: green code, a code sack"),
+                        "Little Bro (red code) and a fire-headed one"),
+    (0.5, "repaint", IN, "the front passes over the code Little Bro and the sack in his hand: green code, a code sack"),
     (1.25, "hold", None, "the front comes to rest halfway across the desk: the net"),
     (2.0, "notice", None, "they spot each other across the line"),
     (3.0, "nod", None, "a nod; returned on 3.5"),
@@ -58,7 +58,7 @@ EVENTS = [
     (6.0, "kick", None, "right: off his foot, straight up"),
     (7.0, "kick", None, "right: a volley back"),
     (7.5, "cross", IN, "the sack crosses: code"),
-    (8.0, "kick", None, "left: off the knee, high over the right Bruddy's head"),
+    (8.0, "kick", None, "left: off the knee, high over the right Little Bro's head"),
     (8.5, "cross", OUT, "crosses: fire"),
     (9.0, "kick", None, "right: a heel flick behind his back, without looking"),
     (9.5, "cross", IN, "crosses: code"),
@@ -78,7 +78,7 @@ EVENTS = [
     (19.5, "pause", None, "a breath: they look at each other"),
     (20.0, "drop", "both", "the drop: the hug, heads together on the line; fire and code go up together, hearts"),
     (20.25, "type", None, "the code head types \"> nice._\" (through 21.0)"),
-    (20.5, "release", IN, "the front moves on and finishes: everything is Hackerman, the code Bruddy green again"),
+    (20.5, "release", IN, "the front moves on and finishes: everything is Hackerman, the code Little Bro green again"),
     (20.5, "pats", None, "back pats on 20.5 and 21.0, held until 21.75"),
     (21.75, "let go", None, "they let go, a small nod each"),
     (22.5, "sit", None, "they sit down on the window, green code beside green fire"),
@@ -781,7 +781,7 @@ def type_fx(c, f, beat):
 
 
 def cross_fx(beat):
-    """A flash on the net where the sack crosses it (and where the Bruddies cross it in the swap)."""
+    """A flash on the net where the sack crosses it (and where the actors cross it in the swap)."""
     hits = [(cb, None) for cb in CROSS]
     fns = []
     for cb, _ in hits:
@@ -926,7 +926,7 @@ def pass_json(path, c):
             measured.append(round(bt, 3))
         prev = side
     data = {
-        "_comment": "Bruddy's hero clip Pass, as data for the score. 120 BPM, 4/4; beats count from the clip's first "
+        "_comment": "Little Bro's hero clip Pass, as data for the score. 120 BPM, 4/4; beats count from the clip's first "
                     "frame (beat 0 = bar 1 beat 1). mix_after: which deck's mix plays after the event: the music "
                     "follows the sack (its deck is the side of the line it is on). 'none' = the stop (the sack lies "
                     "on the line, half and half), 'both' = the drop, where both mixes may hit together before "

@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 from . import env as E
-from .target import stop_proc
+from .target import stop_proc, tied_command
 
 # Deck keys (LongBoard window.*) -> Hyprland options. The same mapping Send uses.
 DECK_KEYS = {
@@ -472,7 +472,16 @@ class WindowFx(EventLoop):
     half = 0.9
 
     def prepare(self, ctx):
+        self.enable_workload(ctx)
         ctx.scene({"lift-static": 0})
+
+    def enable_workload(self, ctx):
+        keys = ("animations.enabled", "plugin.drip.enabled")
+        values = {k: ctx.t.saved[k] for k in keys if k in ctx.t.baseline and k in ctx.t.saved}
+        if values:
+            ok, detail = ctx.t.set(values)
+            if not ok:
+                raise Unavailable(detail)
 
     def event(self, ctx):
         ctx.window("lift-fx", 0, wait=True)
@@ -514,15 +523,26 @@ class WorkspaceFx(EventLoop):
     id, title = "workspace-fx", "workspace switch loop (stock slide, Kickflip if loaded)"
     _ws = 0
 
+    def focus(self, ctx, index):
+        spaces = ("name:lift", "name:lift-motion") if ctx.t.kind == "live" else ("1", "2")
+        ctx.t.dispatch(f'hl.dsp.focus({{ workspace = "{spaces[index]}", on_current_monitor = true }})')
+
     def prepare(self, ctx):
+        keys = ("animations.enabled", "plugin.kickflip.enabled")
+        values = {k: ctx.t.saved[k] for k in keys if k in ctx.t.baseline and k in ctx.t.saved}
+        if values:
+            ok, detail = ctx.t.set(values)
+            if not ok:
+                raise Unavailable(detail)
         ctx.scene({"lift-static": 0})
-        ctx.t.dispatch('hl.dsp.focus({ workspace = "2" })')
+        self.focus(ctx, 1)
         ctx.window("lift-static2", 0)
-        ctx.t.dispatch('hl.dsp.focus({ workspace = "1" })')
+        self.focus(ctx, 0)
+        self._ws = 0
 
     def event(self, ctx):
         self._ws = 1 - self._ws
-        ctx.t.dispatch(f'hl.dsp.focus({{ workspace = "{self._ws + 1}" }})')
+        self.focus(ctx, self._ws)
 
     def apply(self, ctx, phase):
         if phase == "A":
@@ -532,7 +552,7 @@ class WorkspaceFx(EventLoop):
 
     def cleanup(self, ctx):
         super().cleanup(ctx)
-        ctx.t.dispatch('hl.dsp.focus({ workspace = "1" })')
+        self.focus(ctx, 0)
         ctx.close_window("lift-static2")
 
 
@@ -647,8 +667,11 @@ class HookScenario(Scenario):
         return e
 
     def _call(self, ctx, *args, phase=None, timeout=10):
+        command = [str(self.hook), *args]
+        if ctx.t.kind == "live":
+            command = tied_command(command, death_signal="KILL")
         try:
-            r = subprocess.run([str(self.hook), *args], capture_output=True, text=True, timeout=timeout,
+            r = subprocess.run(command, capture_output=True, text=True, timeout=timeout,
                                env=self._env(ctx, phase))
         except subprocess.TimeoutExpired:
             raise Unavailable(f"hooks/lift {' '.join(args)} timed out")

@@ -1,4 +1,4 @@
-"""Event-driven Hyprland placement for Bruddy's floor and bar slice."""
+"""Event-driven Hyprland placement for the desktop pet's floor and bar slice."""
 import ctypes
 from dataclasses import dataclass
 import json
@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bruddy_settings import paths, read, settings
+from bruddy_settings import DESKTOP_PET, paths, read, settings
 
 EVENTS = {
     b"workspace", b"workspacev2", b"activewindowv2", b"openwindow", b"closewindow",
@@ -277,7 +277,7 @@ def main():
     if not signature or "/" in signature:
         raise ValueError("invalid compositor instance")
     if os.getenv("HYPRBRO_NO_LIVE") == "1" and not runtime.resolve().is_relative_to(Path.home().parent.resolve()):
-        raise ValueError("Bruddy needs a private runtime in a sandbox")
+        raise ValueError(f"{DESKTOP_PET} needs a private runtime in a sandbox")
     ipc = runtime / "hypr" / signature
     local = runtime / "hyprbro"
     local.mkdir(mode=0o700, exist_ok=True)
@@ -291,10 +291,10 @@ def main():
     libc = ctypes.CDLL(None, use_errno=True)
     fd = libc.inotify_init1(os.O_CLOEXEC)
     if fd < 0:
-        raise OSError(ctypes.get_errno(), "Bruddy cannot watch settings")
+        raise OSError(ctypes.get_errno(), f"{DESKTOP_PET} cannot watch settings")
     for path in {config, state, local, deck_path.parent}:
         if libc.inotify_add_watch(fd, os.fsencode(path), 0x3CC) < 0:
-            raise OSError(ctypes.get_errno(), "Bruddy cannot watch settings")
+            raise OSError(ctypes.get_errno(), f"{DESKTOP_PET} cannot watch settings")
     selector.register(fd, selectors.EVENT_READ, "files")
     def terminate(_signum, _frame):
         raise SystemExit(0)
@@ -326,7 +326,7 @@ def main():
                                 session.stop()
                         except (OSError, TypeError, KeyError, ValueError, AttributeError) as exc:
                             if os.getenv("HYPRBRO_BRUDDY_DEBUG") == "1":
-                                print(f"Bruddy placement unavailable: {type(exc).__name__}", file=sys.stderr)
+                                print(f"{DESKTOP_PET} placement unavailable: {type(exc).__name__}", file=sys.stderr)
                             session.stop()
                 session.tick()
                 when = [d for d in (dirty, session.deadline) if d is not None]

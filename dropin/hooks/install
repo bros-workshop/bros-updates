@@ -25,13 +25,15 @@ mkdir -p -- "$DROPIN_STATE"
 if bro_dry_run; then
     echo "would build $comp/entrance (make) and $comp/tools/plyshot (make), install $DROPIN_BIN" >&2
 else
-    if nice -n 10 make -s -C "$comp/entrance" >"$DROPIN_STATE/build.log" 2>&1; then
-        bro_put "$comp/entrance/build/hyprbro-entrance" "$DROPIN_BIN" 0755
+    bdir=$(bro_build_dir dropin) || exit 1   # the staged tree is read-only: build elsewhere, fresh
+    if nice -n 10 make -s -C "$comp/entrance" BUILD="$bdir" "$bdir/hyprbro-entrance" >"$DROPIN_STATE/build.log" 2>&1; then
+        bro_put "$bdir/hyprbro-entrance" "$DROPIN_BIN" 0755
     else
         bro_warn "dropin: could not build the entrance overlay (see $DROPIN_STATE/build.log); the desktop will just appear"
     fi
-    nice -n 10 make -s -C "$comp/tools/plyshot" >>"$DROPIN_STATE/build.log" 2>&1 ||
+    nice -n 10 make -s -C "$comp/tools/plyshot" BUILD="$bdir/plyshot" "$bdir/plyshot/plyshot" >>"$DROPIN_STATE/build.log" 2>&1 ||
         bro_warn "dropin: plyshot (splash smoke test) did not build; install-root will skip that check"
+    bro_build_done "$bdir"
 fi
 "$comp/hooks/deck" "${HYPRBRO_DECK:-}"
 case "$(dropin_root_status)" in

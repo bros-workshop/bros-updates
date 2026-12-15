@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Round 2: the installed-components registry and the one runner, holds, reload batching, partial uninstall,
 # sudo without a terminal, unchanged root parts skipped, adopted pacer surviving deck/send.
 T_NAME=registry
@@ -180,6 +181,19 @@ check "chill wrote fluid's config.level" test -f "$H/.config/cursor-fluid/config
 check "uninstall ok ($(tail -n1 "$W/un.out"))" test "$rc" -eq 0
 snapA >"$W/after"
 if diff -u "$W/before" "$W/after" >"$W/diff"; then ok; else no "adopt pacer+fluid round trip with chill: $(grep '^[-+][^-+]' "$W/diff" | head -n 8 | tr '\n' ' ')"; fi
+
+# Preserve an existing empty cache when removing temporary build directories.
+t_world cacheparents
+mkdir -p "$XDG_CACHE_HOME/hyprbro/build"
+(
+    export HYPRBRO_COMPONENT=alpha HYPRBRO_ROOT="$R"
+    . "$R/core/lib/hooks.sh"
+    dir=$(bro_build_dir alpha) || exit 1
+    bro_build_done "$dir"
+    bro_unput_all
+) || no "build directory cleanup"
+check "uninstall removes only our build parent" test ! -d "$XDG_CACHE_HOME/hyprbro/build/alpha"
+check "uninstall preserves preexisting empty build root" test -d "$XDG_CACHE_HOME/hyprbro/build"
 
 # --- round 3: nothing left behind when a component's uninstall forgets (core sweeps its manifest), and dirs
 #     created by one component but shared with another go once the last one is out (any order)

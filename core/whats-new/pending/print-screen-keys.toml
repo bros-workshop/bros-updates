@@ -1,2 +1,0 @@
-type = "small"
-text = "Print Screen opens the region screenshot selector on keyboards that send SysRq or Selective Screenshot. Tap PrtSc, then drag over the area to copy."

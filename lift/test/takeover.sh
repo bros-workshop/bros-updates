@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # lift/test/takeover.sh — the LIVE code path of `bro lift` (preflight, overlay, workspace takeover, restore
 # file, abort on input, restore, unattended --wait-idle with resume) aimed at a nested, invisible Hyprland
 # through the test-only `--instance SIG`. Your session is never targeted: input is a virtual pointer inside
@@ -24,11 +25,6 @@ live_writes() {  # calls aimed at the live instance with a verb that isn't a rea
     grep -E -- "(--instance|-i) $LIVE_SIG" "$T/hyprctl.log" |
         grep -Ev -- "(--instance|-i) $LIVE_SIG (-j )?(clients|monitors|version|instances|getoption|layers|activewindow|cursorpos|pacer|plugin list)( |$)" || true
 }
-canary() {
-    find "$REAL_HOME/.config/hypr" "$REAL_HOME/.config/hyprbro" "$REAL_HOME/.local/state/hyprbro" \
-        "$REAL_HOME/.local/lib/hyprbro" -printf '%p %T@\n' 2>/dev/null | grep -v '/__pycache__/' | sort
-}
-canary >"$T/canary.before"
 env -i HOME="$H" USER="${USER:-lift}" LANG=C.UTF-8 PATH="$T/shim:$T/stubs:/usr/local/bin:/usr/bin:/bin" TMPDIR="$T" \
     XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_STATE_HOME="$H/.local/state" \
     XDG_CACHE_HOME="$H/.cache" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
@@ -117,9 +113,6 @@ EOF
 rc=$?
 LIVE_SIG=${HYPRLAND_INSTANCE_SIGNATURE:-}
 w=$(live_writes); if [ -z "$w" ]; then echo "ok   the live instance only ever got reads"; else echo "FAIL non-read sent to the live instance: $(head -n 3 <<<"$w")"; rc=1; fi
-canary >"$T/canary.after"
-if diff "$T/canary.before" "$T/canary.after" >"$T/canary.diff"; then echo "ok   nothing in the real home changed"
-else echo "FAIL the real home changed (another agent's live install, or a leak?): $(grep '^>' "$T/canary.diff" | cut -c3- | cut -d' ' -f1 | head -n 6 | xargs)"; rc=1; fi
 if [ -f "$T/takeover.png" ]; then
     mkdir -p "$LIFT/shots" && magick "$T/takeover.png" -resize 50% "$LIFT/shots/takeover-nested.webp" && echo "shot: shots/takeover-nested.webp"
 fi

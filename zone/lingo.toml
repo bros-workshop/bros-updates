@@ -92,11 +92,11 @@ see = ["bro zone now"]
 
 [[place]]
 id = "zone-config"
-thing = "your idle timings (saver, lock, screen off)"
+thing = "your idle timings (how long until the saver, the lock and screen off)"
 names = ["zone.toml", "idle settings", "screensaver settings"]
 path = "$HYPRBRO_CONFIG/zone.toml"
 owner = "you"
-edit = "yes — HyprBro never writes it; `bro zone reload` applies it"
+edit = "yes — your idle timings; Studio and bro zone set write them too; bro zone reload applies it"
 
 # ------------------------------------------------------------------------------------------- phrases
 [[phrase]]

@@ -378,8 +378,10 @@ def _offer(words, sentence, dry, preferred, native_status):
 def present(words, prefix, message, options, sentence=False, dry=False, broken_word=None, display_only=False):
     from . import misses
     from .picker import pick
-    labels = [f"bro {visible(shlex.join(argv))}  — {visible(desc)}" for argv, desc in options.items()]
-    footer = 'See ' + shlex.join(['bro', 'help', *map(visible, prefix)])
+    labels = [env.products.command("bro " + visible(shlex.join(argv))) + "  — " + visible(desc)
+              for argv, desc in options.items()]
+    shown = env.products.command(shlex.join(["bro", *map(visible, prefix)]))
+    footer = "See bro help" + shown[3:]
     i = pick(message, labels, footer, stream=sys.stderr, interactive=not (dry or display_only))
     chosen = list(options)[i] if i is not None else None
     if not dry:

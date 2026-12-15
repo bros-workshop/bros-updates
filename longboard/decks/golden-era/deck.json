@@ -24,7 +24,7 @@
     "groupbar": { "active": "#82dccc", "inactive": "#798bb2", "locked_active": "#111826", "locked_inactive": "#798bb2" }
   },
   "animations": { "preset": "golden", "speed": 1.0 },
-  "drip": { "close": "burn", "fire": "inferno", "open": "stardust" },
+  "drip": { "close": "burn", "fire": "rainbow", "open": "stardust" },
   "kickflip": { "enabled": true, "backdrop": "starfield" },
   "cursor": { "theme": "HyprBro-Rainbow", "look": "rainbow", "size": 48 },
   "plasma": { "enabled": true },

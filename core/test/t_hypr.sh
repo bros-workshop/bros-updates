@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # The shipped Hyprland side: every Lua file compiles (Lua 5.5), and the real Hyprland accepts the base
 # config with `--verify-config` (no compositor starts) — with good, broken and timer-creating fragments,
 # a local overlay, and while bailed. Runs in a throwaway HOME and runtime dir.

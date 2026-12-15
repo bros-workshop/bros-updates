@@ -13,29 +13,42 @@ hl.window_rule({
 })
 
 -- Gaming
-local gamingApps = "^(steam_app.*|gamescope)$"
+local steamGames = "^steam_app.*$"
 local gamingWorkspace = "name:gaming"
 
 hl.window_rule({ match = { content = "game" }, workspace = gamingWorkspace })
 hl.window_rule({ match = { xdg_tag = "^(.*game.*)$" }, workspace = gamingWorkspace, fullscreen_state = 2, content = "game", sync_fullscreen = true })
-hl.window_rule({ match = { class = gamingApps }, workspace = gamingWorkspace })
+hl.window_rule({ match = { class = "^(steam_app.*|gamescope)$" }, workspace = gamingWorkspace })
 hl.window_rule({ match = { class = "^(steam)$", title = "^(Friends List)$" }, float = true })
 hl.window_rule({ match = { class = "^(steam)$", title = "^(Launching\\.{3})$" }, float = true, center = true, workspace = gamingWorkspace })
+-- XWayland floats dialogs, transient children and fixed-size utility
+-- windows before it evaluates these rules. Keep their requested size.
+hl.window_rule({ match = { class = steamGames, float = true }, center = true })
+for _, match in ipairs({
+    { class = "^gamescope$" },
+    { class = steamGames, float = false, modal = false },
+}) do
+    match.title = "^(.+)$"
+    match.initial_title = "negative:^(.*\\\\home\\\\.*)$"
+    hl.window_rule({
+        match            = match,
+        content          = "game",
+        decorate         = false,
+        fullscreen_state = 2,
+        sync_fullscreen  = true,
+    })
+end
+-- A launcher that advertises itself as a normal window needs an explicit
+-- match. The game's own title omits "Launcher".
 hl.window_rule({
-    match = {
-        class         = gamingApps,
-        title         = "^(.+)$",
-        initial_title = "negative:^(.*\\\\home\\\\.*)$",
-    },
-    content          = "game",
-    decorate         = false,
-    fullscreen_state = 2,
-    size             = { "monitor_w", "monitor_h" },
-    sync_fullscreen  = true,
+    match            = { class = "^steam_app_(72850|489830)$", initial_title = "^Skyrim( Special Edition)? Launcher$" },
+    float            = true,
+    center           = true,
+    fullscreen_state = 0,
 })
 hl.window_rule({
     match = {
-        class         = "^(steam_app.*)$",
+        class         = steamGames,
         initial_title = "^$",
     },
     center           = true,

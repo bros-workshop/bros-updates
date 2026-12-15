@@ -10,9 +10,11 @@ import stat
 import subprocess
 import sys
 import tarfile
+from contextlib import suppress
 import tempfile
 
 INSTALL = Path("/usr/lib/bros/fixed-release")
+RECORD_LIMIT = 8 * 1024**2
 
 
 def safe_directories(directory):
@@ -49,6 +51,11 @@ def authenticate_and_run():
         private = Path(work)
         try:
             authenticate_tag(private, inputs, pending)
+            if action == "--apply-generation":
+                # This input only removes permission to fetch repairs online.
+                with suppress(FileNotFoundError):
+                    os.stat("offline", dir_fd=inputs, follow_symlinks=False)
+                    arguments.append("offline")
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(error, file=sys.stderr)
             return 4
@@ -63,7 +70,12 @@ def desktop_committed(uid, tag, commit, predecessor):
     context = {"user": uid, "group": account.pw_gid, "extra_groups": [], "timeout": 5,
                "env": {"PATH": "/usr/bin", "LC_ALL": "C", "HOME": str(home)}}
     try:
-        desktop = json.loads(subprocess.check_output(["/usr/bin/head", "-c", "262144", "--", state], **context))
+        data = subprocess.check_output(["/usr/bin/head", "-c", str(RECORD_LIMIT + 1), "--", state], **context)
+        if len(data) > RECORD_LIMIT:
+            # An unread record is not an answer. Never report "not committed" from it.
+            raise RuntimeError("BrOS couldn't read the desktop update record because it is too large. "
+                               "Nothing was rolled back.")
+        desktop = json.loads(data)
         current = desktop.get("current", {})
         return (not desktop.get("pending") and current.get("commit") == commit and current.get("tag") == tag
                 and desktop.get("previous", {}).get("commit") == predecessor
@@ -106,8 +118,10 @@ def apply_authenticated(private, action, tag, commit, arguments):
     uid = int(os.environ.get("SUDO_UID", "0"))
     if action == "--authorize-desktop" and len(arguments) == 1:
         print(authorize_desktop(private, tag, commit, arguments[0]))
-    elif action == "--apply-generation" and len(arguments) == 1:
+    elif action == "--apply-generation" and (len(arguments) == 1 or arguments[1:] == ["offline"]):
         predecessor = arguments[0]
+        if len(arguments) == 2:
+            os.environ["BROS_FIXED_RELEASE_OFFLINE"] = "1"
         try:
             number = prepare_successor(private, tag, commit, predecessor, uid)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError,
@@ -132,6 +146,10 @@ def apply_authenticated(private, action, tag, commit, arguments):
                     raise ValueError("No matching system checkpoint.")
             except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
                 raise RuntimeError("BrOS could not restore the previous system generation.") from error
+        elif (STATE / "promotion.json").is_file():
+            from promotion_recovery import complete
+            with suppress(OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                complete(STATE)
     elif action == "--apply-legacy" and not arguments:
         helpers = runpy.run_path(str(runtime / "core/libexec/bro-fixed-release-bootstrap.py"))
         helpers["activate_verified_legacy"](

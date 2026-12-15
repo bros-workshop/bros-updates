@@ -119,6 +119,18 @@ int main() {
     CHECK(!parsePalette("#ff0000", p), "one color is not a palette");
     CHECK(!parsePalette("#ff0000 banana", p), "garbage refused");
 
+    const auto rainbow = parseFire("rainbow");
+    const auto deck = parseFire("palette");
+    const auto custom = parseFire("#00E8FF #FF2BD6");
+    CHECK(rainbow && rainbow->variant == 3 && rainbow->rainbow, "fixed Rainbow");
+    CHECK(deck && deck->variant == 3 && !deck->rainbow, "deck palette keeps its own stops");
+    CHECK(custom && custom->variant == 4 && custom->stops.n == 2 &&
+          custom->stops.rgb[0][0] == 0.F && custom->stops.rgb[1][0] == 1.F, "custom core then edge");
+    const auto four = parseFire("#000000 #222222 #bbbbbb #ffffff");
+    CHECK(four && four->variant == 4 && four->stops.n == 4, "four stops");
+    CHECK(!parseFire("#ff0000") && !parseFire("#ff0000 #ff0000ff") &&
+          !parseFire("#000000 #222222 #bbbbbb #ffffff #888888"), "reject invalid custom stops");
+
     std::printf("%s: %d passed, %d failed\n", g_fail ? "RULES TEST FAILED" : "RULES TEST PASSED", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

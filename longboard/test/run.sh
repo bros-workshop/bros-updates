@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # LongBoard tests: python unit tests + the bro-longboard CLI against a sandbox HOME, with FAKE hyprctl and
 # noctalia binaries that record every call (so the "live" paths are exercised without a live session).
 #   longboard/test/run.sh [unit|cli|nested]        (nested = live apply in a nested Hyprland, see nested.sh)
@@ -14,8 +15,6 @@ ok() { pass=$((pass + 1)); printf '  ok   %s\n' "$*"; }
 no() { fail=$((fail + 1)); printf '  FAIL %s\n' "$*"; }
 check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else no "$d"; fi; }
 
-. "$here/canary.sh"
-canary_start "$W/canary"
 # sandbox: HOME and all four XDG dirs together (a split env once wrote the live ~/.config)
 export HOME="$W/home" XDG_CONFIG_HOME="$W/home/.config" XDG_DATA_HOME="$W/home/.local/share" \
        XDG_STATE_HOME="$W/home/.local/state" XDG_CACHE_HOME="$W/home/.cache" HYPRBRO_TEST=1
@@ -54,8 +53,8 @@ t_unit() {
     echo "== unit"
     if HYPRBRO_ROOT="$W/root" python3 -I "$here/test_unit.py" >"$W/unit.log" 2>&1; then ok "unit tests ($(grep -o 'Ran [0-9]* tests' "$W/unit.log"))"
     else no "unit tests"; tail -40 "$W/unit.log"; fi
-    # opt-in decks (house rule 9) + the Zalgo deck, and the Zalgo text helper; each builds its own sandbox
-    for t in test_optin test_zalgo; do
+    # opt-in decks (house rule 9) + the Zalgo deck, the Zalgo text helper, and tolerance of saved settings; each builds its own sandbox
+    for t in test_optin test_zalgo test_tolerant; do
         if python3 -I "$here/$t.py" >"$W/$t.log" 2>&1; then ok "$t ($(grep -o 'Ran [0-9]* tests' "$W/$t.log"))"
         else no "$t"; tail -40 "$W/$t.log"; fi
     done
@@ -309,7 +308,6 @@ case "${1:-all}" in
     wallpaper) t_wallpaper ;;
     all) t_unit; t_cli; t_live_fake; t_wallpaper; t_release ;;
 esac
-check "canary: real home untouched" canary_check "$W/canary"
 echo "longboard tests: $pass passed, $fail failed  (work dir $W)"
 [ "$fail" -eq 0 ] && rm -rf "$W"
 [ "$fail" -eq 0 ]

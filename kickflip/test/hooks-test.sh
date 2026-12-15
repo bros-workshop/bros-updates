@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # kickflip/test/hooks-test.sh: run the component hooks against a throwaway HOME (env -i: HOME and all four
-# XDG dirs inside the sandbox, HYPRBRO_NO_LIVE=1) and check what they write. Never touches the real home:
-# a canary of the real ~/.config/hypr/hyprbro is compared before/after.
+# XDG dirs inside the sandbox, HYPRBRO_NO_LIVE=1) and check what they write.
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 root="$(dirname "$here")"
 base="${TMPDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/kickflip}"
 mkdir -p "$base"
 sb=$(mktemp -d "$base/hooks.XXXXXX")
-real_home=$(getent passwd "$(id -u)" | cut -d: -f6)
-canary() { find "$real_home/.config/hypr/hyprbro" "$real_home/.local/lib/hyprbro/kickflip" -maxdepth 1 -printf '%p %T@ %s\n' 2>/dev/null | sort; }
-before=$(canary)
 fails=0
 ok() { printf '  ok   %s\n' "$1"; }
 bad() { printf '  FAIL %s\n' "$1"; fails=$((fails + 1)); }
@@ -168,7 +165,5 @@ cmp -s "$frag" "$sb/frag.before" && ok "unregistered: send hook is a no-op" || b
 run install --uninstall >/dev/null 2>&1
 [ ! -f "$frag" ] && ok "uninstall removed the fragment" || bad "fragment still there after uninstall"
 
-after=$(canary)
-[ "$before" = "$after" ] && ok "real home untouched (canary)" || bad "REAL HOME CHANGED: $(diff <(echo "$before") <(echo "$after"))"
 rm -rf -- "$sb"
 [ "$fails" = 0 ] && echo "hooks-test: all passed" || { echo "hooks-test: $fails FAILED"; exit 1; }

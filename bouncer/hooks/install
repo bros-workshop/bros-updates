@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bouncer hooks/install [--uninstall]: user-level.
-#   * builds the PRODUCTION binary (make build/bouncer) and installs it to $HYPRBRO_LIB/bouncer/bouncer;
+#   * builds the PRODUCTION binary (make BUILD=<fresh dir> <dir>/bouncer) and installs it to $HYPRBRO_LIB/bouncer/bouncer;
 #     a binary carrying the test marker is refused (the test build's password is public)
 #   * writes the Hyprland fragment ~/.config/hypr/hyprbro/60-bouncer.lua (SUPER+L, crash-restore, layer rule)
 #   * installs + enables the watcher unit hyprbro-bouncer-watch.service (HYPRBRO_NO_SYSTEMCTL=1: files only)
@@ -74,15 +74,17 @@ fi
 export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/bouncer"
 mkdir -p "$TMPDIR"
 if bro_dry_run; then
-    echo "would build: nice -n 10 make -C $comp -j3 build/bouncer and install $bin" >&2
+    echo "would build: nice -n 10 make -C $comp -j3 BUILD=<fresh build dir> and install $bin" >&2
     msg="bouncer: production build planned; SUPER+L locks"
 else
-    nice -n 10 make -s -C "$comp" -j3 build/bouncer >/dev/null
-    src="$comp/build/bouncer"
+    dir=$(bro_build_dir bouncer) || exit 1   # fresh each attempt: the staged tree is read-only, nothing in it is trusted
+    nice -n 10 make -s -C "$comp" BUILD="$dir" -j3 "$dir/bouncer" >/dev/null
+    src="$dir/bouncer"
     [ -x "$src" ] || bro_die "bouncer: build failed ($src missing)"
     if grep -q -a "$MARKER" "$src"; then bro_die "bouncer: refusing to install a TEST build ($src)"; fi
     "$src" --version >/dev/null 2>&1 || bro_die "bouncer: the built binary does not run"
     bro_put "$src" "$bin" 0755
+    bro_build_done "$dir"
     msg="bouncer: $("$bin" --version) installed; SUPER+L locks"
 fi
 # the display fonts Bouncer ships (OFL): loaded by the binary as application fonts, never installed system-wide

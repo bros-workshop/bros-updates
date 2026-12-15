@@ -1,6 +1,7 @@
 """A disposable session for Pipe Up's caller-side tests: a private HOME and runtime dir, a dummy Wayland socket, and a
 stub directory first on PATH whose `qs` is the stand-in dialog (standin_qs.py) and whose `secret-tool` records how it
 was called. Nothing here opens a window or touches the real session."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import contextlib
 import hashlib
 import json

@@ -4,7 +4,7 @@
 # nested compositor on a special workspace, silent, without focus (docs/perf/lift-method.md section 3). Everything
 # else talks to the nested instance by its signature. The nested instance renders a headless output WLC (the
 # scene the tests drive and capture). No Xwayland, no systemd/dbus env export, no gsettings cursor sync.
-# Refuses to start while a Steam game runs live. Kills only what it started.
+# Kills only what it started.
 NPID="" NSIG="" NSOCK="" CLIENT_PIDS=()
 _wl_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 wlog() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
@@ -12,9 +12,6 @@ wlog() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
 nested_start() { # OUTDIR NHOME [CONFIG] [WxH] [SCALE]
     local out="$1" nhome="$2" cfg="${3:-$_wl_dir/nested.lua}" size="${4:-1920x1080}" scale="${5:-1}" before
     mkdir -p "$out"
-    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && hyprctl -i "$HYPRLAND_INSTANCE_SIGNATURE" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-        wlog "a Steam game is running in the live session - not starting a nested Hyprland"; return 3
-    fi
     before=$(hyprctl instances -j 2>/dev/null | python3 -c 'import json,sys; print(" ".join(i["instance"] for i in json.load(sys.stdin)))' 2>/dev/null)
     mkdir -p "$nhome/.config" "$nhome/.local/share" "$nhome/.local/state" "$nhome/.cache" "$nhome/.local/bin"
     sed -e "s/@SIZE@/$size/" -e "s/@SCALE@/$scale/" "$cfg" >"$out/nested-welcome.lua"

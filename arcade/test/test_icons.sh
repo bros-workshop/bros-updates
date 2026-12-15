@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # The launchers use NAMED theme icons (never absolute paths) so Fit tiles them (`bro fit icons`). Sandbox install
 # (env -i, every XDG dir in a throwaway HOME), then: Icon= is a bare name, the PNGs are in hicolor, and Fit's own
 # planner (fit/icons/build.py plan_apps) lists all four to tile. Uninstalls again.

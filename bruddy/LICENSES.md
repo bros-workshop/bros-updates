@@ -1,4 +1,4 @@
-# Bruddy: third-party material
+# Little Bro: third-party material
 
 Nothing third-party is vendored here. The rig, renderer, heads, props and clips are original code and data written for BrOS. The data model borrows standard ideas from 2D skeletal animation: bones with a setup pose, per-channel keyframe timelines, two-bone IK constraints with a weight and a bend direction, and crossfade mixing. Only the ideas are reused; no code or file format is copied.
 
@@ -18,6 +18,6 @@ Nothing third-party is vendored here. The rig, renderer, heads, props and clips 
 
 ## Scarf cloth (round 6)
 
-`rig/outfit.py` `scarf_sim` is original code written for Bruddy. It follows published methods only (no code copied): Thomas Jakobsen, "Advanced Character Physics" (GDC 2001), for Verlet integration with constraint relaxation; and Mueller, Heidelberger, Hennix and Ratcliff, "Position Based Dynamics" (2006), for the constraint formulation.
+`rig/outfit.py` `scarf_sim` is original code written for Little Bro. It follows published methods only (no code copied): Thomas Jakobsen, "Advanced Character Physics" (GDC 2001), for Verlet integration with constraint relaxation; and Mueller, Heidelberger, Hennix and Ratcliff, "Position Based Dynamics" (2006), for the constraint formulation.
 
 Survey (2026-12-02): `InteractiveComputerGraphics/PositionBasedDynamics` is MIT, but it is a large C++ framework for rigid bodies, solids and fluids. The small 2D Verlet cloth repositories found (Godot, SDL/C++, Java, Unity) did not show a clear license in what I could verify, and two tails of nine particles need about 70 lines. So I wrote it rather than vendoring anything.

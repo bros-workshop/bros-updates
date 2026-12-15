@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Host driver for an already staged, pinned input directory. Needs no privileges.
 set -euo pipefail
 inputs=$(realpath "${1:?staged input directory}")
 output=$(realpath "${2:?existing empty output directory}")
+# The project host uses a capped run. Standalone public builders have their own disposable root.
+if [[ -e /etc/bros-workspace.active || -L /etc/bros-workspace.active ]]; then
+    /usr/local/libexec/bros-workspace check "$output"
+    /usr/local/libexec/bros-workspace check "${TMPDIR:?Use a capped workspace build run.}"
+elif [[ -d /srv/agent-workspace/${USER:?}/scratch && -z ${BROS_WORKSPACE_LEGACY_NOTICE:-} ]]; then
+    printf '%s\n' 'BrOS workspace manager is not active on this host; using legacy scratch and VM lock.' >&2
+fi
 [[ -z $(ls -A "$output") ]] || { echo "Choose an empty output directory." >&2; exit 1; }
 work=$(mktemp -d "${TMPDIR:-$HOME/.cache/hyprbro/tmp/installer}/builder.XXXXXX")
 pid=
@@ -15,9 +23,26 @@ cd "$work"
 echo 'bb9d4c4091ef6445e78f1a67052d9d3f22bdff2608f3b2e226bac99bb0b708ec  base.iso' | (cd "$inputs"; sha256sum -c -)
 bsdtar -xf "$inputs/base.iso" arch/boot/x86_64/{vmlinuz-linux-cachyos,initramfs-linux-cachyos.img}
 # Coordinate the shared laptop's memory budget with the other VM users.
-mkdir -p "$HOME/.cache/hyprbro/qemu"
-exec {vm_lock}>"$HOME/.cache/hyprbro/qemu/vm.lock"
-flock "$vm_lock"
+if [[ -e /etc/bros-workspace.active || -L /etc/bros-workspace.active ]]; then
+    # bros-workspace run --kvm already owns this lease.
+    if [[ ${BROS_WORKSPACE_VM_LOCK_HELD:-} != 1 ]]; then
+        exec {vm_lock}<"${BROS_QA_VM_LOCK:-$HOME/.cache/hyprbro/qemu/vm.lock}"
+        flock "$vm_lock"
+    fi
+else
+    if [[ -d /srv/agent-workspace/${USER:?}/scratch ]] &&
+        (( $(df -B1 --output=avail /srv/agent-workspace | tail -1) < 12000000000 )); then
+        echo 'Legacy VM launch requires at least 12 GB free on the workspace disk.' >&2
+        exit 1
+    fi
+    if [[ -n ${BROS_QA_VM_LOCK:-} ]]; then
+        exec {vm_lock}<"$BROS_QA_VM_LOCK"
+    else
+        mkdir -p "$HOME/.cache/hyprbro/qemu"
+        exec {vm_lock}>"$HOME/.cache/hyprbro/qemu/vm.lock"
+    fi
+    flock "$vm_lock"
+fi
 nice -n 10 qemu-system-x86_64 -machine accel=kvm -cpu host -smp 4 -m 4G \
     -display none -no-reboot -nic none -monitor none \
     -serial "unix:$work/console,server=on,wait=off" -cdrom "$inputs/base.iso" \

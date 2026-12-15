@@ -1,4 +1,5 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # peaceout/test/render.sh (make test) - offscreen frames of the menu and the send-off; the last send-off frame
 # must be Drop In's keyframe (the frame Plymouth's shutdown splash and the greeter start from).
 set -uo pipefail

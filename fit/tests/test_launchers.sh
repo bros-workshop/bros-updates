@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # fit/tests/test_launchers.sh — launcher overrides / in-place patches (lib/launchers.py) in a throwaway HOME.
 # Fast: a stand-in theme dir (stamp + the tile files) instead of a full icon build; tests/test_hooks.sh covers
-# the real build end to end. env -i everywhere, fixture system dir via XDG_DATA_DIRS, real-home canary.
+# the real build end to end. env -i everywhere, fixture system dir via XDG_DATA_DIRS.
 set -uo pipefail
 FIT="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(dirname "$FIT")"
 T="${TMPDIR:-$HOME/.cache/hyprbro/tmp/fit}/launchers-test"
-. "$FIT/tests/canary.sh"
-CANARY=$(fit_canary)
 rm -rf "$T" && mkdir -p "$T/home" "$T/sys/applications" "$T/sys/pixmaps" "$T/opt" "$T/tmp" "$T/stock"
 ln -s /usr/share/icons "$T/stock/icons"      # stock themes for the remap fallback, but none of the real launchers
 H="$T/home"
@@ -164,6 +163,5 @@ rc=0; env -i PATH="$PATH" HOME="$H" LANG=C.UTF-8 HYPRBRO_ROOT="$ROOT" HYPRBRO_NO
     python3 "$FIT/toolkit/fitapply.py" launchers >/dev/null 2>&1 || rc=$?
 [ "$rc" = 3 ] && ok "refuses a data home outside HOME (rc 3)" || bad "guard rc $rc"
 
-[ "$(fit_canary)" = "$CANARY" ] && ok "real ~/.config untouched (canary)" || bad "REAL HOME CHANGED"
 echo "fit launchers: $pass passed, $fail failed"
 [ "$fail" = 0 ]

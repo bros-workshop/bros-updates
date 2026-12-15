@@ -8,6 +8,7 @@
     "jq",
     "wayland",
     "cairo",
+    "libxkbcommon",
     "gcc",
     "make",
     "pkgconf"

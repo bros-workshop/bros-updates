@@ -69,31 +69,45 @@ struct BlossomScene {
             const double x = p.x * w + h * (gust + drift + flutter - (p.launch > 0.0 ? .124 : .050) * descent
                                             + .002 * float_age);
             const double r = std::max(2.0, p.size * h);
-            int x0 = std::max(0, int(std::floor(x - 2*r))), y0 = std::max(0, int(std::floor(y - 2*r)));
-            int x1 = std::min(w, int(std::ceil(x + 2*r))), y1 = std::min(h, int(std::ceil(y + 2*r)));
+            constexpr double ripple_seconds = .72;
+            const bool rippling = float_age > 0 && float_age < ripple_seconds;
+            const double progress = rippling ? float_age / ripple_seconds : 0.0;
+            const double ripple_width = r * (.68 + 1.80 * progress);
+            const double stroke = std::max(1.1, r * .105);
+            const double bounds_x = rippling ? std::max(2*r, ripple_width + stroke + 1) : 2*r;
+            int x0 = std::max(0, int(std::floor(x - bounds_x))), y0 = std::max(0, int(std::floor(y - 2*r)));
+            int x1 = std::min(w, int(std::ceil(x + bounds_x))), y1 = std::min(h, int(std::ceil(y + 2*r)));
             if (x1 <= x0 || y1 <= y0)
                 continue;
             current.push_back({x0, y0, x1-x0, y1-y0});
             cairo_save(ctx);
             cairo_translate(ctx, x, y);
-            constexpr double ripple_seconds = .64;
-            if (float_age > 0 && float_age < ripple_seconds) {
-                const double progress = float_age / ripple_seconds;
+            if (rippling) {
+                const double pi = std::acos(-1.0);
                 cairo_save(ctx);
-                cairo_scale(ctx, r * (.38 + 1.40 * progress), r * (.11 + .28 * progress));
-                cairo_arc(ctx, 0, 0, 1, 0, 2 * std::acos(-1.0));
-                cairo_set_line_width(ctx, .085);
-                cairo_set_source_rgba(ctx, 1, .72, .84, .45 * sin(progress * std::acos(-1.0)) * alpha / 255.0);
-                cairo_stroke(ctx);
+                cairo_scale(ctx, ripple_width, r * (.17 + .48 * progress));
+                cairo_arc(ctx, 0, 0, 1, 0, 2 * pi);
                 cairo_restore(ctx);
+                // A faint outer stroke softens the glint on dark water.
+                const double light = sin(progress * pi) * (1 - .32 * progress) * alpha / 255.0;
+                cairo_set_line_width(ctx, stroke * 2.0);
+                cairo_set_source_rgba(ctx, 1, .76, .88, .105 * light);
+                cairo_stroke_preserve(ctx);
+                cairo_set_line_width(ctx, stroke);
+                cairo_set_source_rgba(ctx, 1, .76, .88, .39 * light);
+                cairo_stroke(ctx);
             }
-            const double settling = std::clamp(float_age * 6.0, 0.0, 1.0);
-            cairo_rotate(ctx, (.84 * sin(turn*.67+p.phase) - .66 + .28 * sin(p.phase)) * (1-settling));
+            const double settling = std::clamp(float_age * 3.4, 0.0, 1.0);
+            const double air_tilt = .84 * sin(turn*.67+p.phase) - .66 + .28 * sin(p.phase);
+            const double water_tilt = -1.39 + .19 * sin(p.phase);
+            cairo_rotate(ctx, air_tilt * (1-settling) + water_tilt * settling);
 
             const double facing = cos(turn);
             const double face_width = .065 + .935 * std::pow(std::abs(facing), 1.12);
-            cairo_scale(ctx, r * .83 * (face_width + (1-face_width)*settling), r * (1.08 - .82*settling));
-            const double nick = r * face_width >= 9 ? .020 * face_width : 0.0;
+            // Rest on a diagonal and keep the same elongated petal shape.
+            const double width = face_width * (1-settling) + .49 * settling;
+            cairo_scale(ctx, r * .83 * width, r * (1.08 - .32*settling));
+            const double nick = r * face_width >= 9 ? .020 * face_width * (1-settling) : 0.0;
             // A broad oval tapering to its attachment. The wide end has one shallow nick.
             cairo_move_to(ctx, -.18, 1.15);
             cairo_curve_to(ctx, -.45, .78, -.65, .38, -.65, -.12);

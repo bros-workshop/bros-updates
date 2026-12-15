@@ -111,6 +111,7 @@
     "libmalcontent",
     "ostree",
     "sbsigntools",
+    "steam-devices",
     "xdg-dbus-proxy",
     "zenity"
   ],
@@ -237,6 +238,13 @@
         ],
         "sha256": "a1404f841b3b37c207cee1f9de61c4a9c11d22ce7c7a02a516fa4feb6912da8e",
         "size": 452166
+      },
+      "multilib": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
+        ],
+        "sha256": "bae8b679ee640992b7b3254746d7472c1119bb8e00ccf2b263b916cc69bb1945",
+        "size": 1051
       }
     },
     "nvidia": {
@@ -271,8 +279,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
         ],
-        "sha256": "d2062898a5d8891d0c3bce2fb73d2b8a2ad3fcbfcdcbc8ba66d0b19033e618b6",
-        "size": 21763
+        "sha256": "fffa9bd69aa08c9ba022c32e79eb53f6ebc951b6ae9dd954f4c6deb667cfa781",
+        "size": 22548
       }
     },
     "nvidia+steam": {
@@ -379,8 +387,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
         ],
-        "sha256": "d2062898a5d8891d0c3bce2fb73d2b8a2ad3fcbfcdcbc8ba66d0b19033e618b6",
-        "size": 21763
+        "sha256": "fffa9bd69aa08c9ba022c32e79eb53f6ebc951b6ae9dd954f4c6deb667cfa781",
+        "size": 22548
       }
     },
     "steam": {
@@ -482,6 +490,13 @@
         ],
         "sha256": "d5b904387754238d186360bb804d548b641bd620c43a15de7c0f305fd40f669e",
         "size": 456546
+      },
+      "multilib": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
+        ],
+        "sha256": "bae8b679ee640992b7b3254746d7472c1119bb8e00ccf2b263b916cc69bb1945",
+        "size": 1051
       }
     }
   },
@@ -501,5 +516,5 @@
   ],
   "revision": "9dcf7121cc856a8026316c720321422d7c28119a",
   "root_hooks": true,
-  "sequence": 2
+  "sequence": 3
 }

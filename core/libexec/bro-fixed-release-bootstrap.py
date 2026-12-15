@@ -60,7 +60,7 @@ WantedBy=multi-user.target
 RUNTIME = {
     **{f"core/lib/{name}.py": 0o644 for name in (
         "fixed_release", "fixed_release_adopter", "fixed_release_alpm", "fixed_release_trust",
-        "fixed_release_apply", "fixed_release_recovery")},
+        "fixed_release_apply", "fixed_release_recovery", "promotion_recovery", "roles")},
     "core/libexec/bro-fixed-release-bootstrap.py": 0o755,
     "core/libexec/bro-fixed-release.py": 0o755,
     "core/libexec/bro-fixed-release-recover.py": 0o755,
@@ -85,6 +85,18 @@ def user_read(path, account, limit):
     # old controller journal cannot turn this into a privileged file read.
     data = command("/usr/bin/head", "-c", str(limit + 1), "--", path, **child(account))
     check(len(data) <= limit, f"Oversize transition input: {path.name}")
+    return data
+
+
+RECORD_LIMIT = 8 * 1024**2
+
+
+def record_read(path, account):
+    """Read the desktop update record. Too large is a refusal, never an answer."""
+    data = command("/usr/bin/head", "-c", str(RECORD_LIMIT + 1), "--", path, **child(account))
+    if len(data) > RECORD_LIMIT:
+        raise RuntimeError("BrOS couldn't read the desktop update record because it is too large. "
+                           "Nothing was changed.")
     return data
 
 
@@ -542,7 +554,7 @@ def legacy_controller(uid):
 def legacy_complete(context, auth):
     account = pwd.getpwuid(context["uid"])
     try:
-        state = json.loads(user_read(Path(context["record"]), account, 256 * 1024))
+        state = json.loads(record_read(Path(context["record"]), account))
         current = state.get("current", {})
         previous = state.get("previous", {})
         active = command("/usr/bin/readlink", "--", context["active"], **child(account)).strip()
@@ -625,7 +637,7 @@ def legacy_action(action, staged=()):
                     checkpoint = checkpoint_dir(STATE, auth)
                     saved = read(checkpoint / "recovery.json")
                     account = pwd.getpwuid(saved["uid"])
-                    desktop = json.loads(user_read(Path(context["record"]), account, 256 * 1024))
+                    desktop = json.loads(record_read(Path(context["record"]), account))
                     request = desktop.get("pending", {}).get("generation_request")
                     if journal["phase"] != "active" or request == {"tag": auth["tag"], "commit": auth["commit"]}:
                         recover(saved["snapshot"], 0)
@@ -644,7 +656,7 @@ def legacy_action(action, staged=()):
         uid = int(os.environ["SUDO_UID"])
         check(uid == context["uid"], "This staged transition belongs to another administrator.")
         account = pwd.getpwuid(uid)
-        state = json.loads(user_read(Path(context["record"]), account, 256 * 1024))
+        state = json.loads(record_read(Path(context["record"]), account))
         pending = state.get("pending")
         if not pending:
             return
@@ -741,7 +753,7 @@ def transition(args, *, installed=False):
     record_path = updates / "updates/releases.json"
     if not os.path.lexists(record_path):
         return
-    state = json.loads(user_read(record_path, account, 256 * 1024))
+    state = json.loads(record_read(record_path, account))
     pending = state.get("pending")
     if not pending:
         return

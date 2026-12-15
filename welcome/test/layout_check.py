@@ -11,6 +11,7 @@ moves' titles). Rules:
   4. the card itself is on screen;
   5. (optional) extra rectangles (e.g. a window the tour must not cover, from hyprctl) must not intersect the card.
     python3 -I layout_check.py SNAPSHOT.json [--avoid x,y,w,h ...]   -> exit 0 ok, 1 problems (printed)"""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import argparse
 import json
 import sys

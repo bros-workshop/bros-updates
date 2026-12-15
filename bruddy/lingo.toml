@@ -1,97 +1,102 @@
 format = 1
 component = "bruddy"
-title = "Bruddy"
+title = "Little Bro"
 group = "look"
 summary = "a little companion who lives on the BrOS desktop"
 headline = "A quiet bit of company."
-body = "Bruddy wears the deck's head, finds a clear edge, and gets out of your way. He is optional and everything stays on this machine."
-names = ["bruddy", "desktop companion"]
+body = "Little Bro wears the deck's head, finds a clear edge, and gets out of your way. He is optional and everything stays on this machine."
+names = ["Little Bro", "desktop companion", "desktop pet"]
 status = "live"
 see = ["bro bruddy"]
 
+[[phrase]]
+say = ["@desktop_pet", "@desktop_pet settings"]
+run = "bruddy"
+theme = "the look"
+summary = "see your Little Bro settings"
+
 [[command]]
 path = "bruddy"
-summary = "see your Bruddy settings"
-body = "See Bruddy's local settings, or change them in Studio and SUPER+X Customize. On an open desktop he finds a clear edge. He hides while you play, lock the screen, or use fullscreen."
+summary = "see your Little Bro settings"
+body = "See Little Bro's local settings, or change them in Studio and SUPER+X Customize. On an open desktop he finds a clear edge. He hides while you play, lock the screen, or use fullscreen."
 safety = "read"
 validate = { kind = "argparse", lib = "bruddy/src", module = "bruddy_settings", parser = "build_parser" }
 
 [[command]]
 path = "bruddy get"
-summary = "see a Bruddy setting"
+summary = "see a Little Bro setting"
 safety = "read"
 args = [{ name = "KEY", optional = true, values = ["enabled", "height", "idle_moments", "motion"] }]
 
 [[command]]
 path = "bruddy set"
-summary = "change a Bruddy setting"
+summary = "change a Little Bro setting"
 safety = "changes"
 args = [{ name = "KEY", values = ["enabled", "height", "idle_moments", "motion"] }, { name = "VALUE" }]
-examples = [["bro set bruddy enabled on", "bring Bruddy onto the desktop"]]
+examples = [["bro turn Little Bro on", "bring Little Bro onto the desktop"]]
 
 [[command]]
 path = "bruddy pick"
-summary = "gently pick up Bruddy for a moment"
+summary = "gently pick up Little Bro for a moment"
 safety = "changes"
 
 [[command]]
 path = "bruddy hide"
-summary = "hide Bruddy for this session"
+summary = "hide Little Bro for this session"
 safety = "changes"
 
 [[command]]
 path = "bruddy return"
-summary = "let Bruddy come back"
+summary = "let Little Bro come back"
 safety = "changes"
 
 [[setting]]
 key = "bruddy.enabled"
-summary = "whether Bruddy visits your desktop"
+summary = "whether Little Bro visits your desktop"
 values = ["off", "on"]
 command = "bruddy set enabled"
-first_run = true
 
 [[setting]]
 key = "bruddy.height"
-summary = "Bruddy's size in logical pixels"
+summary = "Little Bro's size in logical pixels"
 values = ["64", "72", "80"]
 command = "bruddy set height"
 
 [[setting]]
 key = "bruddy.idle_moments"
-summary = "little things Bruddy does in his own time"
+summary = "little things Little Bro does in his own time"
 values = ["on", "off"]
 command = "bruddy set idle_moments"
 
 [[setting]]
 key = "bruddy.motion"
-summary = "how much Bruddy moves"
+summary = "how much Little Bro moves"
 values = ["normal", "reduced"]
 command = "bruddy set motion"
 
 [[phrase]]
-say = ["turn bruddy on", "bring bruddy onto my desktop"]
+say = ["turn @desktop_pet on", "turn on @desktop_pet", "bring @desktop_pet onto my desktop"]
 run = "bruddy set enabled on"
-summary = "bring Bruddy onto the desktop"
+summary = "bring Little Bro onto the desktop"
 theme = "the look"
 
 [[phrase]]
-say = ["turn bruddy off", "take bruddy off my desktop"]
+say = ["turn @desktop_pet off", "turn off @desktop_pet", "take @desktop_pet off my desktop"]
 run = "bruddy set enabled off"
 theme = "the look"
 
 [[phrase]]
-say = ["pick up bruddy"]
+say = ["pick up @desktop_pet"]
 run = "bruddy pick"
 theme = "the look"
 
 [[phrase]]
-say = ["hide bruddy for now"]
+say = ["hide @desktop_pet for now"]
 run = "bruddy hide"
 theme = "the look"
 
 [[phrase]]
-say = ["bring bruddy back"]
+say = ["bring @desktop_pet back", "bring back @desktop_pet"]
 run = "bruddy return"
 theme = "the look"
 
@@ -108,21 +113,21 @@ name = "bruddy_toggle"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["what are my bruddy settings"]
+say = ["what are my @desktop_pet settings"]
 run = "bruddy get"
 theme = "the look"
 
 [[phrase]]
-say = ["make bruddy {bruddy_height} pixels tall"]
+say = ["make @desktop_pet {bruddy_height} pixels tall"]
 run = "bruddy set height {bruddy_height}"
 theme = "the look"
 
 [[phrase]]
-say = ["set bruddy motion to {bruddy_motion}"]
+say = ["set @desktop_pet motion to {bruddy_motion}"]
 run = "bruddy set motion {bruddy_motion}"
 theme = "the look"
 
 [[phrase]]
-say = ["turn bruddy idle moments {bruddy_toggle}"]
+say = ["turn @desktop_pet idle moments {bruddy_toggle}"]
 run = "bruddy set idle_moments {bruddy_toggle}"
 theme = "the look"

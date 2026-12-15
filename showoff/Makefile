@@ -19,6 +19,11 @@ SOURCE_HASH = $(shell cat Makefile plugin/exports.map $(sort $(wildcard plugin/*
 
 .DELETE_ON_ERROR:
 
+# test guard (docs/TEST-GUARD.md): refuse test targets outside a disposable home, before any prerequisite builds
+ifneq ($(filter test%,$(MAKECMDGOALS)),)
+$(if $(shell "$(CURDIR)/../tools/testguard" check >/dev/null 2>&1 && echo ok),,$(error hyprbro test guard: refusing to run outside a disposable home; run it as: tools/testguard run make $(MAKECMDGOALS)))
+endif
+
 all: build
 
 build: $(SO)
@@ -30,11 +35,14 @@ $(BUILD)/obj/%.o: plugin/%.cpp $(wildcard plugin/*.hpp) Makefile
 $(SO): $(OBJECTS) plugin/exports.map
 	$(CXX) $(OBJECTS) $(LDFLAGS) -o "$@"
 
-test: $(SO)
+test: check-install
+	@"$(CURDIR)/../tools/testguard" check
+
+check-install: $(SO)
 	@../kickflip/tools/check_so.sh "$(SO)"
 
 # Keep prior builds mapped by running sessions, and record the exact headers commit for the loader.
-install: build
+install: check-install
 	install -d "$(PREFIX)"
 	@set -eu; \
 	hash=$$(sha256sum "$(SO)" | cut -c1-12); file=hypr-showoff-mixer-$$hash.so; \
@@ -59,7 +67,7 @@ uninstall:
 clean:
 	$(RM) -r "$(BUILD)/obj" "$(SO)"
 
-.PHONY: all build test install source-hash uninstall clean
+.PHONY: all build check-install test install source-hash uninstall clean
 
 # stagehand (tools/stagehand.c): a virtual pointer for the show's own stages only. Not part of the plugin or of
 # `install`: `make tools` builds $(BUILD)/stagehand, `make install-tools` puts it beside the plugin.

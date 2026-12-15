@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Run Welcome in a hidden nested Hyprland inside the test world and capture chapters.
 #   test/shoot.sh [CHAPTER…]      (default: hello)   -> $OUT/<chapter>.png
 # Env: OUT (default ~/.cache/hyprbro/tmp/welcome/shoot), SIZE (1920x1080), SCALE (1), WAIT (s per chapter)
@@ -9,7 +10,6 @@ OUT="${OUT:-$TMPDIR/shoot}"; mkdir -p "$OUT"
 . "$here/nested-lib.sh"
 . "$here/world.sh"
 world_setup "$OUT/world"
-canary "$OUT/canary.before"
 nested_start "$OUT" "$SB" "$here/nested.lua" "${SIZE:-1920x1080}" "${SCALE:-1}" || exit 1
 trap 'nested_stop' EXIT
 # a wallpaper in the nested session (test-only background layer)
@@ -32,5 +32,3 @@ for c in "${@:-hello}"; do
 done
 ipc quit >/dev/null 2>&1
 sleep 0.5
-canary "$OUT/canary.after"
-cmp -s "$OUT/canary.before" "$OUT/canary.after" && echo "canary: real home untouched" || { echo "CANARY CHANGED"; diff "$OUT/canary.before" "$OUT/canary.after"; }

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # fluid/test/nested-mouse.sh — the Mouse effects page and the real daemon path in a NESTED Hyprland.
 #
 # Studio's nested-layout recipe (studio/test/nested-layout.sh): Welcome's sandbox world (no real HOME), a private
@@ -28,7 +29,6 @@ mkdir -p "$TMPDIR"
 out=$(mktemp -d "$TMPDIR/nested-mouse.XXXXXX")
 shots="$fluid/shots"
 echo "evidence in $out"
-canary "$out/canary.before"
 mkdir -m 700 "$out/setup-runtime"
 XDG_RUNTIME_DIR="$out/setup-runtime" world_setup "$out/world"
 for component in "$REPO"/*/component.json; do
@@ -54,8 +54,6 @@ cleanup() {
     done
     wait 2>/dev/null || true
     rm -rf -- "$runtime"
-    canary "$out/canary.after"
-    cmp -s "$out/canary.before" "$out/canary.after" || { echo "Live HOME canary changed" >&2; result=1; }
     exit "$result"
 }
 trap cleanup EXIT

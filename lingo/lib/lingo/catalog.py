@@ -67,7 +67,8 @@ def _stamp(inputs):
     for path, (_, digest) in inputs.items():
         name = path.relative_to(env.ROOT) if path.is_relative_to(env.ROOT) else path
         parts.append(f"{name}:{digest}")
-    for path in (env.HERE / "catalog.py", env.HERE / "grammar.py"):
+    for path in (env.HERE / "catalog.py", env.HERE / "grammar.py",
+                 env.HERE.parents[2] / "core/product-names.json", env.HERE.parents[2] / "core/lib/product_names.py"):
         parts.append(hashlib.sha256(_source_bytes(path)).hexdigest())
     return "|".join(parts)
 

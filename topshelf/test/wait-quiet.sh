@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # wait-quiet.sh [SECONDS] - block until keyboard (IRQ i8042) and touchpad/USB-HID interrupt counters have not
 # moved for SECONDS (default 300) and the live session shows no fullscreen window. Read-only: /proc/interrupts
 # and `hyprctl clients -j`. Used before opening a nested test compositor so it never pops up during an active session.

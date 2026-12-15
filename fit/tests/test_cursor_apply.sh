@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # shellcheck disable=SC2015 # ok/bad never fail
 # fit/tests/test_cursor_apply.sh — picking a cursor look under a kill timer (field report 2026-12-04: "couldn't
 # apply look, exit 143" for Neon: Customize's runner stops a command after 5 s and drawing a new set takes longer).
@@ -15,8 +16,6 @@ ROOT="$(dirname "$FIT")"
 T="${FIT_TEST_DIR:-$HOME/.cache/hyprbro/tmp/fit}/cursor-apply"
 rm -rf "$T"; mkdir -p "$T/home" "$T/tmp" "$T/stubs" "$T/broken"
 H="$T/home" C="$T/home/.config" I="$T/home/.local/share/icons" S="$T/home/.local/state/hyprbro/fit"
-. "$FIT/tests/canary.sh"
-CANARY=$(fit_canary)
 P=0 F=0
 ok() { P=$((P + 1)); echo "  ok   $*"; }
 bad() { F=$((F + 1)); echo "  FAIL $*"; }
@@ -134,6 +133,5 @@ out=$("${E[@]}" PATH="$T/broken:$T/stubs:/usr/bin:/bin" HYPRBRO_FIT_SYNC=0 FIT_C
     bad "missing Chrome failure progress"
 [ "$(named)" = "$before" ] && whole >/dev/null && ok "the old cursor stays in every file" || bad "failure changed files: $(named)"
 
-[ "$(fit_canary)" = "$CANARY" ] && ok "real ~/.config untouched (canary)" || bad "REAL HOME CHANGED"
 echo "== $P ok, $F failed"
 exit $(( F > 0 ))

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Renders the installer design mock (ui/installer-mock.qml) screen by screen in a hidden nested Hyprland -> board.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)

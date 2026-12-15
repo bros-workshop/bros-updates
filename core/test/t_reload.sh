@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Reload batching, measured the way Hyprland 0.57.2 reloads: one reload per inotify event in a watched dir
 # (tools/reload_counter.py uses Hyprland's exact mask). A batch of N fragment writes must cost exactly ONE
 # reload; an unchanged ride none; nothing but `stamp` may ever be touched inside the watched dir.

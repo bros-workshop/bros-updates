@@ -56,7 +56,7 @@
     "plain": "Welcome to BrOS"
    },
    "sub": "This is BrOS. Let's make it yours: the look, the feel, the apps and the moves. Everything you pick shows up on your desktop right away, and anything can be put back.",
-   "lilbro": "yo. i'm lil bro. i'll show you around. switch me off any time.",
+   "lilbro": "yo. i'm Bruddy. i'll show you around. switch me off any time.",
    "options": [
     {
      "id": "route",
@@ -108,7 +108,7 @@
      "choices": [
       {
        "value": "lilbro",
-       "label": "lil bro",
+       "label": "Bruddy",
        "help": "the bro voice and a little ring that cheers you on"
       },
       {

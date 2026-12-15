@@ -1,4 +1,5 @@
 #!/usr/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 set -euo pipefail
 comp=$(dirname "$(dirname "$(realpath "$0")")")
 lower=$(mktemp -d)

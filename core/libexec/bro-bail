@@ -70,7 +70,10 @@ sig=$(hypr_sig)
 # once sent "Bailed" to the owner's desktop from a test. HYPRBRO_NO_LIVE=1, or a HOME that is not the user's own
 # with no explicit instance, means: do everything on files, talk to no compositor, stop no units.
 real_home=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)
-if [ "${HYPRBRO_NO_LIVE:-}" = 1 ] || { [ -n "$real_home" ] && [ "$HOME" != "$real_home" ] && [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; }; then
+# An explicit HYPRBRO_HYPR_SIG naming a live socket is the opt-in past NO_LIVE (as bro_live_ok in hooks.sh).
+if [ -n "${HYPRBRO_HYPR_SIG:-}" ] && [ -S "$rt/hypr/$HYPRBRO_HYPR_SIG/.socket.sock" ]; then
+    sig=$HYPRBRO_HYPR_SIG
+elif [ "${HYPRBRO_NO_LIVE:-}" = 1 ] || { [ -n "$real_home" ] && [ "$HOME" != "$real_home" ] && [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; }; then
     sig=""
     no_live=1
 fi

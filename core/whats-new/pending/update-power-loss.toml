@@ -1,0 +1,2 @@
+type = "small"
+text = "BrOS can recover after a power cut. If it already restored your release, bro update undo tells you how to try again or go back one more release."

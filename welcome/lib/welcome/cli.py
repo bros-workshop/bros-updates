@@ -1,6 +1,6 @@
 """`bro welcome` — the guided first run of BrOS.
 
-    bro welcome [--chapter ID] [--route full|quick|mike|skip] [--guide lilbro|plain]   open (resume)
+    bro welcome [--chapter ID] [--route full|quick|mike|skip] [--guide GUIDE|plain]   open (resume)
     bro welcome --restart          start over from the hello screen (your settings stay)
     bro welcome --first-login      what the session start runs: opens once ever, then only if "don't show this
                                    again" was unchecked
@@ -30,6 +30,10 @@ import time
 from . import apps, check, env, journal, model, picks, runner, state
 
 
+sys.path.insert(0, str(env.WELCOME_DIR.parent / "core/lib"))
+from product_names import TUTORIAL_GUIDE, guide_value
+
+
 def _say(s: str = "") -> None:
     print(s)
 
@@ -38,7 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="bro welcome", description="Welcome: the guided first run of BrOS")
     p.add_argument("--chapter", help="open at this chapter (deck, glass, cube, lock, apps, moves…)")
     p.add_argument("--route", choices=state.PREFERENCES["route"], help="which tour")
-    p.add_argument("--guide", choices=state.PREFERENCES["guide"], help="lil bro, or just the facts")
+    p.add_argument("--guide", type=guide_value, choices=state.PREFERENCES["guide"], metavar="GUIDE",
+                   help=f"{TUTORIAL_GUIDE}, or plain for just the facts")
     p.add_argument("--restart", action="store_true", help="start over from the hello screen (settings stay)")
     p.add_argument("--first-login", action="store_true", help="session start: open once ever, then only if asked to come back")
     p.add_argument("--text", action="store_true", help="walk through it in the terminal instead")
@@ -97,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd in ("set", "unset"):
         try:
             if a.cmd == "set":
-                state.set_preferences({a.key: a.value})
+                state.set_preferences({a.key: guide_value(a.value) if a.key == "guide" else a.value})
             else:
                 initial = state.fresh()
                 state.set_preferences({k: initial[k] for k in ([a.key] if a.key else state.PREFERENCES)})

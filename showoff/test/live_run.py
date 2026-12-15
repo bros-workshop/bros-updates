@@ -12,6 +12,7 @@ arriving by a Prism wipe out of a clip):
   3. with no deck stage able to start: the show must still run to its end, and say so in its log, never stop.
 Skips (exit 0, one line) when the mixer cannot be built here or ffmpeg is missing.
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 import shutil

@@ -1,24 +1,21 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # fluid/test/dryice.sh — Dry Ice's offscreen checks (headless fxbook + bro mouse in a throwaway home; nothing live).
 #
 #   fluid/test/dryice.sh [FXBOOK]     default: fluid/tools/fxbook (built here with `make -C fluid fxbook`)
 #
 # Manifest == compiled params, renders, the still halo reaches a steady state, it settles once the pointer rests,
-# color modes and seeds, Send/coverage, GPU budget (warm), photosensitivity, bro mouse wiring, Studio preview argv,
-# and a canary on the real ~/.config/cursor-fluid. Exit 0 = all passed.
+# color modes and seeds, Send/coverage, GPU budget (warm), photosensitivity, bro mouse wiring, Studio preview argv. Exit 0 = all passed.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 fluid=$(dirname "$here")
 repo=$(dirname "$fluid")
-REAL_HOME=$HOME
 FXB=${1:-$fluid/tools/fxbook}
 if [ -z "${1:-}" ]; then nice -n 10 make -s -C "$fluid" fxbook >/dev/null || { echo "dryice: fxbook build failed"; exit 2; }; fi
 W=$(mktemp -d "${TMPDIR:-/tmp}/dryice-test.XXXXXX")
 trap 'rm -rf "$W"' EXIT
 pass=0 fail=0
 check() { local what=$1; shift; if "$@" >/dev/null 2>&1; then pass=$((pass + 1)); echo "  ok   $what"; else fail=$((fail + 1)); echo "  FAIL $what"; fi; }
-canary() { find "$REAL_HOME/.config/cursor-fluid" -maxdepth 1 -type f -printf '%p %s %T@\n' 2>/dev/null | sort; }
-canary >"$W/canary.before"
 h=$W/home
 mkdir -p "$h/.config" "$h/.local/state/hyprbro" "$h/.cache" "$h/.local/share" "$h/lib/fluid"
 ln -s "$FXB" "$h/lib/fluid/fxbook"
@@ -123,7 +120,5 @@ miss=[p for p in re.findall(r"\{root\}/([^\"]+)", s) if not os.path.exists(os.pa
 sys.exit(1 if miss else 0)' "$fluid/patches/dryice-studio.json" "$repo"
 check "python compiles" python3 -I -m py_compile "$fluid/tools/dryice-previews.py"
 
-canary >"$W/canary.after"
-check "the real ~/.config/cursor-fluid is untouched" cmp -s "$W/canary.before" "$W/canary.after"
 echo "dryice: $pass passed, $fail failed"
 [ "$fail" = 0 ]

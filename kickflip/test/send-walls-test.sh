@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# kickflip/test/send-walls-test.sh — patches/send-walls-handoff.patch, tested on a scratch copy of longboard/ + send/
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
+# Exercise the installed wallpaper handoff directly against the checked-out code
 # (the repo is not touched): with kickflip's walls flag for THIS Hyprland instance, bro-sendd's wallpaper follower
 # parks Noctalia lazily (one timer, 3 s after the last workspace event) instead of switching it on every event; with
 # no flag, a stale flag (another instance) or a broken one, it switches at once as before. No double switching.
@@ -8,15 +9,13 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 REPO=$(cd "$here/.." && pwd)
 export TMPDIR="${TMPDIR:-$HOME/.cache/hyprbro/tmp/kickflip}"
 W=$(mktemp -d "$TMPDIR/send-walls-XXXX")
-(cd "$REPO" && git archive HEAD longboard/lib send/lib) | tar -x -C "$W"
-patch -p1 -d "$W" <"$here/patches/send-walls-handoff.patch" >"$W/patch.log" 2>&1 || { echo "patch failed: $(cat "$W/patch.log")"; exit 1; }
 mkdir -p "$W/state/kickflip"
 env -i HOME="$W/home" PATH=/usr/bin:/bin HYPRBRO_STATE="$W/state" XDG_STATE_HOME="$W/home/.local/state" XDG_CONFIG_HOME="$W/home/.config" \
     XDG_DATA_HOME="$W/home/.local/share" XDG_CACHE_HOME="$W/home/.cache" XDG_RUNTIME_DIR="$W/run" \
-    python3 -I - "$W" <<'PY'
+    python3 -IB - "$W" "$REPO" <<'PY'
 import json, sys, types
-W = sys.argv[1]
-sys.path[:0] = [W + "/longboard/lib", W + "/send/lib"]
+W, repo = sys.argv[1:]
+sys.path[:0] = [repo + "/longboard/lib", repo + "/send/lib"]
 from longboard import walls as lbwalls
 from send import daemon
 ok = fail = 0

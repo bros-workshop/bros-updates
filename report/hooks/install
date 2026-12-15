@@ -16,6 +16,7 @@ sysd() {
 }
 if [ "${1:-}" = --uninstall ]; then
     "$comp/bin/bro-report" off
+    sysd disable --now hyprbro-tickets-retry.timer || true
     bro_unput_all
     sysd daemon-reload || true
     exit 0

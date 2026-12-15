@@ -1,9 +1,11 @@
 """bro lift — the benchmark. See `bro lift --help` and lift/README.md."""
 import argparse
+import fcntl
 import json
 import os
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -14,33 +16,36 @@ from . import VERSION
 from . import env as E
 from . import gains as G
 from . import probes as P
+from . import presentation as UI
 from . import recommend as R
+from . import quiet as Q
 from . import report as RP
 from . import scenarios as SC
 from .meter import Abort, Meter
 from .runner import Config, Runner
 from .target import Live, instance_info, live_signature, lua_value, stop_proc
 
-USAGE = """bro lift — do you even lift? Watts per effect, measured honestly ("gains").
+USAGE = """Lift measures how much power BrOS effects use on this machine.
 
-  bro lift                    the full set on your live session (hands off; asks first)
-  bro lift quick              the short set (~3 min) — what the installer offers
-  bro lift mouse              mouse effects and frosted glass
-  bro lift SCENARIO...        just these (bro lift list shows them)
-  bro lift --nested [quick|SCENARIO...]   in an invisible nested Hyprland (development; provisional)
-  bro lift report [--json|--md] [last|ref|RUN|FILE]
-  bro lift recommend [--write] [--yes] [--json]
-  bro lift compare A B        A/B = last | ref | ref:<fingerprint> | <run id> | <file>
-  bro lift list | probes | estimate [quick|SCENARIO...] | restore | ship [--force] | setup-rapl
+  bro lift                Measure the main effects in about 4 minutes.
+  bro lift deep           Measure individual effects and variants. Allow about an hour.
+  bro lift mouse          Measure mouse effects and frosted glass.
+  bro lift resume         Continue a paused run.
+  bro lift estimate       See how long Lift will take.
+  bro lift report         See your measurements.
+  bro lift recommend      Read advice from your measurements.
+  bro lift list           List individual measurements.
 
-Run options: --yes (don't ask)  --force (run on a busy machine; results provisional)  --monitor NAME
-             --level chill  --rounds N  --window S  --profile quick|full|dev  --no-overlay
-             --wait-idle MIN  unattended: start after MIN minutes without input on a quiet machine; an
-                              interruption restores everything, waits again and resumes (--deadline-h 12)
-While it runs: touch anything (mouse, keys, touchpad) and it stops and puts everything back.
+Touch the mouse, touchpad, or keyboard to pause. Lift restores your desktop and saves your progress.
 """
 
-SUBS = {"doctor", "report", "recommend", "compare", "list", "probes", "estimate", "restore", "ship", "setup-rapl", "quick", "help", "version"}
+SUBS = {"doctor", "report", "recommend", "compare", "list", "probes", "estimate", "restore", "ship",
+        "setup-rapl", "quick", "deep", "resume", "open", "help", "version"}
+FRIENDLY_APPS = {"kitty": "Terminal", "alacritty": "Terminal", "foot": "Terminal", "konsole": "Konsole",
+                 "firefox": "Firefox", "chromium": "Chromium", "chrome": "Chrome",
+                 "baloo_file": "File indexer", "baloo_file_extr": "File indexer",
+                 "tracker-miner-f": "File indexer", "obs": "OBS Studio", "steam": "Steam"}
+RESUME_NOW = 75
 
 
 def log(msg):
@@ -215,18 +220,25 @@ def run_nested(args):
         n.stop()
 
 
-def quiet_check(ps, t, seconds=5.0):
+def quiet_check(ps, t, seconds=5.0, abort=None):
     m = Meter(ps)
-    r = m.window(seconds, groups=lambda: {"compositor": {t.pid}})
+    r = m.window(seconds, groups=lambda: {"compositor": {t.pid}, "clients": t.child_pids()}, abort=abort)
     return r
 
 
-def busy_text(q):
-    m = q["metrics"]
-    tops = ", ".join(f"{x['comm']} {x['cpu_pct']}%" for x in q["top_cpu"][:4])
-    topg = ", ".join(f"{x['comm']} {x['gpu_ms_s']} ms/s" for x in q["top_gpu"][:3])
-    return (f"other processes use {m.get('other_cpu_pct', 0):.0f}% CPU ({tops or '—'}) and "
-            f"{m.get('other_gpu_ms', 0):.1f} ms/s GPU ({topg or '—'})")
+def busy_text(q, details=True):
+    if not details:
+        names = dict.fromkeys(FRIENDLY_APPS.get(app["comm"].casefold(), app["comm"])
+                              for key in ("top_gpu", "top_cpu") for app in q[key][:3])
+        return ", ".join(names)
+    lines = []
+    for label, key, unit in (("Graphics", "gpu", "gpu_ms_s"), ("CPU", "cpu", "cpu_pct")):
+        apps = q[f"top_{key}"][:3]
+        if apps:
+            usage = " ms/s" if key == "gpu" else "%"
+            names = [f"{x['comm']} {x[unit]:g}{usage}" for x in apps]
+            lines.append(label + " · " + ", ".join(dict.fromkeys(names)))
+    return "\n".join(lines)
 
 
 def is_busy(q, cfg):
@@ -234,273 +246,476 @@ def is_busy(q, cfg):
     return m.get("other_cpu_pct", 0) > cfg.limit_cpu or m.get("other_gpu_ms", 0) > cfg.limit_gpu
 
 
-def wait_unattended(t, helper, minutes, ps, cfg, deadline, force=False, why=None):
-    """Block until nobody touched the machine for `minutes` and the background is quiet. False at the deadline."""
-    while time.time() < deadline:
-        w = t.spawn([helper, "idle-watch", "--idle-ms", str(int(minutes * 60000)), "--no-abort"], stdout=subprocess.PIPE, text=True)
-        t.children.remove(w)
+def live_estimate(cfg, ids, reg, records=None):
+    opts = {"recorded": records, "timings": SC.timings(reg), "periods": SC.periods(reg)}
+    lo = cfg.estimate_s(ids, **opts) + 20
+    hi = cfg.estimate_s(ids, **opts, max_rounds=True) + 20
+    if hi < 60:
+        return "Less than a minute"
+    low, high = max(1, round(lo / 60)), max(1, round(hi / 60))
+    if low == high:
+        return "About 1 minute" if low == 1 else f"About {low} minutes"
+    return f"About {low}–{high} minutes"
+
+
+def live_ids(args, profile, reg):
+    return [sid for sid in ensure_null(scenario_list(args, profile, reg)) if reg[sid]().live_ok]
+
+
+def checkpoint_path():
+    return E.runs_dir() / "unfinished.json"
+
+
+def live_lock():
+    E.runs_dir().mkdir(parents=True, exist_ok=True)
+    return (E.runs_dir() / "takeover.lock").open("a")
+
+
+def recover_guard():
+    """Independent of the runner's signal handlers or terminal. EOF means its lease ended."""
+    print("ready", flush=True)
+    sys.stdin.read()
+    with live_lock() as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        rc = recover_live()
+        (E.runs_dir() / "running.pid").unlink(missing_ok=True)
+        return rc
+
+
+def start_guard():
+    out = (E.runs_dir() / "recovery.log").open("a")
+    with out:
+        p = subprocess.Popen(
+            [sys.executable, "-IB", "-c",
+             "import sys; sys.path.insert(0, sys.argv[1]); from lift.cli import recover_guard; sys.exit(recover_guard())",
+             str(E.lift_dir() / "lib")],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=out, start_new_session=True,
+        )
+    # No signal or option change can occur until the recovery worker has imported successfully.
+    if p.stdout.readline().strip() != b"ready":
+        p.stdin.close()
+        raise RuntimeError("Lift could not start its desktop recovery worker.")
+    return p
+
+
+def dialog(t, title, body, action, cancel="Cancel"):
+    p = t.spawn(["qs", "-p", str(E.lift_dir() / "ui/prompt.qml")],
+                {"LIFT_TITLE": title, "LIFT_BODY": body, "LIFT_ACTION": action, "LIFT_CANCEL": cancel,
+                 "LIFT_MONITOR": t.monitor or ""})
+    try:
+        return p.wait() == 0
+    finally:
+        stop_proc(p)
+        t.children.remove(p)
+
+
+def confirm(t, title, body, action, cancel="Cancel"):
+    if sys.stdin.isatty():
+        log(f"{title}\n{body}")
+        return input(f"{action}? [y/N] ").strip().casefold() in ("y", "yes")
+    return dialog(t, title, body, action, cancel)
+
+
+def open_watch(t, helper, host):
+    p = t.spawn([helper, "idle-watch", "--idle-ms", "1500"], stdout=subprocess.PIPE, text=True)
+    t.children.remove(p)
+    watch = Watch(p, host)
+    if not watch.ready.wait(5) or not watch.seen_idle.wait(30):
+        stop_proc(p)
+        raise Abort("Lift could not start watching for input")
+    return p, watch
+
+
+def wait_unattended(t, helper, minutes, deadline):
+    w = t.spawn([helper, "idle-watch", "--idle-ms", str(int(minutes * 60000)), "--no-abort"],
+                stdout=subprocess.PIPE, text=True)
+    try:
         watch = Watch(w)
-        log(f"bro lift: waiting until nobody has touched the machine for {minutes:g} min ...")
-        while time.time() < deadline and not watch.seen_idle.wait(5):
-            if w.poll() is not None:
-                break
+        log(f"Lift is waiting for {minutes:g} minutes without input.")
+        while time.time() < deadline and w.poll() is None:
+            if watch.seen_idle.wait(min(1, max(0, deadline - time.time()))):
+                return True
+        return False
+    finally:
         stop_proc(w)
-        if not watch.seen_idle.is_set():
-            continue
-        q = quiet_check(ps, t)
-        if not is_busy(q, cfg):
-            return True
-        if force:
-            log(f"bro lift: idle, but the machine isn't quiet ({busy_text(q)}) — going anyway (--force), results provisional")
-            if why is not None:
-                why.append("started on a busy machine (--force)")
-            return True
-        log(f"bro lift: idle, but the machine isn't quiet ({busy_text(q)}); checking again in a minute")
-        time.sleep(60)
-    return False
+        t.children.remove(w)
 
 
 def run_live(args):
     E.require_sane_env()
     if os.environ.get("HYPRBRO_NO_LIVE") == "1":
-        log("bro lift: HYPRBRO_NO_LIVE=1 (a test or the dry-run jail): not touching a live session. Use --nested.")
+        log("Lift needs a desktop session. Live interaction is disabled.")
         return 1
-    if E.restore_file().exists():
-        log(f"bro lift: an earlier run didn't finish cleanly ({E.restore_file()}). Run: bro lift restore")
+    guard = None
+    term = signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
+    try:
+        with live_lock() as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                log("Lift is already running or restoring the desktop.")
+                return 1
+            if E.restore_file().exists() and recover_live():
+                return 1
+            guard = start_guard()
+            pidf = E.runs_dir() / "running.pid"
+            E.atomic_write(pidf, f"{os.getpid()}\n")
+            try:
+                while (rc := run_live_locked(args)) == RESUME_NOW:
+                    args.resume = args.confirmed = True
+                return rc
+            finally:
+                pidf.unlink(missing_ok=True)
+    except KeyboardInterrupt:
+        return 3
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        log(f"Lift stopped. {exc}")
         return 1
-    if (E.state_dir() / "bailed").exists():
-        log("bro lift: bailed — nothing to measure. bro unbail first.")
+    finally:
+        signal.signal(signal.SIGTERM, term)
+        if guard:
+            guard.stdin.close()
+            guard.stdout.close()
+
+
+def run_live_locked(args):
+    if (E.state_dir() / "bailed").exists() or send_level() == "locked-in":
+        log("Lift is unavailable while Bail is active or a game is using Locked In.")
         return 1
-    if send_level() == "locked-in":
-        log("bro lift: Send says locked-in (a game is running). Not now, bro.")
+    helper = helper_path()
+    if not helper:
+        log("Lift needs its input watcher to stop safely. The Lift helper is missing.")
         return 1
     sig = args.instance or live_signature()
-    if not sig:
-        log("bro lift: no running Hyprland found")
+    info = instance_info(sig) if sig else {}
+    if not info or not info.get("pid"):
+        log("Lift could not find the desktop session.")
         return 1
-    info = instance_info(sig)
-    if args.instance and not info:
-        log(f"bro lift: no Hyprland instance {args.instance}")
-        return 1
-    mons = json.loads(subprocess.run(["hyprctl", "--instance", sig, "monitors", "-j"], capture_output=True, text=True).stdout or "[]")
-    focused_mon = next((m["name"] for m in mons if m.get("focused")), None)
-    mon = args.monitor or focused_mon or (mons[0]["name"] if mons else None)
-    workspace = next((m.get("activeWorkspace") for m in mons if m.get("name") == mon), None)
-    prev_ws = None
-    if workspace:
-        prev_ws = f'name:{workspace["name"]}' if workspace["id"] < 0 else str(workspace["id"])
-    wl = info.get("wl_socket") if args.instance else (os.environ.get("WAYLAND_DISPLAY") or info.get("wl_socket"))
-    t = Live(sig, wl=wl, pid=int(info.get("pid") or 0) or None, monitor=mon)
-    # --instance (tests: the live code path against a nested instance): never touch user services, they
-    # belong to the real session
+    t = Live(sig, wl=info.get("wl_socket"), pid=int(info["pid"]))
     t.manage_services = not args.instance
-    profile = args.profile or ("quick" if args.quick else "full")
+    old = E.read_json(checkpoint_path())
+    saved = old if args.resume else None
+    if args.resume and not saved:
+        log("There is no paused Lift to resume.")
+        if args.desktop:
+            dialog(t, "No paused Lift", "Start Lift in Studio to measure the main effects.", "Done", "")
+        return 0
+    mons = t.monitors()
+    focused = next((m["name"] for m in mons if m.get("focused")), None)
+    t.monitor = saved["monitor"] if saved else args.monitor or focused
+    if not any(m["name"] == t.monitor for m in mons):
+        log("Lift could not find the display for this run.")
+        return 1
+    profile = saved["profile"] if saved else args.profile or "quick"
+    level = saved["level"] if saved else args.level
     reg, problems = SC.registry(log)
-    ids = ensure_null(scenario_list(args, profile, reg))
-    mouse = set(SC.groups(reg)["mouse"])
-    cfg = make_config(args, profile)
+    ids = saved["ids"] if saved else live_ids(args, profile, reg)
+    if not ids or any(sid not in reg or not reg[sid]().live_ok for sid in ids):
+        log("The scenarios for this Lift are unavailable.")
+        return 1
+    cfg_values = dict(saved["run"]["config"]) if saved else {}
+    cfg_values.pop("profile", None)
+    cfg = Config(profile, **cfg_values) if saved else make_config(args, profile)
     host = P.Host()
     rig = G.read_rig()
     ps = P.ProbeSet(host, rig)
     found = ps.detect()
-    watts_src = [p for p in ps.active if p.name in ("rapl", "hwmon", "nvidia", "battery")]
-    if not watts_src and not found.get("fdinfo", {}).get("available"):
-        log("bro lift: this machine exposes no power or GPU-time counter lift can read:")
-        for k, v in found.items():
-            log(f"  {k}: {v.get('why') or 'ok'}")
+    if not any(p.name in ("rapl", "hwmon", "nvidia", "battery") for p in ps.active) and not found.get("fdinfo", {}).get("available"):
+        log("Lift could not read power or graphics activity on this desktop.")
         return 1
-    if not watts_src:
-        log("bro lift: heads up: no watts source (" + "; ".join(f"{k}: {v.get('why')}" for k, v in found.items()
-                                                       if k in ("rapl", "battery") and not v.get("available")) +
-            ") — only GPU time and frames will be measured.")
-    for p in problems:
-        log(f"lift: {p}")
-    helper = helper_path()
-    unattended = args.wait_idle is not None
-    why = []
-    est = estimate(cfg, ids, reg) + 20
-    if unattended:
-        if not helper:
-            log("bro lift: --wait-idle needs lift-helper (make -C lift)")
-            return 1
-        deadline = time.time() + float(args.deadline_h or 12) * 3600
-        log(f"bro lift: unattended reference run: {len(ids)} scenarios on {mon}, ~{est / 60:.0f} min once idle. "
-            f"Starts after {args.wait_idle:g} min without input; any input stops the current scenario, puts "
-            f"everything back and waits again. Gives up after {args.deadline_h or 12:g} h.")
-    else:
-        q = quiet_check(ps, t)
-        if is_busy(q, cfg):
-            if not args.force:
-                log(f"bro lift: the machine isn't quiet: {busy_text(q)}.\n"
-                    "  Close them and try again, --force (results get marked provisional), or --wait-idle MIN to let lift wait.")
-                return 4
-            why.append("started on a busy machine (--force)")
-            log(f"bro lift: the machine isn't quiet: {busy_text(q)} — going anyway (--force), results provisional")
-        until = time.strftime("%H:%M", time.localtime(time.time() + est))
-        log(f"bro lift: {len(ids)} scenarios on {mon}, about {est / 60:.0f} min (done around {until}). "
-            f"Hands off the whole time: touching anything stops it.")
-        if not args.yes:
-            if not sys.stdin.isatty():
-                log("bro lift: not a terminal and no --yes: not starting")
-                return 64
-            if input("Ready? Put the mouse down, then press Enter to start (or type n): ").strip().lower().startswith("n"):
-                return 0
-        if not helper:
-            log("bro lift: heads up: lift-helper isn't built: no overlay and no input watch (Ctrl+C stops it)")
-    import signal
-
-    def _term(*_):
-        raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, _term)
-    pidf = E.runs_dir() / "running.pid"
-    E.atomic_write(pidf, f"{os.getpid()}\n")
     hw = G.hardware(rig)
-    run = G.new_run(profile if not args.scenarios else "scenarios", "live", rig, hw, conditions(host, t),
-                    {"headline": "", "probes": found}, cfg.as_dict(), False, [], G.display(rig, t))
-    results, floor, null_abs, headline = {}, {}, None, None
-    remaining = list(ids)
-    aborts, rc = 0, 0
+    context = conditions(host, t)
+    for key in ("plugins",):
+        if key in context:
+            context[key] = sorted(context[key])
+    display = sorted(G.display(rig, t), key=lambda output: output["name"])
+    if saved:
+        run = saved["run"]
+        if (run["rig"]["fingerprint"] != G.fingerprint(hw) or run["display"] != display
+                or resume_context(run["conditions"]) != resume_context(context) or run["lift"] != VERSION
+                or probe_capabilities(run["sources"]["probes"]) != probe_capabilities(found)
+                or saved.get("deck") != deck_json()):
+            log("This desktop’s display, power source, or settings changed. Start a new Lift to measure the current setup.")
+            return 1
+        state = saved
+        state["why"] = [reason for reason in state["why"] if not reason.startswith("aborted:")]
+    else:
+        run = G.new_run(profile, "live", rig, hw, context, {"headline": "", "probes": found},
+                        cfg.as_dict(), True, [], display)
+        state = {"profile": profile, "level": level, "monitor": t.monitor, "ids": ids, "run": run,
+                 "records": {}, "floor": {}, "null_abs": None, "why": [], "deck": deck_json()}
+    records = state["records"]
+    key = lambda sid: sid if sid == "null" or level == "full-send" else f"{sid}@{level}"
+    def pending():
+        return [sid for sid in ids if key(sid) not in run["scenarios"]]
+
+    remaining = pending()
+    duration = live_estimate(cfg, remaining, reg, records)
+    title = "Resume Lift" if saved else ("Deep Lift" if profile == "full" else "Lift")
+    log(f"{title}. {duration} hands off. Move the mouse or press a key to pause.")
+    unattended = args.wait_idle is not None
+    scope = "This checks the main effects. Deep Lift in Studio measures individual effects and variants.\n\n" \
+        if not saved and profile == "quick" and not args.scenarios else ""
+    if not unattended and not args.yes and not args.confirmed and not confirm(t, title,
+            f"{duration} hands off. {scope}Lift pauses BrOS effects and checks for busy apps before it measures.\n\n"
+            "Move the mouse or press a key to pause. Lift puts your effects back and saves your progress.",
+            "Resume" if saved else "Start"):
+        return 0
+
+    def save(rr=None):
+        if rr is not None:
+            run["scenarios"] = rr.results
+            state["floor"] = rr.floor
+            state["null_abs"] = rr.null_abs
+            run["sources"]["headline"] = run["sources"]["headline"] or rr.headline_method
+        run["noise_floor"] = G.floors_of(run)
+        run["provisional"] = True
+        run["provisional_why"] = sorted(set(state["why"] + ["Incomplete Lift"]))
+        E.write_json(checkpoint_path(), state, durable=True)
+
+    if old and not saved:
+        archive_partial(old)
+    save()
+    sensor, nvidia = UI.graphics_visibility(found)
+    detection = sensor + (" NVIDIA app activity is unavailable." if nvidia else "")
+    show_keys = not args.yes and not unattended
+    suite = "Deep Lift" if profile == "full" else "Standard Lift"
+    screen = None
+    board_power = ""
+    deadline = time.time() + float(args.deadline_h or 12) * 3600
+
+    def show_status(headline, work, *, mode="cover", current=None, sensors=""):
+        if screen is None:
+            return
+        queued = pending()
+        step = f"{len(ids) - len(queued)} / {len(ids)} finished"
+        eta = live_estimate(cfg, queued, reg, records) if queued else "Complete"
+        idle = UI.idle_for_display(state["null_abs"], run["scenarios"])
+        quiet_draw = UI.ordinary_number(idle, "battery_w")
+        energy = run.get("battery_remaining_wh")
+        idle_text = f"{quiet_draw:.2f} W" if quiet_draw else ""
+        hours = f"About {energy / quiet_draw:.1f} h at rest" if energy and quiet_draw and quiet_draw > 0 else ""
+        rows = UI.rows_for(ids, reg, run["scenarios"], level, current, idle, energy)
+        screen.show(mode, suite, step, eta, headline, work, sensors, board_power, idle_text, hours, rows)
+
+    def close_screen():
+        nonlocal screen
+        if screen:
+            screen.close()
+            screen = None
+
     try:
-        while remaining:
-            if unattended and not wait_unattended(t, helper, args.wait_idle, ps, cfg, deadline, args.force, why):
-                why.append("deadline reached before every scenario ran")
-                rc = 3
-                break
-            left = estimate(cfg, remaining, reg) + 20
-            until = time.strftime("%H:%M", time.localtime(time.time() + left))
-            ov = None
-            if helper:
-                mode = "idle-watch" if args.no_overlay else "overlay"
-                ov = t.spawn([helper, mode, "--until", until, "--idle-ms", "1500"], stdout=subprocess.PIPE, text=True)
-                t.children.remove(ov)  # outlives scene cleanups; stopped after each session
-            watch = Watch(ov, host)
-            if ov:
-                if not watch.ready.wait(5):
-                    log("bro lift: the overlay didn't come up")
-                log("bro lift: waiting for you to let go (no input for 1.5 s)...")
-                if not watch.seen_idle.wait(30):
-                    stop_proc(ov)
-                    if unattended:
-                        continue
-                    log("bro lift: you kept touching things for 30 s; not starting")
-                    rc = 3
-                    break
-            t.restore_path = str(E.restore_file())
-            E.write_json(E.restore_file(), {"sig": sig, "options": {}, "workspace": prev_ws, "monitor": mon,
-                                            "focused_monitor": focused_mon if focused_mon != mon else None,
-                                            "wayland": wl, "test_instance": bool(args.instance), "time": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
-            ctx = SC.Ctx(t, helper=helper, deck=deck_json(), log=log, state_dir=E.runs_dir() / "scn", level=args.level)
-            rr = Runner(t, ps, cfg, reg, ctx, log=log, abort=watch.abort)
-            rr.floor, rr.null_abs, rr.results = dict(floor), null_abs, dict(results)
-            stopped = None
-            try:
-                if mon and mouse.intersection(remaining):
-                    # Move focus to the measured workspace without moving the real pointer.
-                    t.set({"cursor.no_warps": True})
-                    t.baseline["cursor.no_warps"] = True
-                    if focused_mon != mon and t.getoption("cursor.no_warps")[0]:
-                        t.dispatch(f'hl.dsp.focus({{ monitor = {lua_value(mon)} }})')
-                t.dispatch('hl.dsp.focus({ workspace = "name:lift", on_current_monitor = true })')
-                SC.run_setup(ctx, remaining)
-                rr.run(remaining)
-            except Abort as e:
-                stopped = str(e)
-            except KeyboardInterrupt:
-                stopped = "Ctrl+C"
-            finally:
-                ctx.clear()
-                probs = SC.restore_hooks(ctx)
-                restore_focus(t, prev_ws, focused_mon if focused_mon != mon else None)
-                probs += t.restore()
-                if ov:
-                    stop_proc(ov)
-                if probs:
-                    log("bro lift: couldn't restore: " + "; ".join(probs) + " — run: bro lift restore")
-                    rc = 1
-                else:
-                    try:
-                        E.restore_file().unlink()
-                    except OSError:
-                        pass
-            results, floor, null_abs = rr.results, rr.floor, rr.null_abs
-            headline = headline or rr.headline_method
-            remaining = [s for s in remaining if rr.key(s) not in results]
-            if stopped is None or probs:
-                break
-            log(f"bro lift: stopped: {stopped}")
-            if stopped in ("Ctrl+C", "Bail is active") or not unattended:
-                why.append(f"aborted: {stopped}")
-                rc = 3
-                break
-            aborts += 1
-            if aborts >= int(args.max_aborts or 10):
-                why.append(f"gave up after {aborts} interruptions")
-                rc = 3
-                break
-            log(f"bro lift: {len(remaining)} scenario(s) left; waiting for the next quiet moment")
-    finally:
         try:
-            pidf.unlink()
-        except OSError:
-            pass
-    if results:
-        run["sources"]["headline"] = headline
-        if aborts:
-            run["interruptions"] = aborts
-        finish(run, results, cfg, t, host, why)
-    return rc
+            while remaining:
+                if unattended and not wait_unattended(t, helper, args.wait_idle, deadline):
+                    raise Abort("The idle wait ended")
+                # Save focus just before the takeover, including after an unattended pause.
+                mons = t.monitors()
+                focused = next((m["name"] for m in mons if m.get("focused")), None)
+                ws = next((m["activeWorkspace"] for m in mons if m["name"] == t.monitor), None)
+                if not ws:
+                    raise Abort("The measured display is unavailable")
+                workspace = f'name:{ws["name"]}' if ws["id"] < 0 else str(ws["id"])
+                restore_path = E.restore_file()
+                E.write_json(restore_path, {"sig": sig, "options": {}, "workspace": workspace, "monitor": t.monitor,
+                             "focused_monitor": focused, "wayland": t.wl, "test_instance": bool(args.instance),
+                             "boot_id": Q.boot_id()}, durable=True)
+                t.restore_path = str(restore_path)
+                ctx = SC.Ctx(t, helper=helper, deck=state["deck"], log=log, state_dir=E.runs_dir() / "scn", level=level)
+                input_proc = None
+                stopped = None
+                board_power = ""
+                try:
+                    input_proc, watch = open_watch(t, helper, host)
+                    Q.pause(t)
+                    if t.has_option("cursor.no_warps"):
+                        t.set({"cursor.no_warps": True})
+                        t.baseline["cursor.no_warps"] = True
+                    t.dispatch(f'hl.dsp.focus({{ monitor = {lua_value(t.monitor)} }})')
+                    t.dispatch('hl.dsp.focus({ workspace = "name:lift", on_current_monitor = true })')
+                    if not args.no_overlay:
+                        screen = UI.Console(t, helper)
+                        show_status("Quieting the desktop", "Checking for apps still using the machine", sensors=detection)
+                    run["battery_remaining_wh"] = P.Battery(ps.h).remaining_wh()
+                    reading = quiet_check(ps, t, abort=watch.abort)
+                    board_power = UI.current_board_power([reading])
+                    if is_busy(reading, cfg):
+                        activity = busy_text(reading)
+                        log(f"Apps are still busy. {activity}")
+                        if not args.force:
+                            stop_proc(input_proc)
+                            input_proc = None
+                            if not show_keys or screen is None:
+                                raise Abort("Apps are still busy")
+                            names = busy_text(reading, details=False)
+                            note = f"{sensor} {UI.GPU_NOTE}" if nvidia else sensor
+                            show_status(f"{names} still working", "Busy apps can raise the power readings.",
+                                        mode="busy", sensors=note)
+                            if not screen.choose():
+                                raise Abort("Paused at the busy app check")
+                            show_status("Preparing to measure", "Continuing with approximate results")
+                            input_proc, watch = open_watch(t, helper, host)
+                        state["why"].append("Continued while other apps were busy")
+                        save()
+                    SC.run_setup(ctx, remaining)
+
+                    def stage(sid, announce=True):
+                        scenario = reg[sid]()
+                        visible = scenario.kind not in ("null", "absolute")
+                        detail = UI.scenario_display(scenario)
+                        if screen and visible and announce:
+                            show_status(*detail, current=sid)
+                            time.sleep(.65)
+                            if reason := watch.abort():
+                                raise Abort(reason)
+                        show_status(*detail, mode="scene" if visible else "cover", current=sid)
+
+                    def save_and_show(rr):
+                        nonlocal board_power
+                        save(rr)
+                        if rr.current is not None:
+                            board_power = UI.current_board_power(records[rr.current][-1]["readings"])
+                            stage(rr.current, announce=False)
+                        else:
+                            queued = pending()
+                            show_status("Measurement saved", "Preparing the next stage" if queued else "Restoring the desktop")
+
+                    rr = Runner(t, ps, cfg, reg, ctx, log=log, abort=watch.abort, recorded=records,
+                                checkpoint=save_and_show, stage=stage)
+                    rr.floor, rr.null_abs, rr.results = state["floor"], state["null_abs"], run["scenarios"]
+                    rr.run(remaining)
+                except Abort as exc:
+                    stopped = str(exc)
+                finally:
+                    if input_proc:
+                        stop_proc(input_proc)
+                    try:
+                        ctx.clear()
+                    finally:
+                        for child in t.children:
+                            stop_proc(child)
+                        t.children.clear()
+                        if recover_live():
+                            raise RuntimeError("Lift could not finish restoring the desktop. Its recovery worker will retry.")
+                        t.saved.clear()
+                        t.baseline.clear()
+                        t.pending_hooks.clear()
+                        t.services.clear()
+                        t.paused_processes.clear()
+                        t.hidden_bars.clear()
+                remaining = pending()
+                if stopped:
+                    run["interruptions"] = run.get("interruptions", 0) + 1
+                    if not unattended or run["interruptions"] >= int(args.max_aborts or 10) or stopped == "Bail is active":
+                        raise Abort(stopped)
+                    close_screen()
+                    save()
+                    log("Desktop restored. Lift is waiting for the next quiet moment.")
+                    time.sleep(5)
+        except (Abort, KeyboardInterrupt) as exc:
+            state["why"].append(f"aborted: {exc or 'stopped'}")
+            save()
+            archive_partial(state)
+            log("Lift paused. Provisional results saved. Resume with bro lift resume.")
+            if (screen and screen.proc.poll() is None and show_keys and isinstance(exc, Abort)
+                    and str(exc) not in ("Bail is active", "Paused at the busy app check")):
+                show_status("Lift paused", "Your effects are back on. Completed measurements are saved.",
+                            mode="paused", sensors="")
+                if screen.choose():
+                    return RESUME_NOW
+            return 3
+        rc = finish(run, run["scenarios"], cfg, t, host, state["why"])
+        checkpoint_path().unlink(missing_ok=True)
+        if screen and show_keys:
+            show_status("Lift complete", UI.approximate_reason(run), mode="done", sensors="")
+            screen.choose()
+        return rc
+    finally:
+        close_screen()
 
 
-def restore_focus(t, workspace, monitor):
-    if workspace:
-        t.dispatch(f'hl.dsp.focus({{ workspace = {lua_value(workspace)} }})')
+def archive_partial(state):
+    run = dict(state["run"], pending_samples=state["records"])
+    E.write_json(E.runs_dir() / "runs" / f"{run['run']}.json", run, durable=True)
+
+
+def resume_context(context):
+    keys = ("ac", "brightness_pct", "platform_profile", "governor", "epp", "send_level", "deck",
+            "hyprland", "plugins", "kernel")
+    return {k: context.get(k) for k in keys}
+
+
+def probe_capabilities(probes):
+    # Diagnostics describe transient state such as an NVIDIA GPU waking up. A pause does not
+    # change the hardware or the set of usable counter types.
+    return {name: (bool(info.get("available")), bool(info.get("partial"))) for name, info in probes.items()}
+
+
+def open_desktop_report():
+    sig = live_signature()
+    info = instance_info(sig) if sig else {}
+    if not info.get("wl_socket"):
+        return 1
+    partial = E.read_json(checkpoint_path())
+    runs = sorted((E.runs_dir() / "runs").glob("*.json"))
+    run = partial["run"] if partial else E.read_json(runs[-1], {}) if runs else E.read_json(E.gains_file(), {})
+    dialog(Live(sig, wl=info["wl_socket"]), "Lift results", UI.desktop_report(run), "Done", "")
+    return 0
+
+
+def restore_focus(t, workspace, monitor, focused):
+    operations = []
     if monitor:
-        t.dispatch(f'hl.dsp.focus({{ monitor = {lua_value(monitor)} }})')
+        operations.append(f'hl.dsp.focus({{ monitor = {lua_value(monitor)} }})')
+    if workspace:
+        operations.append(f'hl.dsp.focus({{ workspace = {lua_value(workspace)}, on_current_monitor = true }})')
+    if focused and focused != monitor:
+        operations.append(f'hl.dsp.focus({{ monitor = {lua_value(focused)} }})')
+    return [result for command in operations if (result := t.dispatch(command)) != "ok"]
+
+
+def recover_live():
+    journal = E.restore_file()
+    js = E.read_json(journal)
+    if not js:
+        return int(journal.exists())
+    sig = js.get("sig")
+    boot = Q.boot_id()
+    same_boot = js.get("boot_id", boot) == boot
+    gone = not same_boot or not sig or not (E.runtime_dir() / "hypr" / sig / ".socket.sock").is_socket()
+    if os.environ.get("HYPRBRO_NO_LIVE") == "1" and not gone and not js.get("test_instance"):
+        return 1
+    t = Live(sig or "", wl=js.get("wayland"), monitor=js.get("monitor"))
+    if same_boot:
+        t.services = list(js.get("services") or [])
+        t.paused_processes = list(js.get("processes") or [])
+        t.hidden_bars = list(js.get("bars") or [])
+    t.pending_hooks = list(js.get("hooks") or [])
+    ctx = SC.Ctx(t, state_dir=E.runs_dir() / "scn")
+    problems = SC.restore_hooks(ctx) if same_boot else []
+    if not gone:
+        t.saved = dict(js.get("options") or {})
+        t.saved_cursor = js.get("cursor")
+        problems += restore_focus(t, js.get("workspace"), js.get("monitor"), js.get("focused_monitor"))
+    problems += t.restore()
+    if problems:
+        log("Lift could not restore everything. " + ", ".join(problems))
+        return 1
+    if gone:
+        log("Lift's previous desktop session is gone.")
+    journal.unlink(missing_ok=True)
+    return 0
 
 
 def cmd_restore(args):
     E.require_sane_env()
-    js = E.read_json(E.restore_file())
-    if not js:
-        log("bro lift: nothing to restore")
-        return 0
-    sig = js.get("sig")
-    pidf = E.runs_dir() / "running.pid"
-    try:
-        pid = int(pidf.read_text())
-        running = b"lift.cli" in Path(f"/proc/{pid}/cmdline").read_bytes()
-    except (OSError, ValueError):
-        running = False
-    if running:
-        log("bro lift: a run is still in progress")
-        return 1
-    gone = not sig or not (E.runtime_dir() / "hypr" / sig).is_dir()
-    if os.environ.get("HYPRBRO_NO_LIVE") == "1" and not gone and not js.get("test_instance"):
-        log("bro lift: live interaction is disabled")
-        return 1
-    t = Live(sig or "", wl=js.get("wayland"), monitor=js.get("monitor"))
-    t.pending_hooks = list(js.get("hooks") or [])
-    ctx = SC.Ctx(t, state_dir=E.runs_dir() / "scn")
-    probs = SC.restore_hooks(ctx)
-    if not gone:
-        t.saved = dict(js.get("options") or {})
-        t.services = list(js.get("services") or [])
-        t.saved_cursor = js.get("cursor")
-        for cls in ("lift-load", "lift-static", "lift-static2", "lift-glass", "lift-fx", "lift-mouse-tile"):
-            t.dispatch(f'hl.dsp.window.close({{ window = "class:^({cls})$" }})')
-        restore_focus(t, js.get("workspace"), js.get("focused_monitor"))
-        probs += t.restore()
-    if probs:
-        log("bro lift: some settings didn't come back: " + "; ".join(probs))
-        return 1
-    if gone:
-        log("bro lift: that Hyprland session is gone; cleared its restore state")
-    try:
-        E.restore_file().unlink()
-    except OSError:
-        pass
-    log(f"bro lift: restored {len(js.get('options') or {})} option(s)")
-    return 0
+    with live_lock() as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("Lift is still running or restoring the desktop.")
+            return 1
+        return recover_live()
 
 
 def cmd_list(args):
@@ -540,19 +755,35 @@ def cmd_probes(args):
 
 
 def cmd_estimate(args):
-    profile = args.profile or ("quick" if args.quick else ("dev" if args.nested else "full"))
+    profile = args.profile or ("dev" if args.nested and not args.quick else "quick")
     reg, _ = SC.registry(lambda m: None)
     if bad := unknown_scenarios(args.scenarios, reg):
         return bad
-    ids = ensure_null(scenario_list(args, profile, reg))
+    ids = ensure_null(scenario_list(args, profile, reg)) if args.nested else live_ids(args, profile, reg)
     cfg = make_config(args, profile)
-    low, high = (estimate(cfg, ids, reg, max_rounds=more) / 60 for more in (False, True))
-    print(f"{profile}: {len(ids)} scenarios ({', '.join(ids)}), about {low:.1f} min "
-          f"of hands-off time (up to {high:.1f} min with adaptive rounds, plus any busy retries)")
+    periods, timings = SC.periods(reg), SC.timings(reg)
+    low, high, retries = ((cfg.estimate_s(ids, periods, timings, max_rounds=more, retries=retry) + 20) / 60
+                          for more, retry in ((False, False), (True, False), (True, True)))
+    duration = f"{low:.1f}" if low == high else f"{low:.1f}–{high:.1f}"
+    print(f"{len(ids)} measurements · {duration} min hands off · up to {retries:.1f} min with busy retries")
+    for sid in ids:
+        a, b = (cfg.estimate_s([sid], periods, timings, max_rounds=more) for more in (False, True))
+        seconds = f"{a:g} s" if a == b else f"{a:g}–{b:g} s"
+        print(f"  {reg[sid]().title} · {seconds}")
     return 0
 
 
 def cmd_report(args):
+    if args.spec in (None, "last", "current") and (partial := E.read_json(checkpoint_path())):
+        run = dict(partial["run"], pending_samples=partial["records"])
+        if args.json:
+            print(RP.as_json(run))
+        else:
+            print("PROVISIONAL · Lift saved an incomplete run.")
+            if run["scenarios"]:
+                render = RP.markdown if args.md else RP.table
+                print(render(G.merge(None, run)))
+        return 0
     rig = G.read_rig()
     label, g = G.load(args.spec or "last", G.fingerprint(G.hardware(rig)))
     if not g:
@@ -577,7 +808,7 @@ def cmd_recommend(args):
     if not g:
         what, g = G.best_reference(G.hardware(rig), rig.get("tier"))
         if not g:
-            log("bro lift recommend: no gains yet and no shipped reference for this rig — run: bro lift quick")
+            log("bro lift recommend: no gains yet and no shipped reference for this rig — run: bro lift")
             return 1
         src = f"shipped reference ({what})"
     rec = R.recommend(g, rig)
@@ -620,12 +851,12 @@ def cmd_doctor(args):
         return 1
     g = E.read_json(E.gains_file())
     if not g or not g.get("scenarios"):
-        print("lift: no gains yet — `bro lift quick` (~3 min, hands off) measures what your rig's effects cost")
+        print("lift: no gains yet — `bro lift` (about 4 min) measures what your rig's effects cost")
         return 0
     rig = G.read_rig()
     tier = rig.get("tier") or (g.get("rig") or {}).get("tier") or "solid"
     if (g.get("rig") or {}).get("fingerprint") != G.fingerprint(G.hardware(rig)):
-        print("lift: the gains were measured on different hardware — run: bro lift quick")
+        print("lift: the gains were measured on different hardware — run: bro lift")
         return 0
     status, rows = RP.budget_check(g, tier)
     over = [r for r in rows if r[4] == "over"]
@@ -714,6 +945,23 @@ def main(argv):
         print(USAGE)
         return 0
     w = args.words
+    args.resume, args.desktop, args.confirmed = False, False, False
+    if w[:2] == ["setup", "rapl"]:
+        w = ["setup-rapl", *w[2:]]
+    if w and w[0] == "open":
+        E.require_sane_env()
+        if os.environ.get("HYPRBRO_NO_LIVE") == "1":
+            return 1
+        if w[1:] == ["results"]:
+            return open_desktop_report()
+        if w[1:] not in ([], ["deep"], ["resume"], ["report"]):
+            return 64
+        E.runs_dir().mkdir(parents=True, exist_ok=True)
+        with (E.runs_dir() / "desktop.log").open("a") as out:
+            child = ["open", "results"] if w[1:] == ["report"] else w[1:]
+            subprocess.Popen([str(E.lift_dir() / "bin/bro-lift"), *child], stdin=subprocess.DEVNULL,
+                             stdout=out, stderr=out, start_new_session=True)
+        return 0
     sub = w[0] if w else None
     args.scenarios, args.spec, args.a, args.b = [], None, None, None
     if sub == "version":
@@ -723,6 +971,11 @@ def main(argv):
         args.quick = True
         w = w[1:]
         sub = None
+    if sub in ("deep", "full", "extended"):
+        args.profile = args.profile or "full"
+        w, sub = w[1:], None
+    if sub in ("resume", "continue"):
+        args.resume, w, sub = True, w[1:], None
     if sub in SUBS:
         rest = w[1:]
         if sub == "report":
@@ -737,7 +990,9 @@ def main(argv):
             args.a, args.b = rest
             return cmd_compare(args)
         if sub == "estimate":
-            args.scenarios = [x for x in rest if x != "quick"]
+            if any(x in ("deep", "full", "extended") for x in rest):
+                args.profile = args.profile or "full"
+            args.scenarios = [x for x in rest if x not in ("quick", "deep", "full", "extended")]
             args.quick = args.quick or "quick" in rest
             return cmd_estimate(args)
         return {"doctor": cmd_doctor, "list": cmd_list, "probes": cmd_probes, "restore": cmd_restore, "ship": cmd_ship,
@@ -751,4 +1006,5 @@ def main(argv):
             return bad
     if args.nested:
         return run_nested(args)
+    args.desktop = not args.yes and args.wait_idle is None and not sys.stdin.isatty()
     return run_live(args)

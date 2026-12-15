@@ -1,4 +1,5 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # zone/test/nested.sh - Zone in a NESTED Hyprland: savers on real outputs, dismissal, the idle pipeline,
 # inhibitors (Wayland window rule, D-Bus ScreenSaver on a private bus, Send locked-in), DPMS, suspend stub.
 #
@@ -19,8 +20,6 @@ mkdir -p "$OUTROOT"
 trap 'stop_nested' EXIT
 
 [ -x "$BIN" ] && [ -x "$VIN" ] && [ -x "$TLOCK" ] || { echo "build first: make all test-tools"; exit 1; }
-preflight_live
-canary_start
 NESTED_OUTPUTS="ZN1 ZN2"
 
 forbid_pids() { pgrep -x Hyprland | grep -vx "$NPID" | paste -sd, -; }
@@ -512,7 +511,6 @@ for s in ${*:-$ALL}; do
         *) "sc_$s" ;;
     esac
 done
-canary_check
 cat "$OUTROOT"/*/result.txt 2>/dev/null | sort | uniq -c | sort -rn | head -60
 grep -h "^FAIL" "$OUTROOT"/*/result.txt 2>/dev/null && exit 1
 exit 0

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Per-workspace wallpapers, live in a NESTED Hyprland with an ISOLATED Noctalia (same isolation as nested.sh:
 # throwaway HOME + XDG dirs, private session bus, no system bus, its own Wayland socket; hooks only from a
 # core+longboard+send test root). Rides DECK in its set mode, runs bro-sendd against the nested instance and
@@ -15,8 +16,6 @@ export TMPDIR="${TMPDIR_LONGBOARD:-$HOME/.cache/hyprbro/tmp/longboard}"
 OUT="$TMPDIR/nwalls-$DECK-$(date +%H%M%S)"
 mkdir -p "$OUT" "$lb/shots"
 . "$here/nested-lib.sh"
-. "$here/canary.sh"
-canary_start "$OUT/canary"
 T_START=$(date +%s)
 pass=0 fail=0 NOCT_PID="" DPID=""
 ok() { pass=$((pass + 1)); printf '  ok   %s\n' "$*"; }
@@ -138,7 +137,6 @@ for i, im in enumerate(ims):
 strip.save(dst, quality=86)
 PY
 [ -s "$lb/shots/nested-walls-$DECK.webp" ] && ok "strip of the three desktops: shots/nested-walls-$DECK.webp" || no "no strip"
-canary_check "$OUT/canary" && ok "canary: real home untouched" || no "canary: real home changed"
 # what this test could do to the live daemon: signal it or block its start (read-only journal check)
 hits=$(journalctl --user -u hyprbro-sendd.service --since "@$T_START" --no-pager 2>/dev/null | grep -c -E 'code=killed|already running' || true)
 [ "${hits:-0}" -eq 0 ] && ok "the live bro-sendd was never signaled or blocked by this test" || no "live bro-sendd: $hits kill/blocked lines during the test"

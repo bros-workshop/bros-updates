@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 set -euo pipefail
 comp=$(dirname "$(dirname "$(realpath "$0")")")
 if [[ ${1:-} != --sandbox ]]; then
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    env -i HOME="$tmp" PATH=/usr/bin:/bin TMPDIR="$tmp" HYPRBRO_ROOT="$(dirname "$comp")" HYPRBRO_NO_LIVE=1 \
+    env -i HYPRBRO_TEST_SANDBOX=${HYPRBRO_TEST_SANDBOX-} HYPRBRO_TEST_RUNTIME=${HYPRBRO_TEST_RUNTIME-} XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR-} HOME="$tmp" PATH=/usr/bin:/bin TMPDIR="$tmp" HYPRBRO_ROOT="$(dirname "$comp")" HYPRBRO_NO_LIVE=1 \
         HYPRBRO_CONFIG="$tmp/.config/hyprbro" HYPRBRO_STATE="$tmp/.local/state/hyprbro" \
         XDG_CONFIG_HOME="$tmp/.config" XDG_DATA_HOME="$tmp/.local/share" XDG_CACHE_HOME="$tmp/.cache" XDG_STATE_HOME="$tmp/.local/state" "$0" --sandbox
     exit

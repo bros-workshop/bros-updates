@@ -159,6 +159,9 @@
             "key": "fire"
           },
           "type": "choice",
+          "get": ["bro", "fx", "get", "fire_style"],
+          "only": ["inferno", "spirit", "hellfire", "palette", "rainbow"],
+          "help": "For hand-picked colors, open Effects in Studio or SUPER+X Customize.",
           "layout": "tiles",
           "when": {
             "close": "burn"

@@ -95,14 +95,23 @@ def require_sane_env(who: str = "bro lift") -> None:
                          "  Set HOME and all four XDG_* dirs to the same place (env -i ...), or unset them.")
 
 
-def atomic_write(path: Path, data: str, mode: int = 0o644) -> None:
+def atomic_write(path: Path, data: str, mode: int = 0o644, *, durable=False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w") as f:
             f.write(data)
-        os.chmod(tmp, mode)
+            os.fchmod(f.fileno(), mode)
+            if durable:
+                f.flush()
+                os.fsync(f.fileno())
         os.replace(tmp, path)
+        if durable:
+            d = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(d)
+            finally:
+                os.close(d)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -111,8 +120,8 @@ def atomic_write(path: Path, data: str, mode: int = 0o644) -> None:
         raise
 
 
-def write_json(path: Path, obj) -> None:
-    atomic_write(path, json.dumps(obj, indent=1, sort_keys=False) + "\n")
+def write_json(path: Path, obj, *, durable=False) -> None:
+    atomic_write(path, json.dumps(obj, indent=1, sort_keys=False) + "\n", durable=durable)
 
 
 def read_json(path: Path, default=None):

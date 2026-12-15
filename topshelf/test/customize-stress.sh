@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # customize-stress.sh - HyprBro Customize must never get itself disabled (live bug 2026-11-26: "hit too many errors
 # and was disabled when I tried to click 'decks'" / "clicking 'yours' disabled the plugin"). Needs a running test bed
 # (test/testbed.sh start); touches only the bed's sandbox HOME and the bed's own processes.

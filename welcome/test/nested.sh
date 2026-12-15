@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Welcome end to end in a hidden nested Hyprland (special workspace, headless output WLC, never the live IPC):
 # real picks change the nested compositor through the real LongBoard (sandbox HOME), the moves tutorial is driven
 # by real Hyprland events (windows closing, fullscreen, workspace switches, windows and layers of the classes the
@@ -14,7 +15,6 @@ fails=0
 ok() { printf '  ✓ %s\n' "$*"; }
 no() { printf '  ✗ %s\n' "$*"; fails=$((fails + 1)); }
 world_setup "$OUT/world"
-canary "$OUT/canary.before"
 nested_start "$OUT" "$SB" "$here/nested.lua" "${SIZE:-1920x1080}" "${SCALE:-1}" || exit 1
 trap 'nested_stop' EXIT
 AQ="$SB/.local/state/fake-aq"
@@ -155,8 +155,6 @@ PY
 [ "$(wait_opt general:border_size 2)" = 2 ] && ok "the nested desktop shows golden-era's 2 px border again" || no "border $(opt general:border_size)"
 ipc quit >/dev/null 2>&1; sleep 0.5
 grep -E "TypeError|ReferenceError|Cannot read" "$OUT/welcome.log" | head -5 | while read -r l; do no "QML: $l"; done
-canary "$OUT/canary.after"
-cmp -s "$OUT/canary.before" "$OUT/canary.after" && ok "canary: the real home is untouched" || no "CANARY CHANGED"
 echo
 [ $fails = 0 ] && echo "welcome nested: all passed" || echo "welcome nested: $fails failed"
 exit $((fails > 0))

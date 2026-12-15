@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Welcome's offline tests: unit tests (model drift, journal undo end to end against the real LongBoard, resume, first
 # login, apps, picks), the hooks (install -> uninstall leaves HOME byte-identical), `bro welcome check`, lingo's check
-# and a lint pass. Everything runs from `env -i` in a sandbox HOME; a canary proves the real home was not touched.
+# and a lint pass. Everything runs from `env -i` in a sandbox HOME.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 export TMPDIR="${TMPDIR_WELCOME:-$HOME/.cache/hyprbro/tmp/welcome}"; mkdir -p "$TMPDIR"
@@ -10,7 +11,6 @@ OUT="$TMPDIR/run"; rm -rf "$OUT"; mkdir -p "$OUT"
 fails=0
 ok() { printf '  ✓ %s\n' "$*"; }
 no() { printf '  ✗ %s\n' "$*"; fails=$((fails + 1)); }
-canary "$OUT/canary.before"
 
 echo "== unit"
 world_setup "$OUT/world"
@@ -89,8 +89,6 @@ if command -v shellcheck >/dev/null; then
     shellcheck -x -S warning "$here/../hooks/"* "$here/../bin/bro-welcome" "$here/"*.sh >"$OUT/shellcheck.log" 2>&1 && ok "shellcheck clean" || { no "shellcheck"; head -30 "$OUT/shellcheck.log"; }
 fi
 
-canary "$OUT/canary.after"
-cmp -s "$OUT/canary.before" "$OUT/canary.after" && ok "canary: the real home is untouched" || { no "CANARY: the real home changed"; diff "$OUT/canary.before" "$OUT/canary.after"; }
 echo
 [ $fails = 0 ] && echo "welcome tests: all passed" || echo "welcome tests: $fails failed"
 exit $((fails > 0))

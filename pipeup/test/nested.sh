@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Pipe Up in a hidden nested Hyprland (Studio's pattern: the parent output disabled, a headless output WLC, a private
 # HOME and runtime dir). Opens Bro Signal's three real dialogs on two decks at one scale, drives them with keys sent
 # by the nested compositor, checks what came back, and saves a screenshot of each.
@@ -23,7 +24,6 @@ work=$(mktemp -d "$out/run.XXXXXX")
 shots="$out/shots"
 mkdir -p "$shots"
 
-canary "$work/canary.before"
 mkdir -m 700 "$work/setup-runtime"
 XDG_RUNTIME_DIR="$work/setup-runtime" world_setup "$work/world"
 ln -s "$REPO/pipeup" "$TR/pipeup"
@@ -52,8 +52,6 @@ cleanup() {
     wait 2>/dev/null || true
     [[ -z "$signature" ]] || cp "$runtime/hypr/$signature/hyprland.log" "$work/hyprland-runtime.log" 2>/dev/null || true
     rm -rf -- "$runtime"
-    canary "$work/canary.after"
-    cmp -s "$work/canary.before" "$work/canary.after" || { echo "Live HOME canary changed" >&2; result=1; }
     echo "held the nested lock $(( $(date +%s) - started ))s"
     exit "$result"
 }

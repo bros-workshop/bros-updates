@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Headless render smoke test: every scene renders through SDL's offscreen driver + EGL, and no frame is
 # black or blank. Runs from `env -i` with a throwaway HOME (never touches the live session).
 set -euo pipefail

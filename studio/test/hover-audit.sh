@@ -1,4 +1,5 @@
 # Sourced by nested-layout.sh --hover. One temporary config per independent shard.
+# testguard: not-an-entry-point (sourced helper)
 hover_audit() {
     local shards=${STUDIO_SHARDS:-4} pids=() taskdir log
     for (( shard=0; shard<shards; shard++ )); do

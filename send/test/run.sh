@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Send tests: unit tests + CLI + bro-sendd against FAKE event sources (fake sysfs, fake uevent socket,
 # fake Hyprland IPC in a fake XDG_RUNTIME_DIR, no D-Bus). Sandbox HOME; never touches the live session.
 #   send/test/run.sh            all
@@ -18,10 +19,10 @@ cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/n
 trap cleanup EXIT
 
 # --- sandbox: fake HOME, fake runtime dir, a test HYPRBRO_ROOT with only core + longboard + send + a probe
-. "$repo/longboard/test/canary.sh"
-canary_start "$W/canary"
 # sandbox: HOME and all four XDG dirs together (a split env once wrote the live ~/.config)
-export HOME="$W/home" XDG_RUNTIME_DIR="$W/run" XDG_CONFIG_HOME="$W/home/.config" XDG_DATA_HOME="$W/home/.local/share" \
+# Keep the fake Hyprland and uevent sockets under the guard's short
+# runtime directory. The scratch path can exceed AF_UNIX's 107 bytes.
+export HOME="$W/home" XDG_RUNTIME_DIR="$HYPRBRO_TEST_RUNTIME/send" XDG_CONFIG_HOME="$W/home/.config" XDG_DATA_HOME="$W/home/.local/share" \
        XDG_STATE_HOME="$W/home/.local/state" XDG_CACHE_HOME="$W/home/.cache"
 mkdir -p "$HOME" "$XDG_RUNTIME_DIR/hypr" "$W/root/probe/hooks"
 chmod 700 "$XDG_RUNTIME_DIR"
@@ -238,8 +239,18 @@ start_daemon() {
     rm -f "$W/ctl"; mkfifo "$W/ctl"
     python3 -I "$here/fakehypr.py" "$XDG_RUNTIME_DIR" "$SIG" "$W/clients.json" "$W/ctl" >"$W/fake.log" 2>&1 &
     PIDS+=($!)
-    for _ in $(seq 1 50); do [ -S "$XDG_RUNTIME_DIR/hypr/$SIG/.socket2.sock" ] && break; sleep 0.05; done
-    exec 7>"$W/ctl"
+    # Never wait for a FIFO reader if the fake server failed during startup.
+    for _ in $(seq 1 50); do
+        grep -qx 'fakehypr ready' "$W/fake.log" && break
+        kill -0 "$!" 2>/dev/null || break
+        sleep 0.05
+    done
+    if ! grep -qx 'fakehypr ready' "$W/fake.log"; then
+        no "fake Hyprland failed to start"
+        cat "$W/fake.log" >&2
+        exit 1
+    fi
+    exec 7<>"$W/ctl"
     mkdir -p "$HOME/.config/hyprbro"
     cat >"$HOME/.config/hyprbro/send.toml" <<'EOF'
 [timing]
@@ -249,14 +260,14 @@ game_exit_s = 1.2
 recheck_after_open_s = 0.4
 min_dwell_s = 0.3
 EOF
-    HYPRBRO_HYPR_SIG="$SIG" HYPRBRO_SEND_SYSFS="$W/sysfs" HYPRBRO_SEND_UEVENT="$W/uevent.sock" \
+    HYPRBRO_HYPR_SIG="$SIG" HYPRBRO_SEND_SYSFS="$W/sysfs" HYPRBRO_SEND_UEVENT="$XDG_RUNTIME_DIR/uevent.sock" \
         "$W/root/send/bin/bro-sendd" >"$W/sendd.log" 2>&1 &
     DPID=$!
     PIDS+=($DPID)
     for _ in $(seq 1 60); do grep -q "following Hyprland" "$W/sendd.log" && break; sleep 0.05; done
 }
 ev() { echo "event $1" >&7; }
-uevent() { python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM); s.sendto(b"change@/devices/LNXSYSTM:00/ACPI0003:00/power_supply/ADP0\0ACTION=change\0SUBSYSTEM=power_supply\0POWER_SUPPLY_NAME=ADP0\0", sys.argv[1])' "$W/uevent.sock"; }
+uevent() { python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM); s.sendto(b"change@/devices/LNXSYSTM:00/ACPI0003:00/power_supply/ADP0\0ACTION=change\0SUBSYSTEM=power_supply\0POWER_SUPPLY_NAME=ADP0\0", sys.argv[1])' "$XDG_RUNTIME_DIR/uevent.sock"; }
 set_ac() { echo "$1" >"$W/sysfs/ADP0/online"; [ "$1" = 1 ] && echo Charging >"$W/sysfs/BAT0/status" || echo Discharging >"$W/sysfs/BAT0/status"; }
 
 t_daemon() {
@@ -437,7 +448,6 @@ case "${1:-all}" in
     unit) t_unit ;; cli) t_cli ;; install) t_install ;; edit) t_cli; t_edit ;; daemon) t_daemon ;; idle) t_idle ;; walls) t_walls ;; thermal) t_thermal ;;
     all) t_unit; t_cli; t_install; t_edit; t_daemon; t_walls; t_thermal; t_idle ;;
 esac
-check "canary: real home untouched" canary_check "$W/canary"
 echo "send tests: $pass passed, $fail failed  (work dir $W)"
 [ "$fail" -eq 0 ] && rm -rf "$W"
 [ "$fail" -eq 0 ]

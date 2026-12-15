@@ -559,6 +559,21 @@ run = "deck set plasma.enabled true"
 theme = "window effects"
 summary = "the plasma under the cursor"
 
+# ---- a deck's own copy of an every-deck setting (the person-scoped deck keys, derived: nothing is listed here)
+[[slot]]
+name = "personsetting"
+values = "@person-settings"
+synonyms = "@person-setting-words"
+sample = "cursor.lean"
+max_words = 5
+
+[[phrase]]
+say = ["let {deck} (deck) follow (to) (my|the) {personsetting}", "let {deck} (deck) use (my|the) {personsetting}",
+       "give {deck} (deck) (my|the) {personsetting}", "{deck} (deck) follows|follow|uses|use (to) (my|the) {personsetting}"]
+run = "deck unset --deck {deck} {personsetting}"
+theme = "the look"
+summary = "drop a deck's own copy so it follows your every-deck setting"
+
 # ======================================================================================= round 3: every setting
 # HOUSE-STYLE 14 — each deck key and each value of a fixed list has a sentence. Slots used below:
 [[slot]]

@@ -2,7 +2,7 @@
 # Nested Hyprland helpers for longboard/send live-apply tests. Source me.
 # Safety (charter rule 1): talks ONLY to the instance it starts (hyprctl -i <its sig>), never exports env
 # to systemd/dbus (HYPRLAND_NO_SD_*), no Xwayland, no autostart, cursor:sync_gsettings_theme=false,
-# kills only its own PIDs. Refuses to start while a Steam game runs in the live session.
+# kills only its own PIDs.
 NPID="" NSIG="" NSOCK="" CLIENT_PIDS=()
 _nl_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 nlog() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
@@ -10,9 +10,6 @@ nlog() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
 nested_start() { # OUTDIR [CONFIG]
     local out="$1" cfg="${2:-$_nl_dir/nested.lua}" before
     mkdir -p "$out"
-    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && hyprctl -i "$HYPRLAND_INSTANCE_SIGNATURE" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-        nlog "a Steam game is running in the live session - not starting a nested Hyprland"; return 3
-    fi
     before=$(hyprctl instances -j 2>/dev/null | python3 -c 'import json,sys; print(" ".join(i["instance"] for i in json.load(sys.stdin)))')
     NHOME="${NESTED_HOME:-$out/nested-home}"
     mkdir -p "$NHOME/.config" "$NHOME/.local/share" "$NHOME/.local/state" "$NHOME/.cache"

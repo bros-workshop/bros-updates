@@ -74,6 +74,13 @@ def show_canonical(p, canon: str, before: bool = False):
 def say(words: list[str], yes: bool = False, dry: bool = False) -> int:
     try:
         cat = catalog.load()
+        native = env.products.pet_args(words)
+        if native != words and len(native) > 1 and (native[1] in ("-h", "--help") or cat.command("bruddy " + native[1])):
+            if dry:
+                import shlex
+                print(shlex.join(["bro", *native]))
+                return 0
+            return run_argv(native)
         if len(words) == 1:
             item = cat.builtin_paths.get(words[0])
             if item and item["safety"] == "read":
@@ -117,7 +124,8 @@ def say(words: list[str], yes: bool = False, dry: bool = False) -> int:
             print("  not run. " + p.dim("(the move itself: ") + p.accent(canon) + p.dim(")"))
             return 1
     rc = run_argv(top.argv)
-    show_canonical(p, canon)
+    if rc == 0 or "url" not in top.slots:
+        show_canonical(p, env.products.command(canon))
     return rc
 
 
@@ -158,11 +166,11 @@ def phrasebook(p, theme: str | None = None) -> list[str]:
 def _style_run(p, run: str) -> str:
     """`= bro deck set drip.per_app.<app>.close none`: the command dim, its slots in the same color as the left side's."""
     from .setting_text import command
-    run = command("bro " + run)[4:]
+    run = env.products.command(command("bro " + run))[4:]
     out = [p.dim("= bro ")]
     for part in re.split(r"(\{\w+\})", run):
         if part.startswith("{") and part.endswith("}"):
-            out.append(p.accent2("<" + part[1:-1] + ">"))
+            out.append(p.accent2("<" + grammar.slot_label(part[1:-1]) + ">"))
         elif part:
             out.append(p.dim(part))
     return "".join(out)

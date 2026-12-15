@@ -137,12 +137,15 @@ refused and the old kept), removed with `bro_remove_fragment COMP`. Rules:
 
 ## 6. Plugin components (`"plugin": true`)
 
-Provide `make build`, `make install` (honor `PREFIX`, default `$HYPRBRO_LIB/<comp>`; install a per-build
-`<name>-<hash>.so` and write its file name to `current`, atomically), and optionally `make test` (core's
-`core/lib/check_plugin.sh SO` checks exports, headers == installed Hyprland, every symbol resolves). After a
-Hyprland upgrade Pin's single pacman hook runs, as the user, from a snapshot of the committed HEAD:
-`make build`, `make test`, `make install`, records the build in `$HYPRBRO_LIB/<comp>/builds`
-(`file \t hyprland-commit \t version \t time`), then your `hooks/rebuilt`. A Hyprland minor not in
+Provide `make build` and `make install`. Honor `PREFIX`, defaulting to `$HYPRBRO_LIB/<comp>`. Install a
+per-build `<name>-<hash>.so` and write its file name to `current` atomically. Make `install` depend on
+`check-install` to validate the exact binary before publishing it. `core/lib/check_plugin.sh SO` checks
+exports, headers against installed Hyprland, and symbol resolution. Run optional developer tests through
+`tools/testguard run`.
+
+After a Hyprland upgrade, Pin's pacman hook runs `make build` and `make install PREFIX="$HYPRBRO_LIB/<comp>"`
+as the user from a snapshot of the committed HEAD. It records the build in `$HYPRBRO_LIB/<comp>/builds`
+(`file \t hyprland-commit \t version \t time`), then runs your `hooks/rebuilt`. A Hyprland minor not in
 `core/pin/versions.lock` (`allow 0.57`) → nothing is built and the loader keeps plugins off. Crash sentinel
 (optional): one line per process in `$HYPRBRO_STATE/armed` (format of hypr-burn's safety.cpp) — the loader uses
 dead entries as crash evidence and attributes them.

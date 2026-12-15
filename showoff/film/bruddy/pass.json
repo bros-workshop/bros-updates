@@ -1,5 +1,5 @@
 {
- "_comment": "Bruddy's hero clip Pass, as data for the score. 120 BPM, 4/4; beats count from the clip's first frame (beat 0 = bar 1 beat 1). mix_after: which deck's mix plays after the event: the music follows the sack (its deck is the side of the line it is on). 'none' = the stop (the sack lies on the line, half and half), 'both' = the drop, where both mixes may hit together before Hackerman takes over on the release. Written by showoff/film/bruddy/pass_clip.py from its beat map; edit that, not this.",
+ "_comment": "Little Bro's hero clip Pass, as data for the score. 120 BPM, 4/4; beats count from the clip's first frame (beat 0 = bar 1 beat 1). mix_after: which deck's mix plays after the event: the music follows the sack (its deck is the side of the line it is on). 'none' = the stop (the sack lies on the line, half and half), 'both' = the drop, where both mixes may hit together before Hackerman takes over on the release. Written by showoff/film/bruddy/pass_clip.py from its beat map; edit that, not this.",
  "clip": "bruddy-pass.mp4",
  "bpm": 120,
  "bars": 6,
@@ -58,7 +58,7 @@
    "bar": 1,
    "beat_in_bar": 1.0,
    "event": "start",
-   "what": "the Prism front sets off from the top-left corner; on the Hellfire desk a code-headed Bruddy (red code) and a fire-headed one",
+   "what": "the Prism front sets off from the top-left corner; on the Hellfire desk a code-headed Little Bro (red code) and a fire-headed one",
    "mix_after": "hellfire"
   },
   {
@@ -66,7 +66,7 @@
    "bar": 1,
    "beat_in_bar": 1.5,
    "event": "repaint",
-   "what": "the front passes over the code Bruddy and the sack in his hand: green code, a code sack",
+   "what": "the front passes over the code Little Bro and the sack in his hand: green code, a code sack",
    "mix_after": "hackerman"
   },
   {
@@ -132,7 +132,7 @@
    "bar": 3,
    "beat_in_bar": 1.0,
    "event": "kick",
-   "what": "left: off the knee, high over the right Bruddy's head"
+   "what": "left: off the knee, high over the right Little Bro's head"
   },
   {
    "beat": 8.5,
@@ -279,7 +279,7 @@
    "bar": 6,
    "beat_in_bar": 1.5,
    "event": "release",
-   "what": "the front moves on and finishes: everything is Hackerman, the code Bruddy green again",
+   "what": "the front moves on and finishes: everything is Hackerman, the code Little Bro green again",
    "mix_after": "hackerman"
   },
   {

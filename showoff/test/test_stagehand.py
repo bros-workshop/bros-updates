@@ -6,6 +6,7 @@ The "stage" here is a bare AF_UNIX listener in a temp directory, and every case 
 connected to them. Nothing here looks for, names or goes near a real session: the tool gets an empty environment, and
 the one rule about /run/user/<uid> is proved on a test build that has a stand-in directory for /run/user.
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 
 import os
 import re

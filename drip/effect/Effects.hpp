@@ -65,7 +65,7 @@ class EffectLibrary {
 
     // Requires a current GLES 3.x context. The burn (inferno) must build, otherwise init fails. Any other
     // effect that fails to build is disabled on its own and listed in `warnings` (one line each).
-    bool init(std::string& err, std::string& warnings);
+    bool init(std::string& err, std::string& warnings, bool burnOnly = false);
     void destroy();  // same context
     bool ready(Kind k, bool shatterReducedMotion = false) const;
     bool prepareFire(int fire, std::string& err);  // build a burn color variant (lazy otherwise)

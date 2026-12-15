@@ -182,7 +182,7 @@ detect() {
         if [ -z "$ESP" ]; then for d in /efi /boot /boot/efi /limine; do [ -f "$d/limine.conf" ] && ESP=$d && break; done; fi
     fi
     if [ -z "$LOADER" ] || [ "$LOADER" = unknown ]; then
-        if [ -n "$ESP" ] && { [ -f "$ESP/limine.conf" ] || pacman -Q limine >/dev/null 2>&1; }; then LOADER=limine
+        if [ -n "$ESP" ] && { [ -f "$ESP/limine.conf" ] || pacman -Q bros-limine >/dev/null 2>&1 || pacman -Q limine >/dev/null 2>&1; }; then LOADER=limine
         elif [ -d /boot/grub ]; then LOADER=grub
         elif command -v bootctl >/dev/null 2>&1 && bootctl is-installed >/dev/null 2>&1; then LOADER=systemd-boot
         else LOADER=unknown; fi
@@ -260,7 +260,7 @@ gen() { # build the deck's assets into $WORK (as root; reads only the deck/rig J
         plymouth) "$PY" "$DROPIN/plymouth/gen_plymouth.py" "$WORK/plymouth" --deck "$DECK" --size "$PANEL" \
                         --install-dir "$PLY_THEMES/hyprbro" >/dev/null ;;
         limine)   "$PY" "$DROPIN/limine/gen_limine.py" "$WORK/limine" --deck "$DECK" --size "$PANEL" >/dev/null ;;
-        greeter)  "$PY" "$DROPIN/greeter/gen_greeter.py" "$WORK/greeter" --deck "$DECK" --size "$PANEL" \
+        greeter)  timeout --kill-after=5 120 "$PY" "$DROPIN/greeter/gen_greeter.py" "$WORK/greeter" --deck "$DECK" --size "$PANEL" \
                         --kit "$KIT" --kit-uid "$(id -u "$USER_NAME" 2>/dev/null || echo -1)" > "$WORK/greeter-gen.log" ;;
     esac
 }
@@ -694,10 +694,15 @@ sddm_effective() { # KEY SECTION [exclude-ours]: effective value over the files 
     done
     echo "$v"
 }
+greeter_deferred() {
+    warn "$1"
+    STAGE_RESULT="deferred (keeping existing sign-in)"
+    HANDOVER=plain
+}
+
 stage_greeter() {
     step "SDDM greeter"
     if [ "$DM" != sddm ]; then info "display manager is '$DM', not SDDM: greeter skipped (supported: SDDM)"; STAGE_RESULT="skipped (display manager: $DM)"; return 0; fi
-    command -v sddm-greeter-qt6 >/dev/null 2>&1 || { info "sddm-greeter-qt6 missing (Qt 6 SDDM needed): greeter skipped"; STAGE_RESULT="skipped (no Qt 6 greeter)"; return 0; }
     local cur_theme; cur_theme=$(sddm_effective Current Theme exclude-ours)
     local auto_user auto_sess relog
     auto_user=$(sddm_effective User Autologin); auto_sess=$(sddm_effective Session Autologin); relog=$(sddm_effective Relogin Autologin)
@@ -710,14 +715,17 @@ stage_greeter() {
         warn "/etc/sddm.conf sets [Theme] Current itself and wins over conf.d: not changing it. Set Current=hyprbro there by hand to use the theme."
     fi
     if [ "$UNINSTALL" = 1 ] || [ "$GREETER" = off ]; then
-        run rm -f -- "$SDDM_CONF"
-        run rm -rf -- "$SDDM_THEMES/hyprbro"
+        if ! run rm -f -- "$SDDM_CONF" || ! run rm -rf -- "$SDDM_THEMES/hyprbro"; then
+            greeter_deferred "Could not remove the Drop In theme files."
+            return 0
+        fi
         info "SDDM theme back to '$(sddm_effective Current Theme exclude-ours)'"
         state_set stages.greeter null
         STAGE_RESULT="removed (theme back to '$(sddm_effective Current Theme exclude-ours)')"
         return 0
     fi
-    gen greeter || { fail "generating the greeter theme failed"; return 1; }
+    command -v sddm-greeter-qt6 >/dev/null 2>&1 || { greeter_deferred "The Qt 6 sign-in theme loader is missing."; return 0; }
+    gen greeter || { greeter_deferred "Could not generate the sign-in theme."; return 0; }
     info "greeter page: $(sed -n 's/.*; page: //p' "$WORK/greeter-gen.log" | tail -1)"
     # QML check: load it in the real greeter offscreen, as the user
     if [ -n "$USER_NAME" ]; then
@@ -727,7 +735,7 @@ stage_greeter() {
         local status=0 errors
         as_user env -u WAYLAND_DISPLAY -u DISPLAY QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_FORCE_STDERR_LOGGING=1 XDG_RUNTIME_DIR="$WORK" \
             timeout --kill-after=2 6 sddm-greeter-qt6 --test-mode --theme "$WORK/greeter" > "$WORK/greeter.log" 2>&1 || status=$?
-        # SDDM keeps running on the embedded theme after a load failure. A QML object warning
+        # BrOS retries with the embedded theme at sign-in after a load failure. A QML object warning
         # can also include a source location, and Qt 6.12 can log the binding's location separately.
         errors=$(awk '
             /^Fallback to embedded theme/ { print; next }
@@ -738,23 +746,29 @@ stage_greeter() {
                 if ($0 ~ /: QML [^:]+: / && $0 !~ /: (Cannot|Unable to|Failed to) (open|load|assign)/) next
                 print
             }
-        ' "$WORK/greeter.log") || { fail "could not read the greeter QML check log"; return 1; }
+        ' "$WORK/greeter.log") || { greeter_deferred "Could not read the sign-in theme check log."; return 0; }
         if [ -n "$errors" ]; then
-            fail "the greeter theme reports QML errors (not installed):"
+            greeter_deferred "The sign-in theme reported QML errors."
             printf '%s\n' "$errors" | sed -n '1,5s/^/      | /p'
-            return 1
+            return 0
         fi
         if [ "$status" != 124 ] || ! grep -Eq '^Loading file:.*/Main\.qml(\.\.\.)?$' "$WORK/greeter.log" ||
                 ! grep -q '^Adding view for ' "$WORK/greeter.log"; then
-            fail "the greeter QML check did not finish (expected Main.qml and a view until timeout; exit $status):"
+            greeter_deferred "The sign-in theme check stopped before the first view (exit $status)."
             tail -5 "$WORK/greeter.log" | sed 's/^/      | /'
-            return 1
+            return 0
         fi
         info "QML load check (offscreen sddm-greeter-qt6 --test-mode): Main.qml loaded, no errors"
     fi
     [ "$cur_theme" != hyprbro ] && state_set original.sddm_theme "\"$cur_theme\""
     info "SDDM theme now: '${cur_theme:-<default>}' -> 'hyprbro' via $SDDM_CONF"
-    install_dir "$WORK/greeter" "$SDDM_THEMES/hyprbro" || { fail "installing the greeter theme"; return 1; }
+    if ! install_dir "$WORK/greeter" "$SDDM_THEMES/hyprbro"; then
+        if [ ! -e "$SDDM_THEMES/hyprbro" ] && [ -d "$SDDM_THEMES/hyprbro.dropin-old" ]; then
+            run mv -- "$SDDM_THEMES/hyprbro.dropin-old" "$SDDM_THEMES/hyprbro"
+        fi
+        greeter_deferred "Could not replace the sign-in theme."
+        return 0
+    fi
     local extra=""
     if [ "$HANDOVER" = retain ] && want handover; then
         local ds args; ds=$(sddm_effective DisplayServer General); args=$(sddm_effective ServerArguments X11 exclude-ours)
@@ -763,11 +777,15 @@ stage_greeter() {
         fi
     fi
     [ $DRY = 1 ] && STAGE_RESULT="planned"
-    write_file "$SDDM_CONF" 0644 <<EOF
+    if ! write_file "$SDDM_CONF" 0644 <<EOF
 # HyprBro Drop In: SDDM theme (dropin/hooks/install-root writes this file, --uninstall removes it)
 [Theme]
 Current=hyprbro$extra
 EOF
+    then
+        greeter_deferred "Could not save the sign-in theme selection."
+        return 0
+    fi
     state_set stages.greeter '"installed"'
 }
 
@@ -860,7 +878,8 @@ done
 if [ $DRY = 0 ]; then
     state_set time "\"$STAMP\""
     state_set version "\"$(git -C "$HYPRBRO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)\""
-    if [ $UNINSTALL = 0 ] && [ $FAILS = 0 ]; then
+    # An unsuccessful theme apply stays pending even if the input hash is unchanged.
+    if [ $UNINSTALL = 0 ] && [ $FAILS = 0 ] && [[ ${RESULT[greeter]:-} != deferred* ]]; then
         hash=$("$PY" "$DROPIN/lib/dropin_common.py" boot-hash "$DECK" "$RIG") || exit 1
         if [ "$hash" != "$initial_hash" ]; then
             warn "boot artwork inputs changed during apply; run bro dropin apply again"

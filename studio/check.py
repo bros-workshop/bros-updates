@@ -287,7 +287,7 @@ def sound_capture_pair(paths):
         observed = ("Silent Off choice and owner poster" if (key, value) == ("pack", "off")
                     else f'Waveform of {a["owner_asset"]} ({a["duration_ms"]} ms), active pack Off')
         matches["boombox", key, json.dumps(value)] = {
-            "observed": observed, "captures": [f"studio/shots/{p.name}" for p in paths],
+            "observed": observed, "captures": [f"studio/{p.parent.name}/{p.name}" for p in paths],
             "input_sha256": a["input_sha256"], "stage_file_sha256": a["stage_file_sha256"]}
     return matches
 
@@ -337,20 +337,26 @@ def sound_control_pair(paths):
         if checked == wanted:
             matches["boombox", key, "null"] = {
                 "observed": f"Glass test fixture, visible control states {json.dumps(checked)}",
-                "captures": [f"studio/shots/{p.name}" for p in paths]}
+                "captures": [f"studio/{p.parent.name}/{p.name}" for p in paths]}
     return matches
 
 
 def runtime_evidence():
-    shots = ROOT / "studio/shots"
+    # Both trees use the same public receipts. Private captures cover additional controls.
+    studio = ROOT / "studio"
+    matches = capture_matches(studio / "shots", studio / "preview-evidence.json")
+    matches.update(capture_matches(studio / "receipts", studio / "receipts/index.json"))
+    return matches
+
+
+def capture_matches(shots, manifest):
     matches = {}
-    manifest = ROOT / "studio/preview-evidence.json"
     if not manifest.is_file():
         return matches
     for row in read(manifest):
         captures = row["captures"]
         if any(Path(name).name != name for name in captures):
-            raise ValueError("expected capture filenames within studio/shots")
+            raise ValueError("expected capture filenames within the evidence directory")
         if len(captures) != 2 or not all(any(name.startswith((size + "-", "r2-" + size + "-"))
                                              for name in captures) for size in ("1280x720", "900x600")):
             raise ValueError("expected two distinct Studio capture sizes")
@@ -362,8 +368,12 @@ def runtime_evidence():
             if row.get("method") == "owner-pcm-window-v1" and row["page"] == "boombox":
                 matches.update(sound_capture_pair([shots / name for name in captures]))
                 continue
+            if shots.name == "receipts" and (
+                    (row["page"], row["key"], row["value"]) != ("workspaces", "count", None)
+                    or set(captures) != {"1280x720-workspace-count.png", "900x600-workspace-count.png"}):
+                raise ValueError("unexpected Studio receipt")
             matches[row["page"], row["key"], json.dumps(row["value"])] = {
-                "observed": row["observed"], "captures": [f"studio/shots/{name}" for name in captures]}
+                "observed": row["observed"], "captures": [f"studio/{shots.name}/{name}" for name in captures]}
     return matches
 
 
@@ -406,7 +416,7 @@ def audit(previews=None):
     phrases = coverage.grammar.phrases(cat)
     aliases = coverage._primary(cat)
     deck_targets = {template for template, _, _ in coverage._deck_targets(phrases, aliases)}
-    phrase_runs = [phrase.run.split() for phrase in phrases if phrase.run]
+    phrase_runs = [coverage._run_words(phrase) for phrase in phrases if phrase.run]
     exempt_sentences = dict(sentences["exempt"])
     migrations = policy.get("retired", {})
     uncataloged = policy.get("uncataloged", {})

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # kickflip/test/drip-faces-test.sh — does Drip's burn keep playing on the cube face that turns away?
 # Builds drip from the repo with patches/drip-burn-on-cube-faces.patch applied (in $TMPDIR, the repo is untouched),
 # then runs the nested `dripfaces` scenario once with the live drip build and once with the patched one: the closed

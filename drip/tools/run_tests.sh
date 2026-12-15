@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # tools/run_tests.sh - drip's offline tests. Never touches the real system: no install into ~/.config or
 # ~/.local, no sudo, never talks to a running Hyprland (HYPRBRO_NO_LIVE=1, scratch XDG_RUNTIME_DIR, no instance
 # signature). Everything happens in a scratch dir.
@@ -8,6 +9,8 @@
 set -uo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 repo=$(pwd)
+B=${BUILD:-build}   # the installer builds in a fresh directory, never in the tree
+export BUILD=$B SHADERS_GEN=$B/shaders.gen.cpp
 root=$(cd .. && pwd)
 export TMPDIR="${TMPDIR:-$HOME/.cache/hyprbro/tmp/drip}"
 mkdir -p "$TMPDIR"
@@ -30,15 +33,15 @@ jail() { # HOME_DIR cmd...
         TMPDIR="$TMPDIR" LANG=C.UTF-8 "$@"
 }
 
-# Check the real paths the Drip fixtures could affect. Other components run and
-# install concurrently on this host, so shared parent-directory mtimes can move.
-REALH=$(getent passwd "$(id -u)" | cut -d: -f6)
+# Check the caller's Drip and deck files. Hyprland owns the mutable guard ledger,
+# which also changes during a staged update. Section 2 checks the ledger in isolation.
+canary_state=${HYPRBRO_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/hyprbro}
 canary() {
-    local p st="$REALH/.local/state/hyprbro"
-    for p in "$REALH/.config/hypr/hyprbro/60-drip.lua" "$REALH/.config/hyprbro/deck-overrides.json" \
-        "$REALH/.local/lib/hyprbro/drip" "$REALH/.local/share/hyprbro/drip" \
-        "$REALH/.local/share/hyprbro/customize/drip.json" "$st/drip" "$st/deck.json" "$st/manifest/drip.tsv" \
-        "$st/armed" "$st/bailed" "$st/sessions"; do
+    local p config=${XDG_CONFIG_HOME:-$HOME/.config} data=${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro
+    for p in "${HYPRBRO_HYPR:-$config/hypr}/hyprbro/60-drip.lua" \
+        "${HYPRBRO_CONFIG:-$config/hyprbro}/deck-overrides.json" \
+        "${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/drip" "$data/drip" "$data/customize/drip.json" \
+        "$canary_state/drip" "${HYPRBRO_DECK:-$canary_state/deck.json}" "$canary_state/manifest/drip.tsv"; do
         if [ -e "$p" ]; then find "$p" -printf '%p %T@ %s\n'; else printf 'absent %s\n' "$p"; fi
     done | sort
 }
@@ -49,43 +52,43 @@ export HYPRBRO_STATE="$T/never-real-state" XDG_STATE_HOME="$T/never-real-xdg-sta
 # ------------------------------------------------------------------------------------------------------
 hdr "1. unit: safety gate (versionAllowed, ABI) + option parsers"
 if make -s -f plugin/plugin.mk test-safety >"$T/test-safety.build.log" 2>&1; then
-    t "versions table" build/test_safety versions
-    t "ABI-hash mismatch refused" build/test_safety abi-mismatch
+    t "versions table" $B/test_safety versions
+    t "ABI-hash mismatch refused" $B/test_safety abi-mismatch
 else bad "build test_safety (see $T/test-safety.build.log)"; fi
-if g++ -std=c++23 -O1 -o build/test_rules tools/test_rules.cpp plugin/rules.cpp effect/Kinds.cpp >"$T/test-rules.build.log" 2>&1; then
-    out=$(build/test_rules); echo "$out" | tail -n 3 | sed 's/^/    /'
+if g++ -std=c++23 -O1 -o $B/test_rules tools/test_rules.cpp plugin/rules.cpp effect/Kinds.cpp >"$T/test-rules.build.log" 2>&1; then
+    out=$($B/test_rules); echo "$out" | tail -n 3 | sed 's/^/    /'
     t "per_app rules, random pools (glitch opt-in only), palette, kinds" grep -q "RULES TEST PASSED" <<<"$out"
 else bad "build test_rules (see $T/test-rules.build.log)"; fi
 
 # ------------------------------------------------------------------------------------------------------
 hdr "2. crash-guard sentinel (static ctor/dtor in safety.cpp; file shared with HyprBro's loader)"
 S1=$T/sentinel-clean
-out=$(HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S1 build/test_safety sentinel-hold "$S1/armed")
+out=$(HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S1 $B/test_safety sentinel-hold "$S1/armed")
 t "armed while loaded (1 line, own pid)" grep -q "armed-lines-while-loaded=1 " <<<"$out"
 t "line format: boot_id pid starttime time so" grep -Eq "^armed-line: [0-9a-f-]{36} [0-9]+ [0-9]+ [0-9]+ [^ ]+$" <<<"$out"
 t "clean exit -> destructor removed the line" test ! -e "$S1/armed"
 S2=$T/sentinel-crash
-(ulimit -c 0; HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 exec build/test_safety sentinel-crash) >"$T/crash.out" 2>&1
+(ulimit -c 0; HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 exec $B/test_safety sentinel-crash) >"$T/crash.out" 2>&1
 rc=$?
 crashed_pid=$(sed -n 's/.*pid=\([0-9]*\).*/\1/p' "$T/crash.out")
 t "simulated crash died by SIGABRT (rc $rc)" test "$rc" -eq 134
 t "crash -> line for pid $crashed_pid left behind" grep -q " $crashed_pid " "$S2/armed"
 S3=$T/sentinel-notcompositor
-HYPRBRO_DRIP_STATE_DIR=$S3 build/test_safety sentinel-hold "$S3/armed" >/dev/null
+HYPRBRO_DRIP_STATE_DIR=$S3 $B/test_safety sentinel-hold "$S3/armed" >/dev/null
 t "not a Hyprland process (no force) -> inactive" test ! -e "$S3"
 S4=$T/sentinel-off
-HYPRBRO_SENTINEL=off HYPRBRO_DRIP_STATE_DIR=$S4 build/test_safety sentinel-hold "$S4/armed" >/dev/null
+HYPRBRO_SENTINEL=off HYPRBRO_DRIP_STATE_DIR=$S4 $B/test_safety sentinel-hold "$S4/armed" >/dev/null
 t "HYPRBRO_SENTINEL=off -> inactive" test ! -e "$S4"
-HYPRBRO_DRIP_SENTINEL=off HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S4 build/test_safety sentinel-hold "$S4/armed" >/dev/null
+HYPRBRO_DRIP_SENTINEL=off HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S4 $B/test_safety sentinel-hold "$S4/armed" >/dev/null
 t "HYPRBRO_DRIP_SENTINEL=off beats HYPRBRO_SENTINEL" test ! -e "$S4"
 S5=$T/sentinel-hbstate
-HYPRBRO_SENTINEL=force HYPRBRO_STATE=$S5 build/test_safety sentinel-hold "$S5/armed" >"$T/hbstate.out"
+HYPRBRO_SENTINEL=force HYPRBRO_STATE=$S5 $B/test_safety sentinel-hold "$S5/armed" >"$T/hbstate.out"
 t "default state dir follows \$HYPRBRO_STATE (HyprBro's armed file)" grep -q "armed-lines-while-loaded=1 " "$T/hbstate.out"
 cp "$S2/armed" "$T/two-armed"
-HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 build/test_safety sentinel-hold "$S2/armed" >"$T/hold2.out"
+HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 $B/test_safety sentinel-hold "$S2/armed" >"$T/hold2.out"
 t "clean session disarms only itself (crashed line kept)" bash -c "cmp -s '$T/two-armed' '$S2/armed' && grep -q 'armed-lines-while-loaded=2 ' '$T/hold2.out'"
 S6=$T/sentinel-peer
-HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S6 build/test_safety sentinel-peer "$S6/armed" >"$T/peer.out"
+HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S6 $B/test_safety sentinel-peer "$S6/armed" >"$T/peer.out"
 t "two plugins in one process: our exit keeps the other plugin's line" bash -c "[[ \$(wc -l <'$S6/armed') == 1 ]] && grep -q 'hypr-kickflip' '$S6/armed'"
 # HyprBro's loader (core) must parse our line and judge it the way the crash ladder expects
 if [ -f "$root/hypr/hyprbro.lua" ]; then
@@ -106,13 +109,13 @@ else skp "core loader not present"; fi
 
 # ------------------------------------------------------------------------------------------------------
 hdr "3. check_so: load-safety check of a built .so"
-if [ -f build/hypr-drip.so ]; then
-    t "check_so passes on build/hypr-drip.so (exports, built for this Hyprland, all symbols resolve)" bash -c "tools/check_so.sh build/hypr-drip.so >'$T/check-ok.out' 2>&1"
-    own=$(nm -D --defined-only build/hypr-drip.so | c++filt | grep -cE 'hyprdrip::|drip::|burn::|hbsafety' || true)
+if [ -f $B/hypr-drip.so ]; then
+    t "check_so passes on $B/hypr-drip.so (exports, built for this Hyprland, all symbols resolve)" bash -c "tools/check_so.sh $B/hypr-drip.so >'$T/check-ok.out' 2>&1"
+    own=$(nm -D --defined-only $B/hypr-drip.so | c++filt | grep -cE 'hyprdrip::|drip::|burn::|hbsafety' || true)
     t "none of our own symbols are exported (hidden visibility)" test "$own" = 0
-    t "exports pluginInit/pluginExit/pluginAPIVersion" bash -c "nm -D --defined-only build/hypr-drip.so | grep -qw pluginInit && nm -D --defined-only build/hypr-drip.so | grep -qw pluginExit"
-    t "linked with -z now (BIND_NOW)" bash -c "readelf -d build/hypr-drip.so | grep -qE 'BIND_NOW|FLAGS.*NOW'"
-else skp "build/hypr-drip.so not built (make build)"; fi
+    t "exports pluginInit/pluginExit/pluginAPIVersion" bash -c "nm -D --defined-only $B/hypr-drip.so | grep -qw pluginInit && nm -D --defined-only $B/hypr-drip.so | grep -qw pluginExit"
+    t "linked with -z now (BIND_NOW)" bash -c "readelf -d $B/hypr-drip.so | grep -qE 'BIND_NOW|FLAGS.*NOW'"
+else skp "$B/hypr-drip.so not built (make build)"; fi
 mkdir -p "$T/neg"
 cat >"$T/neg/missing_sym.cpp" <<'EOF'
 #include <string>
@@ -126,27 +129,27 @@ t "check_so rejects an unresolvable symbol" grep -q "hyprland_function_removed_i
 printf 'int x;\n' >"$T/neg/noexp.cpp" && g++ -shared -fPIC -o "$T/neg/noexp.so" "$T/neg/noexp.cpp"
 out=$(tools/check_so.sh "$T/neg/noexp.so" 2>&1)
 t "check_so rejects a .so without pluginInit / build info" grep -q 'does not export pluginInit' <<<"$out"
-if [ -f build/hypr-drip.so ]; then
+if [ -f $B/hypr-drip.so ]; then
     /usr/bin/Hyprland --version-json | sed 's/"commit": "[0-9a-f]*"/"commit": "0123456789abcdef0123456789abcdef01234567"/' >"$T/fake-upgraded.json"
-    out=$(HYPRBRO_DRIP_VERSION_JSON=$T/fake-upgraded.json HYPR_BURN_VERSION_JSON=$T/fake-upgraded.json tools/check_so.sh build/hypr-drip.so 2>&1)
+    out=$(HYPRBRO_DRIP_VERSION_JSON=$T/fake-upgraded.json HYPR_BURN_VERSION_JSON=$T/fake-upgraded.json tools/check_so.sh $B/hypr-drip.so 2>&1)
     t "check_so rejects a .so built for another Hyprland commit" grep -q "rebuild needed" <<<"$out"
 fi
 
 # ------------------------------------------------------------------------------------------------------
 hdr "4. shaders: every effect and fire variant builds and draws offscreen (EGL, no display)"
 if make -s harness >"$T/harness.build.log" 2>&1; then
-    mkdir -p build/assets "$T/frames"
-    [ build/assets/window-terminal.rgba -nt assets/window-terminal.png ] || magick assets/window-terminal.png -depth 8 rgba:build/assets/window-terminal.rgba
-    [ build/assets/bg.rgba -nt assets/bg.png ] || magick assets/bg.png -depth 8 rgba:build/assets/bg.rgba
+    mkdir -p $B/assets "$T/frames"
+    [ $B/assets/window-terminal.rgba -nt assets/window-terminal.png ] || magick assets/window-terminal.png -depth 8 rgba:$B/assets/window-terminal.rgba
+    [ $B/assets/bg.rgba -nt assets/bg.png ] || magick assets/bg.png -depth 8 rgba:$B/assets/bg.rgba
     WS=$(magick assets/window-terminal.png -format '%wx%h' info:)
     for fx in burn scatter glitch-out stardust liquid portal glitch spiral smoke shatter slime; do
-        out=$(build/harness --window build/assets/window-terminal.rgba --wsize "$WS" --bg build/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
+        out=$($B/harness --window $B/assets/window-terminal.rgba --wsize "$WS" --bg $B/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
               --scale 1 --effect "$fx" --progress 0.4 --out "$T/frames" 2>&1); rc=$?
         out=$(sed -E '/^MESA-EGL: warning: (egl: failed to create dri2 screen|DRI2: failed to create screen)$/d' <<<"$out")
         t "effect $fx builds + draws (no warnings, no GL error)" bash -c "[[ $rc == 0 ]] && ! grep -qiE 'disabled|GL error|failed' <<<\"\$1\"" _ "$out"
     done
-    for fire in spirit hellfire palette; do
-        out=$(build/harness --window build/assets/window-terminal.rgba --wsize "$WS" --bg build/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
+    for fire in spirit hellfire palette rainbow "#00e8ff #ff2bd6" "#000000 #888888 #00e8ff #ff2bd6"; do
+        out=$($B/harness --window $B/assets/window-terminal.rgba --wsize "$WS" --bg $B/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
               --scale 1 --effect burn --fire "$fire" --progress 0.4 --out "$T/frames" 2>&1); rc=$?
         out=$(sed -E '/^MESA-EGL: warning: (egl: failed to create dri2 screen|DRI2: failed to create screen)$/d' <<<"$out")
         t "burn fire=$fire builds + draws" bash -c "[[ $rc == 0 ]] && ! grep -qiE 'disabled|GL error|failed|falling back' <<<\"\$1\"" _ "$out"
@@ -165,7 +168,7 @@ else skp "set DRIP_BURN_REF to a separate reference component tree to compare Bu
 
 # ------------------------------------------------------------------------------------------------------
 hdr "6. make install: per-build file, current, builds"
-if [ -f build/hypr-drip.so ]; then
+if [ -f $B/hypr-drip.so ]; then
     P=$T/lib/drip
     make -s install PREFIX="$P" >"$T/install1.out" 2>&1
     cur=$(cat "$P/current" 2>/dev/null)
@@ -254,7 +257,7 @@ t "unknown deck values fall back (open stardust, close burn, fire inferno) with 
 jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/deck "$T/deck.json" >/dev/null 2>&1
 out=$(jail "$H" bash hooks/doctor 2>&1); rc=$?
 t "doctor without a build: broken (exit 2)" bash -c "[[ $rc == 2 ]] && grep -q 'no build' <<<\"\$1\"" _ "$out"
-if [ -f build/hypr-drip.so ]; then
+if [ -f $B/hypr-drip.so ]; then
     make -s install PREFIX="$H/.local/lib/hyprbro/drip" >/dev/null 2>&1
     out=$(jail "$H" bash hooks/doctor 2>&1); rc=$?
     t "doctor with a build: ok (exit 0, names the effects)" bash -c "[[ $rc == 0 ]] && grep -q 'open portal, close scatter' <<<\"\$1\"" _ "$out"
@@ -432,7 +435,7 @@ pool deck ride golden-era >/dev/null
 t "leaving the opt-in deck preserves personally selected glitch" test "$(pool drip get open_pool | jq -c .)" = '["stardust","liquid","portal","glitch"]'
 
 hdr "8. the fragment under HyprBro's loader (core's plugin_path + gate stubbed hl)"
-if [ -f "$root/hypr/hyprbro.lua" ] && [ -f build/hypr-drip.so ]; then
+if [ -f "$root/hypr/hyprbro.lua" ] && [ -f $B/hypr-drip.so ]; then
     H2=$T/home2; mkdir -p "$H2"
     jail "$H2" HYPRBRO_DECK="$T/deck.json" bash hooks/install --fragment >/dev/null 2>&1
     make -s install PREFIX="$H2/.local/lib/hyprbro/drip" >/dev/null 2>&1
@@ -491,9 +494,9 @@ if [ -f "$root/hypr/hyprbro.lua" ]; then
     t "verify-config: 'config ok' with the drip fragment" grep -q "^config ok" <<<"$out"
 else skp "core loader not present"; fi
 
-hdr "10. canary: the real HyprBro dirs were not touched"
+hdr "10. canary: the caller's Drip and shared deck files were not touched"
 canary >"$T/canary.after"
-t "real Drip and shared deck files unchanged" cmp -s "$T/canary.before" "$T/canary.after"
+t "caller's Drip and shared deck files unchanged" diff -u "$T/canary.before" "$T/canary.after"
 
 printf '\n\033[1m%s: %d passed, %d failed, %d skipped\033[0m (scratch: %s)\n' "$( ((fail)) && echo FAILED || echo ALL PASSED)" "$pass" "$fail" "$skip" "$T"
 exit $((fail ? 1 : 0))

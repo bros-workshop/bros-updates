@@ -1,0 +1,23 @@
+{
+  "build_path": "/var/tmp/front-door/build",
+  "builder_material": {
+    "kind": "rootfs-archive",
+    "name": "front-door-arch-builder.tar.zst"
+  },
+  "builder_sha256": "858698bdd1145322f51b4d9f72434e469960391d660aebbb1e268490a57a02fe",
+  "fork_commit": "d343ca8ec01971923bba815935e79cf23e7746b1",
+  "packages": [
+    {
+      "name": "bros-sign-in-0.21.0-2-x86_64.pkg.tar.zst",
+      "sha256": "87ddfc0e0dc2bbf37538b036c57de5daef8268fdd3a28af90dc1261500efccfe",
+      "size": 3647796
+    }
+  ],
+  "reproduced": true,
+  "source": {
+    "name": "source-snapshot-d343ca8ec019-source.tar.gz",
+    "sha256": "e9e22ecff56741f156836a70c6777b15925241698650a8b563fa6a34b1bc4a71",
+    "size": 7107470
+  },
+  "source_date_epoch": 1796526483
+}

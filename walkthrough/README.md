@@ -1,6 +1,6 @@
 # Walk Through — `bro tutorial`
 
-**Learn the ropes, bro.** Linux 101 as a short film that plays on your own desktop. Dolphin walks the folders it
+**Bruddy guides you through Linux 101** in a short film on your own desktop. Dolphin walks the folders it
 talks about, a practice terminal types the commands it explains, and whenever it stops to explain something the
 black bars slide in and the screen goes dark around the one thing it's talking about.
 

@@ -46,10 +46,10 @@ bro = "bro keys"
 
 [[beat]]
 id = "pacmanq"
-run = "pacman -Q hyprland kitty"
+run = "pacman -Q kitty"
 badge = "reads"
 title = "Which version of one package"
-body = "When we suspect one program, its exact version is the first thing we compare."
+body = "When we suspect one program, its exact version is the first thing we compare. The desktop itself reports its version through hyprctl, above."
 bro = "bro update status"
 
 # ---------------------------------------------------------------- hardware

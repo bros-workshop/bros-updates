@@ -90,9 +90,14 @@ fi
 doctor_session
 doctor_secure_boot ""
 doctor_encryption ""
+service_problem=0
 while IFS=$'\t' read -r status unit reason; do
     add "$status" "$unit" "$reason"
+    if [ "$status" != 0 ]; then service_problem=1; fi
 done < <(python3 -IB "$HYPRBRO_ROOT/core/lib/service_readiness.py")
+if [ "$json" = 0 ] && [ "$service_problem" = 1 ]; then
+    add 0 support "To share a service problem with BrOS support, run: bro report a service problem"
+fi
 
 # ------------------------------------------------------------------------------------------- components
 # only installed components (the registry); a component that isn't installed is not a problem

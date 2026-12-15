@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Run the REAL limine-entry-tool (the code path of every kernel install/update) against a scratch ESP that
 # a bwrap sandbox bind-mounts over /boot (the real ESP is never visible), and check that our managed block
 # and the lines it commented out survive while the tool rewrites a kernel entry. No root needed.

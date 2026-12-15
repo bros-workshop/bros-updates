@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # topshelf/test/shoot.sh [SET...] - scripted captures in a running test bed (test/testbed.sh start first).
 # Sets: scene profiles islands. Shots land in $SHOTS (default ~/.cache/hyprbro/tmp/topshelf/out/shots).
 set -uo pipefail

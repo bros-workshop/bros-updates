@@ -36,7 +36,7 @@ At the BrOS login screen, choose **HyprBro desktop** with the **UWSM** label and
 
 If effects make the desktop hard to use, press **Super + Ctrl + Alt + B**. From a text console, log in and run `~/.local/bin/bro bail`. Run `bro doctor` to investigate and `bro unbail` when you are ready to enable effects again.
 
-The USB installer configures the stable release source. If `bro update check` reports that no source is configured, run `bro update set-source https://github.com/bros-workshop/bros-updates.git` and check again.
+The USB installer configures the stable release source. If `bro update check` reports that no source is configured, run `bro use the signed update source` and check again.
 
 If the update times out, check whether the [public BrOS update repository](https://github.com/bros-workshop/bros-updates) opens in your browser. If it does not, complete any Wi-Fi sign-in or try a different connection. If it opens, save the exact update error for support.
 

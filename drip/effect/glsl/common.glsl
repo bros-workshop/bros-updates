@@ -19,7 +19,7 @@ uniform float uScale;       // monitor scale: 1 logical px = uScale framebuffer 
 uniform sampler2D uWindow;  // premultiplied RGBA snapshot of the window
 // drip additions (fire colors + deck palette). The burn's default colors (uFire = 0) are untouched.
 // DRIP_FIRE (compile-time, set by buildProgram): 0 inferno (the approved look), 1 spirit (blue), 2 hellfire (green),
-// 3 palette. A define instead of a uniform keeps the inferno shaders byte-for-byte the code that was approved.
+// 3 cycling palette, 4 hand-picked temperature ramp. Inferno compiles without the color remapping.
 #ifndef DRIP_FIRE
 #define DRIP_FIRE 0
 #endif
@@ -97,12 +97,22 @@ vec3 paletteAt(float x) {
 // Fire color variants: remap an inferno color c (at temperature t) to the selected fire.
 //   spirit   = channel-swapped ramp: deep blue -> cyan -> white-hot
 //   hellfire = channel-swapped ramp: deep green -> acid lime -> white-hot
-//   palette  = deck colors (hue from gFireHue) with white-hot cores
+//   palette  = cycling colors (hue from gFireHue) with white-hot cores
+//   custom   = picked colors from hottest to coolest, with white heat at the center
 vec3 fireRemap(vec3 c, float t) {
 #if DRIP_FIRE == 1
     return vec3(0.55 * c.g * c.g / (1.0 + c.g) + 0.08 * c.b, 0.25 * c.r + 0.75 * c.g, c.r * 1.05);
 #elif DRIP_FIRE == 2
     return vec3(0.45 * c.g, c.r * 0.95, 0.25 * c.g + 0.6 * c.b);
+#elif DRIP_FIRE == 4
+    int last = clamp(uPaletteN, 2, 4) - 1;
+    float stop = (1.0 - smoothstep(0.46, 0.91, t)) * float(last);
+    int from = min(int(stop), last - 1);
+    vec3 hue = mix(uPalette[from], uPalette[from + 1], stop - float(from));
+    // Leave a trace of light even for black stops. The temperature still drives
+    // brightness, and only the hottest part of the flame goes white.
+    float lum = dot(c, vec3(0.3, 0.55, 0.15));
+    return mix(max(hue * hue, vec3(0.04)) * lum * 2.0, vec3(lum), smoothstep(0.77, 1.0, t));
 #else
     float lum = dot(c, vec3(0.3, 0.55, 0.15));
     vec3 hue = paletteAt(gFireHue);

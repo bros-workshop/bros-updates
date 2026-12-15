@@ -1,27 +1,25 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # showoff/test/run.sh [--quick]  -  the whole Show Off suite. Never touches the live desktop:
 #   1. unit tests (planner, refusals, CLI, sentence routing; no compositor)
 #   2. headless stage, full reel, real Drip/Kickflip/Zone/Bouncer, a key press at 9 s must end it (skipped by --quick)
 #   3. headless stage, less motion, short cut
 #   4. the window path on a HOST compositor of the test's own: fullscreen + focus, focus loss ends it
 #   + a settings canary: the throwaway HOME's config is hashed before/after, and nothing may appear outside
-#     ~/.cache/hyprbro/showoff; the real home is checked for anything written since the suite started.
+#     ~/.cache/hyprbro/showoff.
 # Every compositor run takes ~/.cache/hyprbro/qemu/vm.lock (shared with the other components' nested tests).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; comp="${here%/*}"; root="${comp%/*}"
 quick=0; [ "${1:-}" = --quick ] && quick=1
-base="${SHOWOFF_TEST_DIR:-${TMPDIR:-/tmp}/bros-showoff-test-$(date +%H%M%S)}"
-[ -d "${base%/*}" ] || base="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/showoff/test-$(date +%H%M%S)"
-mkdir -p "$base"
+base="${SHOWOFF_TEST_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/showoff-XXXXXX")}" || exit 1
+mkdir -p "$base" || exit 1
 lock="$HOME/.cache/hyprbro/qemu/vm.lock"; mkdir -p "${lock%/*}"
-real_home=$(getent passwd "$(id -u)" | cut -d: -f6)
-touch "$base/.canary"
 fail=0
 say() { printf '\n== %s\n' "$*"; }
 jail() { # HOME + all four XDG dirs in the sandbox (CHARTER incident 2026-11-25); runtime dir + parent display real
     local h="$1"; shift
     mkdir -p "$h/.config/hyprbro" "$h/.config/hypr"
-    env -i HOME="$h" PATH=/usr/bin:/bin LANG=C.UTF-8 HYPRBRO_SHOWOFF_NO_FETCH=1 HYPRBRO_ROOT="$root" HYPRBRO_LIB="${HYPRBRO_LIB:-$real_home/.local/lib/hyprbro}" \
+    env -i HOME="$h" PATH=/usr/bin:/bin LANG=C.UTF-8 HYPRBRO_SHOWOFF_NO_FETCH=1 HYPRBRO_ROOT="$root" HYPRBRO_LIB="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}" \
         XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" "$@"
 }
 canary() { # $1 = sandbox home: config unchanged, nothing outside the show's cache
@@ -67,10 +65,6 @@ else
 fi
 canary "$h"
 
-say "real home"
-hits=$(find "$real_home/.config" "$real_home/.local/state/hyprbro" "$real_home/.local/share" -newer "$base/.canary" -type f 2>/dev/null \
-       | grep -iE 'showoff|quickshell|bouncer\.toml|zone\.toml|/hypr/' | head)
-[ -n "$hits" ] && { echo "  ? written in the real home since the suite started (live session or test?):"; printf '    %s\n' $hits; } || echo "  ✓ nothing show-like written in the real home"
 [ -e "$XDG_RUNTIME_DIR/hyprbro-showoff.json" ] && { echo "  ✗ run file left behind"; fail=1; }
 echo; [ $fail = 0 ] && echo "showoff suite: ok ($base)" || echo "showoff suite: FAILED ($base)"
 exit $fail

@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 LB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LB / "lib"))
@@ -77,7 +77,7 @@ def sdf_box(w, h, x0, y0, x1, y1, r, p):
     return corner + np.minimum(np.maximum(qx, qy), 0) - r, xs, ys
 
 
-def window(canvas, blurred, box, d, active, content_fn=None):
+def window(canvas, blurred, box, d, active, content_fn=None, *, opacity=None):
     """Composite one mock window (RGBA float canvas, HxWx3) at box=(x0,y0,x1,y1) in card pixels."""
     win, pal = d["window"], d["palette"]
     x0, y0, x1, y1 = box
@@ -96,6 +96,8 @@ def window(canvas, blurred, box, d, active, content_fn=None):
         canvas[:] = canvas * (1 - a[..., None]) + np.array(sc_[:3], np.float32) * a[..., None]
     # body: blurred wallpaper under the client's own background, window opacity
     op = win["opacity_active"] if active else win["opacity_inactive"]
+    if opacity is not None:
+        op = opacity
     body = blurred if win["blur"] else canvas.copy()
     client = np.broadcast_to(np.array(rgb(pal["bg"]), np.float32), canvas.shape).copy()
     tint = ((win.get("blur_tuning") or {}).get("acrylic") or {}).get("tint")
@@ -159,8 +161,17 @@ def term_content(d, title_font, mono, mono_b):
             dr.rounded_rectangle((bx, y, bx + 34, y + 16), radius=3, fill=rgb(c))
             bx += 40
         y += 30
-        dr.text((x, y), "warn: disk 91%", font=mono, fill=rgb(pal["warn"]))
-        dr.text((x + 170, y), "error: none, bro", font=mono, fill=rgb(pal["bad"]))
+        if d["name"] == "gamergirl":
+            warn, bad = pal["warn"], pal["bad"]
+            dr.polygon([(x + 7, y + 1), (x + 14, y + 14), (x, y + 14)], fill=warn)
+            dr.text((x + 22, y), "Warning: disk 91%", font=mono_b, fill=warn)
+            ex = x + 210
+            dr.line([(ex, y + 3), (ex + 10, y + 13)], fill=bad, width=2)
+            dr.line([(ex + 10, y + 3), (ex, y + 13)], fill=bad, width=2)
+            dr.text((ex + 19, y), "Error: sync failed", font=mono_b, fill=bad)
+        else:
+            dr.text((x, y), "warn: disk 91%", font=mono, fill=rgb(pal["warn"]))
+            dr.text((x + 170, y), "error: none, bro", font=mono, fill=rgb(pal["bad"]))
         return np.asarray(img, dtype=np.float32)
     return fn
 
@@ -168,7 +179,11 @@ def term_content(d, title_font, mono, mono_b):
 def card(name: str, out: Path) -> Path:
     d = deckmod.resolve(name)
     pal, win = d["palette"], d["window"]
+    gamer_girl = d["name"] == "gamergirl"
     wp = d.get("wallpaper")
+    if gamer_girl:
+        variants = (d.get("wallpapers") or {}).get("variants", [])
+        wp = next((f for f in variants if Path(f).name == "wallpaper-2.jpg"), wp)
     if wp and Path(wp).is_file():
         bg = Image.open(wp).convert("RGB")
         s = max(W / bg.width, H / bg.height)
@@ -190,13 +205,32 @@ def card(name: str, out: Path) -> Path:
     small = font(SANS_SB, 13)
 
     # inactive windows first, then the active one
-    window(canvas, blurred, (800, 62, 1150, 300), d, False)
-    window(canvas, blurred, (800, 318, 1150, 520), d, False)
+    pane_backdrop, pane_opacity = blurred, None
+    if gamer_girl:
+        # Empty gallery panes reveal the garden. The terminal uses the actual deck settings.
+        pane_backdrop = np.asarray(bg.filter(ImageFilter.GaussianBlur(2.4)), dtype=np.float32)
+        pane_opacity = .40
+    window(canvas, pane_backdrop, (800, 62, 1150, 300), d, False, opacity=pane_opacity)
+    window(canvas, pane_backdrop, (800, 318, 1150, 520), d, False, opacity=pane_opacity)
     window(canvas, blurred, (50, 62, 780, 520), d, True, term_content(d, title_f, mono, mono_b))
 
     img = Image.fromarray(np.clip(canvas, 0, 255).astype(np.uint8)).convert("RGBA")
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     dr = ImageDraw.Draw(ov)
+    if gamer_girl:
+        alternate = Path(wp).with_name("neon-headset.jpg") if wp else None
+        if alternate and alternate.is_file():
+            with Image.open(alternate) as source:
+                focus = source.crop((source.width * .46, source.height * .04,
+                                     source.width * .94, source.height * .86))
+                inset = ImageOps.contain(focus.convert("RGB"), (140, 83), Image.Resampling.LANCZOS)
+            chip_x, chip_y = 898, 357
+            dr.rounded_rectangle((chip_x, chip_y, chip_x + 155, chip_y + 124), radius=9,
+                                 fill=rgb(pal["bg"]) + (203,), outline=rgb(pal["muted"]) + (132,))
+            ov.paste(inset, (chip_x + (155 - inset.width) // 2, chip_y + 7))
+            label = "Neon desk"
+            label_x = chip_x + (155 - dr.textlength(label, font=small)) / 2
+            dr.text((label_x, chip_y + 96), label, font=small, fill=pal["fg"])
     # bar
     sr = rgb(pal["surface"])
     dr.rounded_rectangle((0, -14, W, 40), radius=14, fill=sr + (225,))
@@ -218,7 +252,8 @@ def card(name: str, out: Path) -> Path:
         dr.line((0, y, W, y), fill=rgb(pal["bg"]) + (int(min(1, a * 1.6) * 235),))
     dr.text((50, panel_top + 4), d["title"], font=title_f, fill=rgb(pal["fg"]))
     tw = dr.textlength(d["title"], font=title_f)
-    dr.text((50 + tw + 18, panel_top + 26), d["name"], font=small, fill=rgb(pal["muted"]))
+    label_color = rgb(pal["fg"] if gamer_girl else pal["muted"])
+    dr.text((50 + tw + 18, panel_top + 26), d["name"], font=small, fill=label_color)
     # blurb, wrapped
     words, line, y = d["blurb"].split(), "", panel_top + 66
     for wd in words:
@@ -238,7 +273,7 @@ def card(name: str, out: Path) -> Path:
         x = cx + (i % 5) * 62
         y = panel_top + 10 + (i // 5) * 62
         dr.rounded_rectangle((x, y, x + 50, y + 40), radius=10, fill=rgb(pal[k]), outline=rgb(pal["muted"]) + (90,), width=1)
-        dr.text((x + 2, y + 43), k, font=font(SANS, 11), fill=rgb(pal["muted"]))
+        dr.text((x + 2, y + 43), k, font=font(SANS, 11), fill=label_color)
     # the per-workspace set (opt-in), as three little desktops under the chips
     ws = d.get("wallpapers") or {}
     kind = next((k for k in ("continuation", "variants") if ws.get(k)), None)

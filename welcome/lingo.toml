@@ -6,7 +6,7 @@ group = "system"
 summary = "the guided first run: the look, the feel, the apps, the moves"
 headline = "welcome home, bro. Let's set this place up."
 body = """
-**Welcome** is the guided tour of BrOS. It opens by itself once, on the first login of a freshly set-up machine,
+**Welcome** is the guided tour of BrOS with Bruddy. It opens by itself once, on the first login of a freshly set-up machine,
 and any time with `bro welcome`. Every chapter changes the real desktop while you watch: pick a deck and the
 whole look changes behind the card; drag the glass slider and the sample window clears up; swipe three
 fingers and the cube turns under them.
@@ -38,15 +38,15 @@ through the same chapters in the terminal (no Quickshell needed). `--first-login
 it opens Welcome the first time on any machine, with "don't show this again" already checked; unchecking the box
 brings it back at every login (`bro welcome autostart on|off` does the same from a terminal).
 """
-usage = "bro welcome [--chapter ID] [--route full|quick|mike|skip] [--guide lilbro|plain]"
+usage = "bro welcome [--chapter ID] [--route full|quick|mike|skip] [--guide Bruddy|plain]"
 examples = [["bro welcome", "resume the tour"], ["bro welcome --chapter cube", "just the cube chapter"],
-            ["bro welcome --restart", "from the top (your settings stay)"], ["bro welcome --guide plain", "plain words, no lil bro"]]
+            ["bro welcome --restart", "from the top (your settings stay)"], ["bro welcome --guide plain", "plain words, no Bruddy"]]
 see = ["concept:welcome"]
 validate = { kind = "argparse", lib = "welcome/lib", module = "welcome.cli" }
 flags = [
     { name = "--chapter", arg = "ID", values = ["hello", "deck", "wallpaper", "glass", "borders", "motion", "effects", "cube", "cursor", "icons", "bar", "lock", "saver", "plasma", "power", "apps", "moves", "done"], summary = "open at this chapter" },
     { name = "--route", arg = "ROUTE", values = [["full", "everything"], ["quick", "five picks"], ["mike", "every BrOS pick, then the moves"], ["skip", "straight to the end"]], summary = "which tour" },
-    { name = "--guide", arg = "GUIDE", values = [["lilbro", "the bro voice and lil bro"], ["plain", "just the facts"]], summary = "the guide's voice" },
+    { name = "--guide", arg = "GUIDE", values = [["lilbro", "Bruddy, your guide"], ["plain", "just the facts"]], summary = "the guide's voice" },
     { name = "--restart", summary = "start over from the hello screen (settings stay)" },
     { name = "--first-login", summary = "session start: once ever, then only if the box was unchecked" },
     { name = "--text", summary = "the walk-through in the terminal" },
@@ -140,14 +140,14 @@ see = ["bro welcome picks"]
 
 [[concept]]
 id = "lil-bro"
-title = "lil bro"
-names = ["guide", "mascot", "the ring with eyes"]
-summary = "Welcome's guide: the BrOS ring with a visor (switch off: just the facts)"
+title = "Bruddy"
+names = ["guide", "mascot", "the ring with eyes", "lil bro", "tutorial guide"]
+summary = "your guide in Welcome and Walk Through"
 headline = "The ring, with a visor."
 body = """
-lil bro is the BrOS ring shrunk down with two LED eyes. It only lives in Welcome's card: it says the bro line,
-bounces when a pick lands and cheers when you nail a move. It never pops up anywhere else. Prefer plain words?
-`bro welcome --guide plain` (or "just the facts" on the hello screen).
+Bruddy guides you through Linux in `bro tutorial`. In Welcome, the ring with two LED eyes shares tips,
+bounces when a pick lands and cheers when you nail a move. For plain words in Welcome, choose
+"just the facts" or run `bro welcome --guide plain`. Use `bro set welcome guide to Bruddy` to switch back.
 """
 see = ["bro welcome"]
 
@@ -195,16 +195,19 @@ theme = "the look"
 summary = "put back everything Welcome changed"
 
 [[phrase]]
-say = ["turn off lil bro", "no mascot", "just the facts"]
+say = ["turn off @tutorial_guide in welcome", "turn @tutorial_guide off", "turn off @tutorial_guide",
+       "turn @tutorial_guide off in welcome", "turn off lil bro", "no mascot", "just the facts"]
 run = "welcome set guide plain"
 theme = "help"
 summary = "plain words in the tour"
 
 [[phrase]]
-say = ["bring back lil bro", "i want lil bro"]
+say = ["bring back @tutorial_guide in welcome", "turn @tutorial_guide on", "turn on @tutorial_guide",
+       "turn @tutorial_guide on in welcome", "turn on @tutorial_guide in welcome", "bring @tutorial_guide back",
+       "bring back @tutorial_guide", "bring @tutorial_guide back in welcome", "bring back lil bro", "i want lil bro"]
 run = "welcome set guide lilbro"
 theme = "help"
-summary = "lil bro is back"
+summary = "bring Bruddy back to Welcome"
 
 [[phrase]]
 say = ["where am i in the tour", "tour progress"]
@@ -292,10 +295,10 @@ values = ["lilbro", "plain"]
 summary = "Choose the voice and mascot for the tour."
 
 [[phrase]]
-say = ["set welcome guide to lilbro"]
+say = ["set welcome guide to @tutorial_guide", "set welcome guide to lilbro"]
 run = "welcome set guide lilbro"
 theme = "help"
-summary = "Welcome guide · lil bro"
+summary = "Welcome guide · Bruddy"
 
 [[phrase]]
 say = ["set welcome guide to plain"]

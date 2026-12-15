@@ -1,5 +1,5 @@
 {
- "_doc": "Bruddy's bodies in rig units. 'stick' (chubby 0) and 'chubby' (chubby 1) are the ends of the user-facing `chubby` slider; every length and width interpolates. Clips are authored at author_chubby and adapted to any body by rig.adapt(). widths are full stroke widths of the white limb; outline is per side.",
+ "_doc": "Little Bro's bodies in rig units. 'stick' (chubby 0) and 'chubby' (chubby 1) are the ends of the user-facing `chubby` slider; every length and width interpolates. Clips are authored at author_chubby and adapted to any body by rig.adapt(). widths are full stroke widths of the white limb; outline is per side.",
  "variants": {
   "stick": {
    "lengths": {

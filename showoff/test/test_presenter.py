@@ -7,6 +7,7 @@ connected to them. Nothing here looks for, names or goes near a real session: th
 the one rule about /run/user/<uid> is proved on a test build that has a stand-in directory for /run/user. What the
 tool does on a real stage and a real desktop is tried in the sealed rig, not here.
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 
 import os
 import re

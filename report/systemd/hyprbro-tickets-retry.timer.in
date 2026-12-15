@@ -1,0 +1,9 @@
+[Unit]
+Description=Retry reviewed BrOS support tickets on unmetered connections
+
+[Timer]
+OnStartupSec=2min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

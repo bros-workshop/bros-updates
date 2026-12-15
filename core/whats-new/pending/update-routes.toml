@@ -1,0 +1,2 @@
+type = "small"
+text = "When an update needs an intermediate release, BrOS verifies and installs the steps in order after one confirmation."

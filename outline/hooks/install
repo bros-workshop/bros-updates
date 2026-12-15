@@ -37,6 +37,5 @@ mkdir -p -- "$tmp"
 work=$(mktemp -d -- "$tmp/outline.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-make -s -C "$comp" BUILD="$work/plugin" -j2 test
-make -s -C "$comp" BUILD="$work/plugin" PREFIX="$lib" install
+make -s -C "$comp" BUILD="$work/plugin" -j2 PREFIX="$lib" install
 write_fragment

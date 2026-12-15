@@ -355,8 +355,21 @@ ShellRoot {
             return raw === "true";
         return raw;
     }
-    function refreshFacts(p, gen) {
+    property bool waitingFactsRequest: false
+    Timer {
+        interval: 300
+        running: win.visible && !!option.facts_waiting
+        repeat: true
+        onTriggered: {
+            if (app.waitingFactsRequest)
+                return;
+            app.waitingFactsRequest = true;
+            app.refreshFacts(page, generation, () => { app.waitingFactsRequest = false; });
+        }
+    }
+    function refreshFacts(p, gen, done) {
         run(["facts", p.id], reply => {
+            if (done) done();
             if (gen !== generation) return;
             const index = pages.findIndex(existing => existing.id === p.id);
             if (index < 0) return;

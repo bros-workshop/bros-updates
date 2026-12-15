@@ -1,4 +1,5 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # peaceout/test/nested.sh - Peace Out in a NESTED Hyprland. Every action goes to a stub (PEACEOUT_ACTION_STUB);
 # the binary refuses real actions in test mode anyway. Never touches the live session.
 #
@@ -16,8 +17,6 @@ mkdir -p "$OUTROOT"
 . "$ZONE/test/lib-nested.sh"
 trap 'stop_nested' EXIT
 [ -x "$BIN" ] && [ -x "$VIN" ] || { echo "build first: make && make -C ../zone test-tools"; exit 1; }
-preflight_live
-canary_start
 NESTED_OUTPUTS="ZN1 ZN2"
 
 begin() {
@@ -326,7 +325,6 @@ sc_bail() { # bailed: no animation, straight to the action
 
 ALL="flicker dial simple open keys sleep shutdown holdout pointer do watchdog bail"
 for s in ${*:-$ALL}; do "sc_$s"; done
-canary_check
 cat "$OUTROOT"/*/result.txt 2>/dev/null | sort | uniq -c | sort -rn | head -60
 grep -h "^FAIL" "$OUTROOT"/*/result.txt 2>/dev/null && exit 1
 exit 0

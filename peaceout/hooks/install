@@ -21,9 +21,11 @@ if bro_dry_run; then
 else
     export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/peaceout"
     mkdir -p "$TMPDIR"
-    nice -n 10 make -s -C "$here" -j3 all >/dev/null || bro_die "peaceout: build failed (run: make -C $here)"
+    bdir=$(bro_build_dir peaceout) || exit 1   # the staged tree is read-only: build elsewhere, fresh
+    nice -n 10 make -s -C "$here" BUILD="$bdir" -j3 all >/dev/null || bro_die "peaceout: build failed (run: make -C $here)"
     _bro_mkdirs "$lib/assets"
-    make -s -C "$here" install PREFIX="$lib" >/dev/null || bro_die "peaceout: make install failed"
+    make -s -C "$here" BUILD="$bdir" install PREFIX="$lib" >/dev/null || bro_die "peaceout: make install failed"
+    bro_build_done "$bdir"
     _bro_manifest_set "$(sha256sum <"$lib/hyprbro-peace" | cut -c1-64)" file "$lib/hyprbro-peace"
     _bro_manifest_set "$(sha256sum <"$lib/assets/glyphs.png" | cut -c1-64)" file "$lib/assets/glyphs.png"
 fi

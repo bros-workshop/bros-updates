@@ -79,7 +79,9 @@ bool zconf_load(struct zconf *z, const char *path) {
             else if (!strcmp(k, "screen_off")) set_num(&p->screen_off, v, 0, 86400);
             else if (!strcmp(k, "suspend")) set_num(&p->suspend, v, 0, 86400 * 7);
         } else if (!strcmp(sect, "zone") || !sect[0]) {
-            if (!strcmp(k, "saver")) set_str(z->saver, sizeof z->saver, v);
+            // "saver" is recognized and ignored: the screensaver is the deck key zone.saver (Studio's Screensaver page,
+            // `bro set screensaver ...`); this line was retired on 2026-12-13 because it silently overrode them.
+            if (!strcmp(k, "saver")) continue;
             else if (!strcmp(k, "lock")) set_str(z->lock_cmd, sizeof z->lock_cmd, v);
             else if (!strcmp(k, "chill")) set_str(z->chill, sizeof z->chill, v);
             else if (!strcmp(k, "power_key")) set_str(z->power_key, sizeof z->power_key, v);

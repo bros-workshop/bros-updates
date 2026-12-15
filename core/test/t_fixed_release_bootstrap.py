@@ -1,4 +1,6 @@
 """Fixture for the legacy controller's disposable shallow Git handoff."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+# testguard: not-an-entry-point (runs only inside core/test/t_fixed_release.sh's jail; run that instead)
 from contextlib import ExitStack
 import importlib.util
 from pathlib import Path

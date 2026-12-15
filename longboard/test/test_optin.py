@@ -1,6 +1,7 @@
 """Opt-in decks (house rule 9) and the Zalgo deck: every guarantee in longboard/lib/longboard/optin.py, end to end
 through `bro deck` against a sandbox HOME (all four XDG dirs, HYPRBRO_NO_LIVE=1, no live session).
 Run: python3 -I longboard/test/test_optin.py   (longboard/test/run.sh runs it with the unit tests)"""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 import pty

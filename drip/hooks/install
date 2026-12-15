@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # drip hooks/install [--uninstall | --fragment] — build + install hypr-drip and write fragment 60-drip.lua.
-#   (default)   build from source (make build test install) unless a build for the installed Hyprland
+#   (default)   build from source (make install) unless a build for the installed Hyprland
 #               exists, then write the fragment
 #   --fragment  only rewrite the fragment (deck/send hooks use this; Hyprland auto-reloads on it)
 #   --uninstall remove the fragment and $HYPRBRO_LIB/drip
@@ -8,7 +8,7 @@
 # the rainbow and Smoke colors from the deck, quality + frame cap limited by the Send level
 # (full-send: 1, each monitor's refresh; chill: 0.5, 30 fps; locked-in: effects off) and the rig tier (potato:
 # quality at most 0.4).
-# HYPRBRO_NO_LIVE=1 (tests): never talk to a running Hyprland. Env HYPRBRO_DRIP_SKIP_TESTS=1 skips `make test`.
+# HYPRBRO_NO_LIVE=1 (tests): never talk to a running Hyprland.
 set -euo pipefail
 : "${HYPRBRO_ROOT:?}"
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
@@ -49,7 +49,7 @@ write_fragment() {
     settings=$(python3 -B "$here/settings.py" fragment)
     open=$(jq -r .open <<<"$settings")
     close=$(jq -r .close <<<"$settings")
-    fire=$(jq -r .fire <<<"$settings")
+    fire=$(jq -r '.fire | if type == "array" then join(" ") else . end' <<<"$settings")
     perapp=$(jq -r .per_app <<<"$settings")
     ropen=$(jq -r .random_open <<<"$settings")
     rclose=$(jq -r .random_close <<<"$settings")
@@ -157,23 +157,23 @@ if [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then
 fi
 if [ "$need_build" = 1 ]; then
     if bro_dry_run; then
-        echo "would build: make -C $here build test install PREFIX=$lib (1-3 minutes)" >&2
+        echo "would build: make -C $here install PREFIX=$lib (1-3 minutes)" >&2
     else
         export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/drip"
         mkdir -p "$TMPDIR"
         jobs=$(nproc 2>/dev/null || echo 2)
         [ "$jobs" -gt 4 ] && jobs=4
         bro_say "  drip: building hypr-drip for your Hyprland (1-3 minutes)..."
-        nice -n 10 make -s -C "$here" REBUILD_PLUGIN=1 build -j"$jobs" || bro_die "drip: build failed (output above)"
-        if [ "${HYPRBRO_DRIP_SKIP_TESTS:-0}" != 1 ]; then
-            make -s -C "$here" test >"$TMPDIR/install-tests.log" 2>&1 || bro_die "drip: tests failed, not installed (log: $TMPDIR/install-tests.log)"
-        fi
-        make -s -C "$here" install PREFIX="$lib" || bro_die "drip: make install failed"
+        bdir=$(bro_build_dir drip) || exit 1   # the staged tree is read-only: build elsewhere, fresh
+        nice -n 10 make -s -C "$here" BUILD="$bdir" REBUILD_PLUGIN=1 -j"$jobs" install PREFIX="$lib" || bro_die "drip: make install failed"
     fi
 fi
 if ! bro_dry_run; then
-    nice -n 10 make -s -C "$here" build/check-rules
-    bro_put "$here/build/check-rules" "$data/drip/check-rules" 755
+    [ -n "${bdir:-}" ] || bdir=$(bro_build_dir drip) || exit 1
+    nice -n 10 make -s -C "$here" BUILD="$bdir" "$bdir/check-rules" harness
+    bro_put "$bdir/check-rules" "$data/drip/check-rules" 755
+    bro_put "$bdir/harness" "$data/drip/preview-harness" 755
+    bro_build_done "$bdir"
 fi
 bro_put "$here/assets/fwoosh-default.wav" "$data/drip/fwoosh-default.wav"
 # {root} in preview paths = the install root (release/current), so the pictures resolve wherever the page is read

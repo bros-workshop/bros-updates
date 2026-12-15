@@ -11,6 +11,8 @@
 
 namespace burn {
 
+inline constexpr int kFireVariants = 5;
+
 struct FrameInput {
     GLuint windowTex = 0;        // premultiplied RGBA snapshot of the closing window
     float  texUV[9] = {1,0,0, 0,1,0, 0,0,1};       // mat3, column-major: window-local uv (0..1, origin TOP-LEFT) -> texture coords
@@ -23,9 +25,9 @@ struct FrameInput {
     float  seed = 0.f;           // per-window random value in [0,1) - makes every burn different
     float  alpha = 1.f;          // overall window opacity multiplier (window rules / inactive opacity)
 
-    // ---- drip additions (optional; the burn uses only `fire` and the palette)
-    int    fire = 0;             // burn colors: 0 inferno (the approved default look), 1 spirit, 2 hellfire, 3 palette
-    int    paletteN = 7;         // deck rainbow stops (2..8), sRGB 0..1
+    // ---- drip additions (optional; the burn uses its fire variant and color stops)
+    int    fire = 0;             // burn colors: 0 inferno, 1 spirit, 2 hellfire, 3 cycling palette, 4 hand-picked ramp
+    int    paletteN = 7;         // sRGB stops (2..8); defaults to the fixed Rainbow
     float  palette[8][3] = {{1.f, 0.271f, 0.271f}, {1.f, 0.573f, 0.169f}, {1.f, 0.875f, 0.267f}, {0.271f, 0.855f, 0.447f},
                             {0.220f, 0.851f, 0.871f}, {0.318f, 0.522f, 1.f}, {0.714f, 0.412f, 1.f}, {1.f, 1.f, 1.f}};
     drip::SmokeTheme smokeTheme;  // deck muted, surface, and accent for Smoke

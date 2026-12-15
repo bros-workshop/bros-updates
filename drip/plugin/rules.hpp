@@ -18,6 +18,14 @@ namespace hyprdrip __attribute__((visibility("hidden"))) {
             float rgb[8][3] = {};
         };
 
+        struct SFire {
+            int variant = 0; // GLSL variant; Rainbow and Deck colors share variant 3.
+            bool rainbow = false;
+            SPalette stops;
+        };
+
+        std::optional<SFire> parseFire(const std::string& src);
+
         struct SWeighted {
             drip::Kind kind;
             float      weight;

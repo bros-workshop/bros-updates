@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Studio's production setter and cursor pixels from an isolated Hyprland.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -9,8 +10,6 @@ H="$OUT/home"
 mkdir -p "$H" "$OUT/tmp"
 exec > >(tee "$OUT/results.txt") 2>&1
 printf 'Evidence %s\n' "$OUT"
-. "$FIT/tests/canary.sh"
-canary=$(fit_canary)
 
 parent=${HYPRLAND_INSTANCE_SIGNATURE:?A parent Hyprland is needed for the hidden test instance}
 runtime=${XDG_RUNTIME_DIR:?}
@@ -60,7 +59,6 @@ cleanup() {
         cp "$runtime/hypr/$sig/hyprland.log" "$OUT/hyprland.log" 2>/dev/null || true
     fi
     if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
-    [[ "$(fit_canary)" = "$canary" ]] || { echo "Live Fit canary changed"; return 1; }
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM

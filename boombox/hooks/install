@@ -59,7 +59,7 @@ PartOf=graphical-session.target
 After=pipewire.service
 
 [Service]
-Type=simple
+Type=exec
 RuntimeDirectory=hyprbro-boombox
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=restart
@@ -70,6 +70,8 @@ Environment=$(systemd_value "HYPRBRO_LIB=$HYPRBRO_LIB")
 Environment=$(systemd_value "HYPRBRO_DECK=$HYPRBRO_DECK")
 Environment=$(systemd_value "XDG_DATA_HOME=$data")
 ExecStart=$(systemd_value "$release/boombox/bin/bro-boombox") @serve
+ExecStartPost=$(systemd_value "$release/boombox/bin/bro-boombox") @await-ready
+TimeoutStartSec=8
 Restart=on-failure
 SuccessExitStatus=75
 RestartForceExitStatus=75
@@ -92,8 +94,12 @@ revision=$(sha256sum "$release"/boombox/*.py "$release/boombox/bin/bro-boombox" 
     cut -d ' ' -f 1 | sha256sum | cut -d ' ' -f 1)
 stamp="$HYPRBRO_LIB/boombox/running-revision"
 if [ "$(cat "$stamp" 2>/dev/null || true)" != "$revision" ]; then
-    sysu try-restart "$service"
-    printf '%s\n' "$revision" | bro_put_text "$stamp"
+    # A staged install still points ExecStart at the outgoing release. The
+    # updater refreshes the service after switching the pointer.
+    if [ "${HYPRBRO_STAGED_UPDATE:-0}" != 1 ]; then
+        sysu try-restart "$service"
+        printf '%s\n' "$revision" | bro_put_text "$stamp"
+    fi
 fi
 refresh_charger_owner
 bro_ok "boombox: ready · bro boombox list"

@@ -330,17 +330,17 @@ summary = "any size from 16 to 128 (48 is the house size), every deck"
 
 [[phrase]]
 say = ["let the cursor be big on displaylink", "no cursor cap on displaylink", "full size cursor on displaylink"]
-run = "deck set cursor.displaylink_cap false"
+run = "deck set --all cursor.displaylink_cap false"
 theme = "the look"
 
 [[phrase]]
 say = ["cap the cursor on displaylink", "keep the cursor small on displaylink"]
-run = "deck set cursor.displaylink_cap true"
+run = "deck set --all cursor.displaylink_cap true"
 theme = "the look"
 
 [[phrase]]
 say = ["use (the) {cursortheme} cursor (theme)", "{cursortheme} cursor (theme)", "switch the cursor to {cursortheme}", "cursor theme {cursortheme}"]
-run = "deck set cursor.theme {cursortheme}"
+run = "deck set --all cursor.theme {cursortheme}"
 theme = "the look"
 
 [[phrase]]
@@ -360,37 +360,37 @@ theme = "the look"
 
 [[phrase]]
 say = ["glass icons", "make the icons glass|glassy", "icons on dark glass"]
-run = "deck set fit.icon_style glass"
+run = "deck set --all fit.icon_style glass"
 theme = "the look"
 
 [[phrase]]
 say = ["candy icons", "make the icons candy|colorful|saturated", "colorful icons", "bright icon tiles"]
-run = "deck set fit.icon_style candy"
+run = "deck set --all fit.icon_style candy"
 theme = "the look"
 
 [[phrase]]
 say = ["use (the) {icontheme} icons|icon_theme", "{icontheme} icons", "icon theme {icontheme}", "switch the icons to {icontheme}"]
-run = "deck set fit.icons {icontheme}"
+run = "deck set --all fit.icons {icontheme}"
 theme = "the look"
 
 [[phrase]]
 say = ["see through apps", "glassy apps", "make (the) gtk apps|windows see through|glassy", "transparent app backgrounds"]
-run = "deck set fit.gtk_glass true"
+run = "deck set --all fit.gtk_glass true"
 theme = "the look"
 
 [[phrase]]
 say = ["solid apps", "make (the) gtk apps|windows solid|opaque", "opaque app backgrounds"]
-run = "deck set fit.gtk_glass false"
+run = "deck set --all fit.gtk_glass false"
 theme = "the look"
 
 [[phrase]]
 say = ["apps follow the deck colors", "deck colors in my apps", "color my apps like the deck"]
-run = "deck set fit.colors deck"
+run = "deck set --all fit.colors deck"
 theme = "the look"
 
 [[phrase]]
 say = ["apps follow noctalia's colors", "apps follow noctalia colors", "noctalia colors in my apps", "let noctalia color my apps"]
-run = "deck set fit.colors noctalia"
+run = "deck set --all fit.colors noctalia"
 theme = "the look"
 
 [[phrase]]
@@ -405,13 +405,13 @@ theme = "the look"
 
 [[phrase]]
 say = ["use (the font) {text} for everything", "make the font {text}", "ui font {text}", "change the font to {text}"]
-run = "deck set fit.font_ui {text}"
+run = "deck set --all fit.font_ui {text}"
 theme = "the look"
 summary = "the interface font, family and size (\"Inter 11\")"
 
 [[phrase]]
 say = ["use {text} for code", "code font {text}", "terminal font {text}", "make the code|terminal|mono font {text}"]
-run = "deck set fit.font_mono {text}"
+run = "deck set --all fit.font_mono {text}"
 theme = "the look"
 
 [[phrase]]
@@ -747,7 +747,7 @@ theme = "the look"
 
 [[phrase]]
 say = ["use the {text} gtk theme", "gtk theme {text}"]
-run = "deck set fit.gtk {text}"
+run = "deck set --all fit.gtk {text}"
 theme = "the look"
 
 [[phrase]]

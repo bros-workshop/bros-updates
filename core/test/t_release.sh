@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # The release services run (core/libexec/bro-release, docs/COMPONENTS.md §10): a snapshot of committed HEAD behind a
 # stable release/current symlink, previous kept for rollback, older pruned, uncommitted work never in it; the
 # installer makes one before the components' hooks and removes it with a full uninstall.

@@ -1,4 +1,5 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # test/render.sh - round 3 render + option checks, offscreen (surfaceless EGL, no compositor), with the test build:
 # every line of the password step in both copy presets, long and UTF-8 custom copy kept inside its box, the
 # label treatment, the font pairs, the CRT levels, the house-geometry parts, [text] validation and the

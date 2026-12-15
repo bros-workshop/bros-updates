@@ -2,6 +2,7 @@
 """Play a busy logind on a private bus: it asks who sent SetLockedHint only when it gets to the message,
 as the real one does. A locker that has already left is nobody, and the session would stay marked locked.
 Run through `make hint-test`, which builds the sender and provides the private bus."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 
 import os
 import subprocess

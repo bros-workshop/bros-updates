@@ -9,6 +9,7 @@
   shells over SSH get no cosmetics; the shell the terminal started does;
 - the login shell beats $SHELL for the terminal's command line.
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import os
 import pty
 import re

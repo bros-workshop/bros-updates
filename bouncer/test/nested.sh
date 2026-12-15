@@ -1,4 +1,5 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # test/nested.sh - run Bouncer (the TEST build, password "hunter2") inside a NESTED Hyprland and capture it.
 #
 #   test/nested.sh SCENARIO...      basic glass kill double sleep multi plain norule wrongs lockout
@@ -17,7 +18,6 @@ CFG="$ROOT/test/nested.lua"
 OUTROOT="${OUTROOT:-$HOME/.cache/hyprbro/tmp/bouncer/nested}"
 ASSETS="${ASSETS:-$HOME/.cache/hyprbro/tmp/bouncer/assets}"
 mkdir -p "$OUTROOT"
-LIVE_SIG=${HYPRLAND_INSTANCE_SIGNATURE:-}
 NPID=""; NSIG=""; NSOCK=""; OUT=""
 GRIM_PIDS=(); CLIENT_PIDS=(); LOCK_PIDS=()
 
@@ -35,19 +35,8 @@ sbenv() { # WAYLAND_DISPLAY_VALUE cmd... (runs cmd sandboxed)
         DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}" TMPDIR="$SB/tmp" \
         WAYLAND_DISPLAY="$wd" "$@"
 }
-canary_start() { touch "$OUTROOT/.canary"; }
-canary_check() { # real-home writes during the run (other agents/apps may also write; reported, not failed)
-    local hits
-    hits=$(find "$HOME/.config" "$HOME/.local/state/hyprbro" "$HOME/.local/share/hyprbro" \
-        \( -path "$HOME/.config/T3*" -o -path "$HOME/.config/t3*" \) -prune -o -newer "$OUTROOT/.canary" -print 2>/dev/null | head -20)
-    if [ -n "$hits" ]; then log "canary: files under the real home changed during the run (check they are not ours):"; echo "$hits"
-    else log "canary: real ~/.config and ~/.local/state/hyprbro untouched"; fi
-}
 
 preflight() {
-    if [ -n "$LIVE_SIG" ] && hyprctl -i "$LIVE_SIG" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-        log "a Steam game is running in your session - not starting a nested Hyprland"; exit 3
-    fi
     [ -x "$BIN" ] && [ -x "$VIN" ] || { log "build first: make build/bouncer-test build/test/vinput"; exit 1; }
     "$ROOT/test/make-assets.sh" "$ASSETS" >/dev/null
 }
@@ -927,7 +916,6 @@ PY_TALLY
 }
 
 preflight
-canary_start
 for sc in "${@:-basic}"; do
     OUT="$OUTROOT/$sc"
     SB="$OUT/home"
@@ -941,6 +929,5 @@ for sc in "${@:-basic}"; do
     stop_nested
     sleep 0.5
 done
-canary_check
 cat "$OUTROOT"/*/result.txt 2>/dev/null
 if [[ " $* " == *" lockout "* ]] && rg -q '^FAIL' "$OUTROOT/lockout/result.txt"; then exit 1; fi

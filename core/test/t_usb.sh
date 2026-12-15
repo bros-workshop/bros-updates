@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # usb/make-stick.sh refuses anything that isn't an explicitly named, confirmed, removable stick; --dry-run
 # prints the plan and runs nothing. lsblk output is canned (HYPRBRO_LSBLK_JSON); no real device is opened.
 T_NAME=usb
@@ -61,7 +62,8 @@ qrefuse "an internal disk" "not removable/USB" --device /dev/nvme0n1 --dry-run
 lj /dev/sdb disk 64 true usb /run/media/u/BrOS
 qrefuse "a mounted stick" "unmount it first" --device /dev/sdb --dry-run
 lj /dev/sdb disk 64 true usb ""
-out=$(HYPRBRO_LSBLK_JSON="$W/lsblk.json" "$QT" --device /dev/sdb --disk "$W/vm.qcow2" --dry-run 2>&1)
+# Ship's clean environment has no login variables. The plan still has to work.
+out=$(env -u USER -u LOGNAME HYPRBRO_LSBLK_JSON="$W/lsblk.json" "$QT" --device /dev/sdb --disk "$W/vm.qcow2" --dry-run 2>&1)
 check "qemu-test dry run succeeds ($(tail -n1 <<<"$out" | cut -c1-80))" grep -q "^would run: qemu-system-x86_64" <<<"$out"
 check "  …the stick is attached with snapshot=on (never written)" grep -q "snapshot=on,file=/dev/sdb" <<<"$out"
 check "  …as USB storage, booting first" grep -q "usb-storage,bus=xhci.0,drive=stick,bootindex=0" <<<"$out"

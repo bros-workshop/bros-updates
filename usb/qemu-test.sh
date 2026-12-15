@@ -39,6 +39,17 @@ while [ $# -gt 0 ]; do
 done
 if [ "$HEADLESS" = 1 ]; then umask 077; fi
 die() { echo "qemu-test: $*" >&2; exit 1; }
+# The release runner clears login variables. Use the caller's account for
+# both the legacy notice and the free-space check, even in that environment.
+workspace_user=$(id -un) || die "Couldn't identify the account running this test."
+workspace=/srv/agent-workspace/$workspace_user/scratch
+if [[ $DRY == 0 && ( -e /etc/bros-workspace.active || -L /etc/bros-workspace.active ) ]]; then
+    [[ $HEADLESS == 1 && $OFFLINE == 1 && -z $DEV ]] ||
+        die "Agent rehearsals use a regular image with --headless --offline."
+    /usr/local/libexec/bros-workspace check "$DISK"
+elif [[ -d $workspace && -z ${BROS_WORKSPACE_LEGACY_NOTICE:-} ]]; then
+    printf '%s\n' 'BrOS workspace manager is not active on this host; using legacy scratch and VM lock.' >&2
+fi
 case "$BOOT" in stick | disk) ;; *) die "--boot stick|disk" ;; esac
 [ -n "$DEV$IMG" ] || [ "$BOOT" = disk ] || die "which stick? --device /dev/sdX or --image FILE"
 [ -z "$DEV" ] || [ -z "$IMG" ] || die "--device or --image, not both"
@@ -121,9 +132,26 @@ if [ "$DRY" = 1 ]; then  # readable: only arguments with spaces get quotes
     exit 0
 fi
 # Coordinate the shared laptop's memory budget with the other VM users.
-mkdir -p "$HOME/.cache/hyprbro/qemu"
-exec {vm_lock}>"$HOME/.cache/hyprbro/qemu/vm.lock"
-flock "$vm_lock"
+if [[ -e /etc/bros-workspace.active || -L /etc/bros-workspace.active ]]; then
+    # bros-workspace run --kvm already owns this lease.
+    if [[ ${BROS_WORKSPACE_VM_LOCK_HELD:-} != 1 ]]; then
+        exec {vm_lock}<"${BROS_QA_VM_LOCK:-$HOME/.cache/hyprbro/qemu/vm.lock}"
+        flock "$vm_lock"
+    fi
+else
+    if [[ -d $workspace ]] &&
+        (( $(df -B1 --output=avail /srv/agent-workspace | tail -1) < 12000000000 )); then
+        echo 'Legacy VM launch requires at least 12 GB free on the workspace disk.' >&2
+        exit 1
+    fi
+    if [[ -n ${BROS_QA_VM_LOCK:-} ]]; then
+        exec {vm_lock}<"$BROS_QA_VM_LOCK"
+    else
+        mkdir -p "$HOME/.cache/hyprbro/qemu"
+        exec {vm_lock}>"$HOME/.cache/hyprbro/qemu/vm.lock"
+    fi
+    flock "$vm_lock"
+fi
 if [ -n "$SMOKE" ]; then
     rc=0; timeout "$SMOKE" nice -n 10 "${args[@]}" || rc=$?
     [ "$rc" = 124 ] && { echo "smoke: QEMU + OVMF + KVM + drives came up and ran ${SMOKE}s (stopped)"; exit 0; }

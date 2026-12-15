@@ -1,0 +1,2 @@
+type = "small"
+text = "Changing decks never fails because of a setting saved by another BrOS version: a value this version can't use is set aside for now (never deleted), a number outside its range uses the nearest one, and you're told which. The cursor size range is 16 to 128 everywhere."

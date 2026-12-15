@@ -10,7 +10,7 @@ status = "live"
 [[command]]
 path = "apps"
 summary = "open the BrOS Apps window"
-body = "Browse or search by name. Open Your apps to run, remove, or update the Flatpaks you installed."
+body = "Browse or search by name or purpose. Open Your apps to run, remove, or update the Flatpaks you installed."
 examples = [
     ["bro get discord", "install Discord"],
     ["bro drop discord", "remove Discord"],
@@ -20,7 +20,15 @@ examples = [
 safety = "read"
 say = ["apps", "open apps", "show me the app store"]
 theme = "apps"
-validate = { kind = "source", files = ["apps/lib/manager.py"], subs = "py:ACTIONS", ignore = ["--assumeyes", "--noninteractive", "--appstream", "--show-metadata", "--arch", "--branch", "--if-not-exists", "--user", "--system", "--app", "--columns"] }
+validate = { kind = "source", files = ["apps/lib/manager.py"], subs = "py:ACTIONS", ignore = ["--assumeyes", "--noninteractive", "--appstream", "--reload-catalog", "--portable-kind", "--show-metadata", "--arch", "--branch", "--if-not-exists", "--user", "--system", "--app", "--columns"] }
+
+[[command]]
+path = "apps import"
+summary = "copy a portable app to your account"
+hidden = true
+safety = "changes"
+args = [{ name = "FILE", summary = "a selected portable executable" }]
+flags = [{ name = "--json", summary = "stream progress and results" }, { name = "--portable-kind", arg = "KIND", summary = "the selected portable packaging format" }]
 
 [[command]]
 path = "apps browse"
@@ -47,7 +55,7 @@ flags = [{ name = "--json", summary = "stream progress and results" }, { name = 
 
 [[command]]
 path = "apps search"
-summary = "find apps by name"
+summary = "find apps by name or purpose"
 hidden = true
 safety = "read"
 args = [{ name = "APP", summary = "name of the app" }]

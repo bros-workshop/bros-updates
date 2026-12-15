@@ -284,6 +284,18 @@ def cmd_validate():
     out({"ok": True})
 
 
+def cmd_candidate():
+    page = load(arg("--file"))
+    section = [section for section in page["sections"] if isinstance(section, dict)][int(arg("--section")) - 1]
+    option = next(option for option in section["options"] if option["key"] == arg("--key"))
+    root = Path(subprocess.run(bro_argv(["bro", "--root-path"]), check=True, timeout=2,
+                               text=True, stdout=subprocess.PIPE).stdout.strip())
+    sys.path.insert(0, str(root / "studio"))
+    from model import render_candidate
+
+    out({"ok": True, **render_candidate(page, Path(arg("--file")), option, json.loads(arg("--json")))})
+
+
 def cmd_loop():
     from PIL import Image, ImageSequence
 
@@ -404,7 +416,7 @@ def cmd_apps():
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     fn = {"index": cmd_index, "section": cmd_section, "choices": cmd_choices, "apps": cmd_apps, "picks": cmd_picks,
-          "facts": cmd_facts, "validate": cmd_validate, "loop": cmd_loop}.get(cmd)
+          "facts": cmd_facts, "validate": cmd_validate, "loop": cmd_loop, "candidate": cmd_candidate}.get(cmd)
     if fn is None:
         out({"error": f"unknown command {cmd!r}"})
         return 2

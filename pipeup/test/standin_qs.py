@@ -8,6 +8,7 @@ named by STANDIN_PLAN (JSON): {"mode": ..., "record": PATH, "answer_file": PATH}
   hang      never connect                                vanish   read the request, exit 0 without answering
   crash     read the request, then abort                 impostor a different process connects first, then accept
 The record file receives this process's argv, environment, core-dump limit, the request, and what it saw."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 from pathlib import Path

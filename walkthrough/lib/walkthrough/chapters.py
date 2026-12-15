@@ -5,9 +5,13 @@ from __future__ import annotations
 import os
 import re
 import tomllib
+import sys
 from pathlib import Path
 
 from . import anatomy, env, facts as factsmod
+
+sys.path.insert(0, str(env.COMP.parent / "core/lib"))
+from product_names import TUTORIAL_GUIDE
 
 KINDS = {"card", "map", "live", "turn", "term", "quiet", "keys", "end"}
 WPS = 3.7            # reading speed, words per second (~220 wpm)
@@ -74,6 +78,8 @@ def build(cid: str, f: dict | None = None, pace: str = "normal") -> dict:
     raw = load_raw(cid)
     f = factsmod.collect() if f is None else f
     ch = factsmod.fill(dict(raw["chapter"]), f)
+    # The same byline reaches the title card and the terminal transcript.
+    ch["kicker"] += f" · with {TUTORIAL_GUIDE}"
     beats = []
     section = ""
     for b in raw.get("beat", []):

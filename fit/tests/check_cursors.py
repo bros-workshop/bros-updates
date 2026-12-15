@@ -6,6 +6,7 @@ libXcursor (what GTK/Qt/X11/XWayland apps use) and libhyprcursor (what Hyprland 
 
 ICONS_DIR is the icons directory that contains THEME (use a throwaway HOME). Exit 0 = all good.
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import argparse
 import ctypes as C
 import os

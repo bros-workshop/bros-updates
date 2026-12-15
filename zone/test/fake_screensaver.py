@@ -3,6 +3,7 @@
   serve          own org.freedesktop.ScreenSaver like Noctalia does (Inhibit returns a cookie)
   client FILE    call Inhibit, wait until FILE exists, call UnInhibit, stay connected until killed
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import os
 import sys
 import time

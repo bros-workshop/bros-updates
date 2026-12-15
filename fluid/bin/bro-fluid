@@ -39,7 +39,7 @@ case "${1:-status}" in
         export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/fluid"
         mkdir -p "$TMPDIR"
         nice -n 10 make -s -C "$here" build
-        make -s -C "$here" test || bro_warn "offscreen self-test failed (no EGL here?); installing anyway"
+        make -s -C "$here" check-install || bro_warn "offscreen self-test failed (no EGL here?); installing anyway"
         # keep what runs now for `bro fluid rollback` (manifest-tracked: uninstall removes it too)
         if [ -f "$lib/cursor-fluid" ] && ! cmp -s "$lib/cursor-fluid" "$here/cursor-fluid"; then
             cp -a -- "$lib/cursor-fluid" "$lib/cursor-fluid.prev"

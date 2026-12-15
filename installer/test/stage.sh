@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Stage immutable build inputs without mounting any device or installing tools.
 set -euo pipefail
 umask 022

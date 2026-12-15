@@ -1,5 +1,6 @@
 """LongBoard unit tests: schema, resolver, overrides, lint, Hyprland fragment, Noctalia palette, archives.
 Run through longboard/test/run.sh (sandbox HOME)."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import io
 import json
 import os
@@ -335,7 +336,8 @@ class IpcGuard(unittest.TestCase):
     $XDG_RUNTIME_DIR/noctalia-<display>.sock with a chosen HOME."""
 
     def run_guard(self, owner_home: str | None, our_home: str, extra: dict | None = None) -> str:
-        with tempfile.TemporaryDirectory() as td:
+        # The runner's TMPDIR can already be longer than a Unix socket address.
+        with tempfile.TemporaryDirectory(dir=os.environ["HYPRBRO_TEST_RUNTIME"]) as td:
             t = Path(td)
             (t / "bin").mkdir()
             (t / "bin" / "noctalia").symlink_to(sys.executable)

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # fit/tests/nested.sh — see the Fit for real inside a NESTED Hyprland (a window on your screen) with a
 # throwaway HOME. Renders on a headless 1920x1080@1.5 output, so the real pointer is never involved.
 #
@@ -7,7 +8,7 @@
 # Safety: the nested instance gets HOME=<throwaway>, HYPRLAND_NO_SD_VARS/TARGET=1 (no systemd/dbus env
 # export), cursor:sync_gsettings_theme=false; apps run inside dbus-run-session with GSettings on the
 # keyfile backend inside the throwaway HOME, so neither the live dconf nor the live portal is touched.
-# Refuses to start while a Steam game runs. Only kills what it started.
+# Only kills what it started.
 # Output: fit/tests/out/nested/*.png (+ hyprland.log).
 set -uo pipefail
 FIT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,16 +19,9 @@ OUT="$FIT/tests/out/nested"
 T="${TMPDIR:-$HOME/.cache/hyprbro/tmp/fit}/nested"
 rm -rf "$OUT" "$T"; mkdir -p "$OUT" "$T/home/.config" "$T/tmp"
 H="$T/home"
-LIVE_SIG=${HYPRLAND_INSTANCE_SIGNATURE:-}
 NPID="" NSIG="" NSOCK=""
 CLIENTS=()
-. "$FIT/tests/canary.sh"
-CANARY=$(fit_canary)
 log() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
-
-if [ -n "$LIVE_SIG" ] && hyprctl -i "$LIVE_SIG" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-    log "a Steam game is running - not starting a nested Hyprland"; exit 3
-fi
 
 # ---- 1. throwaway HOME with the real configs copied in, Fit installed into it
 for d in gtk-3.0 gtk-4.0 qt6ct kitty; do [ -d "$HOME/.config/$d" ] && cp -r "$HOME/.config/$d" "$H/.config/"; done
@@ -98,6 +92,9 @@ hc setcursor "$CTHEME" "$CSIZE" >/dev/null
 app() { # class cmd...
     local cls=$1; shift
     env -i PATH="$PATH" HOME="$H" LANG="${LANG:-C.UTF-8}" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+        XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_STATE_HOME="$H/.local/state" \
+        XDG_CACHE_HOME="$H/.cache" HYPRBRO_TEST_SANDBOX="$HYPRBRO_TEST_SANDBOX" \
+        HYPRBRO_TEST_RUNTIME="$HYPRBRO_TEST_RUNTIME" TMPDIR="$T/tmp" \
         WAYLAND_DISPLAY="$NSOCK" GDK_BACKEND=wayland QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=qt6ct \
         GSETTINGS_BACKEND=keyfile XCURSOR_THEME="$CTHEME" XCURSOR_SIZE="$CSIZE" GTK_A11Y=none NO_AT_BRIDGE=1 \
         dbus-run-session -- "$@" >>"$OUT/apps.log" 2>&1 &
@@ -152,6 +149,5 @@ read -r gx gy <<<"$geo"
 closeall
 stop_nested
 trap - EXIT
-[ "$(fit_canary)" = "$CANARY" ] && log "real ~/.config untouched (canary)" || log "WARNING: REAL HOME CHANGED during the test"
 log "shots in $OUT"
 ls "$OUT"/*.png

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # t_boot_hash.sh [WORKDIR]: `bro doctor` compares boot_hash (deck subset + generator sources) with what
 # install-root recorded. Word-only edits (comments, docstrings, a spelling sweep) must not make the installed
 # boot screens look stale; code and deck changes must. Runs on a copy of the sources, from env -i.

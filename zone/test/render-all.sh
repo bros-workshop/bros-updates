@@ -1,4 +1,5 @@
 #!/bin/bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # zone/test/render-all.sh (make test) - offscreen: every saver renders (full-send and chill), GPU ms/frame from
 # timer queries, and the hand-off stills of starfield/plasma/burnout ARE Drop In's keyframe without the word: Bouncer captures the bare ring (keyframe_match.py --no-word).
 set -uo pipefail

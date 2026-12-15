@@ -1,5 +1,5 @@
 {
- "_comment": "Bruddy's roulette overlay. Frame 0 = show bar 71 beat 1 (the 82-bar sheet); 60 fps; 840 frames (bars 71-77). Premultiplied RGBA. His head and the sack change deck exactly where each Prism wipe's front passes over them (prism_wipe.py: q = (x + y) / (w + h), the front crosses q = 0.5 on the bar line, stretch 1.25). Written by showoff/film/bruddy/roulette_clip.py.",
+ "_comment": "Little Bro's roulette overlay. Frame 0 = show bar 71 beat 1 (the 82-bar sheet); 60 fps; 840 frames (bars 71-77). Premultiplied RGBA. His head and the sack change deck exactly where each Prism wipe's front passes over them (prism_wipe.py: q = (x + y) / (w + h), the front crosses q = 0.5 on the bar line, stretch 1.25). Written by showoff/film/bruddy/roulette_clip.py.",
  "clip": "bruddy-roulette.mov",
  "frames": 840,
  "fps": 60,

@@ -1,8 +1,9 @@
 # shellcheck shell=bash
+# testguard: not-an-entry-point (sourced helper)
 # Welcome's test world. Source me, then `world_setup OUTDIR`. Afterwards:
 #   $TR    a test root: core + longboard + send + lingo + topshelf + welcome (+ the other components' catalogs)
 #   $SB    a sandbox HOME (all four XDG dirs inside it), with LongBoard's deck ridden once (golden-era)
-#   wenv   the env -i prefix that runs anything inside that world: `wenv python3 …`
+#   wenv   the env -i "HYPRBRO_TEST_SANDBOX=${HYPRBRO_TEST_SANDBOX-}" "HYPRBRO_TEST_RUNTIME=${HYPRBRO_TEST_RUNTIME-}" prefix that runs anything inside that world: `wenv python3 …`
 # No variable of the real home survives into the world.
 _wd_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$_wd_dir/../.." && pwd)"
@@ -31,7 +32,7 @@ EOF
     # LongBoard is "installed" here so its deck hook runs (and only its own)
     mkdir -p "$SB/.local/state/hyprbro/installed"
     printf 'name=longboard\n' >"$SB/.local/state/hyprbro/installed/longboard"
-    WENV=(env -i PATH=/usr/bin:/bin HOME="$SB" USER="${USER:-tester}" LANG=C.UTF-8
+    WENV=(env -i "HYPRBRO_TEST_SANDBOX=${HYPRBRO_TEST_SANDBOX-}" "HYPRBRO_TEST_RUNTIME=${HYPRBRO_TEST_RUNTIME-}" PATH=/usr/bin:/bin HOME="$SB" USER="${USER:-tester}" LANG=C.UTF-8
           XDG_CONFIG_HOME="$SB/.config" XDG_DATA_HOME="$SB/.local/share" XDG_STATE_HOME="$SB/.local/state" XDG_CACHE_HOME="$SB/.cache"
           XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
           HYPRBRO_ROOT="$TR" HYPRBRO_TEST=1 WELCOME_BRO="$TR/welcome/test/fakebro.py" TMPDIR="$wo/tmp")
@@ -40,15 +41,3 @@ EOF
 }
 
 wenv() { "${WENV[@]}" "$@"; }
-
-# canary: the real home's HyprBro files must be byte-identical before and after a test
-canary() { # FILE
-    {
-        for f in "$HOME/.config/hyprbro/deck-overrides.json" "$HOME/.config/hyprbro/topshelf.json" "$HOME/.config/hyprbro/zone.toml" \
-                 "$HOME/.local/state/hyprbro/deck.json" "$HOME/.local/state/hyprbro/longboard/current"; do
-            [ -e "$f" ] && sha256sum "$f"
-        done
-        ls -la "$HOME/.local/state/hyprbro/" 2>/dev/null | awk '{print $NF}' | sort
-        [ -e "$HOME/.local/state/hyprbro/welcome" ] && echo "LIVE WELCOME STATE EXISTS"
-    } >"$1"
-}

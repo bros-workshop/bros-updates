@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # core/test/nested/run-nested.sh — the HyprBro loader inside a REAL Hyprland (nested: a window on your
 # screen), against a sandbox HOME. Checks what unit tests can't: hl.plugin.load gating, the panic key's
 # in-process path + bro bail, bro unbail, and the crash ladder with real unclean exits (kill -9).
 #
 # Safety: talks to the nested instance only (hyprctl -i <its signature>). Its HOME/state/config are a
 # throwaway dir; systemctl and notify-send are stubs on its PATH (so `bro bail` inside it can't stop your
-# real services); it never touches the live instance (only a read-only `hyprctl clients` to refuse while a
-# Steam game runs) and only kills the Hyprland PIDs it started. Needs a built pacer (pacer/build/hypr-pacer.so).
+# real services); it never touches the live instance and only kills the Hyprland PIDs it started. Needs a built pacer (pacer/build/hypr-pacer.so).
 set -uo pipefail
 # shellcheck disable=SC2016  # single-quoted snippets run in the nested sandbox shell on purpose
 REPO=$(cd "$(dirname "$0")/../../.." && pwd)
 SO="$REPO/pacer/build/hypr-pacer.so"
-T=$(mktemp -d "$HOME/.cache/hyprbro/tmp/core/nested-XXXX")
+mkdir -p "$HOME/.cache/hyprbro/tmp/core" && T=$(mktemp -d "$HOME/.cache/hyprbro/tmp/core/nested-XXXX")
 H="$T/home"
-LIVE_SIG=${HYPRLAND_INSTANCE_SIGNATURE:-}
 NPID="" NSIG=""
 pass=0 fail=0
 log() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
@@ -21,9 +20,6 @@ ok() { pass=$((pass + 1)); log "ok   $*"; }
 no() { fail=$((fail + 1)); log "FAIL $*"; }
 check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else no "$d"; fi; }
 
-if [ -n "$LIVE_SIG" ] && hyprctl -i "$LIVE_SIG" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-    log "a Steam game is running — not opening a nested Hyprland"; exit 3
-fi
 [ -f "$SO" ] || { log "build pacer first: make -C $REPO/pacer build"; exit 1; }
 
 # --- sandbox: minimal config = the HyprBro loader + one plugin fragment
@@ -45,7 +41,10 @@ cp "$SO" "$H/.local/lib/hyprbro/pacer/hypr-pacer-$V.so"
 echo "hypr-pacer-$V.so" >"$H/.local/lib/hyprbro/pacer/current"
 cp "$REPO/pacer/install/pacer-loader.lua" "$H/.local/lib/hyprbro/pacer/loader.lua"   # what make install puts there
 cp "$REPO/pacer/install/tested-minors" "$H/.local/lib/hyprbro/pacer/"
-ln -s "$REPO/bin/bro" "$H/.local/bin/bro"
+# the panic key runs `bro bail --from-key` in the compositor's env (hypr/hyprbro.lua bail_now). Its signature
+# is only known once Hyprland is up, so this test-only wrapper passes the instance on as HYPRBRO_HYPR_SIG.
+printf '#!/bin/sh\nexport HYPRBRO_HYPR_SIG="${HYPRBRO_HYPR_SIG:-${HYPRLAND_INSTANCE_SIGNATURE:-}}"\nexec "%s/bin/bro" "$@"\n' "$REPO" \
+    >"$H/.local/bin/bro" && chmod +x "$H/.local/bin/bro"
 for s in systemctl notify-send; do printf '#!/bin/sh\necho "%s $*" >>"%s/stub.log"\nexit 0\n' "$s" "$T" >"$T/stubs/$s"; chmod +x "$T/stubs/$s"; done
 ST="$H/.local/state/hyprbro"
 mkdir -p "$ST/reload" && echo 0 >"$ST/reload/stamp"   # bro install creates it before the loader watches
@@ -57,16 +56,10 @@ mkdir -p "$ST/reload" && echo 0 >"$ST/reload/stamp"   # bro install creates it b
 SANDBOX=(env -i HOME="$H" USER="$USER" LANG=C.UTF-8 PATH="$T/stubs:/usr/local/bin:/usr/bin:/bin"
     XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" HYPRBRO_ROOT="$REPO" HYPRBRO_NO_LIVE=1)
 sandboxed() { "${SANDBOX[@]}" "$@"; }
-# canary: nothing in the real home may change while this runs
-canary() { find "$REAL_HOME/.config/hypr" "$REAL_HOME/.config/noctalia" "$REAL_HOME/.config/uwsm" "$REAL_HOME/.config/gtk-3.0" \
-    "$REAL_HOME/.config/gtk-4.0" "$REAL_HOME/.config/systemd/user" "$REAL_HOME/.local/bin" "$REAL_HOME/.local/lib" \
-    "$REAL_HOME/.local/state/hyprbro" -printf '%p %T@\n' 2>/dev/null | grep -v '/__pycache__/' | sort; }
-REAL_HOME="$HOME"
-canary >"$T/canary.before"
 
 start() {
     local before
-    before=$(hyprctl instances -j 2>/dev/null | python3 -c 'import json,sys; print(" ".join(i["instance"] for i in json.load(sys.stdin)))')
+    before=$(hyprctl instances -j 2>/dev/null | python3 -c 'import json,sys; print(" ".join(i["instance"] for i in json.load(sys.stdin)))' 2>/dev/null)
     # a plain command (not the function) so $! is the compositor's own pid
     "${SANDBOX[@]}" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_TARGET=1 \
         Hyprland -c "$H/.config/hypr/hyprland.lua" >>"$T/hyprland.stdout" 2>&1 &
@@ -113,7 +106,7 @@ check "2: plain look: shader empty" bash -c "hyprctl -i '$NSIG' getoption decora
 check "2: bro bail ran its hooks/stubs (stub systemctl called)" grep -q "systemctl --user list-units" "$T/stub.log"
 
 # 3. unbail from outside (like from a terminal), aimed at the nested instance
-sandboxed HYPRLAND_INSTANCE_SIGNATURE="$NSIG" "$REPO/bin/bro" unbail >"$T/unbail.out" 2>&1
+sandboxed HYPRLAND_INSTANCE_SIGNATURE="$NSIG" HYPRBRO_HYPR_SIG="$NSIG" "$REPO/bin/bro" unbail >"$T/unbail.out" 2>&1
 sleep 3
 check "3: marker gone" test ! -e "$ST/bailed"
 check "3: plugin back" pacer_loaded
@@ -129,7 +122,7 @@ start || exit 1
 check "5: after two crashes in 10 min: bailed automatically" grep -q "by=auto" "$ST/bailed"
 check "5: pacer not loaded" bash -c "! hyprctl -i '$NSIG' plugin list | grep -q hypr-pacer"
 # 6. clean exit is not a crash: unbail, exit cleanly, start again -> ok and loaded
-sandboxed HYPRLAND_INSTANCE_SIGNATURE="$NSIG" "$REPO/bin/bro" unbail >"$T/unbail2.out" 2>&1
+sandboxed HYPRLAND_INSTANCE_SIGNATURE="$NSIG" HYPRBRO_HYPR_SIG="$NSIG" "$REPO/bin/bro" unbail >"$T/unbail2.out" 2>&1
 stop_clean
 start || exit 1
 check "6: after a clean exit the guard says ok" test "$(lj .guard.decision)" = ok
@@ -220,8 +213,5 @@ check "9: listed from the index, no ls" test "$(lj .listing)" = index
 : >"$T/s2.count.stop"
 kill "$S2PID" 2>/dev/null
 stop_clean
-canary >"$T/canary.after"
-if diff "$T/canary.before" "$T/canary.after" >"$T/canary.diff"; then ok "7: nothing in the real home changed"; else
-    no "7: the real home changed during the test (another agent, or a leak?): $(head -n 10 "$T/canary.diff")"; fi
 log "nested: $pass passed, $fail failed (log: $T/hyprland.stdout, sandbox kept: $T)"
 [ "$fail" -eq 0 ]

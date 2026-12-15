@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # lingo test suite. Everything runs from `env -i` with HOME and all four XDG_* in a throwaway world; nothing
-# reaches the live session (HYPRBRO_NO_LIVE=1, no Hyprland/Wayland/D-Bus in the env), and a canary checks
-# lingo's real-home targets before/after.
+# reaches the live session (HYPRBRO_NO_LIVE=1, no Hyprland/Wayland/D-Bus in the env).
 #   lingo/test/run.sh                 all suites
 #   UPDATE_SNAPSHOTS=1 lingo/test/run.sh   rewrite test/snap/* after an intended change (look at the diff!)
 # Suites: catalog (consistency + verifier negatives), completion (engine, fish, bash, zsh, generated scripts),
@@ -21,23 +21,6 @@ check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok; else no "$d"; f
 suite() { SUITE="$1"; printf '== %s\n' "$1"; }
 
 # ---- the throwaway world
-REAL_HOME="$(getent passwd "$(id -u)" | cut -d: -f6)"
-canary() {
-    local p
-    # only what install/uninstall write: the live desktop's lingo hooks legitimately rewrite kitty.conf, the
-    # rainbow and the histories at any time (lingo is installed live straight from this repo)
-    for p in "$REAL_HOME/.config/hyprbro/lingo/bro.zsh" "$REAL_HOME/.config/hyprbro/lingo/bro.bash" "$REAL_HOME/.config/hypr/hyprbro/70-lingo.lua" \
-        "$REAL_HOME/.local/share/fish/vendor_completions.d/bro.fish" "$REAL_HOME/.local/share/fish/vendor_conf.d/hyprbro-lingo.fish" \
-        "$REAL_HOME/.local/share/bash-completion/completions/bro" "$REAL_HOME/.local/share/zsh/site-functions/_bro" \
-        "$REAL_HOME/.cache/oh-my-zsh/completions/_bro" \
-        "$REAL_HOME/.local/share/applications/hyprbro-term.desktop"; do
-        # (not ~/.local/state/hyprbro/lingo or ~/.cache/hyprbro/lingo: lingo is live from this repo, so the live
-        #  desktop's own hooks and TAB completions legitimately write those while a test runs)
-        if [ -e "$p" ]; then find "$p" -printf '%p %s %T@\n'; else echo "absent $p"; fi
-    done | sort
-}
-canary >"$W/canary.before"
-
 world() { # NAME -> prints the home of a fresh world with a seeded HyprBro state (golden-era, full-send)
     local h="$W/$1"
     mkdir -p "$h/bin" "$h/.local/state/hyprbro/longboard" "$h/.local/state/hyprbro/lingo" "$h/.config/hyprbro" "$h/.run"
@@ -68,7 +51,7 @@ J() { # HOME CMD... : run inside a world, env -i
     if [[ ${LINGO_TEST_MODE:-} == live-like ]]; then
         provider_mode=(WAYLAND_DISPLAY=wayland-lingo-test HYPRLAND_INSTANCE_SIGNATURE=lingo-test HYPRBRO_HYPR_SIG=lingo-test)
     fi
-    env -i HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_STATE_HOME="$h/.local/state" XDG_CACHE_HOME="$h/.cache" \
+    env -i HYPRBRO_TEST_SANDBOX=${HYPRBRO_TEST_SANDBOX-} HYPRBRO_TEST_RUNTIME=${HYPRBRO_TEST_RUNTIME-} TMPDIR=${TMPDIR-} HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_STATE_HOME="$h/.local/state" XDG_CACHE_HOME="$h/.cache" \
         XDG_DATA_HOME="$h/.local/share" XDG_RUNTIME_DIR="$h/.run" PATH="$h/bin:/usr/bin" LANG=C.UTF-8 TERM=xterm-256color \
         "${provider_mode[@]}" HYPRBRO_NO_STATE_WRITE=1 HYPRBRO_ROOT="${ROOT_OVERRIDE:-$repo}" ${XENV:-} "$@"
 }
@@ -81,6 +64,7 @@ J "$H" "$LG" check >"$W/check.txt" 2>&1 && ok || { no "bro lingo check (catalog 
 grep -q "commands" "$W/check.txt" && ok || no "check summary missing"
 check "generated command repair files match their sources" J "$H" python3 -B "$lingo/tools/compile-rescue.py" --check
 check "shipped repairs survive failed and stalled providers" J "$H" python3 -B "$lingo/test/rescue_providers.py"
+check "Studio and spoken settings agree on every-deck keys, without touching overrides" J "$H" python3 -B "$here/scope_check.py"
 check "generated command preflight is valid Bash" bash -n "$lingo/catalog/rescue.bash"
 # Native settings readers must win over Lingo's "<area> settings" shorthand.
 if J "$H" "$repo/bin/bro" zone settings >"$W/zone-settings.json"; then
@@ -408,7 +392,7 @@ json.dump(d, open('$HH/business.json', 'w'))"
 XENV="HYPRBRO_COMPONENT=lingo" J "$HH" "$lingo/hooks/deck" "$HH/business.json" && grep -q '^background_opacity 1$' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "color-neutral deck: opaque terminal"
 # guard: half-sandboxed env is refused and writes nothing
 GH=$(world guard)
-env -i HOME="$GH" XDG_CONFIG_HOME="$W/elsewhere/.config" XDG_STATE_HOME="$GH/.local/state" XDG_CACHE_HOME="$GH/.cache" \
+env -i HYPRBRO_TEST_SANDBOX=${HYPRBRO_TEST_SANDBOX-} HYPRBRO_TEST_RUNTIME=${HYPRBRO_TEST_RUNTIME-} HOME="$GH" XDG_CONFIG_HOME="$W/elsewhere/.config" XDG_STATE_HOME="$GH/.local/state" XDG_CACHE_HOME="$GH/.cache" \
     XDG_DATA_HOME="$GH/.local/share" PATH=/usr/bin HYPRBRO_ROOT="$repo" HYPRBRO_NO_LIVE=1 "$lingo/hooks/install" >/dev/null 2>&1
 [ $? -eq 3 ] && ok || no "install with XDG_CONFIG_HOME outside HOME wasn't refused (exit 3)"
 [ -e "$W/elsewhere" ] && no "the refused install wrote to the outside dir" || ok
@@ -423,7 +407,7 @@ suite fragment
 sed "s#@TERMCMD@#kitty --class hyprbro-term fish#" "$lingo/hypr/70-lingo.lua" >"$W/70-lingo.lua"
 luac5.5 -p "$W/70-lingo.lua" && ok || no "fragment compiles (Lua 5.5)"
 mkdir -p "$W/frag"; cp "$W/70-lingo.lua" "$W/frag/"
-env -i PATH=/usr/bin HOME="$H" XDG_CONFIG_HOME="$H/.config" XDG_STATE_HOME="$H/.local/state" XDG_CACHE_HOME="$H/.cache" \
+env -i HYPRBRO_TEST_SANDBOX=${HYPRBRO_TEST_SANDBOX-} HYPRBRO_TEST_RUNTIME=${HYPRBRO_TEST_RUNTIME-} PATH=/usr/bin HOME="$H" XDG_CONFIG_HOME="$H/.config" XDG_STATE_HOME="$H/.local/state" XDG_CACHE_HOME="$H/.cache" \
     XDG_DATA_HOME="$H/.local/share" XDG_RUNTIME_DIR="$H/.run" HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_TARGET=1 HYPRBRO_TEST_FRAGMENTS="$W/frag" \
     Hyprland --verify-config -c "$here/nested.lua" >"$W/verify.txt" 2>&1
 grep -q "^config ok" "$W/verify.txt" && ok || { no "Hyprland --verify-config with the fragment"; tail -5 "$W/verify.txt"; }
@@ -448,6 +432,7 @@ XENV="FORCE_COLOR=3 LINGO_NO_ANIM=1" J "$H" "$LG" motd >"$W/motd.txt" 2>&1 && se
 
 # =========================================================================================== grammar
 suite grammar
+check "product names resolve to stable commands" J "$H" python3 -IB "$here/product_names.py"
 GR() { J "$H" python3 -I -S -c "import sys; sys.path.insert(0, '$lingo/lib'); $1"; }
 # every pattern of every phrase, filled with sample values, resolves to its own phrase's move (nothing shadowed)
 GR "
@@ -898,11 +883,6 @@ if command -v shellcheck >/dev/null; then
         shellcheck -S warning -s bash "$f" >/dev/null 2>&1 && ok || no "shellcheck $(basename "$f")"
     done
 else echo "  (shellcheck not installed: skipped)"; fi
-
-# =========================================================================================== canary
-suite canary
-canary >"$W/canary.after"
-cmp -s "$W/canary.before" "$W/canary.after" && ok || { no "lingo's real-home targets changed"; diff "$W/canary.before" "$W/canary.after" | head; }
 
 echo "lingo: $PASS passed, $FAIL failed  (work dir: $W)"
 [ "$FAIL" -eq 0 ]

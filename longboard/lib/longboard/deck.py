@@ -311,7 +311,29 @@ def chain(name: str) -> list[tuple[str, Path, Path, str, dict]]:
     return list(reversed(out))
 
 
-def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = None) -> dict:
+def sanitize_layer(layer, label: str) -> tuple[dict, list[str]]:
+    """The layer as this release can use it, plus a warning per saved value that was clamped or set aside.
+    The saved file is never touched. `name`, `extends` and `opt_in` pass through (the resolver ignores them)."""
+    if not isinstance(layer, dict):
+        return {}, [f"your saved settings for {label} are not in a form this release reads; "
+                    f"set aside for now (nothing was deleted)"]
+    plain = {k: v for k, v in layer.items() if k not in ("name", "extends", "opt_in")}
+    clean, notes = schema.sanitize(plain, f" for {label}")
+    clean.update({k: v for k, v in layer.items() if k in ("name", "extends", "opt_in")})
+    return clean, notes
+
+
+def sanitized_overrides(ov: dict, titles: dict | None = None) -> dict:
+    """Every layer of an overrides document run through sanitize_layer (a copy)."""
+    out = dict(ov)
+    out["all"] = sanitize_layer(ov.get("all") or {}, "every deck")[0]
+    decks = ov.get("decks") if isinstance(ov.get("decks"), dict) else {}
+    out["decks"] = {n: sanitize_layer(layer or {}, (titles or {}).get(n, n))[0] for n, layer in decks.items()}
+    return out
+
+
+def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = None,
+            strict_overrides: bool = False) -> dict:
     name = canonical(name)  # a retired id resolves under the name the deck has now
     links = chain(name)
     top_dir = links[-1][2]
@@ -327,10 +349,16 @@ def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = N
     ov_used = []
     picked = False          # the single picture is the user's pick (bro wallpaper set / bro deck set wallpaper)
     personal: list[dict] = []
+    set_aside: list[str] = []
     if use_overrides:
         ov = read_overrides() if overrides is None else overrides
         base = env.config_dir()
-        for label, layer in (("all", ov.get("all") or {}), (name, (ov.get("decks") or {}).get(name) or {})):
+        decks_ov = ov.get("decks") if isinstance(ov.get("decks"), dict) else {}
+        title = acc.get("title") if isinstance(acc.get("title"), str) and acc.get("title") else name
+        for label, who, layer in (("all", "every deck", ov.get("all") or {}), (name, title, decks_ov.get(name) or {})):
+            if not strict_overrides:
+                layer, notes = sanitize_layer(layer, who)
+                set_aside += notes
             if layer:
                 acc = merge(acc, _abs_paths(layer, base))
                 ov_used.append(label)
@@ -360,6 +388,7 @@ def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = N
         "overrides": ov_used,
         "wallpaper_pick": picked,
         "opt_in_left_out": left_out,
+        "set_aside": set_aside,
         "less_motion": calm,
         "looks": looks.selected(out["window"]),
         "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -474,4 +503,29 @@ def lint(name: str) -> tuple[list[str], list[str]]:
         if raw.get("name") and raw["name"] != n:
             pre.append(f"{p}: name {raw['name']!r} does not match its file/dir name {n!r}")
     deck = resolve(name)
-    return lint_resolved(deck, pre)
+    errors, warnings = lint_resolved(deck, pre)
+    warnings = deck["_resolved"]["set_aside"] + warnings
+    if errors and not pre and not lint_resolved(resolve(name, use_overrides=False))[0]:
+        # the deck files are fine: what fails comes from your saved settings, which never stop a ride
+        warnings += [f"your saved settings do not suit this deck: {e}" for e in errors]
+        errors = []
+    return errors, warnings
+
+
+def resolve_for_ride(name: str) -> tuple[dict, list[str], list[str], list[str]]:
+    """-> (deck, errors, warnings, left_out). Saved values this release cannot accept are already set aside by
+    resolve(). If what still fails comes only from your saved layers (the deck files lint clean), the deck is
+    resolved without the offending layer(s); left_out names them. Deck-file errors stay errors."""
+    deck = resolve(name)
+    errors, warnings = lint_resolved(deck)
+    if not errors or lint_resolved(resolve(name, use_overrides=False))[0]:
+        return deck, errors, warnings, []
+    ov = read_overrides()
+    mine = (ov.get("decks") or {}).get(name)
+    for keep_all, keep_mine, left in ((True, False, [name]), (False, True, ["every deck"]), (False, False, ["every deck", name])):
+        trial = {"all": ov.get("all") if keep_all else {}, "decks": {name: mine if keep_mine else {}}}
+        d = resolve(name, overrides=trial)
+        e, w = lint_resolved(d)
+        if not e:
+            return d, e, w, left
+    return deck, errors, warnings, []

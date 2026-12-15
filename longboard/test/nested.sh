@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Live-apply test in a NESTED Hyprland (+ an isolated Noctalia inside it): every deck is ridden with
 # hyprctl eval against the nested instance only; Hyprland options are read back; Noctalia's color scheme
 # and wallpaper are read back over its IPC; a screenshot per deck lands in longboard/shots/.
@@ -17,8 +18,6 @@ export TMPDIR="${TMPDIR_LONGBOARD:-$HOME/.cache/hyprbro/tmp/longboard}"
 OUT="$TMPDIR/nested-$(date +%H%M%S)"
 mkdir -p "$OUT" "$lb/shots"
 . "$here/nested-lib.sh"
-. "$here/canary.sh"
-canary_start "$OUT/canary"
 decks=("$@")
 [ ${#decks[@]} -eq 0 ] && decks=(golden-era vaporwave hellfire hyperborea hackerman business)
 pass=0 fail=0 NOCT_PID=""
@@ -137,7 +136,6 @@ lr=$(HOME="$SB" python3 -I -c "import sys; sys.path.insert(0, '$lb/lib'); from l
 [ "$(nested_opt decoration:rounding)" = "$lr" ] && ok "after reload the fragment (parse time) still gives rounding $lr" || no "after reload rounding $(nested_opt decoration:rounding) != $lr"
 
 kill -0 "$NPID" 2>/dev/null && ok "nested Hyprland survived every ride" || no "nested Hyprland died"
-canary_check "$OUT/canary" && ok "canary: real home untouched" || no "canary: real home changed"
 cp "${XDG_RUNTIME_DIR}/hypr/$NSIG/hyprland.log" "$OUT/hyprland.log" 2>/dev/null
 echo "nested longboard: $pass passed, $fail failed  (artifacts: $OUT, shots: $lb/shots/nested-*.webp)"
 [ "$fail" -eq 0 ]

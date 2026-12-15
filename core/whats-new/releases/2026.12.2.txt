@@ -1,0 +1,70 @@
+BrOS 2026.12.2
+
+BrOS support tickets
+  Describe a problem and review any screenshots and diagnostics you add.
+  Save or export the reviewed ticket even while offline.
+    bro report a problem or SUPER+X → Report a problem
+
+Lift
+  Measure how the main desktop effects run. A standard run takes about four minutes
+  and quiets the desktop while it measures.
+  Pause when you need the desktop and resume where you left off.
+    bro lift or Studio → Lift
+
+Window flame colors
+  Pick two colors for the fire you see when a window closes.
+  Rainbow is available on every deck. Find the colors in SUPER+X → Customize →
+  Effects.
+    bro make the fire cyan and magenta
+
+Smaller changes and fixes
+  - Open the Steam client installed with BrOS from Your apps or by searching for
+    Steam in Apps.
+  - Use Add portable app in Your apps to open supported AppImages and unpacked apps
+    from the launcher.
+  - Find apps by name or purpose. Search works offline from the last catalog BrOS
+    saw. In Your apps, Manage shows what access a Flatpak requests.
+  - The first window you close while a new flame color loads still burns away. You
+    may briefly see the default flame.
+  - In Customize, Gamer Girl’s Blossoms preview shows petals drifting over the Night
+    garden and rippling the pond. Sakura’s preview shows the pointer shedding petals
+    in open sky.
+  - Gamer Girl’s Neon Headset wallpaper now has rounded earcups, a rebuilt mic arm,
+    and a tighter glow. Find it under Wallpapers in Customize.
+  - Gamer Girl’s Neon Keycaps wallpaper now shows a compact gaming keyboard with lit
+    WASD. Find it under Wallpapers in Customize.
+  - In the Blossoms live wallpaper, petals now keep their long shape as they settle
+    on the pond and leave a gentler ripple. Find Blossoms under Wallpapers in
+    Customize.
+  - Gamer Girl uses peach-blush warnings and stronger rose errors. Its pink glass
+    lets more of the wallpaper through.
+  - Gamer Girl’s Studio card shows the cherry blossom garden through pink glass,
+    with a small preview of the Neon desk. Success uses a cooler pink so it stands
+    apart from the deck’s accent and other status colors.
+  - Golden Era’s windows burn away in rainbow colors by default. Change the fire in
+    SUPER+X → Customize → Effects.
+  - If BrOS rejects a new sign-in theme, it keeps your current theme and finishes
+    the update.
+  - Controller rules are now included even on BrOS systems without Steam.
+  - Steam setup dialogs and game launchers with window hints open at their own size,
+    so you can reach Play and Options on scaled displays.
+  - If an update loses power, BrOS can recover and retry the interrupted build. If
+    it has already restored your release, bro update undo explains how to retry or
+    go back one more release.
+  - Undo saves decks and settings an older BrOS release can't use. When you update
+    again, they return unless you've chosen a replacement.
+  - Studio shows numbered cards as you adjust how many workspaces stay open.
+  - Cursor and app style choices made with bro now follow you across decks, just as
+    they do in Studio. The cursor size range is 16 to 128.
+  - A saved setting outside the supported range no longer stops a deck change.
+  - Choose a screensaver in Studio or with bro set screensaver night market. An
+    older setting can no longer override that choice.
+  - Tutorial speed and skip commands change the tutorial settings again.
+  - BrOS keeps the update address you chose when the official address changes.
+  - Update online from 12.0. Once 12.2 is installed, you can also use an update
+    drive for later releases.
+  - Bruddy guides you through Welcome and Walk Through. The optional desktop pet is
+    now called Little Bro. Your saved choices stay the same.
+  - Updates wait for desktop sounds to restart. You can undo this update and return
+    to 12.0.
+  - Welcome’s queued app installs no longer hold up BrOS updates.

@@ -59,7 +59,7 @@
    Boombox             bro boombox  original desktop sound
                                     packs and individual
                                     cues
-   Bruddy              bro bruddy   a little companion who
+   Little Bro          bro little bro a little companion who
                                     lives on the BrOS
                                     desktop
    Rain Check          bro rain     phosphor rain or
@@ -115,8 +115,8 @@
    Lingo               bro palette  the language of bro:
                                     explain, suggest,
                                     complete, the terminal
-   Walk Through        bro tutorial Linux 101 as a short
-                                    film on your own desktop
+   Walk Through        bro tutorial Linux 101 with Bruddy on
+                                    your desktop
 
  ◇ WORDS WORTH KNOWING ────────────────────────────────────
    bro what hyprbro · bro · glass · wobble · screen-shaders
@@ -132,7 +132,7 @@
             dir-var · dir-tmp · dir-boot · dir-dev
             dir-proc · dir-run · dir-opt · pipe · sudo
             path-variable · journal · welcome · bros-pick
-            lil-bro
+            bruddy
 
    ⏻ panic? [SUPER]+[CTRL]+[ALT]+[B]
    everything plain, right now · back: bro unbail

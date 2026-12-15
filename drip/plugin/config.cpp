@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include "fx.hpp"
 #include "rules.hpp"
 
 #include <hyprland/src/config/values/types/BoolValue.hpp>
@@ -65,6 +66,9 @@ DRIP_NS_BEGIN namespace config {
             SPalette    pal;
         } g_palette;
 
+        std::optional<std::string> g_fireSource;
+        SFire g_fire;
+
         struct SSmokeThemeCache {
             std::string source;
             drip::SmokeTheme theme;
@@ -121,7 +125,12 @@ DRIP_NS_BEGIN namespace config {
         v.enabled      = makeShared<CBoolValue>("plugin:drip:enabled", "window effects on/off (open and close)", true);
         v.open         = makeShared<CStringValue>("plugin:drip:open", "open effect: stardust liquid portal glitch spiral smoke shuffle random none or a pipe-delimited set", "stardust");
         v.close        = makeShared<CStringValue>("plugin:drip:close", "close effect: burn scatter glitch-out slime shatter shuffle random none or a pipe-delimited set", "burn");
-        v.fire         = makeShared<CStringValue>("plugin:drip:fire", "burn colors: inferno spirit hellfire palette", "inferno");
+        v.fire         = makeShared<CStringValue>("plugin:drip:fire", "burn colors: inferno, spirit, hellfire, palette, rainbow, or 2–4 #RRGGBB stops", "inferno",
+            SStringValueOptions{.validator = [](const std::string& value) -> std::expected<void, std::string> {
+                if (const auto fire = parseFire(value))
+                    fx::requestFire(fire->variant);
+                return {};
+            }});
         v.openDuration = makeShared<CFloatValue>("plugin:drip:open_duration", "open effect length in seconds (0 = the effect's own)", 0.F,
                                                  SFloatValueOptions{.min = 0.F, .max = 10.F});
         v.closeDuration = makeShared<CFloatValue>("plugin:drip:close_duration", "close effect length in seconds (0 = the effect's own; burn 1.8)", 0.F,
@@ -217,15 +226,16 @@ DRIP_NS_BEGIN namespace config {
         return cache.selection;
     }
 
-    int fire() {
-        const auto S = rules::lower(rules::trim(strValue(g_values.fire, "inferno")));
-        if (S == "spirit" || S == "blue")
-            return 1;
-        if (S == "hellfire" || S == "green")
-            return 2;
-        if (S == "palette" || S == "deck" || S == "rainbow")
-            return 3;
-        return 0;
+    const SFire& fire() {
+        const auto source = strValue(g_values.fire, "inferno");
+        if (source != g_fireSource) {
+            g_fireSource = source;
+            const auto parsed = parseFire(source);
+            if (!parsed)
+                LOG(Log::ERR, "[hypr-drip] invalid plugin:drip:fire \"{}\", using inferno", source);
+            g_fire = parsed.value_or(SFire{});
+        }
+        return g_fire;
     }
 
     float openDuration() {

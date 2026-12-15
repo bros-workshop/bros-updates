@@ -3,7 +3,7 @@
 //
 //   harness --window w.rgba --wsize 1100x660 --bg bg.rgba --fb 1920x1080 --box 400,260,1100,660
 //           --frames 12 --out DIR [--effect burn|scatter|glitch-out|stardust|liquid|portal|glitch|spiral|smoke|slime]
-//           [--fire inferno|spirit|hellfire|palette] [--seed 0.37] [--duration 1.8] [--scale 1.5]
+//           [--fire inferno|spirit|hellfire|palette|rainbow] [--seed 0.37] [--duration 1.8] [--scale 1.5]
 //           [--only surface|flames|particles] [--progress 0.4] [--bench] [--quality 1]
 //           [--smoke-theme "#muted #surface #accent"]
 //           [--combo 1|2|3] [--slash-angle RADIANS]
@@ -17,6 +17,7 @@
 //   2. the effect transforms the canvas (content) and the blur alpha matte (white rounded rect) separately,
 //   3. composite: content + blurred background * (1 - content alpha) * matte.r, over the background
 //      (Hyprland's surface shader with a blur alpha matte). --noglass skips the blur.
+#include "../plugin/rules.hpp"
 #include "../effect/Effects.hpp"
 
 #include <EGL/egl.h>
@@ -129,7 +130,7 @@ static float rrSDF(float px, float py, float hw, float hh, float r, float pw) {
 }
 
 int main(int argc, char** argv) {
-    std::string winPath, bgPath, outDir = ".", only = "all", effect = "burn", fire = "inferno";
+    std::string winPath, bgPath, outDir = ".", only = "all", effect = "burn", fire = "inferno", palette;
     int         ww = 0, wh = 0, fbw = 1920, fbh = 1080, frames = 12;
     float       box[4] = {400, 260, 1100, 660}, seed = 0.37f, duration = -1.f, scale = 1.5f, single = -1.f;
     float       opacity = 0.85f, radiusL = 28.f, power = 4.f, quality = 1.f;
@@ -203,6 +204,7 @@ int main(int argc, char** argv) {
         else if (a == "--bench") bench = true;
         else if (a == "--effect") effect = next();
         else if (a == "--fire") fire = next();
+        else if (a == "--palette") palette = next();
         else if (a == "--smoke-theme") {
             if (!drip::SmokeTheme::parse(next(), smokeTheme)) {
                 fprintf(stderr, "--smoke-theme expects three #rrggbb colors: muted, surface, accent\n");
@@ -230,7 +232,17 @@ int main(int argc, char** argv) {
         fprintf(stderr, "unknown effect %s\n", effect.c_str());
         return 1;
     }
-    const int fireId = fire == "spirit" ? 1 : fire == "hellfire" ? 2 : fire == "palette" ? 3 : 0;
+    const auto fireSpec = hyprdrip::config::parseFire(fire);
+    if (!fireSpec) {
+        fprintf(stderr, "--fire expects inferno, spirit, hellfire, palette, rainbow, custom or 2–4 #RRGGBB stops\n");
+        return 1;
+    }
+    hyprdrip::config::SPalette deckPalette;
+    if (!palette.empty() && !hyprdrip::config::parsePalette(palette, deckPalette)) {
+        fprintf(stderr, "--palette expects 2–8 hex stops\n");
+        return 1;
+    }
+    const int fireId = fireSpec->variant;
     if (lessMotion && kind == drip::Kind::SHATTER) duration = drip::shatterReducedDuration;
     else if (duration <= 0) duration = drip::defaultDuration(kind);
     const bool openFx = drip::isOpenKind(kind);
@@ -393,7 +405,7 @@ int main(int argc, char** argv) {
 
     drip::EffectLibrary fx;
     std::string         err, warn;
-    if (!fx.init(err, warn)) {
+    if (!fx.init(err, warn, kind == drip::Kind::BURN)) {
         fprintf(stderr, "effect init failed: %s\n", err.c_str());
         return 1;
     }
@@ -402,7 +414,10 @@ int main(int argc, char** argv) {
         fprintf(stderr, "effect %s is not available (see warnings)\n", effect.c_str());
         return 1;
     }
-    if (fireId && !fx.prepareFire(fireId, err)) fprintf(stderr, "WARNING: %s (falling back to inferno)\n", err.c_str());
+    if (kind == drip::Kind::BURN && fireId && !fx.prepareFire(fireId, err)) {
+        fprintf(stderr, "fire shader init failed: %s\n", err.c_str());
+        return 1;
+    }
     auto&      burnFx = fx.burnEffect();
     const bool flamesOk = burnFx.enableFlames, particlesOk = burnFx.enableParticles;
     if (only != "all") {
@@ -423,6 +438,14 @@ int main(int argc, char** argv) {
     in.seed       = seed;
     in.alpha      = 1.f;
     in.fire       = fireId;
+    if (!palette.empty() && !fireSpec->rainbow) {
+        in.paletteN = deckPalette.n;
+        memcpy(in.palette, deckPalette.rgb, sizeof in.palette);
+    }
+    if (fireId == 4) {
+        in.paletteN = fireSpec->stops.n;
+        memcpy(in.palette, fireSpec->stops.rgb, sizeof in.palette);
+    }
     in.smokeTheme = smokeTheme;
     in.slashAngle = slashAngle;
     in.combo = combo;

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # End-to-end Fit hooks against a throwaway HOME (HYPRBRO_NO_LIVE=1: no hyprctl, no gsettings, no signals).
 #   install -> doctor -> send chill/locked-in -> bail -> unbail -> deck (goofy+candy test deck)
 #   -> install --uninstall, which must leave the seeded configs byte-identical.
@@ -23,8 +24,6 @@ printf '[Desktop Entry]\nType=Application\nName=Nameless Tool\nExec=nameless\nIc
     >"$T/home/.local/share/applications/nameless-tool.desktop"
 cp -a "$T/home/." "$T/before/"
 H="$T/home"
-. "$FIT/tests/canary.sh"
-CANARY=$(fit_canary)
 pass=0; fail=0
 ok()  { pass=$((pass + 1)); echo "  ok   $*"; }
 bad() { fail=$((fail + 1)); echo "  FAIL $*"; }
@@ -174,6 +173,5 @@ hook install --uninstall >/dev/null 2>&1
 core_bookkeeping "$H"; rmdir "$H/.config" 2>/dev/null || true
 left=$(cd "$H" && find . -mindepth 1 | sort)
 [ -z "$left" ] && ok "fresh HOME empty again after uninstall" || { bad "leftovers in a fresh HOME:"; echo "$left" | head -20; }
-[ "$(fit_canary)" = "$CANARY" ] && ok "real ~/.config untouched (canary)" || bad "REAL HOME CHANGED during the test"
 echo "fit hooks: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

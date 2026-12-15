@@ -7,6 +7,35 @@
   "store": {"get": ["bro", "signal", "status", "--json"]},
   "sections": [
     {
+      "title": "Support tickets",
+      "options": [
+        {
+          "key": "ticket",
+          "type": "action",
+          "label": "Report a problem",
+          "help": "Describe what happened, choose screenshots, and review your ticket. You can save or export it offline.",
+          "argv": ["bro", "ticket"],
+          "preview": {"image": "{root}/report/customize/previews/ticket.webp"}
+        },
+        {
+          "key": "tickets",
+          "type": "action",
+          "label": "My tickets",
+          "help": "Check delivery and replies to your saved tickets, or export them to a USB drive.",
+          "argv": ["bro", "ticket", "list"],
+          "preview": "none: Ticket status is specific to this device."
+        },
+        {
+          "key": "ticket_connect",
+          "type": "action",
+          "label": "Connect ticket delivery",
+          "help": "Connect your own private ticket repository with the credential the developer gave you.",
+          "argv": ["bro", "ticket", "connect"],
+          "preview": "none: The credential is entered in a masked dialog."
+        }
+      ]
+    },
+    {
       "title": "Privacy and report settings",
       "options": [
         {

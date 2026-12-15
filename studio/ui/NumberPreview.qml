@@ -11,6 +11,7 @@ Item {
     readonly property real fraction: high > low ? Math.max(0, Math.min(1, (candidate - low) / (high - low))) : 0
     readonly property string key: "" + (option.key || "")
     readonly property string kind: illustration()
+    readonly property bool workspaceCount: studio.page.id === "workspaces" && key === "count" && kind === "count"
     readonly property string valueText: Number(candidate.toPrecision(12)) + (option.unit || "")
     readonly property string ownerStage: {
         if (studio.page.id === "fit" && key === "lean" && option.preview?.stage === "cursor")
@@ -57,7 +58,7 @@ Item {
             id: sketch
             anchors.fill: parent
             anchors.margins: Math.min(30, panel.height * 0.12)
-            anchors.bottomMargin: 46
+            anchors.bottomMargin: preview.workspaceCount ? anchors.margins : 46
             visible: visual.status !== Loader.Ready && image.status !== Image.Ready
             active: preview.visible && visible
             sourceComponent: {
@@ -69,7 +70,7 @@ Item {
                 case "opacity":
                 case "brightness":
                 case "blur": return glass;
-                case "count": return count;
+                case "count": return preview.workspaceCount ? workspaces : count;
                 default: return specimen;
                 }
             }
@@ -129,6 +130,7 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 12
             color: studio.ink
+            visible: !preview.workspaceCount
             text: preview.valueText
             font.family: studio.face
             font.pixelSize: 16
@@ -266,6 +268,15 @@ Item {
                     color: studio.accent
                 }
             }
+        }
+    }
+
+    Component {
+        id: workspaces
+        WorkspaceCount {
+            studio: preview.studio
+            readyCount: Math.round(preview.candidate)
+            capacity: Math.round(preview.high)
         }
     }
 

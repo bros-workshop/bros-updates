@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A stand-in for `secret-tool` in tests: records its argv and environment, and only a digest of what arrived on
 stdin (the keyring path is the one place the token is meant to go)."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import hashlib
 import json
 import os

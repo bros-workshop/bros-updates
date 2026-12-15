@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # callback-cpu.sh - CPU time of single Customize callbacks in the test bed, measured from outside: the sum of the
 # test Noctalia's script-worker threads' on-CPU time (/proc/PID/task/TID/schedstat, ns) across one triggered
 # callback, minimum of N runs (other runtimes' ticks only add to a run, so the minimum is the closest bound).

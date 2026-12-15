@@ -1,7 +1,7 @@
 {
   "contract": 1,
   "id": "bruddy",
-  "title": "Bruddy",
+  "title": "Little Bro",
   "subtitle": "a small companion for your desktop",
   "icon": "sparkles",
   "order": 49,
@@ -21,12 +21,12 @@
   },
   "sections": [
     {
-      "title": "Bruddy",
+      "title": "Little Bro",
       "options": [
         {
           "key": "enabled",
-          "label": "Bruddy",
-          "help": "He appears where there is a clear edge.",
+          "label": "Little Bro",
+          "help": "Your desktop pet finds a clear edge to stand on.",
           "type": "choice",
           "layout": "tiles",
           "default": "off",
@@ -51,7 +51,7 @@
         {
           "key": "height",
           "label": "Height",
-          "help": "A taller Bruddy needs more clear space.",
+          "help": "A taller Little Bro needs more clear space.",
           "type": "choice",
           "layout": "tiles",
           "default": "72",

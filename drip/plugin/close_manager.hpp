@@ -3,6 +3,7 @@
 #pragma once
 
 #include "globals.hpp"
+#include "rules.hpp"
 
 #include <hyprland/src/desktop/state/WindowFadeout.hpp>
 #include <hyprland/src/render/Renderer.hpp>
@@ -43,6 +44,7 @@ DRIP_NS_BEGIN
         bool                        xray          = false;
 
         drip::Kind                            kind     = drip::Kind::BURN;
+        config::SFire                         fire;
         float                                 seed     = 0.F;
         float                                 duration = 1.8F;
         float                                 slashAngle = .4F;
@@ -65,6 +67,7 @@ DRIP_NS_BEGIN
         CBox                 drawPx;   // where to draw it this frame (px, workspace offset applied; render modifs applied at draw)
         Vector2D             texSize;
         drip::Kind           kind     = drip::Kind::BURN;
+        config::SFire        fire;
         float                alpha    = 1.F;
         float                progress = 0.F;
         float                time     = 0.F;
@@ -127,6 +130,7 @@ DRIP_NS_BEGIN
         std::vector<SBurn>   m_burns;
         uint64_t             m_nextId = 1;
         bool                 m_loggedFirstDraw = false;
+        unsigned             m_drawnFire = 0;
         std::mt19937         m_rng;
         SP<CEventLoopTimer>  m_timer;
     };

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # The HyprBro terminal for real, in a NESTED Hyprland (headless output HBRO 1920x1080):
 #  - the shipped base keys + the Shortcuts registry are loaded, then lingo's 70-lingo.lua: SUPER+Return must be
 #    exactly ONE bind, the HyprBro terminal; SUPER+ALT+Return the plain one; without the fragment (bail /
@@ -7,7 +8,7 @@
 #  - shots: the rainbow `bro` (kitty marker), a sentence lit up as valid, sentences running, the phrasebook, the
 #    palette with sentences, a deck change recoloring the open terminal
 # Everything runs in a sandbox HOME (all XDG dirs inside), a patched copy of bin/bro (lingo/patches) in a
-# symlinked root, HYPRLAND_NO_SD_*, no Xwayland; only our own PIDs are killed; a canary checks the real home.
+# symlinked root, HYPRLAND_NO_SD_*, no Xwayland; only our own PIDs are killed.
 #   lingo/test/nested.sh
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -22,22 +23,6 @@ ok() { pass=$((pass + 1)); printf '  ok   %s\n' "$*"; }
 no() { fail=$((fail + 1)); printf '  FAIL %s\n' "$*"; }
 nlog() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
 
-# ---- canary: what only an install writes into the real home
-REAL_HOME="$(getent passwd "$(id -u)" | cut -d: -f6)"
-canary() {
-    local p
-    # only what install/uninstall write: the live desktop's lingo hooks legitimately rewrite kitty.conf, the
-    # rainbow and the histories at any time (lingo is installed live straight from this repo)
-    for p in "$REAL_HOME/.config/hyprbro/lingo/bro.zsh" "$REAL_HOME/.config/hyprbro/lingo/bro.bash" "$REAL_HOME/.config/hypr/hyprbro/70-lingo.lua" \
-        "$REAL_HOME/.local/share/fish/vendor_completions.d/bro.fish" "$REAL_HOME/.local/share/fish/vendor_conf.d/hyprbro-lingo.fish" \
-        "$REAL_HOME/.local/share/bash-completion/completions/bro" "$REAL_HOME/.local/share/zsh/site-functions/_bro" \
-        "$REAL_HOME/.cache/oh-my-zsh/completions/_bro" \
-        "$REAL_HOME/.local/share/applications/hyprbro-term.desktop"; do
-        if [ -e "$p" ]; then find "$p" -printf '%p %s %T@\n'; else echo "absent $p"; fi
-    done | sort
-}
-canary >"$OUT/canary.before"
-
 # ---- a root with core's bin/bro patched (sentences + bare-bro palette), everything else the real repo
 PR="$OUT/root"; mkdir -p "$PR/bin"
 for d in "$repo"/*/; do d="${d%/}"; [ "${d##*/}" = bin ] || ln -s "$d" "$PR/${d##*/}"; done
@@ -48,7 +33,7 @@ else
     (cd "$PR" && patch -s -p1 <"$lingo/patches/core-bin-bro.patch") && ok "dispatcher patch applied in the test root" || no "patch failed"
 fi
 
-SBENV=(env -i HOME="$SB" XDG_CONFIG_HOME="$SB/.config" XDG_STATE_HOME="$SB/.local/state" XDG_CACHE_HOME="$SB/.cache"
+SBENV=(env -i "HYPRBRO_TEST_SANDBOX=${HYPRBRO_TEST_SANDBOX-}" "HYPRBRO_TEST_RUNTIME=${HYPRBRO_TEST_RUNTIME-}" HOME="$SB" XDG_CONFIG_HOME="$SB/.config" XDG_STATE_HOME="$SB/.local/state" XDG_CACHE_HOME="$SB/.cache"
        XDG_DATA_HOME="$SB/.local/share" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" PATH="$SB/bin:/usr/bin"
        LANG=C.UTF-8 TERM=xterm-kitty HYPRBRO_ROOT="$PR" SHELL=/usr/bin/fish)
 ln -sf "$PR/bin/bro" "$SB/bin/bro"
@@ -67,9 +52,6 @@ TERMCMD=$(sed -n 's/^local term = \[==\[\(.*\)\]==\].*/\1/p' "$F2/70-lingo.lua")
 [ -n "$TERMCMD" ] && ok "terminal command: ${TERMCMD:0:90}…" || no "no terminal command in the fragment"
 
 # ---- nested Hyprland with the base keys + registry
-if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && hyprctl -i "$HYPRLAND_INSTANCE_SIGNATURE" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-    nlog "a Steam game is running in the live session - not starting a nested Hyprland"; exit 3
-fi
 NPID="" NSIG="" NSOCK="" PIDS=()
 cleanup() {
     for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
@@ -272,8 +254,6 @@ done
 "${SBENV[@]}" "$lingo/bin/bro-term" art random >/dev/null
 
 kill -0 "$NPID" 2>/dev/null && ok "nested Hyprland survived" || no "nested Hyprland died"
-canary >"$OUT/canary.after"
-cmp -s "$OUT/canary.before" "$OUT/canary.after" && ok "canary: lingo's real-home install targets untouched" || { no "canary changed"; diff "$OUT/canary.before" "$OUT/canary.after" | head; }
 cp "${XDG_RUNTIME_DIR}/hypr/$NSIG/hyprland.log" "$OUT/hyprland.log" 2>/dev/null
 
 python3 - "$OUT" "$lingo/shots" <<'PY'

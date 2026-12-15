@@ -4,17 +4,24 @@ from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
+import errno
 import re
 import stat
 import subprocess
 
-from fixed_release_trust import BUNDLE_LIMIT, directory
+from fixed_release_trust import directory
 
 
 MOUNTINFO = Path("/proc/self/mountinfo")
 BLOCK_DEVICES = Path("/sys/dev/block")
 ASSET_PIN = "showoff/assets.release"
 ASSET_LIMIT = 1024**3
+# A sanity ceiling, not a product limit: the largest file FAT32 can hold. It
+# is separate from the root verifier's own cap so each can move on its own.
+DRIVE_BUNDLE_CEILING = 4 * 1024**3 - 1
+# Indexing writes about one more copy of the bundle, so ask for two copies and
+# a margin on the disk that holds the update state.
+SPACE_MARGIN = 256 * 1024**2
 MOUNT_ESCAPE = re.compile(r"\\([0-7]{3})")
 TAG_LINE = re.compile(rb"([0-9a-f]{40}) refs/tags/(v[0-9.]+)\n")
 PIN_LINE = re.compile(r"([0-9a-f]{64})  ([1-9][0-9]{0,15})  \S+/showoff-assets-([0-9a-f]{12})\.tar")
@@ -30,6 +37,28 @@ class Bundle:
     mount: int
     name: str
     tag: str
+
+
+def index_timeout(size):
+    """300 seconds plus one second per MiB, so a slow stick is not a size cap."""
+    return 300 + -(-size // 2**20)
+
+
+def free_bytes(path):
+    stats = os.statvfs(path)
+    return stats.f_bavail * stats.f_frsize
+
+
+def space_message(size):
+    start = "There isn't enough free space on this computer to read the update from the drive."
+    if not size:
+        return f"{start} Free up some space and try again."
+    return f"{start} Free up about {-(-(2 * size + SPACE_MARGIN) // 10**9)} GB and try again."
+
+
+def require_space(state, size):
+    if free_bytes(state) < 2 * size + SPACE_MARGIN:
+        raise MediaError(space_message(size))
 
 
 def unescape_mount(value):
@@ -87,7 +116,7 @@ def mount_id(fd):
 
 
 @contextmanager
-def newest_bundles(release_version, minimum):
+def newest_bundles(release_version, minimum, *, requested=None):
     newest, found = minimum, []
     with ExitStack() as pinned:
         for mount, path in mounts():
@@ -102,6 +131,8 @@ def newest_bundles(release_version, minimum):
                             if not (entry.name.startswith("BrOS-") and entry.name.endswith(".bundle")):
                                 continue
                             tag = entry.name.removeprefix("BrOS-").removesuffix(".bundle")
+                            if requested is not None and tag != requested:
+                                continue
                             version = release_version(tag)
                             if not version or version < newest:
                                 continue
@@ -124,9 +155,10 @@ def regular_file(bundle, name, limit):
     fd = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=bundle.volume)
     try:
         before = os.fstat(fd)
-        if (not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= limit
-                or mount_id(fd) != bundle.mount):
-            raise MediaError(f"{name} must be a regular file of at most {limit // 2**20} MiB on the update volume.")
+        if not stat.S_ISREG(before.st_mode) or before.st_size <= 0 or mount_id(fd) != bundle.mount:
+            raise MediaError(f"{name} must be a regular file on the update volume.")
+        if before.st_size > limit:
+            raise MediaError(f"{name} is larger than BrOS can read from an update drive.")
         with open(f"/proc/self/fd/{fd}", "rb") as stream:
             yield stream, before.st_size
         after = os.fstat(fd)
@@ -136,9 +168,11 @@ def regular_file(bundle, name, limit):
         os.close(fd)
 
 
-def import_bundle(bundle, reader, ref):
+def import_bundle(bundle, reader, ref, state=None):
+    """Index a drive bundle. `state` is a directory on the disk Git writes to."""
+    size = 0
     try:
-        with regular_file(bundle, bundle.name, BUNDLE_LIMIT) as (stream, size):
+        with regular_file(bundle, bundle.name, DRIVE_BUNDLE_CEILING) as (stream, size):
             if stream.readline(64) != b"# v2 git bundle\n":
                 raise MediaError("Use a self-contained version 2 Git bundle.")
             tag = TAG_LINE.fullmatch(stream.readline(256))
@@ -148,18 +182,27 @@ def import_bundle(bundle, reader, ref):
             offset = stream.tell()
             if size - offset < 32:  # Pack header and SHA-1 trailer.
                 raise MediaError("The update file is missing its Git pack.")
+            if state is not None:
+                require_space(state, size)
             # Discard Python's read-ahead before passing the pinned descriptor
             # to Git at the first byte of the pack.
             os.lseek(stream.fileno(), offset, os.SEEK_SET)
             result = reader("index-pack", "--stdin", "--strict", "--threads=1",
-                            f"--max-input-size={size - offset}", stdin=stream, timeout=300)
+                            f"--max-input-size={size - offset}", stdin=stream,
+                            timeout=index_timeout(size))
             if (not re.fullmatch(r"pack\t[0-9a-f]{40}\n", result.stdout)
                     or os.lseek(stream.fileno(), 0, os.SEEK_CUR) != size):
                 raise MediaError("The bundle contains data outside its Git pack.")
         reader("update-ref", ref, oid)
     except OSError as exc:
+        if exc.errno == errno.ENOSPC:
+            raise MediaError(space_message(size)) from exc
         raise MediaError("BrOS couldn't read the update file. Check that the drive is connected and try again.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise MediaError("Reading the update drive took too long. Try again, or use the usual online update.") from exc
     except subprocess.SubprocessError as exc:
+        if "no space left on device" in (getattr(exc, "stderr", None) or "").lower():
+            raise MediaError(space_message(size)) from exc
         raise MediaError("Git couldn't read a complete, valid pack from the update drive.") from exc
     return oid
 

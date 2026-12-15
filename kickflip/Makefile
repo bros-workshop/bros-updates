@@ -36,9 +36,16 @@ OBJ := $(patsubst plugin/%.cpp,$(BUILD)/obj/%.o,$(SRC))
 SRC_HASH = $(shell cat $(sort $(wildcard $(CURDIR)/plugin/*.cpp $(CURDIR)/plugin/*.hpp $(CURDIR)/plugin/*.glsl)) $(CURDIR)/Makefile | sha256sum | cut -c1-16)
 SO  := $(BUILD)/hypr-kickflip.so
 
+# test guard (docs/TEST-GUARD.md): refuse test targets outside a disposable home, before any prerequisite builds
+ifneq ($(filter test%,$(MAKECMDGOALS)),)
+$(if $(shell "$(CURDIR)/../tools/testguard" check >/dev/null 2>&1 && echo ok),,$(error hyprbro test guard: refusing to run outside a disposable home; run it as: tools/testguard run make $(MAKECMDGOALS)))
+endif
+
 all: build
 
-build: $(SO) check
+build: check-install
+
+check-install: check
 
 $(BUILD)/obj/%.o: plugin/%.cpp $(wildcard plugin/*.hpp) plugin/scanlines.glsl
 	@mkdir -p $(dir $@)
@@ -53,6 +60,7 @@ check: $(SO)
 	@tools/check_so.sh $(SO)
 
 test: $(BUILD)/physics_test
+	@"$(CURDIR)/../tools/testguard" check
 	$(BUILD)/physics_test
 	luac -p test/nested.lua
 	@for f in hooks/*; do bash -n "$$f" || exit 1; done
@@ -73,7 +81,7 @@ nested: build
 # in `builds` (HyprBro's loader picks the build made for the running Hyprland from it; `bro pin` maintains
 # it). A running Hyprland never re-dlopens a path it already mapped, so every build gets its own file.
 # Old builds stay (a session may still have one mapped); `make uninstall` removes them all.
-install: build
+install: check-install
 	install -d "$(PREFIX)"
 	@V=$$(sha256sum $(SO) | cut -c1-12); F=hypr-kickflip-$$V.so; \
 	C=$$(strings -a $(SO) | sed -n 's/^KICKFLIP_BUILDINFO commit=\([0-9a-f]*\).*/\1/p' | head -n1); \
@@ -95,4 +103,4 @@ uninstall:
 clean:
 	$(RM) -r $(BUILD)/obj $(SO) $(BUILD)/physics_test
 
-.PHONY: all build check test nested install uninstall clean source-hash
+.PHONY: all build check check-install test nested install uninstall clean source-hash

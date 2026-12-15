@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # t_greeter_fixture.sh [OUT]: build the greeter from Bouncer's kit and from its own fallback, render it in the
 # offscreen Qt fixture (no SDDM, no compositor, no root) with dummy users, and check what can be checked:
 #   the kit is used when valid and refused when it is not (schema, symlink, owner), a deck that isn't bundled and
@@ -11,7 +12,18 @@ bouncer=$(readlink -f "$dropin/../bouncer/build/bouncer" 2>/dev/null || true)
 out=${1:-$(mktemp -d)}; mkdir -p "$out"; fails=0
 ok() { echo "ok   $*"; }; bad() { echo "FAIL $*"; fails=$((fails + 1)); }
 gen() { local d=$1; shift; HYPRBRO_CONFIG="$out/nocfg" python3 "$dropin/greeter/gen_greeter.py" "$out/$d" "$@" 2>&1 | tail -1; }
-shoot() { python3 "$here/shoot.py" "$@" 2>&1 | grep 'fixture: fact' | tee -a "$out/facts.txt" || true; }
+# Offscreen Qt in a headless jail has no GL context. These checks cover
+# behavior and frame geometry. Keep shoot.py's RHI default for visual review
+# of shader effects (such as the avatar crop), which software cannot render.
+export FIXTURE_QT_BACKEND="${FIXTURE_QT_BACKEND:-software}"
+shoot() {
+    local log
+    if ! log=$(python3 "$here/shoot.py" "$@" 2>&1) || ! grep -q 'fixture: fact' <<<"$log"; then
+        printf 'Greeter fixture failed for %s.\n%s\n' "$4" "$log" >&2
+        return 1
+    fi
+    grep 'fixture: fact' <<<"$log" | tee -a "$out/facts.txt"
+}
 fact() { sed -n "s/^qml: fixture: fact $1 //p" <<<"$2"; }
 
 # --- the kit: Bouncer's when it is there, refused when it is not sound
@@ -48,7 +60,8 @@ gen compact --deck "$decks/hellfire/deck.json" --size 1024x600 >/dev/null
 f=$(shoot "$out/golden" "$out/err" 1280x800 error)
 grep -q '"nope. try again, BrOS."' <<<"$(fact texts "$f")" && ok "wrong password: house copy" || bad "wrong-password copy: $(fact texts "$f")"
 f=$(shoot "$out/golden" "$out/lockout" 1280x800 lockout)
-grep -Fq 'The account is locked due to 6 failed logins. (1 minute left to unlock)' <<<"$(fact texts "$f")" \
+# Main.qml strips the parentheses and puts each PAM notice on its own line.
+grep -Fq '"The account is locked due to 6 failed logins.\n1 minute left to unlock"' <<<"$(fact texts "$f")" \
     && ok "lockout: PAM message survives the generic failure" || bad "lockout copy: $(fact texts "$f")"
 f=$(shoot "$out/golden" "$out/to" 1280x800 timeout)
 grep -q '"no answer. try again, BrOS."' <<<"$(fact texts "$f")" && ok "no answer: house copy" || bad "timeout copy: $(fact texts "$f")"

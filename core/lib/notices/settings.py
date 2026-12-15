@@ -63,8 +63,30 @@ def reset(key=None):
     _change(dict.fromkeys(DEFAULTS if key is None else (key,)))
 
 
+def _test_fence(path):
+    """Test fence: with HYPRBRO_NO_LIVE=1 or HYPRBRO_TEST_SANDBOX set, refuse writes under the real home
+    unless the target also lies under HYPRBRO_TEST_SANDBOX."""
+    import pwd
+    import sys
+    if os.environ.get("HYPRBRO_NO_LIVE") != "1" and not os.environ.get("HYPRBRO_TEST_SANDBOX"):
+        return
+    real = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    target = os.path.realpath(str(path))
+
+    def under(p, root):
+        return p == root or p.startswith(root.rstrip(os.sep) + os.sep)
+
+    sandbox = os.environ.get("HYPRBRO_TEST_SANDBOX", "")
+    if not under(target, real) or (sandbox and under(target, os.path.realpath(sandbox))):
+        return
+    msg = f"hyprbro: test fence refused write to {path}"
+    print(msg, file=sys.stderr)
+    raise PermissionError(msg)
+
+
 def _change(changes):
     path = config_file()
+    _test_fence(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_fd = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
     with os.fdopen(lock_fd, "rb") as lock:

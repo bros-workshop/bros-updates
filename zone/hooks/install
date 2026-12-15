@@ -24,9 +24,11 @@ if bro_dry_run; then
 else
     export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/zone"
     mkdir -p "$TMPDIR"
-    nice -n 10 make -s -C "$here" -j3 all >/dev/null || bro_die "zone: build failed (run: make -C $here)"
+    bdir=$(bro_build_dir zone) || exit 1   # the staged tree is read-only: build elsewhere, fresh
+    nice -n 10 make -s -C "$here" BUILD="$bdir" -j3 all >/dev/null || bro_die "zone: build failed (run: make -C $here)"
     _bro_mkdirs "$lib"
-    make -s -C "$here" install PREFIX="$lib" >/dev/null || bro_die "zone: make install failed"
+    make -s -C "$here" BUILD="$bdir" install PREFIX="$lib" >/dev/null || bro_die "zone: make install failed"
+    bro_build_done "$bdir"
     _bro_manifest_set "$(sha256sum <"$lib/hyprbro-zone" | cut -c1-64)" file "$lib/hyprbro-zone"
 fi
 bro_put "$here/config/zone.example.toml" "$lib/zone.example.toml"

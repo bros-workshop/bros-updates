@@ -132,3 +132,53 @@ run = "signal list"
 [[phrase]]
 say = ["read BrOS reports for machine {word}"]
 run = "signal show {word}"
+
+[[command]]
+path = "ticket"
+validate = { kind = "argparse", lib = "report/tickets", module = "ticket_cli", parser = "parser" }
+summary = "describe a problem and save a BrOS support ticket"
+body = "Describe what went wrong, choose screenshots and diagnostics, and review the ticket before saving it. You can export a saved ticket while offline or queue it for your private BrOS ticket repository when delivery is connected."
+usage = "bro report a problem"
+safety = "changes"
+
+[[command]]
+path = "ticket list"
+summary = "open saved BrOS support tickets"
+usage = "bro show my tickets"
+safety = "read"
+
+[[command]]
+path = "ticket connect"
+summary = "connect your private ticket repository"
+usage = "bro connect ticket delivery"
+safety = "careful"
+
+[[phrase]]
+say = ["report a problem", "report a bug", "report an issue", "report problem", "submit a ticket", "file a ticket", "open a support ticket"]
+run = "ticket"
+
+[[phrase]]
+say = ["show my tickets", "show tickets", "see my tickets", "check my tickets", "view my tickets"]
+run = "ticket list"
+
+[[phrase]]
+say = ["connect ticket delivery", "set up ticket delivery"]
+run = "ticket connect"
+
+[[command]]
+path = "ticket update"
+summary = "open a support ticket about an update"
+safety = "changes"
+
+[[command]]
+path = "ticket service"
+summary = "open a support ticket about a desktop service"
+safety = "changes"
+
+[[phrase]]
+say = ["report an update problem", "report an update failure"]
+run = "ticket update"
+
+[[phrase]]
+say = ["report a service problem", "report a service failure"]
+run = "ticket service"

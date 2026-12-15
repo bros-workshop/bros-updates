@@ -1,5 +1,5 @@
 {
- "_comment": "Bruddy's campfire overlay (take 2): frame 0 = the first frame of the recorded Hellfire tail (show bar 27 beat 1 of the 92-bar sheet); 60 fps; premultiplied RGBA. Frames below are measured from the recorded base (campfire_clip.py measure_base).",
+ "_comment": "Little Bro's campfire overlay (take 2): frame 0 = the first frame of the recorded Hellfire tail (show bar 27 beat 1 of the 92-bar sheet); 60 fps; premultiplied RGBA. Frames below are measured from the recorded base (campfire_clip.py measure_base).",
  "clip": "bruddy-campfire.mov",
  "frames": 720,
  "fps": 60,

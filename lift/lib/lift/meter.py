@@ -45,32 +45,35 @@ class Meter:
         fps_vals, mhz = [], []
         next_frame = t0 + 1.0
         end = t0 + seconds
-        while True:
-            now = h.clock()
-            if now >= end:
-                break
-            self.sleep(min(self.interval, end - now))
-            for p, st in states:
-                if hasattr(p, "sample"):
-                    p.sample(st)
-            for f in self.freq_files[:1]:
-                v = h.read_int(f)
-                if v is not None:
-                    mhz.append(v)
-            if ft0 is None and self.frames is not None and h.clock() >= next_frame:
-                v = self.frames()
-                if v is not None:
-                    fps_vals.append(v)
-                next_frame += 1.0
-            if abort is not None:
-                why = abort()
-                if why:
-                    for p, st in states:  # stop helper processes (nvidia-smi)
-                        try:
-                            p.end(st)
-                        except Exception:
-                            pass
-                    raise Abort(why)
+        try:
+            while True:
+                now = h.clock()
+                if now >= end:
+                    break
+                self.sleep(min(self.interval, end - now))
+                for p, st in states:
+                    if hasattr(p, "sample"):
+                        p.sample(st)
+                for f in self.freq_files[:1]:
+                    v = h.read_int(f)
+                    if v is not None:
+                        mhz.append(v)
+                if ft0 is None and self.frames is not None and h.clock() >= next_frame:
+                    v = self.frames()
+                    if v is not None:
+                        fps_vals.append(v)
+                    next_frame += 1.0
+                if abort is not None:
+                    why = abort()
+                    if why:
+                        raise Abort(why)
+        except BaseException:
+            for probe, state in states:
+                try:
+                    probe.end(state)
+                except Exception:
+                    pass
+            raise
         metrics, flags, notes, hw = {}, [], [], {}
         for p, st in states:
             r = p.end(st)

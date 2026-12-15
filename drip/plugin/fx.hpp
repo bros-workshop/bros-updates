@@ -3,6 +3,7 @@
 #pragma once
 
 #include "globals.hpp"
+#include "rules.hpp"
 
 #include "../effect/Effects.hpp"
 
@@ -12,11 +13,14 @@ DRIP_NS_BEGIN namespace fx {
     bool ensure(std::string& err);
     bool ready(drip::Kind k);
     drip::EffectLibrary* lib();
-    // Build the configured fire variant if needed (cheap when built). Context must be current.
-    void prepareFire(int fire);
+    // Queue preparation on a separate shared EGL context. Never waits for a build.
+    void requestFire(int fire);
+    void reportPreparedFire();
+    std::string fireStatus();
+    config::SFire fireForClose();
     // Free GL objects (context must be current) and the library.
     void destroy();
     // Fill the per-frame constants every effect shares (palette, fire, quality) from the config.
-    void fillCommon(drip::FrameInput& in);
+    void fillCommon(drip::FrameInput& in, const config::SFire* fire = nullptr);
 
 } DRIP_NS_END

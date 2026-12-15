@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Roulette: one Bruddy keeps the hacky sack up through the show's six-deck roulette (a callback to Pass), each
+"""Roulette: one Little Bro keeps the hacky sack up through the show's six-deck roulette (a callback to Pass), each
 Prism wipe repainting his head and the sack as its front passes over him; on Golden Era the sack comes down and
 stays balanced on his ring head (bar 76 beat 3); on the outro's downbeat (bar 77) he tips it into his hand, it is
 gone, and he gives a small nod to himself.
 
-The roulette's desktop is live, so this is an OVERLAY: Bruddy, the sack, their shadow and their light on
+The roulette's desktop is live, so this is an OVERLAY: Little Bro, the sack, their shadow and their light on
 transparency. Premultiplied RGBA, 1920x1080, 60 fps, 840 frames (bars 71-76 of the show and one bar of tail,
 into the outro at bar 77).
 
@@ -396,7 +396,7 @@ def roulette_json(path):
                       "front_reaches_his_head_s": round(tb + front_reaches(qh), 4),
                       "front_reaches_his_feet_s": round(tb + front_reaches(qf), 4)})
     data = {
-        "_comment": "Bruddy's roulette overlay. Frame 0 = show bar 71 beat 1 (the 82-bar sheet); 60 fps; 840 "
+        "_comment": "Little Bro's roulette overlay. Frame 0 = show bar 71 beat 1 (the 82-bar sheet); 60 fps; 840 "
                     "frames (bars 71-77). "
                     "Premultiplied RGBA. His head and the sack change deck exactly where each Prism wipe's front "
                     "passes over them (prism_wipe.py: q = (x + y) / (w + h), the front crosses q = 0.5 on the bar "

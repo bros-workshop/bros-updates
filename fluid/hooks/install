@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fluid hooks/install [--uninstall] — cursor-fluid: the plasma under the cursor (systemd user service).
-#   fresh:  build from source (make build test install), default config ~/.config/cursor-fluid/config if
+#   fresh:  build from source (make build install), default config ~/.config/cursor-fluid/config if
 #           there is none, unit ~/.config/systemd/user/cursor-fluid.service, enable it (not on potato rigs
 #           or when the deck says plasma.enabled = false), fragment 45-fluid.lua (SUPER+ALT+F toggles it)
 #   adopt:  your running binary (~/.local/bin/cursor-fluid) is copied byte-for-byte to $HYPRBRO_LIB/fluid and
@@ -48,10 +48,12 @@ install_unit() { # %h (systemd's home) when the lib dir is under $HOME, else the
 
 customize_page() { # Install the Plasma and Mouse effects pages, their headless renderers, Hackerman's atlas.
     if ! bro_dry_run; then
-        make -s -C "$here" lookbook fxbook hackerman-glyphs.bin
-        bro_put "$here/tools/lookbook" "$lib/lookbook" 0755
-        bro_put "$here/tools/fxbook" "$lib/fxbook" 0755
-        bro_put "$here/hackerman-glyphs.bin" "$lib/hackerman-glyphs.bin" 0644   # next to cursor-fluid (adopted too)
+        [ -n "${bdir:-}" ] || bdir=$(bro_build_dir fluid) || exit 1   # the staged tree is read-only: build elsewhere, fresh
+        make -s -C "$here" BUILD="$bdir" lookbook fxbook "$bdir/hackerman-glyphs.bin"
+        bro_put "$bdir/tools/lookbook" "$lib/lookbook" 0755
+        bro_put "$bdir/tools/fxbook" "$lib/fxbook" 0755
+        bro_put "$bdir/hackerman-glyphs.bin" "$lib/hackerman-glyphs.bin" 0644   # next to cursor-fluid (adopted too)
+        bro_build_done "$bdir"
     fi
     bro_put "$here/customize/fluid.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/fluid.json"
     bro_put "$here/customize/mouse.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/mouse.json"
@@ -75,18 +77,15 @@ fi
 
 # --- fresh install: build
 if bro_dry_run; then
-    echo "would build: make -C $here build test install PREFIX=$lib" >&2
+    echo "would build: make -C $here build install PREFIX=$lib" >&2
 else
     export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/fluid"
     mkdir -p "$TMPDIR"
-    nice -n 10 make -s -C "$here" build || bro_die "fluid: build failed (output above)"
-    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
-        make -s -C "$here" test || bro_warn "fluid: renderer self-test failed; installing anyway"
-    else
-        bro_say "  fluid: renderer self-test needs a Hyprland session; skipped"
-    fi
+    bdir=$(bro_build_dir fluid) || exit 1   # the staged tree is read-only: build elsewhere, fresh
+    nice -n 10 make -s -C "$here" BUILD="$bdir" build || bro_die "fluid: build failed (output above)"
+    # the renderer self-test is a release check now (`make -C fluid test` in a private Wayland session)
     _bro_mkdirs "$lib"
-    make -s -C "$here" install PREFIX="$lib" || bro_die "fluid: make install failed"
+    make -s -C "$here" BUILD="$bdir" install PREFIX="$lib" || bro_die "fluid: make install failed"
     _bro_manifest_set "$(sha256sum <"$lib/cursor-fluid" | cut -c1-64)" file "$lib/cursor-fluid"
 fi
 bro_put "$here/tools/cursor-fluid-toggle" "$lib/cursor-fluid-toggle" 0755

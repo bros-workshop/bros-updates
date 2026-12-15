@@ -8,6 +8,7 @@ the hyprcursor shape hyprcursors/default.hlc (zip: meta.hl hotspot_x/y), and che
 regular = hotspot in the left third, arrow body to its right; goofy = hotspot in the right third, body to
 its left (the mirror). Prints one line per format; exit 1 if a check fails.
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import argparse
 import os
 import struct

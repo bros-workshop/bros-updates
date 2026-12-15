@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise the signed app-route cutover with a fake root and stubbed user tools."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import contextlib
+import fcntl
 import importlib.machinery
 import importlib.util
 import io
@@ -110,30 +112,61 @@ class AppRoutes(unittest.TestCase):
             self.assertIsNone(routes._guard)
         self.assertEqual(output.getvalue(), "Waiting for the previous app installer to finish.\n")
 
+    def test_guard_times_out_before_canceling_a_running_install(self):
+        lock_path = self.root / "installer.lock"
+        with (lock_path.open("w") as active,
+              patch.object(routes, "LEGACY_LOCK", lock_path),
+              patch.object(routes, "directory", return_value=self.root),
+              patch.object(routes, "check"),
+              patch.object(routes.os, "fstat", return_value=type("Info", (), {"st_mode": 0o100644, "st_uid": 0})()),
+              patch.object(routes.time, "monotonic", side_effect=[0, 120]),
+              patch.object(routes, "disarm") as disarm,
+              contextlib.redirect_stdout(io.StringIO()) as output):
+            fcntl.flock(active, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaisesRegex(ValueError, "did not finish within 120 seconds.*run bro update again"):
+                with routes.legacy_guard(Path("/")):
+                    self.fail("The updater entered the guard while the installer held the lock")
+            disarm.assert_not_called()
+            self.assertIsNone(routes._guard)
+        self.assertEqual(output.getvalue(), "Waiting for the previous app installer to finish.\n")
+
     def test_only_recognized_transient_units_are_disarmed(self):
-        app = "discord"
+        app = "gaming-kit"
         unit = f"bros-app-{app}.service"
-        invocation = (f"ExecStart={{ path=/usr/lib/bros-install/app-queue ; "
-                      f"argv[]=/usr/lib/bros-install/app-queue worker {app} ; ignore_errors=no ; start_time=fixture }}")
-        good = ["Transient=yes", invocation, "ExecStop=", "ExecStopPost=", "LoadState=loaded"]
-        self.assertTrue(routes.legacy_unit(good, app))
-        self.assertFalse(routes.legacy_unit([row.replace("ExecStop=", "ExecStop=another-command") for row in good], app))
-        self.assertFalse(routes.legacy_unit(good, "flathub"))
+        # Captured from the real queued 12.0 worker. Systemd omitted both stop
+        # properties even though the updater passed --all.
+        captured = ("LoadState=loaded\nTransient=yes\n"
+                    "ExecStart={ path=/usr/lib/bros-install/app-queue ; "
+                    "argv[]=/usr/lib/bros-install/app-queue worker gaming-kit ; ignore_errors=no ; "
+                    "start_time=[Sat 2026-12-05 21:52:24 UTC] ; stop_time=[n/a] ; "
+                    "pid=3013 ; code=(null) ; status=0/0 }\n")
         commands = []
 
         def systemctl(deadline, *args, **kwargs):
             commands.append(args)
             if "list-units" in args:
-                stdout = f"{unit} loaded active running legacy\n"
+                stdout = f"{unit} loaded active running [systemd-run] /usr/lib/bros-install/app-queue worker {app}\n"
             elif "show" in args:
-                stdout = "\n".join(good)
+                stdout = properties
             else:
                 stdout = ""
             return subprocess.CompletedProcess(args, 0, stdout, "")
 
         with patch.object(routes, "systemctl", side_effect=systemctl):
-            self.assertEqual(routes.stop_legacy_units(1000, 0), {app})
-        self.assertEqual(commands[-1], ("--user", "--machine=1000@.host", "stop", unit))
+            stop = ("--user", "--machine=1000@.host", "stop", unit)
+            for suffix in ("", "ExecStop=\nExecStopPost=\n", "ExecStopPost=\n"):
+                with self.subTest(suffix=suffix):
+                    properties = captured + suffix
+                    commands.clear()
+                    self.assertEqual(routes.stop_legacy_units(1000, 0), {app})
+                    self.assertEqual(commands[-1], stop)
+            for properties in (captured + "ExecStop=another-command=\n", captured + "ExecStopPost=another-command\n",
+                               captured.replace("worker gaming-kit", "worker flathub"),
+                               captured.replace("Transient=yes", "Transient=no"), captured + captured.splitlines()[-1]):
+                with self.subTest(properties=properties):
+                    commands.clear()
+                    self.assertEqual(routes.stop_legacy_units(1000, 0), set())
+                    self.assertNotIn(stop, commands)
 
     def test_stale_receipts_stay_canceled_across_restore(self):
         for app, status in (("discord", "queued"), ("flathub", "downloading"), ("steam", "installing"),

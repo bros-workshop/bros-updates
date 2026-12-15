@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Disposable package files, database and signing key in a networkless root namespace.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -15,10 +16,16 @@ trap 'chmod -R u+rwX "$sandbox"; rm -rf -- "$sandbox"' EXIT
 mkdir -m 700 "$sandbox/home" "$sandbox/separate-db"
 printf "root:x:0:0:root:/run/fixed-test/home:/bin/bash\n" >"$sandbox/passwd"
 bwrap --unshare-user --uid 0 --gid 0 --unshare-net --tmpfs / --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 \
-    --symlink usr/bin /bin --ro-bind "$sandbox/passwd" /etc/passwd --ro-bind "$here/.." /source --dev /dev --proc /proc --symlink /proc/self/mounts /etc/mtab \
+    --symlink usr/bin /bin --ro-bind "$sandbox/passwd" /etc/passwd --ro-bind "$here/.." /source --ro-bind "$here/../../tools/testguard_check.py" /tools/testguard_check.py --ro-bind "$here/../../installer" /installer \
+    --dev /dev --proc /proc --symlink /proc/self/mounts /etc/mtab \
     --tmpfs /run --bind "$sandbox" /run/fixed-test --bind "$sandbox" /tmp \
     --bind "$sandbox/separate-db" /run/fixed-test/split/root/var/lib/pacman \
-    --clearenv --setenv PATH /usr/bin --setenv HOME /run/fixed-test/home \
+    --bind "$HYPRBRO_TEST_SANDBOX" "$HYPRBRO_TEST_SANDBOX" --bind "$HYPRBRO_TEST_RUNTIME" "$HYPRBRO_TEST_RUNTIME" \
+    --clearenv --setenv PATH /usr/bin --setenv HOME "$HYPRBRO_TEST_SANDBOX/home" \
+    --setenv HYPRBRO_TEST_SANDBOX "$HYPRBRO_TEST_SANDBOX" --setenv HYPRBRO_TEST_RUNTIME "$HYPRBRO_TEST_RUNTIME" \
+    --setenv XDG_CONFIG_HOME "$HYPRBRO_TEST_SANDBOX/home/.config" --setenv XDG_STATE_HOME "$HYPRBRO_TEST_SANDBOX/home/.local/state" \
+    --setenv XDG_DATA_HOME "$HYPRBRO_TEST_SANDBOX/home/.local/share" --setenv XDG_CACHE_HOME "$HYPRBRO_TEST_SANDBOX/home/.cache" \
+    --setenv XDG_RUNTIME_DIR "$HYPRBRO_TEST_RUNTIME" \
     /usr/bin/bash -ec '
         /usr/bin/python3 -IB /source/test/t_fixed_release_successor.py
         /usr/bin/python3 -IB /source/test/t_fixed_release_bootstrap.py

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Campfire (take 2): two fires, both of them the show's own.
 
-On the Hellfire desk Bruddy sits on the terminal's bottom edge, reading. The pointer heads for the close button; he
+On the Hellfire desk Little Bro sits on the terminal's bottom edge, reading. The pointer heads for the close button; he
 knows what comes next, so a marshmallow on a long stick is simply in his hand and he holds it up into the window.
 Drip's burn sweeps the terminal in a wall of green hellfire: the marshmallow catches, burns green, he blows it out,
 and it is charcoal. A flat look. The terminal is gone; he is sitting on nothing and does not mind. Then the user's
@@ -15,7 +15,7 @@ placed from a frame-by-frame measurement of the real base (cut/hellfire-tail-bas
 green fire over the terminal's upper right from frame 250 to 290 (0.7 s: enough to set a marshmallow alight, not
 to cook one); the pointer's flame rests at about (1165, 950) from frame 360 to the end (6 s of real fire).
 
-An OVERLAY for the recorded desk: Bruddy, the book, the stick, the marshmallow and its flames, his light and shadow
+An OVERLAY for the recorded desk: Little Bro, the book, the stick, the marshmallow and its flames, his light and shadow
 on transparency (premultiplied RGBA), 1920x1080, 60 fps, 720 frames (6 bars; frame 0 = the first frame of the
 recorded Hellfire tail, show bars 27-32 of the 92-bar sheet).
 
@@ -570,7 +570,7 @@ def main():
         print("measured", EV, FIRE, FIRE_TOP, "front", FRONT, flush=True)
     _ACT = build()
     with open(os.path.join(HERE, "campfire.json"), "w") as fh:
-        json.dump({"_comment": "Bruddy's campfire overlay (take 2): frame 0 = the first frame of the recorded Hellfire "
+        json.dump({"_comment": "Little Bro's campfire overlay (take 2): frame 0 = the first frame of the recorded Hellfire "
                                "tail (show bar %d beat 1 of the 92-bar sheet); 60 fps; premultiplied RGBA. Frames "
                                "below are measured from the recorded base (campfire_clip.py measure_base)." % SHOW_BAR0,
                    "clip": "bruddy-campfire.mov", "frames": NF, "fps": A.FPS, "show_bar_at_frame_0": SHOW_BAR0,

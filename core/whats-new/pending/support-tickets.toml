@@ -1,0 +1,4 @@
+type = "feature"
+heading = "BrOS support tickets"
+lines = ["Describe a problem and review any screenshots and diagnostics you add.", "Save or export the reviewed ticket even while offline."]
+reach = "bro report a problem or SUPER+X → Report a problem"

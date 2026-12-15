@@ -5,6 +5,7 @@ and the show must end ("focus"), with the host's settings untouched and no stage
 
     python3 -I showoff/test/host_run.py OUTDIR        (from test/stage.sh: throwaway HOME, vm.lock held)
 """
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 import subprocess

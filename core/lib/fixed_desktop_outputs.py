@@ -22,6 +22,8 @@ PREVIEWS = (
 )
 LIMIT = 512 * 1024
 SETTINGS_LIMIT = 128 * 1024
+# The update record (releases.json) is read with the same bound as promotion_login and promotion_recovery.
+RECORD_LIMIT = 8 * 1024**2
 MANAGED_KINDS = {"file", "fragment", "link"}
 # Four images of every target, with base64 expansion and room for manifest rows.
 CHECKPOINT_LIMIT = 64 * 1024**2
@@ -362,7 +364,7 @@ def failed_apply(checkpoint, release, old_id, transition, snapshot, pidfd):
     home_fd = os.open(checkpoint.home, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(home_fd, fcntl.LOCK_EX)
-        image = inspect(checkpoint.home, checkpoint.updates / "releases.json")
+        image = inspect(checkpoint.home, checkpoint.updates / "releases.json", limit=RECORD_LIMIT)
         record = json.loads(contents(image)) if image else {}
         pending = record.get("pending", {})
         if (record.get("current", {}).get("commit") == transition or pending.get("fixed_undo")
@@ -376,7 +378,7 @@ def failed_apply(checkpoint, release, old_id, transition, snapshot, pidfd):
 
 def staged(action, tree, home, updates, release_lib, data, *, supervise=False):
     release = release_lib / "release"
-    image = inspect(home, updates / "releases.json")
+    image = inspect(home, updates / "releases.json", limit=RECORD_LIMIT)
     pending = (json.loads(contents(image)) if image else {}).get("pending", {})
     if action == "record-registrations" and pending.get("generation_request", {}).get("commit") != tree.name:
         return

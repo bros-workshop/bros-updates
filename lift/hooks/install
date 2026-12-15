@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # lift hooks/install [--uninstall] — build + install lift-helper (the hands-off overlay / input watch /
 # redraw-load window) into $HYPRBRO_LIB/lift. Never runs a benchmark and never prompts: it only OFFERS
-# `bro lift quick` (the installer's opt-in question is core's; see lift/REQUESTS.md). Gains are kept on
+# `bro lift` (the installer's opt-in question is core's; see lift/REQUESTS.md). Gains are kept on
 # --uninstall (they are your measurements); --purge in core removes $HYPRBRO_STATE as a whole.
 set -euo pipefail
 : "${HYPRBRO_ROOT:?}"
@@ -17,25 +17,25 @@ fi
 
 if bro_dry_run && [ -z "${HYPRBRO_IN_JAIL:-}" ]; then
     echo "would build: make -C $here (lift-helper) and install it to $HYPRBRO_LIB/lift/lift-helper" >&2
-elif [ -x "$here/build/lift-helper" ] && [ "$here/build/lift-helper" -nt "$here/overlay/lift-helper.c" ] && ! bro_dry_run; then
-    bro_put "$here/build/lift-helper" "$HYPRBRO_LIB/lift/lift-helper" 0755
 elif bro_dry_run; then
     echo "would build: make -C $here (skipped in the dry run)" >&2
 else
-    tmp="${TMPDIR:-$HOME/.cache}/hyprbro-lift-build.$$"
-    mkdir -p "$tmp"
-    if nice -n 10 make -s -C "$here" B="$tmp" "$tmp/lift-helper" >"$tmp/build.log" 2>&1; then
+    tmp=$(bro_build_dir lift) || exit 1   # never an in-tree or earlier attempt's helper: build fresh, elsewhere
+    if nice -n 10 make -s -C "$here" BUILD="$tmp" "$tmp/lift-helper" >"$tmp/build.log" 2>&1; then
         bro_put "$tmp/lift-helper" "$HYPRBRO_LIB/lift/lift-helper" 0755
     else
-        bro_warn "lift: lift-helper didn't build (no overlay/input watch; bro lift still measures, Ctrl+C stops it): $(tail -n 3 "$tmp/build.log" | tr '\n' ' ')"
+        bro_warn "lift: lift-helper didn't build (the input watch is required for live Lift): $(tail -n 3 "$tmp/build.log" | tr '\n' ' ')"
     fi
-    rm -rf "$tmp"
+    bro_build_done "$tmp"
 fi
 
+jq --arg root "$(bro_release_root)" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' \
+    "$here/customize/lift.json" | bro_put_text "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/lift.json"
+
 caps_rapl=$(bro_rig '.caps.rapl' false)
-offer="bro lift quick"
-[ "$caps_rapl" = true ] || offer="$offer   (RAPL is root-only here: see 'bro lift setup-rapl'; it will use GPU time/battery)"
+offer="bro lift"
+[ "$caps_rapl" = true ] || offer="$offer   (RAPL is root-only here: see 'bro lift setup rapl'; it will use GPU time/battery)"
 mkdir -p "$HYPRBRO_STATE/lift"
-printf '{"offer": "bro lift quick", "minutes": 3, "rapl": %s}\n' "$caps_rapl" >"$HYPRBRO_STATE/lift/offer.json"
-bro_say "lift: want to know what your rig can handle? $offer  (~3 min, hands off; optional)"
+printf '{"offer": "bro lift", "minutes": 4, "rapl": %s}\n' "$caps_rapl" >"$HYPRBRO_STATE/lift/offer.json"
+bro_say "lift: want to know what your rig can handle? $offer  (~4 min, hands off; optional)"
 exit 0

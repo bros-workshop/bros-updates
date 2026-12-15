@@ -27,7 +27,7 @@ prefixes = ["drip"]
 aliases = ["effects", "drip"]
 backend = "fx"
 profile = "get-set-unset"
-keys = { open = ["open", "open-pool"], close = ["close", "close-pool"] }
+keys = { open = ["open", "open-pool"], close = ["close", "close-pool"], fire_colors = ["fire colors", "fire-colors"] }
 
 [areas.sound]
 prefixes = ["boombox"]
@@ -88,6 +88,10 @@ aliases = ["fit"]
 prefixes = ["arcade"]
 backend = "arcade"
 profile = "get-set"
+
+[areas.tutorial]
+prefixes = ["walkthrough"]
+aliases = ["tutorial"]
 
 [areas.roam]
 prefixes = ["roam"]

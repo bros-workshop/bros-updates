@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # fluid/test/cursor-feed.sh — the slot reads Outline's cursor-shape records (outline/FORMAT.md). Offscreen: fxbook
 # renders the probe effect with CF_CURSOR_SHAPE pointing at hand-written records; nothing live.
 #   fluid/test/cursor-feed.sh [FXBOOK]

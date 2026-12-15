@@ -76,6 +76,20 @@ def show_text(source, title, text, *, accept="Close"):
     _run(_request("text", source, title, "", text=text, accept=accept, cancel=""))
 
 
+def ticket(title, **fields):
+    """Run one ticket screen and return the chosen action with its form values."""
+    reply = _run(_request("ticket", "BrOS Support", title, "", **fields))
+    if reply is None:
+        return None
+    try:
+        value = json.loads(reply)
+    except ValueError:
+        raise Unavailable("The ticket dialog sent an invalid reply.") from None
+    if not isinstance(value, dict):
+        raise Unavailable("The ticket dialog sent an invalid reply.")
+    return value
+
+
 def _ask(kind, source, title, prompt, **fields):
     reply = _run(_request(kind, source, title, prompt, **fields))
     if reply is None:

@@ -96,9 +96,9 @@ def save_run(run: dict) -> Path:
     E.require_sane_env()
     run["noise_floor"] = floors_of(run)
     p = E.runs_dir() / "runs" / f"{run['run']}.json"
-    E.write_json(p, run)
+    E.write_json(p, run, durable=True)
     merged = merge(E.read_json(E.gains_file(), None), run)
-    E.write_json(E.gains_file(), merged)
+    E.write_json(E.gains_file(), merged, durable=True)
     return p
 
 

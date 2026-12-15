@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # layout-test.sh - Top Shelf panels with the longest names we must survive, at UI scale 1.20 (x1.5
 # output = 1.8 px per unit) and 1.00 (x1.5), checked by tools/clip-check.py for anything drawn past the content
 # bounds (= clipped by the panel). Needs a running test bed (test/testbed.sh start); touches only the bed's HOME.

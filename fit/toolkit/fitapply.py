@@ -775,7 +775,7 @@ def cursor_size_policy(deck):
     there, so it is capped at 64 unless the deck says cursor.displaylink_cap = false."""
     cur = deck.get("cursor") or {}
     try:
-        size = max(8, min(256, int(cur.get("size", 48))))
+        size = max(16, min(128, int(cur.get("size", 48))))
     except (TypeError, ValueError):
         size = 48
     if size > EVDI_PLANE and rig_caps().get("displaylink") and cur.get("displaylink_cap", True) is not False:

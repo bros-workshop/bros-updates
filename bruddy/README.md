@@ -1,17 +1,17 @@
-# Bruddy
+# Little Bro
 
-Bruddy is an optional, on-device companion for the BrOS desktop. He wears the current deck’s head and stands on a clear patch of desktop or an eligible bar.
+Little Bro is an optional, on-device companion for the BrOS desktop. He wears the current deck’s head and stands on a clear patch of desktop or an eligible bar.
 
-## Turn Bruddy on
+## Turn Little Bro on
 
-Bruddy starts off. Turn him on in Studio, in **SUPER+X → Customize → Bruddy**, from the Welcome tile, or with `bro turn bruddy on`.
+Little Bro starts off. Turn him on in Studio, in **SUPER+X → Customize → Little Bro**, from the Welcome tile, or with `bro turn Little Bro on`.
 
 - Choose a height of 64, 72, or 80 logical pixels.
 - Toggle **Idle moments** to control longer animations such as the shoe-tying routine.
-- With **Normal** motion, Bruddy turns his head toward the focused window. **Reduced** motion keeps his head level, lets him glance with his eyes and fall asleep, and skips longer animations.
+- With **Normal** motion, Little Bro turns his head toward the focused window. **Reduced** motion keeps his head level, lets him glance with his eyes and fall asleep, and skips longer animations.
 - **Pick him up** plays a brief animation. **Hide for now** puts him away for this session, and **Bring back** lets him return when a spot is clear.
 
-The surface sits behind application windows and is click-through. Bruddy steps aside for fullscreen, gaming and Locked In, the screen saver, screen lock, output power changes, and Bail. Settings stay on the device. The controller reads local compositor state for placement and focus, and stores temporary pose images in the session runtime.
+The surface sits behind application windows and is click-through. Little Bro steps aside for fullscreen, gaming and Locked In, the screen saver, screen lock, output power changes, and Bail. Settings stay on the device. The controller reads local compositor state for placement and focus, and stores temporary pose images in the session runtime.
 
 ## Build and test
 
@@ -25,7 +25,7 @@ make -C bruddy test
 python3 -IB bruddy/tools/desktop-previews.py "${BRUDDY_PREVIEW_DIR:?Set a scratch preview directory}"
 ```
 
-The tests cover placement, settings, deck heads, and the session lifecycle with a mock compositor and surface. The preview generator draws a synthetic desktop and renders Bruddy with the Golden Era deck. Animated tiles pair a still PNG with a WebP loop. The size choices, Off, and the still idle setting use static WebP previews.
+The tests cover placement, settings, deck heads, and the session lifecycle with a mock compositor and surface. The preview generator draws a synthetic desktop and renders Little Bro with the Golden Era deck. Animated tiles pair a still PNG with a WebP loop. The size choices, Off, and the still idle setting use static WebP previews.
 
 ## Source layout
 
@@ -38,4 +38,4 @@ The tests cover placement, settings, deck heads, and the session lifecycle with 
 
 ## Licenses
 
-The original BrOS code is covered by the repository’s [MIT license](../LICENSE). Bruddy’s rig, renderer, heads, props, and animation data are original to BrOS. See [Bruddy’s material notices](LICENSES.md) and the repository’s [distribution notices](../THIRD-PARTY-NOTICES.md). The build uses Wayland protocol definitions from [Fluid](../fluid/LICENSES.md) and [Zone](../zone/LICENSES.md). Their copyright and license notices remain in the protocol XML files.
+The original BrOS code is covered by the repository’s [MIT license](../LICENSE). Little Bro’s rig, renderer, heads, props, and animation data are original to BrOS. See [Little Bro’s material notices](LICENSES.md) and the repository’s [distribution notices](../THIRD-PARTY-NOTICES.md). The build uses Wayland protocol definitions from [Fluid](../fluid/LICENSES.md) and [Zone](../zone/LICENSES.md). Their copyright and license notices remain in the protocol XML files.

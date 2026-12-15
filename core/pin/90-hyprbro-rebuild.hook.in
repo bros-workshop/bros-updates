@@ -9,6 +9,7 @@ Operation = Install
 Operation = Upgrade
 Type = Package
 Target = hyprland
+Target = bros-halfpipe
 Target = hyprutils
 Target = aquamarine
 Target = hyprlang

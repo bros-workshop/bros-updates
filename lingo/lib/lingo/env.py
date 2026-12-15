@@ -2,9 +2,14 @@
 import os
 from pathlib import Path
 import re
+import sys
 
 HERE = Path(__file__).resolve().parent          # lingo/lib/lingo
 LINGO = HERE.parent.parent                      # lingo/
+
+
+sys.path.insert(0, str(HERE.parents[2] / "core/lib"))
+import product_names as products
 
 
 def _stable(root: Path) -> Path:

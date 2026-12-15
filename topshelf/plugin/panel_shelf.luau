@@ -190,6 +190,15 @@ render = function()
   if m then kids[#kids + 1] = m end
   kids[#kids + 1] = system()
   kids[#kids + 1] = powerRow()
+  kids[#kids + 1] = H.card({
+    H.action("bell", "Report a problem", function()
+      H.closeThen(function()
+        panel.close()
+        local bro = (noctalia.getenv("HOME") or "") .. "/.local/bin/bro"
+        sys.act({ if noctalia.fileExists(bro) then bro else "bro", "report", "a", "problem" })
+      end)
+    end),
+  })
   kids[#kids + 1] = footer()
   panel.render(H.stage(kids, { gap = 10, width = W }))
 end

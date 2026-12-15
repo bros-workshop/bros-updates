@@ -450,9 +450,13 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             });
         g_listeners.configReloaded   = Event::bus()->m_events.config.reloaded.listen([] {
             config::onConfigReloaded();
+            fx::requestFire(config::fire().variant);
             hold::onConfigReloaded();
         });
 
+        HyprlandAPI::registerHyprCtlCommand(handle, {.name = "dripfire", .handler = [](const auto&) {
+            return IPC::Socket1::SResponse(fx::fireStatus());
+        }});
         g_state = eState::ACTIVE;
         LOG(Log::DEBUG, "[hypr-drip] {} active on Hyprland {} (close effects {})", HYPRDRIP_VERSION, VERSION, g_closeHooked ? "on" : "off");
     } catch (const std::exception& e) { failInit(std::string("exception during init: ") + e.what()); } catch (...) {

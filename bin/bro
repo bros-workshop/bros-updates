@@ -156,6 +156,11 @@ if [ "$sub" = help ]; then
         name="${f##*/bro-}"
         desc=$(sed -n "s/^# bro-help-$name: //p" "$f" 2>/dev/null | head -n1)
         [ -n "$desc" ] || desc=$(sed -n 's/^# bro-help: //p' "$f" 2>/dev/null | head -n1)
+        # A multi-word display name can differ from a script's stable filename.
+        if [[ $desc =~ ^\[([[:alnum:][:space:]]+)\]\ (.*)$ ]]; then
+            name=${BASH_REMATCH[1],,}
+            desc=${BASH_REMATCH[2]}
+        fi
         printf '  %-11s %s\n' "$name" "${desc:-}"
     done | sort -u -k1,1
     if declare -F bro_catalog_menu >/dev/null; then bro_catalog_menu; fi

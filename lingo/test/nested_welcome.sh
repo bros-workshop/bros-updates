@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # The welcome is drawn ONCE, at the window's final size — in a real nested Hyprland set up like the desktop the
 # "art draws twice, slightly over itself" bug was seen on: headless output 1920x1080 at scale 1.5 (1280x720
 # logical), tiling, window-open animations on, real kitty, real fish with the system's prompt (CachyOS ships
@@ -33,21 +34,11 @@ nlog() { printf '[%(%H:%M:%S)T] %s\n' -1 "$*"; }
 PIECES=("$@"); [ ${#PIECES[@]} -gt 0 ] || PIECES=(bros neon motif sunset cube)
 read -ra WAYS <<<"${WAYS:-open nudge split again}"
 
-REAL_HOME="$(getent passwd "$(id -u)" | cut -d: -f6)"
-canary() {  # (not the real welcome cache: the live desktop's own terminals write it any time)
-    local p
-    for p in "$REAL_HOME/.config/hyprbro/lingo/welcome" "$REAL_HOME/.config/hyprbro/lingo/settings.json" \
-        "$REAL_HOME/.config/hypr/hyprbro/70-lingo.lua" "$REAL_HOME/.local/share/fish/vendor_conf.d/hyprbro-lingo.fish"; do
-        if [ -e "$p" ]; then find "$p" -maxdepth 0 -printf '%p %s %T@\n'; else echo "absent $p"; fi
-    done | sort
-}
-canary >"$OUT/canary.before"
-
 # ---- sandbox: everything in $SB, the real repo through a symlinked root
 PR="$OUT/root"; mkdir -p "$PR/bin"
 for d in "$repo"/*/; do d="${d%/}"; [ "${d##*/}" = bin ] || ln -s "$d" "$PR/${d##*/}"; done
 cp "$repo/bin/bro" "$PR/bin/bro"
-SBENV=(env -i HOME="$SB" XDG_CONFIG_HOME="$SB/.config" XDG_STATE_HOME="$SB/.local/state" XDG_CACHE_HOME="$SB/.cache"
+SBENV=(env -i "HYPRBRO_TEST_SANDBOX=${HYPRBRO_TEST_SANDBOX-}" "HYPRBRO_TEST_RUNTIME=${HYPRBRO_TEST_RUNTIME-}" HOME="$SB" XDG_CONFIG_HOME="$SB/.config" XDG_STATE_HOME="$SB/.local/state" XDG_CACHE_HOME="$SB/.cache"
        XDG_DATA_HOME="$SB/.local/share" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" PATH="$SB/bin:/usr/bin"
        LANG=C.UTF-8 TERM=xterm-kitty HYPRBRO_ROOT="$PR" SHELL=/usr/bin/fish)
 ln -sf "$PR/bin/bro" "$SB/bin/bro"
@@ -68,9 +59,6 @@ PURE=$("${SBENV[@]}" fish -i -c 'set -q pure_version; and echo $pure_version' 2>
 nlog "fish prompt: ${PURE:+Pure $PURE}${PURE:-the system default}"
 
 # ---- nested Hyprland, hidden
-if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && hyprctl -i "$HYPRLAND_INSTANCE_SIGNATURE" clients -j 2>/dev/null | grep -q '"class": "steam_app_'; then
-    nlog "a Steam game is running in the live session - not starting a nested Hyprland"; exit 3
-fi
 NPID="" NSIG="" NSOCK="" PIDS=()
 cleanup() {
     for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
@@ -208,8 +196,6 @@ sys.exit(1 if bad else 0)
 PY
 
 kill -0 "$NPID" 2>/dev/null && ok "nested Hyprland survived" || no "nested Hyprland died"
-canary >"$OUT/canary.after"
-cmp -s "$OUT/canary.before" "$OUT/canary.after" && ok "canary: the real home's lingo files untouched" || { no "canary changed"; diff "$OUT/canary.before" "$OUT/canary.after" | head; }
 if [ "${SHOTS:-0}" = 1 ]; then
     python3 "$here/welcome_check.py" --shots "$OUT" "$lingo/shots" "${SHOTS_PREFIX:-r6}"
 fi

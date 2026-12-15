@@ -8,6 +8,7 @@
   "store": {
     "local": "~/.local/state/hyprbro/drip/settings.json",
     "deck_key": "drip",
+    "get": ["python3", "-B", "{root}/drip/settings.py", "studio-facts"],
     "set": [
       "bro",
       "drip",
@@ -225,7 +226,14 @@
           "key": "fire",
           "label": "Fire color",
           "type": "choice",
+          "read_key": "fire_style",
+          "notice_from": "fire_notice",
+          "facts_waiting_from": "fire_preparing",
           "default": "inferno",
+          "preview": {
+            "timeout": 3,
+            "argv": ["python3", "-B", "{root}/drip/customize/preview-fire.py", "{json}", "{output}"]
+          },
           "choices": [
             {
               "value": "inferno",
@@ -256,14 +264,52 @@
             },
             {
               "value": "palette",
-              "label": "The deck's rainbow",
+              "label": "Deck colors",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-burn.jpg",
                 "loop": "{root}/drip/customize/previews/fx-burn.webp"
               },
-              "help": "flames in the riding deck's rainbow"
+              "help": "Cycles through the current deck’s colors."
+            },
+            {
+              "value": "rainbow",
+              "label": "Rainbow",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fire-rainbow.jpg",
+                "loop": "{root}/drip/customize/previews/fire-rainbow.webp"
+              },
+              "help": "The same rainbow on every deck."
+            },
+            {
+              "value": "custom",
+              "label": "Your colors",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fire-custom.jpg",
+                "loop": "{root}/drip/customize/previews/fire-custom.webp"
+              },
+              "help": "Choose the stops below. Blending them takes more work."
             }
           ]
+        },
+        {
+          "key": "fire_colors",
+          "label": "Your flame colors",
+          "type": "text",
+          "format": "color-list",
+          "notice_from": "fire_notice",
+          "facts_waiting_from": "fire_preparing",
+          "min_items": 2,
+          "max_items": 4,
+          "color_alpha": false,
+          "default": ["#2affaa", "#a039ff"],
+          "help": "Pick 2–4 colors from hot core to ember edge. Keeping them selects Your colors.",
+          "placeholder": "#2affaa, #a039ff",
+          "preview": {
+            "image": "{root}/drip/customize/previews/fire-custom.jpg",
+            "large": true,
+            "timeout": 3,
+            "argv": ["python3", "-B", "{root}/drip/customize/preview-fire.py", "{json}", "{output}"]
+          }
         }
       ]
     },

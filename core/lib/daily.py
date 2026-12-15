@@ -2,14 +2,17 @@
 
 import argparse
 import os
+import pwd
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import roles
 import update
 
 
@@ -46,6 +49,27 @@ def checkout_config():
     return config
 
 
+def ensure_scratch(scratch):
+    # The workspace manager can retire the whole task directory between checks.
+    # Never follow a replacement link or build inside another user's directory.
+    if not scratch.is_absolute() or ".." in scratch.parts:
+        raise update.UpdateError("Use an absolute workbench scratch path without '..'.")
+    uid = os.getuid()
+    for path in (*reversed(scratch.parents), scratch):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            path.mkdir(mode=0o700)
+            info = path.lstat()
+        shared = info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX
+        # A read-only mount can hide its owner's UID in a user namespace.
+        foreign = info.st_uid not in (0, uid) and not os.statvfs(path).f_flag & os.ST_RDONLY
+        if not stat.S_ISDIR(info.st_mode) or foreign or shared:
+            raise update.UpdateError(f"Unsafe workbench scratch directory: {path}. Use a private directory without links.")
+    if info.st_uid != uid or info.st_mode & 0o022 or not os.access(scratch, os.W_OK | os.X_OK):
+        raise update.UpdateError(f"Use a scratch directory writable by your account only: {scratch}.")
+
+
 def setup(scratch):
     source = update.ROOT
     if not (source / ".git").exists() or source.stat().st_uid != os.getuid():
@@ -53,10 +77,7 @@ def setup(scratch):
     ref = git_at(source, "symbolic-ref", "HEAD").stdout.strip()
     if not ref.startswith("refs/heads/"):
         raise update.UpdateError("Choose a workbench branch before setup.")
-    scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = scratch.stat()
-    if info.st_uid != os.getuid() or info.st_mode & 0o022:
-        raise update.UpdateError("Use a scratch directory writable by your account only.")
+    ensure_scratch(scratch)
     with update.lock(update.HOME):
         if CONFIG.exists() or CHECKOUT.exists():
             raise update.UpdateError("A workbench setup already exists. Run bro daily status.")
@@ -95,7 +116,11 @@ def identify(config, requested=None):
     if requested is not None and requested != commit:
         raise update.UpdateError("Use the commit ID itself, rather than a Git tag object.")
     tree = git_at(source, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
-    return {"commit": commit, "tree": tree, "hyprland": update.run("pacman", "-Q", "hyprland").stdout.strip(),
+    found = roles.provider("compositor")
+    if not found:
+        raise update.UpdateError("No package provides the compositor (hyprland or bros-halfpipe).")
+    # Key kept as "hyprland" so receipts written before the role helper stay valid on a stock machine.
+    return {"commit": commit, "tree": tree, "hyprland": f"{found.name} {found.version}",
             "components": installed()}
 
 
@@ -108,6 +133,25 @@ def is_ready(receipt, identity):
     return receipt.get("result") == "passed" and all(receipt.get(key) == val for key, val in identity.items())
 
 
+def prepare_check(source, workbench, identity, env, log):
+    """Give history-dependent tests only the verified commit and its ancestors."""
+    commit = identity["commit"]
+    # No linked worktree, local-clone hardlinks, alternates or workbench
+    # config. Do not run filters or hooks from the user's Git configuration.
+    local = env | {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+                   "GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "file"}
+    for args in (("init", "--quiet", "--template=", "--object-format=" + ("sha256" if len(commit) == 64 else "sha1")),
+                 ("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
+                  "--no-auto-maintenance", "--", workbench, commit),
+                 ("switch", "--quiet", "--detach", commit)):
+        subprocess.run(["git", "-C", source, "-c", "core.hooksPath=/dev/null", *args],
+                       env=local, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=1200)
+    actual = subprocess.check_output(["git", "-C", source, "rev-parse", "HEAD", "HEAD^{tree}"],
+                                     env=local, text=True, stderr=log).splitlines()
+    if actual != [commit, identity["tree"]]:
+        raise update.UpdateError("The verification checkout does not match the selected workbench commit.")
+
+
 def check(config, requested, force):
     with update.lock(STATE):
         identity = identify(config, requested)
@@ -116,31 +160,32 @@ def check(config, requested, force):
             print(f"Ready to promote {commit}. This exact commit already passed.")
             return identity
         scratch = Path(config["scratch"])
+        ensure_scratch(scratch)
         log = scratch / "check.log"
+        if log.is_symlink() or (log.exists() and (not log.is_file() or log.stat().st_nlink != 1)):
+            raise update.UpdateError(f"Unsafe workbench log: {log}. Use a regular file without links.")
         receipt = {**identity, "result": "running", "log": str(log)}
-        update.save(VERIFIED, receipt)
         with log.open("w") as out, tempfile.TemporaryDirectory(prefix="verify-", dir=scratch) as temporary:
+            update.save(VERIFIED, receipt)
             box = Path(temporary)
-            source, home, runtime, var_tmp = (box / name for name in ("source", "home", "run", "var-tmp"))
-            for directory in (source, home, runtime, var_tmp):
-                directory.mkdir(mode=0o700)
+            source, home = box / "source", box / "home"
+            source.mkdir(mode=0o700)
+            home.mkdir(mode=0o700)
             print(f"Testing {commit}. Log: {log}", flush=True)
             try:
-                archive = box / "workbench.tar"
-                git_at(config["source"], "archive", "--output", archive, commit)
-                subprocess.run(["tar", "-xf", archive, "-C", source], check=True)
-                archive.unlink()
+                env = {"HOME": str(home), "TMPDIR": str(box), "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}
+                prepare_check(source, config["source"], identity, env, out)
                 update.check_tree(source, identity["components"])
-                sandbox = ["bwrap", "--die-with-parent", "--unshare-net", "--unshare-pid", "--unshare-ipc",
-                           "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/run",
-                           "--tmpfs", "/tmp", "--tmpfs", "/home", "--bind", box, box,
-                           "--bind", var_tmp, "/var/tmp", "--chdir", source, "--"]
-                env = {"HOME": str(home), "XDG_RUNTIME_DIR": str(runtime), "TMPDIR": str(box), "PATH": "/usr/bin:/bin",
-                       "LC_ALL": "C.UTF-8", "HYPRBRO_NO_LIVE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+                # The running controller supplies the launcher, never the candidate.
+                # A clean environment requests a fresh jail even inside another test.
+                # testguard overlays source and binds its own .git read-only.
+                guard = Path(__file__).resolve().parents[2] / "tools/testguard"
+                if not box.resolve().is_relative_to(Path(pwd.getpwuid(os.getuid()).pw_dir)):
+                    env["HYPRBRO_TEST_SCRATCH"] = str(box.resolve())
                 for command in COMMANDS:
                     print("Running " + " ".join(command), file=out, flush=True)
-                    subprocess.run(["nice", "-n", "10", *sandbox, *command], env=env, stdout=out,
-                                   stderr=subprocess.STDOUT, timeout=1200, check=True)
+                    subprocess.run(["nice", "-n", "10", guard, "run", *command], cwd=source,
+                                   env=env, stdout=out, stderr=subprocess.STDOUT, timeout=1200, check=True)
             except (OSError, ValueError, subprocess.SubprocessError, update.UpdateError, KeyboardInterrupt) as error:
                 print(error, file=out)
                 update.save(VERIFIED, {**receipt, "result": "failed"})
@@ -250,7 +295,7 @@ def promote(config, requested, undo=False):
             pending = record.get("pending")
             if not (pending and pending.get("user_only") or not pending and record.get("current", {}).get("workbench")):
                 raise update.UpdateError("There is no workbench promotion to undo.")
-            update.apply({"channel": "workbench"}, "undo", user_only=True)
+            update.apply({"channel": "workbench"}, "undo", user_only=True, undo_to=requested)
             return
         identity = identify(config, requested)
         commit = identity["commit"]
@@ -272,7 +317,8 @@ def build_parser():
     checker.add_argument("--force", action="store_true")
     checker.add_argument("--notify", action="store_true", help="offer to promote a verified commit in a desktop notification")
     sub.add_parser("promote", help="apply an exact tested commit").add_argument("commit", nargs="?")
-    sub.add_parser("undo", help="restore the previous workbench desktop")
+    undo = sub.add_parser("undo", help="restore the previous workbench desktop")
+    undo.add_argument("--to", metavar="COMMIT", help="select the full commit ID of the one previous desktop")
     sub.add_parser("status", help="show what is running and what has been tested")
     sub.add_parser("auto", help="schedule daily checks").add_argument("setting", choices=("on", "off"))
     return parser
@@ -281,7 +327,7 @@ def build_parser():
 def main():
     args = build_parser().parse_args()
     if args.action == "setup":
-        setup(args.scratch.resolve())
+        setup(args.scratch.absolute())
         return
     config = checkout_config()
     if args.action == "check":
@@ -291,7 +337,7 @@ def main():
     elif args.action == "promote":
         promote(config, args.commit)
     elif args.action == "undo":
-        promote(config, None, undo=True)
+        promote(config, args.to, undo=True)
     elif args.action == "auto":
         auto(args.setting == "on")
     else:

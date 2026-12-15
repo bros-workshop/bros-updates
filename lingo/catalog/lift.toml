@@ -11,11 +11,10 @@ blur, the mouse effects, the window effects, the cube, the animated cursor. It s
 alternating rounds with nobody touching the machine and reports the difference with an honest error bar.
 The results are called **gains**.
 
-The installer offers the short set (`bro lift quick`, ~3 minutes, hands off). `bro lift recommend` turns
-gains into advice ("on battery, the plasma costs 1.8 W: keep it off in chill"). Touch anything while it
-runs and it stops and puts everything back.
+Open Lift in Studio or say `bro lift` to measure the main effects in about 4 minutes. Touch the mouse,
+touchpad, or keyboard to pause. Lift restores the desktop and saves your progress.
 """
-see = ["concept:gains", "bro lift quick", "bro lift report"]
+see = ["concept:gains", "bro lift", "bro lift report"]
 names = ["benchmark", "watts", "power usage", "measure"]
 tips = [
     "`bro lift report` shows what each effect costs on this machine, in watts, with error bars.",
@@ -28,19 +27,20 @@ summary = "the benchmark: watts per effect on this machine"
 headline = "Do you even lift?"
 safety = "careful"
 body = """
-Bare `bro lift` runs the **full** set on your live session. It asks first. `bro lift quick` is the
-~3 minute set. `bro lift mouse` measures mouse effects in motion, at rest, and under frosted glass.
-Name scenarios to run only those (`bro lift plasma border`).
-While it runs, any touch (mouse, keys, touchpad) stops it and restores your settings. Results go to the
-gains file; `bro lift report` shows them.
+`bro lift` measures the main effects in about 4 minutes. `bro lift deep` spends about an hour measuring
+individual effects and variants. `bro lift mouse` measures mouse effects in motion, at rest, and under glass.
+Lift temporarily pauses BrOS effects and shows any apps that are still busy. Move the mouse or press a key
+to pause. Lift restores the desktop, and `bro lift resume` picks up from the last saved measurement.
 """
-usage = "bro lift [quick|SCENARIO…] [--yes] [--level chill] [--rounds N]"
+usage = "bro lift"
 examples = [
-    ["bro lift quick", "the short set (~3 min, hands off)"],
-    ["bro lift mouse", "mouse effects and frosted glass"],
-    ["bro lift report", "what each effect costs here"],
-    ["bro lift recommend", "advice from your numbers"],
-    ["bro lift estimate", "how long the full set would take"],
+    ["bro lift", "measure the main effects"],
+    ["bro lift deep", "measure individual effects and variants"],
+    ["bro lift mouse", "measure mouse effects and frosted glass"],
+    ["bro lift resume", "continue a paused run"],
+    ["bro lift report", "see your measurements"],
+    ["bro lift recommend", "read advice from your measurements"],
+    ["bro lift estimate", "check the time before starting"],
 ]
 args = [{ name = "SCENARIO", values = "@lift-scenarios", optional = true, repeat = true, summary = "only these (bro lift list)" }]
 flags = [
@@ -65,12 +65,29 @@ flags = [
     { name = "--instance", arg = "SIG", summary = "(tests) the live code path against a nested Hyprland" },
 ]
 see = ["concept:gains", "concept:budget"]
-validate = { kind = "source", files = ["lift/lib/lift/cli.py", "lift/bin/bro-lift"], subs = "py:SUBS", ignore = ["--idle-ms", "--no-abort", "--until"] }  # lift-helper's own flags
+validate = { kind = "source", files = ["lift/lib/lift/cli.py", "lift/bin/bro-lift"], subs = "py:SUBS", ignore = ["--idle-ms", "--no-abort", "--text", "--progress"] }  # lift-helper's own flags
 
 [[command]]
 path = "lift quick"
-summary = "the short set (~3 min, hands off) — what the installer offers"
+summary = "the main effect measurements"
 safety = "careful"
+hidden = true
+
+[[command]]
+path = "lift deep"
+summary = "measure individual effects and variants in about an hour"
+safety = "careful"
+
+[[command]]
+path = "lift resume"
+summary = "continue from the last saved measurement"
+safety = "careful"
+
+[[command]]
+path = "lift open"
+summary = "open Lift from Studio"
+safety = "careful"
+hidden = true
 
 [[command]]
 path = "lift report"
@@ -101,14 +118,14 @@ safety = "read"
 path = "lift probes"
 summary = "which power sensors this machine has"
 safety = "read"
-body = "RAPL (CPU package + Intel GPU), battery discharge, NVIDIA/AMD GPU sensors, per-process GPU time. RAPL is root-only on stock kernels: `bro lift setup-rapl` explains the opt-in."
+body = "RAPL (CPU package + Intel GPU), battery discharge, NVIDIA/AMD GPU sensors, per-process GPU time. RAPL is root-only on stock kernels: `bro lift setup rapl` explains the opt-in."
 flags = [{ name = "--json", summary = "machine-readable" }]
 
 [[command]]
 path = "lift estimate"
 summary = "how long a run would take"
 safety = "read"
-args = [{ name = "SCENARIO", values = "@lift-scenarios", optional = true, repeat = true, summary = "scenarios or quick" }]
+args = [{ name = "SCENARIO", values = "@lift-scenarios", optional = true, repeat = true, summary = "scenarios or deep" }]
 
 [[command]]
 path = "lift restore"
@@ -125,8 +142,9 @@ flags = [{ name = "--force", summary = "ship provisional or nested results anywa
 
 [[command]]
 path = "lift setup-rapl"
-summary = "explain (and how to enable) RAPL power counters"
+summary = "explain the opt-in for RAPL power counters"
 safety = "read"
+usage = "bro lift setup rapl"
 
 [[command]]
 path = "lift doctor"
@@ -176,8 +194,8 @@ task = "find out what the effects cost"
 names = ["watts", "power", "battery drain", "benchmark", "measure"]
 steps = [
     ["bro lift probes", "which power sensors you have"],
-    ["bro lift estimate quick", "how long it takes"],
-    ["bro lift quick", "measure (hands off ~3 min; any touch aborts and restores)"],
+    ["bro lift estimate", "how long it takes"],
+    ["bro lift", "measure the main effects (about 4 minutes)"],
     ["bro lift report", "the numbers"],
     ["bro lift recommend", "what to change"],
 ]
@@ -194,9 +212,21 @@ edit = "no — `bro lift report` reads it"
 # ------------------------------------------------------------------------------------------- phrases
 [[phrase]]
 say = ["do you even lift", "run the benchmark", "benchmark", "measure the effects", "run a quick benchmark"]
-run = "lift quick"
+run = "lift"
 theme = "power"
-summary = "the short benchmark (~3 min, hands off)"
+summary = "measure the main effects in about 4 minutes"
+
+[[phrase]]
+say = ["deep lift", "run a full benchmark", "run the long benchmark", "measure every effect"]
+run = "lift deep"
+theme = "power"
+summary = "measure individual effects and variants"
+
+[[phrase]]
+say = ["resume lift", "continue the benchmark", "resume the benchmark", "pick up the benchmark"]
+run = "lift resume"
+theme = "power"
+summary = "continue a paused Lift"
 
 [[phrase]]
 say = ["benchmark the mouse effects", "measure the mouse effects"]

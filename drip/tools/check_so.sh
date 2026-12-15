@@ -5,7 +5,7 @@
 #   tools/check_so.sh <plugin.so> [/usr/bin/Hyprland] [/usr/include/hyprland]
 #
 # Checks:
-#   1. ELF shared object exporting pluginAPIVersion + pluginInit (what Hyprland's loader dlsym()s).
+#   1. ELF shared object exporting the plugin API, hiding internals and resolving symbols on load.
 #   2. Its embedded HYPRDRIP_BUILDINFO commit == the installed Hyprland binary's commit (and == the headers'),
 #      i.e. it was compiled against exactly this Hyprland build.
 #   3. Every undefined dynamic symbol is provided by the Hyprland binary or a library it/the plugin links.
@@ -30,9 +30,17 @@ if ! readelf -h "$so" 2>/dev/null | grep -q 'Type:[[:space:]]*DYN'; then
     bad "$so is not an ELF shared object"
 fi
 exports=$(nm -D --defined-only "$so" 2>/dev/null | awk '{print $NF}')
-for sym in pluginAPIVersion pluginInit; do
+for sym in pluginAPIVersion pluginInit pluginExit; do
     grep -qx "$sym" <<<"$exports" || bad "$so does not export $sym (is the plugin adapter source missing?)"
 done
+
+# A missing symbol must fail dlopen, never a later call inside the compositor.
+dynamic=$(readelf -d "$so") || bad "cannot read dynamic section"
+grep -qE 'BIND_NOW|FLAGS.*NOW' <<<"$dynamic" || bad "missing BIND_NOW"
+demangled=$(c++filt <<<"$exports") || bad "cannot inspect exported symbols"
+if grep -qE 'hyprdrip::|drip::|burn::|hbsafety' <<<"$demangled"; then
+    bad "plugin internals are exported"
+fi
 
 # --- 2. build identity
 info=$(strings -a "$so" | grep -m1 '^HYPRDRIP_BUILDINFO ' || true)
@@ -40,6 +48,7 @@ so_commit=$(sed -n 's/.* commit=\([^ ]*\).*/\1/p' <<<"$info")
 so_tag=$(sed -n 's/.* tag=\([^ ]*\).*/\1/p' <<<"$info")
 so_allow=$(sed -n 's/.* allow=\(.*\) ;.*/\1/p' <<<"$info")
 [[ -n $so_commit ]] || bad "no HYPRDRIP_BUILDINFO in $so (plugin/safety.cpp not linked in?)"
+[[ $so_tag =~ ^v?[0-9] ]] || bad "invalid Hyprland tag in HYPRDRIP_BUILDINFO"
 
 # HYPRBRO_DRIP_VERSION_JSON=<file>: test hook to pretend a different installed Hyprland (tools/run_tests.sh)
 if [[ -n ${HYPRBRO_DRIP_VERSION_JSON:-} ]]; then json=$(cat "$HYPRBRO_DRIP_VERSION_JSON"); else json=$("$bin" --version-json 2>/dev/null || true); fi

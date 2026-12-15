@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # t_entrance.sh [WORKDIR] — checks for the desktop entrance overlay (no root, no live session):
 #   1. offscreen self-test renders both reveals; the first frame is the opaque keyframe (ring on the deck bg)
 #   2. crt-warmup scanlines = bouncer/shaders/scanlines.glsl: pitch 3 logical px at scale 1 and at 1.5

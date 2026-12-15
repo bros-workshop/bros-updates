@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # mode.sh static|builtin|plugin [fps] [cap 0|1] : switch the NESTED test instance's border mode
 set -euo pipefail
 NH="$(dirname "$0")/nh"

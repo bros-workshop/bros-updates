@@ -34,6 +34,20 @@ def _resolve(node: dict) -> dict:
     return node
 
 
+def scope(key: str) -> str:
+    """"person" when a saved key belongs to the person on every deck, else "deck".
+    The nearest x-scope on the path from the root wins; a leaf may say "deck" to opt out."""
+    node = _resolve(schema())
+    found = node.get("x-scope", "deck")
+    for part in key.split("."):
+        node = (node.get("properties") or {}).get(part)
+        if not isinstance(node, dict):
+            break  # a key the schema does not list (cursor.displaylink_cap) keeps its parent's scope
+        node = _resolve(node)
+        found = node.get("x-scope", found)
+    return "person" if found == "person" else "deck"
+
+
 def _defaults(node: dict):
     node = _resolve(node)
     if "default" in node:
@@ -132,6 +146,58 @@ def validate(value, node=None, path="") -> list[str]:
             if k not in value:
                 errs.append(f"{p}: missing required key {k!r}")
     return errs
+
+
+def sanitize(layer: dict, who: str = "") -> tuple[dict, list[str]]:
+    """A copy of a saved override layer with every leaf this release cannot accept clamped or set aside, plus one
+    plain note per change. Nothing is written anywhere: the saved file keeps what the person (or a newer release)
+    stored. `who` (" for every deck") says which layer a note is about."""
+    notes: list[str] = []
+    _keep, clean = _sanitize(layer, schema(), "", who, notes)
+    return clean, notes
+
+
+def _sanitize(value, node, path, who, notes):
+    node = _resolve(node)
+    if value is None:  # a null in a layer means "delete this key" when merged
+        return True, None
+    shown = f"your saved {path}"
+    if isinstance(value, dict) and "anyOf" not in node and node.get("type", "object") == "object":
+        props = node.get("properties", {})
+        addl = node.get("additionalProperties", True)
+        if props or addl is False or isinstance(addl, dict):
+            out = {}
+            for k, v in value.items():
+                sub = f"{path}.{k}" if path else k
+                if k in props:
+                    child = props[k]
+                elif isinstance(addl, dict):
+                    child = addl
+                elif addl is False:
+                    notes.append(f"your saved {sub}{who} is a setting this release does not know; "
+                                 f"set aside for now (nothing was deleted)")
+                    continue
+                else:
+                    out[k] = v
+                    continue
+                keep, new = _sanitize(v, child, sub, who, notes)
+                if keep:
+                    out[k] = new
+            return True, out
+    if not validate(value, node, path):
+        return True, value
+    if _TYPES["number"](value):
+        for bound, word, bad in (("minimum", "below", value < node.get("minimum", value)),
+                                 ("maximum", "above", value > node.get("maximum", value))):
+            if bad:
+                edge = node[bound]
+                if not validate(edge, node, path):
+                    notes.append(f"{shown} {json.dumps(value)}{who} is {word} what this release accepts ({edge}); "
+                                 f"using {edge} for now (nothing was deleted)")
+                    return True, edge
+    notes.append(f"{shown} {json.dumps(value)[:40]}{who} is not something this release knows; "
+                 f"using the deck's own value for now (nothing was deleted)")
+    return False, None
 
 
 def unknown_owned_keys(deck: dict) -> list[str]:

@@ -5,6 +5,7 @@ usage: frames.py RECORDING.mkv OUTDIR      (ffmpeg extracts every recorded frame
 The test desktop is a bright window, so every legitimate frame (desktop, frosted menu, fade in/out) has almost
 no near-black pixels; a black/undrawn buffer has nearly all. FAIL when any frame has > 35 % of its pixels below
 luminance 16, or when fewer than 5 frames show the menu (bright saturated ring pixels near the center)."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import glob
 import os
 import subprocess

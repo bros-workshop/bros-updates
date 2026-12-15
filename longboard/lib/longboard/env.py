@@ -133,7 +133,29 @@ def bailed() -> bool:
     return (state_dir() / "bailed").exists()
 
 
+def _test_fence(path):
+    """Test fence: with HYPRBRO_NO_LIVE=1 or HYPRBRO_TEST_SANDBOX set, refuse writes under the real home
+    unless the target also lies under HYPRBRO_TEST_SANDBOX."""
+    import pwd
+    import sys
+    if os.environ.get("HYPRBRO_NO_LIVE") != "1" and not os.environ.get("HYPRBRO_TEST_SANDBOX"):
+        return
+    real = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    target = os.path.realpath(str(path))
+
+    def under(p, root):
+        return p == root or p.startswith(root.rstrip(os.sep) + os.sep)
+
+    sandbox = os.environ.get("HYPRBRO_TEST_SANDBOX", "")
+    if not under(target, real) or (sandbox and under(target, os.path.realpath(sandbox))):
+        return
+    msg = f"hyprbro: test fence refused write to {path}"
+    print(msg, file=sys.stderr)
+    raise PermissionError(msg)
+
+
 def atomic_write(path: Path, data: str | bytes, mode: int = 0o644) -> None:
+    _test_fence(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp{os.getpid()}")
     with open(tmp, "wb") as f:

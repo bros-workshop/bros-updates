@@ -401,7 +401,7 @@ class Show:
         self.out.mkdir(parents=True)
         self._log = open(self.out / "show.log", "w")
         off = {k: False for k in (getattr(a, "no", "") or "").split(",") if k}
-        self.shots = sheetmod.load(off)          # the beat sheet with Bruddy's switches applied (film/sheet.py)
+        self.shots = sheetmod.load(off)          # the beat sheet with Little Bro's switches applied (film/sheet.py)
         self.names = {d["id"]: d for d in json.loads((HERE / "names.json").read_text())["decks"]}
         self.content = json.loads((HERE / "terminal" / "content.json").read_text())
         alt = a.score / ("spectrum" + sheetmod.score_name(self.shots)[5:] + ".json")     # the show's files: one per length
@@ -923,7 +923,7 @@ def main() -> int:
     ap.add_argument("--record", action="store_true")
     ap.add_argument("--both-live", action="store_true", help="keep the leaving deck running through its wipe")
     ap.add_argument("--no-bar", action="store_true")
-    ap.add_argument("--no", default="", help="Bruddy's pieces to leave out, comma-separated: pass,campfire,roulette")
+    ap.add_argument("--no", default="", help="Little Bro's pieces to leave out, comma-separated: pass,campfire,roulette")
     ap.add_argument("--lazy", action="store_true", help="the live show: clips played live (--clips DIR), stages started ahead of "
                     "their cues and retired after them, the roulette from its clip")
     ap.add_argument("--clips", type=Path, help="the directory of clips the live show plays (NAME.mp4)")

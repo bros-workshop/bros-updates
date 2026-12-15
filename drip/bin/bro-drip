@@ -2,7 +2,7 @@
 # bro-help: drip — window FX (burn & co on close, drop-ins on open): status, effects, offscreen previews
 # bro drip [status]                 one status line + the current effect settings
 # bro drip effects                  what there is (glitch ones are opt-in)
-# bro drip preview EFFECT [--fire inferno|spirit|hellfire|palette] [--window terminal|contract] [--video]
+# bro drip preview EFFECT [--fire inferno|spirit|hellfire|palette|rainbow] [--window terminal|contract] [--video]
 #                                   render it offscreen (never touches your desktop) and print the image path
 set -euo pipefail
 : "${HYPRBRO_ROOT:?}"
@@ -25,7 +25,7 @@ case "$cmd" in
         cat <<'TXT'
 open (drop-ins): stardust (default), liquid, portal, spiral, smoke, glitch (opt-in), shuffle, none
 close:           burn (default), scatter, shatter, slime, glitch-out (opt-in), shuffle, none
-burn colors:     inferno (default), spirit, hellfire, palette
+burn colors:     inferno (default), spirit, hellfire, palette, rainbow, or a quoted list of 2–4 hex colors
 Pools: pick several for rotation: bro fx add open portal · bro fx remove close scatter
        bro fx set open only portal · bro fx get open_pool  (Customize: SUPER+X → Customize → Effects)
 Weighted draws: bro fx set random_open "portal:3 liquid:1" · bro fx set weighted_open true

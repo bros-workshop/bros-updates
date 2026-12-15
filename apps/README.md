@@ -4,6 +4,13 @@ Open **Apps** from the launcher or SUPER+X, or choose **Open Apps** in Welcome o
 starts with a short list of picks. Search, open an app's details, and choose Install. The details
 card shows the publisher and Flathub verification when supplied, the app's download size when
 available, and a summary of Flatpak's declared access. After installation, Open is on the same card.
+To launch the Steam client installed with BrOS, choose **Your apps** and then **Open** next to
+Steam. Searching for Steam also brings up the native client when it is available.
+
+Use **Import** in **Your apps** for a portable Wayland application. Apps keeps
+the launch wrapper and app data in the signed-in user's account. Review the
+requested access before importing a package and use **Your apps** to open or
+remove it later.
 
 - `bro get discord` installs Discord.
 - `bro drop discord` removes it and keeps its app data.

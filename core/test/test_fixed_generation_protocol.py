@@ -1,4 +1,5 @@
 """Exercise one administrator authorization with the real helper pipe."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 from contextlib import ExitStack, nullcontext, redirect_stdout
 from io import StringIO
 import json
@@ -183,6 +184,7 @@ class GenerationProtocol(unittest.TestCase):
                     "install": install, "refresh": lambda **kw: log("desktop-refresh"),
                     "component_plan": lambda *a, **kw: {},
                     "staged_outputs": staged_outputs, "recover": recover, "verify_services": readiness,
+                    "flush_desktop": lambda: log("desktop-durable"),
                     "fixed_recovery": unexpected, "sudo_ticket": unexpected,
                 }.items():
                     patches.enter_context(patch.object(update, key, value))
@@ -212,13 +214,13 @@ class GenerationProtocol(unittest.TestCase):
     def test_success_commits_after_desktop_work_using_one_helper(self):
         events, record = self.run_update()
         self.assertEqual(events, ["clear-ticket", "start-helper", "system-prepared", "capture",
-                                  "desktop-install", "desktop-flip", "desktop-refresh", "seal", "verdict:commit"])
+                                  "desktop-install", "desktop-flip", "desktop-refresh", "seal", "desktop-durable", "verdict:commit"])
         self.assertEqual(record["current"]["commit"], NEW)
         self.assertNotIn("pending", record)
 
     def test_service_failure_leaves_a_committed_generation(self):
         events, record = self.run_update("service-fails")
-        self.assertEqual(events[-3:], ["seal", "verdict:commit", "service-readiness"])
+        self.assertEqual(events[-4:], ["seal", "desktop-durable", "verdict:commit", "service-readiness"])
         self.assertEqual(record["current"]["commit"], NEW)
         self.assertNotIn("pending", record)
 
@@ -239,7 +241,7 @@ class GenerationProtocol(unittest.TestCase):
 
     def test_late_status_six_reinstates_the_pending_request(self):
         events, record = self.run_update("late-error")
-        self.assertEqual(events[-2:], ["seal", "verdict:commit"])
+        self.assertEqual(events[-3:], ["seal", "desktop-durable", "verdict:commit"])
         self.assertEqual(record["pending"]["generation_request"], {"tag": TAG, "commit": NEW})
         self.assertEqual(record["pending"]["snapshot"], CHECKPOINT)
         self.assertEqual(record["current"]["commit"], OLD)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bro-help: Welcome, the guided first run: the look, the feel, the apps, the moves (bro welcome [--chapter ID])
+# bro-help: Welcome, your first run with Bruddy: the look, the feel, the apps, the moves (bro welcome [--chapter ID])
 # bro welcome                      open Welcome where you left off (the first login opens it once by itself)
 # bro welcome --chapter cube       jump to one chapter      bro welcome --restart   from the top (keeps your settings)
 # bro welcome status | undo [CHAPTER|all] | picks [apply] | apps [catalog|status|queue ID…] | check | quit

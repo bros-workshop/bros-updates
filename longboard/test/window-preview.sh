@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # Verify the live Windows renderer with a hidden compositor and a disposable HOME.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"

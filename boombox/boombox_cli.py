@@ -61,6 +61,25 @@ def post(*words):
     return True
 
 
+def await_ready():
+    deadline = time.monotonic() + 3
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:
+        while True:
+            if load()["pack"] == "off" or (STATE / "bailed").exists():
+                return 0
+            try:
+                control.connect(str(SOCKET))
+            except OSError as error:
+                if error.errno not in (errno.ENOENT, errno.ECONNREFUSED):
+                    raise
+                if time.monotonic() >= deadline:
+                    print("boombox: the desktop cue listener did not start", file=sys.stderr)
+                    return 1
+                time.sleep(.05)
+            else:
+                return 0
+
+
 def installed():
     return (STATE / "installed/boombox").is_file()
 
@@ -202,6 +221,8 @@ def main(argv):
     if argv and argv[0].startswith("@"):
         if not live() or not installed():
             return 0
+        if argv == ["@await-ready"]:
+            return await_ready()
         if argv == ["@session"]:
             data = load()
             if data["pack"] == "off" or (STATE / "bailed").exists():

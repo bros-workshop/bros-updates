@@ -81,6 +81,34 @@ Rectangle {
     property bool ambient: cfg("ambient", "true") === "true"
     property bool awake: true
     property string errorText: ""
+    property var lockoutDeadline: 0
+    property double lockoutClock: Math.floor(Date.now() / 1000)
+    readonly property int lockoutSeconds: lockoutDeadline === -1 ? -1
+                                              : Math.max(0, lockoutDeadline - lockoutClock)
+    readonly property bool lockedOut: lockoutSeconds !== 0
+    onLockedOutChanged: {
+        pw.clear()
+        root.errorText = ""
+        if (!lockedOut)
+            Qt.callLater(function () {
+                if (!root.lockedOut && root.isPrimary && root.phase === "form")
+                    pw.forceActiveFocus()
+            })
+        root.poke()
+    }
+
+    function refreshLockout() {
+        root.lockoutClock = Math.floor(Date.now() / 1000)
+        if (root.isPrimary && root.userName && typeof sddm.checkLockout === "function")
+            sddm.checkLockout(root.userName)
+    }
+
+    Timer {
+        interval: 1000
+        running: root.isPrimary
+        repeat: true
+        onTriggered: root.refreshLockout()
+    }
     property var pamMessages: []
     Timer { id: idle; interval: 60000; running: root.ambient; onTriggered: root.awake = false }
     function poke() { root.awake = root.ambient; if (root.ambient) idle.restart() }
@@ -145,7 +173,7 @@ Rectangle {
 
     // keyboard-first: any printable key typed while a control has focus goes to the password
     function typeThrough(e) {
-        if (root.phase !== "form" || !e.text || e.text.length !== 1 || e.text.charCodeAt(0) < 32 || (e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) return
+        if (root.phase !== "form" || root.lockedOut || !e.text || e.text.length !== 1 || e.text.charCodeAt(0) < 32 || (e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) return
         pw.forceActiveFocus(); pw.insert(pw.cursorPosition, e.text); e.accepted = true
     }
 
@@ -157,6 +185,10 @@ Rectangle {
         onItemAdded: root.refreshChoices(); onItemRemoved: root.refreshChoices() }
     readonly property var curUser: users.count > 0 ? users.itemAt(Math.min(userIndex, users.count - 1)) : null
     readonly property string userName: curUser ? curUser.uName : ""
+    onUserNameChanged: {
+        root.lockoutDeadline = 0
+        root.refreshLockout()
+    }
     readonly property string displayName: curUser ? (curUser.uReal.length ? curUser.uReal : curUser.uName) : ""
     function isStockFace(p) { p = String(p || ""); return p === "" || /\/sddm\/faces\/(\.face\.icon|[^/]*default[^/]*)$/.test(p) }
     readonly property bool hasPhoto: curUser !== null && !isStockFace(curUser.uIcon)
@@ -396,13 +428,24 @@ Rectangle {
         // the password field: the plate draws the neon field; here the words, the gems, the caret and focus
         Item {
             id: capsule
+            readonly property real labelSize: Math.max(13, height * 0.27)
             x: root.field[0]; y: root.field[1]; width: root.field[2]; height: root.field[3]
             property real shake: 0
             transform: Translate { x: capsule.shake }
+            Glass {
+                anchors.fill: parent
+                anchors.margins: -Math.max(4, root.u * 4)
+                visible: root.lockedOut
+                cut: height * 0.32
+                fill: root.surface
+                edge: Qt.lighter(root.bad, 1.55)
+                edgeWidth: Math.max(1.5, root.u * 1.2)
+                glow: 0
+            }
             Glass {   // keyboard focus on the field: a lit edge just outside the plate's rainbow one
                 anchors.fill: parent
                 anchors.margins: -Math.max(3, root.u * 3)
-                visible: pw.activeFocus
+                visible: pw.activeFocus && !root.lockedOut
                 cut: height * 0.36
                 fill: "transparent"
                 edge: root.accent
@@ -421,7 +464,7 @@ Rectangle {
                 verticalAlignment: TextInput.AlignVCenter
                 focus: true
                 activeFocusOnTab: true
-                enabled: root.phase === "form"
+                enabled: root.phase === "form" && !root.lockedOut
                 objectName: "password"
                 Accessible.role: Accessible.EditableText
                 Accessible.passwordEdit: true
@@ -434,14 +477,29 @@ Rectangle {
             }
             Text {
                 anchors.centerIn: parent
-                visible: pw.text.length === 0
+                visible: pw.text.length === 0 && !root.lockedOut
                 text: cfg("placeholder", "let yourself in")
                 color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, pw.activeFocus ? 0.82 : 0.6)
                 font.family: root.fontUi
-                font.pixelSize: Math.max(13, capsule.height * 0.27)
+                font.pixelSize: capsule.labelSize
                 font.weight: Font.Medium
-                font.letterSpacing: Math.max(13, capsule.height * 0.27) * 0.24
+                font.letterSpacing: capsule.labelSize * 0.24
                 font.capitalization: root.upperLabels ? Font.AllUppercase : Font.MixedCase
+            }
+            Text {
+                anchors.centerIn: parent
+                width: Math.max(0, capsule.width - capsule.height * 0.9)
+                visible: root.lockedOut
+                text: root.lockedOut ? sddm.lockoutMessage(root.lockoutSeconds) : ""
+                textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.Wrap
+                font.family: root.fontUi
+                font.pixelSize: capsule.labelSize
+                font.weight: Font.DemiBold
+                color: root.fg
+                Accessible.role: Accessible.StaticText
             }
             Item {
                 id: gemRow
@@ -562,12 +620,13 @@ Rectangle {
         // the house tag above the field: a wrong password, no answer from SDDM (the words: README "Boot chain copy")
         Glass {
             id: tag
-            visible: root.errorText.length > 0
+            visible: root.errorText.length > 0 && !root.lockedOut
             objectName: "messageTag"
             readonly property real cy: root.kz ? root.my(root.kz.message[1] + root.kz.message[3] / 2) : capsule.y - root.u * 20
             width: Math.min(root.width * 0.9, tagText.implicitWidth + root.labelPx * 2.0)
             height: Math.max(tagText.contentHeight + root.labelPx, root.kz ? root.ml(root.kz.message[3]) * 0.85 : 30)
-            x: root.width / 2 - width / 2 + capsule.shake; y: cy - height / 2
+            x: root.width / 2 - width / 2 + capsule.shake
+            y: cy - height / 2
             cut: height * 0.28
             edge: root.bad
             glow: 0.9
@@ -779,7 +838,7 @@ Rectangle {
         shakeAnim.start()
     }
     function submit() {
-        if (root.phase !== "form") return
+        if (root.phase !== "form" || root.lockedOut) return
         sessionMenu.visible = false
         root.pamMessages = []
         root.phase = "leaving"
@@ -788,6 +847,13 @@ Rectangle {
     }
     Connections {
         target: sddm
+        ignoreUnknownSignals: true
+        function onLockoutStatus(user, deadline) {
+            if (user === root.userName && deadline >= -1) {
+                root.lockoutClock = Math.floor(Date.now() / 1000)
+                root.lockoutDeadline = deadline
+            }
+        }
         function onInformationMessage(message) {
             if (root.phase !== "leaving") return
             // Both PAM notices and the final auth error arrive on this signal.
@@ -798,13 +864,15 @@ Rectangle {
         function onLoginFailed() {
             if (root.phase !== "leaving") return
             loginWatchdog.stop()
-            var notices = root.pamMessages.slice(0, -1).join(" ").trim()
-            root.recover(notices || cfg("error_text", "nope. try again, BrOS."))
+            var notices = root.pamMessages.slice(0, -1)
+                .map(function (line) { return line.replace(/^\((.*)\)$/, "$1") })
+                .join("\n").trim()
+            root.recover(root.lockedOut ? "" : (notices || cfg("error_text", "nope. try again, BrOS.")))
         }
         function onLoginSucceeded() { loginWatchdog.stop() }
     }
 
     MouseArea { anchors.fill: parent; z: -1; hoverEnabled: true; onPositionChanged: root.poke(); onClicked: { sessionMenu.visible = false; pw.forceActiveFocus() } }
     Keys.onPressed: function (e) { root.poke(); root.typeThrough(e) }
-    Component.onCompleted: { root.refreshChoices(); if (!root.isPrimary) ui.visible = false }
+    Component.onCompleted: { root.refreshChoices(); root.refreshLockout() }
 }

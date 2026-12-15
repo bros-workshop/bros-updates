@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../tools/testguard.sh" || exit 3  # test guard: docs/TEST-GUARD.md
 # The moves tutorial releases each step. In a hidden nested Hyprland at 1280x720 logical, all ten steps are walked
 # with persistent stand-ins of what the real moves open (kitty windows of the real classes under the base config's
 # own window rules, layer surfaces of the real namespaces), and after each step:
@@ -18,7 +19,6 @@ fails=0
 ok() { printf '  ✓ %s\n' "$*"; }
 no() { printf '  ✗ %s\n' "$*"; fails=$((fails + 1)); }
 world_setup "$OUT/world"
-canary "$OUT/canary.before"
 nested_start "$OUT" "$SB" "$here/nested.lua" 1920x1080 1.5 || exit 1
 STANDINS=()
 cleanup() { for p in "${STANDINS[@]}"; do kill "$p" 2>/dev/null; done; nested_stop; }
@@ -165,8 +165,6 @@ has_addr "$a" && no "after a crash the step's window stayed open" || ok "crash: 
 
 grep -E "TypeError|ReferenceError|Cannot read|unavailable" "$OUT/welcome.log" | head -5 | while read -r l; do no "QML: $l"; done
 grep "put away" "$SB/.local/state/hyprbro/welcome/welcome.log" >"$OUT/put-away.log" 2>/dev/null
-canary "$OUT/canary.after"
-cmp -s "$OUT/canary.before" "$OUT/canary.after" && ok "canary: the real home is untouched" || no "CANARY CHANGED"
 echo
 [ $fails = 0 ] && echo "welcome moves: all passed" || echo "welcome moves: $fails failed"
 exit $((fails > 0))

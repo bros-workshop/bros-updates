@@ -4,6 +4,7 @@ desktop, moves, holds an opaque still at the hand-off, follows the lock screen's
 settings (deck and bouncer.toml), and keeps one settled frame when less motion is asked for.
 
 Usage: test/nightmarket.py [path/to/hyprbro-zone]"""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
 from pathlib import Path

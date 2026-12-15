@@ -33,7 +33,7 @@
    Fluid               bro plasma   the colorful plasma that follows your cursor
    Fit                 bro style    icons, cursors, GTK/Qt and fonts that follow the deck
    Boombox             bro boombox  original desktop sound packs and individual cues
-   Bruddy              bro bruddy   a little companion who lives on the BrOS desktop
+   Little Bro          bro little bro a little companion who lives on the BrOS desktop
    Rain Check          bro rain     phosphor rain or drifting cherry petals over the wallpaper
 
  ◔ POWER ──────────────────────────────────────────────────────────────────────────────────────
@@ -61,7 +61,7 @@
  ✶ THE LINGO ──────────────────────────────────────────────────────────────────────────────────
    Lingo               bro palette  the language of bro: explain, suggest, complete, the
                                     terminal
-   Walk Through        bro tutorial Linux 101 as a short film on your own desktop
+   Walk Through        bro tutorial Linux 101 with Bruddy on your desktop
 
  ◇ WORDS WORTH KNOWING ────────────────────────────────────────────────────────────────────────
    bro what hyprbro · bro · glass · wobble · screen-shaders · oz · arcade-games · bail · benched
@@ -71,7 +71,7 @@
             color-neutral · wallpaper-library · border · send-levels · keep-lists
             game-detection · chip · caffeine · filesystem · dir-home · dir-etc · dir-usr
             dir-var · dir-tmp · dir-boot · dir-dev · dir-proc · dir-run · dir-opt · pipe · sudo
-            path-variable · journal · welcome · bros-pick · lil-bro
+            path-variable · journal · welcome · bros-pick · bruddy
 
    ⏻ panic? [SUPER]+[CTRL]+[ALT]+[B]  everything plain, right now · back: bro unbail
 
