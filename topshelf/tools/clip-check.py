@@ -8,19 +8,19 @@ finds the marks and counts bright "ink" pixels (text, glyphs, edge lines) in the
 panel's height. Exit 1 if any shot has ink there.
 """
 import sys
-from PIL import Image
+from PIL import Image, ImageChops
 
 def marks(im):
-    w, h = im.size
-    px = im.load()
-    hits = [(x, y) for y in range(0, h) for x in range(w)
-            if px[x, y][0] > 230 and px[x, y][1] < 40 and px[x, y][2] > 230]
-    if len(hits) < 2:
+    red, green, blue = im.split()
+    bright = [255 if n > 230 else 0 for n in range(256)]
+    dark = [255 if n < 40 else 0 for n in range(256)]
+    mask = ImageChops.darker(ImageChops.darker(red.point(bright), blue.point(bright)), green.point(dark))
+    bounds = mask.getbbox()
+    if not bounds:
         return None
-    y0 = min(y for _, y in hits)
-    y1 = max(y for _, y in hits)
-    row = sorted(x for x, y in hits if abs(y - y0) <= 2)
-    return row[0], row[-1], y0, y1
+    _, y0, _, end = bounds
+    x0, _, right, _ = mask.crop((0, y0, im.width, y0 + 3)).getbbox()
+    return x0, right - 1, y0, end - 1
 
 def check(path, strip=14, inkdelta=70):
     im = Image.open(path).convert("RGB")

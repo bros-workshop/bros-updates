@@ -1,0 +1,99 @@
+# Abilities the briefs wish Big Bro had. Each is described here once; a brief names it and says what
+# to do until then. `today` is "a command" (BrOS does it, Big Bro can't), "part of it" or "nothing".
+# Build one, add it to abilities.py, and the check asks for its line here to go.
+
+["sound.test"]
+does = "Play one short tone on a chosen output and ask if they heard it."
+today = "nothing"
+
+["camera.preview"]
+does = "Show what the camera sees, on this computer only, and say which app is using it."
+today = "nothing"
+
+["screen.list"]
+does = "Say which screens are connected and which one a window is on, and move the window."
+today = "part of it"
+
+["screen.mirror"]
+does = "Show the same picture on two screens."
+today = "nothing"
+
+["motion.calm"]
+does = "Turn the moving parts down together, for now or for good, with one way back."
+today = "part of it"
+
+["power.lid"]
+does = "Say what closing the lid will do, before they close it."
+today = "nothing"
+
+["setup.check"]
+does = "Run the setup check and bring back its plain findings."
+today = "a command"
+
+["update.status"]
+does = "Say whether an update is waiting, what's in it and how to go back."
+today = "a command"
+
+["network.status"]
+does = "Say how far the connection gets: the signal, the router, a sign-in page, the wider internet."
+today = "part of it"
+
+["bluetooth.status"]
+does = "Say what's paired, what's connected and its battery, and offer to connect one."
+today = "part of it"
+
+["keyboard.layout"]
+does = "Say which language layout the keys are using, and switch it."
+today = "nothing"
+
+["storage.trash"]
+does = "Show what's in the Trash and how much it holds, and open it, without emptying it."
+today = "nothing"
+
+["storage.files"]
+does = "List the largest single files, not just folders."
+today = "nothing"
+
+["files.recover"]
+does = "Bring back an earlier copy of a file in Home. Today's snapshots cover the system, not Home."
+today = "nothing"
+
+["computer.erase"]
+does = "Remove everything personal and leave a clean BrOS for the next owner."
+today = "nothing"
+
+["job.watch"]
+does = "Say when a chosen app finishes or stops."
+today = "nothing"
+
+["privacy.read"]
+does = "Read what the desktop sends over the internet and say it in a sentence."
+today = "a command"
+
+["game.known"]
+does = "Say whether BrOS recognizes the game that's running, and remember one it missed."
+today = "part of it"
+
+["game.needs"]
+does = "Hold a game's listed needs beside this computer's graphics, memory and free space."
+today = "part of it"
+
+["app.reach"]
+does = "Say which folders an app can see, and lend it one more, with a way back."
+today = "part of it"
+
+["restart.needed"]
+does = "Say when the running system is older than the installed one, so a restart is due."
+today = "part of it"
+
+["look.read"]
+does = "Read the whole look at once: the deck, what was changed on top of it, the picture and where the colors come from."
+today = "part of it"
+
+["look.original"]
+does = "Show the deck as it was made for a minute, with their own changes kept safe to come back to."
+today = "nothing"
+
+["trail.recent"]
+does = "List the last few windows they used, newest first, with times, and go back to one."
+today = "part of it"

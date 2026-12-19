@@ -106,6 +106,10 @@ def recover_login():
     home = Path(pwd.getpwuid(uid).pw_dir)
     directory = DIRECTORY / str(uid)
     marker = read_attempt(directory)
+    if marker and not marker["ready"] and (directory / "startup").exists():
+        trusted(directory / "startup", stat.S_ISREG)
+        notify((directory / "startup").read_text(), persistent=True)
+        return 1
     # A cut during desktop staging predates the root request. A completed
     # return to 12.0 or 12.1 can also remove the system boot service. Their
     # systemd user directories retain the signed login helper in both cases.

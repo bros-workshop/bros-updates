@@ -1,0 +1,6 @@
+[Unit]
+Description=Show local print problems in Hardware
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 -IB %h/.local/lib/hyprbro/release/current/hardware/lib/print_notices.py

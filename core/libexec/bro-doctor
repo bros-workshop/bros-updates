@@ -3,7 +3,7 @@
 # bro doctor [--json]
 # Exit status: 0 all good, 1 something degraded, 2 something broken.
 # Core checks: install state, the loader (did every fragment load? what was skipped and why), Bail,
-# crash guard, Pin, the pacman hook, the rig, session startup, Qt, and boot protection. Read-only.
+# crash guard, Pin, the pacman hook, the rig, session startup, Qt, and boot protection. Interactive runs can repair the startup mount.
 set -uo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 . "$HYPRBRO_ROOT/core/lib/doctor-health.sh"
@@ -13,7 +13,15 @@ export HYPRBRO_DOCTOR_READ_ONLY=1
 results=() # "status<TAB>name<TAB>text"
 add() { results+=("$1"$'\t'"$2"$'\t'"$3"); }
 
-# ------------------------------------------------------------------------------------------- core checks
+# Leave scripted status collection read-only.
+if [ "$json" = 0 ] && [ -t 0 ] && [ -t 1 ] && [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] &&
+    [ -f /usr/local/lib/hyprbro/boot_identity.py ]; then
+    if /usr/bin/python3 -IB /usr/local/lib/hyprbro/boot_identity.py --doctor; then
+        add 0 startup "BrOS found its startup partition"
+    else
+        add 2 startup "BrOS could not confirm its startup partition"
+    fi
+fi
 if [ -n "$(bro_installed_components)" ] && [ -f "$HYPRBRO_STATE/installed.json" ]; then
     add 0 install "installed $(jq -r '.time // "?"' "$HYPRBRO_STATE/installed.json" 2>/dev/null) from $(jq -r '.commit // "?"' "$HYPRBRO_STATE/installed.json" 2>/dev/null)$(jq -r 'if .adopt then " (adopted)" else "" end' "$HYPRBRO_STATE/installed.json" 2>/dev/null)"
 elif [ -f "$HYPRBRO_STATE/install/progress" ]; then
@@ -38,6 +46,7 @@ if [ -f "$st" ] && command -v jq >/dev/null; then
     [ -n "$skipped" ] && add 1 plugins "plugins not loaded: $skipped"
     g=$(jq -r '.guard.decision // "ok"' "$st")
     case "$g" in
+        bench:bruddy) add 1 guard "Little Bro is paused for this session after a crash. Log out and back in to try again." ;;
         bench) add 1 guard "crash guard: plugins sat this session out — $(jq -r '.guard.reason // ""' "$st"). Log out/in to retry." ;;
         bail) add 1 guard "crash guard bailed automatically — $(jq -r '.guard.reason // ""' "$st")" ;;
         *) add 0 guard "crash guard: last session ended cleanly (or no evidence otherwise)" ;;
@@ -73,7 +82,7 @@ osv() { sed -n "s/^$1=//p" /etc/os-release 2>/dev/null | tail -n1 | sed -e 's/^"
 read -r bv _ 2>/dev/null <"$HYPRBRO_ROOT/VERSION" || bv="?"
 if [ -f /etc/hyprbro/bros-identity.conf ]; then
     case "$(osv PRETTY_NAME)" in
-        "BrOS ("*) add 0 os "BrOS $(osv BROS_VERSION) — $(osv PRETTY_NAME), ID $(osv ID) kept for pacman & co." ;;
+        BrOS) add 0 os "BrOS $(osv BROS_VERSION)" ;;
         *) add 1 os "os-release says \"$(osv PRETTY_NAME)\": BrOS's identity hook didn't run after the last update — run: sudo /usr/local/lib/hyprbro/bros-identity.sh apply" ;;
     esac
     [ -f /etc/pacman.d/hooks/zz-hyprbro-bros-identity.hook ] || add 1 os "the identity pacman hook is missing (an update would put the base's name back) — run: bro install --force-root"
@@ -81,7 +90,11 @@ else
     add 0 os "BrOS $bv on $(osv PRETTY_NAME) (system identity off — bro install --brand puts BrOS in os-release)"
 fi
 
-if [ -f "$HYPRBRO_RIG" ]; then add 0 rig "$(bro_rig '.tier' '?') rig ($(bro_rig '.tier_why' '')), spotted $(bro_rig '.generated' '?')"
+if [ -f "$HYPRBRO_RIG" ]; then
+    tier=$(bro_rig '.tier' '?')
+    label="$tier rig"
+    if [[ $tier == potato ]]; then label="lightweight setup"; fi
+    add 0 rig "$label ($(bro_rig '.tier_why' '')), spotted $(bro_rig '.generated' '?')"
 else add 1 rig "no rig.json — run: bro spot"; fi
 if [ -f "$HYPRBRO_RIG" ] && command -v jq >/dev/null; then
     while IFS= read -r c; do [ -n "$c" ] && add 1 rig "$c"; done < <(jq -r '.gpu.caveats[]? | select(test("modeset is off|older than 555|nouveau"))' "$HYPRBRO_RIG")

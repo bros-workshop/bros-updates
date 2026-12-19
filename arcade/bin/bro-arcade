@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bro-help: the BrOS Arcade: bro arcade [grind|night|shatter|skate|list|scores|set|get] [--mode M] [--fullscreen]
+# bro-help: the BrOS Arcade: bro arcade [grind|night|shatter|skate|survivors|cartridges|list|scores|set|get|unset] [--mode M] [--fullscreen]
 # Plain words for people: `bro arcade` opens the launcher; `bro arcade grind` (or snake) goes straight in.
 set -uo pipefail
 lib="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/arcade"
@@ -14,6 +14,7 @@ need_bin() {
 
 launch() {
     need_bin
+    if [ "${1:-}" = cartridges ]; then shift; set -- --cartridges "$@"; fi
     if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
         echo "bro arcade: no screen here (run it from your desktop)" >&2
         exit 2
@@ -35,7 +36,8 @@ scores() {
     fi
     case "$game" in snake) game=grind ;; maze | chase) game=night ;; bricks | breakout) game=shatter ;; versus | duel) game=skate ;; esac
     awk -F'\t' -v want="$game" '
-        BEGIN { t["grind"]="Grind"; t["night"]="Night Session"; t["shatter"]="Shatter"; t["skate"]="S.K.A.T.E."
+        BEGIN { t["grind"]="Grind"; t["night"]="Night Session"; t["shatter"]="Shatter"; t["skate"]="S.K.A.T.E."; t["survivors"]="Bruddy Survivors"
+                m["survivors",0]="Circuit"
                 m["skate",0]="2 players"; m["skate",1]="vs CPU"
                 m["grind",0]="Walls"; m["grind",1]="Infinite"; m["night",0]="Session"; m["night",1]="Late night"
                 m["shatter",0]="Warm-up"; m["shatter",1]="Deep end" }
@@ -51,20 +53,20 @@ scores() {
         }' "$f"
 }
 
-conf() { printf '%s' "${ARCADE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro/arcade.conf}"; }
+conf() { printf '%s' "${ARCADE_CONFIG:-${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/arcade.conf}"; }
 
 # the settings file the arcade writes itself; one key per line, `key = value`
 setting_values() {
     case "$1" in
         colors) echo "deck classic" ;;
         crt) echo "off subtle medium full" ;;
-        sound | shake | fullscreen) echo "on off" ;;
-        volume) echo "1 2 3 4 5" ;;
+        sound | survivors.sound | cartridges.sound | numbers | shake | fullscreen) echo "on off" ;;
+        volume | cartridges.volume | music) echo "0 1 2 3 4 5" ;;
         grind.mode) echo "walls infinite" ;;
         *) return 1 ;;
     esac
 }
-defaults() { printf '%s\n' "colors = deck" "crt = subtle" "sound = off" "volume = 2" "shake = on" "fullscreen = off" "grind.mode = walls"; }
+defaults() { printf '%s\n' "colors = deck" "crt = subtle" "sound = off" "survivors.sound = on" "cartridges.sound = on" "cartridges.volume = 3" "volume = 2" "music = 2" "numbers = on" "shake = on" "fullscreen = off" "grind.mode = walls"; }
 
 get_setting() {
     local f k="${1:-}" v
@@ -77,18 +79,41 @@ get_setting() {
         { defaults; [ -r "$f" ] && grep -E '^[a-z.]+ *=' "$f"; } | awk -F' *= *' '!/^key\./ { v[$1] = $2; if (!($1 in o)) { o[$1] = ++n; k[n] = $1 } } END { for (i = 1; i <= n; i++) printf "%-11s %s\n", k[i], v[k[i]] }'
         return 0
     fi
-    setting_values "$k" >/dev/null || { echo "bro arcade: no setting '$k' (colors crt sound volume shake fullscreen grind.mode)" >&2; return 2; }
+    setting_values "$k" >/dev/null || { echo "bro arcade: no setting '$k' (colors crt sound survivors.sound cartridges.sound cartridges.volume volume music numbers shake fullscreen grind.mode)" >&2; return 2; }
     v=$( { defaults; [ -r "$f" ] && cat "$f"; } | awk -F' *= *' -v k="$k" '$1 == k { v = $2 } END { print v }')
     echo "$v"
 }
 
 set_setting() {
-    local k="${1:-}" v="${2:-}" ok="" f tmp w source settings_dir
+    local k="${1:-}" v="${2:-}" ok="" w
     [ -n "$k" ] && [ -n "$v" ] || { echo "usage: bro arcade set KEY VALUE (bro arcade get lists them)" >&2; return 2; }
     case "$v" in yes | true) v=on ;; no | false) v=off ;; esac
-    w=$(setting_values "$k") || { echo "bro arcade: no setting '$k' (colors crt sound volume shake fullscreen grind.mode)" >&2; return 2; }
+    w=$(setting_values "$k") || { echo "bro arcade: no setting '$k' (colors crt sound survivors.sound cartridges.sound cartridges.volume volume music numbers shake fullscreen grind.mode)" >&2; return 2; }
     for x in $w; do [ "$x" = "$v" ] && ok=1; done
     [ -n "$ok" ] || { echo "bro arcade: $k takes: $w" >&2; return 2; }
+    shift 2
+    edit_setting "$k" "$v" "$@"
+}
+
+unset_setting() {
+    [ "$#" -ge 1 ] || { echo "usage: bro arcade unset KEY" >&2; return 2; }
+    setting_values "$1" >/dev/null || { echo "bro arcade: no setting '$1' (colors crt sound survivors.sound cartridges.sound cartridges.volume volume music numbers shake fullscreen grind.mode)" >&2; return 2; }
+    edit_setting "$1" "" "${@:2}"
+}
+
+edit_setting() {
+    local k="$1" v="$2" f tmp source settings_dir expected="" restore=""
+    shift 2
+    if (( $# )); then
+        [[ $k == sound && $# == 2 && $2 =~ ^[01-]{3}$ ]] || return 2
+        case $1 in
+            --expect-sound) expected=$2 ;;
+            --restore-sound)
+                [[ $v =~ ^[01-]{3}$ ]] || return 2
+                restore=$v expected=$2 ;;
+            *) return 2 ;;
+        esac
+    fi
     f="$(conf)"
     settings_dir=$(dirname "$f")
     mkdir -p "$settings_dir" || return 1
@@ -98,34 +123,78 @@ set_setting() {
     tmp=$(mktemp "$f.XXXXXX") || return 1
     source=/dev/null
     [ ! -e "$f" ] || source=$f
-    if ! awk -v key="$k" -v value="$v" '
+    # Studio stores three independent choices, including absent keys. Check
+    # the entire prior state under the writer lock before replacing any of it.
+    awk -v key="$k" -v value="$v" -v expected="$expected" -v restore="$restore" '
+        BEGIN {
+            names[1]="sound"; names[2]="survivors.sound"; names[3]="cartridges.sound"
+            for (i=1; i<=3; i++) { pos[names[i]]=i; old[i]="-" }
+        }
         {
             field = $0
             sub(/=.*/, "", field)
             gsub(/^[ \t]+|[ \t]+$/, "", field)
+            if (key == "sound" && index($0, "=") && field in pos) {
+                current = $0
+                sub(/^[^=]*=[ \t]*/, "", current)
+                sub(/[ \t\r]*(#.*)?$/, "", current)
+                old[pos[field]] = current == "on" ? "1" : current == "off" ? "0" : "?"
+                found = 1
+                next
+            }
             if (index($0, "=") && field == key) {
-                print key " = " value
+                if (value != "") print key " = " value
                 found = 1
             } else print
         }
-        END { if (!found) print key " = " value }
-    ' "$source" > "$tmp" || ! mv -f "$tmp" "$f"; then
+        END {
+            if (key == "sound") {
+                if (expected != "" && ("s" old[1] old[2] old[3]) != ("s" expected)) exit 4
+                if (!found && value == "") exit 3
+                for (i=1; i<=3; i++) {
+                    flag = substr(restore, i, 1)
+                    target = restore == "" ? value : flag == "-" ? "" : flag == "1" ? "on" : "off"
+                    if (target != "") print names[i] " = " target
+                }
+                exit
+            }
+            if (!found && value == "") exit 3
+            if (!found) print key " = " value
+        }
+    ' "$source" > "$tmp"
+    case $? in
+        0) ;;
+        3) rm -f "$tmp"
+           echo "${k//./ } already uses the default ($(get_setting "$k"))"
+           return 0 ;;
+        4) rm -f "$tmp"; echo "Game sounds changed. Check the current settings and try again." >&2; return 1 ;;
+        *) rm -f "$tmp"; return 1 ;;
+    esac
+    if ! mv -f "$tmp" "$f"; then
         rm -f "$tmp"
         return 1
     fi
-    echo "arcade: $k = $v"
+    if [ -n "$restore" ]; then
+        echo "Game sound choices restored."
+    elif [ -n "$v" ]; then
+        echo "arcade: $k = $v"
+    else
+        echo "${k//./ } now uses the default ($(get_setting "$k"))"
+    fi
     [ "${HYPRBRO_NO_LIVE:-0}" = 1 ] || pkill -USR1 -x -u "$(id -u)" hyprbro-arcade 2>/dev/null || true
 }
 
 case "${1:-}" in
     "") launch ;;
     play) shift; launch "$@" ;;
-    grind | snake | night | maze | night-session | shatter | bricks | brick-breaker | skate | versus | duel) launch "$@" ;;
-    list) need_bin; "$bin" --list | awk -F'\t' '{ printf "%-8s %-14s %-14s %s\n", $1, $2, $3, $4 }' ;;
+    grind | snake | night | maze | night-session | shatter | bricks | brick-breaker | survivors | cartridges | skate | versus | duel) launch "$@" ;;
+    list) need_bin; "$bin" --list | awk -F'\t' '{ printf "%-10s %-17s %-14s %s\n", $1, $2, $3, $4 }' ;;
     scores) shift; scores "$@" ;;
     set) shift; set_setting "$@" ;;
+    --restore-sound) [[ $# == 3 ]] || exit 2; edit_setting sound "$3" --restore-sound "$2" ;;
+    unset) shift; unset_setting "$@" ;;
     get) shift; get_setting "$@" ;;
     -h | --help | help) need_bin; exec "$bin" --help ;;
-    --greet | --fullscreen) launch "$@" ;;
+    --greet | --fullscreen | --cartridges) launch "$@" ;;
     *) echo "bro arcade: no game called '$1' - try: bro arcade list" >&2; exit 2 ;;
 esac

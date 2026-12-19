@@ -169,6 +169,8 @@ JAIL_VAR = "HYPRBRO_TEST_JAIL"
 ALLOW_VAR = "HYPRBRO_TEST_ALLOW"
 JAIL_MARKER = "/run/.hyprbro-test-jail"
 WORKSPACE = "/srv/agent-workspace"
+OWL_WALLPAPER = "/usr/share/noctalia/assets/noctalia-wallpaper.png"
+HOUSE_WALLPAPER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qoopa/assets/house-stock.jpg")
 SCRATCH_ROOTS = ("/tmp", "/var/tmp", "/dev/shm")
 DBUS_SYSTEM_SOCKET = "system_bus_socket"
 DBUS_SESSION_SOCKET = "bus"
@@ -398,6 +400,10 @@ def jail_argv(bwrap, sandbox, runtime, uid, repo=None, gitdir=None, net=False, w
              "--tmpfs", RUN_DIR, "--dir", "/run/user", "--perms", "0700", "--dir", "/run/user/%d" % uid]
     if marker:
         argv += ["--ro-bind", marker, JAIL_MARKER]
+    # Owner's rule, 2026-12-16: upstream's owl wallpaper is never shown, not even in a
+    # test desktop. Installed packages still carry it, so cover it with the house picture.
+    if os.path.isfile(OWL_WALLPAPER):
+        argv += ["--ro-bind", HOUSE_WALLPAPER if os.path.isfile(HOUSE_WALLPAPER) else "/dev/null", OWL_WALLPAPER]
     for path in ("/sys/class/rfkill", "/sys/class/backlight"):
         if os.path.isdir(path):
             argv += ["--tmpfs", path]

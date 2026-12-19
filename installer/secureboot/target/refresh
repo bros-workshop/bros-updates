@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Shared by Limine's hooks, the package hook, Drop In and BrOS naming.
+set -euo pipefail
+umask 077
+
+/usr/lib/bros-install/boot-commit settle || {
+    status=$?
+    # A saved menu with a damaged entry must not trigger a rollback.
+    if (( status != 1 )); then exit "$status"; fi
+    echo 'BrOS warning: The startup menu was saved, but an entry needs attention.' >&2
+}

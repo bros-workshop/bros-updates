@@ -357,13 +357,15 @@ def label(obj: dict, guide: str) -> str:
     return lab or obj.get("page_label") or obj.get("id", "")
 
 
-def resolve_chapter(cid: str, st: dict, data: dict | None = None) -> dict:
+def resolve_chapter(cid: str, st: dict, data: dict | None = None, *, only=None) -> dict:
     data = data or chapters()
     ch = chapter(cid, data)
     guide = st.get("guide", "lilbro")
     pk = picks_mod.load()
     opts = []
     for opt in ch.get("options", []):
+        if only is not None and opt["id"] not in only:
+            continue  # avoid running getters for hidden options
         m = merged(opt)
         ok, why = availability(m)
         cur = None

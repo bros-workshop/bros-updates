@@ -9,8 +9,9 @@ import stat
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "core/lib"))
-from notices import model, settings
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "core/lib"), str(ROOT / "lingo/lib")]
+from notices import model, quiet, settings
 
 
 def build_parser():
@@ -25,6 +26,10 @@ def build_parser():
     reset.add_argument("key", choices=settings.DEFAULTS, nargs="?")
     log = sub.add_parser("log", help="show the local notice log")
     log.add_argument("--dialog", action="store_true", help="open the log in a readable window")
+    sub.add_parser("status", help="check Do Not Disturb and its timer")
+    hold = sub.add_parser("quiet", help="quiet notifications for a while")
+    hold.add_argument("duration", nargs="+", help="minutes or a duration such as 1h")
+    sub.add_parser("resume", help="end the current Do Not Disturb timer")
     return parser
 
 
@@ -69,7 +74,13 @@ def read_log():
 def main():
     args = build_parser().parse_args()
     try:
-        if args.command == "set":
+        if args.command == "status":
+            print(quiet.describe(quiet.read()))
+        elif args.command == "quiet":
+            print(quiet.describe(quiet.start(quiet.minutes(args.duration))))
+        elif args.command == "resume":
+            print(quiet.describe(quiet.resume(quiet.read())))
+        elif args.command == "set":
             settings.save(args.key, parse_value(args.key, args.value))
         elif args.command == "unset":
             settings.reset(args.key)

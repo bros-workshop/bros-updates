@@ -1,0 +1,176 @@
+.pragma library
+.import "Nav.js" as Nav
+.import "SearchWords.js" as Words
+
+// A route is always the installed page and its exact key. Its destination
+// only determines which application presents that same owner's editor.
+function destination(page, key) {
+    if (["privacy", "updates", "report", "roam", "saving", "password"].includes(page))
+        return "toggles"
+    if (page === "fit" && key === "buttons"
+            || page === "notices" && key === "notifications.swipe"
+            || page === "zone" && key.endsWith(".idle"))
+        return "toggles"
+    return "studio"
+}
+
+// The application that presents most of a page.
+function hosted(page) {
+    const keys = [].concat(...(page.sections || []).map(s => s.options || [])).map(o => destination(page.id, o.key))
+    return keys.includes("studio") || !keys.length ? "studio" : "toggles"
+}
+
+const links = [
+    {title:"Toggles", subtitle:"System settings", icon:"caps", args:["toggles"]},
+    {title:"Hardware", subtitle:"Devices", icon:"hardware", args:["hardware"]},
+    {title:"Toggles", subtitle:"Wi-Fi", icon:"wifi", args:["toggles","wifi"], words:"wireless network"},
+    {title:"Toggles", subtitle:"Bluetooth", icon:"bluetooth", args:["toggles","bluetooth"], words:"headset pairing controllers"},
+    {title:"Toggles", subtitle:"Mixer", icon:"boombox", args:["toggles","mixer"], words:"audio device app volume"},
+    {title:"Toggles", subtitle:"Caps Lock", icon:"caps", args:["toggles","caps"], words:"keyboard"},
+    {title:"Toggles", subtitle:"Shortcuts", icon:"caps", args:["toggles","shortcuts"], words:"bindings keybinds"},
+    {desktop:true, title:"Studio", subtitle:"Notifications", icon:"notices", args:["studio","notifications"], words:"rules filter alerts history quiet time"},
+    {desktop:true, title:"Studio", subtitle:"Popups", icon:"notices", args:["studio","osd"], words:"brightness volume screen indicator"},
+    {desktop:true, title:"Studio", subtitle:"Launcher", icon:"caps", args:["studio","launcher"], words:"app grid usage"},
+    {title:"Toggles", subtitle:"Afterglow", icon:"zone", args:["toggles","afterglow"], words:"warm screen"}
+]
+function clean(value) {
+    return String(value ?? "").toLowerCase().replace(/[\s_,./·:–—‐‑-]+/g, "")
+}
+function matches(fields, tokens) {
+    const text = clean(fields.join(" "))
+    return tokens.every(term => text.includes(term))
+}
+// Both Bouncer pages use their original editors, including the Toggles prompts.
+const lockShortcuts = ["bouncer.slide_text", "bouncer.background", "password.password.lock", "password.password.login"]
+function index(pages, query, pageId, desktopSettings = false) {
+    const raw = String(query).replace(/[?!,]/g, "").replace(/['’]s\b/gi, "")
+    const tokens = raw.split(/\s+/).map(clean).filter(Boolean)
+    const keywords = tokens.filter(t => !Words.filler.includes(t))
+    // Single words and names made entirely of filler still work.
+    const terms = keywords.length ? keywords : tokens
+    const needle = terms.join("")
+    const original = clean(query)
+    // "Make the bar transparent" and "transparent bar" have the same owner.
+    const ordered = terms.slice().sort().join(" ")
+    function owns(words) {
+        return words.some(w => clean(w) === needle || clean(w) === original
+            || (terms.length > 1 && w.split(/\s+/).map(clean).sort().join(" ") === ordered))
+    }
+    const found = []
+    const lockOverview = pageId === "bouncer" || ["bouncer", "lockscreen"].includes(needle)
+    if (!pageId && needle)
+        for (const link of links) {
+            if (link.desktop && !desktopSettings) continue
+            const words = Words.links[link.subtitle] || []
+            if (matches([link.title, link.subtitle, link.words].concat(words), terms))
+                found.push({link, rank: owns(words) ? 0 : clean(link.subtitle) === needle ? 1 : 5})
+        }
+    // A page's own name offers the page before any of its settings.
+    if (!pageId && needle.length > 1)
+        for (const page of pages) {
+            const info = Nav.info(page)
+            const own = [info[1], info[2], info[1] + " " + info[2], page.title, page.id].map(clean)
+            for (const alias of page.navigation?.aliases || [])
+                own.push(clean(alias),clean(info[1] + " " + alias))
+            const owner = owns(Words.pages[page.id] || [])
+            const setting = Nav.pageOption(page)
+            const exact = own.includes(needle) || own.includes(original)
+            // "Big Bro voice" names a control even though it also begins
+            // the combined page title "Big Bro · Voice and tools".
+            const prefix = needle.length > 2 && own.some(name => name.startsWith(needle))
+                && !Object.keys(Words.controls).some(key => key.startsWith(page.id + ".") && owns(Words.controls[key]))
+            if (setting && (owner || exact || prefix)) {
+                // Whole pages precede the lock screen shortcuts, even on a tie between pages.
+                const rank = (owner ? -3 : exact ? -2 : -1) - lockShortcuts.length
+                found.push({page, setting, group:"", choice:null, id:page.id, whole:true, rank})
+            }
+        }
+    for (const page of pages) {
+        if (pageId && page.id !== pageId && !(pageId === "bouncer" && page.id === "password")) continue
+        const info = Nav.info(page)
+        const names = [info[1], info[2], page.id, page.title].concat(page.navigation?.aliases || [], Words.pages[page.id] || [])
+        for (const group of page.sections || []) {
+            for (const setting of group.options || []) {
+                // Folded settings have a direct way to reveal their prerequisite.
+                if (!Nav.optionVisible(page, setting) && !(needle && page.one_page?.fold?.some(rule => rule.controls.includes(setting.key)))) continue
+                const id = page.id + "." + setting.key
+                // The previous browser also searched the descriptions under each tile.
+                // Include nested editors so a meter name or display field finds its owner.
+                const aliases = page.navigation?.settingAliases?.[setting.key] || []
+                const words = Words.controls[id] || []
+                const direct = owns(words)
+                const items = setting.choices || []
+                const choice = needle && !direct ? items.find(c => [c.label,c.value].concat(c.aliases || []).some(s => clean(s) === needle))
+                    || items.find(c => matches([c.label,c.value],terms))
+                    || items.find(c => matches([c.help],terms)) : null
+                const fields = names.concat([id, group.title, setting.label, setting.short_label, setting.help],
+                    aliases, words, page.navigation?.earlierHelp?.[setting.key], setting.aliases || [],
+                    items.map(c => [c.label,c.value,c.help].concat(c.aliases || []).join(" ")),
+                    (setting.entries || []).map(e => [e.label,e.value].concat(e.aliases || []).join(" ")),
+                    (setting.fields || []).map(f => [f.name,f.label].concat(f.choices || []).join(" ")))
+                if (needle && !matches(fields,terms)) continue
+                const shortcut = lockOverview ? lockShortcuts.indexOf(id) : -1
+                const called = [setting.label, setting.key].concat(aliases, setting.aliases || [], words)
+                // "his head" names the page and the setting between them.
+                const both = terms.length > 1 && matches(names.concat(called), terms) && terms.some(t => clean(called.join(" ")).includes(t))
+                const rank = shortcut >= 0 ? shortcut - lockShortcuts.length
+                    : !needle || direct || clean(id) === needle ? 0
+                    : original !== needle && called.some(s => clean(s) === original) ? 1
+                    : clean(setting.label) === needle || aliases.concat(setting.aliases || []).some(a => clean(a) === needle) ? 1
+                    : choice && [choice.label, choice.value].concat(choice.aliases || []).some(v => clean(v) === needle) ? 2
+                    : names.some(s => clean(s) === needle) && Nav.featuredOptions[page.id] === setting.key ? 3
+                    : both ? 3
+                    : matches([setting.label,setting.key],terms) ? 4 : choice ? 5
+                    : matches(names,terms) ? 6 : 7
+                // "Meters" also matches "meter styles" in the first layout's
+                // help. Only a layout name should override the owner's reading.
+                const layout = id === "topshelf.meter_layout" && needle
+                const named = layout && choice && matches([choice.label, choice.value], terms)
+                const row = {page, setting, group:group.title, choice, id, rank}
+                if (layout && !named) {
+                    row.choice = null
+                    row.activeLayout = Nav.currentChoice(setting)
+                }
+                found.push(row)
+            }
+        }
+    }
+    // Qt does not keep the order of equal rows.
+    found.forEach((row, at) => row.at = at)
+    return found.sort((a,b) => a.rank-b.rank || a.at-b.at)
+}
+
+// Game sounds is a grouped write, not a master mute. Use the three
+// effective switches for display, including the independent overrides.
+function arcadeAudio(page) {
+    if (page?.id !== "arcade" || page.facts_pending || page.fact_error) return null
+    const options = (page.sections || []).reduce((all,s) => all.concat(s.options || []), [])
+    const get = key => options.find(o => o.key === "arcade." + key)
+    const volume = get("cartridges.volume")
+    const games = get("sound")?.current
+    const survivors = get("survivors.sound")?.current
+    const cartridges = get("cartridges.sound")?.current
+    if (![games,survivors,cartridges].every(v => typeof v === "boolean") ||
+            typeof volume?.current !== "number") return null
+    return {games, survivors, cartridges, volume, mixed:games !== survivors || games !== cartridges}
+}
+
+function source(page, setting) {
+    if (page.id === "longboard" && setting.key === "name") return "Current Deck"
+    if (setting.source === "pending" || page.facts_pending) return "Loading"
+    if (setting.source === "failed" || page.fact_error) return "Read unavailable"
+    if (setting.scope === "all-decks" && setting.inherited_default === false) return "Shared"
+    if (setting.inherited_default === true && setting.unset_label)
+        return setting.unset_label
+    if (setting.scope === "deck") return setting.source === "local" ? "This Deck" : "Deck default"
+    if (setting.scope === "machine") return setting.source === "default" ? "Machine default" : "This machine"
+    return ({default:"Default",local:"Personal",deck:"Deck",now:"Current"})[setting.source] || "Current"
+}
+function preview(studio, row) {
+    if (!row?.setting) return ""
+    if ((row.featured || row.whole) && row.page.one_page?.poster)
+        return studio.localUrl(studio.rootPath + "/" + row.page.one_page.poster)
+    const choice = row.choice || Nav.currentChoice(row.setting) || row.setting.choices?.[0]
+    const art = choice?.preview || row.setting.preview || {}
+    return studio.localUrl(art.idle || art.image || choice?.waveform?.image || art.strip)
+}

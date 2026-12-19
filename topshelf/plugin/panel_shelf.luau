@@ -69,7 +69,7 @@ local function tiles()
   local function t(glyph, glyphOff, label, key, on, act)
     return H.tile(if on then glyph else glyphOff, label, if on then "on" else "off", on, function()
       st[key] = not st[key]; sys.hold("shelf-" .. key, 3000); render(); act()
-    end, 122)
+    end, (W - 2 * 8) / 3)
   end
   return ui.column({ gap = 8 }, {
     ui.row({ gap = 8 }, {
@@ -142,14 +142,25 @@ local function system()
     })
   end
   local cpu = s and s.cpu and s.cpu.usagePercent
+  local gpu = noctalia.state.get("rack.gpu")
   local ram = s and s.ram and s.ram.usagePercent
   local tmp = s and s.cpu and s.cpu.tempC
+  local function rate(label, bytes)
+    if not bytes or bytes < 0 or bytes > 12.5e9 then return H.label(label .. " —", 9) end
+    return H.label(string.format("%s %.0f B/s", label, bytes), 9, "on_surface", "medium")
+  end
+  local meters = {
+    mini("CPU", cpu and cpu / 100, cpu and string.format("%d%%", math.round(cpu)) or "—"),
+    mini("RAM", ram and ram / 100, ram and string.format("%d%%", math.round(ram)) or "—"),
+    mini("TMP", tmp and math.clamp((tmp - 35) / 65, 0, 1), tmp and string.format("%d°", math.round(tmp)) or "—", "heat"),
+    mini("SEND", nil, string.upper(core.normLevel(noctalia.state.get("send"))), "accent"),
+  }
+  if gpu and gpu >= 0 then table.insert(meters, 2, mini("GPU", gpu / 100, string.format("%d%%", gpu))) end
   return H.card({
-    ui.row({ gap = 14, justify = "space_between" }, {
-      mini("CPU", cpu and cpu / 100, cpu and string.format("%d%%", math.round(cpu)) or "—"),
-      mini("RAM", ram and ram / 100, ram and string.format("%d%%", math.round(ram)) or "—"),
-      mini("TMP", tmp and math.clamp((tmp - 35) / 65, 0, 1), tmp and string.format("%d°", math.round(tmp)) or "—", "heat"),
-      mini("SEND", nil, string.upper(core.normLevel(noctalia.state.get("send"))), "accent"),
+    ui.row({ gap = 6, justify = "space_between" }, meters),
+    ui.row({ gap = 12, justify = "space_between" }, {
+      rate("↓ Download", s and s.net and s.net.rxBytesPerSec),
+      rate("↑ Upload", s and s.net and s.net.txBytesPerSec),
     }),
   })
 end
@@ -178,7 +189,6 @@ local function powerRow()
         sys.act({ if noctalia.fileExists(bro) then bro else "bro", "apps" })
       end)
     end),
-    H.action("palette", "customize", function() H.closeThen(function() panel.close(); sys.msg("panel-toggle", "hyprbro/topshelf:customize") end) end),
   })
 end
 
@@ -190,14 +200,20 @@ render = function()
   if m then kids[#kids + 1] = m end
   kids[#kids + 1] = system()
   kids[#kids + 1] = powerRow()
-  kids[#kids + 1] = H.card({
-    H.action("bell", "Report a problem", function()
-      H.closeThen(function()
-        panel.close()
-        local bro = (noctalia.getenv("HOME") or "") .. "/.local/bin/bro"
-        sys.act({ if noctalia.fileExists(bro) then bro else "bro", "report", "a", "problem" })
-      end)
-    end),
+  -- Share the second row. Five natural-width actions exceed the Shelf at laptop scale.
+  kids[#kids + 1] = ui.row({ gap = 8 }, {
+    ui.column({ width = (W - 8) / 2 }, {
+      H.action("palette", "customize", function() H.closeThen(function() panel.close(); sys.msg("panel-toggle", "hyprbro/topshelf:customize") end) end),
+    }),
+    ui.column({ width = (W - 8) / 2 }, {
+      H.action("bell", "Report a problem", function()
+        H.closeThen(function()
+          panel.close()
+          local bro = (noctalia.getenv("HOME") or "") .. "/.local/bin/bro"
+          sys.act({ if noctalia.fileExists(bro) then bro else "bro", "report", "a", "problem" })
+        end)
+      end),
+    }),
   })
   kids[#kids + 1] = footer()
   panel.render(H.stage(kids, { gap = 10, width = W }))

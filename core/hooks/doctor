@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
 # core hooks/doctor: core's checks run inside `bro doctor` itself; this line is for the component list.
-echo "core: bro $(git -C "$HYPRBRO_ROOT" describe --always --dirty 2>/dev/null || echo '?') at $HYPRBRO_ROOT"
+if [[ -f $HYPRBRO_ROOT/.hyprbro-release ]]; then
+    read -r version _ < "$HYPRBRO_ROOT/VERSION" || :
+    revision=$(sed -n 's/^commit=//p' "$HYPRBRO_ROOT/.hyprbro-release")
+    version=${version:-${revision:-unknown}}
+else
+    version=$(git -C "$HYPRBRO_ROOT" describe --always --dirty 2>/dev/null || echo unknown)
+fi
+echo "core: bro $version at $HYPRBRO_ROOT"
 exit 0

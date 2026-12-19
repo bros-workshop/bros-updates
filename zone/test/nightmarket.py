@@ -26,7 +26,8 @@ def check(name, good, detail=""):
         failed.append(name)
 
 
-def render(world, name, deck=None, toml=None, env=None, level="full-send"):
+def render(world, name, deck=None, toml=None, env=None, level="full-send",
+           times=TIMES, duration=40, fps=10):
     home = world / name / "home"
     config = home / ".config/hyprbro"
     config.mkdir(parents=True)
@@ -38,8 +39,8 @@ def render(world, name, deck=None, toml=None, env=None, level="full-send"):
     deck_file.write_text(json.dumps(deck or {}))
     out = world / name / "frames"
     run = subprocess.run(
-        [binary, "render", "nightmarket", "--out", out, "--size", "640x360", "--duration", "40",
-         "--fps", "10", "--times", ",".join(map(str, TIMES)), "--deck", deck_file, "--level", level],
+        [binary, "render", "nightmarket", "--out", out, "--size", "640x360", "--duration", str(duration),
+         "--fps", str(fps), "--times", ",".join(map(str, times)), "--deck", deck_file, "--level", level],
         env={"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"),
              "XDG_STATE_HOME": str(home / ".local/state"), "XDG_CACHE_HOME": str(home / ".cache"),
              "XDG_DATA_HOME": str(home / ".local/share"), "XDG_RUNTIME_DIR": str(runtime),
@@ -47,7 +48,7 @@ def render(world, name, deck=None, toml=None, env=None, level="full-send"):
         capture_output=True, text=True, timeout=240)
     if run.returncode:
         raise SystemExit(f"FAIL nightmarket: render {name}: {run.stdout}{run.stderr}")
-    return {t: Image.open(out / f"nightmarket-{t:06.2f}.png").convert("RGB") for t in TIMES}
+    return {t: Image.open(out / f"nightmarket-{t:06.2f}.png").convert("RGB") for t in times}
 
 
 def distance(a, b):
@@ -67,6 +68,15 @@ with tempfile.TemporaryDirectory(prefix="zone-nightmarket-") as scratch:
     walk = render(world, "walk", deck={"bouncer": {"nightmarket_walk": True}})
     check("follows the lock screen's camera walk", distance(walk[30.0], plain[30.0]) > 3,
           f"{distance(walk[30.0], plain[30.0]):.2f}")
+    # Follow the live camera well past the old 46-second stop. One
+    # sample per second is enough to catch a discontinuity at the seam.
+    tour = render(world, "tour", deck={"bouncer": {"nightmarket_walk": True}},
+                  times=(149, 599, 600, 601), duration=610, fps=1)
+    check("the crossing and the opening block differ", distance(tour[149], tour[600]) > 12)
+    before, after = distance(tour[599], tour[600]), distance(tour[600], tour[601])
+    check("the walk continues through ten minutes without a cut",
+          min(before, after) > .4 and max(before, after) < 2.5 * min(before, after),
+          f"steps {before:.2f}, {after:.2f}")
     deck_props = render(world, "props", deck={"bouncer": {"nightmarket_props": True}})
     check("follows the lock screen's props (deck)", distance(deck_props[8.0], plain[8.0]) > 0.5,
           f"{distance(deck_props[8.0], plain[8.0]):.2f}")

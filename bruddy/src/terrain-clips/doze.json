@@ -1,0 +1,299 @@
+{
+ "name": "doze",
+ "_doc": "Doze, revision 8. Over about 0.75 s, an eased gather into a curled float: the near knee comes up toward his chest, the far shin folds back under him (nothing trails), the spine curls forward and the mittens meet on top of the raised knee. The lids lower from 0.8 s and close at 1.5 into soft lid arcs as wide as the open eyes ('dozing'); the head comes forward and down with a small tilt. About 0.2 s after the head settles the body takes its own limp beat: shoulders drop, the forearms slide down the thigh, the folded shin swings once and comes to rest by 2.75 s. Then stillness; 'rest' holds forever.",
+ "base": "neutral",
+ "stage": "air-dark",
+ "duration": 3.2,
+ "rest": 3.2,
+ "strip": [
+  0.0,
+  0.3,
+  0.75,
+  1.0,
+  1.5,
+  1.95,
+  2.2,
+  2.35,
+  2.5,
+  2.75,
+  3.0,
+  3.2
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 38.0,
+    "turn": 0.5,
+    "spine": -4,
+    "neck": 3,
+    "head": 0,
+    "arm_n": 16,
+    "elbow_n": 26,
+    "arm_f": -14,
+    "elbow_f": 22,
+    "leg_n": 34,
+    "knee_n": -78,
+    "leg_f": 12,
+    "knee_f": -52,
+    "foot_n": 30,
+    "foot_f": 34,
+    "plant_n": [
+     0,
+     0,
+     0
+    ],
+    "plant_f": [
+     0,
+     0,
+     0
+    ],
+    "grip_n": [
+     0,
+     0,
+     0
+    ],
+    "grip_f": [
+     0,
+     0,
+     0
+    ],
+    "torso_sq": 1.0,
+    "squash": 1.0,
+    "shoulder_lift": 0.0,
+    "head_tuck": 0.0,
+    "thigh_n": 1.0,
+    "thigh_f": 1.0,
+    "ik_hand_n_w": 0.0,
+    "ik_hand_f_w": 0.0,
+    "gaze_x": 0.25,
+    "gaze_y": -0.05,
+    "eyes": "open",
+    "lid": 0.3,
+    "fx_sleep": 0.0
+   }
+  },
+  {
+   "t": 0.0,
+   "ease": "in",
+   "set": {
+    "turn": 0.5,
+    "leg_f": 12,
+    "knee_f": -52,
+    "leg_n": 34,
+    "knee_n": -78,
+    "spine": -4
+   }
+  },
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 0.0,
+    "ik_hand_f_w": 0.0,
+    "ik_hand_n": [
+     12.52,
+     7.34
+    ],
+    "ik_hand_f": [
+     11.23,
+     6.91
+    ]
+   }
+  },
+  {
+   "t": 0.15,
+   "ease": "in",
+   "set": {
+    "ik_hand_n_w": 0.0,
+    "ik_hand_f_w": 0.0
+   }
+  },
+  {
+   "t": 0.75,
+   "ease": "inout",
+   "set": {
+    "turn": 0.7,
+    "leg_f": 108,
+    "knee_f": -134,
+    "foot_f": 20,
+    "leg_n": 24,
+    "knee_n": -46,
+    "foot_n": 34,
+    "thigh_n": 1.0,
+    "thigh_f": 1.0,
+    "ik_hand_n": [
+     12.52,
+     7.34
+    ],
+    "ik_hand_f": [
+     11.23,
+     6.91
+    ],
+    "ik_hand_n_w": 1.0,
+    "ik_hand_f_w": 1.0,
+    "ik_hand_n_bend": 1,
+    "ik_hand_f_bend": 1,
+    "spine": 9,
+    "neck": -2
+   }
+  },
+  {
+   "t": 0.8,
+   "ease": "inout",
+   "set": {
+    "eyes": "open",
+    "lid": 0.3,
+    "gaze_y": -0.1
+   }
+  },
+  {
+   "t": 1.0,
+   "ease": "inout",
+   "set": {
+    "lid": 0.5,
+    "gaze_y": -0.15
+   }
+  },
+  {
+   "t": 1.25,
+   "ease": "inout",
+   "set": {
+    "head": 0,
+    "neck": -2,
+    "head_tuck": 0.0,
+    "root_y": 38.0,
+    "shoulder_lift": 0.0,
+    "fx_sleep": 0.0
+   }
+  },
+  {
+   "t": 1.3,
+   "ease": "hold",
+   "set": {
+    "lid": 0.78
+   }
+  },
+  {
+   "t": 1.5,
+   "ease": "hold",
+   "set": {
+    "eyes": "dozing",
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 1.95,
+   "ease": "out",
+   "set": {
+    "head": 9,
+    "neck": 4,
+    "head_tuck": 2.4,
+    "fx_sleep": 0.5
+   }
+  },
+  {
+   "t": 2.15,
+   "ease": "inout",
+   "set": {
+    "root_y": 38.0,
+    "shoulder_lift": 0.0,
+    "ik_hand_n": [
+     12.52,
+     7.34
+    ],
+    "ik_hand_f": [
+     11.23,
+     6.91
+    ],
+    "knee_n": -46,
+    "leg_n": 24
+   }
+  },
+  {
+   "t": 2.32,
+   "ease": "inout",
+   "set": {
+    "knee_n": -33,
+    "leg_n": 26
+   }
+  },
+  {
+   "t": 2.45,
+   "ease": "out",
+   "set": {
+    "root_y": 34.5,
+    "shoulder_lift": -1.6,
+    "ik_hand_n": [
+     12.78,
+     5.44
+    ],
+    "ik_hand_f": [
+     11.49,
+     5.01
+    ],
+    "spine": 11
+   }
+  },
+  {
+   "t": 2.55,
+   "ease": "inout",
+   "set": {
+    "knee_n": -46,
+    "leg_n": 24
+   }
+  },
+  {
+   "t": 2.75,
+   "ease": "inout",
+   "set": {
+    "knee_n": -42,
+    "leg_n": 24
+   }
+  },
+  {
+   "t": 3.2,
+   "ease": "inout",
+   "set": {
+    "knee_n": -42,
+    "leg_n": 24,
+    "head": 9,
+    "neck": 4,
+    "head_tuck": 2.4,
+    "spine": 11,
+    "root_y": 34.5,
+    "fx_sleep": 0.6,
+    "shoulder_lift": -1.6
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.75,
+   "name": "tuck"
+  },
+  {
+   "t": 0.8,
+   "name": "lids_lower"
+  },
+  {
+   "t": 1.5,
+   "name": "eyes_close"
+  },
+  {
+   "t": 1.95,
+   "name": "head_settle"
+  },
+  {
+   "t": 2.15,
+   "name": "body_limp"
+  },
+  {
+   "t": 3.2,
+   "name": "rest"
+  }
+ ]
+}

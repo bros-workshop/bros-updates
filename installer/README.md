@@ -1,6 +1,6 @@
 # BrOS drive preview
 
-The public preview ISO opens **Your drives** on the CachyOS live desktop. It displays drive names, models, sizes and filesystems. Select **Close preview** and shut down the live session when you are finished. To install HyprBro on an existing CachyOS system, follow the [desktop quickstart](../docs/OZ.md).
+Looking for the USB installer? [Start with the installation guide](../docs/INSTALL.md). The preview below only lists drives. It cannot install BrOS.
 
 ## Build and verify the preview
 

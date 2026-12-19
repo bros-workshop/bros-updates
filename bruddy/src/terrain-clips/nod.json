@@ -1,0 +1,54 @@
+{
+ "name": "nod",
+ "_doc": "One small nod: the head dips and comes back, eyes following. Overlay.",
+ "base": "quarter",
+ "stage": "host",
+ "duration": 0.6,
+ "overlay": {
+  "in": 0.06,
+  "out": 0.12
+ },
+ "strip": [
+  0.0,
+  0.12,
+  0.24,
+  0.36,
+  0.48,
+  0.6
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 0.0,
+    "gaze_y": 0.0,
+    "head": 0.0
+   }
+  },
+  {
+   "t": 0.2,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 2.4,
+    "gaze_y": -0.45,
+    "head": 4
+   }
+  },
+  {
+   "t": 0.42,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 0.0,
+    "gaze_y": 0.0,
+    "head": 0
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.2,
+   "name": "nod"
+  }
+ ]
+}

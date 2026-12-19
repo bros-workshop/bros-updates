@@ -1,0 +1,312 @@
+format = 1
+component = "afterglow"
+title = "Afterglow"
+group = "screens"
+summary = "warm the screen and soften its light in the evening"
+headline = "Easy on the eyes, bro."
+body = """
+**Afterglow** warms your screen and softens its light when the day is over, so late hours are easier on the eyes.
+It can come on by itself every evening at times you pick, or at sunset in a city you name. It works offline: the
+city list ships with BrOS and nothing is looked up online.
+
+Turn it on or off any time, make it warmer or cooler, or pause it for an hour. Say `bro why is my screen orange`
+when you want to know what is coloring the screen. Business and other decks that need accurate color can hold it off while you
+ride them; your own settings come back by themselves when you ride another deck.
+"""
+see = ["bro afterglow", "component:afterglow"]
+names = ["night light", "blue light", "flux", "warm screen", "nightlight"]
+tips = ["`bro afterglow on` warms the screen right now; `bro afterglow off` brings the colors back.", "`bro afterglow at sunset in lisbon` follows the sun there, with no network needed."]
+
+# ---------------------------------------------------------------------------------------------- commands
+[[command]]
+path = "afterglow"
+summary = "warm the screen and soften its light in the evening"
+headline = "Easy on the eyes, bro."
+safety = "read"
+default = "status"
+usage = "bro afterglow"
+examples = [["bro afterglow on", "warm the screen now"], ["bro afterglow off", "back to true colors"], ["bro more afterglow", "warmer"], ["bro afterglow at sunset in lisbon", "follow the sun there"]]
+body = """
+Bare `bro afterglow` says what Afterglow is doing right now. It never changes anything. The desktop shell does the
+work, so these sentences only ask it and say what it answered. If the shell does not answer, they say so.
+"""
+see = ["component:afterglow"]
+validate = { kind = "source", files = ["afterglow/lib/afterglow.py"], subs = "py:SUBCOMMANDS" }
+
+[[command]]
+path = "afterglow on"
+action = "screen.afterglow.on"
+summary = "warm the screen now, or for a while"
+safety = "changes"
+undo = "screen.afterglow.off"
+reads_back = "afterglow status"
+usage = "bro afterglow on"
+examples = [["bro afterglow on", "warm the screen now"], ["bro afterglow for 2 hours", "warm for a while"]]
+args = [{ name = "MINUTES", optional = true, summary = "warm for this long, like 2 hours" }]
+
+[[command]]
+path = "afterglow off"
+action = "screen.afterglow.off"
+summary = "back to true colors; comes back tomorrow evening if scheduled"
+body = "Back to true colors; if Afterglow comes on every evening, it returns tomorrow evening."
+safety = "changes"
+undo = "screen.afterglow.on"
+reads_back = "afterglow status"
+usage = "bro afterglow off"
+
+[[command]]
+path = "afterglow always"
+action = "screen.afterglow.always_on"
+summary = "stay warm until you turn it off"
+safety = "changes"
+undo = "screen.afterglow.resume"
+reads_back = "afterglow status"
+usage = "bro afterglow always on"
+
+[[command]]
+path = "afterglow pause"
+action = "screen.afterglow.pause"
+summary = "off for a while, then back to the plan"
+safety = "changes"
+undo = "screen.afterglow.resume"
+reads_back = "afterglow status"
+usage = "bro pause afterglow for an hour"
+args = [{ name = "MINUTES", optional = true, summary = "how long: 30, 90m or 1h (default an hour)" }]
+
+[[command]]
+path = "afterglow resume"
+action = "screen.afterglow.resume"
+summary = "drop any pause and follow the plan"
+safety = "changes"
+undo = "previous"
+reads_back = "afterglow status"
+usage = "bro afterglow resume"
+
+[[command]]
+path = "afterglow warmth"
+action = "screen.afterglow.warmth"
+summary = "how warm: 0 to 100, more, less or max"
+safety = "changes"
+undo = "previous"
+reads_back = "afterglow status"
+usage = "bro set afterglow to 40 percent"
+examples = [["bro set afterglow to 40 percent", "a mild warmth"], ["bro afterglow all the way", "as warm as it goes"]]
+args = [{ name = "VALUE", values = [["more", "ten percent warmer"], ["less", "ten percent cooler"], ["max", "as warm as it goes"]], summary = "a number from 0 to 100, or more, less, max" }]
+
+[[command]]
+path = "afterglow softness"
+action = "screen.afterglow.softness"
+summary = "how much the light dims: follows warmth, softer, or 0 to 100"
+safety = "changes"
+undo = "previous"
+reads_back = "afterglow status"
+usage = "bro softer afterglow"
+args = [{ name = "VALUE", summary = "softer, less soft, a number from 0 to 100, or follows warmth" }]
+
+[[command]]
+path = "afterglow every"
+action = "screen.afterglow.every_evening"
+summary = "come on by itself every evening (or stop doing that)"
+safety = "changes"
+undo = "screen.afterglow.every_evening"
+reads_back = "afterglow status"
+usage = "bro afterglow every evening"
+args = [{ name = "WORDS", optional = true, summary = "say every evening, or every evening off" }]
+
+[[command]]
+path = "afterglow schedule"
+action = "screen.afterglow.schedule"
+summary = "follow set evening times, or sunset to sunrise"
+safety = "changes"
+undo = "previous"
+reads_back = "afterglow status"
+usage = "bro afterglow at sunset"
+args = [{ name = "KIND", summary = "at sunset, or at set times" }]
+
+[[command]]
+path = "afterglow times"
+action = "screen.afterglow.times"
+summary = "when the evening starts and ends"
+safety = "changes"
+undo = "previous"
+reads_back = "afterglow status"
+usage = "bro afterglow from 9pm to 7am"
+examples = [["bro afterglow from 9pm to 7am", "evening and morning"]]
+args = [{ name = "EVENING", summary = "when it comes on, like 9pm" }, { name = "MORNING", summary = "when it goes off, like 7am" }]
+
+[[command]]
+path = "afterglow place"
+action = "screen.afterglow.place"
+summary = "pick a city (or latitude and longitude) for sunset times"
+safety = "changes"
+undo = "previous"
+reads_back = "afterglow status"
+usage = "bro afterglow at sunset in lisbon"
+body = """
+Looks the city up in the list that ships with BrOS (no network) and switches to the sunset schedule. If two cities share a
+name, it lists them and asks you to add the country, like `portland oregon`. The place is kept for Afterglow only; it is not
+shared with the weather or anything else.
+"""
+examples = [["bro afterglow at sunset in lisbon", "sunset times for Lisbon"]]
+args = [{ name = "PLACE", optional = true, summary = "a city, or latitude and longitude; nothing says the current place" }]
+
+[[command]]
+path = "afterglow status"
+action = "screen.afterglow.status"
+summary = "what Afterglow is doing now"
+safety = "read"
+usage = "bro afterglow status"
+
+[[command]]
+path = "afterglow why"
+action = "screen.afterglow.why"
+summary = "why the screen looks orange"
+safety = "read"
+usage = "bro afterglow why"
+
+# ---------------------------------------------------------------------------------------------- phrases
+[[phrase]]
+say = ["afterglow on", "turn on (the) afterglow", "turn (the) afterglow on", "night light on", "turn on (the) night light", "turn (the) night light on", "turn on night light", "warmer screen at night", "no blue light", "blue light filter on", "turn on blue light filter", "warm up my screen", "flux", "flux on", "f.lux", "f.lux on", "turn on flux", "start flux"]
+run = "afterglow on"
+theme = "screens"
+summary = "warm the screen now"
+
+[[phrase]]
+say = ["afterglow off", "turn off (the) afterglow", "turn (the) afterglow off", "turn (the) night light off", "turn off night light", "stop (the) afterglow", "night light off", "turn off (the) night light", "no night light", "no afterglow", "normal colors", "true colors please", "blue light filter off", "flux off", "f.lux off", "turn off flux", "stop flux"]
+run = "afterglow off"
+theme = "screens"
+summary = "back to true colors"
+
+[[phrase]]
+say = ["afterglow off until tomorrow|tonight|morning", "no afterglow tonight", "skip afterglow tonight", "not tonight afterglow"]
+run = "afterglow off"
+theme = "screens"
+summary = "off now; a scheduled Afterglow comes back the next evening"
+
+[[phrase]]
+say = ["afterglow always on", "keep (the) afterglow on", "afterglow all the time", "keep my screen warm"]
+run = "afterglow always on"
+theme = "screens"
+summary = "warm until you turn it off"
+
+[[phrase]]
+say = ["more afterglow", "afterglow more", "warmer screen", "make (the) screen warmer", "afterglow warmer", "night light warmer", "make it warmer", "more warm", "turn up (the) afterglow"]
+run = "afterglow warmth more"
+theme = "screens"
+summary = "ten percent warmer"
+
+[[phrase]]
+say = ["less afterglow", "afterglow less", "cooler screen", "make (the) screen cooler", "afterglow cooler", "night light cooler", "make it cooler", "less warm", "turn down (the) afterglow"]
+run = "afterglow warmth less"
+theme = "screens"
+summary = "ten percent cooler"
+
+[[phrase]]
+say = ["afterglow all the way", "afterglow max", "max afterglow", "full afterglow", "as warm as it goes"]
+run = "afterglow warmth max"
+theme = "screens"
+summary = "as warm as it goes"
+
+[[phrase]]
+say = ["set afterglow to {number} percent", "set afterglow to {number}", "afterglow to {number}", "afterglow at {number} percent", "set (the) warmth to {number}", "set (the) screen warmth to {number}", "make afterglow {number} percent"]
+run = "afterglow warmth {number}"
+theme = "screens"
+summary = "set the warmth from 0 to 100"
+
+[[phrase]]
+say = ["pause afterglow for {duration}", "afterglow pause for {duration}", "turn off afterglow for {duration}", "afterglow off for {duration}"]
+run = "afterglow pause {duration}"
+theme = "screens"
+summary = "off for a while, then back to the plan"
+
+[[phrase]]
+say = ["afterglow for {duration}", "afterglow on for {duration}", "turn on afterglow for {duration}"]
+run = "afterglow on {duration}"
+theme = "screens"
+summary = "warm for a while, then back to the plan"
+
+[[phrase]]
+say = ["pause afterglow", "afterglow pause", "pause (the) night light"]
+run = "afterglow pause"
+theme = "screens"
+summary = "off for an hour"
+
+[[phrase]]
+say = ["resume afterglow", "stop the pause", "afterglow resume", "unpause afterglow", "bring back afterglow"]
+run = "afterglow resume"
+theme = "screens"
+summary = "drop any pause and follow the plan"
+
+[[phrase]]
+say = ["afterglow every evening", "night light every evening", "afterglow every night", "afterglow evenings", "afterglow every evening on", "warm my screen every evening", "warm (the) screen every evening|night", "turn on afterglow every evening"]
+run = "afterglow every evening on"
+theme = "screens"
+summary = "come on by itself every evening"
+
+[[phrase]]
+say = ["afterglow every evening off", "no afterglow every evening", "afterglow only when i say", "stop warming my screen every evening", "no automatic afterglow"]
+run = "afterglow every evening off"
+theme = "screens"
+summary = "stop coming on by itself"
+
+[[phrase]]
+say = ["afterglow from {text}", "afterglow evening from {text}", "afterglow every evening from {text}", "warm (the) screen from {text}"]
+run = "afterglow times {text}"
+theme = "screens"
+summary = "set when the evening starts and ends"
+
+[[phrase]]
+say = ["afterglow at sunset in {text}", "afterglow at sunset at {text}", "afterglow at sunset for {text}", "afterglow sunset in {text}", "afterglow at sunset near {text}", "afterglow place {text}"]
+run = "afterglow place {text}"
+theme = "screens"
+summary = "follow the sun at a city (or latitude and longitude)"
+
+[[phrase]]
+say = ["afterglow at sunset", "afterglow with the sun", "afterglow at dusk"]
+run = "afterglow schedule sun"
+theme = "screens"
+summary = "follow sunset and sunrise at your place"
+
+[[phrase]]
+say = ["afterglow at set times", "afterglow by the clock", "afterglow on a schedule"]
+run = "afterglow schedule evening"
+theme = "screens"
+summary = "follow the evening times you set"
+
+[[phrase]]
+say = ["softer afterglow", "afterglow softer", "make afterglow softer", "make (the) screen softer", "softer light at night"]
+run = "afterglow softness softer"
+theme = "screens"
+summary = "twenty percent softer"
+
+[[phrase]]
+say = ["less soft afterglow", "afterglow less soft", "make afterglow less soft", "harder afterglow"]
+run = "afterglow softness less soft"
+theme = "screens"
+summary = "twenty percent less soft"
+
+[[phrase]]
+say = ["afterglow softness matched", "match afterglow softness to warmth", "afterglow soft to match"]
+run = "afterglow softness matched"
+theme = "screens"
+summary = "softness follows warmth"
+
+[[phrase]]
+say = ["set afterglow softness to {number}", "afterglow softness {number}"]
+run = "afterglow softness {number}"
+theme = "screens"
+summary = "set the softness from 0 to 100"
+
+[[phrase]]
+say = ["what is afterglow doing", "afterglow status", "is afterglow on", "is (the) night light on", "how is afterglow"]
+run = "afterglow status"
+theme = "screens"
+risk = "read"
+summary = "what Afterglow is doing now"
+
+[[phrase]]
+say = ["why is my screen orange|yellow|red|warm|amber", "why does my screen look orange|yellow|red|warm", "why is the screen so orange|yellow|warm", "why is afterglow on"]
+run = "afterglow why"
+theme = "screens"
+risk = "read"
+summary = "what is coloring the screen"

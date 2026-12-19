@@ -1,0 +1,51 @@
+{
+  "foomatic-db": {
+    "filename": "foomatic-db-3:20260904-1-any.pkg.tar.zst",
+    "sha256": "7c3cfae1de55674f198ed86692feb7e1b9cb36fd4aea2f5f6f4e4d692d129a16",
+    "size": 766432,
+    "licenses": [
+      "GPL-2.0-or-later",
+      "MIT"
+    ],
+    "source": "http://www.linuxprinting.org/foomatic.html"
+  },
+  "foomatic-db-ppds": {
+    "filename": "foomatic-db-ppds-3:20260904-1-any.pkg.tar.zst",
+    "sha256": "3868603ba7855c1668ee5c0d644055ad563cf296fe4bd41875f0f7bfa2e4e1d6",
+    "size": 51013672,
+    "licenses": [
+      "GPL-2.0-or-later",
+      "MIT"
+    ],
+    "source": "http://www.linuxprinting.org/foomatic.html"
+  },
+  "gutenprint": {
+    "filename": "gutenprint-5.3.5-1-x86_64.pkg.tar.zst",
+    "sha256": "269dacef97366aa285e0e5de6f99b6998e7b16fe0dd0878bbf3de51f807c8007",
+    "size": 4953794,
+    "licenses": [
+      "GPL-2.0-or-later",
+      "LGPL-2.0-or-later",
+      "MIT AND GPL-3.0-or-later",
+      "Bison-exception-2.2"
+    ],
+    "source": "https://gimp-print.sourceforge.io/"
+  },
+  "hplip": {
+    "filename": "hplip-2:3.26.6-2-x86_64.pkg.tar.zst",
+    "sha256": "b89c4f88dc44385c6332cdac47544427475c1a37d8c14c3301fc12ce5048f635",
+    "size": 23770908,
+    "licenses": [
+      "GPL-2.0-or-later",
+      "MIT",
+      "BSD-3-Clause-HP",
+      "IJG",
+      "GPL-2.0-only",
+      "LGPL-2.1-or-later",
+      "BSD-2-Clause",
+      "LicenseRef-hplip",
+      "python-ldap"
+    ],
+    "source": "https://hplipopensource.com"
+  }
+}

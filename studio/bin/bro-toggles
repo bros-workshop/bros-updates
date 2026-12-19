@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# bro-help: open Toggles for Wi-Fi, Bluetooth, app volume and system settings
+set -eu
+dir=$(dirname "$(dirname "$(readlink -f "$0")")")
+exec python3 -IB "$dir/system_controls.py" toggles "$@"

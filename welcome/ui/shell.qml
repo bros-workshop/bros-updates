@@ -14,6 +14,8 @@ import "Glyphs.js" as G
 // The engine (`bro welcome serve`, Python) owns the option model and runs the owners' commands.
 ShellRoot {
     id: root
+    readonly property bool firstLogin: Quickshell.env("WELCOME_FIRST_FRAME") === "1"
+    property bool firstPaint: firstLogin
     property var routeIds: []
     property var statusMap: ({})
     property var chapterList: []
@@ -27,6 +29,7 @@ ShellRoot {
     property string sampleWant: ""          // "", "samples", "moves"
     property bool closing: false
     property bool demoOpen: false           // a "try it" surface this chapter opened (a lock screen preview) is up
+    property bool moreHere: false
     property int page: 0                    // the options page shown (long chapters page instead of clipping)
     property var pages: []                  // [{y, end, title}]
     property real pagerKeep: 0              // the pager's height this chapter visit: it only grows, so paging never reflows it
@@ -58,7 +61,7 @@ ShellRoot {
     }
     function boot() {
         Engine.call("state", {}, function (r) {
-            if (!r.ok) return;
+            if (!r.ok) { Engine.failure(r.error); return; }
             applyState(r);
             var want = Quickshell.env("WELCOME_CHAPTER");
             go(want && want !== "" ? want : r.resume);
@@ -80,37 +83,33 @@ ShellRoot {
         if (!id) return;
         Engine.call("goto", { chapter: id }, function () {});
         Engine.call("chapter", { chapter: id }, function (r) {
+            if (!r.ok && Engine.starting) { Engine.failure(r.error); return; }
             if (!r.ok) { say("couldn't open " + id + ": " + r.error, true); return; }
             if (cur !== id) { page = 0; pages = []; pagerKeep = 0; demoOpen = false; paginate.restart(); }
+            moreHere = false;
             ch = r.chapter;
+            Engine.opened();
             cur = id;
             toast = "";
             refreshState();
-            enter.restart();
+            // The new account already has the ring. Put the fully lit
+            // choices on its first frame instead of fading an empty card in.
+            if (firstPaint && id === "hello") content.opacity = 1;
+            else enter.restart();
             if (id === "done") { loadSummary(); appsView.refresh(); }
         });
     }
     function refresh() {
-        Engine.call("chapter", { chapter: cur }, function (r) { if (r.ok && cur === r.chapter.id) ch = r.chapter; });
+        Engine.call("chapter", { chapter: cur, more: moreHere }, function (r) { if (r.ok && cur === r.chapter.id) ch = r.chapter; });
     }
     function say(t, bad) { toast = t; toastBad = !!bad; toastTimer.restart(); }
-    // the engine never answered: say so and how to leave (Esc, the panic key and `bro welcome quit` work without it)
-    Timer {
-        interval: 8000; running: true
-        onTriggered: if (!Engine.ready || !root.ch) {
-            root.ch = { id: "hello", stage: "ring", kicker: "", title: "Welcome couldn't start its engine.", title_bro: "", title_plain: "",
-                        sub: "Press Esc to close it. `bro welcome --text` runs the same tour in a terminal; the log is in ~/.local/state/hyprbro/welcome/.",
-                        lilbro: "", options: [], changed: false };
-            root.cur = "hello"; content.opacity = 1;
-        }
-    }
     Timer { id: toastTimer; interval: 6000; onTriggered: root.toast = "" }
 
     function next() {
         if (cur === "hello" && (info.state || {}).route === "mike") {
-            say("riding it like Mike…");
+            say("applying BrOS picks…");
             Engine.call("picks_apply", {}, function (r) {
-                if (r.ok) say("rode it like Mike: " + r.applied.length + " BrOS picks" + (r.problems.length ? " (" + r.problems.length + " skipped)" : ""));
+                if (r.ok) say("applied the recommendations: " + r.applied.length + " BrOS picks" + (r.problems.length ? " (" + r.problems.length + " skipped)" : ""));
                 Engine.call("mark", { chapter: cur, status: "done" }, function () {});
                 refreshState(function () { go(root.routeIds[1]); });
             });
@@ -118,12 +117,12 @@ ShellRoot {
         }
         Engine.call("mark", { chapter: cur, status: "done" }, function () {});
         if (cur === "done" || isLast) { finish(); return; }
-        refreshState(function () { go(root.routeIds[root.routeIds.indexOf(root.cur) + 1]); });
+        refreshState(function () { go(root.info.nextStop); });
     }
     function skip() {
         Engine.call("mark", { chapter: cur, status: "skipped" }, function () {});
         if (isLast) { finish(); return; }
-        go(routeIds[idx + 1]);
+        refreshState(function () { go(root.info.nextStop); });
     }
     function back() { if (!isFirst) go(routeIds[idx - 1]); }
     function finish() {
@@ -137,6 +136,8 @@ ShellRoot {
     function quit() {
         if (quitting) return;
         quitting = true;
+        Engine.stopping = true;
+        if (!Engine.ready) { Qt.quit(); return; }
         quitLater.start();                               // never hang on a stuck engine
         Engine.call("release", { scope: "" }, function () { Engine.call("quit", {}, function () {}); Qt.quit() });
     }
@@ -144,13 +145,27 @@ ShellRoot {
     Timer { id: quitLater; interval: 2500; onTriggered: Qt.quit() }
     function closeDemo() { Engine.call("release", { scope: "chapter:" + root.cur }, function () {}); root.demoOpen = false }
 
+    function switchTour(value) {
+        Engine.call("local", { key: "route", value: value }, function (r) {
+            if (!r.ok) { say(r.error, true); return; }
+            refreshState(function () {
+                if (cur === "done" && info.nextStop !== "done") go(info.nextStop);
+                else {
+                    moreHere = false;
+                    page = 0;
+                    refresh();
+                }
+            });
+        });
+    }
     function pick(optId, value) {
+        if (optId === "route") { switchTour(value); return; }
         // optimistic: show it selected now, the owner's truth arrives with the refresh
         var c = JSON.parse(JSON.stringify(ch));
         for (var i = 0; i < c.options.length; i++) if (c.options[i].id === optId) c.options[i].current = value;
         ch = c;
         if (cur === "hello") {
-            var keyMap = { route: "route", guide: "guide", text_size: "text_size", motion: "motion" };
+            var keyMap = { guide: "guide", text_size: "text_size", motion: "motion" };
             Engine.call("local", { key: keyMap[optId], value: value }, function () {
                 refreshState(function () { if (optId === "guide") refresh(); });
             });
@@ -169,15 +184,21 @@ ShellRoot {
     }
     function tryIt(optId, value) {
         var o = ch.options.find(function (x) { return x.id === optId; });
-        if (o && o.try_action === "open-sample") { sampleA.visible = false; reopen.restart(); return; }
-        if (o && o.try_action === "close-sample") { sampleB.visible = false; reopenB.restart(); return; }
+        if (o && o.try_action === "open-sample") { reopen.restart(); return; }
+        if (o && o.try_action === "close-sample") { reopenB.restart(); return; }
         Engine.call("try", { chapter: cur, option: optId, value: value }, function (r) {
             if (!r.ok) say(r.error, true);
             else if (r.tried && cur === "wallpaper") say("trying it — Next keeps it, Back undoes it");
         });
     }
-    Timer { id: reopen; interval: 700; onTriggered: sampleA.visible = true }
-    Timer { id: reopenB; interval: 2600; onTriggered: sampleB.visible = true }
+    Timer { id: reopen; interval: 700 }
+    Timer { id: reopenB; interval: 2600 }
+    function openTour(id) {
+        Engine.call("action", { chapter: "done", option: id }, function (r) {
+            if (r.ok && r.pid > 0) root.quit();
+            else root.say("Couldn’t open the tour. Try again from Welcome.", true);
+        });
+    }
     function action(optId, then) {
         Engine.call("action", { chapter: cur, option: optId, then: then }, function (r) {
             if (!r.ok) say(r.error, true);
@@ -284,6 +305,7 @@ ShellRoot {
         var pills = [];
         for (var i = 0; i < scene.children.length; i++) if (scene.children[i].objectName === "occ:toast") add("toast", scene.children[i]);
         return { screen: { w: scene.ww, h: scene.hh }, chapter: root.cur, stage: root.stage, card: rectOf(card), docked: card.docked,
+                 sampleBeam: { x: sampleBeam.to.x, y: sampleBeam.to.y },
                  compact: card.compact, viewport: body.visible ? rectOf(body) : null, contentHeight: opts.height, pages: root.pages.length,
                  page: root.page, pageTitles: root.pages.map(function (q) { return q.title; }), occluders: occ, labels: labels,
                  apps: appsView.visible ? rectOf(appsView) : null, appsScrolls: !!appsFl && appsFl.contentHeight > appsFl.height + 2,
@@ -294,14 +316,19 @@ ShellRoot {
     }
 
     // ---------------------------------------------------------------- the overlay
+    // A normal first launch can go straight from Drop In to the controls.
+    // A slow engine still gets the existing loading and recovery screen.
+    Timer { id: slowStart; interval: 900; running: root.firstLogin && Engine.starting }
     PanelWindow {
         id: win
+        visible: !slowStart.running || Engine.failed
         color: "transparent"
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "bro-welcome"
-        WlrLayershell.keyboardFocus: root.stage === "ring" || root.stage === "apps" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: root.firstLogin && Engine.starting && !Engine.failed ? WlrKeyboardFocus.OnDemand
+                                    : root.stage === "ring" || root.stage === "apps" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
         screen: {
             var fm = Hyprland.focusedMonitor;
             for (var i = 0; i < Quickshell.screens.length; i++)
@@ -311,6 +338,8 @@ ShellRoot {
         mask: Region {
             item: card
             Region { item: rail }
+            Region { item: tourMenu }
+            Region { item: pause.visible ? pause : dimCatcher }
             Region { item: dimCatcher }
         }
 
@@ -321,10 +350,37 @@ ShellRoot {
             readonly property real ww: width
             readonly property real hh: height
 
+            // The layer exists well before it has a chapter. Report just
+            // the first swap with the controls fully visible, even in calm mode.
+            Connections {
+                target: scene.Window.window
+                enabled: root.firstPaint
+                function onFrameSwapped() {
+                    if (Engine.starting || !root.ch || !content.visible || content.opacity < 1 || root.quitting) return;
+                    // An engine that took long enough to show the loading
+                    // card can swap a frame before the route delegate exists.
+                    if (root.cur === "hello" && !root.leaves().some(function (item) {
+                        return item.opt && item.opt.id === "route" && item.width > 0 &&
+                               item.height > 0 && item.opacity === 1 && item.onPage;
+                    })) return;
+                    root.firstPaint = false;
+                    Engine.call("presented", {});
+                }
+            }
+
             Keys.onPressed: function (e) {
+                if (Engine.starting) {
+                    if (e.key === Qt.Key_Escape) root.quit();
+                    if (Engine.failed && (e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab)) return;
+                    e.accepted = true;
+                    return;
+                }
                 if ((e.modifiers & Qt.ControlModifier) && e.key === Qt.Key_Right || e.key === Qt.Key_PageDown) { root.next(); e.accepted = true; }
                 else if ((e.modifiers & Qt.ControlModifier) && e.key === Qt.Key_Left || e.key === Qt.Key_PageUp) { root.back(); e.accepted = true; }
                 else if ((e.modifiers & Qt.ControlModifier) && e.key === Qt.Key_Z) { root.undoChapter(); e.accepted = true; }
+                else if ((root.cur === "hello" || pause.visible) && (e.key === Qt.Key_Left || e.key === Qt.Key_Right)) {
+                    root.switchTour(e.key === Qt.Key_Left ? "quick" : "full"); e.accepted = true;
+                }
                 else if (e.key === Qt.Key_Escape) { pause.visible = !pause.visible; e.accepted = true; }
             }
 
@@ -347,9 +403,11 @@ ShellRoot {
             }
             Beam {
                 id: sampleBeam
-                visible: root.stage === "samples"
-                from: Qt.point(card.x + card.width, card.y + card.height * 0.42)
-                to: Qt.point(scene.ww * 0.47 + 18, scene.hh * 0.12 + 24)
+                pulseSize: 16
+                // Run along the empty seam between panes, outside both text areas.
+                visible: sampleA.visible && sampleB.visible && !enter.running
+                from: Qt.point(card.x + card.width, scene.hh * 0.485)
+                to: Qt.point(from.x + (scene.ww - from.x) * 0.16, from.y)
             }
             GestureGlyph {
                 visible: root.stage === "cube" && !!info.rig && info.rig.touchpad
@@ -380,6 +438,9 @@ ShellRoot {
             // tour opened is up (a move's window, a lock screen preview) the card docks to a pill at the screen edge.
             GlassCard {
                 id: card
+                // A slow first launch has its own spinner. Keep the desktop
+                // ring from showing through it while it waits for a chapter.
+                solid: root.firstLogin && Engine.starting
                 scanlines: root.scan
                 readonly property bool compact: scene.hh < 860
                 readonly property bool centered: root.stage === "ring"
@@ -399,21 +460,50 @@ ShellRoot {
                 width: docked ? Math.min(980, scene.ww - 80)
                        : centered ? Math.min(900, scene.ww - 120) : (wide ? scene.ww - (compact ? 100 : 140) : (strip ? Math.min(1120, scene.ww - 120)
                        : (root.stage === "plasma" ? 470 : Math.max(540, Math.min(660, scene.ww * 0.36)))))
-                height: docked ? pillH
+                readonly property bool split: root.stage === "samples"
+                height: docked ? pillH : split ? scene.hh * 0.85
                         : strip ? (compact ? 252 : 330)
                         : (centered ? Math.min(scene.hh - (compact ? 90 : 150), content.implicitHeight + 70) : scene.hh - (compact ? 112 : 160))
-                x: docked || centered || strip ? (scene.ww - width) / 2 : (compact ? 40 : 70)
-                y: docked ? dockY : strip ? scene.hh - height - (compact ? 74 : 96)
+                x: docked || centered || strip ? (scene.ww - width) / 2 : split ? 12 : (compact ? 40 : 70)
+                y: docked ? dockY : split ? scene.hh * 0.06 : strip ? scene.hh - height - (compact ? 74 : 96)
                    : (centered ? Math.max(compact ? 24 : 50, (scene.hh - 70 - height) / 2) : (compact ? 36 : 62))
                 opacity: root.closing ? 0 : 1
-                Behavior on width { SpringAnimation { spring: Theme.spring; damping: Theme.damping * 2; epsilon: 0.5 } }
-                Behavior on height { SpringAnimation { spring: Theme.spring; damping: Theme.damping * 2; epsilon: 0.5 } }
-                Behavior on x { SpringAnimation { spring: Theme.spring; damping: Theme.damping * 2; epsilon: 0.5 } }
-                Behavior on y { SpringAnimation { spring: Theme.spring; damping: Theme.damping * 2; epsilon: 0.5 } }
+                Behavior on width { enabled: !root.firstPaint; SpringAnimation { spring: Theme.spring; damping: Theme.damping * 2; epsilon: 0.5 } }
+                Behavior on height { enabled: !root.firstPaint; SpringAnimation { spring: Theme.spring; damping: Theme.damping * 2; epsilon: 0.5 } }
+                Behavior on x { enabled: !root.firstPaint; SpringAnimation { spring: Theme.spring; damping: Theme.damping * 2; epsilon: 0.5 } }
+                Behavior on y { enabled: !root.firstPaint; SpringAnimation { spring: Theme.spring; damping: Theme.damping * 2; epsilon: 0.5 } }
                 Behavior on opacity { NumberAnimation { duration: 500 } }
 
+                Column {
+                    anchors.centerIn: parent
+                    visible: Engine.starting
+                    enabled: Engine.starting
+                    spacing: 22
+                    Ring {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        size: card.compact ? 84 : 128
+                        RotationAnimator on rotation {
+                            running: Engine.starting && !Engine.failed && !Theme.calm
+                            from: 0; to: 360; duration: 2200; loops: Animation.Infinite
+                        }
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: Engine.failed ? "Welcome couldn’t open" : "Getting your desktop ready"
+                        color: Theme.hot; font.family: Theme.fontUi; font.pixelSize: card.compact ? 26 : 32; font.bold: true
+                    }
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: Engine.failed
+                        spacing: 12
+                        NeonButton { text: "Try again"; primary: true; onClicked: Engine.retry() }
+                        NeonButton { text: "Skip for now"; quiet: true; onClicked: root.quit() }
+                    }
+                }
                 Item {
                     id: content
+                    visible: !Engine.starting
+                    enabled: !Engine.starting
                     objectName: "card-content"
                     anchors.fill: parent
                     anchors.margins: card.docked ? 0 : (card.compact || card.strip ? 24 : Theme.pad)
@@ -500,12 +590,25 @@ ShellRoot {
                             lineHeight: 1.15
                             color: Theme.muted
                         }
+                        Chip {
+                            visible: !!root.ch && !!root.ch.hasMore
+                            text: root.moreHere ? "Essentials only" : "More here"
+                            glyph: G.g(root.moreHere ? "bolt" : "tune")
+                            selected: root.moreHere
+                            small: card.compact
+                            onClicked: {
+                                root.moreHere = !root.moreHere
+                                root.page = 0
+                                root.pagerKeep = 0
+                                root.refresh()
+                            }
+                        }
                         Row {
                             visible: root.cur === "hello" && !!root.info.rig
                             anchors.horizontalCenter: parent.horizontalCenter
                             spacing: 8
                             Repeater {
-                                model: root.info.rig ? [root.info.rig.tier + " rig", root.info.rig.touchpad ? "touchpad ✓" : "no touchpad: keys instead",
+                                model: root.info.rig ? [root.info.rig.tier === "potato" ? "lightweight setup" : root.info.rig.tier + " rig", root.info.rig.touchpad ? "touchpad ✓" : "no touchpad: keys instead",
                                                         root.info.rig.battery ? "laptop" : "desktop",
                                                         root.info.rig.monitors + (root.info.rig.monitors === 1 ? " screen" : " screens")] : []
                                 Rectangle {
@@ -608,6 +711,18 @@ ShellRoot {
                             width: body.width
                             spacing: card.compact ? 16 : 22
                             onHeightChanged: paginate.restart()
+                            NeonButton {
+                                id: continueFull
+                                visible: root.cur === "done" && (root.info.state || {}).route === "quick" && !!root.info.remainingFull
+                                text: "Continue with Full  ·  " + (root.info.remainingFull || 0) + " more stops"
+                                glyph: G.g("route")
+                                property bool pageable: true
+                                property string tab: ""
+                                readonly property real py: y
+                                opacity: root.onPg(continueFull) ? 1 : 0
+                                enabled: opacity > 0
+                                onClicked: root.switchTour("full")
+                            }
                             Summary { id: summaryView; visible: root.cur === "done"; width: opts.width; items: root.summary; property bool pageable: true; property string tab: ""
                                       readonly property real py: y
                                       opacity: root.onPg(summaryView) ? 1 : 0; onHeightChanged: paginate.restart() }
@@ -629,6 +744,7 @@ ShellRoot {
                                             property bool pageable: true
                                             property string tab: modelData.tab || ""
                                             readonly property real py: y + grp.y
+                                            moves: movesView.steps.length
                                             compact: card.compact
                                             maxHeight: body.height
                                             readonly property bool half: modelData.span === "half" && opts.width >= 760 || (modelData.layout === "chips" || modelData.type === "toggle") && !modelData.opt_in && !modelData.text
@@ -646,10 +762,15 @@ ShellRoot {
                                             }
                                             readonly property bool onPage: root.onPg(ovd)
                                             opacity: shown && onPage ? 1 : 0
-                                            enabled: onPage
+                                            enabled: onPage && shown
                                             property bool shown: false
-                                            Behavior on opacity { NumberAnimation { duration: Theme.fade } }
-                                            Component.onCompleted: showTimer.start()
+                                            Behavior on opacity { enabled: !root.firstPaint; NumberAnimation { duration: Theme.fade } }
+                                            Component.onCompleted: {
+                                                // Bright controls on the first frame, including
+                                                // the handoff from the delayed engine screen.
+                                                if (root.firstPaint) shown = true;
+                                                else showTimer.start();
+                                            }
                                             Timer { id: showTimer; interval: 120 + index * Theme.stagger; onTriggered: ovd.shown = true }
                                             onActiveFocusChanged: if (activeFocus && !onPage) root.pageOf(ovd)
                                             onHeightChanged: paginate.restart()
@@ -704,7 +825,8 @@ ShellRoot {
                         onVisibleChanged: if (visible) start()
                         onStepDone: (id, how) => { Engine.call("move", { step: id, status: how }, function () {}); if (how === "done" && lilbro.visible) lilbro.cheer() }
                         onWantSample: on => root.sampleWant = on ? "moves" : ""
-                        onFinished: { if (lilbro.visible) lilbro.cheer(); root.say("all ten. you're a local now.") }
+                        onFinished: if (lilbro.visible) lilbro.cheer()
+                        onContinueTour: root.next()
                     }
 
                     // docked for a chapter's demo (a lock screen preview): one line, and the way back
@@ -735,7 +857,7 @@ ShellRoot {
                     Item {
                         id: foot
                         objectName: "occ:foot"
-                        visible: !card.docked
+                        visible: !card.docked && !card.strip
                         anchors.bottom: parent.bottom
                         width: parent.width
                         height: visible ? 44 : 0
@@ -767,7 +889,7 @@ ShellRoot {
                             }
                             NeonButton {
                                 visible: root.stage === "apps"
-                                text: "pick Mike's"; glyph: G.g("star"); quiet: true
+                                text: "use BrOS picks"; glyph: G.g("star"); quiet: true
                                 onClicked: appsView.picksOnly()
                             }
                             NeonButton {
@@ -776,6 +898,14 @@ ShellRoot {
                                 text: "install " + tot.n + (tot.n === 1 ? " app · " : " apps · ") + appsView.fmt(tot.mb)
                                 enabled_: tot.n > 0 && !appsView.queued
                                 onClicked: appsView.install()
+                            }
+                            Repeater {
+                                model: root.cur === "hello" && root.ch ? root.ch.tours || [] : []
+                                NeonButton {
+                                    text: modelData === "house" ? "BrOS tour" : "Linux tutorial"
+                                    quiet: true
+                                    onClicked: root.openTour(modelData)
+                                }
                             }
                             // a chapter's own "try it" (Bouncer: the lock screen in a window, nothing locks)
                             Repeater {
@@ -822,6 +952,16 @@ ShellRoot {
                 id: rail
                 objectName: "occ:rail"
                 visible: root.stage !== "ring" && !root.closing && !card.docked
+                Chip {
+                    id: tourMenu
+                    anchors.right: parent.left
+                    anchors.rightMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    small: true
+                    text: ({ quick: "Quick", full: "Full" })[(root.info.state || {}).route] || "Tour"
+                    glyph: G.g("route")
+                    onClicked: pause.visible = true
+                }
                 chapters: root.chapterList
                 status: root.statusMap
                 current: root.cur
@@ -856,13 +996,25 @@ ShellRoot {
                 onVisibleChanged: if (visible) { movesView.pauseAll(); if (root.demoOpen) root.closeDemo() }
                 anchors.fill: parent
                 color: Theme.alpha(Theme.bg, 0.55)
+                MouseArea { anchors.fill: parent }
                 GlassCard {
-                    width: 520; height: 300
+                    width: 540; height: 360
                     anchors.centerIn: parent
                     Column {
                         anchors.fill: parent; anchors.margins: 30; spacing: 14
                         Text { text: "Take five."; font.family: Theme.fontUi; font.pixelSize: 34; font.weight: Font.Black; color: Theme.hot }
                         Text { width: parent.width; wrapMode: Text.WordWrap; text: "Quit any time — bro welcome picks up right here."; color: Theme.muted; font.family: Theme.fontUi; font.pixelSize: 15 }
+                        Row {
+                            spacing: 10
+                            Repeater {
+                                model: ["quick", "full"]
+                                Chip {
+                                    text: index ? "Full" : "Quick"
+                                    selected: (root.info.state || {}).route === modelData
+                                    onClicked: { root.switchTour(modelData); pause.visible = false }
+                                }
+                            }
+                        }
                         CheckBox {
                             text: "don't show this again at login"
                             checked: root.info.state ? root.info.state.dont_show_again !== false : true
@@ -899,8 +1051,9 @@ ShellRoot {
     }
 
     // ---------------------------------------------------------------- sample windows (real toplevels)
-    SampleWindow { id: sampleA; tag: "a"; heading: "glass check · active"; visible: !root.closing && (root.stage === "samples" || (root.stage === "moves" && root.sampleWant === "moves")) }
-    SampleWindow { id: sampleB; tag: "b"; heading: "glass check · in the back"; visible: !root.closing && root.stage === "samples" }
+    SampleWindow { id: sampleA; tag: "a"; visible: !root.closing && root.stage === "samples" && !reopen.running }
+    SampleWindow { id: sampleB; tag: "b"; visible: !root.closing && root.stage === "samples" && !reopenB.running }
+    SampleWindow { tag: "lesson"; visible: !root.closing && root.stage === "moves" && root.sampleWant === "moves" }
 
     // ---------------------------------------------------------------- a deck ride / Send change while open (hooks/deck, hooks/send)
     FileView {
@@ -915,7 +1068,12 @@ ShellRoot {
         path: Quickshell.env("WELCOME_STATE") + "/request.json"
         watchChanges: true
         printErrors: false
-        onFileChanged: { reload(); try { var r = JSON.parse(text()); if (r.chapter) root.go(r.chapter); } catch (e) {} }
+        onFileChanged: reload()
+        onLoaded: {
+            const r = JSON.parse(text())
+            if (r.route) root.switchTour(r.route)
+            if (r.chapter && r.chapter !== root.cur) root.go(r.chapter)
+        }
     }
 
     // ---------------------------------------------------------------- test / automation handle (qs ipc call welcome …)

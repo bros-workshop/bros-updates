@@ -7,6 +7,7 @@
 set -uo pipefail
 : "${HYPRBRO_ROOT:?}" "${HYPRBRO_USER:?}"
 [ "$(id -u)" = 0 ] || { echo "root-hooks: must run as root" >&2; exit 1; }
+/usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/root_guard.py" || exit 1
 args=()
 [ "${1:-}" = --uninstall ] && { args=(--uninstall); shift; }
 fails=0

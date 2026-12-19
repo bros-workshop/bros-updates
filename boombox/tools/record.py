@@ -5,6 +5,7 @@
     boombox/tools/record.py neutral    the Neutral Voice lines
     boombox/tools/record.py mouth      Schwomp, the mouth sounds pack: every cue, blips included
     boombox/tools/record.py schwomp    the same pack by its name
+    boombox/tools/record.py bruddy board-roll   three material takes and a prepared loop
     boombox/tools/record.py bro lock   only the named cues (again, or for the first time)
 
 For each cue it shows the line and how long it may run. Enter starts recording, Enter stops. The take is trimmed to
@@ -104,13 +105,13 @@ def limit(event):
     return 0.149 if event in QUIET else LIMITS.get(event, 1.25)
 
 
-def capture(raw):
+def capture(raw, *, prompt="Say the line"):
     """Record the default microphone to `raw` (48 kHz mono) between two presses of Enter."""
     input("      Enter to start recording…")
     proc = subprocess.Popen(["pw-record", "--rate", "48000", "--channels", "1", "--format", "s16", str(raw)],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        input("      ● recording. Say the line, then Enter.")
+        input(f"      ● recording. {prompt}, then Enter.")
     finally:
         proc.send_signal(signal.SIGINT)
         try:
@@ -211,7 +212,60 @@ def take(event, line, folder, words=True):
             line = input("      New words: " if words else "      Note: ").strip() or line
 
 
+def bruddy_takes(cues):
+    from render_bruddy import RECIPES, prepare_recording
+
+    if not cues or any(cue not in RECIPES and cue != "board-roll" for cue in cues):
+        sys.exit("Name a Little Bro cue: " + " ".join((*RECIPES, "board-roll")))
+    if len(set(cues)) != len(cues):
+        sys.exit("Name each requested cue once.")
+    if not all(shutil.which(tool) for tool in ("pw-record", "pw-play", "ffmpeg")):
+        sys.exit("Recording needs pw-record, pw-play, and ffmpeg.")
+    folder = Path.home() / "Music" / "BrOS foley takes" / "bruddy"
+    raw_dir = folder / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Raw and prepared Little Bro takes go to {folder}.")
+    try:
+        for cue in cues:
+            for index in (1, 2, 3):
+                name = f"{cue}-{index}.wav"
+                final = folder / name
+                if final.exists():
+                    print(f"Kept {name} already.")
+                    continue
+                trial = folder / f".trial-{name}"
+                raw = raw_dir / name
+                while True:
+                    print(f"  {cue}, take {index} of 3")
+                    capture(raw, prompt="Make the sound")
+                    try:
+                        prepare_recording(trial, cue, raw)
+                    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                        print(error)
+                        answer = input("      Enter to try again · s skip · q stop: ").strip().lower()
+                    else:
+                        while True:
+                            answer = input("      Enter keep · r again · p play · s skip · q stop: ").strip().lower()
+                            if answer != "p":
+                                break
+                            play(trial)
+                        if not answer:
+                            trial.replace(final)
+                            break
+                    trial.unlink(missing_ok=True)
+                    if answer == "s":
+                        break
+                    if answer == "q":
+                        raise KeyboardInterrupt
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped. Kept takes are saved.")
+    print("Copy the approved, numbered WAVs into boombox/packs/bruddy to replace their matching takes.")
+
+
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "bruddy":
+        bruddy_takes(argv[2:])
+        return
     if len(argv) < 2 or argv[1] not in PACKS:
         sys.exit(__doc__)
     words = PACKS[argv[1]][1] is not MOUTH

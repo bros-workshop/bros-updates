@@ -8,10 +8,10 @@
 # bro shelf get --json            read the four Noctalia plugin preferences as JSON
 # bro shelf get --studio-json     also resolve the active profile’s inherited island event list
 # bro shelf unset KEY               back to the deck's value
-# bro shelf skin segments|hearts|potion
+# bro shelf skin boost|hearts|coins|ammo|reactor|segments|potion|slashes
 # bro shelf colors deck|heat|accent [METER]   whole bar, or one meter (cpu gpu ram temp disk swap net watts)
 # bro shelf viz on|off              LED spectrum next to the media widget (full-send only; still when silent)
-# bro shelf profile cockpit|hud|island
+# bro shelf profile cockpit|hud|island|arcade|neon
 # bro shelf timer 25m [label]       island timer      bro shelf demo volume|media|notify|...   show a card
 # bro shelf try notification        send one real, transient test notification through Noctalia (no history)
 #                                   --or-demo: the island's demo card instead unless the Prism toast owns them
@@ -27,16 +27,33 @@ export HYPRBRO_COMPONENT=topshelf
 
 edit() { # python op key [value]
     ts_guard
-    python3 -I - "$TS_LOCAL" "$TS_COMP/tools/gen-noctalia.py" "$@" <<'PY'
-import json, runpy, sys
+    python3 -I - "$TS_LOCAL" "$TS_COMP/tools/gen-noctalia.py" "$HYPRBRO_DECK" "$@" <<'PY'
+import fcntl, hashlib, json, os, runpy, sys, tempfile
 from pathlib import Path
-path, generator, op, key, *args = sys.argv[1:]
+path, generator, deck, op, key, *args = sys.argv[1:]
 p = Path(path)
+p.parent.mkdir(parents=True, exist_ok=True)
+# Serialize all Shelf writers. A reviewed change must still match the saved
+# choice (including absence) and the Deck when the writer holds this lock.
+lock = os.open(p.with_suffix(".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+fcntl.flock(lock, fcntl.LOCK_EX)
+if p.is_symlink():
+    sys.exit("bro shelf: check the link at topshelf.json before editing.")
 try:
     d = json.loads(p.read_text())
-except (OSError, ValueError):
+    if not isinstance(d, dict):
+        raise ValueError
+except FileNotFoundError:
     d = {}
-if op in ("set", "merge"):
+except (OSError, ValueError):
+    sys.exit("bro shelf: could not read the saved choices. Check topshelf.json before editing.")
+if expected := os.getenv("HYPRBRO_SHELF_EXPECTED"):
+    prior = [d[key]] if key in d else []
+    actual = [key, prior, hashlib.sha256(Path(deck).read_bytes()).hexdigest()]
+    if json.dumps(actual) != expected:
+        print("bro shelf: the Deck or saved choice changed. Review it again.", file=sys.stderr)
+        sys.exit(75)  # No write. A caller must leave the newer choice alone.
+if op in ("set", "merge", "hearts"):
     raw = args[0]
     try:
         val = json.loads(raw)
@@ -50,6 +67,8 @@ if op in ("set", "merge"):
         d.setdefault(key, {}).update(val)
     else:
         d[key] = val
+        if op == "hearts":
+            d["battery_skin"] = "hearts"
 else:
     d.pop(key, None)
 # one source of truth for who shows notifications: the island's "notifications" chip is notify_style = island
@@ -64,8 +83,14 @@ elif key == "notify_style" and isinstance(events, list):
         events.append("notifications")
     elif d.get("notify_style") != "island" and "notifications" in events:
         events.remove("notifications")
-p.parent.mkdir(parents=True, exist_ok=True)
-p.write_text(json.dumps(d, indent=2) + "\n")
+with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, prefix=".topshelf-", delete=False) as out:
+    temp = Path(out.name)
+    try:
+        out.write(json.dumps(d, indent=2) + "\n")
+        out.close()
+        temp.replace(p)
+    finally:
+        temp.unlink(missing_ok=True)
 print(json.dumps(d, indent=2))
 PY
     "$TS_COMP/hooks/deck" "$HYPRBRO_DECK"
@@ -159,6 +184,8 @@ if key == "--studio-json":
     if sys.argv[7] != "1":
         values["prism_controls_notice"] = "Saved for Prism. Applying these controls requires the BrOS Noctalia build with Prism controls."
     profile = ts.get("profile", "cockpit")
+    for name, default in generator["LAYOUT_DEFAULTS"].get(profile, {}).items():
+        values[name] = ts.get(name, default)
     events = generator["ISLAND_EVENTS"]
     plan = generator["notify_plan"](ts, sys.argv[5] == "1", generator["island_owns_now"](sys.argv[6]))
     values["inherited_island_events"] = generator["island_events_for"](
@@ -176,12 +203,13 @@ PYPREFS
         ;;
     set) [ $# -eq 2 ] || bro_die "usage: bro shelf set KEY VALUE"; edit set "$1" "$2" ;;
     unset) [ $# -eq 1 ] || bro_die "usage: bro shelf unset KEY"; edit unset "$1" ;;
-    skin) case "${1:-}" in segments | hearts | potion) edit set battery_skin "$1" ;; *) bro_die "skins: segments hearts potion" ;; esac ;;
+    skin) [ $# -eq 1 ] || bro_die "usage: bro shelf skin SKIN"; edit set battery_skin "$1" ;;
+    hearts) [ $# -eq 1 ] || bro_die "usage: bro shelf hearts three|five"; edit hearts battery_hearts "$1" ;;
     colors)
         case "${1:-}" in deck | heat | accent) ;; *) bro_die "colors: deck heat accent" ;; esac
         if [ -n "${2:-}" ]; then edit merge meter_color_overrides "{\"$2\": \"$1\"}"; else edit set meter_colors "$1"; fi ;;
     viz) case "${1:-}" in on) edit set viz true ;; off) edit set viz false ;; *) bro_die "usage: bro shelf viz on|off" ;; esac ;;
-    profile) case "${1:-}" in cockpit | hud | island) edit set profile "$1" ;; *) bro_die "profiles: cockpit hud island" ;; esac ;;
+    profile) case "${1:-}" in cockpit | hud | island | arcade | neon) edit set profile "$1" ;; *) bro_die "profiles: cockpit hud island arcade neon" ;; esac ;;
     timer) [ $# -ge 1 ] || bro_die "usage: bro shelf timer 25m [label]"; ts_live || bro_die "Noctalia is not running"
         noctalia msg plugin "$TS_ID:pulse" all timer "$*" ;;
     send-panel)

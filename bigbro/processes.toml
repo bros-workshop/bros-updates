@@ -1,0 +1,2535 @@
+# What every running program is, in words a friend would use. Big Bro and the process overview read this file.
+#
+# match   Lower-case process names. "*" may end a name. An exact name beats a "*", and the longest "*" wins.
+#         Linux cuts a process's short name to 15 characters, so long names are listed whole and cut.
+# name    What to call it.
+# what    What it is and what it does for the person.
+# plural  Say "they" and "are" instead of "it" and "is".
+# group   Show everything in the group as one row, added together. The entry whose name is the group
+#         gives that row its description.
+
+# ---- BrOS: what you see and use ----
+
+[[process]]
+match = ["noctalia", "bro-shelf", "bro-bar", "bro-customize"]
+name = "Top Shelf"
+what = "The bar along the edge of the screen, and everything that slides out of it: the launcher, the panels, notifications and volume pop-ups. It hangs the wallpaper too."
+group = "Top Shelf"
+
+[[process]]
+match = ["noctalia-pam-helper", "noctalia-pam-he"]
+name = "Top Shelf’s Password Checker"
+what = "Checks the password you type into one of the desktop’s own prompts."
+group = "Top Shelf"
+
+[[process]]
+match = ["watch-updates.py", "watch-updates.p"]
+name = "Update Lookout"
+what = "Lights the badge on the bar when a new BrOS release is ready."
+group = "Top Shelf"
+
+[[process]]
+match = ["customize-model.py", "customize-model", "customize-picker.py", "customize-picke", "shelf-preview.py",
+         "shelf-preview.p", "prism-preview.py", "prism-preview.p"]
+name = "Customize Painters"
+what = "Read your settings and paint the little pictures on the Customize pages."
+plural = true
+group = "Top Shelf"
+
+[[process]]
+match = ["qs", "quickshell"]
+name = "BrOS Window Painters"
+what = "Draw the windows BrOS makes itself, including Studio, Hardware, Welcome and Big Bro."
+plural = true
+
+[[process]]
+match = ["bro-studio"]
+name = "BrOS Studio"
+what = "The showroom for your desktop. Browse looks, sounds and effects, take one for a spin, and keep what you like."
+
+[[process]]
+match = ["bro-hardware"]
+name = "Hardware"
+what = "Shows everything plugged into or built into this computer, with the controls each device supports."
+
+[[process]]
+match = ["bro-toggles"]
+name = "Toggles"
+what = "The quick settings window, with Wi-Fi, Bluetooth, app volume and the rest of the switches."
+
+[[process]]
+match = ["bro-bigbro"]
+name = "Big Bro"
+what = "The investigator. Ask him why the fan is loud or what is filling the disk and he goes and looks."
+group = "Big Bro"
+
+[[process]]
+match = ["crystal"]
+name = "Big Bro’s Crystal"
+what = "Draws the glowing crystal in Big Bro’s window, one frame at a time."
+group = "Big Bro"
+
+[[process]]
+match = ["bro-desktop-pet"]
+name = "Little Bro"
+what = "Your desk pet. He strolls along the bar, perches on window edges and finds things to do."
+group = "Little Bro"
+
+[[process]]
+match = ["surface"]
+name = "Little Bro’s Body"
+what = "Puts Little Bro on the screen. Your clicks go straight through him."
+group = "Little Bro"
+
+[[process]]
+match = ["bro-tutorial"]
+name = "Walk Through"
+what = "Linux 101 with Bruddy, played as a short film on your own desktop."
+
+[[process]]
+match = ["bro-welcome"]
+name = "Welcome"
+what = "Bruddy’s first tour of BrOS. Pick apps, a look and some sounds, and learn the moves."
+
+[[process]]
+match = ["bro-pad"]
+name = "Pad"
+what = "A yellow legal pad that floats over your work. Write on it, tear off pages, and find the torn ones again later."
+
+[[process]]
+match = ["bro-apps"]
+name = "Apps"
+what = "Finds, installs and removes apps. This is where you get Discord, Spotify and the rest."
+
+[[process]]
+match = ["hyprbro-arcade", "bro-arcade"]
+name = "BrOS Arcade"
+what = "Five games made for BrOS, with high scores and gamepad support. Bruddy Survivors is in here."
+
+[[process]]
+match = ["bro-dictionary"]
+name = "Dictionary"
+what = "Looks up definitions and word origins without the internet. Super+G, then “def serendipity”."
+
+[[process]]
+match = ["bro-mixer"]
+name = "Mixer"
+what = "Gives every app its own volume and its own speaker, and remembers both. It can move Discord to your headset for an hour and then move it back."
+
+[[process]]
+match = ["bro-afterglow"]
+name = "Afterglow"
+what = "Warms the screen and softens its light in the evening."
+
+[[process]]
+match = ["bro-boombox", "bro-sound"]
+name = "Boombox"
+what = "Plays the desktop’s sounds: chimes, board pops, jazz vibes or tube hum, whichever pack you picked."
+
+[[process]]
+match = ["bro-notices", "bros-notices", "bros-notice-send", "bros-notice-sen", "bros-notices-surface",
+         "bros-notices-su"]
+name = "System Notices"
+what = "Delivers BrOS’s own messages as cards in the corner, with what happened and what to do next."
+group = "System Notices"
+
+[[process]]
+match = ["pipeup"]
+name = "Pipe Up"
+what = "Shows the BrOS card that asks you for a line of text or a password, then hands your answer to whoever asked."
+
+[[process]]
+match = ["bro-bluetooth"]
+name = "Bluetooth Matchmaker"
+what = "Finds, pairs, connects and forgets Bluetooth devices by name for the Bluetooth panel and the bro command."
+
+[[process]]
+match = ["bro-controller", "controller-layout", "controller-layo", "hid-layout"]
+name = "Controller Mechanic"
+what = "Swaps the A and B buttons on a game controller, for every game at once, and remembers a layout for each controller."
+
+[[process]]
+match = ["bro-zone", "hyprbro-zone"]
+name = "Zone"
+what = "Notices when you have walked away. It plays the screensaver, locks up and turns the screen off."
+
+[[process]]
+match = ["bouncer", "hyprbro-bouncer-watch", "hyprbro-bouncer", "bro-lock", "bro-password"]
+name = "Bouncer"
+what = "Your lock screen, working the door. It steps in when you lock up, close the lid or put the computer to sleep."
+
+[[process]]
+match = ["hyprbro-peace", "bro-peace"]
+name = "Peace Out"
+what = "The power menu. It asks apps to close, plays the send-off, then shuts down, restarts, sleeps or logs you out."
+
+# ---- BrOS: looks and motion ----
+
+[[process]]
+match = ["cursor-fluid", "bro-fluid", "bro-mouse", "bro-plasma", "cursor-fluid-toggle", "cursor-fluid-to"]
+name = "Fluid"
+what = "Paints whatever follows your pointer: swirling plasma, falling code, fire or fog, depending on your Deck."
+
+[[process]]
+match = ["rain", "bro-rain"]
+name = "Rain Check"
+what = "Makes it rain on your wallpaper. Hackerman gets green code and Gamer Girl gets cherry blossoms."
+
+[[process]]
+match = ["bro-longboard", "bro-wallpaper"]
+name = "LongBoard"
+what = "Switches Decks. One pick changes the wallpaper, borders, glass and colors, then tells the rest of BrOS to match."
+
+[[process]]
+match = ["bro-window"]
+name = "Window Stylist"
+what = "Sets the shape, glass and border of every window, with presets to try."
+
+[[process]]
+match = ["bro-drip", "bro-fx"]
+name = "Drip"
+what = "Decides how windows arrive and leave. Stardust on the way in and fire on the way out, unless you chose otherwise."
+
+[[process]]
+match = ["bro-kickflip", "bro-cube"]
+name = "Kickflip"
+what = "Settings for the 3D cube that turns when you change workspaces."
+
+[[process]]
+match = ["bro-pacer", "bro-border"]
+name = "Pacer"
+what = "Turns the rainbow border on the active window, at a steady pace that saves the graphics chip some work."
+
+[[process]]
+match = ["bro-fit", "bro-icons", "bro-cursor", "bro-style", "hyprbro-fit-icons", "hyprbro-fit-ico",
+         "hyprbro-fit-launchers", "hyprbro-fit-lau"]
+name = "Fit"
+what = "The wardrobe department. It dresses icons, cursors, fonts and app themes to match your Deck, including icons for apps you just installed."
+
+[[process]]
+match = ["bro-zalgo"]
+name = "Zalgo Scribe"
+what = "Turns ordinary words into creepy dripping ones. On purpose."
+
+[[process]]
+match = ["hyprbro-entrance", "hyprbro-entranc"]
+name = "Desktop Curtain Raiser"
+what = "Plays the opening shot when you sign in: the ring grows and your desktop appears through it."
+
+[[process]]
+match = ["bro-dropin", "bro-boot"]
+name = "Drop In"
+what = "Looks after the startup show, from the boot menu and splash to the sign-in screen."
+
+[[process]]
+match = ["boot-metrics", "hyprbro-boot-metrics", "hyprbro-boot-me"]
+name = "Boot Gauge Reader"
+what = "Feeds live processor and memory numbers to the startup screen."
+
+[[process]]
+match = ["bro-show"]
+name = "Show Off"
+what = "Plays the BrOS demo reel with the real effects. Press any key to end it."
+group = "Show Off"
+
+[[process]]
+match = ["presenter", "stagehand"]
+name = "Show Off’s Stage Crew"
+what = "Run the show from backstage. One puts it on your screen and the other moves its pretend mouse."
+plural = true
+group = "Show Off"
+
+[[process]]
+match = ["bro-lift", "lift-helper"]
+name = "Lift"
+what = "Measures how many watts each desktop effect costs. Bro, do you even lift?"
+
+# ---- BrOS: running the place ----
+
+[[process]]
+match = ["bro", "bro-say", "bro-what", "bro-why", "bro-how", "bro-where", "bro-palette", "bro-lingo",
+         "bro-keys", "bro-get", "bro-set", "bro-list", "bro-reset", "bro-try"]
+name = "The bro command"
+what = "Takes plain English in the terminal. Ask “bro why is my fan loud”, or tell it “bro turn off the fire for kitty”."
+
+[[process]]
+match = ["bro-battery", "bro-heat", "bro-hogs", "bro-load", "bro-sup", "bro-rig"]
+name = "Checkup Nurse"
+what = "Reads the battery, temperatures and busiest programs to answer a question about how the computer is doing."
+
+[[process]]
+match = ["bro-undo", "bro-oops", "bro-changes"]
+name = "Undo"
+what = "Remembers what changed on the desktop and how to put it back."
+
+[[process]]
+match = ["bro-kill"]
+name = "App Closer"
+what = "Closes a stuck app by name, after asking you first."
+
+[[process]]
+match = ["bro-term"]
+name = "Terminal Opener"
+what = "Opens the glassy BrOS terminal with a piece of art sized to fit the window."
+
+[[process]]
+match = ["hyprbro-sendd", "bro-sendd", "bro-send"]
+name = "Send"
+what = "Picks the power level. Full Send on the charger, Chill on battery, and Locked In when a game is running."
+
+[[process]]
+match = ["hyprbro-update", "bro-update"]
+name = "BrOS Update Crew"
+what = "Check once a day for a new signed BrOS release, and install one when you say go."
+plural = true
+
+[[process]]
+match = ["bro-install", "bro-uninstall"]
+name = "BrOS Installer"
+what = "Sets up the BrOS desktop piece by piece, or takes it back out."
+
+[[process]]
+match = ["bro-doctor"]
+name = "BrOS Doctor"
+what = "Gives every part of BrOS a checkup and names anything that is off."
+
+[[process]]
+match = ["bro-bail", "bro-unbail"]
+name = "Bail"
+what = "The panic key. It strips the desktop to the plain essentials until you say “bro unbail”."
+
+[[process]]
+match = ["bro-pin"]
+name = "Pin"
+what = "Keeps the window effects matched to the exact version of Hyprland you have, and rebuilds them when it changes."
+
+[[process]]
+match = ["bro-spot"]
+name = "Spotter"
+what = "Sizes up the computer at sign-in, from graphics and screens to power and inputs, so effects can suit what is there."
+
+[[process]]
+match = ["bro-hooks", "bro-crew"]
+name = "BrOS Messenger"
+what = "Passes news around the house. When you change Decks or power levels, it tells every part of BrOS that cares."
+
+[[process]]
+match = ["bro-session"]
+name = "Desktop Opener"
+what = "Runs the first chores after you sign in, such as checking which screens are connected."
+
+[[process]]
+match = ["bro-roam"]
+name = "Roam"
+what = "Moves you to a stronger access point on the same Wi-Fi network as you walk around."
+
+[[process]]
+match = ["bro-signin"]
+name = "Wi-Fi Sign-in Finder"
+what = "Opens the sign-in page when you join hotel or café Wi-Fi."
+
+[[process]]
+match = ["bro-privacy"]
+name = "Privacy Officer"
+what = "Lists what the desktop sends over the internet and lets you choose."
+
+[[process]]
+match = ["bro-shortcuts"]
+name = "Shortcut Keeper"
+what = "Switches between the old and new BrOS keyboard shortcuts, and keeps your own edits."
+
+[[process]]
+match = ["bro-workspaces"]
+name = "Workspace Planner"
+what = "Sets how many numbered workspaces BrOS keeps ready."
+
+[[process]]
+match = ["bro-signal", "bro-report", "hyprbro-report@*"]
+name = "Bro Signal"
+what = "Sends the BrOS team a health report from this computer, if you turned that on. You can read the report first."
+
+[[process]]
+match = ["bro-ticket", "hyprbro-tickets-retry", "hyprbro-tickets"]
+name = "Support Clerk"
+what = "Packages up a problem you reported, sends it, and fetches the reply."
+
+[[process]]
+match = ["bros-print"]
+name = "Print Watcher"
+what = "Tells you in Hardware when one of your print jobs runs into trouble."
+
+[[process]]
+match = ["bros-sign-in"]
+name = "Startup Checker"
+what = "Confirms that startup reached the sign-in screen."
+
+[[process]]
+match = ["bros-first-boot", "first-login-bootstrap", "first-login-boo"]
+name = "First-Day Helper"
+what = "Gets a freshly installed BrOS desktop ready for its first sign-in."
+
+[[process]]
+match = ["askpass"]
+name = "Administrator Password Clerk"
+what = "Asks for your password when a job needs administrator rights."
+
+[[process]]
+match = ["bro-about"]
+name = "About this computer"
+what = "Reports the BrOS version, the desktop version and what is installed."
+
+# ---- BrOS: the workbench, for people building it ----
+
+[[process]]
+match = ["hyprbro-workbench", "hyprbro-workben", "bro-daily", "bro-dev"]
+name = "BrOS Code Tester"
+what = "Tests the newest unreleased BrOS code. If you aren’t building BrOS, you won’t meet this one."
+
+[[process]]
+match = ["bro-release", "bro-ship"]
+name = "BrOS Release Clerk"
+what = "Packs finished BrOS code into a signed release."
+
+[[process]]
+match = ["testguard"]
+name = "BrOS Test Supervisor"
+what = "Runs BrOS’s tests inside a throwaway home folder, where they can break things in peace."
+
+[[process]]
+match = ["bros-workspace", "bros-workspace-reap", "bros-workspace-"]
+name = "BrOS Workspace Manager"
+what = "Hands out disk space to the AI agents that work on BrOS, and sweeps up when their time runs out."
+
+# ---- The desktop and its helpers ----
+
+[[process]]
+match = ["hyprland", "start-hyprland", "hyprctl"]
+name = "Hyprland"
+what = "Puts every window on the screen, tiles them, animates them and listens to your keyboard and mouse. The whole desktop stands on it."
+group = "Hyprland"
+
+[[process]]
+match = ["hyprpm"]
+name = "Hyprland Plugin Builder"
+what = "Downloads and builds add-ons for Hyprland."
+group = "Hyprland"
+
+[[process]]
+match = ["hyprland-dialog", "hyprland-run", "hyprland-update-screen", "hyprland-update", "hyprland-welcome",
+         "hyprland-welcom", "hyprland-donate-screen", "hyprland-donate"]
+name = "Hyprland Messengers"
+what = "Open a small window when Hyprland has something to ask or tell you."
+plural = true
+group = "Hyprland"
+
+[[process]]
+match = ["hyprpicker"]
+name = "Color Picker"
+what = "Grabs the color of any pixel you click and copies it."
+
+[[process]]
+match = ["xwayland"]
+name = "Older App Translator"
+what = "Translates for older apps. Programs written for Linux’s previous display system, Steam among them, draw through it."
+
+[[process]]
+match = ["xorg", "xorg.wrap"]
+name = "Classic Screen Painter"
+what = "Draws a screen the older Linux way. BrOS can use it to show the sign-in screen before your desktop starts."
+
+[[process]]
+match = ["uwsm", "uwsm-app", "uwsm-terminal", "fumon", "wait-tray"]
+name = "Desktop Session Manager"
+what = "Starts the desktop and gives each app you open its own slot, so the system can track it properly."
+
+[[process]]
+match = ["xdg-desktop-portal", "xdg-desktop-por", "xdg-desktop-portal-rewrite-launchers",
+         "xdg-desktop-portal-validate-icon", "xdg-desktop-portal-validate-sound"]
+name = "App Permissions Clerk"
+what = "When a sandboxed app wants to open a file, share your screen or send a notification, it has to ask here."
+group = "App Permissions Clerk"
+
+[[process]]
+match = ["xdg-desktop-portal-hyprland"]
+name = "Screen Sharing Operator"
+what = "Lets an app like Discord or OBS capture your screen, starting with the box where you pick which one."
+group = "App Permissions Clerk"
+
+[[process]]
+match = ["xdg-desktop-portal-gtk", "xdg-desktop-portal-gnome", "xdg-desktop-portal-kde",
+         "xdg-desktop-portal-wlr"]
+name = "File Picker Attendants"
+what = "Show the file picker and other shared windows when an app asks for one."
+plural = true
+group = "App Permissions Clerk"
+
+[[process]]
+match = ["xdg-document-portal", "xdg-document-po"]
+name = "File Courier"
+what = "Gives a sandboxed app the one file you picked while the rest of your folders stay closed to it."
+group = "App Permissions Clerk"
+
+[[process]]
+match = ["xdg-permission-store", "xdg-permission-"]
+name = "Permission Record Keeper"
+what = "Writes down which apps you have allowed to do what."
+group = "App Permissions Clerk"
+
+[[process]]
+match = ["xdg-open", "xdg-mime", "xdg-settings", "xdg-email", "gio-launch-desktop", "gio-launch-desk",
+         "kde-open"]
+name = "File Opener"
+what = "Works out which app should open a file or link, then opens it there."
+
+[[process]]
+match = ["xdg-user-dirs-update", "xdg-user-dirs-u"]
+name = "Folder Name Keeper"
+what = "Keeps track of where your Downloads, Pictures and other standard folders live."
+
+[[process]]
+match = ["at-spi-bus-launcher", "at-spi-bus-laun", "at-spi2-registryd", "at-spi2-registr"]
+name = "Accessibility Interpreter"
+what = "Lets screen readers and other assistive tools see what is inside a window and press its buttons."
+
+[[process]]
+match = ["dconf-service"]
+name = "App Settings Keeper"
+what = "Saves the preferences of many Linux apps, such as the text editor and the calculator."
+
+[[process]]
+match = ["gnome-keyring-daemon", "gnome-keyring-d", "ksecretd", "kwalletd6"]
+name = "Password Keeper"
+what = "Looks after a locked drawer where apps keep their saved passwords and sign-ins."
+
+[[process]]
+match = ["gcr-prompter", "gcr4-ssh-askpass", "gcr4-ssh-askpas", "gcr-ssh-askpass", "pinentry", "pinentry-gtk",
+         "pinentry-qt", "pinentry-gnome3", "pinentry-curses"]
+name = "Passphrase Clerk"
+what = "Asks for the passphrase that unlocks a key or a keyring."
+
+[[process]]
+match = ["ssh-agent", "gcr-ssh-agent"]
+name = "SSH Key Holder"
+what = "Holds your unlocked SSH keys so you type the passphrase once instead of every time you connect."
+
+[[process]]
+match = ["gpg-agent", "keyboxd", "scdaemon", "dirmngr"]
+name = "Encryption Key Holder"
+what = "Looks after the keys used to sign and encrypt files, and remembers the passphrase for a while."
+
+[[process]]
+match = ["polkit-kde-authentication-agent-1", "polkit-kde-auth", "polkit-gnome-authentication-agent-1",
+         "polkit-gnome-au", "hyprpolkitagent", "lxpolkit"]
+name = "Password Clerk"
+what = "Asks for your password when an app wants to change the system."
+
+[[process]]
+match = ["wl-copy", "wl-paste", "cliphist", "copyq"]
+name = "Clipboard Keeper"
+what = "Holds what you copied until you paste it."
+
+[[process]]
+match = ["grim", "slurp", "hyprshot"]
+name = "Screenshot Photographer"
+what = "Takes a picture of the screen, or of the rectangle you drew."
+
+[[process]]
+match = ["wf-recorder"]
+name = "Screen Recorder"
+what = "Records your screen to a video file."
+
+[[process]]
+match = ["swash", "satty"]
+name = "Screenshot Editor"
+what = "Lets you draw arrows and circles on a screenshot."
+
+[[process]]
+match = ["brightnessctl", "ddcutil"]
+name = "Brightness Adjuster"
+what = "Changes how bright a screen is."
+
+[[process]]
+match = ["playerctl"]
+name = "Media Key Messenger"
+what = "Carries play, pause and skip to whichever music or video app is playing."
+
+[[process]]
+match = ["hyprlock", "swaylock"]
+name = "Screen Locker"
+what = "Covers the screen until you type your password."
+
+[[process]]
+match = ["hypridle", "swayidle"]
+name = "Idle Watcher"
+what = "Notices when you stop using the computer, then dims, locks or sleeps it."
+
+[[process]]
+match = ["hyprpaper", "awww", "awww-daemon", "swww-daemon"]
+name = "Wallpaper Hanger"
+what = "Puts a picture behind your windows."
+
+[[process]]
+match = ["sway"]
+name = "Sway"
+what = "Another desktop that tiles its windows, a simpler cousin of Hyprland. It puts every window on the screen while you are signed in to it."
+
+[[process]]
+match = ["waybar"]
+name = "Waybar"
+what = "A bar for the edge of the screen, popular on other Hyprland setups."
+
+[[process]]
+match = ["rofi", "wofi"]
+name = "App Launcher"
+what = "A pop-up list for finding and starting apps."
+
+[[process]]
+match = ["mako", "dunst"]
+name = "Notification Messenger"
+what = "Shows messages from your apps in the corner."
+
+[[process]]
+match = ["nm-applet"]
+name = "Network Attendant"
+what = "Keeps a Wi-Fi and VPN menu in the bar’s tray."
+
+[[process]]
+match = ["blueman-applet", "blueman-manager", "blueman-tray"]
+name = "Blueman"
+what = "A Bluetooth window and tray icon for pairing and connecting devices."
+
+[[process]]
+match = ["fcitx5", "ibus-daemon"]
+name = "Multilingual Typist"
+what = "Lets a normal keyboard write Chinese, Japanese, Korean and more."
+
+[[process]]
+match = ["kded6", "kiod6", "kactivitymanagerd", "kactivitymanage", "kglobalacceld", "kioworker", "kioexec",
+         "ktrash6", "smbnotifier"]
+name = "KDE App Assistants"
+what = "Support apps from the KDE family, such as Dolphin. They list folders, move files and fetch thumbnails in the background."
+plural = true
+
+[[process]]
+match = ["dconf"]
+name = "Settings Editor"
+what = "Reads or changes one saved app preference."
+
+# ---- Sound ----
+
+[[process]]
+match = ["pipewire"]
+name = "Sound Crew"
+what = "The crew behind everything you hear. They take sound from your apps to your speakers, carry your voice into calls, and bring the picture along when you share your screen."
+plural = true
+group = "Sound Crew"
+
+[[process]]
+match = ["pipewire-pulse"]
+name = "Sound Translator"
+what = "Speaks the older sound language most apps still use, and passes everything on to the rest of the crew."
+group = "Sound Crew"
+
+[[process]]
+match = ["wireplumber"]
+name = "Sound Director"
+what = "Decides where sound goes. Plug in headphones and this is who sends the music there."
+group = "Sound Crew"
+
+[[process]]
+match = ["pipewire-avb", "pipewire-aes67"]
+name = "Studio Sound Courier"
+what = "Sends and receives studio-grade sound over a network cable."
+group = "Sound Crew"
+
+[[process]]
+match = ["pactl", "wpctl", "pw-dump", "pw-cli", "pw-metadata", "pw-link", "pw-mon", "pw-top", "pw-loopback",
+         "amixer", "alsactl"]
+name = "Volume Assistants"
+what = "Read or change volumes and speakers on behalf of a panel or script."
+plural = true
+
+[[process]]
+match = ["pw-play", "pw-cat", "paplay", "aplay", "pw-record", "arecord"]
+name = "Sound Runner"
+what = "Plays or records one sound, then leaves. Desktop chimes come through here."
+
+[[process]]
+match = ["rtkit-daemon"]
+name = "Sound Usher"
+what = "Moves audio to the front of the line for processor time, which keeps it from crackling."
+
+[[process]]
+match = ["pavucontrol", "pavucontrol-qt"]
+name = "Volume Control"
+what = "A window with sliders for every app, speaker and microphone."
+
+[[process]]
+match = ["easyeffects"]
+name = "Easy Effects"
+what = "Adds an equalizer, compressor and other effects to your speakers or microphone."
+
+[[process]]
+match = ["qpwgraph", "helvum"]
+name = "Sound Patchbay"
+what = "Shows every sound connection as cables you can drag from one box to another."
+
+[[process]]
+match = ["jackd", "jackdbus"]
+name = "JACK"
+what = "A sound server for music production, built for very short delays."
+
+[[process]]
+match = ["fluidsynth"]
+name = "MIDI Musician"
+what = "Turns MIDI notes into real instrument sounds."
+
+[[process]]
+match = ["cava"]
+name = "Cava"
+what = "Music bars that dance in a terminal."
+
+# ---- Network and Bluetooth ----
+
+[[process]]
+match = ["networkmanager", "nm-dispatcher", "nm-dhcp-helper", "nm-priv-helper", "nm-daemon-helper",
+         "nm-daemon-helpe", "nmcli", "nmtui"]
+name = "Network Manager"
+what = "Gets you online. It finds Wi-Fi, remembers passwords and switches between wireless, cable and VPN."
+
+[[process]]
+match = ["wpa_supplicant", "wpa_cli"]
+name = "Wi-Fi Sign-in Clerk"
+what = "Proves to the router that you know the password, then keeps the connection encrypted."
+
+[[process]]
+match = ["iwd", "iwctl"]
+name = "Wi-Fi Connector"
+what = "Finds Wi-Fi networks and signs you in."
+
+[[process]]
+match = ["systemd-resolved", "systemd-resolve", "resolvectl"]
+name = "Web Address Translator"
+what = "Turns names like wikipedia.org into the numbers computers actually dial."
+
+[[process]]
+match = ["systemd-networkd", "systemd-network", "systemd-networkd-wait-online"]
+name = "Network Technician"
+what = "Configures wired and virtual network connections from settings files."
+
+[[process]]
+match = ["dhcpcd"]
+name = "Network Address Fetcher"
+what = "Asks the router for an address when you connect."
+
+[[process]]
+match = ["dnsmasq"]
+name = "Guest Network Host"
+what = "Gives out addresses and looks up names for devices sharing this computer’s connection, including virtual machines."
+
+[[process]]
+match = ["modemmanager", "mbim-proxy", "qmi-proxy"]
+name = "Mobile Data Operator"
+what = "Runs a built-in or USB cellular modem."
+
+[[process]]
+match = ["bluetoothd"]
+name = "Bluetooth Crew"
+what = "Find, pair and talk to your headphones, mice, controllers and anything else wireless and nearby."
+plural = true
+group = "Bluetooth Crew"
+
+[[process]]
+match = ["obexd", "mpris-proxy", "bluetoothctl"]
+name = "Bluetooth Assistants"
+what = "Handle file transfers, headphone play buttons and typed Bluetooth commands."
+plural = true
+group = "Bluetooth Crew"
+
+[[process]]
+match = ["avahi-daemon", "avahi-dnsconfd"]
+name = "Nearby Device Scout"
+what = "Discovers printers, speakers and computers on your network by name, and lets them find this one."
+
+[[process]]
+match = ["openvpn", "nm-openvpn-service", "nm-openvpn-serv", "nm-openvpn-auth-dialog", "nm-openvpn-auth",
+         "nm-openvpn-service-openvpn-helper"]
+name = "OpenVPN"
+what = "Runs an encrypted tunnel to a VPN you set up."
+
+[[process]]
+match = ["wg", "wg-quick"]
+name = "WireGuard"
+what = "Sets up a fast encrypted tunnel to a VPN or another computer."
+
+[[process]]
+match = ["tailscaled", "tailscale"]
+name = "Tailscale"
+what = "Connects your own devices into one private network, wherever they are."
+
+[[process]]
+match = ["cloudflared"]
+name = "Cloudflare Tunnel"
+what = "Links this computer to Cloudflare’s network. It can make a service here reachable from somewhere else."
+
+[[process]]
+match = ["xl2tpd", "pppd"]
+name = "Dial-up VPN Operator"
+what = "Connects to older VPNs and modems that use dial-up methods."
+
+[[process]]
+match = ["firewalld", "ufw"]
+name = "Firewall Guard"
+what = "Decides which network connections may come in."
+
+[[process]]
+match = ["nft", "iptables", "iptables-restore", "iptables-restor", "ip6tables"]
+name = "Firewall Rule Clerk"
+what = "Loads or changes the list of network traffic to allow and block."
+
+[[process]]
+match = ["sshd", "sshd-session", "sshd-auth"]
+name = "Remote Terminal Host"
+what = "Lets someone with the right key or password open a terminal on this computer from another one."
+
+[[process]]
+match = ["ssh", "sftp", "scp", "mosh", "mosh-client"]
+name = "SSH"
+what = "Connects you to another computer’s terminal or files over an encrypted line."
+
+[[process]]
+match = ["smbd", "nmbd", "samba", "winbindd"]
+name = "Windows File Sharing Host"
+what = "Shares folders from this computer with Windows PCs and others on the network."
+
+[[process]]
+match = ["smbclient", "mount.cifs"]
+name = "Windows File Courier"
+what = "Opens folders shared by a Windows PC or a network drive."
+
+[[process]]
+match = ["rpcbind", "rpc.statd", "rpc.mountd", "nfsdcld", "rpc.idmapd", "rpc.gssd"]
+name = "Network Folder Crew"
+what = "Share folders between Linux computers over a network."
+plural = true
+
+# ---- Printing and scanning ----
+
+[[process]]
+match = ["cupsd", "cups-exec", "cups-deviced", "cups-driverd", "lp", "lpstat", "lpadmin", "lpinfo", "ipptool"]
+name = "Print Crew"
+what = "Take documents from your apps, line them up and feed them to the printer."
+plural = true
+group = "Print Crew"
+
+[[process]]
+match = ["cups-browsed"]
+name = "Printer Scout"
+what = "Looks for printers on the network and adds them to your list."
+group = "Print Crew"
+
+[[process]]
+match = ["ipp-usb"]
+name = "USB Printer Interpreter"
+what = "Lets a USB printer behave like a network one, so it needs no driver of its own."
+group = "Print Crew"
+
+[[process]]
+match = ["gstopdf", "pdftopdf", "pdftops", "gstoraster", "pdftoraster", "pwgtoraster", "imagetopdf",
+         "imagetoraster", "texttopdf", "foomatic-rip", "rastertopclx", "bannertopdf"]
+name = "Print Translators"
+what = "Turn your document into a form the printer understands."
+plural = true
+group = "Print Crew"
+
+[[process]]
+match = ["system-config-printer", "system-config-p", "system-config-printer-applet", "applet.py",
+         "scp-dbus-service", "scp-dbus-servic"]
+name = "Printer Manager"
+what = "Adds and manages printers, and watches your print jobs from the tray."
+group = "Print Crew"
+
+[[process]]
+match = ["hp-systray", "hp-toolbox"]
+name = "HP Printer Tools"
+what = "Show ink levels and set up printing and scanning on HP machines."
+plural = true
+group = "Print Crew"
+
+[[process]]
+match = ["saned", "scanimage", "simple-scan"]
+name = "Scanner Operator"
+what = "Brings in pages from a scanner."
+
+# ---- Signing in and starting up ----
+
+[[process]]
+match = ["sddm", "sddm-greeter-qt6", "sddm-greeter-qt", "sddm-greeter"]
+name = "Sign-in Greeter"
+what = "Greets you after startup, checks your password and opens your desktop."
+group = "Sign-in Greeter"
+
+[[process]]
+match = ["sddm-helper", "sddm-helper-start-wayland", "sddm-helper-sta", "sddm-helper-start-x11user"]
+name = "Sign-in Attendant"
+what = "Holds your session open from the moment you sign in until you sign out."
+group = "Sign-in Greeter"
+
+[[process]]
+match = ["(sd-pam)"]
+name = "Session Keeper"
+what = "Waits for you to sign out, then closes your session properly. It sleeps through everything in between."
+
+[[process]]
+match = ["plymouthd", "plymouth", "plymouthd-fd-escrow", "plymouthd-fd-es"]
+name = "Startup Animator"
+what = "Draws the animation you see while the computer starts and shuts down."
+
+[[process]]
+match = ["agetty", "login"]
+name = "Text Sign-in Clerk"
+what = "Runs the plain, no-picture sign-in on a text console. Ctrl+Alt+F3 will show you one."
+
+[[process]]
+match = ["accounts-daemon"]
+name = "User Account Clerk"
+what = "Keeps the names, pictures and account types of everyone who uses this computer."
+
+[[process]]
+match = ["polkitd", "pkexec", "pkttyagent", "polkit-agent-helper-1", "polkit-agent-he"]
+name = "Permission Officer"
+what = "Decides whether an app may change the system or has to ask you for a password first."
+
+[[process]]
+match = ["sudo", "su", "sudoedit"]
+name = "Administrator Command"
+what = "Runs one command with full system rights, after checking your password."
+
+# ---- The system underneath ----
+
+[[process]]
+match = ["systemd", "init"]
+name = "System Manager"
+what = "The first thing to start and the last to stop. It launches every background service and restarts the ones that fall over."
+group = "System Manager"
+
+[[process]]
+match = ["systemd-executor", "systemd-executo", "systemd-run", "systemctl", "systemd-notify"]
+name = "Service Starter"
+what = "Starts, stops or checks a background service."
+group = "System Manager"
+
+[[process]]
+match = ["systemd-journald", "systemd-journal", "journalctl", "systemd-cat"]
+name = "System Record Keeper"
+what = "Writes down what every program reports, so there is a record to read when something goes wrong."
+
+[[process]]
+match = ["systemd-logind", "loginctl"]
+name = "Login Manager"
+what = "Tracks who is signed in, and handles the power button, the laptop lid and sleep."
+
+[[process]]
+match = ["systemd-udevd", "udevadm", "(udev-worker)", "systemd-hwdb"]
+name = "Device Greeter"
+what = "Notices when you plug something in, works out what it is and gets it ready."
+
+[[process]]
+match = ["systemd-oomd"]
+name = "Memory Referee"
+what = "When memory is nearly gone, it closes the app causing the most strain before the whole computer locks up."
+
+[[process]]
+match = ["systemd-timesyncd", "systemd-timesyn", "chronyd", "ntpd"]
+name = "Clock Keeper"
+what = "Checks the time with a server on the internet and keeps your clock right."
+
+[[process]]
+match = ["systemd-userdbd", "systemd-userwork", "systemd-userwor", "systemd-userwork:*"]
+name = "Account Lookup Clerk"
+what = "Answers when a program asks who a user is."
+
+[[process]]
+match = ["systemd-inhibit"]
+name = "Stay-Awake Guard"
+what = "Holds off sleep or shutdown while something important finishes."
+
+[[process]]
+match = ["systemd-hostnamed", "systemd-hostnam", "systemd-localed", "systemd-timedated", "systemd-timedat"]
+name = "Name, Language and Time Clerks"
+what = "Wake up to show or change the computer’s name, its language or its time zone, then go back to sleep."
+plural = true
+
+[[process]]
+match = ["systemd-tmpfiles", "systemd-tmpfile"]
+name = "Temporary File Sweeper"
+what = "Creates the temporary folders programs need and clears out old leftovers."
+
+[[process]]
+match = ["systemd-sleep", "systemd-hibernate-resume", "systemd-hiberna"]
+name = "Sleep Attendant"
+what = "Puts the computer to sleep and sees it wake up."
+
+[[process]]
+match = ["systemd-backlight", "systemd-backlig", "systemd-rfkill"]
+name = "Switch Position Keeper"
+what = "Remembers your screen brightness and whether Wi-Fi and Bluetooth were on, then sets them the same way next time."
+
+[[process]]
+match = ["systemd-coredump", "systemd-coredum"]
+name = "Crash Recorder"
+what = "Catches a program as it crashes and saves what it was doing, for whoever has to fix it."
+
+[[process]]
+match = ["systemd-cryptsetup", "systemd-cryptse"]
+name = "Disk Unlocker"
+what = "Opens an encrypted drive once you enter the password."
+
+[[process]]
+match = ["systemd-fsck", "fsck", "fsck.ext4", "fsck.fat", "e2fsck"]
+name = "Disk Inspector"
+what = "Looks a drive over for damaged files before using it."
+
+[[process]]
+match = ["systemd-machined", "systemd-machine", "systemd-nspawn", "machinectl"]
+name = "Container Manager"
+what = "Keeps track of virtual machines and containers running on this computer."
+
+[[process]]
+match = ["systemd-modules-load", "systemd-modules", "modprobe", "kmod", "insmod"]
+name = "Driver Loader"
+what = "Adds a driver to the kernel when a device needs one."
+
+[[process]]
+match = ["systemd-shutdown", "systemd-shutdow"]
+name = "Shutdown Crew"
+what = "Stop whatever is left, put the drives away and cut the power."
+plural = true
+
+[[process]]
+match = ["systemd-ask-password", "systemd-ask-pas", "systemd-tty-ask-password-agent", "systemd-tty-ask"]
+name = "Startup Password Clerk"
+what = "Asks for a password a background service needs, such as the one for an encrypted drive."
+
+[[process]]
+match = ["dbus-broker", "dbus-broker-launch", "dbus-broker-lau", "dbus-daemon", "dbus-launch"]
+name = "Switchboard Operator"
+what = "Puts your apps through to each other. When a song title shows up in the bar, the message came through here."
+
+[[process]]
+match = ["dbus-run-session", "dbus-run-sessio"]
+name = "Private Switchboard Operator"
+what = "Gives one program a switchboard of its own, apart from the one your desktop uses."
+
+[[process]]
+match = ["dbus-monitor", "busctl", "gdbus", "dbus-send"]
+name = "Switchboard Assistants"
+what = "Listen to or send messages on the switchboard apps use to talk."
+plural = true
+
+[[process]]
+match = ["ananicy-cpp"]
+name = "Priority Manager"
+what = "Knows a long list of programs and ranks them, putting games and sound ahead of background chores."
+
+[[process]]
+match = ["scx_loader", "scx_bpfland", "scx_lavd", "scx_rusty", "scx_rustland", "scx_flash", "scx_cosmos",
+         "scx_p2dq", "scx_layered", "scx-manager"]
+name = "Processor Scheduler"
+what = "Decides which program gets the processor next. An optional replacement for the one built into Linux, tuned for a smooth desktop or games."
+
+[[process]]
+match = ["power-profiles-daemon", "power-profiles-", "powerprofilesctl", "powerprofilesct"]
+name = "Power Mode Manager"
+what = "Switches the computer between power saver, balanced and performance."
+
+[[process]]
+match = ["upowerd", "upower"]
+name = "Battery Watcher"
+what = "Watches the battery and charger, and tells the desktop how much is left in the laptop, mouse or headphones."
+
+[[process]]
+match = ["thermald"]
+name = "Heat Manager"
+what = "Keeps an Intel processor from overheating by slowing it a little when it gets hot."
+
+[[process]]
+match = ["tlp"]
+name = "Laptop Power Saver"
+what = "Applies battery-saving settings when you unplug."
+
+[[process]]
+match = ["irqbalance"]
+name = "Hardware Work Balancer"
+what = "Spreads the work of answering hardware across the processor’s cores."
+
+[[process]]
+match = ["earlyoom"]
+name = "Low-memory Guard"
+what = "Closes a hungry program when memory is about to run out."
+
+[[process]]
+match = ["gamemoded", "gamemoderun"]
+name = "Game Coach"
+what = "Gives the computer a push while a game runs, then lets it settle when you quit."
+
+[[process]]
+match = ["game-performance", "game-performanc"]
+name = "Game Power Coach"
+what = "Switches to the performance power mode for as long as one game is running."
+
+[[process]]
+match = ["udisksd", "udisksctl"]
+name = "Drive Manager"
+what = "Opens USB drives when you plug them in and makes them ready to unplug when you press Eject."
+
+[[process]]
+match = ["udiskie"]
+name = "Drive Attendant"
+what = "Opens USB drives by itself and puts an eject menu in the tray."
+
+[[process]]
+match = ["fusermount3", "fusermount", "mount.fuse3", "mount.ntfs-3g", "ntfs-3g"]
+name = "Drive Interpreter"
+what = "Connects storage that Linux reads through a helper program, such as some Windows drives and cloud folders."
+
+[[process]]
+match = ["mount", "umount"]
+name = "Drive Connector"
+what = "Attaches or detaches a drive or folder."
+
+[[process]]
+match = ["gvfsd", "gvfsd-*", "gvfs-udisks2-volume-monitor", "gvfs-udisks2-vo", "gvfs-mtp-volume-monitor",
+         "gvfs-mtp-volume", "gvfs-gphoto2-volume-monitor", "gvfs-gphoto2-vo", "gvfs-afc-volume-monitor",
+         "gvfs-afc-volume", "gvfs-goa-volume-monitor", "gvfs-goa-volume"]
+name = "File Access Crew"
+what = "Let GNOME apps open phones, cameras, network folders and the trash as if they were ordinary folders."
+plural = true
+
+[[process]]
+match = ["usbmuxd"]
+name = "iPhone Liaison"
+what = "Talks to an iPhone or iPad plugged in by USB."
+
+[[process]]
+match = ["fwupd", "fwupdmgr"]
+name = "Firmware Updater"
+what = "Finds updates for the software living inside your hardware, like the BIOS, docks and drives."
+
+[[process]]
+match = ["boltd"]
+name = "Thunderbolt Gatekeeper"
+what = "Decides which Thunderbolt docks and drives may connect."
+
+[[process]]
+match = ["fprintd"]
+name = "Fingerprint Checker"
+what = "Checks your finger when you sign in or unlock."
+
+[[process]]
+match = ["iio-sensor-proxy", "iio-sensor-prox"]
+name = "Motion and Light Reporters"
+what = "Report screen rotation and room brightness to the desktop."
+plural = true
+
+[[process]]
+match = ["geoclue"]
+name = "Location Scout"
+what = "Works out roughly where you are for apps that ask, such as maps and weather."
+
+[[process]]
+match = ["colord"]
+name = "Color Manager"
+what = "Keeps track of color profiles for screens and printers, so a photo looks the same on both."
+
+[[process]]
+match = ["switcheroo-control", "switcheroo-cont"]
+name = "Graphics Switch Operator"
+what = "Lets apps choose the stronger graphics chip on computers that have two."
+
+[[process]]
+match = ["ratbagd", "piper"]
+name = "Gaming Mouse Technicians"
+what = "Change buttons, speed and lights on gaming mice."
+plural = true
+
+[[process]]
+match = ["solaar"]
+name = "Solaar"
+what = "Pairs and adjusts Logitech mice and keyboards."
+
+[[process]]
+match = ["openrgb"]
+name = "OpenRGB"
+what = "Controls the colored lights on keyboards, fans, memory and motherboards."
+
+[[process]]
+match = ["corectrl", "corectrl_helper", "lact"]
+name = "Graphics Card Tuner"
+what = "Adjusts speed, fans and power for your graphics card."
+
+[[process]]
+match = ["displaylinkmanager", "displaylinkmana"]
+name = "USB Screen Operator"
+what = "Runs screens connected through a USB dock. It squeezes the picture down and sends it along the cable."
+
+[[process]]
+match = ["nvidia-persistenced", "nvidia-persiste", "nvidia-powerd", "nvidia-smi", "nvidia-settings"]
+name = "NVIDIA Caretakers"
+what = "Keep an NVIDIA graphics card ready for work and manage its power."
+plural = true
+
+[[process]]
+match = ["crond", "atd", "anacron"]
+name = "Task Scheduler"
+what = "Runs jobs at set times, like an alarm clock for programs."
+
+[[process]]
+match = ["auditd"]
+name = "Security Record Keeper"
+what = "Records security events on the system."
+
+[[process]]
+match = ["logrotate"]
+name = "Log Trimmer"
+what = "Packs up old log files and throws out the oldest, so they never pile up."
+
+[[process]]
+match = ["fstrim"]
+name = "Drive Tidier"
+what = "Tells your solid-state drive which space is free, which keeps it fast."
+
+[[process]]
+match = ["btrfs"]
+name = "Drive Caretakers"
+what = "Check, balance or make snapshots on the drive BrOS lives on."
+plural = true
+
+[[process]]
+match = ["snapper", "snapperd", "snapper-sync"]
+name = "Snapshot Photographers"
+what = "Take pictures of the system as it was, so an update can be rolled back."
+plural = true
+
+[[process]]
+match = ["limine-snapper-sync", "limine-snapper-", "limine-snapper-watcher", "limine-snapper-notify",
+         "limine-snapper-restore"]
+name = "Snapshot Librarians"
+what = "List your system snapshots in the startup menu, so you can start the computer from an earlier day."
+plural = true
+
+[[process]]
+match = ["limine", "limine-mkinitcpio", "limine-mkinitcp", "limine-entry-tool", "limine-entry-to",
+         "limine-update", "limine-install"]
+name = "Startup Menu Manager"
+what = "Keeps the Limine startup menu pointing at the right version of Linux."
+
+[[process]]
+match = ["mkinitcpio", "dkms", "depmod"]
+name = "Startup Builder"
+what = "Rebuilds the small package of drivers Linux needs to get going. It runs after a system update."
+
+[[process]]
+match = ["updatedb", "plocate", "plocate-build"]
+name = "File Name Librarian"
+what = "Lists every file name on the drive so a search by name is instant."
+
+[[process]]
+match = ["mandb"]
+name = "Manual Librarian"
+what = "Keeps the built-in manuals searchable."
+
+[[process]]
+match = ["baloo_file", "baloo_file_extractor", "baloo_file_extr", "baloo_idle_monitor", "baloo_idle_moni",
+         "balooctl6"]
+name = "Dolphin’s Search Librarian"
+what = "Reads your files ahead of time so searching in Dolphin is quick."
+
+[[process]]
+match = ["localsearch-3", "localsearch-extractor-3", "localsearch-ext", "tinysparql-xdg-portal-3",
+         "tinysparql-xdg-"]
+name = "GNOME Search Librarian"
+what = "Reads names and contents of your files so GNOME apps can search them."
+
+[[process]]
+match = ["packagekitd"]
+name = "Software Delivery Clerk"
+what = "Installs and updates software on behalf of app stores."
+
+[[process]]
+match = ["pacman", "paru", "yay", "makepkg", "pacman-key", "octopi"]
+name = "System Package Manager"
+what = "Installs, updates and removes the software that makes up the system."
+
+[[process]]
+match = ["reflector", "rate-mirrors", "cachyos-rate-mirrors", "cachyos-rate-mi"]
+name = "Download Server Picker"
+what = "Times the download servers and puts the quickest first."
+
+[[process]]
+match = ["pkgfile", "paccache", "checkupdates"]
+name = "Package Housekeeper"
+what = "Looks up what is in packages, checks for new versions or clears out old downloads."
+
+[[process]]
+match = ["flatpak", "flatpak-session-helper", "flatpak-session", "flatpak-system-helper", "flatpak-system-",
+         "flatpak-portal", "flatpak-spawn", "revokefs-fuse"]
+name = "App Installer"
+what = "Installs, updates and starts sandboxed apps, including most of what you get from Apps."
+
+[[process]]
+match = ["bwrap", "xdg-dbus-proxy"]
+name = "App Sandbox Guard"
+what = "Keeps the walls up around a sandboxed app. It sees its own files and only what it has been given."
+
+[[process]]
+match = ["glycin-*", "gdk-pixbuf-thumbnailer", "gdk-pixbuf-thum", "ffmpegthumbnailer", "ffmpegthumbnail"]
+name = "Picture Opener"
+what = "Opens pictures and makes thumbnails, each in a sealed box."
+
+[[process]]
+match = ["fc-cache", "fc-list", "fc-match"]
+name = "Font Librarian"
+what = "Keeps a list of the fonts you have."
+
+[[process]]
+match = ["smartd", "smartctl"]
+name = "Drive Doctor"
+what = "Reads a drive’s own health report and watches for early signs of failure."
+
+[[process]]
+match = ["hdparm"]
+name = "Drive Technician"
+what = "Reads or changes how a drive behaves."
+
+[[process]]
+match = ["sensors", "fancontrol"]
+name = "Temperature Reader"
+what = "Reads the heat and fan sensors around the computer, and can set fan speed."
+
+[[process]]
+match = ["cryptsetup"]
+name = "Drive Locksmith"
+what = "Creates and unlocks drives that need a password."
+
+[[process]]
+match = ["chwd", "cachyos-hello", "cachyos-kernel-manager", "cachyos-kernel-", "cachyos-pi"]
+name = "Driver and Kernel Crew"
+what = "Pick drivers, kernels and packages. They come from CachyOS, the Linux system under BrOS."
+plural = true
+
+# ---- Kernel threads ----
+
+[[process]]
+match = ["kthreadd", "kworker/*", "pool_workqueue_release", "pool_workqueue_"]
+name = "Kernel Workers"
+what = "Linux’s odd-job crew. They save files, talk to devices and tidy up, and most are asleep at any given moment."
+plural = true
+group = "Kernel Workers"
+
+[[process]]
+match = ["cpuhp/*", "migration/*", "ksoftirqd/*", "idle_inject/*", "watchdogd", "rcu_*", "rcub/*", "rcuc/*",
+         "rcuog/*", "rcuop/*", "rcuos/*", "kprobe-optimizer", "kprobe-optimize"]
+name = "Processor Crew"
+what = "One small team for each processor core. They move work between cores, catch overflow and check that nothing has frozen."
+plural = true
+group = "Processor Crew"
+
+[[process]]
+match = ["kswapd*", "kcompactd*", "khugepaged", "ksmd", "oom_reaper", "psimon"]
+name = "Memory Crew"
+what = "Keep memory in order. They move idle data out, join scattered gaps and take memory back when it runs short."
+plural = true
+group = "Memory Crew"
+
+[[process]]
+match = ["irq/*"]
+name = "Hardware Messengers"
+what = "Each one answers a particular device. Touch the trackpad or receive a Wi-Fi packet and one of them jumps up."
+plural = true
+group = "Hardware Messengers"
+
+[[process]]
+match = ["btrfs-cleaner", "btrfs-transaction", "btrfs-transacti", "jbd2/*", "scsi_eh_*", "usb-storage",
+         "dmcrypt_write/*", "xfsaild/*", "md0_raid*", "md127_raid*"]
+name = "Drive Crew"
+what = "Write your files to the drives in the right order and deal with a drive that stops answering."
+plural = true
+group = "Drive Crew"
+
+[[process]]
+match = ["card0-crtc*", "card1-crtc*", "card2-crtc*", "nvidia-modeset/*", "nv_queue", "uvm global queue",
+         "uvm global queu", "uvm deferred release queue", "uvm deferred re"]
+name = "Display Crew"
+what = "Do small jobs in step with your screen’s refresh."
+plural = true
+group = "Display Crew"
+
+[[process]]
+match = ["kauditd", "kdevtmpfs", "khungtaskd", "hwrng", "krfcommd", "spi0", "spi1", "spi2", "kvm-pit/*",
+         "kvm-nx-lpage-recovery-*", "kvm-nx-lpage-re"]
+name = "Kernel Specialists"
+what = "Single-purpose helpers inside Linux. One gathers randomness, one lists your devices, another looks for stuck programs."
+plural = true
+group = "Kernel Specialists"
+
+# ---- AI that runs here, and AI that helps you code ----
+
+[[process]]
+match = ["llama-server", "llama-cli", "llama-completion", "llama-completio", "llama-mtmd-cli", "llama-bench",
+         "llama-quantize", "ggml-rpc-server"]
+name = "AI Model Runner"
+what = "Runs an AI language model on this computer. Big Bro can use it to understand questions asked in your own words."
+
+[[process]]
+match = ["ollama"]
+name = "Ollama"
+what = "Downloads AI models and runs them on this computer for other apps to chat with."
+
+[[process]]
+match = ["lm-studio"]
+name = "LM Studio"
+what = "A chat window for AI models that run on your own hardware."
+
+[[process]]
+match = ["koboldcpp"]
+name = "KoboldCpp"
+what = "Runs an AI model on this computer, with a page made for writing stories and role-play."
+
+[[process]]
+match = ["whisper-cli", "whisper-server"]
+name = "Speech Transcriber"
+what = "Turns speech into text on this computer."
+
+[[process]]
+match = ["claude"]
+name = "Claude Code"
+what = "Anthropic’s AI coding assistant. It reads and edits a project from the terminal, and can run commands there."
+
+[[process]]
+match = ["codex", "codex-code-mode-host", "codex-code-mode", "codex-responses-api-proxy", "codex-responses"]
+name = "Codex"
+what = "OpenAI’s AI coding assistant. It reads code, makes changes and runs commands in a project."
+
+[[process]]
+match = ["opencode"]
+name = "OpenCode"
+what = "An AI coding assistant for the terminal that works with many different AI models."
+
+[[process]]
+match = ["t3code", "t3", "t3-code-x86_64.appimage", "t3-code-x86_64.", "t3-resource-monitor", "t3-resource-mon"]
+name = "T3 Code"
+what = "A desktop app for running AI coding assistants, with a separate thread for each job."
+
+# ---- Web browsers ----
+
+[[process]]
+match = ["firefox", "firefox-bin"]
+name = "Firefox"
+what = "The web browser from Mozilla. Every open tab adds to its total."
+group = "Firefox"
+
+[[process]]
+match = ["isolated web content", "isolated web co", "web content", "webextensions", "privileged content",
+         "privileged cont", "privileged mozilla", "privileged mozi", "isolated service worker",
+         "isolated servic", "file:// content"]
+name = "Firefox Tabs and Add-ons"
+what = "Firefox gives websites and add-ons separate processes, so a crashed page can leave the rest of the browser standing."
+plural = true
+group = "Firefox"
+
+[[process]]
+match = ["rdd process", "socket process", "utility process", "gpu process", "forkserver", "crashhelper"]
+name = "Firefox’s Engine Crew"
+what = "Handle video, graphics and network traffic for Firefox, away from the pages themselves."
+plural = true
+group = "Firefox"
+
+[[process]]
+match = ["zen", "zen-bin"]
+name = "Zen Browser"
+what = "A web browser built on Firefox, with tabs down the side and split views."
+
+[[process]]
+match = ["librewolf"]
+name = "LibreWolf"
+what = "A version of Firefox with stricter privacy settings from the start."
+
+[[process]]
+match = ["waterfox"]
+name = "Waterfox"
+what = "An independent web browser built on Firefox."
+
+[[process]]
+match = ["chrome", "google-chrome", "google-chrome-stable", "google-chrome-s"]
+name = "Google Chrome"
+what = "Google’s web browser. Each tab and extension gets a process of its own, which is why there are so many."
+
+[[process]]
+match = ["chromium"]
+name = "Chromium"
+what = "The open-source browser Google Chrome is built from."
+
+[[process]]
+match = ["brave", "brave-browser"]
+name = "Brave"
+what = "A web browser with ad and tracker blocking built in."
+
+[[process]]
+match = ["vivaldi-bin", "vivaldi", "vivaldi-stable"]
+name = "Vivaldi"
+what = "A web browser for people who like to rearrange everything."
+
+[[process]]
+match = ["msedge", "microsoft-edge", "microsoft-edge-stable", "microsoft-edge-"]
+name = "Microsoft Edge"
+what = "Microsoft’s web browser, Linux edition."
+
+[[process]]
+match = ["opera"]
+name = "Opera"
+what = "A web browser with a sidebar for chat and music."
+
+[[process]]
+match = ["epiphany"]
+name = "GNOME Web"
+what = "A small, simple web browser from GNOME."
+
+[[process]]
+match = ["falkon"]
+name = "Falkon"
+what = "A light web browser from KDE."
+
+[[process]]
+match = ["qutebrowser"]
+name = "qutebrowser"
+what = "A web browser you drive from the keyboard."
+
+[[process]]
+match = ["torbrowser-launcher", "torbrowser-laun", "tor"]
+name = "Tor"
+what = "Sends web traffic through several volunteers’ computers to hide where it came from."
+
+[[process]]
+match = ["webkitwebprocess", "webkitwebproces", "webkitnetworkprocess", "webkitnetworkpr", "webkitgpuprocess",
+         "webkitgpuproces"]
+name = "In-App Page Painter"
+what = "Shows web content within a regular app, such as a sign-in page or an email."
+
+[[process]]
+match = ["qtwebengineprocess", "qtwebengineproc"]
+name = "Qt App Page Painter"
+what = "Shows web content within a regular app, such as a help page or a store."
+
+[[process]]
+match = ["chrome_crashpad_handler", "chrome_crashpad", "crashpad_handler", "crashpad_handle"]
+name = "Crash Reporter"
+what = "Sits beside apps like Discord and writes up what happened if one crashes."
+
+[[process]]
+match = ["electron*"]
+name = "Electron App"
+what = "Plenty of desktop apps are web pages in a window of their own. This is the engine one of them runs on."
+
+# ---- Chat and calls ----
+
+[[process]]
+match = ["discord", "discordcanary", "discordptb", "updater_bootstrap", "updater_bootstr"]
+name = "Discord"
+what = "Voice, video and text chat with your friends and servers."
+
+[[process]]
+match = ["vesktop"]
+name = "Vesktop"
+what = "Discord in a different jacket, with themes, plugins and better screen sharing on Linux."
+
+[[process]]
+match = ["signal-desktop"]
+name = "Signal"
+what = "Private messages and calls, linked to your phone."
+
+[[process]]
+match = ["telegram-desktop", "telegram-deskto", "telegram"]
+name = "Telegram"
+what = "Cloud chat with big groups, channels and a great many stickers."
+
+[[process]]
+match = ["element-desktop"]
+name = "Element"
+what = "Chat on Matrix, a network anyone can run a server for."
+
+[[process]]
+match = ["slack"]
+name = "Slack"
+what = "Work chat, sorted into channels."
+
+[[process]]
+match = ["zoom", "zoomwebviewhost"]
+name = "Zoom"
+what = "Video meetings."
+
+[[process]]
+match = ["teams-for-linux"]
+name = "Teams for Linux"
+what = "Microsoft Teams in its own window, made by volunteers."
+
+[[process]]
+match = ["thunderbird", "thunderbird-bin"]
+name = "Thunderbird"
+what = "Email, calendars and contacts in one place, from the family that made Firefox."
+
+[[process]]
+match = ["evolution"]
+name = "Evolution"
+what = "Email, calendar and contacts from GNOME."
+
+[[process]]
+match = ["evolution-source-registry", "evolution-sourc", "evolution-calendar-factory", "evolution-calen",
+         "evolution-calendar-factory-subprocess", "evolution-addressbook-factory", "evolution-addre",
+         "evolution-addressbook-factory-subprocess", "evolution-alarm-notify", "evolution-alarm"]
+name = "Calendar and Contacts Keeper"
+what = "Holds your calendars, contacts and reminders for GNOME apps."
+
+[[process]]
+match = ["localsend"]
+name = "LocalSend"
+what = "Sends files between nearby phones and computers over your own Wi-Fi."
+
+[[process]]
+match = ["kdeconnectd", "kdeconnect-app", "kdeconnect-indicator", "kdeconnect-indi"]
+name = "KDE Connect"
+what = "Pairs your phone with this computer to share files, notifications and the clipboard."
+
+# ---- Steam, Proton and games ----
+
+[[process]]
+match = ["steam", "steam.sh", "steam-launch-wrapper", "steam-launch-wr", "steam_monitor"]
+name = "Steam"
+what = "Valve’s game store and library. It downloads, updates and starts your games."
+group = "Steam"
+
+[[process]]
+match = ["steamwebhelper"]
+name = "Steam’s Page Painters"
+what = "Draw Steam’s store, library and chat, which are web pages inside."
+plural = true
+group = "Steam"
+
+[[process]]
+match = ["gameoverlayui"]
+name = "Steam Overlay"
+what = "The layer that appears over a game when you press Shift+Tab."
+group = "Steam"
+
+[[process]]
+match = ["reaper"]
+name = "Steam’s Game Minder"
+what = "Stays with a game from start to finish, then tells Steam it has closed."
+group = "Steam"
+
+[[process]]
+match = ["fossilize_replay", "fossilize_repla", "fossilize-replay", "fossilize-repla"]
+name = "Steam’s Graphics Prep Crew"
+what = "Prepare a game’s graphics before you play, so it stutters less once you’re in."
+plural = true
+group = "Steam"
+
+[[process]]
+match = ["steamerrorreporter", "steamerrorrepor"]
+name = "Steam’s Crash Reporter"
+what = "Packs up the details when Steam crashes."
+group = "Steam"
+
+[[process]]
+match = ["streaming_client", "streaming_clien"]
+name = "Steam Remote Play"
+what = "Shows a game that is really running on another computer."
+group = "Steam"
+
+[[process]]
+match = ["steamsysinfo", "gldriverquery", "vulkandriverquery", "vulkandriverque", "disk-free",
+         "steam-runtime-system-info", "steam-runtime-s", "steam-runtime-check-requirements", "steam-runtime-c"]
+name = "Steam’s Hardware Inspector"
+what = "Looks at your graphics card, drivers and disk space so Steam knows what it can run."
+group = "Steam"
+
+[[process]]
+match = ["pressure-vessel-wrap", "pressure-vessel", "pv-adverb", "srt-bwrap", "srt-logger",
+         "steam-runtime-launcher-service", "steam-runtime-l", "steam-runtime-launch-client",
+         "steam-runtime-launcher-interface-0", "steam-runtime-supervisor", "steam-runtime-steam-remote"]
+name = "Steam’s Game Packer"
+what = "Wraps a game in the set of Linux parts it was tested with, so it runs the same on every computer."
+group = "Steam"
+
+[[process]]
+match = ["proton", "wine", "wine64", "wine-preloader", "wine64-preloader", "wine64-preloade"]
+name = "Wine and Proton"
+what = "Run Windows games and programs on Linux by answering them the way Windows would. Proton is Valve’s version, built into Steam."
+plural = true
+group = "Wine and Proton"
+
+[[process]]
+match = ["wineserver"]
+name = "Wine’s Office Manager"
+what = "Coordinates everything in a Windows game, much as the Windows kernel would. Programs that need to share or wait for something go through it."
+group = "Wine and Proton"
+
+[[process]]
+match = ["services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rpcss.exe", "wineboot.exe",
+         "start.exe", "conhost.exe", "tabtip.exe", "explorer.exe", "winemenubuilder.exe", "winemenubuilder"]
+name = "Windows Understudies"
+what = "Stand in for pieces of Windows that a game expects to find running."
+plural = true
+group = "Wine and Proton"
+
+[[process]]
+match = ["steam.exe"]
+name = "Steam’s Windows Understudy"
+what = "A small stand-in that lets a Windows game talk to the real Steam outside."
+group = "Wine and Proton"
+
+[[process]]
+match = ["winecfg", "winecfg.exe", "winetricks", "protontricks", "regedit.exe", "msiexec", "msiexec.exe"]
+name = "Wine Settings"
+what = "Change how a Windows program runs, or add Windows parts it needs."
+plural = true
+group = "Wine and Proton"
+
+[[process]]
+match = ["umu-run"]
+name = "umu"
+what = "Starts a Windows game with Proton outside Steam."
+
+[[process]]
+match = ["lutris", "lutris-wrapper"]
+name = "Lutris"
+what = "One library for games from many stores, discs and old consoles."
+
+[[process]]
+match = ["heroic"]
+name = "Heroic Games Launcher"
+what = "Plays your Epic, GOG and Amazon games."
+
+[[process]]
+match = ["bottles", "bottles-cli"]
+name = "Bottles"
+what = "Runs Windows programs, each in a setup of its own."
+
+[[process]]
+match = ["protonup-qt"]
+name = "ProtonUp-Qt"
+what = "Downloads and manages extra versions of Proton."
+
+[[process]]
+match = ["prismlauncher"]
+name = "Prism Launcher"
+what = "Starts Minecraft and keeps separate worlds, versions and mod packs apart."
+
+[[process]]
+match = ["minecraft-launcher", "minecraft-launc"]
+name = "Minecraft Launcher"
+what = "Mojang’s own launcher. It signs you in and starts the game."
+
+[[process]]
+match = ["retroarch"]
+name = "RetroArch"
+what = "Plays games from old consoles, with one set of controls for all of them."
+
+[[process]]
+match = ["dolphin-emu"]
+name = "Dolphin Emulator"
+what = "Plays GameCube and Wii games. No relation to Dolphin the file manager."
+
+[[process]]
+match = ["ppssppsdl", "ppssppqt"]
+name = "PPSSPP"
+what = "Plays PSP games."
+
+[[process]]
+match = ["gamescope", "gamescope-wl", "gamescopereaper", "gamescopestream"]
+name = "Gamescope"
+what = "Gives a game its own little screen inside yours, so it can be scaled, sharpened or capped."
+
+[[process]]
+match = ["mangohud", "mangoapp"]
+name = "MangoHud"
+what = "Shows frame rate, temperatures and load in the corner of a game."
+
+[[process]]
+match = ["goverlay"]
+name = "GOverlay"
+what = "A settings window for MangoHud and other game overlays."
+
+[[process]]
+match = ["moonlight"]
+name = "Moonlight"
+what = "Streams games from another PC on your network."
+
+[[process]]
+match = ["supertuxkart"]
+name = "SuperTuxKart"
+what = "A kart racing game starring Tux the penguin and friends."
+
+[[process]]
+match = ["0ad", "pyrogenesis"]
+name = "0 A.D."
+what = "A strategy game of ancient empires."
+
+# ---- Music, video and pictures ----
+
+[[process]]
+match = ["spotify"]
+name = "Spotify"
+what = "Plays music and podcasts from your Spotify account."
+
+[[process]]
+match = ["spotify-launcher", "spotify-launche"]
+name = "Spotify Installer"
+what = "Downloads Spotify, keeps it current and starts it."
+
+[[process]]
+match = ["rhythmbox"]
+name = "Rhythmbox"
+what = "Plays your own music collection, plus radio and podcasts."
+
+[[process]]
+match = ["strawberry"]
+name = "Strawberry"
+what = "A music player for people with a big collection and strong opinions about tags."
+
+[[process]]
+match = ["elisa"]
+name = "Elisa"
+what = "A simple music player from KDE."
+
+[[process]]
+match = ["mpd"]
+name = "Background Music Player"
+what = "Plays your music in the background while another app acts as the remote control."
+
+[[process]]
+match = ["vlc"]
+name = "VLC"
+what = "Plays just about any video or sound file ever made. The traffic cone is a long story."
+
+[[process]]
+match = ["mpv"]
+name = "mpv"
+what = "A plain, fast video player. BrOS also uses it to play clips inside other windows."
+
+[[process]]
+match = ["celluloid"]
+name = "Celluloid"
+what = "A friendly window around the mpv video player."
+
+[[process]]
+match = ["totem", "showtime"]
+name = "GNOME Videos"
+what = "GNOME’s video player."
+
+[[process]]
+match = ["obs", "obs-studio"]
+name = "OBS Studio"
+what = "Records and streams your screen, camera and sound."
+
+[[process]]
+match = ["obs-ffmpeg-mux"]
+name = "OBS Recorder"
+what = "Writes the video OBS is recording into a file."
+
+[[process]]
+match = ["obs-browser-page", "obs-browser-pag"]
+name = "OBS Browser Source"
+what = "Shows a web page, such as chat or alerts, inside an OBS scene."
+
+[[process]]
+match = ["kdenlive"]
+name = "Kdenlive"
+what = "Edits video, with tracks, transitions and effects."
+
+[[process]]
+match = ["shotcut"]
+name = "Shotcut"
+what = "A free video editor."
+
+[[process]]
+match = ["ghb"]
+name = "HandBrake"
+what = "Converts videos to a smaller size or a different format."
+
+[[process]]
+match = ["ffmpeg", "ffprobe", "ffplay"]
+name = "FFmpeg"
+what = "The toolbox behind much of the world’s video. Right now it is converting, reading or playing a file."
+
+[[process]]
+match = ["yt-dlp"]
+name = "yt-dlp"
+what = "Downloads video and sound from YouTube and many other sites."
+
+[[process]]
+match = ["audacity"]
+name = "Audacity"
+what = "Records and edits sound."
+
+[[process]]
+match = ["ardour", "ardour9"]
+name = "Ardour"
+what = "A recording studio for many tracks at once."
+
+[[process]]
+match = ["lmms"]
+name = "LMMS"
+what = "Makes beats and songs from samples and software instruments."
+
+[[process]]
+match = ["mscore"]
+name = "MuseScore"
+what = "Writes sheet music and plays it back."
+
+[[process]]
+match = ["gimp", "gimp-3.0", "gimp-3.2"]
+name = "GIMP"
+what = "Edits photos and images, layers and all."
+
+[[process]]
+match = ["script-fu", "gimp-script-fu-interpreter-3.0", "gimp-script-fu-"]
+name = "GIMP’s Effects Crew"
+what = "Run GIMP’s built-in effects and automation."
+plural = true
+
+[[process]]
+match = ["krita"]
+name = "Krita"
+what = "Digital painting, with brushes that feel like brushes."
+
+[[process]]
+match = ["inkscape"]
+name = "Inkscape"
+what = "Draws logos, icons and anything else that has to stay sharp at any size."
+
+[[process]]
+match = ["blender"]
+name = "Blender"
+what = "Makes 3D models, animation and whole films."
+
+[[process]]
+match = ["darktable"]
+name = "darktable"
+what = "Develops raw photos, like a darkroom with the lights on."
+
+[[process]]
+match = ["rawtherapee"]
+name = "RawTherapee"
+what = "Fine-tunes raw photos from a camera."
+
+[[process]]
+match = ["digikam"]
+name = "digiKam"
+what = "Organizes, tags and edits a large photo collection."
+
+[[process]]
+match = ["loupe", "eog"]
+name = "GNOME Image Viewer"
+what = "Opens pictures."
+
+[[process]]
+match = ["gwenview"]
+name = "Gwenview"
+what = "KDE’s picture viewer, with quick fixes like crop and rotate."
+
+[[process]]
+match = ["qview", "imv", "feh"]
+name = "Picture Viewer"
+what = "Opens pictures with almost nothing else on the screen."
+
+[[process]]
+match = ["magick", "convert", "mogrify", "gm"]
+name = "Image Converter"
+what = "Resizes, converts or combines pictures for another program."
+
+[[process]]
+match = ["spectacle"]
+name = "Spectacle"
+what = "KDE’s screenshot tool."
+
+[[process]]
+match = ["flameshot"]
+name = "Flameshot"
+what = "Takes screenshots you can mark up on the spot."
+
+[[process]]
+match = ["snapshot"]
+name = "Camera"
+what = "Takes photos and videos with your webcam."
+
+[[process]]
+match = ["easytag", "picard"]
+name = "Music Tag Editor"
+what = "Fixes song titles, artists and album covers in your music files."
+
+# ---- Documents and everyday apps ----
+
+[[process]]
+match = ["soffice.bin", "soffice", "oosplash", "libreoffice", "unopkg.bin"]
+name = "LibreOffice"
+what = "Documents, spreadsheets and slides. It opens Microsoft Office files too."
+
+[[process]]
+match = ["okular", "evince", "papers"]
+name = "Document Viewer"
+what = "Opens PDFs and other documents to read, search and mark up."
+
+[[process]]
+match = ["gnome-text-editor", "gnome-text-edit", "gedit", "kwrite", "mousepad", "featherpad"]
+name = "Text Editor"
+what = "Opens and edits plain text files."
+
+[[process]]
+match = ["gnome-calculator", "gnome-calculato", "kcalc", "qalculate-gtk", "qalculate-qt"]
+name = "Calculator"
+what = "Does the sums."
+
+[[process]]
+match = ["gnome-calculator-search-provider"]
+name = "Search Mathematician"
+what = "Answers sums typed into GNOME’s search."
+
+[[process]]
+match = ["gnome-calendar"]
+name = "GNOME Calendar"
+what = "Shows your appointments."
+
+[[process]]
+match = ["gnome-clocks"]
+name = "GNOME Clocks"
+what = "Alarms, timers, a stopwatch and the time elsewhere."
+
+[[process]]
+match = ["obsidian"]
+name = "Obsidian"
+what = "Keeps notes as plain files and links them into a web of your own."
+
+[[process]]
+match = ["calibre", "ebook-viewer", "calibre-parallel", "calibre-paralle"]
+name = "calibre"
+what = "Organizes e-books, converts them and loads them onto a reader."
+
+[[process]]
+match = ["foliate"]
+name = "Foliate"
+what = "Reads e-books."
+
+[[process]]
+match = ["anki"]
+name = "Anki"
+what = "Flashcards that come back just before you would forget them."
+
+[[process]]
+match = ["keepassxc", "keepassxc-proxy"]
+name = "KeePassXC"
+what = "Keeps your passwords in one encrypted file."
+
+[[process]]
+match = ["bitwarden", "bitwarden-desktop", "bitwarden-deskt", "desktop_proxy"]
+name = "Bitwarden"
+what = "Keeps your passwords and fills them in, synced across your devices."
+
+[[process]]
+match = ["1password", "1password-browsersupport", "1password-brows"]
+name = "1Password"
+what = "Keeps your passwords and fills them in for you."
+
+[[process]]
+match = ["qbittorrent", "transmission-gtk", "transmission-gt", "transmission-qt", "transmission-daemon",
+         "transmission-da", "deluge", "deluged"]
+name = "Torrent Downloader"
+what = "Downloads files in pieces from many people at once, and shares the pieces back."
+
+[[process]]
+match = ["nextcloud"]
+name = "Nextcloud"
+what = "Keeps a folder in step with your Nextcloud server."
+
+[[process]]
+match = ["dropbox"]
+name = "Dropbox"
+what = "Keeps your Dropbox folder in step with the cloud."
+
+[[process]]
+match = ["syncthing"]
+name = "Syncthing"
+what = "Keeps folders the same on all your devices, talking to each other directly."
+
+[[process]]
+match = ["rclone"]
+name = "rclone"
+what = "Copies files to and from cloud storage such as Google Drive."
+
+[[process]]
+match = ["rustdesk", "anydesk", "remmina"]
+name = "Remote Desktop"
+what = "Lets you see and control another computer’s screen from this one, or the other way round."
+
+[[process]]
+match = ["wayvnc", "xvnc", "vncviewer", "x0vncserver"]
+name = "VNC"
+what = "Shares a screen with another computer over the network."
+
+[[process]]
+match = ["jellyfin"]
+name = "Jellyfin"
+what = "Serves your own movies, shows and music to the other screens in the house."
+
+[[process]]
+match = ["openscad"]
+name = "OpenSCAD"
+what = "Builds 3D shapes from written instructions."
+
+[[process]]
+match = ["freecad"]
+name = "FreeCAD"
+what = "Designs parts and objects in 3D, measured and ready to make."
+
+[[process]]
+match = ["kicad", "pcbnew", "eeschema"]
+name = "KiCad"
+what = "Designs circuit boards."
+
+# ---- Files and disks ----
+
+[[process]]
+match = ["dolphin"]
+name = "Dolphin"
+what = "Your file manager. Folders, drives, phones and the trash all open here."
+
+[[process]]
+match = ["nautilus"]
+name = "GNOME Files"
+what = "GNOME’s file manager."
+
+[[process]]
+match = ["thunar", "nemo", "pcmanfm-qt"]
+name = "File Manager"
+what = "Browses your folders and drives."
+
+[[process]]
+match = ["ark", "file-roller"]
+name = "Archive Opener"
+what = "Opens and makes zip files and other bundles."
+
+[[process]]
+match = ["tar", "zip", "unzip", "gzip", "gunzip", "pigz", "xz", "zstd", "bzip2", "7z", "7zz", "unrar", "bsdtar"]
+name = "File Packer"
+what = "Squeezes files into an archive, or unpacks one."
+
+[[process]]
+match = ["rsync"]
+name = "File Copier"
+what = "Copies folders and skips whatever is already there."
+
+[[process]]
+match = ["restic", "borg", "duplicity", "deja-dup"]
+name = "Backup Keeper"
+what = "Saves copies of your files so you can get them back later."
+
+[[process]]
+match = ["timeshift"]
+name = "Timeshift"
+what = "Takes snapshots of the system that you can return to."
+
+[[process]]
+match = ["btrfs-assistant", "btrfs-assistant-helper"]
+name = "Btrfs Assistant"
+what = "Manages system snapshots and the drive they live on, in a window."
+
+[[process]]
+match = ["gparted", "gpartedbin", "parted", "fdisk", "cfdisk"]
+name = "Partition Editor"
+what = "Divides a drive into sections, or resizes the ones it has."
+
+[[process]]
+match = ["gnome-disks", "gnome-disk-image-mounter", "gnome-disk-imag"]
+name = "GNOME Disks"
+what = "Shows your drives and their health, and can format them or write an image to a USB stick."
+
+[[process]]
+match = ["baobab", "filelight"]
+name = "Disk Space Map"
+what = "Draws a map of what is filling your drive."
+
+[[process]]
+match = ["ventoy", "ventoygui", "ventoygui.x86_64", "ventoygui.x86_6"]
+name = "Ventoy"
+what = "Makes a USB stick that can start several different systems, one file each."
+
+[[process]]
+match = ["mkfs.ext4", "mkfs.btrfs", "mkfs.fat", "mkfs.exfat", "mke2fs"]
+name = "Drive Formatter"
+what = "Sets up an empty filing system on a drive."
+
+[[process]]
+match = ["dd"]
+name = "Raw Copier"
+what = "Copies data byte for byte. Often it is writing an image to a USB stick."
+
+# ---- System tools and monitors ----
+
+[[process]]
+match = ["missioncenter", "missioncenter-magpie", "missioncenter-m"]
+name = "Mission Center"
+what = "Shows what the processor, memory, disks and graphics card are up to."
+
+[[process]]
+match = ["htop", "btop", "top", "glances", "nvtop"]
+name = "Task Viewer"
+what = "Watches the busiest programs from a terminal. It shows up in its own list, of course."
+
+[[process]]
+match = ["gnome-system-monitor", "gnome-system-mo", "plasma-systemmonitor", "plasma-systemmo", "resources"]
+name = "System Monitor"
+what = "Charts processor and memory use, and lists what is running."
+
+[[process]]
+match = ["fastfetch", "inxi", "hwinfo"]
+name = "System Info"
+what = "Prints a summary of the computer, often next to a logo worth screenshotting."
+
+[[process]]
+match = ["gnome-software", "plasma-discover", "discovernotifier", "discovernotifie"]
+name = "Software Store"
+what = "Finds, installs and updates apps."
+
+[[process]]
+match = ["nwg-look", "qt6ct", "qt5ct"]
+name = "App Theme Settings"
+what = "Change the colors and fonts of regular apps."
+plural = true
+
+[[process]]
+match = ["gnome-control-center", "gnome-control-c", "systemsettings"]
+name = "System Settings"
+what = "The settings window from GNOME or KDE."
+plural = true
+
+# ---- Terminals and shells ----
+
+[[process]]
+match = ["kitty", "kitten"]
+name = "Kitty"
+what = "The terminal BrOS opens, a window where you type commands."
+
+[[process]]
+match = ["alacritty", "foot", "footclient", "ghostty", "wezterm-gui", "wezterm", "konsole",
+         "gnome-terminal-server", "gnome-terminal-", "gnome-terminal", "ptyxis", "ptyxis-agent", "xterm"]
+name = "Terminal"
+what = "A window for typing commands."
+
+[[process]]
+match = ["fish", "zsh", "bash", "dash", "sh", "nu"]
+name = "Shell"
+what = "Reads the commands you type and runs them. It also works through scripts for other programs, so a few are always about."
+
+[[process]]
+match = ["tmux", "tmux: server", "tmux: client", "zellij", "screen"]
+name = "Terminal Keeper"
+what = "Splits one terminal into several and keeps them running after you close the window."
+
+[[process]]
+match = ["starship"]
+name = "Starship Prompt"
+what = "Writes the line you type after in the terminal."
+
+[[process]]
+match = ["gitstatusd", "gitstatusd-linux-x86_64", "gitstatusd-linu"]
+name = "Git Status Reporter"
+what = "Tells a terminal prompt which files have changed in a project."
+
+[[process]]
+match = ["sleep"]
+name = "Script Timekeeper"
+what = "A script is waiting a moment before its next step, and this is who holds the stopwatch."
+
+[[process]]
+match = ["cat", "tee", "grep", "sed", "awk", "gawk", "sort", "head", "tail", "cut", "find", "xargs", "ls",
+         "cp", "mv", "rm", "wc", "tr", "less", "jq", "rg", "fd", "fzf", "bat", "eza", "ps", "env", "timeout",
+         "flock", "inotifywait", "socat", "watch", "waitpid", "du", "df", "stat", "date", "mkdir", "ln",
+         "chmod", "touch", "uname", "sha256sum", "md5sum"]
+name = "Command-Line Helper"
+what = "A small program that does one job, such as searching text, copying a file or keeping time, for a person or a script."
+
+[[process]]
+match = ["curl", "wget", "aria2c"]
+name = "Downloader"
+what = "Fetches something from the internet for you, a script or another program."
+
+# ---- Building software ----
+
+[[process]]
+match = ["code", "code-oss"]
+name = "Visual Studio Code"
+what = "A code editor from Microsoft, with an add-on for nearly everything."
+
+[[process]]
+match = ["codium", "vscodium"]
+name = "VSCodium"
+what = "Visual Studio Code, built without Microsoft’s branding and usage reports."
+
+[[process]]
+match = ["cursor"]
+name = "Cursor"
+what = "A code editor with AI built in, based on Visual Studio Code."
+
+[[process]]
+match = ["windsurf"]
+name = "Windsurf"
+what = "A code editor with AI built in."
+
+[[process]]
+match = ["zed", "zeditor", "zed-editor"]
+name = "Zed"
+what = "A very fast code editor."
+
+[[process]]
+match = ["sublime_text", "subl", "plugin_host-3.8", "plugin_host-3.3"]
+name = "Sublime Text"
+what = "A quick, light editor for code and text."
+
+[[process]]
+match = ["kate"]
+name = "Kate"
+what = "KDE’s text editor, with enough tools for real programming."
+
+[[process]]
+match = ["nvim", "vim", "vi", "hx", "helix", "nano", "micro", "emacs", "emacsclient"]
+name = "Terminal Text Editor"
+what = "Edits files without leaving the terminal. Vim, Neovim and Nano are the famous ones."
+
+[[process]]
+match = ["idea", "pycharm", "webstorm", "clion", "goland", "rider", "fsnotifier", "jetbrains-toolbox",
+         "jetbrains-toolb"]
+name = "JetBrains Editor"
+what = "A full workshop for writing software, such as IntelliJ IDEA, PyCharm or Android Studio."
+
+[[process]]
+match = ["godot"]
+name = "Godot"
+what = "Builds 2D and 3D games."
+
+[[process]]
+match = ["git", "git-remote-https", "git-remote-http", "git-lfs", "lazygit", "gitui"]
+name = "Git"
+what = "Tracks every change to a project, and can take you back to any of them."
+
+[[process]]
+match = ["gh"]
+name = "GitHub Command"
+what = "Works with GitHub projects, issues and pull requests from the terminal."
+
+[[process]]
+match = ["meld"]
+name = "Meld"
+what = "Puts two files side by side and highlights the differences."
+
+[[process]]
+match = ["python", "python3", "python3.14", "python3.13"]
+name = "Python Program"
+what = "Something written in Python is running. Plenty of BrOS’s own helpers are."
+
+[[process]]
+match = ["node", "node-mainthread", "npm", "npm *", "npx", "yarn", "pnpm", "corepack"]
+name = "Node.js Program"
+what = "Something written in JavaScript is running outside the browser, often a developer tool."
+
+[[process]]
+match = ["deno"]
+name = "Deno"
+what = "Runs JavaScript and TypeScript programs. yt-dlp uses it to read YouTube’s pages."
+
+[[process]]
+match = ["bun"]
+name = "Bun"
+what = "Runs and builds JavaScript programs, quickly."
+
+[[process]]
+match = ["java", "javac"]
+name = "Java Program"
+what = "Something written in Java is running. If you’re playing Minecraft, this is Minecraft."
+
+[[process]]
+match = ["ruby", "perl", "lua", "luajit", "php", "php-fpm"]
+name = "Script Runner"
+what = "Runs a program written in a language such as Ruby, Perl, Lua or PHP."
+
+[[process]]
+match = ["dotnet"]
+name = ".NET"
+what = "Runs programs written in C# and its relatives."
+
+[[process]]
+match = ["gcc", "g++", "cc", "c++", "cc1", "cc1plus", "collect2", "as", "lto1", "lto-wrapper", "lto1-wpa",
+         "lto1-ltrans", "clang", "clang++", "clang-23", "ld", "ld.bfd", "ld.lld", "lld", "mold", "ld.mold"]
+name = "C and C++ Compiler"
+what = "Turns source code into a program. Expect a busy processor until it finishes."
+
+[[process]]
+match = ["make", "ninja", "cmake", "ctest", "meson"]
+name = "Build Manager"
+what = "Works out which parts of a program need rebuilding, and in what order."
+
+[[process]]
+match = ["ccache", "sccache"]
+name = "Compiler Cache Keeper"
+what = "Remembers finished compiler work so the next build goes faster."
+
+[[process]]
+match = ["cargo", "rustc", "rustup", "rustfmt", "clippy-driver"]
+name = "Rust Tools"
+what = "Build and check programs written in Rust."
+plural = true
+
+[[process]]
+match = ["go"]
+name = "Go Tools"
+what = "Build programs written in Go."
+plural = true
+
+[[process]]
+match = ["gradle", "mvn"]
+name = "Java Build Tools"
+what = "Fetch parts and build Java and Android programs."
+plural = true
+
+[[process]]
+match = ["gdb", "gdbserver", "lldb", "lldb-server", "lldb-dap", "strace", "ltrace", "perf", "valgrind"]
+name = "Debugger"
+what = "Looks inside a running program to find out why it misbehaves or where its time goes."
+
+[[process]]
+match = ["rust-analyzer", "rust-analyzer-proc-macro-srv", "rust-analyzer-p"]
+name = "Rust Code Helper"
+what = "Reads a Rust project so your editor can spot mistakes and finish your lines."
+group = "Code Helpers"
+
+[[process]]
+match = ["clangd"]
+name = "C and C++ Code Helper"
+what = "Reads a C or C++ project so your editor can spot mistakes and finish your lines."
+group = "Code Helpers"
+
+[[process]]
+match = ["gopls"]
+name = "Go Code Helper"
+what = "Reads a Go project so your editor can spot mistakes and finish your lines."
+group = "Code Helpers"
+
+[[process]]
+match = ["tsserver", "typescript-language-server", "typescript-lang"]
+name = "JavaScript Code Helper"
+what = "Reads a JavaScript or TypeScript project so your editor can spot mistakes and finish your lines."
+group = "Code Helpers"
+
+[[process]]
+match = ["pyright", "pyright-langserver", "pyright-langser", "pylsp", "ruff"]
+name = "Python Code Helper"
+what = "Reads a Python project so your editor can spot mistakes and finish your lines."
+group = "Code Helpers"
+
+[[process]]
+match = ["lua-language-server", "lua-language-se"]
+name = "Lua Code Helper"
+what = "Checks and completes Lua, the language Hyprland’s settings are written in here."
+group = "Code Helpers"
+
+[[process]]
+match = ["bash-language-server", "bash-language-s", "shellcheck"]
+name = "Script Checker"
+what = "Looks over shell scripts for slips such as a missing quote."
+group = "Code Helpers"
+
+[[process]]
+match = ["yaml-language-server", "yaml-language-s", "vscode-json-language-server", "vscode-json-lan",
+         "vscode-html-language-server", "vscode-html-lan", "vscode-css-language-server", "vscode-css-lang",
+         "taplo", "marksman", "texlab", "zls", "qmlls", "qmlls6"]
+name = "Code Helpers"
+what = "Sit beside your code editor, check what you type and suggest the rest. There is one for each language."
+plural = true
+group = "Code Helpers"
+
+[[process]]
+match = ["dockerd", "docker", "docker-proxy", "docker-init", "docker-compose"]
+name = "Docker"
+what = "Runs programs in sealed boxes with everything they need packed inside."
+
+[[process]]
+match = ["containerd", "containerd-shim-runc-v2", "containerd-shim", "runc", "crun"]
+name = "Container Operator"
+what = "Starts each sealed box and keeps an eye on it."
+
+[[process]]
+match = ["podman", "conmon", "rootlessport", "netavark", "aardvark-dns", "slirp4netns", "pasta", "pasta.avx2",
+         "distrobox"]
+name = "Podman"
+what = "Runs programs in sealed boxes without needing administrator rights."
+
+[[process]]
+match = ["postgres"]
+name = "PostgreSQL"
+what = "A database. Apps store and look up large amounts of information in it."
+
+[[process]]
+match = ["mariadbd", "mysqld"]
+name = "MariaDB"
+what = "A database, often found behind websites."
+
+[[process]]
+match = ["redis-server", "valkey-server"]
+name = "Redis or Valkey"
+what = "Keeps information in memory so other programs can fetch it very fast."
+
+[[process]]
+match = ["sqlite3", "sqlitebrowser"]
+name = "SQLite Viewer"
+what = "Opens the small databases many apps keep their data in."
+
+[[process]]
+match = ["nginx", "httpd", "caddy"]
+name = "Web Page Server"
+what = "Hands out web pages to browsers that ask."
+
+[[process]]
+match = ["dbeaver"]
+name = "DBeaver"
+what = "Browses and edits databases."
+
+[[process]]
+match = ["wireshark", "dumpcap", "tshark", "tcpdump"]
+name = "Network Inspector"
+what = "Records network traffic and shows what is in it."
+
+[[process]]
+match = ["qemu-system-x86_64", "qemu-system-x86", "qemu-system-aarch64", "qemu-system-aar", "qemu-img",
+         "virtiofsd", "swtpm", "virgl_render_server", "virgl_render_se"]
+name = "Virtual Machine"
+what = "A whole pretend computer running in a window. It takes as much memory as you gave it."
+
+[[process]]
+match = ["virt-manager", "libvirtd", "virtqemud", "virtlogd", "virtnetworkd", "virtstoraged", "virtnodedevd",
+         "gnome-boxes"]
+name = "Virtual Machine Manager"
+what = "Sets up, starts and stops pretend computers."
+
+[[process]]
+match = ["virtualboxvm", "virtualbox", "vboxsvc", "vboxheadless"]
+name = "VirtualBox"
+what = "Runs another operating system in a window, from Oracle."
+
+[[process]]
+match = ["waydroid"]
+name = "Waydroid"
+what = "Runs Android apps in a container on your desktop."
+
+[[process]]
+match = ["makeinfo", "pandoc", "pdflatex", "xelatex", "lualatex", "latexmk"]
+name = "Document Builder"
+what = "Turns written source files into finished documents."

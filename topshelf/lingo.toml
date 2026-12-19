@@ -9,8 +9,7 @@ body = """
 **Top Shelf** makes the Noctalia bar alive: the **rack** of LED meters (CPU, GPU, RAM, temperature, disk,
 network, real watts, battery with time left), the **chip** that shows HyprBro's state (Send level glyph,
 deck swatch, REC dot, a `BAILED` pill, timers), and the **island** — the middle of the bar morphs into
-volume, brightness, now playing, charging, Send and deck changes, then folds away. Three layouts: `cockpit`
-(default), `hud`, `island`. Meters slow down on battery, freeze in games and when nobody's looking.
+volume, brightness, now playing, charging, Send and deck changes, then folds away. Choose a layout in Studio. Cockpit is the default. Meters slow down on battery, freeze in games and when nobody's looking.
 """
 see = ["concept:chip", "concept:deck"]
 names = ["bar", "top bar", "panel", "meters", "rack", "island", "noctalia bar", "status bar"]
@@ -59,7 +58,7 @@ safety = "read"
 path = "bar set"
 summary = "set one bar option for this machine"
 safety = "changes"
-args = [{ name = "KEY", values = ["profile", "meter_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "battery_skin", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "app_icon_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "notify_style", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
+args = [{ name = "KEY", values = ["profile", "pill_finish", "clock_format", "clock_date", "clock_size", "clock_position", "trim", "opacity", "corners", "top_margin", "side_margin", "placement", "meter_layout", "meter_style", "history_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "show_battery", "battery_skin", "battery_hearts", "battery_pixel", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "app_icon_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "notify_style", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
 
 [[command]]
 path = "bar unset"
@@ -68,10 +67,16 @@ safety = "changes"
 args = [{ name = "KEY", summary = "option" }]
 
 [[command]]
-path = "bar skin"
-summary = "battery skin: segments, hearts or potion"
+path = "bar hearts"
 safety = "changes"
-args = [{ name = "SKIN", values = ["segments", "hearts", "potion"], summary = "skin" }]
+summary = "choose Hearts and its count together"
+args = [{ name = "COUNT", values = ["three", "five"], summary = "heart count" }]
+
+[[command]]
+path = "bar skin"
+summary = "choose a Top Shelf battery skin"
+safety = "changes"
+args = [{ name = "SKIN", values = ["boost", "hearts", "coins", "ammo", "reactor", "segments", "potion", "slashes"], summary = "skin" }]
 
 [[command]]
 path = "bar colors"
@@ -87,9 +92,9 @@ args = [{ name = "STATE", values = ["on", "off"], summary = "on | off" }]
 
 [[command]]
 path = "bar profile"
-summary = "bar layout: cockpit, hud or island"
+summary = "choose the Top Shelf layout"
 safety = "changes"
-args = [{ name = "PROFILE", values = [["cockpit", "meters both sides, island in the middle"], ["hud", "all meters, no island"], ["island", "minimal bar, everything from the island"]], summary = "layout" }]
+args = [{ name = "PROFILE", values = [["cockpit", "meters both sides, island in the middle"], ["hud", "all meters, no island"], ["island", "minimal bar, everything from the island"], ["neon", "Floating glass with a glowing edge and values above the meters"], ["arcade", "Deck name, battery HP and a large clock over workspace dots"]], summary = "layout" }]
 
 [[command]]
 path = "bar timer"
@@ -173,8 +178,8 @@ summary = "no spectrum"
 # Bar options are set for this machine (`bro bar set`), over the deck's `topshelf.*`.
 [[slot]]
 name = "skin"
-values = [["segments", "LED segments"], ["hearts", "hearts, like a game"], ["potion", "a potion bottle"]]
-synonyms = { "heart" = "hearts", "lives" = "hearts", "health" = "hearts", "potions" = "potion", "bottle" = "potion", "flask" = "potion", "leds" = "segments", "bars" = "segments", "normal" = "segments", "blocks" = "segments" }
+values = [["boost", "boost bar"], ["coins", "gold coins"], ["ammo", "ammo rack"], ["reactor", "ring and percent"], ["segments", "LED segments"], ["hearts", "hearts, like a game"], ["potion", "a potion bottle"], ["slashes", "slanted segments"]]
+synonyms = { "slash" = "slashes", "diagonal" = "slashes", "slanted" = "slashes", "heart" = "hearts", "lives" = "hearts", "health" = "hearts", "potions" = "potion", "bottle" = "potion", "flask" = "potion", "leds" = "segments", "bars" = "segments", "normal" = "boost", "blocks" = "segments" }
 sample = "hearts"
 
 [[slot]]
@@ -190,9 +195,21 @@ synonyms = { "processor" = "cpu", "graphics" = "gpu", "memory" = "ram", "tempera
 sample = "temp"
 
 [[slot]]
+name = "shelflayout"
+values = [["labels-right", "Build your own"], ["four-questions", "Four questions"], ["horizon", "Horizon"], ["wings", "Wings"], ["twin-dials", "Twin dials"], ["spine", "Spine"], ["headline", "Headline"]]
+synonyms = { "build your own" = "labels-right", "labels right" = "labels-right", "labelsright" = "labels-right", "four questions" = "four-questions", "fourquestions" = "four-questions", "twin dials" = "twin-dials", "twindials" = "twin-dials", "normal" = "labels-right", "default" = "labels-right" }
+sample = "horizon"
+
+[[slot]]
+name = "shelfhistory"
+values = [["columns", "12-second peaks"], ["range", "now and peak"], ["signs", "trend signs"], ["dials", "recent averages"], ["classic", "meters and traces"]]
+synonyms = { "peak columns" = "columns", "now and peak" = "range", "trend signs" = "signs" }
+sample = "columns"
+
+[[slot]]
 name = "mstyle"
-values = [["led", ""], ["bar", ""], ["ring", ""]]
-synonyms = { "leds" = "led", "lights" = "led", "bars" = "bar", "rings" = "ring", "circles" = "ring", "dials" = "ring", "gauges" = "ring" }
+values = [["led", ""], ["bar", ""], ["ring", ""], ["slashes", "slanted segments"]]
+synonyms = { "slash" = "slashes", "diagonal" = "slashes", "slanted" = "slashes", "leds" = "led", "lights" = "led", "bars" = "bar", "rings" = "ring", "circles" = "ring", "dials" = "ring", "gauges" = "ring" }
 sample = "ring"
 
 [[slot]]
@@ -202,10 +219,58 @@ synonyms = { "music" = "media", "charging" = "plugged", "charger" = "plugged", "
 sample = "volume"
 
 [[phrase]]
-say = ["give me {skin} for the battery", "make the battery {skin}", "{skin} battery", "battery as {skin}", "show the battery as {skin}", "use the {skin} battery"]
+say = ["use three hearts", "use three hearts for my battery", "use 3 hearts"]
+run = "bar hearts three"
+theme = "screens"
+summary = "show the battery as three hearts"
+
+[[phrase]]
+say = ["use five hearts", "use five hearts for my battery", "use 5 hearts"]
+run = "bar hearts five"
+theme = "screens"
+summary = "show the battery as five hearts"
+
+[[phrase]]
+say = ["set the heart count to three"]
+run = "bar set battery_hearts three"
+theme = "screens"
+summary = "save three hearts for the Hearts skin"
+
+[[phrase]]
+say = ["set the heart count to five"]
+run = "bar set battery_hearts five"
+theme = "screens"
+summary = "save five hearts for the Hearts skin"
+
+[[phrase]]
+say = ["turn on pixel battery", "use pixel battery", "pixel battery on"]
+run = "bar set battery_pixel true"
+theme = "screens"
+summary = "use pixel art for supported battery skins"
+
+[[phrase]]
+say = ["turn off pixel battery", "pixel battery off"]
+run = "bar set battery_pixel false"
+theme = "screens"
+summary = "turn off pixel art for the battery"
+
+[[phrase]]
+say = ["hide (the) battery", "hide (the) battery indicator", "hide (the) battery on (the) bar", "hide (the) battery on @desktop_bar"]
+run = "bar set show_battery false"
+theme = "the look"
+summary = "hide the battery indicator on the bar"
+
+[[phrase]]
+say = ["show (the) battery", "show (the) battery indicator", "show (the) battery on (the) bar", "show (the) battery on @desktop_bar"]
+run = "bar set show_battery true"
+theme = "the look"
+summary = "show the battery indicator on the bar"
+
+[[phrase]]
+say = ["use {skin} for my battery", "give me {skin} for the battery", "make the battery {skin}", "{skin} battery", "battery as {skin}", "show the battery as {skin}", "use the {skin} battery"]
 run = "bar skin {skin}"
 theme = "the look"
-summary = "battery skin: segments, hearts or a potion"
+summary = "choose a Top Shelf battery skin"
 
 [[phrase]]
 say = ["make the meters {mcolors}", "{mcolors} meters", "meter colors {mcolors}", "color the meters {mcolors}"]
@@ -226,6 +291,24 @@ theme = "the look"
 say = ["show me the {demo} card", "demo the {demo} card", "what does the {demo} card look like", "test the island with {demo}"]
 run = "bar demo {demo}"
 theme = "the look"
+
+[[phrase]]
+say = ["use (the) {shelflayout} meters", "{shelflayout} meters", "set (the) meter layout (to) {shelflayout}", "set {shelflayout} meter layout", "make (the) meters {shelflayout}", "use {shelflayout} for (the) meters"]
+run = "bar set meter_layout {shelflayout}"
+theme = "the look"
+summary = "arrange the Top Shelf meters"
+
+[[phrase]]
+say = ["put (the) meters back", "reset (the) meter layout", "restore (the) default meters", "put (the) meter layout back"]
+run = "bar unset meter_layout"
+theme = "the look"
+summary = "restore the usual Top Shelf meters"
+
+[[phrase]]
+say = ["shelf history {shelfhistory}", "show CPU and network as {shelfhistory}", "show GPU history as {shelfhistory}", "show graphics history as {shelfhistory}", "use {shelfhistory} for shelf history"]
+run = "bar set history_style {shelfhistory}"
+theme = "the look"
+summary = "CPU, GPU and network history on Top Shelf"
 
 [[phrase]]
 say = ["{mstyle} meters", "make the meters {mstyle}", "meters as {mstyle}", "use {mstyle} meters"]
@@ -479,11 +562,24 @@ summary = "show app icons in the deck accent or their original colors"
 [[setting]]
 key = "topshelf.profile"
 command = "bar profile"
-values = ["cockpit", "hud", "island"]
+values = ["cockpit", "hud", "island", "arcade", "neon"]
+[[setting]]
+key = "topshelf.show_battery"
+command = "bar set show_battery"
+values = ["true", "false"]
+summary = "show the battery indicator on the bar"
 [[setting]]
 key = "topshelf.battery_skin"
 command = "bar skin"
-values = ["segments", "hearts", "potion"]
+values = ["boost", "hearts", "coins", "ammo", "reactor", "segments", "potion", "slashes"]
+[[setting]]
+key = "topshelf.battery_hearts"
+command = "bar set battery_hearts"
+values = ["three", "five"]
+[[setting]]
+key = "topshelf.battery_pixel"
+command = "bar set battery_pixel"
+values = ["true", "false"]
 [[setting]]
 key = "topshelf.meter_colors"
 command = "bar colors"
@@ -493,9 +589,18 @@ key = "topshelf.viz"
 command = "bar viz"
 values = ["on", "off"]
 [[setting]]
+key = "topshelf.meter_layout"
+command = "bar set meter_layout"
+values = ["labels-right", "four-questions", "horizon", "wings", "twin-dials", "spine", "headline"]
+
+[[setting]]
+key = "topshelf.history_style"
+command = "bar set history_style"
+values = ["columns", "range", "signs", "dials", "classic"]
+[[setting]]
 key = "topshelf.meter_style"
 command = "bar set meter_style"
-values = ["led", "bar", "ring"]
+values = ["led", "bar", "ring", "slashes"]
 [[setting]]
 key = "topshelf.segments"
 command = "bar set segments"
@@ -787,15 +892,16 @@ theme = "the look"
 key = "topshelf.workspaces"
 command = "bar set workspaces"
 summary = "the workspace indicator on the bar"
-values = ["gems", "cube", "classic"]
+values = ["gems", "cube", "classic", "dots", "numbers"]
 
 [[slot]]
 name = "barspaces"
-values = [["gems", "faceted gems"], ["cube", "miniature cube"], ["classic", "classic pills"]]
+values = [["gems", "faceted gems"], ["cube", "miniature cube"], ["classic", "classic pills"], ["dots", "pill dots"], ["numbers", "workspace numbers"]]
+synonyms = { "numbered" = "numbers", "pips" = "dots" }
 sample = "cube"
 
 [[phrase]]
-say = ["use {barspaces} for the bar workspace indicator"]
+say = ["use {barspaces} for the bar workspace indicator", "set bar workspaces {barspaces}", "show workspace {barspaces}"]
 run = "bar set workspaces {barspaces}"
 theme = "the look"
 
@@ -1073,3 +1179,463 @@ see = ["bro send", "bro send why"]
 say = ["open the battery power menu", "show send controls"]
 run = "bar send-panel"
 theme = "power"
+
+# Bluetooth (sentences). Every action is one `noctalia msg bluetooth-...` verb, the same ones the panel uses.
+[[concept]]
+id = "bluetooth"
+title = "Bluetooth"
+names = ["bluetooth", "headphones", "controller", "pairing", "pair a device", "forget a device"]
+summary = "headphones, controllers and other wireless devices"
+headline = "Choose your device by name."
+body = """
+The Bluetooth panel is the Bluetooth icon beside Wi-Fi on the bar. It shows three groups: **connected** devices, **remembered** devices that are paired but not connected right now, and **nearby** devices it found while looking. Anything BrOS needs to ask you, such as a code to confirm, appears in that panel.
+
+Try `bro find nearby devices` or `bro connect my headphones`. If several devices have the same name, expand a row and check its address.
+
+**Forgetting** a device removes its saved pairing. To use it again, put it in pairing mode and pair it again. Disconnecting only lets go for now; the device stays remembered.
+"""
+try = [["bro find nearby devices", "look for something to pair"], ["bro connect my headphones", "connect a remembered device"]]
+see = ["component:topshelf", "bluetooth"]
+
+[[command]]
+path = "bluetooth"
+exe = "bluetooth"
+default = "status"
+summary = "headphones, controllers and other wireless devices"
+headline = "Choose your device by name."
+safety = "read"
+body = """
+Your Bluetooth radio and devices, by everyday name. `bro bluetooth` says whether the radio is on and lists connected, remembered and nearby devices (with battery when the device reports it). The actions are the same ones the Bluetooth panel on the bar uses.
+"""
+examples = [["bro bluetooth on", "turn the radio on"], ["bro find nearby devices", "look for something to pair"], ["bro connect my headphones", "connect a remembered device"]]
+see = ["concept:bluetooth", "component:topshelf"]
+validate = { kind = "source", files = ["topshelf/lib/bluetooth_cli.py"], subs = "py:SUBS", ignore = ["--disable-internal-agent"] }
+
+[[command]]
+path = "bluetooth status"
+summary = "the radio and your devices, in plain sentences"
+safety = "read"
+
+[[command]]
+path = "bluetooth open"
+summary = "open Bluetooth and controller controls on the bar"
+safety = "read"
+
+[[command]]
+path = "bluetooth on"
+summary = "turn the Bluetooth radio on"
+safety = "changes"
+
+[[command]]
+path = "bluetooth off"
+summary = "turn the Bluetooth radio off"
+safety = "changes"
+
+[[command]]
+path = "bluetooth service"
+summary = "Bluetooth's background service (say: bro bluetooth service on)"
+safety = "changes"
+
+[[command]]
+path = "bluetooth service on"
+summary = "first time only: turn on Bluetooth's background service"
+safety = "changes"
+
+[[command]]
+path = "bluetooth scan"
+summary = "look for nearby devices for a while"
+safety = "changes"
+args = [{ name = "SECONDS", optional = true, summary = "how long to look (5 to 120, default 30)" }]
+
+[[command]]
+path = "bluetooth scan stop"
+summary = "stop looking for nearby devices"
+safety = "changes"
+
+[[command]]
+path = "bluetooth connect"
+summary = "connect a remembered device by name"
+safety = "changes"
+args = [{ name = "NAME", repeat = true, summary = "everyday words: my headphones, the Xbox controller" }]
+
+[[command]]
+path = "bluetooth disconnect"
+summary = "disconnect a device by name (it stays remembered)"
+safety = "changes"
+args = [{ name = "NAME", repeat = true, summary = "everyday words: my headphones" }]
+
+[[command]]
+path = "bluetooth pair"
+summary = "pair a nearby device by name"
+safety = "changes"
+args = [{ name = "NAME", repeat = true, summary = "everyday words: my controller" }]
+
+[[command]]
+path = "bluetooth forget"
+summary = "remove a device's saved pairing"
+safety = "careful"
+body = "Forgetting removes the saved pairing. To use the device again, put it in pairing mode and pair it again."
+args = [{ name = "NAME", repeat = true, summary = "everyday words: my Xbox controller" }]
+
+[[phrase]]
+say = ["show (the) bluetooth controls", "open (the) bluetooth panel", "show (the) bluetooth panel"]
+run = "bluetooth open"
+theme = "the machine"
+
+[[phrase]]
+say = ["bluetooth on", "turn bluetooth on", "switch on bluetooth", "enable bluetooth"]
+run = "bluetooth on"
+theme = "the machine"
+
+[[phrase]]
+say = ["bluetooth off", "turn bluetooth off", "switch off bluetooth", "disable bluetooth"]
+run = "bluetooth off"
+theme = "the machine"
+
+[[phrase]]
+say = ["turn on the bluetooth service", "set up bluetooth"]
+run = "bluetooth service on"
+theme = "the machine"
+
+[[phrase]]
+say = ["find nearby devices", "look for nearby devices", "scan for bluetooth devices", "look for bluetooth devices", "search for nearby devices"]
+run = "bluetooth scan"
+theme = "the machine"
+
+[[phrase]]
+say = ["stop looking for devices", "stop looking for nearby devices", "stop scanning for devices", "stop scanning for bluetooth"]
+run = "bluetooth scan stop"
+theme = "the machine"
+
+[[phrase]]
+say = ["what bluetooth devices do i have", "show my bluetooth devices", "list my bluetooth devices", "bluetooth devices", "is bluetooth on"]
+run = "bluetooth status"
+theme = "the machine"
+
+[[phrase]]
+say = ["connect {rest}", "connect to {rest}", "connect my {rest}"]
+run = "bluetooth connect {rest}"
+theme = "the machine"
+summary = "connect a remembered Bluetooth device by name"
+
+[[phrase]]
+say = ["disconnect {rest}", "disconnect my {rest}"]
+run = "bluetooth disconnect {rest}"
+theme = "the machine"
+summary = "disconnect a Bluetooth device by name"
+
+[[phrase]]
+say = ["pair {rest}", "pair with {rest}", "pair my {rest}"]
+run = "bluetooth pair {rest}"
+theme = "the machine"
+summary = "pair a nearby Bluetooth device by name"
+
+[[phrase]]
+say = ["forget {rest}", "forget my {rest}", "unpair {rest}", "unpair my {rest}", "remove my {rest}"]
+run = "bluetooth forget {rest}"
+theme = "the machine"
+summary = "forget a Bluetooth device (removes its saved pairing)"
+
+# Controller button layout (bro controller). Per-subcommand cards are not possible yet: lingo's `py:` validation reads
+# only .py files and bin/bro-controller has none, so the moves are described here and each phrase carries its own risk.
+[[concept]]
+id = "controller-layout"
+title = "Controller layout"
+names = ["controller layout", "swap a and b", "swap buttons", "nintendo layout", "button layout", "face buttons"]
+summary = "swap A and B or both button pairs on a supported controller"
+headline = "Your pad, your buttons."
+body = """
+On the bar, choose Bluetooth and then Controllers. A supported pad can keep its native layout, swap A and B, or swap both A and B and X and Y. Say `bro swap A and B on my controller`, or `bro put my controller back to normal`. `bro restore my previous controller layout` goes back one step.
+
+A swap changes gameplay and menus across the system, including Steam.
+
+If Steam's Nintendo button layout setting is on, turn it off, or Steam swaps the buttons back.
+
+BrOS checks the exact controller model and connection. Xbox mode over USB uses a different driver and cannot be swapped here. If a layout is unavailable, the panel says why.
+
+`bro swap A and B on all my controllers` sets the choice for every controller that has no setting of its own, including controllers that connect later. A controller you set on its own keeps its own choice.
+
+`bro controller` lists your controllers, their layout, and what each button gives the game.
+"""
+try = [["bro swap A and B on my controller", "swap the lower and right buttons"], ["bro show my controllers", "see each controller's layout"]]
+see = ["component:topshelf", "concept:bluetooth"]
+
+[[command]]
+path = "controller"
+exe = "controller"
+summary = "game controller button layout, per controller"
+headline = "Your pad, your buttons."
+safety = "changes"
+body = """
+`bro controller` lists your controllers and what each button gives the game. `layout WORDS native|swap ab|swap both` sets one controller (WORDS are everyday words from its name; they can be left out with a single controller), `undo [WORDS]` goes back one change, `all native|swap ab|swap both` sets every controller that has no setting of its own, `link WORDS to WORDS` and `unlink WORDS` tell BrOS a wired controller is the same one as a Bluetooth one. Changes are available to the person signed in at the computer.
+"""
+examples = [["bro controller", "your controllers and their layout"], ["bro controller layout swap ab", "swap A and B on a supported controller"], ["bro controller undo", "go back one change"]]
+see = ["concept:controller-layout", "concept:bluetooth"]
+validate = { kind = "source", files = ["topshelf/bin/bro-controller"], subs = "none" }
+
+[[phrase]]
+say = ["swap (the) A and B (buttons) on (my) controller", "flip (the) A and B (buttons) on (my) controller"]
+run = "controller layout swap ab"
+theme = "the machine"
+summary = "swap the A and B buttons on a controller"
+risk = "changes"
+
+[[phrase]]
+say = ["swap (the) A and B (buttons) on {rest}", "flip (the) A and B (buttons) on {rest}"]
+run = "controller layout {rest} swap ab"
+theme = "the machine"
+summary = "swap the A and B buttons on the named controller"
+risk = "changes"
+
+[[phrase]]
+say = ["swap both pairs on (my) controller", "swap (the) A and B and X and Y (buttons) on (my) controller"]
+run = "controller layout swap both"
+theme = "the machine"
+summary = "swap A and B, and X and Y, on a controller"
+risk = "changes"
+
+[[phrase]]
+say = ["swap both pairs on {rest}", "swap (the) A and B and X and Y (buttons) on {rest}"]
+run = "controller layout {rest} swap both"
+theme = "the machine"
+summary = "swap A and B, and X and Y, on the named controller"
+risk = "changes"
+
+[[phrase]]
+say = ["put (my) controller back to normal", "leave (my) controller as it is", "reset (my) controller buttons"]
+run = "controller layout native"
+theme = "the machine"
+summary = "put a controller's buttons back as they are"
+risk = "changes"
+
+[[phrase]]
+say = ["put {rest} controller back to normal", "leave {rest} controller as it is", "reset {rest} controller buttons"]
+run = "controller layout {rest} native"
+theme = "the machine"
+summary = "put the named controller's buttons back as they are"
+risk = "changes"
+
+[[phrase]]
+say = ["restore (my) previous controller layout", "undo (my) controller (button) change", "undo (my) controller swap"]
+run = "controller undo"
+theme = "the machine"
+summary = "go back to the controller layout before the last change"
+risk = "changes"
+
+[[phrase]]
+say = ["restore (my) previous {rest} controller layout", "undo {rest} controller (button) change", "undo {rest} controller swap"]
+run = "controller undo {rest}"
+theme = "the machine"
+summary = "undo the last layout change on the named controller"
+risk = "changes"
+
+[[phrase]]
+say = ["swap (the) A and B (buttons) on all (my) controllers"]
+run = "controller all swap ab"
+theme = "the machine"
+summary = "swap A and B on every controller with no setting of its own"
+risk = "changes"
+
+[[phrase]]
+say = ["swap both pairs on all (my) controllers"]
+run = "controller all swap both"
+theme = "the machine"
+summary = "swap A and B, and X and Y, on every controller with no setting of its own"
+risk = "changes"
+
+[[phrase]]
+say = ["put all (my) controllers back to normal", "leave all (my) controllers as they are"]
+run = "controller all native"
+theme = "the machine"
+summary = "every controller with no setting of its own goes back to normal"
+risk = "changes"
+
+[[phrase]]
+say = ["what layout is (my) controller using", "what layout are (my) controllers using", "show (my) controllers", "what controllers do i have", "list (my) controllers"]
+run = "controller"
+theme = "the machine"
+summary = "your controllers and their button layout"
+risk = "read"
+
+[[phrase]]
+say = ["(my) wired controller is the same as {rest}", "(my) wired controller is the same one as {rest}"]
+run = "controller link wired to {rest}"
+theme = "the machine"
+summary = "tell BrOS a wired controller is the same one as a Bluetooth controller"
+risk = "changes"
+
+[[phrase]]
+say = ["unlink (my) wired controller"]
+run = "controller unlink"
+theme = "the machine"
+summary = "stop treating a wired controller as the same one as a Bluetooth controller"
+risk = "changes"
+
+[[setting]]
+key = "topshelf.placement"
+command = "bar set placement"
+summary = "Attach to the screen edge or leave room above the bar."
+values = ["attached", "floating"]
+
+[[slot]]
+name = "shelfplacement"
+values = [["attached", ""], ["floating", ""]]
+sample = "floating"
+
+[[phrase]]
+say = ["set bar placement {shelfplacement}", "set bar placement to {shelfplacement}"]
+run = "bar set placement {shelfplacement}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.side_margin"
+command = "bar set side_margin"
+summary = "Leave this much room at each end of the bar."
+
+[[phrase]]
+say = ["set bar side margin {number}", "set bar side margin to {number}"]
+run = "bar set side_margin {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.top_margin"
+command = "bar set top_margin"
+summary = "Set the gap above a floating bar."
+
+[[phrase]]
+say = ["set bar top margin {number}", "set bar top margin to {number}"]
+run = "bar set top_margin {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.corners"
+command = "bar set corners"
+summary = "Shape the ends of the bar."
+values = ["round", "cut", "square"]
+
+[[slot]]
+name = "shelfcorners"
+values = [["round", ""], ["cut", ""], ["square", ""]]
+sample = "cut"
+
+[[phrase]]
+say = ["set bar corners {shelfcorners}", "set bar corners to {shelfcorners}"]
+run = "bar set corners {shelfcorners}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.opacity"
+command = "bar set opacity"
+summary = "Lower values show more wallpaper through the bar."
+
+[[phrase]]
+say = ["set bar opacity {number}", "set bar opacity to {number}"]
+run = "bar set opacity {number}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.trim"
+command = "bar set trim"
+summary = "Trace the edge with a line or a glow in your Deck color."
+values = ["none", "line", "neon"]
+
+[[slot]]
+name = "shelftrim"
+values = [["none", ""], ["line", "thin line"], ["neon", ""]]
+sample = "line"
+
+[[phrase]]
+say = ["set bar trim {shelftrim}", "set bar trim to {shelftrim}"]
+run = "bar set trim {shelftrim}"
+theme = "the look"
+
+[[phrase]]
+say = ["arcade bar", "set bar layout arcade"]
+run = "bar profile arcade"
+theme = "the look"
+
+[[phrase]]
+say = ["neon glass bar", "set bar layout neon glass"]
+run = "bar profile neon"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.clock_position"
+command = "bar set clock_position"
+summary = "Keep the layout position or move the clock."
+values = ["layout", "left", "center"]
+
+[[slot]]
+name = "shelfclockposition"
+values = [["layout", "follow layout"], ["left", ""], ["center", ""]]
+sample = "left"
+
+[[phrase]]
+say = ["set bar clock position {shelfclockposition}", "set bar clock position to {shelfclockposition}"]
+run = "bar set clock_position {shelfclockposition}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.clock_size"
+command = "bar set clock_size"
+summary = "Change the size of the time on the bar."
+values = ["small", "normal", "large"]
+
+[[slot]]
+name = "shelfclocksize"
+values = [["small", ""], ["normal", ""], ["large", ""]]
+sample = "normal"
+
+[[phrase]]
+say = ["set bar clock size {shelfclocksize}", "set bar clock size to {shelfclocksize}"]
+run = "bar set clock_size {shelfclocksize}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.clock_date"
+command = "bar set clock_date"
+summary = "Include the day and date alongside the time."
+values = ["show", "hide"]
+
+[[slot]]
+name = "shelfclockdate"
+values = [["show", "show date"], ["hide", "time only"]]
+sample = "hide"
+
+[[phrase]]
+say = ["set bar clock date {shelfclockdate}", "set bar clock date to {shelfclockdate}"]
+run = "bar set clock_date {shelfclockdate}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.clock_format"
+command = "bar set clock_format"
+summary = "Choose how the clock counts hours."
+values = ["12h", "24h"]
+
+[[slot]]
+name = "shelfclockformat"
+synonyms = { "12 hour" = "12h", "24 hour" = "24h", "twelve hour" = "12h", "twenty four hour" = "24h" }
+values = [["12h", "12 hour"], ["24h", "24 hour"]]
+sample = "24h"
+
+[[phrase]]
+say = ["set bar clock format {shelfclockformat}", "set bar clock format to {shelfclockformat}"]
+run = "bar set clock_format {shelfclockformat}"
+theme = "the look"
+
+[[setting]]
+key = "topshelf.pill_finish"
+command = "bar set pill_finish"
+summary = "Choose the tray glass or give all the pills a flat finish."
+values = ["clear", "prism", "crystal", "matte"]
+
+[[slot]]
+name = "shelfpillfinish"
+values = [["clear", ""], ["prism", ""], ["crystal", ""], ["matte", ""]]
+sample = "matte"
+
+[[phrase]]
+say = ["set bar pill finish {shelfpillfinish}", "set bar pill finish to {shelfpillfinish}"]
+run = "bar set pill_finish {shelfpillfinish}"
+theme = "the look"

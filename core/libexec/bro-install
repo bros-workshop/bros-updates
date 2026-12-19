@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bro-help: install BrOS (the HyprBro desktop on CachyOS) — packages, every component, root bits, deck + send (resumable, --dry-run)
+# bro-help: install BrOS and its HyprBro desktop — packages, every component, root bits, deck + send (resumable, --dry-run)
 # bro-help-uninstall: take BrOS's HyprBro layer back out (keeps anything you edited; packages stay)
 #
 # bro install   [options]   set everything up (safe to re-run; resumes a run that stopped halfway)
@@ -25,7 +25,7 @@
 #   --report FILE  (dry-run) where to save the plan (default ~/.cache/hyprbro/dry-run-<time>.txt)
 #   --no-brand     leave the system's name alone: no BrOS in /etc/os-release, lsb-release or the Limine pin
 #                  (takes it back out if an earlier install put it there). --brand turns it on again (default).
-#   --boot-entry NAME  also rename the Limine boot menu entry (e.g. BrOS; opt-in, root, checked + reversible);
+#   --boot-entry NAME  override the automatic BrOS name for the Limine boot group.
 #                  --boot-entry keep puts the old name back. Remembered for later runs, like --no-brand.
 set -Eeuo pipefail
 mode=install
@@ -112,13 +112,13 @@ if [ -e "$FIXED_RUNTIME/bro-fixed-release.py" ] || [ -L "$FIXED_RUNTIME/bro-fixe
         bro_die "This system uses the installed fixed-release verifier. For a desktop reinstall use --no-root --no-packages."
     fi
 fi
-# BrOS identity choice: a flag wins, else what the last install used, else on (boot entry: keep its name)
+# BrOS identity choice: a flag wins, else what the last install used, else on (boot entry: rename the stock group only)
 # (no saved choice yet is the normal case: never let a missing file stop the installer under set -e)
 if [ -f "$HYPRBRO_STATE/brand" ]; then
     [ -n "$BRAND" ] || BRAND=$(sed -n 's/^brand=//p' "$HYPRBRO_STATE/brand" || true)
     [ -n "$BOOT_ENTRY" ] || BOOT_ENTRY=$(sed -n 's/^boot_entry=//p' "$HYPRBRO_STATE/brand" || true)
 fi
-BRAND="${BRAND:-1}" BOOT_ENTRY="${BOOT_ENTRY:-keep}"
+BRAND="${BRAND:-1}" BOOT_ENTRY="${BOOT_ENTRY:-auto}"
 
 if [ -n "$UPDATE_SOURCE" ]; then
     [ "$mode" = install ] || bro_die "--update-source is for install"
@@ -149,7 +149,7 @@ fi
 preflight() {
     command -v python3 >/dev/null || bro_die "python3 is missing: sudo pacman -S python"
     if [ -r /etc/os-release ] && ! grep -Eq '^(ID|ID_LIKE)=.*(arch|cachyos)' /etc/os-release; then
-        bro_warn "this isn't an Arch-family system; HyprBro is built for CachyOS/Arch — package steps will fail"
+        bro_warn "this isn't an Arch-family system; BrOS requires an Arch base — package steps will fail"
     fi
     if [ -f "$H/hyprland.lua" ] && ! grep -Eq 'require, "hyprbro"\)|require\("hyprbro"\)|HyprBro base config' "$H/hyprland.lua"; then
         if [ "$ADOPT" = 1 ]; then
@@ -505,6 +505,7 @@ step() {
     local id="$1" text="$2" rc=0
     shift 2
     if [ "$mode" = install ] && done_step "$id"; then bro_say "  · $text (done earlier)"; return 0; fi
+    if [[ ${BROS_FACTORY_FIXED_PACKAGES:-} == 1 ]]; then printf 'bros-step:%s\n' "$id"; fi
     bro_step "$text"
     STEP_NOW="$text"
     "$@" || rc=$?
@@ -610,6 +611,24 @@ rel_before=$(readlink "$HYPRBRO_LIB/release/current" 2>/dev/null || true)
 # would swap templates halfway through the same install if the checkout is ahead.
 if [ -z "${HYPRBRO_STAGED_UPDATE:-}" ] && [[ "$HYPRBRO_ROOT" != */release/current || ! -f "$HYPRBRO_ROOT/.hyprbro-release" ]]; then
     "$HYPRBRO_ROOT/core/libexec/bro-release" make --quiet || bro_warn "couldn't make a release; services run from the repo for now"
+fi
+if [[ ${BROS_FACTORY_FIXED_PACKAGES:-} == 1 ]]; then echo bros-step:cache; fi
+unset BROS_DESKTOP_CACHE
+if [[ ${BROS_FACTORY_FIXED_PACKAGES:-} == 1 && -z $SANDBOX && -f /usr/lib/bros-install/prebuild.py ]] && ! bro_dry_run; then
+    # The factory bootstrap is serialized. A hard cut can bypass EXIT.
+    while IFS= read -r -d '' abandoned; do
+        rm -rf -- "$abandoned"
+    done < <(find "$HYPRBRO_LIB" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended \
+        -regex '.*/[.]factory[.][a-zA-Z0-9]{8}' -print0)
+    cache=$(mktemp -d "$HYPRBRO_LIB/.factory.XXXXXXXX")
+    if python3 -IB /usr/lib/bros-install/prebuild.py restore "$HYPRBRO_ROOT" "$HYPRBRO_LIB" \
+        "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$cache"; then
+        export BROS_DESKTOP_CACHE=$cache
+        bro_say "Using desktop tools built for this release."
+    else
+        bro_warn "The prepared desktop tools do not match. Building them from source."
+    fi
+    trap 'rm -rf -- "$cache"' EXIT
 fi
 while IFS= read -r d; do
     [ -x "$d/hooks/install" ] || continue

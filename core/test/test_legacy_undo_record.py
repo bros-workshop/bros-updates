@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as temporary:
     destination = "a" * 40
     tree = release / "release" / destination
     tree.mkdir(parents=True)
-    items = [f"/home/oz/.local/share/{'asset' * 23}-{index}" for index in range(1050)]
+    items = [f"/home/qa/.local/share/{'asset' * 23}-{index}" for index in range(1050)]
     historical = {"commit": "c" * 40, "managed": items}
     candidate = {"commit": destination, "id": destination, "managed": items, "restore_previous": historical}
     pending = {"fixed_undo": {"commit": "b" * 40, "tag": "v2026.12.2"}}

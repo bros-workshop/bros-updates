@@ -10,6 +10,8 @@ picker. Reads (state, chapter) answer right away from the main thread."""
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 import queue
 import sys
 import threading
@@ -42,6 +44,9 @@ class Engine:
         st = self.st
         return {"state": {**{k: st.get(k) for k in ("route", "guide", "text_size", "motion", "chapter", "finished")},
                           "dont_show_again": not st.get("show_again")},
+                "remainingFull": sum(state.status(st, cid, "full") not in ("done", "skipped")
+                                     for cid in self.data["routes"]["full"][1:-1]),
+                "nextStop": state.next_stop(st, self.data),
                 "progress": state.progress(st, self.data), "palette": env.palette(), "rig": _rig_summary(),
                 "send": env.send_level(), "bailed": env.bailed(), "moves": st.get("moves", {}),
                 "changed": journal.changed_chapters(self.j), "resume": state.resume_at(st, self.data),
@@ -50,9 +55,51 @@ class Engine:
 
     def op_chapter(self, req):
         cid = req["chapter"]
-        ch = model.resolve_chapter(cid, self.st, self.data)
+        only = None
+        quick = self.st["route"] == "quick" and cid in self.data["routes"]["quick"][1:-1]
+        options = model.chapter(cid, self.data).get("options", [])
+        if quick and not req.get("more"):
+            only = state.quick_options(self.data, cid)
+        elif self.st["route"] == "full" and self.st.get("follow_remaining"):
+            covered = self.st.get("quick_covered", {}).get(cid, [])
+            if covered:
+                only = [o["id"] for o in options if o["id"] not in covered]
+        ch = model.resolve_chapter(cid, self.st, self.data, only=only)
+        ch["hasMore"] = quick and len(options) > len(state.quick_options(self.data, cid))
+        if ch["hasMore"] and not req.get("more"):
+            ch["sub"] = {
+                "glass": "Pick a glass style and the amount of frost.",
+                "cursor": "Pick a pointer size and look.",
+                "lock": "Choose a scene and try it in a window. Nothing locks.",
+            }.get(cid, ch["sub"])
+        if cid == "hello":
+            route = next(o for o in ch["options"] if o["id"] == "route")
+            route["paths"] = {name: ids[1:-1] for name, ids in self.data["routes"].items()}
+            route["counts"] = {
+                name: sum(len(state.quick_options(self.data, cid)) if name == "quick"
+                          else len(model.chapter(cid, self.data).get("options", [])) for cid in ids)
+                for name, ids in route["paths"].items()
+            }
+            route["titles"] = {c["id"]: c["title"]["plain"] for c in self.data["chapters"]}
+            # Reuse the optional walkthrough owner's actions without marking Done.
+            ch["tours"] = [o["id"] for o in model.chapter("done", self.data)["options"]
+                           if o.get("owner") == "walkthrough" and o["id"] in ("house", "tutorial")
+                           and model.availability(o)[0]]
         ch["changed"] = cid in self.j["chapters"]
         return {"chapter": ch}
+
+    def op_presented(self, req):
+        # Drop In reads this instance only. A stale file from a previous
+        # session cannot clear the ring, and no desktop waits on a write.
+        sig = os.getenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+        runtime = os.getenv("XDG_RUNTIME_DIR", "")
+        if (os.getenv("WELCOME_FIRST_FRAME") == "1" and runtime.startswith("/")
+                and sig and "/" not in sig and sig not in (".", "..")):
+            try:
+                (Path(runtime) / "hypr" / sig / "welcome.frame").touch(mode=0o600, exist_ok=False)
+            except OSError:
+                pass
+        return {}
 
     def op_apps_catalog(self, req):
         return {"catalog": apps.catalog()}
@@ -70,7 +117,8 @@ class Engine:
         out, cache = [], {}
         for cid, oid, lab, glyph in self.SUMMARY:
             try:
-                ch = cache.get(cid) or model.resolve_chapter(cid, self.st, self.data)
+                ch = cache.get(cid) or model.resolve_chapter(cid, self.st, self.data,
+                                                            only=[key for c, key, *_ in self.SUMMARY if c == cid])
             except KeyError:
                 continue
             cache[cid] = ch
@@ -105,7 +153,21 @@ class Engine:
         return {"chapter": cid}
 
     def op_mark(self, req):
-        state.mark(self.st, req["chapter"], req["status"])
+        cid = req["chapter"]
+        if req["status"] in ("done", "skipped"):
+            partial = self.st.setdefault("quick_covered", {})
+            if self.st["route"] == "quick" and cid in self.data["routes"]["quick"][1:-1]:
+                # A glance at More here doesn't count as finishing every extra tab.
+                covered = set(state.quick_options(self.data, cid))
+                covered.update(self.j["chapters"].get(cid, {}).get("quick_set", []))
+                if any(o["id"] not in covered for o in model.chapter(cid, self.data)["options"]):
+                    if cid in partial or self.st["chapters"].get(cid) not in ("done", "skipped"):
+                        partial[cid] = sorted(covered)
+                else:
+                    partial.pop(cid, None)
+            elif self.st["route"] == "full":
+                partial.pop(cid, None)
+        state.mark(self.st, cid, req["status"])
         if req["chapter"] == "done" and req["status"] == "done":
             self.st["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         state.save(self.st)
@@ -118,6 +180,8 @@ class Engine:
             state.set_preferences({k: v})
             if self.st[k] == v:
                 return {"state": {k: v}}
+            if k == "route":
+                self.st["follow_remaining"] = self.st["chapter"] != "hello"
             self.st[k] = v
         elif k == "dont_show_again":                      # the box on the hello / pause / closing card
             self.st["show_again"] = not bool(v)
@@ -138,7 +202,7 @@ class Engine:
             f.write_text(req["step"] + "\n")
         else:
             f.unlink(missing_ok=True)
-        return {}
+        return {"launcher": runner.launcher_key()} if req.get("step") == "launcher" else {}
 
     def op_preview(self, req):
         """Slider drag: session-only live look, no journal, no owner command."""
@@ -198,6 +262,10 @@ class Engine:
         journal.after_change(self.j, cid, jkind, oid, setter=extra.get("setter"), value=value)
         if jkind == "ride":
             journal.after_change(self.j, cid, "deck")
+        if not failed and self.st["route"] == "quick" and cid in self.j["chapters"]:
+            changed = self.j["chapters"][cid].setdefault("quick_set", [])
+            if oid not in changed:
+                changed.append(oid)
         journal.save(self.j)
         if failed:
             raise RuntimeError(failed)
@@ -276,7 +344,7 @@ class Engine:
         return {"undone": len(res), "problems": bad}
 
     def do_picks_apply(self, req):
-        """Ride it like Mike: every BrOS pick through its own option (journaled per chapter)."""
+        """Use BrOS picks: every BrOS pick through its own option (journaled per chapter)."""
         pk = picks.load()
         done, problems = [], []
         order = [c["id"] for c in self.data["chapters"]]
@@ -352,7 +420,7 @@ def _demo_closed(pid: int, scope: str) -> None:
 
 
 TIDY = {"own", "release", "forget", "window"}
-SYNC = {"lesson", "summary", "state", "chapter", "apps_catalog", "apps_status", "picks", "goto", "mark", "local", "move", "preview", "ping"}
+SYNC = {"presented", "lesson", "summary", "state", "chapter", "apps_catalog", "apps_status", "picks", "goto", "mark", "local", "move", "preview", "ping"}
 
 
 def _rig_summary() -> dict:

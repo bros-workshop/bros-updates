@@ -105,6 +105,8 @@ if [ "$sub" != help ] && find_sub "$sub"; then
         exec "$say" "$spoken_sub" "$1"
     fi
     case "$sub" in set|get|list|try|reset) exec "$cmd" "$@" ;; esac
+    # The privacy handler also explains retired switches absent from the catalog.
+    case "$sub ${1-}" in "privacy get"|"privacy set"|"privacy sources") exec "$cmd" "$@" ;; esac
     if [ $# -gt 0 ] && is_sentence "$sub" "$1"; then exec "$say" "$sub" "$@"; fi
     # Core install and uninstall take flags only. An app name is a Lingo sentence.
     if [ "$#" -gt 0 ] && [[ "$1" != -* ]] && [ -x "$R/apps/bin/bro-apps" ] && [ -x "$say" ]; then

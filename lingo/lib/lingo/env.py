@@ -62,6 +62,17 @@ def state_dir() -> Path:
     return Path(os.environ.get("HYPRBRO_STATE") or state_home() / "hyprbro")
 
 
+def windows_offered() -> bool:
+    """Read Peace Out’s session hint only. Absence means no suggestion, never permission."""
+    runtime = os.environ.get("HYPRBRO_RUNTIME", "")
+    if not runtime.startswith("/"):
+        xdg = os.environ.get("XDG_RUNTIME_DIR", "")
+        if not xdg.startswith("/"):
+            return False
+        runtime = xdg + "/hyprbro"
+    return (Path(runtime) / "peace-windows").is_file()
+
+
 def lib_dir() -> Path:
     return Path(os.environ.get("HYPRBRO_LIB") or home() / ".local/lib/hyprbro")
 

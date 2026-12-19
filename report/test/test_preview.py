@@ -158,7 +158,7 @@ class PreviewTest(unittest.TestCase):
     @patch("preview.socket.gethostname", return_value="doctor.example.test")
     def test_private_miss_operands_and_host_catalog_collision(self, hostname, capture):
         private = ["doctor", "tester-fixture", "/home/tester-fixture/private.txt", "private.txt",
-                   "https://example.test/secret", "oz@example.test", "192.0.2.44",
+                   "https://example.test/secret", "tester@example.test", "192.0.2.44",
                    "2001:db8::42", "github_pat_" + "X" * 25, "aa:bb:cc:dd:ee:ff"]
         rows = [{"kind": "command", "typed": word, "suggested": ""} for word in private]
         self.write(self.state / "lingo/misses.jsonl", "\n".join(map(json.dumps, rows)))

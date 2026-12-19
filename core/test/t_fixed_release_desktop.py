@@ -150,6 +150,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-desktop-test-") as temporary:
             "STATUS": state / "status", "FIXED_VERIFIER": helper, "FIXED_STATE": protected,
             "FIXED_RECOVERY": scratch / "recover",
             "ready": lambda: (current, current), "available": available, "run": runner,
+            "desktop_verdict": lambda command, extra: runner(*command, extra=extra),
             "installed_components": lambda: ["core"], "pending_packages": lambda _: [],
             "component_defaults": lambda _: {"core": "BrOS Core"},
             "managed_paths": lambda _: [], "check_tree": lambda *a, **k: None,

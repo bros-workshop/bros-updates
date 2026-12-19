@@ -5,14 +5,17 @@ Shows every shortcut that is live in Hyprland right now, grouped by what you
 want to do, and lets you change, turn off or restore any of them. Changes take
 effect immediately and are saved to ~/.config/hypr/config/shortcuts-overrides.lua.
 
-Data comes from ~/.config/hypr/config/shortcuts.lua via `hyprctl repl`.
+Live keys come from ~/.config/hypr/config/shortcuts.lua via `hyprctl repl`.
+Edition history and switching go through `bro shortcuts`.
 """
 import fcntl
+import hashlib
 import json
 import os
 import re
 import shlex
 import signal
+import stat
 import socket
 import subprocess
 import sys
@@ -211,9 +214,71 @@ def key_label(key: str) -> str:
     return key[:1].upper() + key[1:]
 
 
+def shortcut_label(entry, combo):
+    if entry.get("slot") == "shortcuts.overlay" and norm(combo) == "super + slash":
+        return "?"
+    return key_label(split_combo(combo)[1])
+
+
 def combo_words(combo: str) -> str:
     mods, key = split_combo(combo)
     return " + ".join([MOD_LABEL[m] for m in mods] + [key_label(key)])
+
+
+def default_keys(e) -> str:
+    """The keys a shortcut has when nothing of the user's is applied: its default for the map edition the profile
+    follows ("" when that edition gives it no key). `original` is the classic key, which names what the shortcut
+    is (its row and its family) but is no longer where "Restore original" goes."""
+    if e.get("no_default"):
+        return ""
+    if "edition_default" in e:
+        return e["edition_default"] or ""
+    return e["original"]  # a registry from before editions: original was the default
+
+
+def restore_if_free(entries):
+    """Check ownership and restore the whole family in one registry call, with no gap for a reload."""
+    wanted = {}
+    changes = []
+    for entry in entries:
+        key = default_keys(entry)
+        changes.append([entry["id"], key, entry["effective"], entry["disabled"]])
+        if key:
+            # The registry normalizes the modifiers. Match both names of a physical key too.
+            mods, symbol = split_combo(key)
+            aliases = [join_combo(mods, k).lower() for k in (*KEY_SAME_AS, *"0123456789") if norm(k) == norm(symbol)]
+            for alias in [norm(key), *aliases]:
+                if wanted.setdefault(alias, entry["id"]) != entry["id"]:
+                    raise HyprError("Two defaults share a key. Choose separate keys for them.")
+    plan = dict(edition=entries[0].get("edition"), changes=changes, wanted=wanted)
+    query = """
+        local s = HyprShortcuts
+        local stale = '{"ok":false,"stale":true}'
+        if not s or not s.migrate then return stale end
+        local plan = s.migrate.json_decode(%s)
+        local live = s.migrate.json_decode(s.dump())
+        if not live or not plan or live.edition ~= plan.edition then return stale end
+        local by_id = {}
+        for _, e in ipairs(live.binds) do
+            by_id[e.id] = e
+            if e.live and not e.disabled and e.effective ~= "" then
+                local target = plan.wanted[s.normalize(e.effective):lower()]
+                if target and target ~= e.id then return s.json({ok=false, occupied=e}) end
+            end
+        end
+        local restore = {}
+        for _, c in ipairs(plan.changes) do
+            local e = by_id[c[1]]
+            if not e or e.effective ~= c[3] or e.disabled ~= c[4]
+                or (e.no_default and "" or e.edition_default or e.original) ~= c[2] then return stale end
+            table.insert(restore, {e.id, c[2]})
+        end
+        return s.set_many(restore)
+    """ % lua_str(json.dumps(plan))
+    result = repl(" ".join(line.strip() for line in query.splitlines()))
+    if not isinstance(result, dict) or result.get("stale"):
+        raise HyprError("This shortcut is out of date. Reopen it to check the current keys.")
+    return result
 
 
 # --------------------------------------------------------------------------
@@ -319,6 +384,19 @@ class NoteStore:
 
     def get(self, eid, key):
         return self.notes.get(eid, {}).get(note_key(key))
+
+    def adopt_legacy(self, binds):
+        """Notes saved before shortcuts had slot ids are filed under the key's chord id ("SUPER + Q"). Copy each
+        to the id that shortcut has now: its slot id, or (for the user's own binds) the renumbered chord id. The old note
+        stays; nothing is lost if the user goes back."""
+        changed = False
+        for b in binds:
+            old, new = b.get("legacy_id"), b["id"]
+            if old and old != new and old in self.notes and new not in self.notes and not b.get("added"):
+                self.notes[new] = dict(self.notes[old])
+                changed = True
+        if changed:
+            self.save()
 
     def set(self, eid, key, text):
         """text None forgets the user's note (the suggestion shows again). Returns an error or None."""
@@ -463,7 +541,8 @@ class Describer:
         arg = args[0] if args else None
         mods, key = split_combo(b["original"])
         if b.get("added") and b.get("target"):
-            key = split_combo(b["target"].split(" #")[0])[1]
+            # the registry says which keys the target shortcut ships on; an old registry only gave its chord id
+            key = split_combo(b.get("target_original") or b["target"].split(" #")[0])[1]
         trailing, above = self.comments(b)
         m = self._describe(b, action, arg, key, above)
         if b.get("description"):
@@ -569,6 +648,12 @@ class Describer:
     def _command(self, cmd: str) -> Meaning:
         c = cmd.strip()
         c = re.sub(r"^uwsm app --\s*", "", c)
+        if c == '"$HOME/.local/bin/bro" welcome wordcraft':
+            return Meaning("Open WordCraft", "Write a document or use the Pad if WordCraft is unavailable", "apps",
+                           keywords="writing word processor documents")
+        if c == '"$HOME/.local/bin/bro" studio':
+            return Meaning("Open BrOS Studio", "Preview a Deck, wallpaper, cursor or effect", "looks",
+                           "preferences-desktop-appearance-symbolic", keywords="customize")
         if c.startswith("noctalia msg "):
             rest = c[len("noctalia msg "):]
             if rest.startswith("screenshot-region"):
@@ -725,7 +810,8 @@ class Chip:
             if digits:
                 order = sorted(digits, key=lambda d: 10 if d == 0 else d)
                 return f"{order[0]}–{order[-1]}"
-        return key_label(split_combo(self.entries[0]["effective"])[1])
+        # A retired or displaced default is still an editable shortcut.
+        return shortcut_label(self.entries[0], self.entries[0]["effective"]) or "No key"
 
     @property
     def changed(self):
@@ -744,10 +830,13 @@ class Chip:
         return " + ".join([MOD_LABEL[m] for m in self.mods] + [self.key_text])
 
     def original_words(self):
-        mods, _ = split_combo(self.entries[0]["original"])
+        default = default_keys(self.entries[0])
+        if not default:
+            return "no key"
+        mods, _ = split_combo(default)
         if self.family:
             return " + ".join([MOD_LABEL[m] for m in mods] + [self.key_text])
-        return combo_words(self.entries[0]["original"])
+        return " + ".join([MOD_LABEL[m] for m in mods] + [shortcut_label(self.entries[0], default)])
 
 
 @dataclass
@@ -900,10 +989,581 @@ def build_rows(data, describer: Describer):
 
 
 # --------------------------------------------------------------------------
+# Edition history is a view of the same operation as the spoken commands.
+# Only the installed bro knows where snapshots live and how to switch them.
+# --------------------------------------------------------------------------
+
+def shortcut_command(action):
+    if action not in ("--json", "old", "new"):
+        raise ValueError(action)
+    return subprocess.run([Path.home() / ".local/bin/bro", "shortcuts", action],
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          timeout=6 if action == "--json" else 150, check=True).stdout
+
+
+def shortcut_status():
+    try:
+        status = json.loads(shortcut_command("--json"))
+        if (isinstance(status, dict) and type(status.get("edition")) is int
+                and type(status.get("newest")) is int and 1 <= status["edition"] <= status["newest"]
+                and isinstance(status.get("map"), str)
+                and all(status.get(k) is None or isinstance(status[k], str)
+                        for k in ("snapshot", "how_back", "how_forward", "error", "overrides_error"))
+                and all(isinstance(status.get(k), list) and all(isinstance(i, dict) for i in status[k])
+                        for k in ("moved", "kept_yours", "displaced", "carried", "left_for_you"))
+                and all((item.get("line") is None or type(item["line"]) is int)
+                        and all(item.get(k) is None or isinstance(item[k], str) for k in ("original", "why", "text"))
+                        for item in status["left_for_you"])):
+            return status
+    except (OSError, subprocess.SubprocessError, ValueError, RecursionError):
+        pass
+    return None
+
+
+def switch_target(status):
+    if not status or status.get("error") or status.get("overrides_error") or not status.get("snapshot"):
+        return ""
+    if status.get("how_back") and not status.get("how_forward") and status["edition"] > 1:
+        if any(norm(item["from"] or "") != norm(item["to"] or "") for item in status["moved"]):
+            return "old"
+    if status.get("how_forward") and not status.get("how_back") and status["edition"] < status["newest"]:
+        return "new"
+    return ""
+
+
+def switch_shortcuts(status, target):
+    """Check that we still have the choice the person accepted. Never retry a write."""
+    try:
+        if target and target == switch_target(status) and shortcut_status() == status:
+            shortcut_command(target)
+            return True
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False
+
+
+@dataclass
+class EditionReport:
+    title: str
+    summary: str
+    details: list = field(default_factory=list)
+    target: str = ""
+    retry: bool = False
+    mismatch: bool = False
+    changes: list = field(default_factory=list)
+
+
+def edition_report(status, live):
+    """Keep the history separate from the live keys, particularly when a reload failed."""
+    if not status:
+        return EditionReport("Couldn’t check for shortcut changes", "The list shows the keys in use.", retry=True)
+    edition = status["edition"]
+    if edition != live.get("edition") or status["newest"] != live.get("newest_edition"):
+        return EditionReport("Your saved shortcuts aren’t in use yet",
+                             "Sign out and back in to load them. The list shows what works now.",
+                             retry=True, mismatch=True)
+    if status.get("error") or status.get("overrides_error"):
+        return EditionReport("BrOS couldn’t read your saved shortcuts" if status.get("overrides_error") else
+                             "The last shortcut update didn’t finish",
+                             "Check your saved shortcuts before switching.",
+                             [status.get("overrides_error") or status["error"]], retry=True)
+
+    target = switch_target(status)
+    kept = status["kept_yours"] if target == "old" else []
+    conflicts = status["displaced"]
+    carried = status["carried"]
+    left = status["left_for_you"]
+    if not (target or conflicts or carried or left):
+        return None
+
+    def key(chord):
+        return combo_words(chord) if chord else "No key"
+
+    def path(value):
+        return value.replace(str(Path.home()) + "/", "~/", 1)
+
+    details, preview, counts, changes = [], "", [], []
+    title = "Your shortcut settings"
+    if target == "old":
+        title = "You’re using the new shortcuts"
+        rows = {e["slot"]: e for e in live["binds"] if e.get("slot")}
+        moves = status["moved"]
+        if status.get("reset_personal"):
+            # Put BrOS controls first, then apps, then defaults without a new assignment.
+            moves = sorted(moves, key=lambda item: (not item["to"], item.get("family") != "studio"))
+        for item in moves:
+            before, after = item["from"], item["to"]
+            if norm(before or "") == norm(after or ""):
+                continue
+            changes.append((item["label"], key(before), key(after)))
+            row = rows.get(item["slot"])
+            if (not preview and row and row.get("live") and not row.get("disabled") and not item["yours"]
+                    and before and after and norm(row["effective"]) == norm(after)):
+                preview = f'{item["label"]}   {key(before)}  →  {key(after)}'
+        if status.get("reset_personal"):
+            preview = "Your old shortcuts and additions are saved. Use Alt for apps and Super for BrOS."
+        elif preview:
+            title = "Your shortcuts moved"
+        for item in kept:
+            choice = "Turned off" if item["disabled"] else key(item["key"])
+            if item["disabled"] and item["from"]:
+                choice += f' ({key(item["from"])})'
+            details.append(f'Your choice · {item["label"]}   {choice}')
+        if not preview and len(kept) == 1:
+            item = kept[0]
+            if item["disabled"]:
+                preview = f'{item["label"]} · You turned this shortcut off. It’s still off.'
+            else:
+                preview = f'{item["label"]} still uses your shortcut, {key(item["key"])}.'
+        elif kept:
+            counts.append(f"{len(kept)} personal {'choice' if len(kept) == 1 else 'choices'} kept")
+    elif target == "new":
+        title = "You’re using your old shortcuts"
+        preview = "Your newer shortcuts are saved. You can switch back here."
+
+    if conflicts:
+        counts.append(f"{len(conflicts)} key {'conflict' if len(conflicts) == 1 else 'conflicts'}")
+        for index, item in enumerate(conflicts):
+            owner = item.get("yours") or {}
+            name = owner.get("label") or "Another shortcut"
+            chord = key(item["chord"])
+            now = f'Use {key(item["now"])} instead.' if item.get("now") else "Choose another key."
+            details.append(f'{item["label"]} · {chord} → {name}. {now}')
+            if index == 0:
+                result = f'uses {key(item["now"])}' if item.get("now") else "needs a key"
+                preview = f'{chord} → {name}. {item["label"]} {result}.'
+    if carried:
+        superseded = {item["slot"] for item in carried if item["kind"] == "yours_won"}
+        for item in carried:
+            if item["kind"] in ("moved", "off") and item.get("slot") in superseded:
+                continue
+            if item["kind"] == "line":
+                text = f'Line {item["line"]} saved in {path(item["file"])}'
+            elif item["kind"] == "moved":
+                text = f'{item["label"]}   {key(item["from"])}  →  {key(item["to"])}'
+            elif item["kind"] == "off":
+                text = f'{item["label"]}   {key(item.get("chord"))} turned off'
+            else:
+                effective = next((b["effective"] for b in live["binds"] if b.get("slot") == item["slot"]
+                                  and b.get("live") and not b.get("disabled")), None)
+                edit = item["from_binds"]
+                choice = key(edit.removeprefix("moved to ")) if edit.startswith("moved to ") else "Turned off"
+                text = f'{item["label"]}   {choice} in the file. Current key — {key(effective)}.'
+            details.append(f"From binds.lua · {text}")
+    if left:
+        counts.append("Whole file skipped" if not left[0].get("line") else
+                      f"{len(left)} {'line' if len(left) == 1 else 'lines'} skipped")
+    if status.get("snapshot") and not (left and (left[0].get("original") or "").startswith(status["snapshot"])):
+        details.append(f'Saved copy · {path(status["snapshot"])}')
+    if target:
+        details.append(f'You can also say “{status["how_back" if target == "old" else "how_forward"]}”.')
+    summary = "\n".join(filter(None, [preview, "  ·  ".join(counts)]))
+    return EditionReport(title, summary, details, target, changes=changes)
+
+
+def switch_summary(status, target):
+    if status.get("separate_maps"):
+        if target == "new":
+            text = ("Your new shortcuts will return just as you left them. "
+                    "Edits you made to the old map stay with that map.")
+        else:
+            text = "BrOS restores the old map and keeps your new map for later."
+    elif target == "old":
+        text = "BrOS restores the old map and saves your current shortcuts so you can switch back here."
+    else:
+        text = ("If you edited your old shortcuts, those edits will replace the ones on the new set. "
+                "BrOS keeps both copies. You can go back here.")
+    if status.get("left_for_you"):
+        text += " BrOS won’t apply the edits below automatically."
+    return text
+
+
+def read_original(filename):
+    """Read only a saved binds.lua. Never dispatch a file handler or evaluate Lua."""
+    state_home = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
+    root = Path(os.environ.get("HYPRBRO_STATE") or Path(state_home) / "hyprbro") / "shortcuts"
+    path = Path(filename)
+    snapshot = path.parent.parent
+    if (snapshot.parent != root or not snapshot.name.startswith("before-edition-")
+            or path != snapshot / "config/binds.lua"):
+        raise ValueError("Unexpected shortcut file")
+
+    # Walk within the snapshot by descriptor. Reject links, devices, pipes and oversized files.
+    def read_at(folder, name):
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ValueError("Expected a regular file")
+            limit = 1024 * 1024
+            data = stream.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError("File too large to preview")
+            return data
+
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    folder = os.open(snapshot, flags)
+    try:
+        manifest = json.loads(read_at(folder, "manifest.json"))
+        config = os.open("config", flags, dir_fd=folder)
+        try:
+            data = read_at(config, "binds.lua")
+        finally:
+            os.close(config)
+    finally:
+        os.close(folder)
+    if hashlib.sha256(data).hexdigest() != manifest["files"]["config/binds.lua"]:
+        raise ValueError("Saved file changed")
+    return data.decode().replace("\0", "␀")
+
+
+def skipped_lines(items):
+    for item in items:
+        number = item.get("line")
+        heading = f"binds.lua  ·  Line {number}" if number else "Entire binds.lua file"
+        reason = item.get("why") or ""
+        if reason == "not a shortcut; BrOS cannot carry it over":
+            reason = "This line doesn’t define a shortcut."
+        yield heading, item.get("text") if number else "", reason
+
+
+class EditionBanner(Gtk.Box):
+    """One read at a time. A newer registry dump supersedes every older answer."""
+
+    def __init__(self, win):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, visible=False)
+        self.win = win
+        self.reading = False
+        self.switching = False
+        self.pending = None
+        self.dialog = None
+        self.report = None
+        self.dismissed = None
+        self.outcome = None
+        self.viewer = None
+
+    def refresh(self):
+        self.report = None
+        self.set_visible(False)
+        live = self.win.data
+        if not live or self.reading or ("edition" not in live and not self.pending):
+            return
+        self.reading = True
+
+        def read():
+            GLib.idle_add(self._read, live, shortcut_status())
+
+        threading.Thread(target=read, daemon=True).start()
+
+    def _read(self, live, status):
+        self.reading = False
+        if not self.win.get_application():
+            return
+        if self.win.data is not live:
+            self.refresh()
+            return
+        try:
+            report = edition_report(status, live)
+        except (KeyError, TypeError, AttributeError, ValueError):
+            report = edition_report(None, live)
+        if report and report.retry and not report.mismatch and not self.win.editable:
+            # A failed retry is no evidence that it is safe to edit a stale registry.
+            report.mismatch = True
+            report.summary = "Editing is paused. Check again when BrOS can read your saved shortcuts."
+        if self.pending or (report and report.retry):
+            self._dismiss_outcome()
+        if self.pending:
+            target, before, completed = self.pending
+            self.pending = None
+            reverse = "new" if target == "old" else "old"
+            if completed and report and report.target == reverse and live.get("edition") != before:
+                self.outcome = Adw.Toast(title=f"You’re using your {target} shortcuts.")
+            else:
+                self.outcome = Adw.Toast(title="Couldn’t confirm the switch. Check the keys in use.", timeout=7)
+            self.win.toasts.add_toast(self.outcome)
+            self.win.content.set_sensitive(True)
+        self.win.set_editable(not (report and report.mismatch))
+        self.report = report
+        if report:
+            self._draw(status, live)
+        self.win.apply_filter()
+
+    @staticmethod
+    def _label(text, style=None):
+        label = Gtk.Label(label=text, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, hexpand=True)
+        if style:
+            label.add_css_class(style)
+        return label
+
+    def _dismiss_outcome(self):
+        if self.outcome:
+            self.outcome.dismiss()
+            self.outcome = None
+
+    def _original(self, item):
+        if self.viewer or self.switching or self.pending:
+            return
+        self._dismiss_outcome()
+        number = item.get("line")
+        subtitle = f"Line {number}  ·  Read only" if number else "Read only"
+        viewer = Adw.Dialog(title="Saved binds.lua", content_width=700, content_height=500)
+        viewer.add_css_class("edition-dialog")
+        toolbar = Adw.ToolbarView()
+        viewer.set_child(toolbar)
+        header = Adw.HeaderBar()
+        header.set_title_widget(Adw.WindowTitle(title="Saved binds.lua", subtitle=subtitle))
+        toolbar.add_top_bar(header)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_bottom=14,
+                       margin_start=16, margin_end=16)
+        toolbar.set_content(page)
+        path = item["original"]
+        try:
+            text = read_original(path)
+        except (OSError, TypeError, KeyError, ValueError, RecursionError):
+            page.append(self._label("Couldn’t verify the saved file for preview. Check the copy at this path."))
+        else:
+            scroll = Gtk.ScrolledWindow(vexpand=True)
+            source = Gtk.TextView(editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                                  left_margin=12, right_margin=12, top_margin=10, bottom_margin=10)
+            buffer = source.get_buffer()
+            buffer.set_text(text)
+            if number and 1 <= number <= buffer.get_line_count():
+                _, start = buffer.get_iter_at_line(number - 1)
+                end = start.copy()
+                end.forward_to_line_end()
+                buffer.select_range(start, end)
+                source.scroll_to_mark(buffer.get_insert(), 0, True, 0, 0.25)
+            scroll.set_child(source)
+            page.append(scroll)
+        location = self._label(path.replace(str(Path.home()) + "/", "~/", 1), "caption")
+        location.set_selectable(True)
+        page.append(location)
+        self.viewer = viewer
+        self.win.editing = True
+
+        def closed(*_):
+            if self.viewer is viewer:
+                self.viewer = None
+                self.win.editing = self.dialog is not None
+
+        viewer.connect("closed", closed)
+        viewer.present(self.win)
+
+    def _warning(self, items, compact=False):
+        direction = Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL
+        box = Gtk.Box(orientation=direction, spacing=6)
+        box.add_css_class("edition-warning")
+        lines = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        for heading, text, reason in skipped_lines(items):
+            lines.append(self._label(heading, "heading"))
+            if text:
+                code = self._label(text, "monospace")
+                code.set_selectable(True)
+                code.set_focusable(False)
+                lines.append(code)
+            lines.append(self._label(reason, "caption"))
+        snippets = (item.get("text") or "" for item in items)
+        if len(items) > 2 or any(len(code) > 120 or "\n" in code for code in snippets):
+            scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=156,
+                                        hexpand=True, overlay_scrolling=False)
+            scroll.set_child(lines)
+            box.append(scroll)
+        else:
+            box.append(lines)
+        if items[0].get("original"):
+            view = Gtk.Button(label="View saved original", halign=Gtk.Align.START, valign=Gtk.Align.CENTER)
+            view.add_css_class("flat")
+            view.connect("clicked", lambda *_: self._original(items[0]))
+            box.append(view)
+        return box
+
+    def _changes(self, changes):
+        grid = Gtk.Grid(column_homogeneous=True, column_spacing=12, row_spacing=4)
+        grid.add_css_class("edition-grid")
+        for y, row in enumerate([("Action", "Old default", "New default"), *changes]):
+            for x, text in enumerate(row):
+                label = self._label(text)
+                label.set_selectable(y > 0)
+                if not y:
+                    label.add_css_class("heading")
+                elif text == "No key":
+                    label.add_css_class("dim-label")
+                elif x == 2:
+                    label.add_css_class("edition-key")
+                grid.attach(label, x, y, 1, 1)
+        return grid
+
+    def _draw(self, status, live):
+        self.win._clear(self)
+        if self.dismissed is not None and self.dismissed == live.get("edition") and not self.report.mismatch:
+            show = Gtk.Button(label="Show shortcut changes", halign=Gtk.Align.START)
+            show.add_css_class("flat")
+            show.connect("clicked", lambda *_: self._dismiss(status, live, False))
+            self.append(show)
+            return
+
+        report = self.report
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        box.add_css_class("edition")
+        self.append(box)
+        header = Gtk.Box(spacing=10)
+        box.append(header)
+        icon = Gtk.Image.new_from_icon_name("dialog-warning-symbolic" if report.retry else "input-keyboard-symbolic")
+        icon.add_css_class("edition-icon")
+        header.append(icon)
+        header.append(self._label(report.title, "title-3"))
+        if not report.mismatch:
+            close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Hide shortcut changes")
+            close.add_css_class("flat")
+            close.add_css_class("circular")
+            close.update_property([Gtk.AccessibleProperty.LABEL], ["Hide shortcut changes"])
+            close.connect("clicked", lambda *_: self._dismiss(status, live, True))
+            header.append(close)
+        if report.summary:
+            box.append(self._label(report.summary))
+
+        actions = Gtk.Box(spacing=12)
+        box.append(actions)
+        if status and not report.retry and status["left_for_you"]:
+            box.append(self._warning(status["left_for_you"]))
+        if report.details or report.changes:
+            details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, visible=False)
+            if report.changes:
+                details.append(self._changes(report.changes))
+            for text in report.details:
+                detail = self._label(str(text))
+                heading, sep, body = str(text).partition(" · ")
+                if sep:
+                    detail.set_markup(f'<span color="#89f2ee" weight="bold">{GLib.markup_escape_text(heading)}</span>'
+                                      f'   {GLib.markup_escape_text(body)}')
+                detail.set_selectable(True)
+                details.append(detail)
+            box.append(details)
+            review = Gtk.ToggleButton(label="Show details")
+            review.add_css_class("flat")
+
+            def toggle(button):
+                details.set_visible(button.get_active())
+                button.set_label("Hide details" if button.get_active() else "Show details")
+
+            review.connect("toggled", toggle)
+            actions.append(review)
+        if report.target or report.retry:
+            actions.append(Gtk.Box(hexpand=True))
+            if report.retry:
+                action = Gtk.Button(label="Check again")
+                action.connect("clicked", lambda *_: self.win.load(keep_scroll=True))
+            else:
+                action = Gtk.Button(label="Use my old shortcuts…" if report.target == "old" else "Use the new shortcuts…")
+                action.connect("clicked", lambda *_: self._confirm(status, live, report.target))
+            action.add_css_class("edition-action")
+            actions.append(action)
+
+    def _dismiss(self, status, live, hide):
+        self.dismissed = live["edition"] if hide else None
+        self._draw(status, live)
+        self.win.apply_filter()
+        self.child_focus(Gtk.DirectionType.TAB_FORWARD)
+
+    def _confirm(self, status, live, target):
+        if self.win.editing or self.switching or self.pending or self.win.data is not live:
+            return
+        self._dismiss_outcome()
+        old = target == "old"
+        dialog = Adw.AlertDialog(
+            heading="Use your old shortcuts?" if old else "Use the new shortcuts?",
+            body=switch_summary(status, target))
+        dialog.add_css_class("edition-dialog")
+        dialog.set_prefer_wide_layout(True)
+        if status["left_for_you"]:
+            dialog.set_extra_child(self._warning(status["left_for_you"], compact=True))
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("switch", "Use my old shortcuts" if old else "Use the new shortcuts")
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+        dialog.set_response_appearance("switch", Adw.ResponseAppearance.SUGGESTED)
+        self.win.editing = True
+        self.dialog = dialog
+
+        def respond(_, response):
+            if self.dialog is not dialog:
+                return
+            self.dialog = None
+            self.win.editing = False
+            if response != "switch" or self.win.data is not live or self.switching or not self.win.get_application():
+                return
+            self.switching = True
+            self.win.set_editable(False)
+            self.win.content.set_sensitive(False)
+            self.win._clear(self)
+            self.append(self._label("Switching shortcuts…", "held-banner"))
+            app = self.win.get_application()
+            app.hold()
+
+            def run():
+                completed = switch_shortcuts(status, target)
+                GLib.idle_add(self._switched, app, target, live["edition"], completed)
+
+            # Closing the overlay must not interrupt an approved switch halfway through.
+            threading.Thread(target=run, daemon=False).start()
+
+        dialog.connect("response", respond)
+        dialog.present(self.win)
+
+    def _switched(self, app, target, before, completed):
+        self.switching = False
+        if self.win.get_application():
+            self.pending = target, before, completed
+            self.win.load(keep_scroll=True)
+        app.release()
+
+
+# --------------------------------------------------------------------------
 # Widgets
 # --------------------------------------------------------------------------
 
 CSS = """
+.edition {
+  color: #f4f9ff;
+  padding: 10px 16px 14px;
+  border-radius: 12px;
+  border-left: 3px solid #43f1de;
+  background-image: linear-gradient(112deg, #10293a, #1c1d39 70%, #29203e);
+  box-shadow: inset 0 1px alpha(#87ebff, 0.34), inset 0 -1px alpha(#ae7cf4, 0.4);
+}
+.edition-grid {
+  padding: 10px 12px;
+  background: alpha(#020c21, 0.32);
+  border-radius: 8px;
+}
+.edition-grid .heading, .edition-key { color: #89f2ee; }
+.edition-warning {
+  padding: 9px 12px 6px;
+  border-radius: 8px;
+  border-left: 2px solid #ffba70;
+  background: alpha(#100d20, 0.48);
+  color: #fcf7ff;
+}
+.edition-warning .heading { color: #ffc17d; }
+.edition-warning button.flat { color: #89f2ee; padding: 3px 8px; min-height: 22px; }
+.edition-warning button.flat:hover { background: alpha(#8ceaff, 0.14); }
+.edition-dialog sheet {
+  color: #f4f9ff;
+  background-image: linear-gradient(120deg, #10293a, #1c1d39 70%, #29203e);
+  box-shadow: inset 0 1px alpha(#87ebff, 0.52), inset 0 -1px alpha(#ae7cf4, 0.52);
+}
+.edition-dialog button.suggested-action { background: #73ede1; color: #062438; }
+.edition-dialog button.suggested-action:hover { background: #acfff4; }
+.edition-icon { color: #54f5e9; }
+.edition button { color: #eaf8ff; }
+.edition button.flat:hover, .edition button.flat:checked { background: alpha(#8ceaff, 0.14); }
+.edition button.edition-action {
+  color: #9cfaf2;
+  background: alpha(#43f1de, 0.09);
+  box-shadow: inset 0 0 0 1px alpha(#43f1de, 0.55);
+  border-radius: 8px;
+}
+.edition button.edition-action:hover { background: alpha(#43f1de, 0.18); }
+.edition button:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
 .keycap {
   font-weight: 650;
   font-size: 0.92em;
@@ -1044,6 +1704,8 @@ def guarded(fn):
     """Run a dialog action; if Hyprland can't be reached, say so instead of failing silently."""
     def wrapper(self, *args):
         try:
+            if not self.win.editable:
+                raise HyprError("Your saved shortcuts aren’t in use yet. Sign out and back in before editing.")
             return fn(self, *args)
         except HyprError as exc:
             self.win.toast(f"Nothing was changed. {exc}", timeout=6)
@@ -1832,20 +2494,21 @@ class EditDialog(Adw.Dialog):
             self.win.after_change(res, f"Removed {self.chip.words()}", undo=undo)
             self.close()
             return
-        hits = self.win.conflicts_for([e["original"] for e in self.chip.entries],
-                                      {e["id"] for e in self.chip.entries})
-        undo = self.win.snapshot(list(self.chip.entries) + [h[2] for h in hits])
-        res = call("set_many", [(e["id"], e["original"]) for e in self.chip.entries])
-        if res.get("ok"):
-            for e in self.chip.entries:
-                if e["disabled"]:
-                    call("enable", e["id"])
-            for h in hits:
-                call("disable", h[2]["id"])
-        msg = f"Restored: {self.chip.original_words()}"
-        if hits:
-            msg += f". “{hits[0][0].meaning.title}” had taken those keys, so it's off now"
-        self.win.after_change(res, msg, undo=undo)
+        undo = self.win.snapshot(self.chip.entries)
+        res = restore_if_free(self.chip.entries)
+        if occupied := res.get("occupied"):
+            title = self.win.describer.describe(occupied).title
+            # Let the person read this before recording another key. Preserve any
+            # separate swap or takeover warning for a shortcut they already typed.
+            if self.listening:
+                self.stop_listening()
+            self._render_capture()
+            if not self.conflicts:
+                self._clear_notice()
+            self._warn(f'{combo_words(occupied["effective"])} already belongs to “{title}”. '
+                       'Nothing changed. Choose another key here, or edit that shortcut first.')
+            return
+        self.win.after_change(res, f"Restored: {self.chip.original_words()}", undo=undo)
         self.close()
 
     def on_closed(self, *_):
@@ -1944,6 +2607,10 @@ class ShortcutsWindow(Adw.ApplicationWindow):
         self.set_default_size(1180, 820)
         self.describer = Describer()
         self.notes = NoteStore()
+        self.data = None
+        self.editions = EditionBanner(self)
+        self.edit_generation = 0
+        self.editable = True
         self.rows = []
         self.editing = False
         self.held = set()
@@ -1955,7 +2622,7 @@ class ShortcutsWindow(Adw.ApplicationWindow):
         self.set_content(self.toasts)
 
         header = Adw.HeaderBar()
-        title = Adw.WindowTitle(title="Your shortcuts", subtitle="Live from Hyprland · changes apply instantly")
+        title = Adw.WindowTitle(title="Your shortcuts", subtitle="Live from Hyprland")
         header.set_title_widget(title)
         self.search = Gtk.SearchEntry(placeholder_text="What do you want to do?  e.g. screenshot, close, volume",
                                       width_chars=44)
@@ -1965,11 +2632,12 @@ class ShortcutsWindow(Adw.ApplicationWindow):
         help_btn = Gtk.MenuButton(icon_name="help-about-symbolic", tooltip_text="About this window")
         pop = Gtk.Popover()
         pl = Gtk.Label(wrap=True, max_width_chars=42, margin_top=12, margin_bottom=12, margin_start=12, margin_end=12,
-                       label="Everything here is read straight from Hyprland, so it's always what your keyboard really does.\n\n"
-                             "Your changes are saved in ~/.config/hypr/config/shortcuts-overrides.lua. "
-                             "Delete that file to put every shortcut back the way it came.\n\n"
+                       label="The list shows what your keyboard does right now. Click a shortcut to change it "
+                             "or restore its default.\n\n"
+                             "Your changes are saved in ~/.config/hypr/config/shortcuts-overrides.lua.\n\n"
                              "Your memory-aid words live in ~/.config/hypr/config/shortcuts-notes.json.")
         pop.set_child(pl)
+        self.help_popover = pop
         help_btn.set_popover(pop)
         header.pack_end(help_btn)
         tv.add_top_bar(header)
@@ -1997,6 +2665,7 @@ class ShortcutsWindow(Adw.ApplicationWindow):
 
         # Key handling: Esc closes; holding modifiers previews what they do.
         keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_key_pressed)
         keys.connect("key-released", self.on_key_released)
         self.add_controller(keys)
@@ -2069,7 +2738,12 @@ class ShortcutsWindow(Adw.ApplicationWindow):
             self.show_problem("The shortcuts helper isn't loaded.\n\nMake sure hyprland.lua starts with "
                               "require(\"config.shortcuts\"), then reload Hyprland.")
             return
+        if self.data and self.data.get("edition") != data.get("edition"):
+            self.editions._dismiss_outcome()
+            self.edit_generation += 1
         self.data = data
+        self.editions.refresh()
+        self.notes.adopt_legacy(data.get("binds", []))
         self.rows = build_rows(data, self.describer)
         for r in self.rows:
             for c in r.chips:
@@ -2079,14 +2753,41 @@ class ShortcutsWindow(Adw.ApplicationWindow):
             GLib.idle_add(lambda: self.scroll.get_vadjustment().set_value(pos) and False)
 
     def on_reload(self):
+        if not self.get_application() or self.editions.switching:
+            return False
+        if self.editions.viewer:
+            viewer, self.editions.viewer = self.editions.viewer, None
+            viewer.force_close()
+            self.editing = False
+        if self.editions.dialog:
+            dialog, self.editions.dialog = self.editions.dialog, None
+            self.editing = False
+            dialog.force_close()
         if not self.editing:
             self.load(keep_scroll=True)
         return False
 
     def show_problem(self, text):
+        self.data = None
+        self.edit_generation += 1
+        self.editions.pending = None
+        self.editions._dismiss_outcome()
+        self.content.set_sensitive(True)
         self._clear(self.content)
+        self.sidebar.remove_all()
         status = Adw.StatusPage(icon_name="dialog-warning-symbolic", title="Something's not hooked up", description=text)
+        retry = Gtk.Button(label="Check again", halign=Gtk.Align.CENTER)
+        retry.connect("clicked", lambda *_: self.load())
+        status.set_child(retry)
         self.content.append(status)
+
+    def set_editable(self, editable):
+        # An edit in the live registry would write its old edition over the saved one.
+        if self.editable and not editable:
+            self.edit_generation += 1
+        self.editable = editable
+        for group, _ in self.section_widgets.values():
+            group.set_sensitive(editable)
 
     @staticmethod
     def _clear(box):
@@ -2143,7 +2844,12 @@ class ShortcutsWindow(Adw.ApplicationWindow):
         if undo:
             toast.set_button_label("Undo")
 
+            generation = self.edit_generation
+
             def do_undo(*_):
+                if generation != self.edit_generation or not self.editable:
+                    self.toast("Your shortcut set changed. Check your current keys before editing.")
+                    return
                 try:
                     r = undo()
                 except HyprError as exc:
@@ -2179,7 +2885,7 @@ class ShortcutsWindow(Adw.ApplicationWindow):
         line.append(sl)
         it.append(line)
         tips = Gtk.Label(xalign=0, wrap=True,
-                         label="Click any shortcut to change it. Changes work right away, and you can always undo. "
+                         label="Click any shortcut to change it. Changes work right away. Use Undo to reverse the last edit. "
                                "Tip: hold Super, Alt or Ctrl to see what each one does.")
         tips.add_css_class("dim-label")
         it.append(tips)
@@ -2195,6 +2901,7 @@ class ShortcutsWindow(Adw.ApplicationWindow):
         aid.append(al)
         it.append(aid)
         intro.append(it)
+        self.content.append(self.editions)
         self.content.append(intro)
         self.intro = intro
 
@@ -2238,6 +2945,7 @@ class ShortcutsWindow(Adw.ApplicationWindow):
             group.add(w)
             widgets.append((r, w))
             self.row_widgets.append((r, w, group))
+        group.set_sensitive(self.editable)
         self.section_widgets[cid] = (group, widgets)
         if cid == "apps":
             add = Adw.ButtonRow(title="Add a shortcut for any app…", start_icon_name="list-add-symbolic")
@@ -2370,6 +3078,8 @@ class ShortcutsWindow(Adw.ApplicationWindow):
 
     # ---- filtering ----------------------------------------------------------
     def apply_filter(self):
+        if not self.data:
+            return
         query = self.search.get_text().strip().lower()
         words = query.split()
         held = self.held
@@ -2400,7 +3110,10 @@ class ShortcutsWindow(Adw.ApplicationWindow):
         self.empty.set_visible(not any_visible)
         if getattr(self, "add_app_row", None):
             self.add_app_row.set_visible(not words and not held)
-        self.intro.set_visible(not words and not held)
+        show_edition = self.editions.report is not None and not words and not held
+        self.editions.set_visible(show_edition)
+        self.intro.set_visible(not words and not held and
+                               (not show_edition or self.editions.dismissed == self.data.get("edition")))
         i = 0
         while (srow := self.sidebar.get_row_at_index(i)) is not None:
             n = counts.get(srow.cid, 0)
@@ -2418,7 +3131,7 @@ class ShortcutsWindow(Adw.ApplicationWindow):
     def on_key_pressed(self, ctrl, keyval, keycode, state):
         if DEBUG:
             print("window key", Gdk.keyval_name(keyval), keycode, state, "editing", self.editing, flush=True)
-        if self.editing:
+        if self.editing or self.help_popover.get_visible():
             return False
         if keyval == Gdk.KEY_Escape:
             if self.search.get_text():
@@ -2445,6 +3158,7 @@ class App(Adw.Application):
         self.connect("activate", self.on_activate)
 
     def on_activate(self, app):
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.PREFER_DARK)
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,

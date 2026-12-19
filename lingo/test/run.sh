@@ -63,7 +63,11 @@ suite catalog
 J "$H" "$LG" check >"$W/check.txt" 2>&1 && ok || { no "bro lingo check (catalog <-> CLIs)"; sed 's/^/    /' "$W/check.txt" | head -30; }
 grep -q "commands" "$W/check.txt" && ok || no "check summary missing"
 check "generated command repair files match their sources" J "$H" python3 -B "$lingo/tools/compile-rescue.py" --check
+check "spoken boot repairs use the boot owner" jq -e '
+    any(.[]; . == ["old tv", ["boot","set","entrance","crt-warmup"]]) and
+    any(.[]; . == ["donut", ["boot","set","splash","torus"]])' "$lingo/catalog/rescue-synonyms.json"
 check "shipped repairs survive failed and stalled providers" J "$H" python3 -B "$lingo/test/rescue_providers.py"
+check "shortcut help respects current keys, local binds and unbound actions" J "$H" python3 -B "$here/shortcut_help.py"
 check "Studio and spoken settings agree on every-deck keys, without touching overrides" J "$H" python3 -B "$here/scope_check.py"
 check "generated command preflight is valid Bash" bash -n "$lingo/catalog/rescue.bash"
 # Native settings readers must win over Lingo's "<area> settings" shorthand.
@@ -177,6 +181,15 @@ for want in "bro undocumented\` exists but has no" "bro fake beta\`, the catalog
             "bro ghost\` is documented but no bro-ghost" "accepts --gamma" "documents --delta" "see 'concept:nowhere'"; do
     grep -qF -- "$want" <<<"$neg" && ok || no "verifier didn't report: $want"
 done
+# one home: a component with both lingo/catalog/<comp>.toml and <comp>/lingo.toml is a failure
+FX2="$W/fixture-twohomes"; mkdir -p "$FX2/dup" "$FX2/catalog"
+ln -s "$lingo" "$FX2/lingo"
+printf 'format = 1\ncomponent = "dup"\nsummary = "x"\n' >"$FX2/catalog/dup.toml"
+printf 'format = 1\ncomponent = "dup"\nsummary = "x"\n' >"$FX2/dup/lingo.toml"
+neg2=$(ROOT_OVERRIDE="$FX2" XENV="LINGO_CATALOG=$FX2/catalog LINGO_NO_CACHE=1" J "$H" "$LG" check 2>&1)
+[ $? -ne 0 ] && ok || no "verifier passed a component with two catalog homes"
+grep -qF -- "component \`dup\` has catalog cards in two places" <<<"$neg2" && ok || no "verifier didn't report the second catalog home"
+grep -qF -- "dup/lingo.toml) wins and the other must be deleted" <<<"$neg2" && ok || no "verifier didn't say which copy wins"
 # search quality: the thing people type finds the right entry
 q() { J "$H" python3 -I -S -c "import sys; sys.path.insert(0, '$lingo/lib'); from lingo import catalog; c = catalog.load()
 h = c.search(sys.argv[1], limit=1); print(h[0][1]['id'] if h else '')" "$1"; }
@@ -349,7 +362,8 @@ done
 cmp -s "$HH/.cache/oh-my-zsh/completions/_bro" "$HH/.local/share/zsh/site-functions/_bro" && ok || no "zsh completions in oh-my-zsh's cache dir (no rc line needed)"
 [ -e "$HH/.oh-my-zsh" ] && no "install created an oh-my-zsh dir" || ok
 grep -q -- "--class hyprbro-term" "$HH/.config/hypr/hyprbro/70-lingo.lua" && ok || no "fragment starts kitty directly"
-grep -q 'take_over("SUPER + Return"' "$HH/.config/hypr/hyprbro/70-lingo.lua" && ok || no "fragment takes over SUPER + Return"
+grep -q 'hl.bind("SUPER + Return".*' "$HH/.config/hypr/hyprbro/70-lingo.lua" && grep -q 'action = "apps.terminal"' "$HH/.config/hypr/hyprbro/70-lingo.lua" &&
+    ! grep 'hl.unbind' "$HH/.config/hypr/hyprbro/70-lingo.lua" | grep -v '^--' | grep -qv replaces_slots && ok || no "fragment takes over SUPER + Return (binds apps.terminal again)"
 grep -q 'SUPER + ALT + Return.*Plain terminal' "$HH/.config/hypr/hyprbro/70-lingo.lua" && ok || no "SUPER + ALT + Return = plain terminal"
 luac5.5 -p "$HH/.config/hypr/hyprbro/70-lingo.lua" && ok || no "installed fragment compiles"
 # shellcheck disable=SC2016  # the literal ${WAYLAND_DISPLAY} the fragment carries
@@ -543,7 +557,7 @@ import sys; sys.path.insert(0, sys.argv[1])
 from lingo import catalog, coverage, grammar
 cat = catalog.load(use_cache=False)
 cat.items.append({"kind": "setting", "key": "fixture.pending", "waiting": "Fixture has no setter"})
-cat.items = [i for i in cat.items if not (i["kind"] == "phrase" and ("wallpapers.mode" in i["run"] or i["run"].startswith("fx status")))]
+cat.items = [i for i in cat.items if not (i["kind"] == "phrase" and (i["run"].startswith("wallpaper mode") or i["run"].startswith("fx status")))]
 grammar._phrases = None
 rep = coverage.report(cat)
 details = "\n".join(coverage.lines(rep, full=True))
@@ -874,6 +888,11 @@ printf '%s\tgolden-era\n%s\thellfire\n' "$(date -Is -d '-2 min')" "$(date -Is)" 
 echo hellfire >"$H/.local/state/hyprbro/longboard/current"
 ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-undo" </dev/null >"$W/u1.txt" 2>&1; grep -q STUB-BRO "$W/u1.txt" && no "undo ran without a yes" || ok
 ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-undo" --yes </dev/null >"$W/u2.txt" 2>&1; grep -q "STUB-BRO deck ride golden-era" "$W/u2.txt" && ok || no "undo --yes rides the deck before ($(cat "$W/u2.txt"))"
+# An explicitly named operation must never undo the latest Deck ride.
+ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-undo" the new shortcuts </dev/null >"$W/u3.txt" 2>&1
+grep -q "STUB-BRO shortcuts old" "$W/u3.txt" && ok || no "undo shortcuts chose the wrong action ($(cat "$W/u3.txt"))"
+ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-undo" unrelated change --yes </dev/null >"$W/u4.txt" 2>&1
+if [[ $? == 64 ]] && ! grep -q STUB-BRO "$W/u4.txt"; then ok; else no "undo guessed a target ($(cat "$W/u4.txt"))"; fi
 echo golden-era >"$H/.local/state/hyprbro/longboard/current"; : >"$H/.local/state/hyprbro/lingo/deck-history"
 
 # =========================================================================================== shellcheck

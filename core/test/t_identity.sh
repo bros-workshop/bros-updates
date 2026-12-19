@@ -20,13 +20,25 @@ cachyos_hook() { sed -i "$W/rfs/etc/os-release" -e 's|^NAME=.*$|NAME="CachyOS Li
 mk
 snap >"$W/before"
 id apply >"$W/a.out" 2>&1
-check "apply: PRETTY_NAME is BrOS (CachyOS)" test "$(osr PRETTY_NAME)" = '"BrOS (CachyOS)"'
-check "apply: ID / ID_LIKE / NAME / LOGO untouched" bash -c "grep -qx 'ID=cachyos' '$W/rfs/etc/os-release' && grep -qx 'ID_LIKE=arch' '$W/rfs/etc/os-release' && grep -qx 'NAME=\"CachyOS Linux\"' '$W/rfs/etc/os-release' && grep -qx 'LOGO=cachyos' '$W/rfs/etc/os-release'"
+check "apply: PRETTY_NAME is BrOS" test "$(osr PRETTY_NAME)" = '"BrOS"'
+check "apply: keep compatibility IDs" test "$(osr ID)|$(osr ID_LIKE)" = "cachyos|arch"
+check "apply: name" test "$(osr NAME)" = '"BrOS"'
+check "apply: no vendor icon or URLs" test -z "$(grep -E '^(LOGO|[A-Z_]+_URL)=' "$W/rfs/etc/os-release")"
 check "apply: VARIANT HyprBro, BROS_VERSION, BROS_CODENAME" bash -c "[ \"\$(sed -n 's/^VARIANT=//p' '$W/rfs/etc/os-release')\" = '\"HyprBro\"' ] && grep -qx 'BROS_VERSION=\"2026.11.0\"' '$W/rfs/etc/os-release' && grep -qx 'BROS_CODENAME=\"Full Send\"' '$W/rfs/etc/os-release'"
-check "apply: still shell-sourceable (dkms sources it)" test "$(bash -c ". '$W/rfs/etc/os-release'; echo \"\$ID|\$ID_LIKE|\$PRETTY_NAME\"")" = "cachyos|arch|BrOS (CachyOS)"
-check "apply: lsb-release description BrOS, DISTRIB_ID kept" bash -c "grep -qx 'DISTRIB_DESCRIPTION=\"BrOS (CachyOS)\"' '$W/rfs/etc/lsb-release' && grep -qx 'DISTRIB_ID=cachyos' '$W/rfs/etc/lsb-release'"
+check "apply: still shell-sourceable (dkms sources it)" test "$(bash -c ". '$W/rfs/etc/os-release'; echo \"\$ID|\$ID_LIKE|\$PRETTY_NAME\"")" = "cachyos|arch|BrOS"
+check "apply: lsb-release description BrOS, DISTRIB_ID kept" bash -c "grep -qx 'DISTRIB_DESCRIPTION=\"BrOS\"' '$W/rfs/etc/lsb-release' && grep -qx 'DISTRIB_ID=cachyos' '$W/rfs/etc/lsb-release'"
 check "apply: Limine entry pinned by its real name (machine-id)" grep -qx 'TARGET_OS_NAME="CachyOS"' "$W/rfs/etc/default/limine"
-check "apply: limine.conf itself untouched without boot-entry" cmp -s "$FX/boot/limine.conf" "$W/rfs/boot/limine.conf"
+if grep -q 'kernel-id=linux-cachyos' "$FX/boot/limine.conf"; then
+    check "standard, spare and snapshot titles" bash -c "grep -q '^  //BrOS$' '$W/rfs/boot/limine.conf' && grep -q '^  //Spare BrOS$' '$W/rfs/boot/limine.conf' && grep -q '////BrOS$' '$W/rfs/boot/limine.conf'"
+    check "a snapshot start is never remembered as the next default" bash -c "grep -qx 'remember_last_entry: no' '$W/rfs/boot/limine.conf' && ! grep -qx 'remember_last_entry: yes' '$W/rfs/boot/limine.conf'"
+    cp "$W/rfs/boot/limine.conf" "$W/titles"
+    sed 's|/Spare BrOS$|/BrOS, long-term version|' "$W/titles" >"$W/rfs/boot/limine.conf"
+    id post
+    check "post hook updates the previous spare title without touching boot paths" cmp -s "$W/titles" "$W/rfs/boot/limine.conf"
+    cp "$FX/boot/limine.conf" "$W/rfs/boot/limine.conf"
+    id post
+    check "post hook handles regenerated snapshots" cmp -s "$W/titles" "$W/rfs/boot/limine.conf"
+fi
 check "apply: /etc/default/limine still sources (ESP_PATH)" test "$(bash -c ". '$W/rfs/etc/default/limine'; echo \$ESP_PATH")" = /boot
 cp "$W/rfs/etc/os-release" "$W/branded"
 id apply --quiet >"$W/a2.out" 2>&1
@@ -57,7 +69,7 @@ check "  …and still there after remove" cmp -s "$W/lim0" "$W/rfs/etc/default/l
 mk; rm -f "$W/rfs/etc/os-release" "$W/rfs/etc/default/limine" "$W/rfs/etc/lsb-release"; ln -s ../usr/lib/os-release "$W/rfs/etc/os-release"
 snap >"$W/before"
 id apply --quiet
-check "Arch: PRETTY_NAME BrOS (Arch Linux), ID arch" bash -c "[ \"\$(sed -n 's/^PRETTY_NAME=//p' '$W/rfs/etc/os-release')\" = '\"BrOS (Arch Linux)\"' ] && grep -qx ID=arch '$W/rfs/etc/os-release'"
+check "Arch: PRETTY_NAME BrOS, ID arch" bash -c "[ \"\$(sed -n 's/^PRETTY_NAME=//p' '$W/rfs/etc/os-release')\" = '\"BrOS\"' ] && grep -qx ID=arch '$W/rfs/etc/os-release'"
 check "Arch: /usr/lib/os-release (the package's file) untouched" cmp -s "$FX/usr/lib/os-release" "$W/rfs/usr/lib/os-release"
 check "Arch: no limine pin on a non-Limine system" test ! -e "$W/rfs/etc/default/limine"
 id remove --quiet
@@ -67,9 +79,10 @@ check "Arch: remove brings the symlink back, byte-identical" bash -c "cmp -s '$W
 # opt-in boot entry rename: one line changes, pin follows, remove restores byte-identically
 mk; printf "BROS_BOOT_ENTRY='BrOS'\n" >>"$W/rfs/etc/hyprbro/bros-identity.conf"; snap >"$W/before"
 id apply --quiet
+cp "$W/rfs/boot/limine.conf" "$W/pre-group"
 id boot-entry apply >"$W/be.out" 2>&1
 check "boot entry: /+CachyOS -> /+BrOS ($(tail -n1 "$W/be.out"))" grep -qx '/+BrOS' "$W/rfs/boot/limine.conf"
-check "  …exactly one line differs" test "$(diff "$FX/boot/limine.conf" "$W/rfs/boot/limine.conf" | grep -c '^[<>]')" = 2
+check "  …exactly one line differs" test "$(diff "$W/pre-group" "$W/rfs/boot/limine.conf" | grep -c '^[<>]')" = 2
 check "  …machine-id comment still right above it" test "$(grep -A1 '^comment: machine-id=' "$W/rfs/boot/limine.conf" | tail -n1)" = "/+BrOS"
 check "  …pin follows the new name" grep -qx 'TARGET_OS_NAME="BrOS"' "$W/rfs/etc/default/limine"
 id apply --quiet
@@ -95,4 +108,45 @@ id boot-entry apply >"$W/be4.out" 2>&1; rc=$?
 chmod 644 "$W/rfs/boot/limine.conf"
 check "unreadable limine.conf: says what it would do, exits non-zero" bash -c "[ $rc -ne 0 ] && grep -q 'would rename' '$W/be4.out'"
 check "  …and the pin keeps the real entry name" grep -qx 'TARGET_OS_NAME="CachyOS"' "$W/rfs/etc/default/limine"
+mk; echo BROS_BOOT_ENTRY=auto >>"$W/rfs/etc/hyprbro/bros-identity.conf"
+snap >"$W/before"
+id apply --quiet; id apply --quiet
+check "stock group and pin agree after updates" bash -c "grep -qx '/+BrOS' '$W/rfs/boot/limine.conf' && grep -qx 'TARGET_OS_NAME=\"BrOS\"' '$W/rfs/etc/default/limine'"
+id remove --quiet; snap >"$W/after"
+check "automatic labels restore original files" cmp -s "$W/before" "$W/after"
+mk; id apply --quiet
+echo 'EXTRA="keep me"' >>"$W/rfs/etc/os-release"
+id remove --quiet
+check "uninstall merges later fields with restored vendor links" bash -c "grep -q '^EXTRA=' '$W/rfs/etc/os-release' && grep -q '^HOME_URL=' '$W/rfs/etc/os-release' && grep -qx LOGO=cachyos '$W/rfs/etc/os-release'"
+# Factory order is group, machine ID, then kernels. The updater locates
+# existing entries by kernel-id, even after a snapshot menu was regenerated.
+mk
+cat >"$W/rfs/boot/limine.conf" <<MENU
+/+BrOS
+    comment: machine-id=$(cat "$W/rfs/etc/machine-id")
+  //linux-cachyos
+  comment: Kernel version: 7.3.5-2-cachyos
+  comment: kernel-id=linux-cachyos
+  protocol: linux
+  path: boot():/unchanged/linux-cachyos/vmlinuz
+/+Other
+  //linux-cachyos
+  comment: kernel-id=linux-cachyos
+MENU
+echo 'TARGET_OS_NAME="BrOS"' >>"$W/rfs/etc/default/limine"
+cp "$W/rfs/boot/limine.conf" "$W/stock"
+id apply --quiet; id post
+menu="$W/rfs/boot/limine.conf"
+check "factory order and foreign group isolation" test "$(grep -c '^  //BrOS$' "$menu")|$(grep -c '^  //linux-cachyos$' "$menu")" = '1|1'
+check "visible caption, original kernel match and image path" bash -c "grep -q 'comment: Linux 7.3.5-2$' '$menu' && grep -q 'Kernel version: 7.3.5-2-cachyos' '$menu' && grep -q 'unchanged/linux-cachyos/vmlinuz' '$menu'"
+id remove --quiet
+check "factory order round trip" cmp -s "$menu" "$W/stock"
+sed -i 's/kernel-id=linux-cachyos/kernel-id=another-kernel/' "$menu"
+cp "$menu" "$W/mismatch"
+id apply --quiet
+check "unrecognized kernel IDs keep their titles" cmp -s "$menu" "$W/mismatch"
+cp "$W/stock" "$menu"
+echo 'ENABLE_ENROLL_LIMINE_CONFIG=yes' >>"$W/rfs/etc/default/limine"
+FAKE_ENROLL_RC=1 PATH="$W/bin:$PATH" id post >"$W/post-failure" 2>&1; rc=$?
+check "failed kernel label enrollment restores exact bytes and fails" bash -c "[ $rc -ne 0 ] && cmp -s '$menu' '$W/stock'"
 t_done

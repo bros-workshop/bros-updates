@@ -1,0 +1,206 @@
+{
+ "name": "doze_wake_short",
+ "_doc": "Waking from a short doze, content and never startled: the glow comes back, the lids open slowly to half, the head lifts, the tuck loosens into the float rest, one slow blink. Starts on doze's rest frame; ends in the float rest.",
+ "base": "neutral",
+ "stage": "air-dark",
+ "duration": 1.8,
+ "rest": 1.8,
+ "strip": [
+  0.0,
+  0.25,
+  0.45,
+  0.65,
+  0.85,
+  1.05,
+  1.25,
+  1.45,
+  1.6,
+  1.8
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 34.5,
+    "turn": 0.7,
+    "spine": 11,
+    "neck": 4,
+    "head": 9,
+    "arm_n": 16,
+    "elbow_n": 26,
+    "arm_f": -14,
+    "elbow_f": 22,
+    "leg_n": 24,
+    "knee_n": -42,
+    "leg_f": 108,
+    "knee_f": -134,
+    "foot_n": 34,
+    "foot_f": 20,
+    "plant_n": [
+     0,
+     0,
+     0
+    ],
+    "plant_f": [
+     0,
+     0,
+     0
+    ],
+    "grip_n": [
+     0,
+     0,
+     0
+    ],
+    "grip_f": [
+     0,
+     0,
+     0
+    ],
+    "torso_sq": 1.0,
+    "squash": 1.0,
+    "shoulder_lift": -1.6,
+    "head_tuck": 2.4,
+    "thigh_n": 1.0,
+    "thigh_f": 1.0,
+    "ik_hand_n_w": 1.0,
+    "ik_hand_f_w": 1.0,
+    "gaze_x": 0.25,
+    "gaze_y": -0.15,
+    "eyes": "dozing",
+    "lid": 0.0,
+    "fx_sleep": 0.6,
+    "ik_hand_n": [
+     12.78,
+     5.44
+    ],
+    "ik_hand_f": [
+     11.49,
+     5.01
+    ],
+    "ik_hand_n_bend": 1,
+    "ik_hand_f_bend": 1,
+    "uarm_n": 1.0,
+    "farm_n": 1.0,
+    "uarm_f": 1.0,
+    "farm_f": 1.0
+   }
+  },
+  {
+   "t": 0.15,
+   "ease": "inout",
+   "set": {
+    "fx_sleep": 0.6
+   }
+  },
+  {
+   "t": 0.4,
+   "ease": "inout",
+   "set": {
+    "eyes": "half",
+    "lid": 0.75
+   }
+  },
+  {
+   "t": 0.45,
+   "ease": "inout",
+   "set": {
+    "head": 9,
+    "head_tuck": 2.4,
+    "neck": 4,
+    "root_y": 34.5
+   }
+  },
+  {
+   "t": 0.55,
+   "ease": "inout",
+   "set": {
+    "fx_sleep": 0.0
+   }
+  },
+  {
+   "t": 0.6,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 1.0,
+    "ik_hand_f_w": 1.0
+   }
+  },
+  {
+   "t": 0.75,
+   "ease": "inout",
+   "set": {
+    "lid": 0.5,
+    "gaze_y": -0.1
+   }
+  },
+  {
+   "t": 1.0,
+   "ease": "inout",
+   "set": {
+    "head": 0,
+    "head_tuck": 0.0,
+    "neck": 3,
+    "spine": -3,
+    "root_y": 38.0
+   }
+  },
+  {
+   "t": 1.2,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 0.0,
+    "ik_hand_f_w": 0.0,
+    "leg_n": 34,
+    "knee_n": -78,
+    "leg_f": 12,
+    "knee_f": -52,
+    "foot_n": 30,
+    "foot_f": 34,
+    "spine": -4,
+    "turn": 0.5,
+    "shoulder_lift": 0.0
+   }
+  },
+  {
+   "t": 1.25,
+   "ease": "inout",
+   "set": {
+    "eyes": "closed"
+   }
+  },
+  {
+   "t": 1.36,
+   "ease": "inout",
+   "set": {
+    "eyes": "open",
+    "lid": 0.3,
+    "gaze_x": 0.25,
+    "gaze_y": -0.05
+   }
+  },
+  {
+   "t": 1.8,
+   "ease": "inout",
+   "set": {
+    "lid": 0.3
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.4,
+   "name": "eyes_open"
+  },
+  {
+   "t": 1.25,
+   "name": "blink"
+  },
+  {
+   "t": 1.8,
+   "name": "rest"
+  }
+ ]
+}

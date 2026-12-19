@@ -4,8 +4,28 @@
   "title": "Power menu",
   "icon": "power",
   "order": 81,
-  "store": {"get": ["bro", "peace", "get", "--json"]},
+  "store": {"reset_from_facts": true, "get": ["bro", "peace", "get", "--json"]},
   "sections": [
+    {
+      "title": "Sign-in",
+      "options": [
+        {
+          "key": "peaceout.reopen",
+          "label": "Reopen my work",
+          "type": "choice",
+          "default": "ask",
+          "help": "BrOS remembers supported apps, folders and window positions on this computer. Apps handle unsaved files. Start fresh clears the record.",
+          "set": ["bro", "peace", "set", "reopen", "{value}"],
+          "unset": ["bro", "peace", "set", "reopen", "ask"],
+          "layout": "tiles",
+          "choices": [
+            {"value": "always", "label": "Bring everything back", "preview": {"image": "{root}/peaceout/customize/previews/always.png"}},
+            {"value": "ask", "label": "Ask me", "preview": {"image": "{root}/peaceout/customize/previews/ask.png"}},
+            {"value": "fresh", "label": "Start fresh", "preview": {"image": "{root}/peaceout/customize/previews/fresh.png"}}
+          ]
+        }
+      ]
+    },
     {
       "title": "Appearance",
       "options": [
@@ -16,6 +36,7 @@
           "type": "choice",
           "default": "dial",
           "set": ["bro", "peace", "set", "hover", "{value}"],
+          "unset": ["bro", "peace", "set", "hover", "dial"],
           "layout": "tiles",
           "choices": [
             {

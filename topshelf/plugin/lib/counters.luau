@@ -22,6 +22,14 @@
 --   * a result outside [lo, hi] is implausible: published as nil (the meter shows "—") and the baseline moves on.
 local M = {}
 
+-- PM core status does not enter the graphics driver. Never touch a driver
+-- attribute during suspend/resume or when we cannot establish the device state.
+function M.gpuCounter(read, statusPath, path)
+  local status = (read(statusPath) or ""):match("^%s*(%S+)")
+  if status ~= "active" and status ~= "unsupported" then return nil end
+  return tonumber(read(path) or "")
+end
+
 -- state: { v = last value or nil, t = last ms or nil }; returns rate (or nil) and the reason string for tests/logs
 function M.step(state, v, t, opts)
   local minDt = opts.min_dt or 500

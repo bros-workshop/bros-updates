@@ -219,7 +219,7 @@ def stamp_for(deck, todo, aliases=None):
             with open(fp, "rb") as f:
                 h.update(f.read())
     h.update(json.dumps([deck["palette"], fitdeck.get(deck, "fit.icon_style"), fitdeck.get(deck, "fit.folder_glass"),
-                         fitdeck.get(deck, "window.rounding_power"), GENERATOR_VERSION]).encode())
+                         fitdeck.get(deck, "window.rounding_power"), GENERATOR_VERSION], sort_keys=True).encode())
     for icon, p, recipe in todo:
         h.update(("%s|%s|%s" % (icon, p, json.dumps(recipe))).encode())
         try:
@@ -230,6 +230,10 @@ def stamp_for(deck, todo, aliases=None):
             pass
     h.update(json.dumps(aliases or {}, sort_keys=True).encode())
     return h.hexdigest()[:16]
+
+
+def render_originals(ex, deck, out_dir, sizes):
+    return list(ex.map(_job_original, [(i, deck, out_dir, sizes) for i in range(len(O.CATALOG))]))
 
 
 def build_theme(out_dir, deck_path, sizes=SIZES, jobs=3, force=False):
@@ -260,7 +264,15 @@ def _build_locked(out_dir, deck, sizes, jobs, force):
         shutil.rmtree(stage)
     os.makedirs(stage)
     with ProcessPoolExecutor(max_workers=max(1, jobs)) as ex:
-        orig = list(ex.map(_job_original, [(i, deck, stage, sizes) for i in range(len(O.CATALOG))]))
+        # The factory supplies only our artwork. Installed applications and
+        # aliases vary by machine, so their tiles are always made locally.
+        cache = os.environ.get("BROS_DESKTOP_CACHE")
+        originals = os.path.join(cache, "originals", stamp_for(deck, [])) if cache else None
+        if not force and sizes == SIZES and originals and os.path.isdir(originals):
+            shutil.copytree(originals, stage, dirs_exist_ok=True)
+            orig = [(entry[0], entry[-1]) for entry in O.CATALOG]
+        else:
+            orig = render_originals(ex, deck, stage, sizes)
         apps = list(ex.map(_job_app, [(icon, p, r, deck, stage, sizes) for icon, p, r in todo]))
     for context, names in orig:
         link_aliases(stage, context, [n for n in names if isinstance(n, str)])
@@ -313,7 +325,7 @@ def showcase(path, deck_path, styles=("glass", "candy")):
             break
     font = font or ImageFont.load_default()
     pick_apps = ["firefox", "kitty", "steam", "discord", "org.mozilla.Thunderbird", "libreoffice-writer", "mpv",
-                 "btop", "io.missioncenter.MissionCenter", "gvim", "qemu", "org.cachyos.hello",
+                 "btop", "io.missioncenter.MissionCenter", "gvim", "qemu",
                  "org.pulseaudio.pavucontrol", "libreoffice-calc", "org.gnome.Meld", "nvtop", "nwg-look"]
     srcs = {i: p for i, p, _r in todo if p}
     W, H = 1240, 1500
@@ -355,7 +367,7 @@ def showcase(path, deck_path, styles=("glass", "candy")):
                                      mask_mode=an["fullbleed"])
                 label = {"org.mozilla.Thunderbird": "Thunderbird", "libreoffice-writer": "Writer",
                          "libreoffice-calc": "Calc", "io.missioncenter.MissionCenter": "Mission Center",
-                         "org.cachyos.hello": "CachyOS Hello", "org.pulseaudio.pavucontrol": "Volume",
+                         "org.pulseaudio.pavucontrol": "Volume",
                          "org.gnome.Meld": "Meld"}.get(a, a.split(".")[-1].capitalize())
                 entries.append((label, svg))
         cols = 10
@@ -703,6 +715,7 @@ def audit_sheet(path, deck_path, before_dir=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out")
+    ap.add_argument("--originals-only", metavar="DIR", help="prepare original artwork for the installer")
     ap.add_argument("--deck", default=os.environ.get("HYPRBRO_DECK"))
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--force", action="store_true")
@@ -714,6 +727,13 @@ def main():
     ap.add_argument("--audit-sheet")
     ap.add_argument("--before-theme", help="audit sheet: the theme to show as 'before' (read only)")
     a = ap.parse_args()
+    if a.originals_only:
+        deck = fitdeck.load(a.deck)
+        destination = os.path.join(a.originals_only, stamp_for(deck, []))
+        os.makedirs(destination)
+        with ProcessPoolExecutor(max_workers=max(1, a.jobs)) as ex:
+            render_originals(ex, deck, destination, SIZES)
+        return
     if a.plan:
         todo, rep = plan_apps(set(O.all_names()))
         print(json.dumps({"tile": [t[0] for t in todo], **rep}, indent=1, default=str))

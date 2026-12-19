@@ -38,6 +38,35 @@ summary = "read recent local notice details"
 safety = "read"
 flags = [{name = "--dialog", summary = "open a read-only viewer"}]
 
+[[command]]
+path = "notices status"
+summary = "check whether Do Not Disturb is on and when it ends"
+safety = "read"
+
+[[command]]
+path = "notices quiet"
+summary = "turn on Do Not Disturb for a while"
+safety = "changes"
+args = [{name = "DURATION", repeat = true, summary = "one minute to seven days, such as 25m or 1h"}]
+examples = [["bro quiet notifications for 25 minutes", "hold ordinary pop-ups and their sounds for 25 minutes"]]
+
+[[command]]
+path = "notices resume"
+summary = "end the current Do Not Disturb timer early"
+safety = "changes"
+
+[[phrase]]
+say = ["is do not disturb on", "are notifications quiet", "when will my notifications come back"]
+run = "notices status"
+
+[[phrase]]
+say = ["quiet|silence|pause|mute (my) notifications|notices for {duration}", "turn on do not disturb for {duration}"]
+run = "notices quiet {duration}"
+
+[[phrase]]
+say = ["resume (my) notifications|notices", "bring (my) notifications|notices back", "end the quiet timer"]
+run = "notices resume"
+
 [[setting]]
 key = "notices.enabled"
 summary = "choose between BrOS cards and original notices"

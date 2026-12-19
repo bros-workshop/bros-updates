@@ -1,0 +1,413 @@
+{
+ "name": "doze_wake_long",
+ "_doc": "Waking from a good nap: the glow comes back, the lids open slowly, the head lifts, then an unhurried stretch that grows: arms reaching out and a little up (as high as the head allows, clear of it), the body lengthening and lifting, toes pointed, eyes squeezed shut with the effort, a small quiver at the peak, then a breath out, contented closed arcs and a half-lidded 'Good nap.' look. Never startled. Starts on doze's rest frame; ends in the float rest.",
+ "base": "neutral",
+ "stage": "air-dark",
+ "duration": 3.3,
+ "rest": 3.3,
+ "strip": [
+  0.0,
+  0.3,
+  0.6,
+  0.9,
+  1.2,
+  1.45,
+  1.7,
+  1.95,
+  2.2,
+  2.5,
+  2.9,
+  3.3
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 34.5,
+    "turn": 0.7,
+    "spine": 11,
+    "neck": 4,
+    "head": 9,
+    "arm_n": 16,
+    "elbow_n": 26,
+    "arm_f": -14,
+    "elbow_f": 22,
+    "leg_n": 24,
+    "knee_n": -42,
+    "leg_f": 108,
+    "knee_f": -134,
+    "foot_n": 34,
+    "foot_f": 20,
+    "plant_n": [
+     0,
+     0,
+     0
+    ],
+    "plant_f": [
+     0,
+     0,
+     0
+    ],
+    "grip_n": [
+     0,
+     0,
+     0
+    ],
+    "grip_f": [
+     0,
+     0,
+     0
+    ],
+    "torso_sq": 1.0,
+    "squash": 1.0,
+    "shoulder_lift": -1.6,
+    "head_tuck": 2.4,
+    "thigh_n": 1.0,
+    "thigh_f": 1.0,
+    "ik_hand_n_w": 1.0,
+    "ik_hand_f_w": 1.0,
+    "gaze_x": 0.25,
+    "gaze_y": -0.15,
+    "eyes": "dozing",
+    "lid": 0.0,
+    "fx_sleep": 0.6,
+    "ik_hand_n": [
+     12.78,
+     5.44
+    ],
+    "ik_hand_f": [
+     11.49,
+     5.01
+    ],
+    "ik_hand_n_bend": 1,
+    "ik_hand_f_bend": 1,
+    "uarm_n": 1.0,
+    "farm_n": 1.0,
+    "uarm_f": 1.0,
+    "farm_f": 1.0
+   }
+  },
+  {
+   "t": 0.2,
+   "ease": "inout",
+   "set": {
+    "fx_sleep": 0.6
+   }
+  },
+  {
+   "t": 0.5,
+   "ease": "inout",
+   "set": {
+    "eyes": "half",
+    "lid": 0.8
+   }
+  },
+  {
+   "t": 0.55,
+   "ease": "inout",
+   "set": {
+    "head": 9,
+    "head_tuck": 2.4,
+    "neck": 4,
+    "root_y": 34.5
+   }
+  },
+  {
+   "t": 0.75,
+   "ease": "inout",
+   "set": {
+    "fx_sleep": 0.0
+   }
+  },
+  {
+   "t": 0.9,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 1.0,
+    "ik_hand_f_w": 1.0,
+    "turn": 0.5,
+    "ik_hand_n": [
+     12.78,
+     5.44
+    ],
+    "ik_hand_f": [
+     11.49,
+     5.01
+    ]
+   }
+  },
+  {
+   "t": 0.95,
+   "ease": "inout",
+   "set": {
+    "lid": 0.55
+   }
+  },
+  {
+   "t": 1.0,
+   "ease": "inout",
+   "set": {
+    "uarm_n": 1.0,
+    "farm_n": 1.0,
+    "uarm_f": 1.0,
+    "farm_f": 1.0
+   }
+  },
+  {
+   "t": 1.1,
+   "ease": "inout",
+   "set": {
+    "head": -2,
+    "head_tuck": 0.0,
+    "neck": 2,
+    "spine": -2,
+    "root_y": 38.0
+   }
+  },
+  {
+   "t": 1.22,
+   "ease": "inout",
+   "set": {
+    "eyes": "half",
+    "lid": 0.5
+   }
+  },
+  {
+   "t": 1.22,
+   "ease": "inout",
+   "set": {
+    "ik_hand_f": [
+     -6.91,
+     3.45
+    ]
+   }
+  },
+  {
+   "t": 1.3,
+   "ease": "inout",
+   "set": {
+    "eyes": "squint",
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 1.32,
+   "ease": "hold",
+   "set": {
+    "ik_hand_n_bend": 1
+   }
+  },
+  {
+   "t": 1.325,
+   "ease": "hold",
+   "set": {
+    "ik_hand_n_bend": -1
+   }
+  },
+  {
+   "t": 1.42,
+   "ease": "hold",
+   "set": {
+    "ik_hand_f_bend": 1
+   }
+  },
+  {
+   "t": 1.425,
+   "ease": "hold",
+   "set": {
+    "ik_hand_f_bend": -1
+   }
+  },
+  {
+   "t": 1.5,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 1.0,
+    "ik_hand_f_w": 1.0
+   }
+  },
+  {
+   "t": 1.55,
+   "ease": "inout",
+   "set": {
+    "turn": 0.2,
+    "arm_n": 98,
+    "elbow_n": 10,
+    "arm_f": -98,
+    "elbow_f": -10,
+    "uarm_n": 1.15,
+    "farm_n": 1.15,
+    "uarm_f": 1.15,
+    "farm_f": 1.15,
+    "head": -8,
+    "neck": -3,
+    "torso_sq": 1.06,
+    "squash": 1.03,
+    "root_y": 40.5,
+    "leg_n": 14,
+    "knee_n": -18,
+    "leg_f": 6,
+    "knee_f": -12,
+    "foot_n": 46,
+    "foot_f": 50
+   }
+  },
+  {
+   "t": 1.55,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n": [
+     25.89,
+     20.39
+    ],
+    "ik_hand_f": [
+     -27.75,
+     21.97
+    ]
+   }
+  },
+  {
+   "t": 1.62,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 0.0,
+    "ik_hand_f_w": 0.0
+   }
+  },
+  {
+   "t": 1.95,
+   "ease": "inout",
+   "set": {
+    "arm_n": 106,
+    "arm_f": -106,
+    "uarm_n": 1.28,
+    "farm_n": 1.28,
+    "uarm_f": 1.28,
+    "farm_f": 1.28,
+    "torso_sq": 1.09,
+    "root_y": 41.5,
+    "head": -10
+   }
+  },
+  {
+   "t": 2.02,
+   "ease": "inout",
+   "set": {
+    "arm_n": 107.5,
+    "arm_f": -107.5,
+    "head": -8.8
+   }
+  },
+  {
+   "t": 2.08,
+   "ease": "inout",
+   "set": {
+    "arm_n": 105.0,
+    "arm_f": -105.0,
+    "head": -10.6
+   }
+  },
+  {
+   "t": 2.14,
+   "ease": "inout",
+   "set": {
+    "arm_n": 107.5,
+    "arm_f": -107.5,
+    "head": -8.8
+   }
+  },
+  {
+   "t": 2.2,
+   "ease": "inout",
+   "set": {
+    "arm_n": 105.0,
+    "arm_f": -105.0,
+    "head": -10.6
+   }
+  },
+  {
+   "t": 2.3,
+   "ease": "inout",
+   "set": {
+    "arm_n": 106,
+    "arm_f": -106,
+    "head": -10
+   }
+  },
+  {
+   "t": 2.42,
+   "ease": "inout",
+   "set": {
+    "eyes": "happy",
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 2.6,
+   "ease": "inout",
+   "set": {
+    "arm_n": 16,
+    "elbow_n": 26,
+    "arm_f": -14,
+    "elbow_f": 22,
+    "uarm_n": 1.0,
+    "farm_n": 1.0,
+    "uarm_f": 1.0,
+    "farm_f": 1.0,
+    "spine": -4,
+    "neck": 3,
+    "head": 0,
+    "torso_sq": 0.98,
+    "squash": 1.0,
+    "root_y": 37.2,
+    "turn": 0.5,
+    "leg_n": 34,
+    "knee_n": -78,
+    "leg_f": 12,
+    "knee_f": -52,
+    "foot_n": 30,
+    "foot_f": 34
+   }
+  },
+  {
+   "t": 2.9,
+   "ease": "inout",
+   "set": {
+    "eyes": "half",
+    "lid": 0.45,
+    "gaze_x": 0.25,
+    "gaze_y": -0.05,
+    "torso_sq": 1.0,
+    "root_y": 38.0
+   }
+  },
+  {
+   "t": 3.3,
+   "ease": "inout",
+   "set": {
+    "lid": 0.45
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.5,
+   "name": "eyes_open"
+  },
+  {
+   "t": 1.95,
+   "name": "stretch_peak"
+  },
+  {
+   "t": 2.42,
+   "name": "content"
+  },
+  {
+   "t": 3.3,
+   "name": "rest"
+  }
+ ]
+}

@@ -51,7 +51,7 @@ case "$cmd" in
 starfield  flying through stars with a hint of the rainbow; they spiral onto the ring at the end (default)
 plasma     the cursor-fluid plasma drifting on its own; it gathers into the ring
 burnout    the desktop smoulders into embers; a fuse spark lights the ring
-night market  the lock screen's wet neon street, scene only (value: nightmarket; about twice starfield's graphics work)
+night market  the lock screen's wet neon street, scene only (value: nightmarket)
 glitch     OPT-IN: the screen glitches in waves until the picture breaks into static
 random     starfield, plasma or burnout          none   straight to the lock
 Pick one: bro set screensaver night market   (or Studio's Screensaver page)

@@ -1,0 +1,2 @@
+# prebuilt HID-BPF programs are committed on purpose (see ../../README.md); the top-level *.o rule must not hide them
+!*.bpf.o

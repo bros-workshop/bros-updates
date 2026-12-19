@@ -20,7 +20,7 @@ shots=()
 for sc in 1.20 1.00; do
     setscale "$sc"
     # customize@PAGE.SECTION: every Customize page and section (the fallback pages + the installed ones in the bed)
-    for spec in audio wifi shelf notifications calendar media customize "audio:full mixer" "wifi:network settings" \
+    for spec in audio wifi shelf notifications calendar media bluetooth customize "audio:Details" "wifi:network settings" \
                 customize@longboard.1 customize@longboard.2 customize@kickflip.1 customize@kickflip.2 customize@kickflip.3 \
                 customize@kickflip.4 customize@drip.1 customize@drip.2 customize@topshelf.2 customize@topshelf.3 \
                 customize@topshelf.4 customize@topshelf.5 customize@topshelf.6; do

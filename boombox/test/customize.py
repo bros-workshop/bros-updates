@@ -55,7 +55,15 @@ def main():
             assert json.loads(view.read_text())[key] == opt["default"]
     run(fill(page["try"], "pack", "glass"))
     for key, opt in options.items():
-        if opt["type"] == "choice" and key != "pack":
+        if opt["type"] == "choice" and key != "pack" and "choices_from" not in opt:
+            # Fixed-value settings such as bruddy-level list their values inline.
+            chosen = opt["choices"][-1]["value"]
+            run(fill(change, key, chosen))
+            assert json.loads(view.read_text())[key] == chosen
+            run(fill(page["try"], key, chosen))
+            run(fill(page["store"]["unset"], key, ""))
+            assert json.loads(view.read_text())[key] == opt["default"]
+        elif opt["type"] == "choice" and key != "pack":
             entries = json.loads(run(opt["choices_from"]["argv"]))
             assert entries[0]["value"] == "pack"
             chosen = entries[-1]["value"]

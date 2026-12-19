@@ -1,6 +1,7 @@
 import QtQuick
 import "Nav.js" as Nav
 import "Glyphs.js" as G
+import "onepage" as P
 import QtQuick.Controls
 import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
@@ -9,8 +10,10 @@ import Quickshell.Io
 
 ShellRoot {
     id: app
+    readonly property bool adaptive: Quickshell.env("STUDIO_ADAPTIVE") === "1"
     property string rootPath: Quickshell.env("HYPRBRO_ROOT")
     property var ridingDeck: ({})
+    property var homeHighlights: []
     property var pages: []
     property var page: ({})
     property var option: ({})
@@ -30,6 +33,11 @@ ShellRoot {
     property int providerJobs: 0
     readonly property var featuredProviders: ["longboard.name", "wallpapers.wallpaper.deck", "boombox.pack", "fit.look"]
     property int generation: 0
+    property int loadRequest: 0
+    property string partialDeck: ""
+    readonly property string rideId: rowId({id: "longboard"}, {key: "name"})
+    readonly property bool appRules: adaptive && page.id === "drip" && option.key === "per_app"
+    readonly property bool deckPicker: page.id === "longboard" && option.key === "name"
     property int revision: 0
     property string status: ""
     property var spin: null
@@ -37,13 +45,13 @@ ShellRoot {
     property var history: ({})
     property bool closing: false
     property bool home: !Quickshell.env("STUDIO_PAGE")
-    readonly property bool showroom: home && !search.text
+    readonly property bool showroom: home && !search.filtering
     property var collapsed: ({})
     property bool choiceDraft: false
     property var hoverChoice: null
     property var renderImage: ""
     property var soundPreview: ({})
-    property bool playingSound: false
+    readonly property bool playingSound: auditionJob !== null
     readonly property var shown: hoverChoice || choice
     property int mediaGeneration: 0
     property var mediaJob: null
@@ -52,6 +60,11 @@ ShellRoot {
     readonly property var soundValue: ["custom", "import-directory"].includes(option.sound_control) ? rangeLoader.item?.candidateText ?? option.current ?? ""
         : ["event", "enabled"].includes(option.sound_control) ? !!option.current : shown.value ?? null
     readonly property bool controlPlay: !!soundPreview.image && soundPreview.playable && (!soundVolume || soundLevel > 0 && (option.draft_audition || soundLevel === option.current))
+    // Hover draws the waveform. Only Play can start the selected sound.
+    readonly property bool canPlaySound: !!option.can_audition && !showroom && !search.filtering
+        && !pending[token] && !loadingChoices[token] && (option.sound_control ? controlPlay
+            : choiceCanTry && (option.key !== "pack" || !!choice.value && choice.value !== "off"))
+    onSoundLevelChanged: if (playingSound) stopAudition()
     readonly property string mediaKey: JSON.stringify([page.id, option.key, (shown.value === undefined ? option.current : shown.value), showroom, generation, soundValue])
     readonly property var lockStates: ["idle", "playing", "alerts", "password", "wrong"]
     property int displayedState: 0
@@ -153,6 +166,10 @@ ShellRoot {
             });
         }
     }
+    function undoUsesReset(o, prior) {
+        return !!prior && !!o.can_unset && (prior.source === "default"
+            || (prior.source === "deck" && o.scope === "machine"));
+    }
     function revertOption() {
         if (spin) {
             finishSpin(false);
@@ -160,14 +177,25 @@ ShellRoot {
         }
         const prior = history[token];
         if (prior)
-            write((prior.source === "default" || prior.source === "deck" && option.scope === "machine") && option.can_unset ? "unset" : "set", prior.value, true);
+            write(undoUsesReset(option, prior) ? "unset" : "set", prior.value, true);
     }
+    // An inherited value may be pinned by selecting its tile deliberately.
+    // Passive previews and an already saved choice have nothing to write.
+    readonly property bool canKeepChoice: !pending[token] && !!option.can_set && choice.value !== undefined
+        && !(page.id === "boot" && page.facts_pending)
+        && (!deckPicker || (choice.value !== option.current && choiceDraft && option.providerDone))
+        && (!option.show_saved_choice || (!page.facts_pending && !page.fact_error
+            && !!Nav.currentChoice(option) && choice.value !== option.current))
+        && (option.type !== "choice" || option.inherited_default === undefined
+            || (sharedChoice(option)
+                ? (choiceDraft || choice.value !== option.current) && (option.inherited_default || choice.value !== option.undo_value)
+                : choice.value !== option.current || (choiceDraft && option.inherited_default)))
     function keepChoice() {
         if (spin) {
             finishSpin(true);
             return;
         }
-        if (!option.can_set || choice.value === undefined)
+        if (!canKeepChoice)
             return;
         const v = selectedValue();
         if (Array.isArray(v) && v.length < (option.min ?? 0)) {
@@ -181,29 +209,33 @@ ShellRoot {
         interval: 15000
         onTriggered: finishSpin(false)
     }
-    Timer {
-        id: audioEnd
-        interval: app.soundPreview.duration_ms || app.shown.waveform?.duration_ms || 1500
-        onTriggered: app.playingSound = false
+    property var auditionJob: null
+    function stopAudition() {
+        const job = auditionJob;
+        auditionJob = null;
+        if (job?.running)
+            job.signal(15);
     }
     function audition() {
-        if (playingSound)
-            return;
-        if (option.key === "pack") {
-            startSpin();
-            playingSound = true;
-            audioEnd.restart();
+        if (playingSound) {
+            stopAudition();
             return;
         }
+        if (!canPlaySound)
+            return;
         const p = page, o = option;
-        playingSound = true;
-        audioEnd.restart();
-        run(["audition", p.id, o.key, JSON.stringify(option.sound_control ? (soundVolume ? soundLevel : soundValue) : choice.value ?? null)], r => {
-            if (!r.ok) {
+        hoverChoice = null;
+        const value = soundVolume ? soundLevel : o.sound_control ? soundValue : choice.value ?? null;
+        mark(p, o, "");
+        // The owner may still be starting or draining after the nominal WAV duration.
+        const job = run(["audition", p.id, o.key, JSON.stringify(value)], r => {
+            if (auditionJob !== job)
+                return;
+            auditionJob = null;
+            if (!r.ok)
                 mark(p, o, r.error);
-                playingSound = false;
-            }
         });
+        auditionJob = job;
     }
     readonly property string token: rowId(page, option)
     readonly property bool numericOption: ["slider", "number"].includes(option.type)
@@ -270,21 +302,21 @@ ShellRoot {
         restoreScroll(view, view.positions[view.shownKey] || [0, 0]);
     }
     function choose(p, o, v, draft = false) {
+        if (auditionJob)
+            stopAudition();
         choiceDraft = draft;
         if (spin && (p !== page || o !== option || v !== choice.value))
             finishSpin(false);
         if ((page.id !== p.id || option.key !== o.key) && stageScroll.scrollKey)
             stageScroll.positions[stageScroll.scrollKey] = scrollOffset(stageScroll);
         if (page.id !== p.id) {
-            history = {};
+            history = history[rideId] ? {[rideId]: history[rideId]} : {};
             collapsed = (p.sections || []).reduce((state, section) => {
                 if (section.collapsed)
                     state[section.title] = true;
                 return state;
             }, {});
         }
-        if (option.key !== o.key || page.id !== p.id)
-            playingSound = false;
         hoverChoice = null;
         page = p;
         option = o;
@@ -299,7 +331,7 @@ ShellRoot {
         return (p.sections || []).find(s => !s.collapsed)?.options[0] || options(p)[0] || {};
     }
     function sectionClosed(section) {
-        return !search.text.trim() && !!collapsed[section];
+        return !search.filtering && !!collapsed[section];
     }
     function openPage(id) {
         // The rail model can still hold the page as it was before providers loaded.
@@ -332,21 +364,28 @@ ShellRoot {
                 mark(p, option, r.error);
         });
     }
-    function matches(o, q) {
-        return [o.label, o.help, o.key].concat((o.choices || []).map(c => [c.label, c.help, c.value].join(" "))).join(" ").toLowerCase().includes(q);
+    function matches(o, query) {
+        const terms = [o.label, o.help, o.key].concat((o.choices || []).map(c => [c.label, c.help, c.value].join(" ")));
+        return terms.some(term => Nav.searchKey(term).includes(query));
     }
     function rows(q) {
-        let items = [];
-        const query = q.trim().toLowerCase();
-        for (const p of query ? pages : [page])
-            for (const s of p.sections || [])
+        const items = [];
+        const query = Nav.searchKey(q);
+        const results = query ? pages.map(p => ({p, rank: Nav.matchRank(p, query)}))
+            .sort((a, b) => b.rank - a.rank) : [{p: page, rank: 2}];
+        for (const {p, rank} of results) {
+            const wholePage = rank > 0;
+            for (const s of p.sections || []) {
+                const wholeSection = wholePage || Nav.searchKey(s.title).includes(query);
                 for (const o of s.options || [])
-                    if (!query || matches(o, query))
+                    if (Nav.optionVisible(p, o) && (wholeSection || matches(o, query)))
                         items.push({
                             p: p,
                             o: o,
-                            section: query ? p.title : s.title
+                            section: query ? p.id : s.title
                         });
+            }
+        }
         return items;
     }
     function testValue() {
@@ -393,14 +432,28 @@ ShellRoot {
             report.restart();
         });
     }
-    function load(init) {
+    function load(init, resetKey = "", done) {
+        const request = ++loadRequest;
         run(["model", "--structure"], r => {
-            if (!r.ok) {
-                status = r.error;
+            if (request !== loadRequest) {
+                if (done) done();
                 return;
             }
-            const old = page.id, key = option.key, value = choice.value;
+            if (!r.ok) {
+                status = r.error;
+                if (done) done();
+                return;
+            }
+            // After reset or undo, follow the value the owner restored.
+            const old = page.id, key = option.key, value = resetKey === token ? undefined : choice.value;
+            if (ridingDeck.name !== r.riding_deck?.name) {
+                // Never replay an old per-Deck edit into another theme.
+                const ride = history[rideId];
+                history = ride?.savedDeck === r.riding_deck?.name ? {[rideId]: ride} : {};
+                if (partialDeck !== r.riding_deck?.name) partialDeck = "";
+            }
             ridingDeck = r.riding_deck || {};
+            homeHighlights = r.home_highlights || [];
             pages = (r.pages || []).map(p => Object.assign(p, {facts_pending: !!p.store.get}));
             palette = r.palette || {};
             face = r.font || "Inter";
@@ -409,8 +462,10 @@ ShellRoot {
             const p = pages.find(x => x.id === wanted) || pages[0] || {};
             if (wanted && wanted !== p.id)
                 status = "Page unavailable: " + wanted;
-            const k = init ? Quickshell.env("STUDIO_TEST_KEY") : key;
-            choose(p, options(p).find(o => o.key === k) || firstOption(p), init ? testValue() : value);
+            const k = init ? Quickshell.env("STUDIO_KEY") || Quickshell.env("STUDIO_TEST_KEY") : key;
+            choose(p, options(p).find(o => o.key === k && (p.one_page || Nav.optionVisible(p, o))) || firstOption(p), init ? testValue() : value);
+            if (init && k && wanted === p.id && option.key !== k)
+                status = "Setting unavailable: " + k;
             if (init && p.after_try?.status)
                 recover(p);
             if (init)
@@ -420,6 +475,7 @@ ShellRoot {
             providers = [];
             providerJobs = 0;
             queueProviders();
+            if (done) done();
             if (init && Quickshell.env("STUDIO_TEST_SPIN") === "1")
                 startSpin();
             report.restart();
@@ -430,7 +486,7 @@ ShellRoot {
             return;
         // Facts for other pages can wait. Rebuilding their rows during a drag
         // costs an input frame even though none of those values are visible.
-        for (const p of search.text ? pages : showroom ? [] : [page]) {
+        for (const p of search.filtering ? pages : showroom ? [] : [page]) {
             if (p.facts_pending && !p.facts_requested) {
                 p.facts_requested = true;
                 refreshFacts(p, generation);
@@ -440,7 +496,7 @@ ShellRoot {
         for (const p of pages)
             for (const o of options(p)) {
                 const id = rowId(p, o), featured = featuredProviders.indexOf(p.id + "." + o.key);
-                const wanted = search.text || (showroom ? featured >= 0 : p.id === page.id);
+                const wanted = search.filtering || adaptiveView.searching || (showroom ? featured >= 0 : p.id === page.id);
                 if (!o.choices_from || !wanted || o.providerDone || loadingChoices[id])
                     continue;
                 const priority = p.id === page.id && o.key === option.key ? -2 : featured < 0 ? 100 : featured;
@@ -459,7 +515,11 @@ ShellRoot {
         interval: 0
         onTriggered: queueProviders()
     }
-    onShowroomChanged: providerSchedule.restart()
+    onShowroomChanged: {
+        if (showroom)
+            stopAudition();
+        providerSchedule.restart();
+    }
     function nextProvider(gen) {
         if (gen !== generation || !providers.length)
             return;
@@ -493,7 +553,7 @@ ShellRoot {
                 o.source = r.source;
                 o.changed_from_default = r.changed_from_default;
                 if (page.id === p.id && option.key === o.key)
-                    choose(p, o, choice.value ?? Quickshell.env("STUDIO_TEST_VALUE"));
+                    choose(p, o, deckPicker ? o.current : choice.value ?? Quickshell.env("STUDIO_TEST_VALUE"));
                 revision++;
             }
             nextProvider(gen);
@@ -504,10 +564,46 @@ ShellRoot {
         // Several wallpaper galleries share a setter. Only one gallery owns the active item.
         const active = o.inherits_choices ? null : o.current ?? options(p).find(x => o.set && JSON.stringify(x.set) === JSON.stringify(o.set) && x.source === "now" && x.current != null)?.current;
         return {
-            value: active,
+            value: o.undo_value ?? active,
             source: o.source
         };
     }
+    // A saved shared choice can differ from the active deck override.
+    function sharedChoice(o) {
+        return o.scope === "all-decks" && o.type === "choice" && o.inherited_default !== undefined;
+    }
+    readonly property bool cursorLooks: page.id === "fit" && option.key === "look" && sharedChoice(option)
+    readonly property bool cursorSizes: page.id === "fit" && option.key === "size" && sharedChoice(option)
+    readonly property bool cursorGallery: cursorLooks || cursorSizes
+    // Fit renders the Files sample and a comparison strip in one 640 x 360 image.
+    // Use the five pictures as the actual controls instead of repeating the strip.
+    function sizeSample(value) {
+        const i = [32, 48, 64, 72, 96].indexOf(value);
+        return cursorSizes && i >= 0 ? Qt.rect(128 * i + 12, 208, 104, 104) : Qt.rect(0, 0, 0, 0);
+    }
+    readonly property bool cursorDraft: cursorGallery && (choiceDraft || choice.value !== option.current)
+    function cancelCursorPreview() {
+        if (spin)
+            finishSpin(false);
+        choose(page, option);
+    }
+    readonly property string settingNotice: {
+        if (!cursorGallery)
+            return option.notice || "";
+        if (hoverChoice || spin || choiceDraft || shown.value !== option.current) {
+            const caption = option.key === "size" ? shown.value + " px" : shown.label || shown.value;
+            const note = option.current_deck_pick || (hoverChoice ? "Select to try it." : "Keep it to save your shared choice.");
+            return "Previewing " + caption + ". " + note;
+        }
+        if (!option.current_deck_pick) {
+            const label = cursorSizes ? option.current + " px" : shown.label || option.current;
+            return option.inherited_default ? "Using " + label + ". No shared choice."
+                : "Using your shared choice of " + label + ".";
+        }
+        const line = history[token] && option.after_save ? option.after_save : option.notice;
+        return line + (option.follow_hint ? "\n" + option.follow_hint : "");
+    }
+    signal defaultsRestored(string pageId)
     function write(op, value, undoing, approved, targetPage, targetOption) {
         const p = targetPage || page, o = targetOption || option, id = rowId(p, o);
         if (o.map_target === "output" && (o.source !== "now" || p.facts_pending || p.fact_error))
@@ -521,6 +617,12 @@ ShellRoot {
             confirmDialog.open();
             return;
         }
+        const rules = p.id === "drip" && o.key === "per_app";
+        const arcade = p.id === "arcade" && ["set", "unset"].includes(op);
+        const gameSounds = arcade && o.key === "arcade.sound";
+        const singleSound = arcade && ["arcade.survivors.sound", "arcade.cartridges.sound"].includes(o.key);
+        stopAudition();
+        const ride = p.id === "longboard" && o.key === "name" && op === "set";
         const prior = snapshot(p, o);
         pending = Object.assign({}, pending, {
             [id]: true
@@ -530,19 +632,70 @@ ShellRoot {
             args.push(o.key);
         if (op === "set")
             args.push(JSON.stringify(value));
+        if (gameSounds && !undoing)
+            args.push("--expected-sound=" + o.arcade_sound_state);
         if (message)
             args.push("--confirmed");
+        if (ride || rules || (["windows", "longboard"].includes(p.id) && ["set", "unset"].includes(op) && o.scope === "deck"))
+            args.push("--expected-deck", ridingDeck.name || "");
+        const finish = () => pending = Object.assign({}, pending, {[id]: false});
         run(args, r => {
-            pending = Object.assign({}, pending, {
-                [id]: false
-            });
             mark(p, o, r.ok ? "" : r.error);
+            if (ride) {
+                // A failed hook can follow a successful save. Keep the previous Deck
+                // available for Undo, including across a retry of the same ride.
+                if (r.saved) {
+                    partialDeck = r.partial ? value : "";
+                    const next = Object.assign({}, history);
+                    if (undoing) delete next[id];
+                    else if (value !== prior.value && prior.value)
+                        next[id] = Object.assign({}, prior, {savedDeck: value});
+                    history = next;
+                }
+                load(false, id, finish);
+                return;
+            }
+            if (gameSounds && !r.ok) {
+                // Another writer may have changed a game since this page was read.
+                load(false, id, () => {
+                    const current = options(pages.find(x => x.id === p.id) || {}).find(x => x.key === o.key);
+                    if (history[id] && history[id].value.expected !== current?.arcade_sound_state) {
+                        const next = Object.assign({}, history);
+                        delete next[id];
+                        history = next;
+                    }
+                    finish();
+                });
+                return;
+            }
+            // Compare follow-up edits with the saved choices, even on a slow reload.
+            const waitForReadback = rules || gameSounds || singleSound || (p.id === "topshelf" && op !== "action");
+            if (!waitForReadback || !r.ok) finish();
+            if (r.ok && op === "defaults") defaultsRestored(p.id);
             if (r.ok && ["set", "unset"].includes(op)) {
                 const next = Object.assign({}, history);
+                // The all-games switch replaces both overrides. An independent
+                // edit must never leave a group Undo that can erase that edit.
+                if (gameSounds)
+                    for (const key of ["arcade.survivors.sound", "arcade.cartridges.sound"])
+                        delete next[rowId(p, {key})];
+                if (singleSound)
+                    delete next[rowId(p, {key: "arcade.sound"})];
+                if (o.window_group)
+                    for (const sibling of options(p))
+                        if (sibling.window_group === o.window_group && sibling.key !== o.key)
+                            delete next[rowId(p, sibling)];
                 if (undoing)
                     delete next[id];
-                else if (!next[id])
-                    next[id] = prior;
+                else {
+                    // Keep the original restore point but move the last edit
+                    // to the end, even when the user revisits a control.
+                    const restore = rules ? prior : next[id] || prior;
+                    delete next[id];
+                    // The group receipt includes absent keys. Even a previously
+                    // inherited master must restore the exact three assignments.
+                    next[id] = r.sound_undo ? {value: r.sound_undo} : restore;
+                }
                 history = next;
             }
             if (r.ok && o.map_target === "output") {
@@ -556,7 +709,8 @@ ShellRoot {
                     status = String(r.output || "Done.").slice(0, 360);
                 load(false);
             } else if (r.ok) {
-                load(false);
+                const follow = (undoing || op === "unset") && o.inherited_default !== undefined;
+                load(false, follow || (op === "set" && sharedChoice(o)) ? id : "", waitForReadback ? finish : undefined);
             }
         });
     }
@@ -572,7 +726,7 @@ ShellRoot {
         id: choiceRenderer
         studio: app
         option: app.option
-        requested: !app.showroom && !app.numericOption && !app.option.sound_control
+        requested: !app.appRules && !app.showroom && !app.numericOption && !app.option.sound_control
         candidate: {
             if (["pool", "multi", "order"].includes(app.option.type))
                 return (app.hoverChoice || app.choiceDraft) && app.shown.value !== undefined
@@ -589,7 +743,11 @@ ShellRoot {
         ? "" : localUrl(preview.loop || preview.anim || preview.animation)
     readonly property bool choiceCanTry: !option.sound_control && choice.try !== false && !choice.silent_reason && !(shown.value === choice.value && soundPreview.silent_reason) && (option.can_try || option.can_audition || !!loop)
     function startSpin() {
-        if (spin || !choiceCanTry)
+        if (option.can_audition) {
+            audition();
+            return;
+        }
+        if (spin || !choiceCanTry || (cursorLooks && choice.value === option.current))
             return;
         const p = page, o = option, v = choice.value === undefined ? o.current : choice.value;
         hoverChoice = null;
@@ -598,14 +756,14 @@ ShellRoot {
             o: o,
             v: v,
             prior: snapshot(p, o),
-            local: !o.can_try && !o.can_audition
+            local: !o.can_try
         };
         spinDeadline.restart();
         if (spin.local) {
             demo.visible = true;
             return;
         }
-        spinJob = run([o.can_audition ? "audition" : "try", p.id, o.key, JSON.stringify(v ?? null)], r => {
+        spinJob = run(["try", p.id, o.key, JSON.stringify(v ?? null)], r => {
             if (!spin || spin.o !== o)
                 return;
             spinJob = null;
@@ -660,7 +818,7 @@ ShellRoot {
                     history = Object.assign({}, history, {
                         [id]: s.prior || snapshot(s.p, s.o)
                     });
-                load(false);
+                load(false, sharedChoice(s.o) ? id : "");
             }
             if (done)
                 done();
@@ -678,6 +836,7 @@ ShellRoot {
         id: btn
         property bool picked: false
         property bool emphatic: false
+        property bool previewed: false
         implicitHeight: 34
         leftPadding: 10
         rightPadding: 10
@@ -693,22 +852,37 @@ ShellRoot {
         background: Rectangle {
             radius: 5
             color: btn.emphatic ? app.accent : btn.hovered || btn.picked ? Qt.lighter(app.panel, 1.3) : app.panel
-            border.color: btn.visualFocus || btn.picked ? app.accent : Qt.lighter(app.panel, 1.65)
+            border.color: btn.visualFocus ? app.accent : btn.previewed ? app.ink
+                : btn.picked ? app.accent : Qt.lighter(app.panel, 1.65)
+            border.width: btn.previewed ? 2 : 1
         }
         opacity: enabled ? 1 : 0.48
     }
+    component CursorAction: ButtonFace {
+        opacity: enabled ? 1 : 0.72
+        background: Rectangle {
+            radius: 4
+            color: parent.emphatic ? app.accent : parent.hovered && parent.enabled ? Qt.lighter(app.panel, 1.3) : "transparent"
+            border.color: parent.visualFocus ? app.accent : parent.enabled ? app.dim : "transparent"
+        }
+    }
     Window {
         id: win
-        title: "BrOS Studio"
+        title: adaptiveView.toggles ? "BrOS Toggles" : "BrOS Studio"
         visible: true
         width: Math.min(1280, Screen.width)
         height: Math.min(760, Screen.height - 32)
-        minimumWidth: 800
+        minimumWidth: app.adaptive ? 560 : 800
         minimumHeight: 520
         color: app.base
         onWidthChanged: report.restart()
         onHeightChanged: report.restart()
         onClosing: e => {
+            if (pending[rideId]) {
+                e.accepted = false;
+                return;
+            }
+            stopAudition();
             demoSession.close();
             if (spin && !closing) {
                 e.accepted = false;
@@ -717,42 +891,65 @@ ShellRoot {
             } else
                 Qt.quit();
         }
+        StudioView {
+            id: adaptiveView
+            anchors.fill: parent
+            visible: app.adaptive
+            studio: app
+            live: demoSession
+            onRefreshRequested: providerSchedule.restart()
+            onImportRequested: files.open()
+            onDefaultsRequested: resetDialog.open()
+            onExitRequested: win.close()
+        }
         Shortcut {
             sequence: "/"
             enabled: !search.activeFocus && !(win.activeFocusItem instanceof TextInput)
-            onActivated: search.forceActiveFocus()
+            onActivated: app.adaptive ? adaptiveView.search() : search.forceActiveFocus()
         }
         Shortcut {
             sequence: "Space"
-            enabled: !showroom && !search.activeFocus && !(win.activeFocusItem instanceof TextInput) && !spin && (option.can_try || option.can_audition || !!loop)
+            autoRepeat: false
+            enabled: !app.adaptive && !showroom && !search.filtering && !search.activeFocus && !(win.activeFocusItem instanceof TextInput) && !spin && (option.can_try || option.can_audition || !!loop)
             onActivated: startSpin()
         }
         Shortcut {
             sequence: "Return"
-            enabled: !showroom && !(win.activeFocusItem instanceof TextInput) && (choicesGrid.activeFocus || choicesGrid.currentItem?.activeFocus || !!spin)
+            enabled: (!app.adaptive || adaptiveView.detail) && !showroom && !search.filtering && !(win.activeFocusItem instanceof TextInput) && (choicesGrid.activeFocus || choicesGrid.currentItem?.activeFocus || !!spin)
             onActivated: keepChoice()
         }
         Shortcut {
             sequence: "Ctrl+F"
-            onActivated: search.forceActiveFocus()
+            onActivated: app.adaptive ? adaptiveView.search() : search.forceActiveFocus()
         }
         Shortcut {
             sequence: "Escape"
             enabled: !(option.map_target === "output" && rangeLoader.item?.adding)
+                && !adaptiveView.editor.rules?.choosing
             onActivated: {
-                if (spin || history[token])
-                    revertOption();
+                if (app.playingSound)
+                    app.stopAudition();
+                else if (app.adaptive)
+                    adaptiveView.back();
                 else if (search.text)
                     search.clear();
+                else if (cursorGallery && (spin || cursorDraft))
+                    cancelCursorPreview();
+                else if (spin || history[token])
+                    revertOption();
                 else
                     win.close();
             }
         }
         ColumnLayout {
+            visible: !app.adaptive || (adaptiveView.detail && !app.appRules)
             anchors.fill: parent
             anchors.margins: win.width < 1050 ? 14 : 24
+            anchors.topMargin: app.adaptive ? adaptiveView.detailY : anchors.margins
+            anchors.leftMargin: anchors.margins + (app.adaptive ? adaptiveView.detailX : 0)
             spacing: 12
             RowLayout {
+                visible: !app.adaptive
                 Layout.fillWidth: true
                 spacing: 12
                 Caption {
@@ -771,7 +968,52 @@ ShellRoot {
                 }
                 TextField {
                     id: search
-                    onTextChanged: providerSchedule.restart()
+                    readonly property bool filtering: !!text.trim()
+                    onFilteringChanged: if (filtering) app.stopAudition()
+                    // A stable ID keeps the preview while the pointer travels to Open setting
+                    // or a provider replaces the result objects with fresh saved values.
+                    property string selectedId: ""
+                    readonly property var result: {
+                        const rows = filtering ? rowList.nextModel : [];
+                        return (selectedId && rows.find(row => rowId(row.p, row.o) === selectedId)) || rows[0] || null;
+                    }
+                    function moveResult(by) {
+                        if (!result)
+                            return;
+                        const rows = rowList.nextModel;
+                        const at = Math.max(0, Math.min(rows.length - 1, rows.indexOf(result) + by));
+                        selectedId = rowId(rows[at].p, rows[at].o);
+                        rowList.positionViewAtIndex(at, ListView.Contain);
+                    }
+                    Keys.onDownPressed: moveResult(1)
+                    Keys.onUpPressed: moveResult(-1)
+                    function matchingChoice(o) {
+                        const q = Nav.searchKey(text);
+                        return q && (o.choices || []).find(c => Nav.searchKey([c.label, c.value].join(" ")).includes(q));
+                    }
+                    function openResult(row) {
+                        if (!row)
+                            return;
+                        const match = matchingChoice(row.o);
+                        home = false;
+                        clear();
+                        onePage.arrival = row.o.key;
+                        choose(row.p, row.o, match ? match.value : undefined);
+                        const section = row.p.sections.find(s => s.options?.includes(row.o));
+                        if (section && collapsed[section.title])
+                            collapsed = Object.assign({}, collapsed, { [section.title]: false });
+                        rowList.revealId = rowId(row.p, row.o);
+                        Qt.callLater(rowList.refreshModel);
+                        const index = rail.model?.findIndex(entry => entry.p.id === row.p.id) ?? -1;
+                        if (index >= 0)
+                            rail.positionViewAtIndex(index, ListView.Contain);
+                        if (row.p.after_try?.status)
+                            recover(row.p);
+                    }
+                    onTextChanged: {
+                        selectedId = "";
+                        providerSchedule.restart();
+                    }
                     placeholderText: "Search options and choices"
                     Layout.preferredWidth: Math.min(win.width * 0.29, 360)
                     color: app.ink
@@ -782,13 +1024,11 @@ ShellRoot {
                         radius: 6
                         border.color: search.activeFocus ? app.accent : Qt.lighter(app.panel, 1.6)
                     }
-                    onAccepted: if (rowList.count) {
-                        const item = rowList.model[0];
-                        choose(item.p, item.o);
-                    }
+                    onAccepted: if (filtering) openResult(result)
                 }
             }
             Rectangle {
+                visible: !app.adaptive
                 Layout.fillWidth: true
                 implicitHeight: 1
                 color: Qt.lighter(app.panel, 1.6)
@@ -799,11 +1039,12 @@ ShellRoot {
                 spacing: win.width < 1050 ? 10 : 20
                 ListView {
                     id: rail
-                    Layout.preferredWidth: Math.min(164, win.width * 0.14)
+                    visible: !app.adaptive
+                    Layout.preferredWidth: Math.min(164, Math.max(128, win.width * 0.14))
                     Layout.fillHeight: true
                     clip: true
                     spacing: 2
-                    readonly property string scrollKey: "pages"
+                    readonly property string scrollKey: search.filtering ? "results" : "pages"
                     property string shownKey: ""
                     property var positions: ({})
                     readonly property var nextModel: Nav.sorted(pages).map(p => ({
@@ -811,6 +1052,7 @@ ShellRoot {
                                 group: Nav.info(p)[0]
                             }))
                     function refreshModel() { syncView(rail); }
+                    onScrollKeyChanged: Qt.callLater(refreshModel)
                     onNextModelChanged: Qt.callLater(refreshModel)
                     header: ButtonFace {
                         text: "Showroom"
@@ -851,7 +1093,10 @@ ShellRoot {
                         property var entry: Nav.info(modelData.p)
                         width: ListView.view.width
                         implicitHeight: entry[2] ? 42 : 32
-                        picked: !showroom && page.id === modelData.p.id && !search.text
+                        leftPadding: win.width < 1050 ? 5 : 9
+                        rightPadding: leftPadding
+                        Accessible.name: entry[1] + (entry[2] ? ", " + entry[2] : "")
+                        picked: !showroom && (search.filtering ? search.result?.p.id : page.id) === modelData.p.id
                         contentItem: RowLayout {
                             spacing: 7
                             Rectangle {
@@ -862,6 +1107,7 @@ ShellRoot {
                                 visible: area.picked
                             }
                             Caption {
+                                visible: win.width >= 1050
                                 text: G.g(area.entry[3])
                                 font.family: "Symbols Nerd Font Mono"
                                 color: area.picked ? app.accent : app.dim
@@ -872,12 +1118,17 @@ ShellRoot {
                                 spacing: 0
                                 Caption {
                                     text: area.entry[1]
+                                    font.weight: Font.DemiBold
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 12
                                     color: area.picked ? app.accent : app.ink
                                     font.pixelSize: 14
                                     Layout.fillWidth: true
                                 }
                                 Caption {
                                     text: area.entry[2]
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 10
                                     visible: !!text
                                     font.pixelSize: 10
                                     Layout.fillWidth: true
@@ -893,7 +1144,7 @@ ShellRoot {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     visible: showroom
-                    active: showroom
+                    active: showroom && !app.adaptive
                     sourceComponent: Component {
                         Showroom {
                             studio: app
@@ -901,24 +1152,65 @@ ShellRoot {
                         }
                     }
                 }
+                Loader {
+                    id: onePage
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: !app.adaptive && !showroom && !search.filtering && !!page.one_page
+                    visible: active
+                    readonly property var studio: app
+                    sourceComponent: P.OnePage { app: onePage.studio; onDefaultsRequested: resetDialog.open() }
+                    property string arrival: Quickshell.env("STUDIO_KEY") || ""
+                    onLoaded: { item.arrival = arrival; arrival = ""; item.forceActiveFocus(); }
+                }
                 ColumnLayout {
-                    visible: !showroom
+                    visible: !app.adaptive && !showroom && !onePage.active
                     Layout.maximumWidth: Math.min(win.width * 0.225, 335)
                     Layout.preferredWidth: Layout.maximumWidth
                     Layout.fillHeight: true
                     spacing: 10
                     Caption {
                         Layout.fillWidth: true
-                        text: search.text ? "Search results" : Nav.info(page)[1]
+                        text: search.filtering ? "Search results" : Nav.info(page)[1]
                         font.pixelSize: win.width < 1050 ? 23 : 31
+                        font.weight: Font.DemiBold
+                        minimumPixelSize: 15
+                        fontSizeMode: Text.HorizontalFit
                         color: app.ink
+                    }
+                    Caption {
+                        Layout.fillWidth: true
+                        Layout.topMargin: -10
+                        visible: !!text
+                        text: search.filtering ? "" : Nav.info(page)[2]
+                        font.pixelSize: 13
+                    }
+                    Caption {
+                        id: savedLegend
+                        Layout.fillWidth: true
+                        visible: !!text
+                        text: {
+                            revision;
+                            if (search.filtering || !options(page).some(o => o.show_saved_choice))
+                                return "";
+                            if (page.facts_pending)
+                                return "Reading your saved choices…";
+                            return !page.fact_error && options(page).some(o => o.show_saved_choice && o.changed_from_default && Nav.currentChoice(o))
+                                ? "●  Different from default" : "";
+                        }
+                        color: page.facts_pending ? app.ink : app.accent
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
                     }
                     ListView {
                         id: rowList
                         Layout.fillHeight: true
                         Layout.fillWidth: true
                         clip: true
-                        spacing: 4
+                        // Collapsed rows still contribute ListView spacing. Keep the first
+                        // section visible when the compact Boot page otherwise barely scrolls.
+                        spacing: page.id === "boot" && height < 450 ? 2 : 4
                         readonly property string scrollKey: search.text.trim() ? "search:" + search.text.trim().toLowerCase() : page.id || ""
                         property string shownKey: ""
                         property var positions: ({})
@@ -926,35 +1218,94 @@ ShellRoot {
                             revision;
                             return rows(search.text);
                         }
-                        function refreshModel() { syncView(rowList); }
+                        // Providers may refresh more than once after opening a deep result.
+                        // Keep it visible until the user starts scrolling or chooses another setting.
+                        property string revealId: ""
+                        onMovementStarted: revealId = ""
+                        function refreshModel() {
+                            const atStart = scrollKey !== shownKey ? !positions[scrollKey]?.[1] : atYBeginning;
+                            syncView(rowList);
+                            if (atStart)
+                                positionViewAtBeginning();
+                            if (revealId) {
+                                if (search.filtering || app.token !== revealId) {
+                                    revealId = "";
+                                    return;
+                                }
+                                const index = model.findIndex(r => rowId(r.p, r.o) === revealId);
+                                if (index >= 0) {
+                                    currentIndex = index;
+                                    positionViewAtIndex(index, ListView.Center);
+                                    forceLayout();
+                                }
+                            }
+                        }
                         onNextModelChanged: Qt.callLater(refreshModel)
-                        snapMode: ListView.SnapToItem
+                        // Snapping to the first row scrolls its section label above the viewport.
+                        snapMode: ListView.NoSnap
                         section.property: "section"
                         section.delegate: ButtonFace {
                             required property string section
-                            text: (sectionClosed(section) ? "▸  " : "▾  ") + section.toUpperCase()
+                            id: sectionHeader
+                            readonly property bool result: search.filtering
+                            readonly property var entry: result ? Nav.info(pages.find(p => p.id === section) || {}) : []
+                            text: result ? entry[1] : (sectionClosed(section) ? "▸  " : "▾  ") + section.toUpperCase()
+                            Accessible.name: result && entry[2] ? text + ", " + entry[2] : text
                             width: rowList.width
-                            height: 26
-                            contentItem: Caption {
-                                text: parent.text
-                                font.letterSpacing: 1
+                            height: result ? 42 : 26
+                            topPadding: 0
+                            bottomPadding: 0
+                            contentItem: ColumnLayout {
+                                spacing: 0
+                                Caption {
+                                    Layout.fillWidth: true
+                                    text: sectionHeader.text
+                                    font.letterSpacing: sectionHeader.result ? 0 : 1
+                                    font.weight: sectionHeader.result ? Font.DemiBold : Font.Normal
+                                    font.pixelSize: sectionHeader.result ? 15 : 12
+                                    color: sectionHeader.result ? app.ink : app.dim
+                                }
+                                Caption {
+                                    Layout.fillWidth: true
+                                    visible: !!text
+                                    text: sectionHeader.result ? sectionHeader.entry[2] : ""
+                                    font.pixelSize: 11
+                                }
                             }
                             background: Item {}
-                            onClicked: collapsed = Object.assign({}, collapsed, {
-                                [section]: !collapsed[section]
-                            })
+                            onClicked: {
+                                if (result)
+                                    openPage(section);
+                                else
+                                    collapsed = Object.assign({}, collapsed, {
+                                        [section]: !collapsed[section]
+                                    });
+                            }
                         }
                         delegate: ButtonFace {
                             id: settingRow
+                            hoverEnabled: true
                             required property var modelData
+                            // Never present a fallback as a saved choice while its owner is unavailable.
+                            readonly property bool waitingForSaved: {
+                                revision;
+                                return !!modelData.o.show_saved_choice && (!!modelData.p.facts_pending
+                                    || !!modelData.p.fact_error || !Nav.currentChoice(modelData.o));
+                            }
+                            readonly property string savedLabel: {
+                                revision;
+                                return waitingForSaved ? "" : Nav.currentLabel(modelData.o);
+                            }
                             property var current: {
                                 revision;
-                                return Nav.currentChoice(modelData.o);
+                                return waitingForSaved ? null : Nav.currentChoice(modelData.o);
                             }
                             width: ListView.view.width
                             visible: !sectionClosed(modelData.section)
                             height: visible ? 41 : 0
-                            picked: modelData.p.id === page.id && modelData.o.key === option.key
+                            picked: search.filtering ? !!search.result && rowId(search.result.p, search.result.o) === rowId(modelData.p, modelData.o)
+                                : modelData.p.id === page.id && modelData.o.key === option.key
+                            readonly property bool shortLabel: width < 250 && !search.filtering && !!modelData.o.short_label
                             contentItem: RowLayout {
                                 spacing: 5
                                 Rectangle {
@@ -964,12 +1315,12 @@ ShellRoot {
                                     color: app.accent
                                     visible: {
                                         revision;
-                                        return !!modelData.o.changed_from_default;
+                                        return !settingRow.waitingForSaved && !!modelData.o.changed_from_default;
                                     }
                                 }
                                 Image {
                                     source: localUrl(settingRow.current?.preview?.image)
-                                    visible: !!source.toString()
+                                    visible: !!source.toString() && (!search.filtering || settingRow.width >= 220)
                                     Layout.preferredWidth: 27
                                     Layout.preferredHeight: 21
                                     fillMode: Image.PreserveAspectCrop
@@ -978,33 +1329,41 @@ ShellRoot {
                                 Caption {
                                     Layout.fillWidth: true
                                     color: settingRow.picked ? app.accent : app.ink
-                                    text: (errors[rowId(modelData.p, modelData.o)] ? "! " : "") + Nav.label(modelData.o.label || modelData.o.key)
+                                    wrapMode: search.filtering ? Text.Wrap : Text.NoWrap
+                                    maximumLineCount: search.filtering ? 2 : 1
+                                    text: (errors[rowId(modelData.p, modelData.o)] ? "! " : "")
+                                        + Nav.label(settingRow.shortLabel ? modelData.o.short_label : modelData.o.label || modelData.o.key)
                                 }
                                 Caption {
-                                    Layout.maximumWidth: settingRow.width * 0.34
-                                    text: {
-                                        revision;
-                                        return Nav.currentLabel(modelData.o);
-                                    }
+                                    Layout.maximumWidth: settingRow.width * (settingRow.shortLabel ? 0.47 : 0.34)
+                                    visible: !search.filtering || settingRow.width >= 275
+                                    text: settingRow.savedLabel
                                 }
                             }
                             ToolTip.visible: hovered
-                            ToolTip.text: Nav.label(modelData.o.label) + " · " + Nav.currentLabel(modelData.o)
+                            ToolTip.text: [Nav.label(modelData.o.label), settingRow.savedLabel].filter(Boolean).join(" · ")
+                            function previewResult() {
+                                if (search.filtering)
+                                    search.selectedId = rowId(modelData.p, modelData.o);
+                            }
+                            onHoveredChanged: if (hovered) previewResult()
+                            onVisualFocusChanged: if (visualFocus) previewResult()
                             onClicked: {
-                                const o = modelData.o;
-                                const match = search.text ? (o.choices || []).find(c => [c.label, c.value].join(" ").toLowerCase().includes(search.text.toLowerCase())) : null;
-                                choose(modelData.p, o, match ? match.value : undefined);
+                                if (search.filtering)
+                                    search.openResult(modelData);
+                                else
+                                    choose(modelData.p, modelData.o);
                             }
                         }
                         ScrollBar.vertical: ScrollBar {}
                     }
                     Caption {
-                        visible: !!search.text && !rowList.count
+                        visible: search.filtering && !rowList.count
                         text: "No matching options"
                         Layout.fillWidth: true
                     }
                     ButtonFace {
-                        visible: !!page.drop
+                        visible: !search.filtering && !!page.drop
                         Layout.fillWidth: true
                         text: "Add files…"
                         onClicked: files.open()
@@ -1024,14 +1383,91 @@ ShellRoot {
                     }
                     ButtonFace {
                         text: page.reset_label || "Machine defaults…"
-                        visible: !!page.id
+                        visible: !search.filtering && !!page.id
                         onClicked: resetDialog.open()
                         Layout.fillWidth: true
                     }
                 }
+                // Searching is read-only. Keep the draft intact until a result is opened.
+                Rectangle {
+                    id: resultPane
+                    visible: search.filtering
+                    Layout.minimumWidth: win.width * 0.48
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    color: app.panel
+                    radius: 8
+                    readonly property var row: visible ? search.result : null
+                    readonly property var entry: Nav.info(row?.p || {})
+                    readonly property var sample: {
+                        revision;
+                        const o = row?.o || {};
+                        const choice = search.matchingChoice(o) || Nav.currentChoice(o);
+                        return choice?.preview || o.preview || {};
+                    }
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: win.width < 1050 ? 14 : 20
+                        spacing: 6
+                        Caption {
+                            Layout.fillWidth: true
+                            text: resultPane.row ? resultPane.entry[1] : "No results"
+                            color: app.ink
+                            font.pixelSize: win.width < 1050 ? 22 : 27
+                            font.weight: Font.DemiBold
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            text: resultPane.entry[2]
+                            visible: !!text
+                            font.pixelSize: 14
+                        }
+                        Item {
+                            Layout.fillHeight: true
+                            Layout.fillWidth: true
+                            Image {
+                                id: resultArt
+                                anchors.fill: parent
+                                source: app.localUrl(resultPane.sample.idle || resultPane.sample.image)
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                            }
+                            Caption {
+                                anchors.centerIn: parent
+                                visible: resultArt.status !== Image.Ready
+                                text: G.g(resultPane.row ? resultPane.entry[3] : "search")
+                                color: app.accent
+                                font.family: "Symbols Nerd Font Mono"
+                                font.pixelSize: Math.min(68, Math.max(20, parent.height / 2))
+                            }
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            text: resultPane.row?.o.label || "Try a different search."
+                            textFormat: Text.PlainText
+                            font.pixelSize: 18
+                            color: app.ink
+                            wrapMode: Text.Wrap
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            text: resultPane.row?.o.help || ""
+                            textFormat: Text.PlainText
+                            visible: !!text
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 4
+                        }
+                        ButtonFace {
+                            id: openSetting
+                            text: "Open setting"
+                            visible: !!resultPane.row
+                            onClicked: search.openResult(resultPane.row)
+                        }
+                    }
+                }
                 Rectangle {
                     id: stage
-                    visible: !showroom
+                    visible: !showroom && !search.filtering && !onePage.active
                     Layout.minimumWidth: win.width * 0.48
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -1072,7 +1508,7 @@ ShellRoot {
                                         color: app.accent
                                         text: ({
                                                 "deck": "This deck",
-                                                "all-decks": "Every deck",
+                                                "all-decks": cursorLooks ? "" : page.id === "fit" ? "Shared preference" : "Every deck",
                                                 "user": "This account",
                                                 "machine": "This machine"
                                             })[option.scope] || ""
@@ -1090,22 +1526,40 @@ ShellRoot {
                                     }
                                     Caption { Layout.fillWidth: true; text: demoSession.error }
                                 }
+                                Image {
+                                    visible: cursorSizes
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Math.min(196, stageScroll.width * 196 / 640)
+                                    source: cursorSizes ? app.still : ""
+                                    sourceClipRect: Qt.rect(0, 0, 640, 196)
+                                    fillMode: Image.PreserveAspectFit
+                                    Accessible.name: "Rainbow sample in Files"
+                                }
                                 PreviewFrame {
                                     id: frame
                                     Layout.fillWidth: true
-                                    visible: option.map_target !== "output" && (!numericOption || soundVolume) && !liveFrame.visible && option.type !== "readonly"
-                                    Layout.preferredHeight: stageScroll.width * 9 / 16
+                                    visible: !cursorSizes && option.map_target !== "output" && (!numericOption || soundVolume) && !liveFrame.visible && option.type !== "readonly"
+                                    // Keep the cursor's shared choice and the effective Deck choice in view together.
+                                    Layout.preferredHeight: cursorLooks
+                                        ? Math.max(125, Math.min(stageScroll.width * 9 / 16, stageScroll.height - choicesGrid.implicitHeight - 78))
+                                        : stageScroll.width * 9 / 16
+                                    Layout.maximumHeight: app.adaptive && option.type === "map" && option.map_target !== "output"
+                                        ? Math.max(80, stageScroll.height - 318) : Infinity
                                     Rectangle {
                                         anchors.fill: parent
-                                        color: app.base
-                                        opacity: spin ? 0.65 : 0
+                                        color: cursorLooks ? app.panel : app.base
+                                        z: 1
+                                        opacity: spin ? (cursorLooks ? 1 : 0.65) : 0
                                     }
                                     Rectangle {
                                         id: demo
+                                        z: 2
                                         visible: false
                                         focus: visible
                                         anchors.fill: parent
-                                        anchors.margins: Math.max(10, parent.width * 0.045)
+                                        anchors.margins: cursorLooks ? 0 : Math.max(10, parent.width * 0.045)
+                                        anchors.leftMargin: cursorLooks ? Math.max(0, (frame.width - frame.height * 16 / 9) / 2) : Math.max(10, parent.width * 0.045)
+                                        anchors.rightMargin: anchors.leftMargin
                                         radius: 6
                                         color: app.base
                                         border.color: app.accent
@@ -1114,14 +1568,14 @@ ShellRoot {
                                             anchors.margins: 3
                                             movie: loop
                                             requested: demo.visible
-                                            fillMode: Image.PreserveAspectCrop
+                                            fillMode: cursorLooks ? Image.PreserveAspectFit : Image.PreserveAspectCrop
                                         }
                                         onVisibleChanged: if (!visible && win.visible)
                                             frame.forceActiveFocus()
                                     }
                                     studio: app
                                     caption: silentCaption || (typeof preview === "string" ? preview.replace(/^none:\s*/, "") : Nav.label(shown.label || option.label))
-                                    audition: option.sound_control ? controlPlay : page.id === "boombox" && ((option.key === "pack" && shown.value !== "off") || !!shown.waveform || !!soundPreview.image)
+                                    audition: app.playingSound || app.canPlaySound
                                     playingSound: app.playingSound
                                     durationMs: app.soundPreview.duration_ms || app.shown.waveform?.duration_ms || 1500
                                     onPlay: app.audition()
@@ -1183,19 +1637,44 @@ ShellRoot {
                                         : ["others", "ambient"].includes(option.key) ? "Secondary monitor" : ""
                                     color: app.dim
                                 }
-                                RowLayout {
+                                GridLayout {
+                                    columns: option.show_saved_choice ? 1 : 2
+                                    rowSpacing: 2
                                     Layout.fillWidth: true
                                     visible: option.map_target !== "output"
                                     Caption {
-                                        text: [Nav.label(shown.label), shown.pick ? "★ BrOS pick" : "", shown.opt_in ? "Opt-in" : ""].filter(Boolean).join(" · ")
+                                        text: {
+                                            if (cursorSizes) return "";
+                                            const label = Nav.label(shown.label);
+                                            if (page.id === "boot" && option.type === "choice") {
+                                                if (shown.value === option.current && option.inherited_default !== undefined)
+                                                    return label + " (" + (option.inherited_default ? option.reset_origin : "yours") + ")";
+                                                if (shown.pick) return label + " · ★ Recommended";
+                                            }
+                                            if (option.type !== "choice" || !option.show_saved_choice)
+                                                return [label, shown.pick ? "★ BrOS pick" : "", shown.opt_in ? "Opt-in" : ""].filter(Boolean).join(" · ");
+                                            const saved = Nav.currentChoice(option);
+                                            if (page.facts_pending || page.fact_error || !saved)
+                                                return "Preview · " + label;
+                                            if (shown.value !== choice.value)
+                                                return "Preview · " + label + " · Saved " + Nav.label(saved.label);
+                                            return shown.value === option.current ? "Saved · " + label
+                                                : "Unsaved · " + Nav.label(saved.label) + " → " + label;
+                                        }
                                         visible: !!text
                                         font.pixelSize: 15
                                         color: app.ink
-                                        Layout.maximumWidth: stageScroll.width * 0.55
+                                        Layout.maximumWidth: stageScroll.width * (option.show_saved_choice ? 1 : 0.55)
+                                        wrapMode: option.show_saved_choice ? Text.Wrap : Text.NoWrap
+                                        elide: option.show_saved_choice ? Text.ElideNone : Text.ElideRight
                                     }
                                     Caption {
                                         Layout.fillWidth: true
-                                        text: soundVolume ? "Volume tick at " + soundLevel + "% of its reference level"
+                                        color: option.show_saved_choice || cursorSizes ? app.ink : app.dim
+                                        wrapMode: option.show_saved_choice || cursorSizes ? Text.Wrap : Text.NoWrap
+                                        elide: option.show_saved_choice || cursorSizes ? Text.ElideNone : Text.ElideRight
+                                        text: cursorSizes ? "Rainbow sample. Try bro cursor size 56 with any number from 16 to 128."
+                                            : soundVolume ? "Volume tick at " + soundLevel + "% of its reference level"
                                             : soundPreview.cue_name ? "Previewing " + soundPreview.cue_name + " from this folder."
                                             : option.sound_control === "custom" && !option.draft_audition && soundPreview.image && soundValue !== option.current
                                                 ? "Keep this WAV path to audition the cue." : shown.help || option.help || ""
@@ -1211,11 +1690,14 @@ ShellRoot {
                                     readonly property bool stripTiles: option.tiles?.size === "strip" || (option.choices || []).some(c => c.preview?.strip)
                                     property bool tiles: stripTiles || option.layout === "tiles" || (option.choices || []).some(c => c.preview?.image || c.preview?.detail || c.preview?.loop || c.preview?.anim || c.preview?.animation)
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: stripTiles ? 82 : tiles ? 60 : Math.min(108, contentHeight)
-                                    flow: tiles ? GridView.FlowTopToBottom : GridView.FlowLeftToRight
+                                    readonly property int lookColumns: width >= 410 ? 5 : width >= 325 ? 4 : 3
+                                    implicitHeight: cursorGallery ? Math.ceil(count / lookColumns) * cellHeight : 0
+                                    Layout.preferredHeight: cursorGallery ? implicitHeight : stripTiles ? 82 : tiles ? 60 : Math.min(108, contentHeight)
+                                    flow: tiles && !cursorGallery ? GridView.FlowTopToBottom : GridView.FlowLeftToRight
                                     visible: count > 0
-                                    cellWidth: width / Math.max(1, Math.floor(width / (stripTiles ? 160 : tiles ? 106 : 140)))
-                                    cellHeight: stripTiles ? 76 : tiles ? 55 : 36
+                                    cellWidth: cursorGallery ? Math.floor(width / lookColumns)
+                                        : width / Math.max(1, Math.floor(width / (stripTiles ? 160 : tiles ? 106 : 140)))
+                                    cellHeight: cursorSizes ? Math.min(131, cellWidth + 24) : cursorLooks ? 64 : stripTiles ? 76 : tiles ? 55 : 36
                                     clip: true
                                     readonly property string scrollKey: stageScroll.scrollKey
                                     property string shownKey: ""
@@ -1232,11 +1714,19 @@ ShellRoot {
                                         required property var modelData
                                         width: choicesGrid.cellWidth - 4
                                         height: choicesGrid.cellHeight - 4
+                                        readonly property bool savedLook: cursorGallery && option.undo_value === modelData.value
+                                        leftPadding: cursorGallery ? 3 : 10
+                                        rightPadding: leftPadding
+                                        Accessible.name: savedLook ? text + ", shared choice" : text
                                         picked: choice.value === modelData.value
+                                        previewed: !!option.show_saved_choice && hoverChoice?.value === modelData.value && !picked
+                                        ToolTip.visible: hovered && page.id === "boot" && !!modelData.pick
+                                        ToolTip.text: "★ Recommended. The reset button shows the default."
                                         readonly property string movie: localUrl(modelData.preview?.loop || modelData.preview?.anim || modelData.preview?.animation)
                                         readonly property string strip: localUrl(modelData.preview?.strip)
                                         readonly property string detail: localUrl(modelData.preview?.detail)
-                                        text: (modelData.pick ? "★  " : "") + (Array.isArray(option.current) && option.current.includes(modelData.value) ? "✓  " : "") + Nav.label(modelData.label || modelData.value) + (modelData.opt_in ? " · Opt-in" : "")
+                                        text: (modelData.pick ? "★  " : "") + (Array.isArray(option.current) && option.current.includes(modelData.value) ? "✓  " : "") + (cursorSizes ? modelData.value + " px" : Nav.label(modelData.label || modelData.value)) + (modelData.opt_in ? " · Opt-in" : "")
+                                            + (option.show_saved_choice && option.default === modelData.value ? " (default)" : "")
                                         contentItem: ColumnLayout {
                                             spacing: 2
                                             Rectangle {
@@ -1259,6 +1749,8 @@ ShellRoot {
                                                 Layout.fillHeight: true
                                                 Image {
                                                     anchors.fill: parent
+                                                    anchors.rightMargin: tile.savedLook ? Math.min(parent.width / 2, sharedBadge.width) : 0
+                                                    sourceClipRect: app.sizeSample(modelData.value)
                                                     source: tile.detail || (tile.strip ? "" : localUrl(modelData.waveform?.image || modelData.preview?.image))
                                                     fillMode: Image.PreserveAspectFit
                                                     asynchronous: true
@@ -1271,6 +1763,7 @@ ShellRoot {
                                                     visible: !!source
                                                 }
                                                 MotionPreview {
+                                                    anchors.rightMargin: tile.savedLook ? Math.min(parent.width / 2, sharedBadge.width) : 0
                                                     movie: tile.movie
                                                     requested: tile.hovered && !app.calm && !modelData.opt_in
                                                     suspended: spin
@@ -1280,8 +1773,31 @@ ShellRoot {
                                             Caption {
                                                 Layout.fillWidth: true
                                                 text: tile.text
+                                                font.pixelSize: 12
+                                                fontSizeMode: cursorGallery ? Text.HorizontalFit : Text.FixedSize
+                                                minimumPixelSize: 10
                                                 color: tile.picked ? app.accent : app.ink
                                                 horizontalAlignment: Text.AlignHCenter
+                                            }
+                                        }
+                                        Rectangle {
+                                            id: sharedBadge
+                                            visible: tile.savedLook
+                                            z: 5
+                                            anchors.top: parent.top
+                                            anchors.right: parent.right
+                                            anchors.margins: 2
+                                            width: sharedTag.implicitWidth + 7
+                                            height: sharedTag.implicitHeight + 4
+                                            radius: 3
+                                            color: app.accent
+                                            Caption {
+                                                id: sharedTag
+                                                anchors.centerIn: parent
+                                                text: "Shared"
+                                                font.pixelSize: 10
+                                                color: app.base
+                                                font.bold: true
                                             }
                                         }
                                         onHoveredChanged: {
@@ -1323,31 +1839,86 @@ ShellRoot {
                                         policy: choicesGrid.tiles && choicesGrid.contentWidth > choicesGrid.width + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
                                     }
                                 }
+                                Caption {
+                                    Layout.fillWidth: true
+                                    visible: !!text
+                                    color: app.ink
+                                    wrapMode: Text.Wrap
+                                    elide: Text.ElideNone
+                                    textFormat: Text.PlainText
+                                    text: {
+                                        if (page.id !== "boot" || option.type !== "choice" || !option.reset_target)
+                                            return "";
+                                        const pick = (option.choices || []).find(c => c.pick);
+                                        if (!pick || pick.label === option.reset_target)
+                                            return "";
+                                        return "★ BrOS recommends " + Nav.label(pick.label)
+                                            + ". Reset uses " + option.reset_target + " (" + option.reset_origin + ").";
+                                    }
+                                }
                                 Loader {
                                     Layout.fillWidth: true
                                     id: rangeLoader
+                                    active: !app.appRules
                                     sourceComponent: option.map_target === "output" ? outputEditor : option.type === "map" ? (Array.isArray(option.entries) && Array.isArray(option.values) ? fixedMapEditor : mapEditor) : option.type === "text" ? inputEditor : numericOption ? rangeEditor : option.type === "toggle" ? toggleEditor : null
                                 }
                             }
                         }
                         Text {
                             Layout.fillWidth: true
-                            visible: !!text
+                            visible: !!text || cursorLooks
+                            // Reserve the second line for the optional command across hover, try and save.
+                            Layout.minimumHeight: cursorLooks ? Math.ceil(font.pixelSize * 2.95) : implicitHeight
                             wrapMode: Text.Wrap
                             color: app.ink
+                            textFormat: Text.PlainText
                             text: errors[token] || choiceRenderer.error || (pending[token] ? (page.id === "boot"
                                 ? "Applying boot settings. Rebuilding the startup image can take a minute or two."
-                                : "Waiting for " + (page.title || "the component") + "…") : loadingChoices[token] ? "Loading choices…" : "") || page.fact_error || option.notice || ((option.type && !["choice", "multi", "pool", "order", "map", "text", "slider", "number", "toggle", "action", "readonly"].includes(option.type)) ? "Set this with: " + option.manual_command : "")
+                                : "Waiting for " + (page.title || "the component") + "…") : loadingChoices[token] ? "Loading choices…" : "") || page.fact_error || settingNotice || ((option.type && !["choice", "multi", "pool", "order", "map", "text", "slider", "number", "toggle", "action", "readonly"].includes(option.type)) ? "Set this with: " + option.manual_command : "")
                             font.pixelSize: 13
                         }
                         Flow {
                             Layout.fillWidth: true
+                            visible: cursorGallery
+                            spacing: 5
+                            CursorAction {
+                                visible: cursorLooks && choiceCanTry
+                                enabled: !spin && !pending[token] && choice.value !== option.current
+                                text: "Try it"
+                                onClicked: startSpin()
+                            }
+                            CursorAction {
+                                text: "Keep it"
+                                enabled: app.canKeepChoice
+                                emphatic: enabled
+                                onClicked: keepChoice()
+                            }
+                            CursorAction {
+                                text: "Cancel preview"
+                                enabled: (cursorDraft || !!spin) && !pending[token]
+                                onClicked: cancelCursorPreview()
+                            }
+                            CursorAction {
+                                text: "Undo"
+                                enabled: !!history[token] && !spin && !pending[token]
+                                onClicked: revertOption()
+                            }
+                            CursorAction {
+                                text: "Clear shared choice"
+                                enabled: !!option.can_unset && !option.inherited_default && !spin && !pending[token]
+                                onClicked: write("unset")
+                            }
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            visible: !cursorGallery
                             spacing: 5
                             ButtonFace {
                                 visible: !spin && ((!!option.choices_from && !!errors[token]) ||
                                                    (option.map_target === "output" && !!page.fact_error))
                                 text: "Retry"
-                                onClicked: load(false)
+                                onClicked: deckPicker && partialDeck && partialDeck === option.current
+                                    ? write("set", option.current) : load(false)
                             }
                             ButtonFace {
                                 visible: !!spin
@@ -1361,14 +1932,15 @@ ShellRoot {
                                 onClicked: finishSpin(false)
                             }
                             ButtonFace {
-                                visible: !spin && choiceCanTry
-                                text: "Take it for a spin"
+                                visible: !spin && !option.can_audition && choiceCanTry
+                                text: page.id === "boot" && win.width < 1050 ? "Try it" : "Take it for a spin"
                                 onClicked: startSpin()
                             }
                             ButtonFace {
                                 visible: !spin && !!option.can_set && choicesGrid.count > 0
-                                enabled: !pending[token]
-                                emphatic: true
+                                enabled: app.canKeepChoice
+                                emphatic: enabled
+                                opacity: enabled ? 1 : (page.id === "boot" || option.show_saved_choice) ? 0.8 : 0.48
                                 text: ["pool", "multi", "order"].includes(option.type) ? (Array.isArray(option.current) && option.current.includes(choice.value) ? "Remove" : "Add") : "Keep it"
                                 onClicked: keepChoice()
                             }
@@ -1393,14 +1965,28 @@ ShellRoot {
                                 onClicked: write("action")
                             }
                             ButtonFace {
-                                visible: !!history[token] && !spin
+                                // When pinning the current deck choice, Reset already undoes this save.
+                                // Retain Escape and the history for real local changes.
+                                visible: !!history[token] && !spin && !(page.id === "boot"
+                                    && option.inherited_default === false && undoUsesReset(option, history[token]))
                                 text: "Go back"
                                 onClicked: revertOption()
                             }
+                            Caption {
+                                visible: !!option.can_unset && !spin && !!option.inherited_default
+                                text: option.unset_label || ""
+                                color: app.ink
+                                textFormat: Text.PlainText
+                                font.pixelSize: 13
+                                height: 34
+                                Accessible.description: option.unset_description || ""
+                            }
                             ButtonFace {
-                                visible: !!option.can_unset && !spin
-                                enabled: option.map_target !== "output" || (!!rangeLoader.item?.ready && Object.keys(option.current || {}).length > 0)
+                                visible: !!option.can_unset && !spin && !option.inherited_default
+                                enabled: !option.inherited_default && (option.map_target !== "output"
+                                    || (!!rangeLoader.item?.ready && Object.keys(option.current || {}).length > 0))
                                 text: option.unset_label || (option.map_target === "output" ? "Reset all displays" : "Deck default")
+                                Accessible.description: option.unset_description || ""
                                 onClicked: write("unset")
                             }
                         }
@@ -1484,7 +2070,7 @@ ShellRoot {
             property var apps: []
             Component.onCompleted: loadApps()
             function loadApps() {
-                run(["apps"], r => { if (r.ok) apps = r.apps || []; });
+                run(["apps"], r => { if (rules && r.ok) rules.apps = r.apps || []; });
             }
             property string selectedMatcher: ""
             function changeField(name, value) {

@@ -57,11 +57,11 @@ $timeout_line
 default_entry: 2
 hash_mismatch_panic: no
 
-/+CachyOS
+/+BrOS
     comment: machine-id=00000000000000000000000000000000
     comment: order-priority=50
 
-  //linux-cachyos
+  //BrOS
   comment: Kernel version: $kver
   comment: kernel-id=linux-cachyos
     protocol: linux
@@ -69,8 +69,8 @@ hash_mismatch_panic: no
     cmdline: $cmdline
     module_path: boot():/initramfs.img
 
-  //linux-cachyos-lts
-  comment: Example long-term kernel
+  //Spare BrOS
+  comment: Example spare kernel
   comment: kernel-id=linux-cachyos-lts
     protocol: linux
     path: boot():/vmlinuz
@@ -82,7 +82,7 @@ hash_mismatch_panic: no
 EOF
     for ((i = 0; i < snaps; i++)); do
         printf '     ///Example recovery point %02d\n     comment: Example package update\n' "$((i + 1))"
-        for k in linux-cachyos linux-cachyos-lts; do
+        for k in BrOS "Spare BrOS"; do
             printf '     ////%s\n     comment: Kernel version: %s\n     protocol: linux\n     path: boot():/vmlinuz\n     cmdline: %s\n     module_path: boot():/initramfs.img\n' \
                 "$k" "$kver" "$cmdline"
         done

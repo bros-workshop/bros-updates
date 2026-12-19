@@ -56,6 +56,11 @@ EOF
     export PATH="$W/stubs:$PATH"
     # repo copy (so tests can add fake components and break things)
     cp -a "$REPO/bin" "$REPO/core" "$REPO/hypr" "$W/repo/"
+    # Core installs the print path and service even in a core-only world.
+    mkdir -p "$W/repo/hardware/print" "$W/repo/hardware/lib"
+    cp -a "$REPO/hardware/lib/print_portal.py" "$W/repo/hardware/lib/"
+    cp -a "$REPO/hardware/print/org.freedesktop.impl.portal.desktop.bros.service.in" "$W/repo/hardware/print/"
+    cp -a "$REPO/hardware/print/"{bros-print,bros-printer-ready,bros-printer-network}.{path,service} "$W/repo/hardware/print/"
     [ -f "$REPO/VERSION" ] && cp "$REPO/VERSION" "$W/repo/"
     for c in pacer fluid; do [ -d "$REPO/$c" ] && cp -a "$REPO/$c" "$W/repo/"; done
     R="$W/repo"

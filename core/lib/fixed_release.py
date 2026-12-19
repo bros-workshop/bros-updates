@@ -70,11 +70,28 @@ def authenticate(private, stage_fd, pending, anchor=ANCHOR, *, first=False):
 # Pin those sources and the programs that dispatch privileged operations.
 CORE_ROOT_PREFIXES = (b"core/brand/", b"core/pin/", b"core/lib/fixed_release",
                       b"core/libexec/bro-fixed-release")
+# Both the release cutter and the authenticated updater check the same
+# inputs before a system generation can run any root hook.
+BOOT_SIGNER_FILES = {
+    "core/lib/roles.py": ("roles.py", 0o644),
+    "installer/secureboot/target/boot-commit": ("boot-commit", 0o755),
+    "installer/secureboot/target/refresh": ("refresh-secure-boot", 0o755),
+}
+
+
+def check_boot_signer_files(modes, check=require):
+    for path, (_, mode) in BOOT_SIGNER_FILES.items():
+        check(modes.get(path) == f"100{mode:o}",
+              f"The BrOS release is missing a regular {path} with mode {mode:o}. "
+              "Rebuild the update with the Secure Boot files included.")
+
+
 ROOT_DISPATCH = {
+    *(path.encode() for path in BOOT_SIGNER_FILES),
     b"bin/bro", b"core/hooks/install-root", b"core/lib/hooks.sh",
     b"core/lib/root-hooks.sh", b"core/lib/release-path.sh", b"core/lib/update.py",
     b"core/lib/update_packages.py", b"core/lib/update_snapshots.py", b"core/lib/fixed_desktop_outputs.py",
-    b"core/lib/roles.py",
+    b"core/lib/boot_identity.py",
     b"core/libexec/bro-install", b"core/libexec/bro-release", b"core/libexec/bro-uninstall",
     b"core/libexec/bro-update", b"core/update/protocol",
 }
@@ -174,6 +191,11 @@ SYSTEM_FOUNDATION = re.compile(
     r"(?:lib32-)?nvidia(?:$|-)|pacman$|(?:lib32-)?glibc$|eglexternalplatform$)"
 )
 DRIVER_DOWNGRADES = re.compile(r"(?:lib32-)?(?:mesa(?:$|-)|vulkan(?:$|-)|xf86-video-)")
+# The one foundation swap a signed release may carry: stock Limine for the BrOS
+# build that falls back to limine.conf.good. The signed root hooks re-sign and
+# publish its loader through boot-commit, and the boot check accepts it only
+# when it is that package's program.
+HOUSE_FOUNDATION = {roles.ROLES["bootloader"].stock: roles.ROLES["bootloader"].houses[0]}
 
 
 def compatible_replacements(transaction, locked):
@@ -192,8 +214,13 @@ def generation_delta(before, after, *, repairs=()):
     protected = sorted(name for name in downgrades
                        if SYSTEM_FOUNDATION.match(name) or DRIVER_DOWNGRADES.match(name))
     require(not protected, "BrOS would have to downgrade protected system packages: " + ", ".join(protected) + ".")
-    require(not any(SYSTEM_FOUNDATION.match(name) or (name in COMPOSITOR and name not in repairs)
-                    for name in changed),
+    # A target that installs the house loader in place of an installed loader may
+    # remove the stock package and add or upgrade the house one. Downgrades stay refused.
+    swaps = {name for stock, house in HOUSE_FOUNDATION.items()
+             if house in after and stock not in after and (stock in before or house in before)
+             for name in (stock, house)}
+    require(not any((SYSTEM_FOUNDATION.match(name) and name not in swaps)
+                    or (name in COMPOSITOR and name not in repairs) for name in changed),
             "This update changes the boot or system foundation and cannot be installed here.")
     require(not downgrades - set(repairs),
             "BrOS would have to install older versions of " + ", ".join(sorted(downgrades - set(repairs))) + ".")
@@ -248,14 +275,16 @@ def house_rows(manifest):
     for stock, entry in houses.items():
         require(re.fullmatch(r"[a-z0-9][a-z0-9@+_.-]*", stock) and not stock.startswith("bros-")
                 and stock not in {"noctalia", "hyprland"}
-                and not SYSTEM_FOUNDATION.match(stock) and not DRIVER_DOWNGRADES.match(stock),
+                and (stock in HOUSE_FOUNDATION or not SYSTEM_FOUNDATION.match(stock))
+                and not DRIVER_DOWNGRADES.match(stock),
                 f"House packages cannot replace {stock} in this transaction.")
         shape(entry, {"package", "source", "fork_commit", "builder_sha256", "source_date_epoch"},
               "house package declaration")
         package, source = entry["package"], entry["source"]
         shape(package, {"name", "version", "arch", "origin", "filename", "sha256", "size"}, "house package pin")
         name, _ = identity(package)
-        require(name.startswith("bros-") and name != "bros-qoopa" and name not in assigned,
+        require(name.startswith("bros-") and name != "bros-qoopa" and name not in assigned
+                and HOUSE_FOUNDATION.get(stock, name) == name,
                 f"Invalid house package identity for {stock}.")
         validate_repository_rows({name: package}, houses={name})
         artifact(package, HOUSE_BINARY_LIMIT)
@@ -629,7 +658,14 @@ def inspect_payload(payload, package, database, *, stock="noctalia"):
     fields = payload_metadata(payload, house=stock != "noctalia")
     for field, key in (("pkgname", "name"), ("pkgver", "version"), ("arch", "arch")):
         require(fields.get(field) == [package[key]], f"BrOS package identity differs in {field}.")
-    require(fields.get("provides") == [f"{stock}={package['version']}"]
+    # A house build keeps the stock release it replaces and may carry its own
+    # package release, as bros-limine 12.11.1-2 provides limine=12.11.1-1.
+    provides = fields.get("provides") or []
+    provided = provides[0].partition("=") if len(provides) == 1 else ("", "", "")
+    release = package["version"].rpartition("-")[0]
+    require((provides == [f"{stock}={package['version']}"]
+             or (stock != "noctalia" and release and provided[:2] == (stock, "=")
+                 and provided[2].rpartition("-")[0] == release))
             and fields.get("conflict") == [stock]
             and fields.get("replaces", []) in ([[stock]] if stock == "noctalia" else [[], [stock]]),
             f"{package['name']} must provide, conflict with, and replace only {stock}.")

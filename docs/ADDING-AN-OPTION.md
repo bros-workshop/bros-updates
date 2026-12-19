@@ -1,5 +1,17 @@
 # Adding a customization option
 
+## Contract 2
+
+For a migrated page such as [Arcade](../arcade/customize/arcade.json), declare each setting in the owner's page. The Drip example below describes a contract 1 page and keeps its existing Lingo card until migration.
+
+1. Use `"contract": 2` and give the option a stable key, type, label, short help, default and preview. List choice values or supply a numeric minimum, maximum and step with `min`, `max` and `step`. Deck settings use the schema’s bounds and `x-scope`. Use `--all` on both writes and resets for personal choices. Preserve per-deck values.
+2. Give the owner both `set` and `unset` argument lists. An option with its own setter needs its own unsetter. Others inherit the pair from `store`. For example, Arcade's volume uses `["bro","arcade","set","volume","{value}"]` and `["bro","arcade","unset","volume"]`. Use `{json}` when the owner expects JSON. Use `try` on the option or page for a temporary preview.
+3. In `store.current`, list sources in order of precedence. Arcade reads `[["assignments","~/.config/hyprbro/arcade.conf","{name}"]]`. Each entry has a format, path and field. Formats are `json`, `toml`, `assignments`, `text` and `deck`. Use an empty path for the resolved deck. In sources, `{key}` keeps the whole key and `{name}` drops the page prefix. Without an explicit list, use `store.local` then `store.deck_key`.
+4. Keep commands and phrases in the owner's `lingo.toml`. Remove migrated `[[setting]]` cards. Use `say` with `area` and `name` for exceptional spoken names and `aliases` for synonyms. A `control` of `"none: <reason>"` keeps a missing control visible to the audit. Omit the reserved `surface` field.
+5. Regenerate the settings index and rescue files with `python3 -B lingo/tools/compile-settings.py` and `python3 -B lingo/tools/compile-rescue.py`. Run Lingo and Studio checks under the test guard. Verify the owner's allowed values and defaults, then save and reset across both interfaces.
+
+## Contract 1
+
 This example walks through Drip's `drip.fire`, the color of the close effect.
 The stored value is a named color such as `spirit`. Drip reads it when drawing
 the fire, and both Customize and Welcome pick from the same choices.

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hardware
+GenericName=Devices
+Comment=Find this computer’s devices and the controls they support
+Keywords=Devices;Mouse;Keyboard;Printers;Displays;
+Icon=preferences-desktop-peripherals
+Exec=bro hardware
+Terminal=false
+Categories=Settings;HardwareSettings;

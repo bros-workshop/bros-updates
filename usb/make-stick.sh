@@ -3,8 +3,7 @@
 # (+ optional offline package cache) + the first-boot script. BrOS = CachyOS underneath + the HyprBro desktop.
 # ERASES THE STICK.
 #
-#   usb/make-stick.sh --device /dev/sdX --iso ~/Downloads/cachyos-desktop-linux-*.iso [--offline | --offline-apps] [--dry-run]
-#   --offline-apps  also cache the optional Welcome catalog in a separate tar for later selection
+#   usb/make-stick.sh --device /dev/sdX --iso ~/Downloads/cachyos-desktop-linux-*.iso [--offline] [--dry-run]
 #   --skip-ventoy   the stick already has Ventoy (a retry, or Ventoy2Disk.sh run by hand): don't erase, just
 #                   (re)write the BrOS files onto its data partition
 #
@@ -21,14 +20,14 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/.." && pwd)
-DEV="" ISO="" DRY=0 OFFLINE=0 EXTRA_APPS=0 YES="" LABEL=BrOS SKIPV=0
+DEV="" ISO="" DRY=0 OFFLINE=0 YES="" LABEL=BrOS SKIPV=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --device) DEV="${2:-}"; shift ;;
         --iso) ISO="${2:-}"; shift ;;
         --dry-run) DRY=1 ;;
         --offline) OFFLINE=1 ;;
-        --offline-apps) OFFLINE=1; EXTRA_APPS=1 ;;
+        --offline-apps) echo "Welcome uses Apps for optional installs. Use --offline to cache the BrOS desktop." >&2; exit 64 ;;
         --skip-ventoy) SKIPV=1 ;;
         --yes-erase=*) YES="${1#*=}" ;;
         -h | --help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -85,7 +84,6 @@ isobytes=$((3 << 30)); [ -f "$ISO" ] && isobytes=$(stat -c %s "$ISO")
 gitbytes=$(du -sb "$repo/.git" 2>/dev/null | cut -f1 || echo 0)
 need=$((isobytes + ${gitbytes:-0} + (1 << 30)))
 [ "$OFFLINE" = 1 ] && need=$((need + (2 << 30)))   # the full package closure from an empty system was 0.9 GiB (2026-11)
-[ "$EXTRA_APPS" = 0 ] || need=$((need + (8 << 30)))
 [ "$bytes" -ge "$need" ] || die "$DEV holds $gib GiB; this stick needs about $((need >> 30)) GiB"
 
 echo "Stick: $DEV — $model, $gib GiB${mounted:+ (mounted now: $mounted — will be unmounted)}"
@@ -141,7 +139,7 @@ run mkdir -p "$mnt/bros" "$mnt/ventoy"
 run git -C "$repo" bundle create "$mnt/bros/hyprbro.bundle" HEAD refs/heads/main "refs/tags/$release_tag"
 run install -m 0755 "$here/first-boot.sh" "$mnt/bros/first-boot.sh"
 run install -m 0644 "$repo/docs/OZ.md" "$mnt/BrOS-README.md"
-alias_json=$(python3 -I -c 'import json, sys; print(json.dumps({"menu_alias": [{"image": "/" + sys.argv[1], "alias": "BrOS, step 1: install the base (CachyOS) - then run bros/first-boot.sh"}]}, indent=2))' "$isoname")
+alias_json=$(python3 -I -c 'import json, sys; print(json.dumps({"menu_alias": [{"image": "/" + sys.argv[1], "alias": "BrOS, step 1: install the base system - then run bros/first-boot.sh"}]}, indent=2))' "$isoname")
 if [ "$DRY" = 1 ]; then echo "would write: $mnt/ventoy/ventoy.json (menu alias for $isoname)"; else printf '%s\n' "$alias_json" >"$mnt/ventoy/ventoy.json"; fi
 # --- 4. optional offline package cache: generic x86-64 builds (any CPU), packed in ONE tar — exFAT can't hold
 #        file names with ':' (every package with an epoch, e.g. zlib-1:1.4-1), and pacman -U doesn't need a repo
@@ -160,18 +158,6 @@ print(" ".join(sorted(s)))')
     read -ra pkgs <<<"$pk"
     run sudo pacman -Syw --noconfirm --config "$work/pacman.conf" --dbpath "$work/db" --cachedir "$work/pkg" "${pkgs[@]}"
     run tar -C "$work/pkg" -cf "$mnt/bros/offline-packages.tar" .
-    if [ "$EXTRA_APPS" = 1 ]; then
-        mapfile -t choices < <(python3 -I -c '
-import json, sys
-with open(sys.argv[1]) as stream:
-    catalog = json.load(stream)
-print("\n".join(sorted({p for b in catalog["bundles"] for i in b["items"] for p in i.get("packages", [])})))
-' "$repo/welcome/data/apps.json")
-        [ "${#choices[@]}" -gt 0 ] || die "no Welcome packages were found"
-        mkdir -p "$work/apps"
-        run sudo pacman -Sw --noconfirm --config "$work/pacman.conf" --dbpath "$work/db" --cachedir "$work/apps" "${choices[@]}"
-        run tar -C "$work/apps" -cf "$mnt/bros/optional-apps.tar" .
-    fi
     # pacman (root) owns the db files in the work dir: a plain rm failed on the first real run and stopped the script
     [ "$DRY" = 1 ] || rm -rf "$work" 2>/dev/null || sudo rm -rf "$work"
 fi

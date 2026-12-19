@@ -1,0 +1,59 @@
+window.pad {
+  background: #f7e9a1;
+  color: #3d3727;
+  font: 15px "Cantarell", sans-serif;
+}
+.pad button {
+  padding: 5px 10px;
+  min-height: 24px;
+  min-width: 18px;
+  margin: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-weight: 650;
+  color: inherit;
+  box-shadow: none;
+  text-shadow: none;
+}
+.pad button:hover { background: alpha(#6e490a, .10); }
+.pad button:active { background: alpha(#6e490a, .18); }
+.pad button:disabled { opacity: .34; }
+.pad button:focus-visible { outline: 2px solid #5183ab; }
+.pad .binding { background: rgb(SURFACE); color: #fffae7; }
+.pad .tools { padding: 7px 9px 12px; }
+.pad .tools button:hover { background: alpha(white, .14); }
+.pad .title { font: bold 20px "Cantarell", sans-serif; }
+.pad .index { padding: 19px 16px 5px 72px; }
+.pad .count { font: 600 14px "JetBrains Mono", monospace; }
+.pad .tear { color: #8d3826; }
+.pad textview.ink, .pad textview.ink text {
+  font: 17px "JetBrains Mono", monospace;
+  background: transparent;
+  color: #173863;
+  caret-color: #173863;
+}
+.pad textview.ink text selection { background: #305885; color: white; }
+.pad .footer {
+  padding: 9px 16px;
+  background: #f6e79e;
+  border-top: 1px solid alpha(#886328, .28);
+}
+.pad .new { border-color: alpha(#79591a,.37); background: alpha(#fffbd5,.56); }
+.pad .new:hover { background: #fff7c4; }
+.pad .stack { padding: 16px 25px; }
+.pad .heading { font-size: 21px; font-weight: bold; }
+.pad .stack { background: #514337; color: #fff8d8; }
+.pad .stack button:hover { background: #665545; }
+.pad .stack scrolledwindow button {
+  padding: 15px;
+  background: #fff3b2;
+  color: #18345c;
+  box-shadow: 0 3px 0 #bdab62;
+  border-radius: 2px;
+  border-top: 2px dashed #c7a85e;
+  font: 15px "JetBrains Mono", monospace;
+}
+.pad .stack scrolledwindow button:hover { background: #ffface; }
+.pad .link { font: bold 15px "Cantarell", sans-serif; color: #83402b; }
+.pad .error { padding: 6px; background: #7b3022; color: white; }

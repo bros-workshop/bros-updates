@@ -4,9 +4,9 @@
 # profile=island send=full-send deck=spirit
 
 [bar.default]
-start = [ "launcher", "ts_spaces" ]
+start = [ "launcher", "ts_chip", "ts_spaces" ]
 center = [ "active_window" ]
-end = [ "ts_media", "tray", "ts_network", "ts_volume", "ts_io_c", "ts_cell", "ts_update", "ts_chip", "clock", "ts_power" ]
+end = [ "ts_media", "tray", "ts_network", "ts_bluetooth", "ts_volcap", "ts_io_c", "ts_cell", "ts_update", "clock", "ts_power" ]
 position = "top"
 thickness = 36
 margin_edge = 0
@@ -22,12 +22,16 @@ background_opacity = 0.72
 compositor_blur = true
 color = "on_surface"
 icon_color = "primary"
+tray_finish = "clear"
+tray_tint = "#38d9de"
 
 [widget.ts_io_c]
 type = "hyprbro/topshelf:rack"
 meters = [ "watts" ]
-spark = [  ]
-style = "stack"
+spark = [ "watts" ]
+history_style = "columns"
+style = "led"
+compact = true
 colors = "deck"
 segments = 8
 spark_style = "rainbow"
@@ -46,14 +50,17 @@ type = "hyprbro/topshelf:update"
 [widget.ts_chip]
 type = "hyprbro/topshelf:chip"
 show_level = false
-show_swatch = true
+show_swatch = false
 show_send = false
 
 [widget.ts_cell]
 type = "hyprbro/topshelf:cell"
-skin = "segments"
+skin = "boost"
 colors = "deck"
 show_time = true
+hearts = "five"
+pixel = false
+pixel_scales = [  ]
 
 [widget.ts_power]
 type = "hyprbro/topshelf:power"
@@ -62,9 +69,12 @@ type = "hyprbro/topshelf:power"
 type = "network"
 show_label = false
 
-[widget.ts_volume]
-type = "volume"
+[widget.ts_bluetooth]
+type = "bluetooth"
 show_label = false
+
+[widget.ts_volcap]
+type = "hyprbro/topshelf:volcap"
 
 [widget.ts_media]
 type = "media"
@@ -79,12 +89,12 @@ title_scroll = "none"
 [widget."tray"]
 colorize_icons = true
 
-[widget.ts_volume.actions]
-left = "panel-toggle hyprbro/topshelf:audio"
-middle = "panel-toggle hyprbro/topshelf:customize"
-
 [widget.ts_network.actions]
 left = "panel-toggle hyprbro/topshelf:wifi"
+middle = "panel-toggle hyprbro/topshelf:customize"
+
+[widget.ts_bluetooth.actions]
+left = "panel-toggle hyprbro/topshelf:bluetooth"
 middle = "panel-toggle hyprbro/topshelf:customize"
 
 [widget."active_window".actions]
@@ -118,6 +128,7 @@ warn = "#9be7ff"
 bad = "#ff4fd8"
 accent_style = "rainbow"
 tint_app_icons = true
+glass_pills = true
 deck_name = "Spirit Fire"
 state_dir = "@STATE@"
 period_ms = 2000

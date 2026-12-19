@@ -14,7 +14,14 @@
   Hyprland 0.57.2's source tree).
   `tools/presenter.c` and `tools/stage_guard.h` (HyprBro's own, MIT) build their client code from these five with
   `wayland-scanner` and link the system's wayland-client (MIT), libgbm (Mesa, MIT) and libdrm (MIT).
-- Show Off ships no assets of its own. At runtime it reads, from the repo or release:
+- [The media manifest](assets.manifest) lists the four files that ship in `media/`. Older update readers
+  receive the same files in a compatibility archive.
+  - `score-86.opus` and `spectrum-86.json` contain the original score and its matching light-bar data.
+    See [the score generator](film/score.py) for the composition and instruments.
+  - `boot.mp4` shows the eight-second silent startup sequence. Its terminal uses simulated boot messages.
+  - `brand/BrOS-wordmark-cap128.png` matches the Drop In wordmark. See [Drop In’s notices](../dropin/LICENSES.md)
+    for the Inter Display Bold artwork credit.
+- Show Off also uses these resources at runtime.
   - deck wallpapers and deck JSON from `longboard/decks/` (HyprBro's own, see longboard/LICENSES.md);
   - stills `welcome/assets/{fx,saver,lock}-*.jpg` and `welcome/assets/scanlines.png` (HyprBro's own, MIT, see
     welcome/LICENSES.md);
@@ -23,5 +30,5 @@
 - It runs these installed HyprBro builds unchanged: `hypr-drip.so`, `hypr-kickflip.so`, `hyprbro-zone`, `bouncer`.
 - Runtime: Hyprland (BSD-3-Clause), Quickshell (LGPL-3.0), Qt 6 (LGPL-3.0), all system packages; nothing is linked.
 - Score regeneration only: **scipy** (BSD-3-Clause), installed by hand in a virtual environment and used by
-  `film/score*.py` to regenerate the film's score. It is never used at run time (the show plays the rendered WAV)
+  `film/score*.py` to regenerate the film's score. It is never used at run time (the show plays the rendered Opus file)
   and never by the tests.

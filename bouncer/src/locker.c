@@ -39,7 +39,7 @@ static bool scene_reveal(const struct locker *L);
 static void report(struct locker *L, const char *what) {
     LOGI("state: %s", what);
     if (L->status_fd >= 0) {
-        char line[64];
+        char line[80];
         int n = snprintf(line, sizeof line, "%s\n", what);
         if (!write_full(L->status_fd, line, (size_t)n)) {
             close(L->status_fd);
@@ -63,9 +63,10 @@ double lk_lock_anim_len(const struct locker *L) {
     if (chill(L)) return 0.38;
     return L->cfg.style == STYLE_GLASS ? 0.62 : 1.14;
 }
-// success: the gems fuse into a sweep of light first, then the unlock fade (CRT) / reveal (glass) follows
+// success: the gems, or the track after a swipe, give way to a sweep of light first, then the unlock fade
+// (CRT) / reveal (glass) follows
 static double success_len(const struct locker *L) {
-    return anim_enabled(L) && L->cfg.dots != DOTS_DOTS ? GEM_FUSE_LEN * 0.8 : 0;
+    return anim_enabled(L) && (L->cfg.dots != DOTS_DOTS || L->ui.mode == UM_SLIDE) ? GEM_FUSE_LEN * 0.8 : 0;
 }
 
 static double unlock_fade_len(const struct locker *L) {
@@ -863,8 +864,19 @@ static void do_unlock(struct locker *L) {
     if (L->unlock_at > 0 && !overlay_ok && now_s() < L->unlock_at) return;  // still mapping
     if (L->unlock_at > 0 && !overlay_ok) LOGW("unlock overlays did not map in time; revealing without them");
     L->ui.reveal_t0 = now_s();
+    // Like the config watchdog, this also bounds a stall in dispatch.
+    // SIGALRM ends only the locker. Without an "unlocked" record the
+    // supervisor must replace it and require fresh authentication.
+    alarm(3);
+    bool confirmed = wl_unlock(L);
+    alarm(0);
+    if (!confirmed) {
+        LOGE("the compositor did not confirm unlock");
+        L->state = LS_DONE;
+        L->exit_code = EXIT_FAIL;
+        return;
+    }
     services_set_locked_hint(L->svc, false);
-    wl_unlock(L);
     report(L, "unlocked");
     if (overlay_ok) {
         L->state = LS_REVEAL;
@@ -934,7 +946,20 @@ void lk_modifiers(struct locker *L) {
     layout_name(L);
 }
 
-static void process_key(struct locker *L, uint32_t key) {
+// Neither a wake event nor entering the password field is an unlock gesture.
+// Keep the normal password path for unknown or changing policy and recovery.
+static void finish_gesture(struct locker *L) {
+    if (L->state != LS_LOCKED || L->ui.mode != UM_SLIDE || L->ui.authenticating || L->pw_len) return;
+    int left = refresh_lockout(L);
+    if (L->ui.cooldown_until) return;
+    if (L->swipe && (L->preview || left > 0) && swipe_enabled()) {
+        L->ui.success_t0 = now_s();
+        gems_fuse(&L->ui.gems, L->ui.success_t0);
+        start_unlock(L);
+    } else enter_password_mode(L);
+}
+
+static void process_key(struct locker *L, uint32_t key, bool repeat) {
     if (!L->xkb_state || L->state != LS_LOCKED) return;
     struct ui *ui = &L->ui;
     xkb_keysym_t sym = xkb_state_key_get_one_sym(L->xkb_state, key);
@@ -956,7 +981,10 @@ static void process_key(struct locker *L, uint32_t key) {
     case XKB_KEY_Return:
     case XKB_KEY_KP_Enter:
         if (locked_out) return;
-        if (ui->mode == UM_SLIDE) enter_password_mode(L);
+        if (ui->mode == UM_SLIDE && !repeat && ctrl && !alt && !logo &&
+            xkb_state_mod_name_is_active(L->xkb_state, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_DEPRESSED) > 0)
+            finish_gesture(L);
+        else if (ui->mode == UM_SLIDE) enter_password_mode(L);
         else submit(L);
         return;
     case XKB_KEY_Escape:
@@ -1015,7 +1043,7 @@ void lk_key(struct locker *L, uint32_t key, bool pressed) {
     if (!L->xkb_state) return;
     if (pressed) {
         stage_kick(L, 0.35f, 0);
-        process_key(L, key);
+        process_key(L, key, false);
         if (L->keymap && xkb_keymap_key_repeats(L->keymap, key) && L->repeat_rate > 0) {
             L->repeat_key = key;
             L->repeat_next = now_s() + L->repeat_delay / 1000.0;
@@ -1031,14 +1059,15 @@ static bool in_rect(const float r[4], double x, double y) { return x >= r[0] && 
 static void slide_release(struct locker *L) {
     struct ui *ui = &L->ui;
     struct output *m = lk_main_output(L);
-    ui->dragging = false;
-    ui->sliding_axis = false;
+    bool deliberate = ui->dragging || (ui->sliding_axis && ui->axis_steps >= 3);
+    ui->dragging = ui->sliding_axis = false;
     float travel = m && m->spr ? m->spr->lay.knob_travel / m->spr->lay.s : 1;
-    if (ui->knob >= travel * 0.86f) {
+    if (ui->knob >= travel * 0.86f &&
+        (!L->swipe || (deliberate && travel >= 80 && ui->knob - ui->knob0 >= travel * 0.7f))) {
         ui->knob = travel;
         ui->knob_v = 0;
         ui->snap_t0 = now_s();  // neon: the charged snap flash; the field morphs in right after
-        enter_password_mode(L);
+        finish_gesture(L);
     }
     wl_set_cursor(L, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
     lk_dirty_all(L);
@@ -1088,7 +1117,7 @@ static void press_at(struct locker *L, struct output *o, double lx, double ly) {
         o->dirty = true;
         return;
     }
-    if (locked_out || ui->mode != UM_SLIDE) return;
+    if (locked_out || ui->mode != UM_SLIDE || ui->sliding_axis) return;
     float kx[4];
     memcpy(kx, o->spr->lay.knob, sizeof kx);
     kx[0] += ui->knob * o->spr->lay.s;
@@ -1114,7 +1143,7 @@ void lk_pointer_motion(struct locker *L, struct output *o, double x, double y) {
     stage_pointer(L, o, x, y);
     L->pointer_output = o;
     if (L->state == LS_LOCKED && time(NULL) != L->ui.cooldown_checked) refresh_lockout(L);
-    if (L->ui.dragging && o->main) {
+    if (L->ui.dragging && L->pointer_down && !L->touch_output && o->main) {
         slide_to(L, x);
         touch_input(L);
     } else {
@@ -1145,6 +1174,7 @@ void lk_pointer_button(struct locker *L, uint32_t button, bool pressed) {
         touch_input(L);
         return;
     }
+    if (L->touch_output) return;
     L->pointer_down = pressed;
     if (pressed) press_at(L, L->pointer_output, L->px, L->py);
     else {
@@ -1169,6 +1199,12 @@ void lk_pointer_axis(struct locker *L, uint32_t axis, double value, bool stop) {
     struct output *m = lk_main_output(L);
     float travel = m && m->spr ? m->spr->lay.knob_travel / m->spr->lay.s : 1;
     ui->word_canceled = true;
+    if (ui->dragging || !m || !m->spr) return;
+    if (!ui->sliding_axis) {
+        ui->knob0 = ui->knob;
+        ui->axis_steps = 0;
+    }
+    if (value > 0) ui->axis_steps++;
     ui->sliding_axis = true;
     ui->knob = clampf(ui->knob + (float)fabs(value) * (value > 0 ? 1.f : -1.f), 0, travel);
     ui->knob_v = 0;
@@ -1179,7 +1215,7 @@ void lk_pointer_axis(struct locker *L, uint32_t axis, double value, bool stop) {
 void lk_touch(struct locker *L, struct output *o, int kind, int32_t id, double x, double y) {
     struct ui *ui = &L->ui;
     if (kind == 0) {
-        if (L->touch_output && L->touch_id != id) return;  // one finger drives the slider
+        if (L->pointer_down || L->touch_output) return;  // one device drives the slider
         L->touch_output = o;
         L->touch_id = id;
         L->tx = x;
@@ -1191,7 +1227,8 @@ void lk_touch(struct locker *L, struct output *o, int kind, int32_t id, double x
         if (ui->dragging) slide_to(L, x);
         touch_input(L);
     } else {
-        if (id != L->touch_id && kind == 2) return;
+        if (!L->touch_output || (id != L->touch_id && kind == 2)) return;
+        if (kind == 3) ui->dragging = false;  // a canceled touch is never a release
         if (ui->dragging) slide_release(L);
         if (ui->hover_btn >= 0) {
             ui->hover_btn = -1;
@@ -1240,9 +1277,9 @@ static void render_output(struct locker *L, struct output *o, double now) {
         ensure_background(L, o);
     }
     if (L->use_gl && o->cap_state == CAP_READY && !o->cap_tex) gl_upload_capture(L->gl, o);
-    // spring the knob home when it is not held
+    // spring the knob home when it is not held; an accepted swipe stays at the end
     struct ui *ui = &L->ui;
-    if (o->main && ui->mode == UM_SLIDE && !ui->dragging && !ui->sliding_axis) {
+    if (o->main && L->state <= LS_LOCKED && ui->mode == UM_SLIDE && !ui->dragging && !ui->sliding_axis) {
         static double last;
         float dt = last > 0 ? (float)fmin(now - last, 0.05) : 0.016f;
         last = now;
@@ -1448,6 +1485,9 @@ static void handle_ctl(struct locker *L) {
         // answer when every powered output has shown it
         if (L->sleep_client_fd >= 0) close(L->sleep_client_fd);
         L->sleep_client_fd = c;
+        L->ui.dragging = L->ui.sliding_axis = false;
+        L->ui.knob = L->ui.knob_v = 0;
+        L->repeat_key = 0;
         L->sleep_requested = now_s();
         L->sleep_mode = true;  // an animation that has not started yet never starts
         if (lock_anim_running(L, now_s())) L->ui.lock_t0 = now_s() - lk_lock_anim_len(L) - 0.01;
@@ -1532,7 +1572,7 @@ static int run(struct locker *L) {
         double now = now_s();
         // key repeat
         if (L->repeat_key && now >= L->repeat_next && L->repeat_rate > 0) {
-            process_key(L, L->repeat_key);
+            process_key(L, L->repeat_key, true);
             L->repeat_next = now + 1.0 / L->repeat_rate;
         }
         // wheel-style horizontal scrolling has no axis_stop: release after a pause
@@ -1818,6 +1858,7 @@ int preview_main(int argc, char **argv) {
     L->ui.hot_btn = -1;
     L->ui.tries_left = -1;
     L->preview = true;
+    L->swipe = swipe_enabled();
     L->preview_tries = 3;
     auth_forbidden = true;
     int W = 1280, H = 720;
@@ -1954,12 +1995,15 @@ int locker_main(int argc, char **argv) {
         // locker before it locked anything and the supervisor starts a safe one
         alarm(3);
         config_load(&L->cfg);
+        L->swipe = swipe_enabled();
         alarm(0);
     }
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--no-anim")) L->cfg.no_anim = true;
         else if (!strcmp(argv[i], "--plain")) L->cfg.style = STYLE_PLAIN;
         else if (!strcmp(argv[i], "--recover")) L->recover = true;
+        else if (!strcmp(argv[i], "--locked-pam") && i + 1 < argc)
+            snprintf(L->cfg.pam_service, sizeof L->cfg.pam_service, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--sleep")) L->sleep_mode = true;
         else if (!strcmp(argv[i], "--verbose")) log_verbose = true;
         else if (!strcmp(argv[i], "--style") && i + 1 < argc) {
@@ -1967,6 +2011,8 @@ int locker_main(int argc, char **argv) {
             L->cfg.style = !strcmp(s, "glass") ? STYLE_GLASS : !strcmp(s, "plain") ? STYLE_PLAIN : STYLE_CRT;
         } else if (!strcmp(argv[i], "--status-fd") && i + 1 < argc) L->status_fd = atoi(argv[++i]);
     }
+    if (L->status_fd >= 0) fcntl(L->status_fd, F_SETFD, FD_CLOEXEC);
+    if (L->recover) L->swipe = false;
     L->test = is_test_build();
     signal(SIGPIPE, SIG_IGN);
     signal(SIGHUP, SIG_IGN);
@@ -1979,6 +2025,10 @@ int locker_main(int argc, char **argv) {
             return EXIT_INIT;
         }
     } else snprintf(L->pam_service, sizeof L->pam_service, "test");
+    char policy[72];
+    if (strpbrk(L->pam_service, "\r\n")) return EXIT_INIT;
+    snprintf(policy, sizeof policy, "pam %.63s", L->pam_service);
+    report(L, policy);
     LOGI("bouncer %s%s: style %s, send %s%s%s, PAM service %s", BOUNCER_VERSION, L->test ? " (TEST BUILD)" : "", style_name(L->cfg.style),
          send_name(L->cfg.send), L->cfg.no_anim ? ", no-anim" : "", L->recover ? ", recover" : "", L->pam_service);
 
@@ -2034,7 +2084,7 @@ int locker_main(int argc, char **argv) {
         L->use_gl = L->gl != NULL;
         if (!L->use_gl) LOGW("no GL: plain rendering");
     }
-    stage_load_rig(L);
+    if (!safe) stage_load_rig(L);
     snprintf(L->auto_scene, sizeof L->auto_scene, "%s", getenv("BOUNCER_AUTO_SCENE") ? getenv("BOUNCER_AUTO_SCENE") : "monolith");
     L->scene_seed = (float)fmod(now_s() * 0.618, 1.0);
     stage_plan(L);
@@ -2052,7 +2102,8 @@ int locker_main(int argc, char **argv) {
         L->state = LS_LOCKING;
         report(L, "locking");
     }
-    start_wallpaper(L);
+    if (safe) enter_password_mode(L);
+    else start_wallpaper(L);
     L->ui.last_input = now_s();
     L->next_minute = floor(wall_s() / 60.0 + 1.0) * 60.0;
     L->next_second = floor(wall_s()) + 1.0;
@@ -2061,6 +2112,7 @@ int locker_main(int argc, char **argv) {
     L->ui.media_version = 1;
     L->ui.dots_version = 1;
     L->svc = services_start(L);
+    if (L->locked_event && L->svc) services_set_locked_hint(L->svc, true);
 
     int rc = run(L);
 

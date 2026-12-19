@@ -84,7 +84,7 @@ end
 local function stub()
     local h = { calls = {}, loaded = {}, binds = {}, configs = {}, notes = {}, timers = {}, dispatched = {} }
     h.plugin = { load = function(p) h.loaded[#h.loaded + 1] = p end }
-    h.bind = function(keys, fn, opts) h.binds[keys] = fn end
+    h.bind = function(keys, fn, opts) h.binds[keys] = fn; h.options = h.options or {}; h.options[keys] = opts end
     h.config = function(t) h.configs[#h.configs + 1] = t end
     h.get_config = function(k)
         if k:match("^decoration") then return 1 end
@@ -102,6 +102,53 @@ end
 
 local function sess(pid, start, epoch, sig, decision)
     return table.concat({ BOOT, pid, start, epoch, sig or ("sig" .. pid), decision or "ok" }, " ")
+end
+
+-- Execute the dispatched command against a restored release, then against
+-- the same launcher with session supervision. Old bro returns 0 on usage.
+local function check_session(o, command, fallback, action)
+    local bin = o.home .. "/.local/bin"
+    local helper = o.home .. "/active release/core/session/shell.sh"
+    write(bin .. "/bro", [[#!/bin/sh
+if test "$1" = --root-path; then echo "$HOME/active release"
+elif test -f "$HOME/active release/core/session/shell.sh"; then echo "$*"
+else echo usage; fi
+]])
+    write(bin .. "/noctalia", "#!/bin/sh\necho shell\n")
+    write(bin .. "/hyprctl", "#!/bin/sh\necho \"$1\"\n")
+    sh("chmod +x '" .. bin .. "'/bro '" .. bin .. "'/noctalia '" .. bin .. "'/hyprctl")
+    write(o.home .. "/launch", command .. "\n")
+    local function run(want)
+        sh("HOME='" .. o.home .. "' PATH='" .. bin .. "' /bin/sh '" ..
+           o.home .. "/launch' >'" .. o.home .. "/result'")
+        local got = read(o.home .. "/result")
+        check("dispatch " .. want, got == want .. "\n", got)
+    end
+    run(fallback)
+    write(helper, "")
+    run("session " .. action)
+end
+
+-- Old, adopted and current autostart paths each launch exactly one shell.
+for _, path in ipairs({"hypr/test/fixtures/autostart-v2026.12.0.lua", "hypr/config/autostart.lua"}) do
+    local h, starts, calls, o = stub(), {}, {}, world {}
+    h.on = function(event, cb) if event == "hyprland.start" then starts[#starts+1] = cb end end
+    h.exec_cmd = function(cmd) calls[#calls+1] = cmd end
+    dofile(REPO .. "/" .. path)
+    L.shelf_start(h, L.paths(o))
+    L.shelf_start(h, L.paths(o))
+    for _, cb in ipairs(starts) do cb() end
+    local count = 0
+    for _, cmd in ipairs(calls) do
+        if cmd:find("session @shell",1,true) then
+            count = count + 1
+            check_session(o, cmd, "shell", "@shell")
+        end
+        check("no bare second shell", cmd ~= "noctalia")
+    end
+    check("one guarded start " .. path, count == 1)
+    h.exec_cmd("noctalia msg panel-toggle launcher")
+    check("IPC passes through", calls[#calls] == "noctalia msg panel-toggle launcher")
 end
 
 -- 1. fragments in order; broken ones are skipped and recorded; plugins pass through
@@ -145,6 +192,9 @@ do
     RAN_FRAGMENT, RAN_LOCAL = nil, nil
     local h = stub()
     local st = L.run(o, h)
+    local key = "CONTROL + ALT + L"
+    check("bailed: retry reaches the lock owner even under an inhibitor",
+          h.options[key].locked and h.options[key].dont_inhibit and h.binds[key].exec:find("lock %-%-retry"))
     check("bailed: fragments skipped", RAN_FRAGMENT == nil)
     check("bailed: local loads", RAN_LOCAL == true)
     check("bailed: plugin refused", #h.loaded == 0 and st.plugins[1] and st.plugins[1].why == "bailed")
@@ -164,7 +214,7 @@ do
     check("bench: fragment still runs", RAN == true)
     check("bench: plugin refused", #h.loaded == 0)
     h.fire()
-    check("bench: notification", h.notes[1] and h.notes[1]:find("sitting this session out"), h.notes[1])
+    check("bench: notification", h.notes[1] and h.notes[1]:find("paused visual effects"), h.notes[1])
     local h2 = stub()
     local st2 = L.run(o, h2)
     check("bench survives reload", st2.benched == true and #h2.loaded == 0)
@@ -173,7 +223,7 @@ end
 
 -- 4. previous session ended cleanly (runtime dir there, lock gone) -> ok
 do
-    local o = world { sessions = { sess(400, 8000, 99000, "sigA") }, runtime = { sigA = false },
+    local o = world { sessions = { sess(400, 8000, 99000, "sigA") }, runtime = { sigA = false }, armed = { BOOT .. " 400 8000 99000 /lib/peer.so" },
                       fragments = { ["10-alpha.lua"] = "hl.plugin.load('/a.so')" } }
     local h = stub()
     local st = L.run(o, h)
@@ -191,6 +241,15 @@ do
     check("crash loop: bailed", st.bailed == true and st.guard.decision == "bail", st.guard.decision)
     check("crash loop: bailed file by=auto", (read(o.state .. "/bailed") or ""):find("by=auto"))
     check("crash loop: fragments skipped", RAN5 == nil)
+    local offers = {}
+    h.exec_cmd = function(cmd) offers[#offers+1] = cmd end
+    h.fire()
+    local reload = stub()
+    reload.exec_cmd = h.exec_cmd
+    L.run(o, reload)
+    reload.fire()
+    check("one restore button across reloads", #offers == 1 and offers[1]:find("session @effects"))
+    check_session(o, offers[1], "notify", "@effects effects")
 end
 
 -- 6. an old crash outside the window + a recent one -> bench only
@@ -223,11 +282,14 @@ do
     check("safe mode: bench", st.guard.decision == "bench", st.guard.decision)
 end
 
--- 9. a HyprBro plugin sentinel left behind by a dead process -> unclean (other boot too)
+-- A reboot can leave plugin markers behind without a compositor crash.
 do
     local o = world { armed = { "otherboot 77 123 99900 /lib/hyprbro/drip/hypr-drip-abc.so" } }
     local st = L.run(o, stub())
-    check("sentinel: bench", st.guard.decision == "bench", st.guard.decision)
+    check("orphan sentinel cannot bench", st.guard.decision == "ok", st.guard.decision)
+    local prior = world { sessions = { "otherboot 77 123 99900 sig77 ok" },
+                          armed = { "otherboot 77 123 99900 /lib/hyprbro/drip/hypr-drip-abc.so" } }
+    check("armed at normal restart: no bench", L.run(prior, stub()).guard.decision == "ok")
     check("sentinel: dead line dropped", not exists(o.state .. "/armed"))
 end
 
@@ -350,6 +412,53 @@ do
     IDX2 = nil
     local st2 = L.run(o2, stub())
     check("no index: falls back to ls", IDX2 == true and st2.listing == "ls", st2.listing)
+end
+
+-- 18. Run Little Bro's actual fragment on startup and on config reload.
+do
+    HyprShortcuts = nil -- an adopted desktop has no edition-aware shortcut registry
+    local pet = "/lib/bruddy/hypr-bruddy-123abc.so"
+    local key = BOOT .. " 400 8000 99900 "
+    local function setup(armed)
+        local o = world { fragments = { ["49-bruddy.lua"] = assert(read(REPO .. "/bruddy/hyprland/bruddy.lua")),
+                                         ["50-peer.lua"] = "hl.plugin.load('/lib/peer.so')" },
+                          armed = armed, runtime = armed and { sig400 = "400" }, sessions = armed and { sess(400, 8000, 99900) } }
+        o.lib = o.home .. "/lib"
+        write(o.lib .. "/bruddy/current", "hypr-bruddy-123abc.so")
+        write(o.home .. pet, "x")
+        return o
+    end
+    local function loads(o, value)
+        if value then write(o.config .. "/bruddy.json", value) end
+        local h = stub()
+        local st = L.run(o, h)
+        assert(st.errors == 0)
+        return table.concat(h.loaded, ","), st.guard.decision
+    end
+    local o = setup()
+    local on, peer = '{"enabled":"on"}', "/lib/peer.so"
+    check("Little Bro absent by default", loads(o) == peer)
+    check("Little Bro joins on reload", loads(o, on) == o.home .. pet .. "," .. peer)
+    check("Little Bro leaves on reload", loads(o, '{"enabled":"off"}') == peer)
+    check("Little Bro malformed settings stay off", loads(o, '{"enabled":"on"') == peer)
+    check("Little Bro ignores nested choices", loads(o, '{"other":' .. on .. '}') == peer)
+    o = setup({ key .. pet })
+    local paths, decision = loads(o, on)
+    check("Little Bro alone benched", paths == peer and decision == "bench:bruddy")
+    check("Little Bro bench survives reload", loads(o) == peer and not exists(o.state .. "/armed"))
+    o = setup({ key .. pet, key .. "/lib/hypr-drip-abc.so" })
+    check("ambiguous crash retains full bench", loads(o, on) == "")
+    o = setup({ key .. pet, key .. "/lib/hypr-drip-abc.so" })
+    write(o.cache .. "/hyprland/hyprlandCrashReport400.txt", "Backtrace:\n #3 | /lib/hypr-drip-abc.so\nLog tail:\n" .. pet)
+    check("Little Bro in the log alone cannot clear peers", loads(o, on) == "")
+    o = setup({ key .. "/lib/hypr-drip-abc.so", key .. pet })
+    write(o.cache .. "/hyprland/hyprlandCrashReport400.txt", "Backtrace:\n #3 | " .. pet .. "(+0x12)\nLog tail:\n")
+    check("Little Bro frame identifies him among peers", loads(o, on) == peer)
+    o = setup({ key .. pet })
+    write(o.state .. "/sessions", sess(300, 7000, 99800) .. "\n" .. sess(400, 8000, 99900) .. "\n")
+    write(o.runtime .. "/hypr/sig300/hyprland.lock", "300")
+    paths, decision = loads(o, on)
+    check("crash loop still bails", paths == "" and decision == "bail")
 end
 
 print(string.format("loader: %d passed, %d failed", pass, fail))

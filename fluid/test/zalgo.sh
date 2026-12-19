@@ -157,6 +157,36 @@ def n(f):
 assert n(sys.argv[1]) == 0 and n(sys.argv[2]) > 20000, (n(sys.argv[1]), n(sys.argv[2]))
 EOF
 
+# At the end of a fast stroke ghosts start directly on the pointer. Compare only
+# the front layer so a change to the distortion pass cannot mask a regression.
+REC="$W/rec-steady"
+python3 -I "$here/hellfire-record.py" "$REC" "$here/hellfire-cursors/arrow.png" 9 4 --scale 1
+for mode in off on; do
+    F front "$W/layer-$mode" --size 960x540 --scale 0.5 --path showcase --frames 55 --from 51 --every 1 --rgba --seed 63 \
+        --set zalgo.reduce_flashing=on --set zalgo.glitch_cursor="$mode" --set zalgo.idle=barely --set zalgo.tears=0 > "$W/layer-$mode.log" 2>&1 || true
+done
+REC=""
+check "Steady keeps the cursor readable even when a landing spawns ghosts on top of it" PY "$W" "$here/hellfire-cursors/arrow.png" <<'EOF'
+from pathlib import Path
+import sys
+import numpy as np
+from PIL import Image
+root = Path(sys.argv[1])
+arrow = Image.open(sys.argv[2]).convert("RGBA").getchannel("A").resize((36, 36), Image.Resampling.BILINEAR)
+# Showcase rests at x=.82 W, y=.22 H. The arrow has a (9,4) hotspot at 0.5 scale.
+body = np.zeros((270, 480), dtype=bool)
+body[57:93, 389:425] = np.asarray(arrow) > 244
+reached = 0
+for frame in range(51, 55):
+    def front(mode):
+        return np.fromfile(root / f"layer-{mode}/f{frame:04d}.rgba", np.uint8).reshape(270, 480, 4)
+    bare, protected = front("on"), front("off")
+    reached += (bare[body, 3] > 0).sum()
+    assert not protected[body, 3].any(), frame
+    assert np.array_equal(bare[:, :380], protected[:, :380]), frame
+assert reached > 10, reached
+EOF
+
 echo "zalgo: bursts, shards, ghost cursors (stage B)"
 F distort "$W/land" --path "$W/whip.txt" --frames 33 --every 3 --from 19 --rgba >/dev/null 2>&1 || true
 F distort "$W/land0" --path "$W/whip.txt" --frames 33 --every 3 --from 19 --rgba --set zalgo.bursts=0 >/dev/null 2>&1 || true

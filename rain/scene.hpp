@@ -23,6 +23,8 @@ struct Scene {
     int w, h, tick = 0;
     std::mt19937 rng;
     std::vector<uint8_t> atlas;
+    // All columns in one depth sample the same atlas coordinates.
+    std::vector<int> sampleX[3], sampleY[3];
     std::vector<Column> columns;
     std::vector<int> cells;
     std::vector<uint32_t> paper;
@@ -44,6 +46,13 @@ struct Scene {
         for (int x = 0; x < w;) {
             int roll = pick(100), d = roll < 57 ? 0 : roll < 84 ? 1 : 2;
             int s = std::max(7, int(h * (d == 0 ? .016 : d == 1 ? .024 : .036)));
+            if (sampleX[d].empty()) {
+                int width = std::max(1, s * 4 / 5);
+                for (int i = 0; i < width; ++i)
+                    sampleX[d].push_back(i * 52 / width);
+                for (int i = 0; i < s; ++i)
+                    sampleY[d].push_back((i * 64 / s) * 52);
+            }
             int len = 16 + pick(19) + 3 * d, count = h / s + 2;
             int period = (d == 0 ? 6 : d == 1 ? 3 : 2) + pick(3);
             Column c{x,      -pick(s),          d,     s, pick(count + len), len, pick(period),
@@ -100,21 +109,27 @@ struct Scene {
         }
         std::vector<Rect> damage;
         for (auto &c : columns) {
-            int width = std::max(1, c.size * 4 / 5);
+            const auto &xs = sampleX[c.depth], &ys = sampleY[c.depth];
+            int width = int(xs.size());
             for (int row = 0; row < c.count; row++) {
-                int i = c.first + row, top = c.offset + row * c.size;
+                int i = c.first + row;
+                int value = cells[i];
+                const bool changed = !presented.empty() && value != presented[i];
+                const bool repaint = bufferCells[i] != value && !(fresh && !value);
+                if (!changed && !repaint)
+                    continue;
+                int top = c.offset + row * c.size;
                 Rect b{c.x, std::max(0, top), std::min(width, w - c.x),
                        std::min(h, top + c.size) - std::max(0, top)};
                 if (b.h <= 0)
                     continue;
-                int value = cells[i];
-                if (!presented.empty() && value != presented[i]) {
+                if (changed) {
                     if (!damage.empty() && damage.back().x == b.x && damage.back().y + damage.back().h == b.y)
                         damage.back().h += b.h;
                     else
                         damage.push_back(b);
                 }
-                if (bufferCells[i] == value || (fresh && !value))
+                if (!repaint)
                     continue;
                 int level = value & 255;
                 uint32_t color = level == 255 ? headColor : accent;
@@ -127,9 +142,9 @@ struct Scene {
                         continue;
                     }
                     int gain = light * (y % 3 == 0 ? 225 : 255) / 255;
-                    auto line = mask + ((y - top) * 64 / c.size) * 52;
+                    auto line = mask + ys[y - top];
                     for (int x = 0; x < b.w; x++) {
-                        int intensity = line[x * 52 / width] * gain / 255;
+                        int intensity = line[xs[x]] * gain / 255;
                         int red = ((color >> 16) * intensity >> 8) + ((paper[y] >> 16) & 255);
                         int green = (((color >> 8) & 255) * intensity >> 8) + ((paper[y] >> 8) & 255);
                         int blue = ((color & 255) * intensity >> 8) + (paper[y] & 255);

@@ -35,8 +35,13 @@ $(BUILD)/obj/%.o: plugin/%.cpp $(wildcard plugin/*.hpp) Makefile
 $(SO): $(OBJECTS) plugin/exports.map
 	$(CXX) $(OBJECTS) $(LDFLAGS) -o "$@"
 
-test: check-install
+test: check-install test-settings
 	@"$(CURDIR)/../tools/testguard" check
+
+test-settings:
+	@"$(CURDIR)/../tools/testguard" check
+	@python3 -IB test/settings.py
+	@python3 -IB test/receiver.py
 
 check-install: $(SO)
 	@../kickflip/tools/check_so.sh "$(SO)"
@@ -69,4 +74,4 @@ uninstall:
 clean:
 	$(RM) -r "$(BUILD)/obj" "$(SO)"
 
-.PHONY: all build check-install test install source-hash uninstall clean
+.PHONY: all build check-install test test-settings install source-hash uninstall clean

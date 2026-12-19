@@ -27,6 +27,19 @@ PRESETS = {
 }
 
 
+def fields(group: str) -> set[str]:
+    """Some presets touch fewer fields than others, such as glow off."""
+    return {key for preset in PRESETS[group].values() for key in preset}
+
+
+def saved(group: str, layer: dict) -> dict:
+    """Only personal entries on this Deck, including an explicit null."""
+    window = layer.get("window") if isinstance(layer, dict) else None
+    if not isinstance(window, dict):
+        return {}
+    return {key: window[key] for key in sorted(fields(group)) if key in window}
+
+
 def selected(window: object) -> dict:
     if not isinstance(window, dict):
         return {}

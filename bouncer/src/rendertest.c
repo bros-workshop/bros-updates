@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "../../showoff/tools/film_frame.h"
 
 static GLuint fbo, fbo_tex;
 static int FW, FH;
@@ -547,7 +548,7 @@ int rendertest_main(int argc, char **argv) {
     const char *opt_k[16], *opt_v[16];
     int n_opt = 0;
     int quality = 1;
-    bool ambient = false;
+    bool ambient = false, swipe = false;
     int lw = 1280, lh = 720;
     double scale = 1.5;
     for (int i = 2; i < argc; i++) {
@@ -561,6 +562,7 @@ int rendertest_main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--style") && i + 1 < argc) style = argv[++i];
         else if (!strcmp(argv[i], "--background") && i + 1 < argc) bgname = argv[++i];
         else if (!strcmp(argv[i], "--quality") && i + 1 < argc) quality = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--swipe")) swipe = true;
         else if (!strcmp(argv[i], "--ambient")) ambient = true;
         else if (!strcmp(argv[i], "--times") && i + 1 < argc) times_arg = argv[++i];
         else if (!strcmp(argv[i], "--name") && i + 1 < argc) frame_name = argv[++i];
@@ -573,12 +575,13 @@ int rendertest_main(int argc, char **argv) {
         fprintf(stderr, "render-test: --out DIR required\n");
         return EXIT_USAGE;
     }
-    mkdir(out, 0755);
+    if (strcmp(out, ":film:")) mkdir(out, 0755);
     if (getenv("BOUNCER_DEBUG")) log_verbose = true;  // stderr only: a dev tool writes nothing but its PNGs
     static struct locker Ls;
     struct locker *L = &Ls;
     config_defaults(&L->cfg);
     config_load(&L->cfg);
+    L->swipe = swipe;
     for (int i = 0; i < n_opt; i++)
         if (!config_apply_cli(&L->cfg, opt_k[i], opt_v[i])) fprintf(stderr, "render-test: option --%s %s not applied\n", opt_k[i], opt_v[i]);
     config_finish(&L->cfg);
@@ -658,6 +661,62 @@ int rendertest_main(int argc, char **argv) {
     L->state = LS_LOCKED;
     L->locked_event = true;
 
+    // Show Off asks only for pixels. Never create a lock surface or an auth helper.
+    if (!strcmp(out, ":film:")) {
+        struct film_frame film = {0};
+        o->scn.def = bgname ? scene_find(bgname) : NULL;
+        if (!o->scn.def || !only || !film_open(&film, FW, FH)) return 1;
+        o->scn.quality = quality;
+        o->scn.t0 = o->scn.intro_t0 = T0;
+        bool unlock = !strcmp(only, "unlock"), slider = !strcmp(only, "slide-live");
+        double base = T0 + 8.5;
+        struct tm saturday = {.tm_year = 126, .tm_mon = 11, .tm_mday = 12, .tm_hour = 12,
+                              .tm_min = 34, .tm_sec = 55, .tm_isdst = -1};
+        L->wall_base = mktime(&saturday) + .5;
+        L->wall_mono = base;
+        ui->word_start = ui->last_input = base;
+        ui_update_sprites(L, o, base);
+        gl_upload_background(L->gl, o);
+        double t;
+        while (film_time(&t)) {
+            double now = (slider || unlock ? base : T0) + t;
+            struct scene_inputs in;
+            sim_inputs(&in, now - T0);
+            if (!scene_render(&o->scn, FW, FH, now, &in, &L->cfg)) return 1;
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+            if (!slider && !unlock) {
+                gl_draw_scene_only(L, o, now, FW, FH);
+            } else {
+                if (unlock) {
+                    double k = fmin(1, fmax(0, (t-1.2)/.7));
+                    ui->knob = o->spr->lay.knob_travel / o->spr->lay.s * k*k*(3-2*k);
+                    if (k == 1) ui->snap_t0 = base + 1.9;
+                    if (t >= 2.1) {
+                        ui->mode = UM_PASSWORD;
+                        ui->mode_t = fmin(1, (t-2.1)*5);
+                        int count = fmin(10, fmax(0, (t-2.4)*22));
+                        while (ui->pw_chars < count) {
+                            ui->pw_chars++;
+                            ui->dots_version++;
+                            gems_add(&ui->gems, ui_gem_slots(&o->spr->lay, &L->cfg),
+                                     ui->pw_chars, base + 2.4 + ui->pw_chars/22.);
+                        }
+                    }
+                    if (t >= 2.95) L->state = LS_UNLOCKING, ui->unlock_t0 = base+2.95;
+                    if (t >= 3.15) L->state = LS_REVEAL, ui->reveal_t0 = base+3.15;
+                }
+                struct frame f;
+                ui_update_sprites(L, o, now);
+                lk_frame_params(L, o, now, L->state == LS_REVEAL, &f);
+                gl_upload_sprites(L->gl, o);
+                gl_draw_final(L, o, &f, fbo, FW, FH);
+                lk_frame_rendered(L, o, &f);
+            }
+            film_publish(&film, L->state == LS_REVEAL && desk.w == FW && desk.h == FH ? desk.rgba : NULL);
+        }
+        return 0;
+    }
+
     if (want(only, "lock")) {
         static const double ts[] = {0, 0.06, 0.12, 0.18, 0.22, 0.25, 0.28, 0.32, 0.36, 0.40, 0.44, 0.50, 0.60, 0.70, 0.80, 0.90, 1.0, 1.14};
         for (size_t i = 0; i < sizeof ts / sizeof ts[0]; i++) {
@@ -733,6 +792,23 @@ int rendertest_main(int argc, char **argv) {
         ui->shake_t0 = 0;
         ui->mode = UM_SLIDE;
         ui->mode_t = 0;
+    }
+    if (named(only, "swiped")) {  // an accepted swipe: the handle stays at the end while the light crosses
+        ui->mode = UM_SLIDE;
+        ui->mode_t = 0;
+        ui_update_sprites(L, o, idle);
+        ui->knob = o->spr->lay.knob_travel / o->spr->lay.s;
+        L->state = LS_UNLOCKING;
+        ui->unlock_t0 = ui->snap_t0 = idle + 3;
+        gems_fuse(&ui->gems, ui->unlock_t0);
+        for (int ms = 30; ms <= 240; ms += 70) {
+            snprintf(name, sizeof name, "swiped-%03d", ms);
+            frame_at(L, o, ui->unlock_t0 + ms / 1000.0, false, out, name, NULL);
+        }
+        gems_reset(&ui->gems);
+        ui->knob = 0;
+        ui->snap_t0 = 0;
+        L->state = LS_LOCKED;
     }
     if (want(only, "unlock")) {
         L->state = LS_UNLOCKING;

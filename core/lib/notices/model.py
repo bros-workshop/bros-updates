@@ -98,13 +98,14 @@ class Card:
     title: str
     step: str
     detail: str = ""
+    job: str = ""
 
 
 def source_label(source):
     return {
         "hyprland": "Hyprland", "hyprland-config": "Hyprland", "bro": "BrOS",
         "doctor": "BrOS Doctor", "noctalia": "Noctalia", "kickflip": "Kickflip",
-        "preview": "BrOS",
+        "preview": "BrOS", "shortcuts": "Shortcuts", "sign-in": "Sign-in",
     }.get(source.casefold(), "BrOS")
 
 
@@ -142,6 +143,12 @@ def friendly(event):
     low = raw.casefold()
     severity = LEVELS[event.severity]
     label = source_label(source)
+    if match := re.fullmatch(r"bigbro\.([0-9a-f]{24})", source):
+        title, _, step = raw.partition("\n")
+        if severity in ("good", "warn") and plain_summary(title) and plain_summary(step):
+            return Card(severity, "Big Bro", title, step, job=match[1])
+    if source == "reopen" and plain_summary(raw):
+        return Card(severity, "Reopen my work", raw, "")
     if source.startswith("hyprland"):
         if "invalid monitor / monitor doesn't exist" in low:
             return Card("bad", label, "No screen that way, bro.",
@@ -206,6 +213,15 @@ def friendly(event):
     if source == "kickflip" and raw == "window-moved":
         return Card(severity, label, "Your window moved one desktop over",
                     "Press Super + Shift + Left to carry it back.")
+    if source == "sign-in":
+        outcomes = {
+            "retried": ("Sign-in worked on the second try", "BrOS restarted the sign-in screen for you."),
+            "previous": ("BrOS started a previous system", "Sign-in stalled twice. This recovery is for one boot."),
+            "manual": ("Sign-in is working again", "BrOS couldn’t start sign-in on your last try."),
+            "interrupted": ("Sign-in is working now", "The last startup ended before BrOS could confirm sign-in."),
+        }
+        if raw in outcomes:
+            return Card(severity, label, *outcomes[raw])
     if source == "bro" and "bouncer" in low and ("lock the screen" in low or "no other locker" in low):
         return Card("bad", label, "The screen couldn’t lock", "Run bro doctor to check Bouncer.")
     if source == "bro" and severity != "good" and MISSING_FILE.search(raw):
@@ -215,6 +231,10 @@ def friendly(event):
         return Card(severity, label, "Your desktop notices are ready",
                     "Dismiss one with the × button, or let it fade out.")
     if severity == "good" and (summary := plain_summary(raw)):
+        if source == "shortcuts":
+            title, stop, explanation = summary.partition(". ")
+            if stop and explanation:
+                return Card(severity, label, title, explanation)
         return Card(severity, label, summary, "")
     return Card(severity, label, "That move didn’t finish" if severity != "good" else "BrOS update",
                 "Run bro notices log for details.")

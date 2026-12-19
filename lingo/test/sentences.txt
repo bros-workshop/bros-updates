@@ -20,6 +20,8 @@ what changed|bro changes
 undo that|bro undo
 where is the config for the bar|bro where config for the bar
 what does super g do|bro what super+g
+what does super slash do|bro what 'super+?'
+what does super question mark do|bro what 'super+?'
 do you even lift|bro lift
 spot me|bro spot
 what's my rig|bro rig
@@ -38,6 +40,7 @@ i am left handed|bro cursor --goofy --save
 make wallpapers infinite|bro set wallpaper mode continuation
 make wallpapers one picture|bro set wallpaper single
 different wallpaper on each desktop|bro set wallpaper mode variants
+make the bar match the deck|bro set style palette deck
 give me hearts for the battery|bro set bar hearts
 make the cursor goofy|bro cursor --goofy --save
 bigger cursor|bro cursor size bigger
@@ -56,8 +59,39 @@ only shuffle orbit and warp at boot|bro set boot rotation orbit,warp
 make the screen sleep after 2 minutes|bro set saver ac.screen-off 120
 put the computer to sleep after 15 minutes on battery|bro set saver battery.suspend 900
 show me my idle timings|bro zone get
-show me around|bro welcome
+show me around|bro tutorial house
+take the tour|bro welcome
 make the tutorial slower|bro set tutorial relaxed
 skip my turns in the tutorial|bro set tutorial turns off
 make the tutorial faster|bro set tutorial quick
 let me try things in the tutorial|bro set tutorial turns on
+dark mode|bro set style color-scheme dark
+make the apps dark|bro set style color-scheme dark
+light mode|bro set style color-scheme light
+calm cursor|bro set cursor chill
+let the cursor dance|bro set cursor full
+still cursor|bro set cursor still
+let the cursor be big on displaylink|bro set cursor displaylink-cap false
+cap the cursor on displaylink|bro set cursor displaylink-cap true
+glass icons|bro set style glass
+candy icons|bro set style candy
+see through apps|bro set style gtk-glass true
+solid apps|bro set style gtk-glass false
+apps follow the deck colors|bro set style colors deck
+let noctalia color my apps|bro set style noctalia
+ui font inter|bro set style font-ui inter
+terminal font hack|bro set style font-mono hack
+glitch in the mix|bro set fx glitch-opt-in true
+keep glitch out of the mix|bro set fx glitch-opt-in false
+fill the gap faster|bro set fx neighbor-delay 0.4
+wait longer before filling the gap|bro set fx neighbor-delay 1.8
+burn in spirit|bro set fx spirit
+random open weights stardust|bro set fx random-open stardust
+random close weights burn|bro set fx random-close burn
+private lock screen|bro lock private
+set Little Bro bubble style to glass cartridge|bro set desktop-pet glass-cartridge
+make Little Bro's bubble pixel|bro set desktop-pet cartridge
+use glass for Little Bro’s speech bubble|bro set desktop-pet glass
+set lil bro speech bubble to pocket prism|bro set desktop-pet pocket-prism
+show Little Bro’s name|bro set desktop-pet speaker-name true
+hide Little Bro nameplate|bro set desktop-pet speaker-name false

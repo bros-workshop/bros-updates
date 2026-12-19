@@ -35,6 +35,13 @@ def package(directory, filename, name, depends=(), provides=(), arch="x86_64", f
             member = tarfile.TarInfo(path)
             member.size, member.mode = len(data), 0o755
             tar.addfile(member, io.BytesIO(data))
+        if name == "fixture-tool":
+            helper = tarfile.TarInfo("usr/lib/restricted-helper")
+            helper.mode, helper.size = 0o4350, 1
+            tar.addfile(helper, io.BytesIO(b"x"))
+            alias = tarfile.TarInfo("usr/share/license-link")
+            alias.type, alias.linkname = tarfile.SYMTYPE, "/usr/share/licenses"
+            tar.addfile(alias)
         link = tarfile.TarInfo(f"usr/share/{name}.lnk")
         link.type, link.linkname = tarfile.SYMTYPE, f"../bin/{name}"
         tar.addfile(link)
@@ -86,6 +93,12 @@ def main():
         with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
             members = tar.getmembers()
             names = [m.name for m in members]
+            check(tar.getmember("usr/lib/restricted-helper").mode == 0o4350 and
+                  tar.extractfile("usr/lib/restricted-helper").read() == b"x", "preserve unreadable helper mode")
+            check(tar.getmember("usr/share/license-link").linkname == "/usr/share/licenses",
+                  "absolute license symlink preserved")
+            check({"etc/pacman.d/gnupg", "etc/pacman.d/hooks", "var/cache/pacman/pkg", "var/log"} <= set(names),
+                  "offline pacman paths exist")
             check(names == sorted(names), "members sorted")
             check({m.mtime for m in members} == {int(EPOCH)} and {(m.uid, m.gid, m.uname, m.gname) for m in members} == {(0, 0, "", "")},
                   "fixed mtime and owners")
@@ -139,7 +152,7 @@ def main():
         check("march" in refuses("-march=native", tmp / "o7", conf=native), "native message")
         # The pinned configuration passes and the seeded pins are well formed.
         seeded = [line.split()[1] for line in (PINS / "SHA256SUMS").read_text().splitlines()]
-        check(len(seeded) == 7 and all("v3" not in n and "v4" not in n for n in seeded), "seeded pins are generic")
+        check(len(set(seeded)) == 10 and all(n.endswith(("-any.pkg.tar.zst", "-x86_64.pkg.tar.zst")) for n in seeded), "seeded pins are generic")
     print(f"{checks - failures} of {checks} checks passed")
     return 1 if failures else 0
 

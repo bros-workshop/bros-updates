@@ -21,7 +21,7 @@ comps=$(bro_installed_components 2>/dev/null | sed 's#.*/##' | xargs || true)
 level=$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$HYPRBRO_SEND")
 deck=$(cat "$HYPRBRO_STATE/longboard/current" 2>/dev/null || echo '?')
 tier=$(bro_rig '.tier' '?')
-if [ -n "$bv" ]; then ident="$pretty — ID $id, ID_LIKE ${like:-none} (unchanged, so pacman, dkms & co. see the base)"
+if [ -n "$bv" ]; then ident=BrOS
 else ident="$pretty (not branded — bro install --brand puts BrOS in os-release)"; fi
 update_source=$(jq -r '.source // ""' "$HYPRBRO_CONFIG/updates/config.json" 2>/dev/null || true)
 update_channel=$(jq -r '.channel // "stable"' "$HYPRBRO_CONFIG/updates/config.json" 2>/dev/null || true)
@@ -34,6 +34,7 @@ if [ "${1:-}" = --json ]; then
           components: ($comps | split(" ") | map(select(. != ""))), send: $level, deck: $deck, rig_tier: $tier}'
     exit 0
 fi
+case "$host" in cachyos | archlinux | localhost | linux | "") host="(no personal name yet)" ;; esac
 key=""
 [ "$display" = "$v" ] || key=" (v$v)"
 echo "BrOS ${display:-?}$key${c:+ \"$c\"} — the OS. HyprBro is its desktop layer."
@@ -41,10 +42,11 @@ printf '  %-10s %s\n' \
     HyprBro "$hb  ($HYPRBRO_ROOT)" \
     system "$ident" \
     Hyprland "$hl" \
-    kernel "$kern (CachyOS's own; BrOS doesn't fork the kernel — docs/BrOS.md)" \
+    kernel "Linux ${kern/-cachyos/}" \
     desktop "${comps:-nothing installed yet} " \
     vibe "deck $deck · Send $level · rig $tier" \
     machine "$host" \
     updates "$update_channel · ${update_source:-no update source yet}"
+echo "  Built on Arch Linux with software from CachyOS, Hyprland, Limine and other open source projects."
 # an installer's default name only (a name someone picked stays theirs)
-case "$host" in cachyos* | archlinux | localhost | linux | "") echo "  (no name yet: sudo hostnamectl hostname <yours> — BrOS suggests bro-<you>)" ;; esac
+case "$host" in "(no personal name yet)") echo "  (no name yet: sudo hostnamectl hostname <yours> — BrOS suggests bro-<you>)" ;; esac

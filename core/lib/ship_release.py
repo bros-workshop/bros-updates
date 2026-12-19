@@ -13,7 +13,7 @@ import tempfile
 
 from update import (OID, ORIGIN_FILE, REPO, STATE, TRUST, UpdateError, git, lock, package_manifest, read,
                     release_source_migration, release_version, remote_git, run, save, signed_origin, write)
-from fixed_release import HOUSE_DIRECTORY, house_rows
+from fixed_release import HOUSE_DIRECTORY, check_boot_signer_files, house_rows
 from fixed_release_adopter import load_json
 
 SHA = re.compile(r"[0-9a-f]{64}")
@@ -83,12 +83,18 @@ def artifact(name, sha256, source, tag, size, *, upload):
 
 def house_artifacts(head):
     manifest = blob(head, "core/update/fixed-release.json", limit=65536)
+    # A corresponding-source archive may travel as a pinned release attachment
+    # (core/update/publish-assets.json) instead of inside the release commit.
+    attached = blob(head, PUBLISH_PINS)
+    attached = {row.get("name"): row for row in json.loads(attached) if isinstance(row, dict)} if attached else {}
     pins = {}
     for entry in house_rows(json.loads(manifest) if manifest else {}).values():
         for directory, item, name in (("packages", entry["package"], entry["package"]["filename"]),
                                       ("sources", entry["source"], entry["source"]["name"])):
             path = f"{HOUSE_DIRECTORY}/{directory}/{name}"
             pin = {key: item[key] for key in ("sha256", "size")}
+            if directory == "sources" and attached.get(name) == {"name": name, **pin}:
+                continue
             insist(path not in pins or pins[path] == pin, f"Conflicting house artifact pin at {path}.")
             pins[path] = pin
     return pins
@@ -228,16 +234,20 @@ def check_root_hook_generation(parent, head):
     """Compare immutable trees, including modes. A desktop install skips root hooks."""
     def hooks(revision):
         result = set()
+        modes = {}
         for row in git("ls-tree", "-rz", revision).stdout.split("\0"):
             if not row:
                 continue
             entry, path = row.split("\t", 1)
+            modes[path] = entry.split()[0]
             if path.count("/") == 2 and path.endswith("/hooks/install-root"):
                 executable = entry.startswith("100755 blob ")
                 if revision == head:
                     insist(executable, f"Make {path} a regular executable file before cutting this release.")
                 if executable:
                     result.add(path)
+        if revision == head and "core/hooks/install-root" in result:
+            check_boot_signer_files(modes, insist)
         return result
 
     changed = hooks(parent) ^ hooks(head)
@@ -416,10 +426,16 @@ def stream_hash(command, asset, message, *, env=None):
         raise UpdateError(message) from error
 
 
-def verify_draft_asset(plan, name, uploaded, expected):
+def verify_draft_asset(plan, name, uploaded, expected, *, is_draft):
     asset_id = uploaded.get("id")
+    url = uploaded.get("browser_download_url")
+    # Before the tag exists, GitHub assigns a temporary path to a draft.
+    # Only the tag segment can vary. Never download from this metadata URL.
+    prefix = f"{PREFIX}{plan['slug']}/releases/download/"
+    temporary = (is_draft and isinstance(url, str) and
+                 re.fullmatch(re.escape(prefix) + r"untagged-[0-9a-f]{20}/" + re.escape(name), url))
     insist(type(asset_id) is int and asset_id > 0 and uploaded.get("size") == expected["size"]
-           and uploaded.get("state") == "uploaded" and uploaded.get("browser_download_url") == expected["url"],
+           and uploaded.get("state") == "uploaded" and (url == expected["url"] or temporary),
            f"The draft attachment {name} differs from the publisher plan.")
     fingerprint = uploaded.get("digest")
     if fingerprint:
@@ -549,6 +565,8 @@ class Publisher:
             insist(existing and existing.get("id") == self.state.get("draft_id"), "The verified release has moved.")
             published, expected = draft_fields(plan, existing, self.notes, is_draft=False)
             insist(published.keys() == expected.keys(), "The verified release attachment set has changed.")
+            for name, asset in expected.items():
+                verify_draft_asset(plan, name, published[name], asset, is_draft=False)
             return
         with self.phase("running the isolated preflight"):
             inputs = preflight_key(plan)
@@ -583,7 +601,7 @@ class Publisher:
             self.mark(draft_id=existing["id"])
             for name, asset in expected.items():
                 if name in uploaded:
-                    verify_draft_asset(plan, name, uploaded[name], asset)
+                    verify_draft_asset(plan, name, uploaded[name], asset, is_draft=is_draft)
                     continue
                 insist(is_draft and not self.state.get("pushed"), f"The attachment {name} is missing after the push.")
                 path = self.root / "assets" / name
@@ -592,7 +610,7 @@ class Publisher:
                 refreshed = api(plan["slug"], f"releases/{existing['id']}")
                 refreshed_assets, _ = draft_fields(plan, refreshed, self.notes, is_draft=True)
                 insist(name in refreshed_assets, f"The uploaded attachment {name} is missing from the draft.")
-                verify_draft_asset(plan, name, refreshed_assets[name], asset)
+                verify_draft_asset(plan, name, refreshed_assets[name], asset, is_draft=True)
         if not self.state.get("pushed"):
             with self.phase("atomically pushing the exact commit and tag"):
                 remote_refs(plan, self.sandbox)
@@ -616,6 +634,8 @@ class Publisher:
                 published = api(plan["slug"], f"releases/{existing['id']}")
                 assets, expected = draft_fields(plan, published, self.notes, is_draft=False)
                 insist(assets.keys() == expected.keys(), "The public release attachment set has changed.")
+                for name, asset in expected.items():
+                    verify_draft_asset(plan, name, assets[name], asset, is_draft=False)
                 self.mark(published=True)
         with self.phase("verifying the anonymous tag signature and all attachments"):
             verify_anonymous(plan, local, self.notes, self.sandbox)

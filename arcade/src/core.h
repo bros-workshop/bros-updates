@@ -39,10 +39,11 @@ typedef struct {
     float mouse_x;             // pointer x in game-normalized units (0..1 of the play area), <0 = none
     bool mouse_moved;
     bool click;
+    float stick_x, stick_y;   // continuous movement, independent of menu direction
 } Input;
 
 // ---- game events → shell (sound, shake, popups) ----
-enum { EV_NONE, EV_EAT, EV_BONUS, EV_DIE, EV_LEVEL, EV_POWER, EV_HIT, EV_BREAK, EV_TURN, EV_WRAP, EV_FLIP, EV_BUST, EV_LIFE, EV_OVER };
+enum { EV_NONE, EV_EAT, EV_BONUS, EV_DIE, EV_LEVEL, EV_POWER, EV_HIT, EV_BREAK, EV_TURN, EV_WRAP, EV_FLIP, EV_BUST, EV_LIFE, EV_OVER, EV_CAST, EV_STASH };
 typedef struct { int type; float x, y; int value; } Event;
 #define EV_MAX 32
 typedef struct { Event e[EV_MAX]; int n; } Events;

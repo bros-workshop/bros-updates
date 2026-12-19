@@ -1,22 +1,43 @@
 .pragma library
 const groups = ["Look","Motion","Shell","Sound","System"]
-const areas = {
-    longboard:["Look","Decks","LongBoard","palette"], wallpapers:["Look","Wallpapers","LongBoard","wallpaper"],
-    windows:["Look","Windows","","windows"],fonts:["Look","Fonts and icons","Fit","brush"],fit:["Look","Cursor","Fit","cursor"],cursor:["Look","Cursor","Fit","cursor"],fluid:["Look","Plasma","Fluid","water"],
-    drip:["Motion","Effects","Drip","flame"],kickflip:["Motion","Cube","Kickflip","cube"],zone:["Motion","Screensaver","Zone","moon"],
-    topshelf:["Shell","Bar","Top Shelf","layout-navbar"],bouncer:["Shell","Lock screen","Bouncer","lock"],peaceout:["Shell","Power menu","Peace Out","power"],
-    dropin:["Shell","Boot","Drop In","rocket"],boombox:["Sound","Sounds","Boombox","wave-sine"],
-    lingo:["System","Terminal","Lingo","terminal"],core:["System","Updates","Core","cog"],send:["System","Power saving","Send","bolt"]
-}
 const featuredOptions = {
     longboard: "name",
     wallpapers: "wallpaper.deck",
+    topshelf: "meter_layout",
     drip: "open_pool",
     bouncer: "background",
     boombox: "pack",
-    fit: "look"
+    fit: "look",
+    bruddy: "enabled"
 }
-function info(p) {return areas[p.id] || ["System",p.title||"", "",p.icon||"cog"]}
+function info(p) {
+    const nav = p.navigation || {}
+    return [nav.group || "System", nav.title || p.title || "", nav.subtitle || "", nav.icon || p.icon || "cog"]
+}
+function title(brand, subtitle) {
+    return subtitle && subtitle !== brand ? brand + " · " + subtitle : brand
+}
+function pageTitle(page) {
+    const [, brand, subtitle] = info(page)
+    return title(brand, subtitle)
+}
+// The setting a page opens on.
+function pageOption(p) {
+    const all = [].concat(...(p.sections || []).map(s => s.options || []))
+    return all.find(o => o.key === (featuredOptions[p.id] || p.main_controls?.[0])) || all.find(o => optionVisible(p, o)) || null
+}
+function searchKey(value) {
+    // Match Wi-Fi, wifi and Wi Fi, including nonbreaking hyphens in copied names.
+    const text = String(value || "").trim().toLowerCase()
+    return text.replace(/[\s_\u2010\u2011-]+/g, "") || text
+}
+function matchRank(p, query) {
+    // Page labels outrank incidental mentions in the help for another control.
+    const name = info(p)
+    const terms = [name[1], name[2], name[1] + " " + name[2], p.title, p.id]
+        .concat(p.navigation?.aliases || []).map(searchKey)
+    return terms.includes(query) ? 2 : terms.some(term => term.includes(query)) ? 1 : 0
+}
 function sorted(pages) {return pages.slice().sort((a,b)=>groups.indexOf(info(a)[0])-groups.indexOf(info(b)[0]) || (a.order||0)-(b.order||0))}
 function label(v) {return String(v??"").replace(/\bcrt\b/gi,"CRT")}
 function currentChoice(o) {
@@ -33,4 +54,18 @@ function currentLabel(o) {
     if(Array.isArray(o.current)&&o.current.length>1)return o.current.length+" selected"
     if(typeof o.current==="boolean")return o.current?"On":"Off"
     return label(currentChoice(o)?.label??o.current)+(o.unit||"")
+}
+
+// Dependent controls retain their saved choice while their parent is inactive.
+function optionVisible(page, option) {
+    const rule = option.visible_when
+    if (!rule) return true
+    for (const group of page.sections || []) {
+        const parent = (group.options || []).find(o => o.key === rule.key)
+        if (parent) {
+            const current = parent.current ?? parent.default
+            return Array.isArray(rule.values) ? rule.values.includes(current) : current === rule.value
+        }
+    }
+    return false
 }

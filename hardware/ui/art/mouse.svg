@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="384" viewBox="0 0 256 192">
+<defs>
+ <linearGradient id="shell" x1="0" y1="0" x2=".95" y2="1">
+  <stop stop-color="#27354c"/><stop offset=".2" stop-color="#607691"/><stop offset=".4" stop-color="#52627a"/><stop offset=".57" stop-color="#34435a"/><stop offset=".83" stop-color="#1d2b43"/><stop offset="1" stop-color="#0d1629"/>
+ </linearGradient>
+ <linearGradient id="flank" x1="0" y1="0" x2="1" y2=".15">
+  <stop stop-color="#070f1e"/><stop offset=".37" stop-color="#192536"/><stop offset=".61" stop-color="#3e5066"/><stop offset="1" stop-color="#101a2e"/>
+ </linearGradient>
+ <linearGradient id="key" x1="0" y1="0" x2=".65" y2="1">
+  <stop stop-color="#a7bcd4"/><stop offset=".2" stop-color="#71839c"/><stop offset=".84" stop-color="#334359"/><stop offset="1" stop-color="#24334c"/>
+ </linearGradient>
+ <linearGradient id="rim"><stop stop-color="#7a81fc"/><stop offset=".29" stop-color="#58fff5"/><stop offset=".6" stop-color="#5c91ff"/><stop offset=".83" stop-color="#db6fff"/><stop offset="1" stop-color="#ff5b91"/></linearGradient>
+ <linearGradient id="wheel"><stop stop-color="#070b18"/><stop offset=".3" stop-color="#25334e"/><stop offset=".7" stop-color="#485773"/><stop offset="1" stop-color="#0c172a"/></linearGradient>
+ <radialGradient id="shade"><stop stop-color="#020611" stop-opacity=".92"/><stop offset="1" stop-color="#020611" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="134" cy="163" rx="106" ry="24" fill="url(#shade)"/>
+<g transform="translate(-6 -2) rotate(32 130 98)">
+ <path d="M80 54Q88 21 109 16Q146 5 168 26Q186 47 189 99Q194 150 164 172Q127 195 92 174Q69 159 72 123Z" fill="#070e1a" stroke="#09101f" stroke-width="5"/>
+ <path d="M81 53Q82 127 106 149Q149 180 181 133L189 108Q194 148 166 171Q134 194 96 176Q70 158 72 121Z" fill="url(#flank)"/>
+ <path d="M82 56Q88 26 105 20Q132 9 156 18Q178 26 184 59Q193 101 187 130Q167 179 114 166Q81 156 81 107Z" fill="url(#shell)" stroke="#7084a4" stroke-width="1.6"/>
+ <path d="M83 54Q90 19 129 16L131 80L83 103Q79 83 83 54Z" fill="url(#key)" stroke="#a0b5cd" stroke-width="1.2"/>
+ <path d="M134 16Q174 12 183 58L187 94L136 78Z" fill="url(#key)" stroke="#879bb6" stroke-width="1.2"/>
+ <path d="M132 15L133 78L187 97M132 78L82 104" fill="none" stroke="#091221" stroke-width="4"/>
+ <path d="M83 107L131 82L187 100" fill="none" stroke="#8596b1" stroke-opacity=".56" stroke-width="1"/>
+ <path d="M81 83Q79 149 108 163Q154 187 183 142" fill="none" stroke="#050b18" stroke-width="8"/>
+ <path d="M81 83Q79 149 108 163Q154 187 183 142" fill="none" stroke="url(#rim)" stroke-width="3"/>
+ <path d="M83 122Q91 160 119 165Q150 173 173 154" fill="none" stroke="#89fffa" stroke-width=".8"/>
+ <rect x="119" y="26" width="26" height="47" rx="12" fill="#11192a" stroke="#7f92ad" stroke-width="1.5"/>
+ <rect x="123" y="28" width="18" height="39" rx="8" fill="url(#wheel)" stroke="#080e1c" stroke-width="2"/>
+ <path d="M125 34H139M124 38H140M124 42H140M124 46H140M124 50H140M124 54H140M125 58H139M127 62H137" fill="none" stroke="#050a17" stroke-width="2"/>
+ <path d="M122 36V57M142 36V57" stroke="#5ffbfa" stroke-width="1.8"/>
+ <path d="M125 84L133 80L141 83L140 97L133 101L126 97Z" fill="#111e32" stroke="#657890" stroke-width="1"/>
+ <path d="M128 87L137 86M129 91L136 91" stroke="#6de8ff" stroke-width="1.3"/>
+ <path d="M81 71L91 64L92 78L82 85ZM81 90L92 83L93 97L82 103Z" fill="#121d32" stroke="#91a5bd" stroke-width="1.2"/>
+ <path d="M89 126L93 114L96 130L106 144L99 142ZM164 113L179 105L179 116L171 134Z" fill="#17253c" opacity=".7"/>
+ <path d="M106 155Q135 168 161 151" fill="none" stroke="#657792" stroke-width="1"/>
+ <path d="M170 33Q186 51 186 90" stroke="#bdcde0" opacity=".6" fill="none" stroke-width="1.2"/>
+</g></svg>

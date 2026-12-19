@@ -109,4 +109,41 @@ LUA
 res=$(HYPRBRO_HYPR="$W/cfg" lua5.5 "$W/probe.lua" "$R/hypr/hyprbro.lua" 2>&1)
 check "loader sees bro bail's marker (got: $res)" test "$res" = "true	nil"
 
+# The independent Pacer decision used to stay "skipped" after unbail.
+t_world pacer
+lib=$HOME/.local/lib/hyprbro/pacer
+mkdir -p "$lib" "$XDG_STATE_HOME/hypr-pacer" "$XDG_STATE_HOME/hyprbro/installed"
+echo 'skipped here' >"$XDG_STATE_HOME/hypr-pacer/session"
+touch "$lib/hypr-pacer-abc.so" "$XDG_STATE_HOME/hyprbro/installed/pacer"
+echo hypr-pacer-abc.so >"$lib/current"
+cp "$R/pacer/install/tested-minors" "$lib/"
+cp "$R/pacer/install/pacer-loader.lua" "$lib/loader.lua"
+"$R/pacer/hooks/install" --fragment
+cat >"$W/probe.lua" <<'LUA'
+local root = arg[1]
+local seen = 0
+hl = { plugin = {load = function() seen = seen + 1 end}, animation = function() end,
+       get_config = function() end, version = function() return "0.57.2" end }
+HyprBro = { paths_used = {lib = root}, plugin_path = function() return root .. "/pacer/hypr-pacer-abc.so" end }
+dofile(arg[2])
+assert(seen == 1)
+hl.version = function() return "0.99.0" end
+dofile(arg[2])
+assert(seen == 1)
+LUA
+export HYPRLAND_INSTANCE_SIGNATURE=here
+check "managed Pacer follows unbail while retaining its tested-minor guard" lua5.5 "$W/probe.lua" "${lib%/*}" "$XDG_CONFIG_HOME/hypr/hyprbro/40-pacer.lua"
+cat > "$W/stubs/notify-send" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >>"$CALLS"
+echo restore
+SH
+touch "$XDG_STATE_HOME/hyprbro/bailed"
+mkdir -p "$XDG_RUNTIME_DIR/hypr/here"
+(cd "$XDG_RUNTIME_DIR/hypr/here" && python3 -I -c 'import socket; socket.socket(socket.AF_UNIX).bind(".socket.sock")')
+HYPRBRO_NO_LIVE=0 HYPRBRO_HYPR_SIG=here "$R/bin/bro" session @effects effects >"$W/offer" 2>&1
+check "notification has an effects action" contains "$CALLS" "restore=Restore effects"
+check_not "action invokes unbail" test -e "$XDG_STATE_HOME/hyprbro/bailed"
+check_not "cleared stale same-session Pacer skip" test -e "$XDG_STATE_HOME/hypr-pacer/session"
+
 t_done

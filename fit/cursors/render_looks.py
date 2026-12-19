@@ -550,7 +550,7 @@ def stamp_for(deck, look, variant, sizes, lean, goofy, border_fps):
         with open(os.path.join(HERE, p), "rb") as f:
             h.update(f.read())
     h.update(json.dumps([P.key, look, variant, sizes, round(lean, 2), bool(goofy), border_fps,
-                         B.XCURSOR_SIZES]).encode())
+                         B.XCURSOR_SIZES, naming.hand_pointer(deck)]).encode())
     return h.hexdigest()[:16]
 
 
@@ -568,7 +568,8 @@ def build_look_theme(out_dir, theme_name, look, variant, sizes, deck_path, jobs=
     work = tempfile.mkdtemp(prefix="fit-looks-", dir=tmp_root)
     try:
         shape_list = S.make_set("sharp", lean, goofy)
-        args = [(s.name, sizes, variant, deck_path, work, lean, goofy, look, border_fps) for s in shape_list]
+        args = [(s.name, sizes, variant, deck_path, work, lean, goofy, look, border_fps)
+                for s in shape_list if not (naming.hand_pointer(deck) and s.name == "default")]
         rendered = {}
         if jobs <= 1:
             for a in args:
@@ -578,6 +579,8 @@ def build_look_theme(out_dir, theme_name, look, variant, sizes, deck_path, jobs=
             with ProcessPoolExecutor(max_workers=jobs) as ex:
                 for n, o in ex.map(_job, args):
                     rendered[n] = o
+        if naming.hand_pointer(deck):
+            B.use_open_hand(rendered, work, shape_list)
         stage = out_dir.rstrip("/") + ".hyprbro-new"
         if os.path.exists(stage):
             shutil.rmtree(stage)

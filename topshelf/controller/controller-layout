@@ -1,0 +1,299 @@
+#!/usr/bin/python -I
+# Root helper run by pkexec: saves a game controller's button layout, then asks hid-layout to apply it. Arguments:
+#   set KEY native|swap-ab|swap-both     undo KEY     all native|swap-ab|swap-both
+#   link KEY ALIAS                       unlink KEY ALIAS
+# KEY is bt:aa:bb:cc:dd:ee:ff or usb:VVVV:PPPP:SERIAL (lowercase hex; SERIAL may be empty). Anything else is refused.
+# The record and plain "key layout" map under /var/lib/bros-controller-layouts/current are published together.
+# Exit: 0 done, 1 refused or failed (reason on
+# stderr), 2 bad arguments, 3 saved but could not be applied right now.
+import ctypes, fcntl, json, os, re, stat, subprocess, sys
+from contextlib import contextmanager, ExitStack
+
+LOADER = "/usr/lib/hyprbro/hid-layout"
+LAYOUTS = ("native", "swap-ab", "swap-both")
+KEY = re.compile(r"bt:[0-9a-f]{2}(:[0-9a-f]{2}){5}|usb:[0-9a-f]{4}:[0-9a-f]{4}:[A-Za-z0-9._:-]{0,64}")
+
+
+class Refused(Exception):
+    pass
+
+
+# Never put personal state inside the root-hook snapshot restored by old releases.
+# "current" is always one directory, published with both the JSON record and the
+# HID loader's plain map. A failed save cannot expose half of a new revision.
+ROOT = "/"
+OWNER = 0
+DIR = "/var/lib/bros-controller-layouts"
+RECORD, MAP = "controller-layouts.json", "controller-layouts.map"
+LOCK = ".controller-layouts.lock"
+LIMIT = 1024 * 1024
+READ = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC
+
+
+def check(info, directory=False):
+    safe = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    if not safe or info.st_uid != OWNER or info.st_mode & 0o7022:
+        raise Refused("unsafe controller layout storage")
+
+
+def directory(stack, parent, name, create=False):
+    # Walk even the legacy path one component at a time. Never follow links.
+    created = False
+    if create:
+        try:
+            os.mkdir(name, 0o755, dir_fd=parent)
+            created = True
+        except FileExistsError:
+            pass
+    fd = os.open(name, READ | os.O_DIRECTORY, dir_fd=parent)
+    stack.callback(os.close, fd)
+    check(os.fstat(fd), True)
+    if created:
+        os.fchmod(fd, 0o755)
+        os.fsync(parent)
+    return fd
+
+
+@contextmanager
+def regular(parent, name, create=False):
+    flags = READ
+    if create:
+        flags |= os.O_CREAT
+    try:
+        check(os.stat(name, dir_fd=parent, follow_symlinks=False))
+    except FileNotFoundError:
+        if not create:
+            raise
+    with os.fdopen(os.open(name, flags, 0o600, dir_fd=parent), "rb") as stream:
+        check(os.fstat(stream.fileno()))
+        yield stream
+
+
+def read(parent, name):
+    with regular(parent, name) as stream:
+        value = stream.read(LIMIT + 1)
+        if len(value) > LIMIT:
+            raise Refused("controller layout storage is too large")
+        return value
+
+
+def unique(items):
+    if len(dict(items)) != len(items):
+        raise Refused("duplicate controller layout field")
+    return dict(items)
+
+
+def decode(raw):
+    try:
+        data = json.loads(raw.decode(), object_pairs_hook=unique)
+        if (not isinstance(data, dict) or set(data) != {"version", "controllers", "all"}
+                or type(data["version"]) is not int or data["version"] != 1
+                or data["all"] not in (None, *LAYOUTS) or not isinstance(data["controllers"], dict)):
+            raise ValueError
+        seen = set()
+        for key, entry in data["controllers"].items():
+            if (not isinstance(entry, dict) or set(entry) != {"aliases", "layout", "previous", "name"}
+                    or entry["layout"] not in LAYOUTS or entry["previous"] not in LAYOUTS
+                    or not isinstance(entry["name"], str) or len(entry["name"]) > 80
+                    or not isinstance(entry["aliases"], list)):
+                raise ValueError
+            for identity in [key, *entry["aliases"]]:
+                if not isinstance(identity, str) or not KEY.fullmatch(identity) or identity in seen:
+                    raise ValueError
+                seen.add(identity)
+        return data
+    except (ValueError, RecursionError) as err:
+        raise Refused("the saved controller layouts need repair") from err
+
+
+def map_bytes(data):
+    lines = [] if data["all"] is None else ["all " + data["all"]]
+    for key, entry in sorted(data["controllers"].items()):
+        lines.extend(k + " " + entry["layout"] for k in [key, *entry["aliases"]])
+    return "".join(line + "\n" for line in lines).encode()
+
+
+def legacy(stack, lib):
+    # Old helpers wrote the map first. Only a committed JSON record is authoritative.
+    try:
+        old = directory(stack, lib, "hyprbro")
+    except FileNotFoundError:
+        return None
+    names = os.listdir(old)
+    if LOCK in names:
+        lock = stack.enter_context(regular(old, LOCK))
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        names = os.listdir(old)
+    if MAP in names:
+        read(old, MAP)  # refuse links, devices and ambiguous map-only remnants
+        if RECORD not in names:
+            raise Refused("the old controller map has no saved layout record")
+    return decode(read(old, RECORD)) if RECORD in names else None
+
+
+def discard_staging(base):
+    # An interruption can leave the unfinished draft or the *previous* revision.
+    with ExitStack() as stack:
+        try:
+            pending = directory(stack, base, "pending")
+        except FileNotFoundError:
+            return
+        names = os.listdir(pending)
+        if set(names) - {RECORD, MAP}:
+            raise Refused("unexpected files in the controller staging directory")
+        for name in names:
+            check(os.stat(name, dir_fd=pending, follow_symlinks=False))
+        for name in names:
+            os.unlink(name, dir_fd=pending)
+    os.rmdir("pending", dir_fd=base)
+
+
+def exchange(base):
+    # Linux renameat2(RENAME_EXCHANGE) never detaches the live directory.
+    if ctypes.CDLL(None, use_errno=True).renameat2(base, b"pending", base, b"current", 2):
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+
+
+def publish(base, data, replace):
+    with ExitStack() as stack:
+        pending = directory(stack, base, "pending", create=True)
+        record = (json.dumps(data, indent=1, sort_keys=True) + "\n").encode()
+        for name, content in ((RECORD, record), (MAP, map_bytes(data))):
+            if len(content) > LIMIT:
+                raise Refused("controller layout storage is too large")
+            fd = os.open(name, os.O_WRONLY | os.O_NOFOLLOW | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=pending)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(content)
+                stream.flush()
+                os.fchmod(fd, 0o644)
+                os.fsync(fd)
+        os.fsync(pending)
+    if replace:
+        exchange(base)
+    else:
+        os.rename("pending", "current", src_dir_fd=base, dst_dir_fd=base)
+    os.fsync(base)
+    discard_staging(base)
+
+
+def update(argv=None):
+    """Install imports once. Never copy legacy state back over a newer choice on reapply."""
+    with ExitStack() as stack:
+        var = directory(stack, None, os.path.join(ROOT, "var"))
+        lib = directory(stack, var, "lib")
+        base = directory(stack, lib, os.path.basename(DIR), create=True)
+        if stat.S_IMODE(os.fstat(base).st_mode) != 0o755:
+            raise Refused("unsafe controller directory permissions")
+        lock = stack.enter_context(regular(base, LOCK, create=True))
+        if stat.S_IMODE(os.fstat(lock.fileno()).st_mode) != 0o600:
+            raise Refused("unsafe controller lock permissions")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            current = directory(stack, base, "current")
+        except FileNotFoundError:
+            current = None
+            data = legacy(stack, lib)
+        else:
+            if stat.S_IMODE(os.fstat(current).st_mode) != 0o755:
+                raise Refused("unsafe controller revision permissions")
+            if set(os.listdir(current)) != {RECORD, MAP}:
+                raise Refused("unexpected controller layout files")
+            for name in (RECORD, MAP):
+                if stat.S_IMODE(os.stat(name, dir_fd=current, follow_symlinks=False).st_mode) != 0o644:
+                    raise Refused("unsafe controller file permissions")
+            data = decode(read(current, RECORD))
+            if read(current, MAP) != map_bytes(data):
+                raise Refused("the controller layouts and map disagree")
+        discard_staging(base)
+        if argv is not None:
+            if data is None:
+                data = {"version": 1, "controllers": {}, "all": None}
+            change(data, argv)
+        if data is not None and (argv is not None or current is None):
+            publish(base, data, current is not None)
+        return data
+
+
+def owner(data, key):
+    """The saved controller that key is (or is linked to), or None."""
+    return next((k for k, e in data["controllers"].items() if key == k or key in e["aliases"]), None)
+
+
+def device_name(key):
+    """Name of the HID device that has this key right now, else ''. Read-only."""
+    base = "/sys/bus/hid/devices/"
+    try:
+        for sysname in os.listdir(base):
+            vals = dict(l.rstrip("\n").split("=", 1) for l in open(base + sysname + "/uevent") if "=" in l)
+            bus, vid, pid = (int(x, 16) for x in vals["HID_ID"].split(":"))
+            uniq = re.sub(r"[^A-Za-z0-9._:-]", "_", vals.get("HID_UNIQ", ""))
+            if (bus == 5 and key == "bt:" + uniq.lower()) or (bus == 3 and key == "usb:%04x:%04x:%s" % (vid, pid, uniq)):
+                return vals.get("HID_NAME", "")[:80]
+    except (OSError, KeyError, ValueError):
+        pass
+    return ""
+
+
+def effective(data, key):
+    k = owner(data, key)
+    return data["controllers"][k]["layout"] if k else data["all"] or "native"
+
+
+def change(data, argv):
+    cmd, args = argv[0], argv[1:]
+    ctl = data["controllers"]
+    if cmd == "all":
+        data["all"] = None if args[0] == "native" else args[0]
+        return
+    key = owner(data, args[0]) or args[0]
+    if cmd == "set":
+        e = ctl.setdefault(key, {"layout": effective(data, key), "name": "", "aliases": [], "previous": effective(data, key)})
+        if e["layout"] != args[1]:
+            e["layout"], e["previous"] = args[1], e["layout"]
+        e["name"] = device_name(key) or e["name"]
+    elif cmd == "undo":
+        if key not in ctl:
+            raise Refused("there is nothing saved for that controller to undo")
+        e = ctl[key]
+        e["layout"], e["previous"] = e["previous"], e["layout"]
+    elif cmd == "link":
+        if owner(data, args[1]) or args[1] == key:
+            raise Refused("that identity is already saved or linked to a controller; unlink it first")
+        e = ctl.setdefault(key, {"layout": effective(data, key), "name": device_name(key), "aliases": [], "previous": effective(data, key)})
+        e["aliases"].append(args[1])
+    else:  # unlink
+        if owner(data, args[1]) != args[0] or args[1] == args[0]:
+            raise Refused("that identity is not linked to that controller")
+        ctl[args[0]]["aliases"].remove(args[1])
+
+
+def parse(argv):
+    n = {"set": 3, "undo": 2, "all": 2, "link": 3, "unlink": 3}.get(argv[0] if argv else "")
+    ok = n == len(argv) and (argv[0] == "all" or KEY.fullmatch(argv[1]))
+    if argv[:1] in (["set"], ["all"]):
+        ok = ok and argv[-1] in LAYOUTS
+    if argv[:1] in (["link"], ["unlink"]):
+        ok = ok and KEY.fullmatch(argv[2]) is not None
+    return bool(ok)
+
+
+def main(argv):
+    if not parse(argv):
+        return 2
+    os.chdir("/")
+    os.umask(0o022)
+    update(argv)
+    try:
+        done = subprocess.run([LOADER, "apply"], env={"PATH": "/usr/bin"}, cwd="/", timeout=60)
+        return 0 if done.returncode == 0 else 3
+    except (OSError, subprocess.SubprocessError):
+        return 3
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as err:
+        print("controller-layout: %s" % err, file=sys.stderr)
+        sys.exit(1)

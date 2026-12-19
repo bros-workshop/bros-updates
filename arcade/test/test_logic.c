@@ -3,6 +3,7 @@
 #include "../src/night_logic.h"
 #include "../src/shatter_logic.h"
 #include "../src/skate_logic.h"
+#include "../src/survivors_logic.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -606,11 +607,399 @@ static void test_skate(void) {
     CHECK(s.r[0].len == l0 + 2 && s.r[1].len == l1 + 2, "overtime: both grow every step (%d->%d)", l0, s.r[0].len);
 }
 
-int main(void) {
+// Play a seeded circuit through the same pilot and input path used by the launcher.
+static int circuit(void) {
+    Survivors s;
+    sv_init(&s,7,SV_FIRE);
+    int seen=1<<s.world, cards=0, lucky=0, gates=0, active=0, dense=0;
+    for (int step=0;step<125000 && !s.outcome;step++) {
+        Events ev={0};
+        Input in=none();
+        if (s.picking==1) {
+            cards++;
+            CHECK(s.choices==3 || s.choices==4,"three or four choices");
+            CHECK(sv_weapon(s.offer[0]) && !sv_weapon(s.offer[1]),"weapon and item");
+            if (s.choices==4) {
+                lucky++;
+                CHECK(s.offer[3]==SV_SOUL+(int)s.world,"souvenir matches this world");
+            }
+            for (int i=0;i<s.choices;i++) for (int j=0;j<i;j++)
+                CHECK(s.offer[i]!=s.offer[j],"distinct upgrades");
+        }
+        if (s.gates==1) {
+            gates++;
+            CHECK(s.clock==gates*105*120,"door %d opened at tick %d",gates,s.clock);
+            for (int i=s.stage+1;i<SV_HEADS;i++)
+                CHECK(!(seen & (1<<s.route[i])),"unvisited destinations only");
+        }
+        if (s.gates==1 || s.picking==1) {
+            int tick=s.clock, hp=s.hp, foes=s.foes;
+            bool search=s.gates!=0;
+            in.pressed[ACT_A]=true;
+            sv_tick(&s,&in,&ev);
+            if (search) CHECK(s.gates==SV_SEARCH,"skipping the search cannot choose a door");
+            in=none();
+            for (int i=0;i<600;i++) sv_tick(&s,&in,&ev);
+            CHECK((s.gates || s.picking) && s.clock==tick && s.hp==hp && s.foes==foes,
+                  "a held hop cannot confirm and menus freeze the field");
+        }
+        int old=s.stage, gear[SV_CARDS];
+        if (s.gates) memcpy(gear,s.rank,sizeof gear);
+        if (!s.picking && !s.gates && !s.transition && !s.opening) active++;
+        sv_pilot(&s,&in);
+        sv_tick(&s,&in,&ev);
+        if (!s.gates && s.clock%SV_DURATION>=75*SV_HZ && !(s.clock%30)) {
+            int visible=0;
+            for (int i=0;i<s.foes;i++) {
+                SvPoint d=sv_sub(s.foe[i].pos,s.pos);
+                visible+=fabsf(d.x)<=750 && fabsf(d.y)<=375;
+            }
+            if (visible>100) dense|=1<<s.stage;
+        }
+        if (s.stage!=old) {
+            CHECK(s.head==SV_FIRE && !(seen&(1<<s.world)),"new world, same attack");
+            CHECK(!memcmp(gear,s.rank,sizeof gear),"gear carries across doors");
+            seen|=1<<s.world;
+        }
+    }
+    CHECK(dense==255,"all eight final waves put over 100 enemies on screen");
+    CHECK(s.outcome==1 && gates==7 && seen==255,"eight distinct wins");
+    CHECK(s.clock==100800 && active==s.clock,"840 active seconds, %d ticks",active);
+    CHECK(cards>15 && lucky>0 && lucky<cards,"run has both draws and a lasting build");
+    return s.score;
+}
+
+static void test_survivors(void) {
+    Events ev={0};
+    Survivors s;
+    for (int head=0;head<SV_HEADS;head++) {
+        sv_init(&s,9,head);
+        Input in=none();
+        for (int i=0;i<120;i++) { ev.n=0; sv_tick(&s,&in,&ev); }
+        CHECK(s.volley && (int)s.head==head && s.world==s.head,"automatic starter %s",sv_ids[head]);
+    }
+    sv_init(&s,7,SV_FIRE);
+    s.spawn_wait=s.reload=500;
+    s.foes=1;
+    s.foe[0].pos=(SvPoint){200,0};
+    Input still=none();
+    sv_tick(&s,&still,&ev);
+    CHECK(fabsf(s.foe[0].travel-(200-s.foe[0].pos.x))<.0001f,"stride tracks distance");
+    float travel=s.foe[0].travel;
+    s.foe[0].hold=10;
+    sv_tick(&s,&still,&ev);
+    CHECK(s.foe[0].travel==travel,"held enemy stops walking");
+    sv_init(&s,7,SV_RING);
+    for (int i=0;i<7;i++) {
+        s.clock=(i+1)*SV_DURATION-1;
+        s.immune=120;
+        s.transition=0;
+        SvHead next=s.route[i+(i<6?2:1)];
+        Input in=none();
+        for (int j=0;j<SV_DOORS;j++) { ev.n=0; sv_tick(&s,&in,&ev); }
+        CHECK(s.gates==SV_DOORS && s.clock==(i+1)*SV_DURATION,"search pauses clock");
+        in.pressed[ACT_RIGHT]=in.pressed[ACT_A]=true;
+        sv_tick(&s,&in,&ev);
+        CHECK(s.world==next && s.stage==i+1,"right door or only door at stage %d",i);
+    }
+    sv_init(&s,7,SV_FIRE);
+    s.hp=80;
+    s.foes=0; s.spawn_wait=2*SV_HZ;
+    s.rank[SV_REGEN]=3;
+    Input dash=none();
+    dash.held[ACT_RIGHT]=dash.pressed[ACT_A]=true;
+    for (int i=0;i<SV_HZ;i++) {
+        ev.n=0;
+        sv_tick(&s,&dash,&ev);
+        dash.pressed[ACT_A]=false;
+        if (i<SV_SAFE) CHECK(s.safe && s.immune,"visible dash protection");
+        if (i==SV_DASH-1) CHECK(fabsf(s.pos.x-290)<1,"dash range");
+    }
+    CHECK(!s.safe && s.hp==81 && s.cooldown<2*SV_HZ,"moving heal and faster recovery");
+    sv_init(&s,7,SV_RING);
+    s.clock=47*SV_HZ;
+    s.foes=0;
+    s.spawn_wait=s.reload=500;
+    for (int i=0;i<170;i++) {
+        Input idle=none();
+        ev.n=0;
+        sv_tick(&s,&idle,&ev);
+        if (i==110) CHECK(s.foe[0].action && !s.shots,"miniboss signals before firing");
+    }
+    CHECK(s.foe[0].kind==SV_MINI && s.foe[0].recovery && s.shots==5 && s.shot[0].kind==SV_HOSTILE &&
+          sv_sq(s.shot[0].vel)<120*120,"slow spreading volley");
+    for (int pad=0;pad<2;pad++) {
+        sv_init(&s,7,SV_FIRE);
+        s.clock=12*SV_HZ;
+        s.hp=60;
+        s.foes=0;
+        s.spawn_wait=4*SV_HZ;
+        Input idle=none();
+        sv_tick(&s,&idle,&ev);
+        s.pos=s.pad[pad];
+        for (int i=0;i<SV_HZ;i++) { ev.n=0; sv_tick(&s,&idle,&ev); }
+        CHECK(!s.window && s.score==250 && s.hp==(pad?60:78) && !!s.boon==pad,
+              "exactly one reward at the crossroads");
+    }
+    for (int dodge=0;dodge<2;dodge++) {
+        sv_init(&s,7,SV_RING);
+        s.clock=83*SV_HZ;
+        s.foes=0;
+        s.spawn_wait=s.reload=500;
+        for (int i=0;i<210;i++) {
+            Input idle=none();
+            idle.held[ACT_LEFT]=dodge && i>=100;
+            ev.n=0;
+            sv_tick(&s,&idle,&ev);
+            if (i==100) CHECK(s.slamming && s.next_fan<SV_WINDUP && s.hp==100,
+                              "slam locks the original target before damage");
+        }
+        CHECK(!s.slamming && (dodge?s.hp==100:s.hp<100),"guardian slam can be sidestepped");
+    }
+    sv_init(&s,7,SV_SUN);
+    for (int i=0;i<125000 && !s.outcome;i++) {
+        Input in=none();
+        in.pressed[ACT_A]=s.picking>=30 || s.gates>=SV_DOORS;
+        ev.n=0;
+        sv_tick(&s,&in,&ev);
+    }
+    CHECK(s.outcome<0 && !s.hp,"standing still is dangerous");
+    sv_init(&s,7,SV_RING);
+    s.foes=2;
+    s.spawn_wait=500;
+    for(int j=0;j<2;j++) {
+        s.foe[j].kind=j?SV_TANK:SV_MITE;
+        s.foe[j].pos=(SvPoint){j?48:-48,0};
+        s.foe[j].hp=100;
+    }
+    for(int j=0;j<11;j++) {
+        Input rest=none();
+        ev.n=0;
+        sv_tick(&s,&rest,&ev);
+    }
+    CHECK(s.foe[0].hp<s.foe[1].hp && s.foe[1].hp<100,"armor resists the Ring");
+    for (int head=0;head<SV_HEADS;head++) {
+        sv_init(&s,7,head);
+        CHECK(sv_weapon(sv_partner(head)) && sv_pair(&s,sv_partner(head)), "paired gear %s",sv_ids[head]);
+    }
+    s.rank[SV_SACK]=1;
+    CHECK(sv_pair(&s,SV_POLE),"gear pair");
+    for(int power=0;power<SV_POWERS;power++) {
+        sv_init(&s,7,SV_FIRE);
+        s.hp=50;
+        s.foes=1;
+        s.spawn_wait=s.reload=500;
+        s.foe[0].pos=(SvPoint){285,0};
+        s.supply[0]=(SvSupply){.type=power,.age=16};
+        s.supplies=1;
+        s.drop[0]=(SvDrop){{410,0},1,false};
+        s.drops=1;
+        Input in=none();
+        ev.n=0;
+        sv_tick(&s,&in,&ev);
+        CHECK(!s.supplies && s.notice && (int)s.last_power==power,"collect supply %d",power);
+        if(power==SV_MAGNET) CHECK(s.drop[0].pulled,"magnet reaches distant gems");
+        if(power==SV_SEND) CHECK(!s.foes,"Send clears the screen");
+        if(power==SV_HEART) CHECK(s.hp==82,"heart heals");
+        if(power==SV_RUSH) CHECK(s.rush==600,"speed duration");
+        if(power==SV_FREEZE) CHECK(s.foe[0].age==0 && s.freeze==360,"freeze pauses swarm");
+    }
+    sv_init(&s,7,SV_FIRE);
+    s.supply[0]=(SvSupply){.type=SV_SEND,.prop=true};
+    s.supplies=1;
+    Input smash=none();
+    smash.pressed[ACT_A]=true;
+    sv_tick(&s,&smash,&ev);
+    CHECK(s.supplies==1 && !s.supply[0].prop,"dash breaks prop before collection");
+    for (int skip=0;skip<2;skip++) {
+        sv_init(&s,7,SV_FIRE);
+        s.foes=1;
+        s.foe[0].kind=SV_MINI;
+        s.foe[0].hp=0;
+        s.spawn_wait=s.reload=500;
+        s.rank[SV_SACK]=1;
+        Input in=none();
+        ev.n=0;
+        sv_tick(&s,&in,&ev);
+        CHECK(s.treasure && !s.opening,"miniboss leaves chest on the ground");
+        s.pos=s.chest;
+        sv_tick(&s,&in,&ev);
+        CHECK(!s.treasure && s.opening && s.prizes>=1 && s.prizes<=3,"chest opens on contact");
+        int tick=s.clock, ranks=s.rank[SV_HEAD]+s.rank[SV_SACK];
+        CHECK(ranks==2+s.prizes,"only owned equipment upgraded");
+        in.pressed[ACT_A]=skip;
+        if(skip) { sv_tick(&s,&in,&ev); CHECK(s.opening==sv_land(s.prizes,s.prizes-1),"first press lands every reel"); }
+        for(int j=0;s.opening && j<850;j++) sv_tick(&s,&in,&ev);
+        CHECK(!s.opening && s.clock==tick && ranks==s.rank[SV_HEAD]+s.rank[SV_SACK],"opening pauses play and cannot roll twice");
+    }
+    sv_init(&s,7,SV_FIRE);
+    s.rank[SV_HEAD]=sv_cards[SV_HEAD].cap;
+    s.treasure=true;
+    s.chest=s.pos;
+    int capacity=s.maxhp;
+    sv_tick(&s,&still,&ev);
+    CHECK(s.opening && !s.rank[SV_MALLOW] && s.maxhp==capacity+10*s.prizes,"capped kit gains base health only");
+    for(int i=0;i<SV_FUSIONS;i++) {
+        SvHead original=i==SV_TETHER?SV_FIRE:i;
+        sv_init(&s,23,original);
+        const SvRecipe *r=&sv_recipes[i];
+        s.rank[r->first]=2;
+        s.rank[r->second]=1;
+        bool ready=false;
+        CHECK(!sv_ready(&s,i) && sv_match(&s,r->second,&ready)==r->first && ready,"last matching rank");
+        s.rank[r->second]=2;
+        CHECK(sv_ready(&s,i) && !s.fused,"no fusion without a Stash");
+        s.treasure=true; s.chest=s.pos; ev.n=0;
+        sv_tick(&s,&still,&ev);
+        CHECK(s.fused==(1<<i) && !s.rank[r->second] && s.head==original,"merge preserves Deck identity");
+        CHECK(i==SV_TETHER ? s.rank[SV_HEAD]==1 && s.tether_rank==2 && !s.rank[SV_POLE] : s.rank[SV_HEAD]==2,"one slot after fusion");
+        Input skip=none(); skip.pressed[ACT_A]=true;
+        sv_tick(&s,&skip,&ev);
+        CHECK(s.opening==SV_FINALE,"skip to fused result");
+        sv_tick(&s,&skip,&ev);
+        CHECK(!s.opening && !sv_ready(&s,i),"continue after fusion");
+    }
+    sv_init(&s,7,SV_RING);
+    s.rank[SV_HEAD]=s.rank[SV_POLE]=s.rank[SV_SACK]=2;
+    s.treasure=true; s.chest=s.pos; ev.n=0;
+    sv_tick(&s,&still,&ev);
+    CHECK(s.options==2 && !s.fused,"multiple matches wait for input");
+    Input pick=none(); pick.pressed[ACT_RIGHT]=pick.pressed[ACT_A]=true;
+    sv_tick(&s,&pick,&ev);
+    CHECK(s.fused==(1<<SV_TETHER) && s.rank[SV_HEAD]==2,"choose gear fusion");
+    // A full kit can roll immediate powers, never three identical HP awards.
+    for(int count=1;count<=3;count++) {
+        sv_init(&s,7,SV_FIRE);
+        for(int seed=1;;seed++) {
+            rng_seed(&s.loot,seed);
+            Rng copy=s.loot;
+            int roll=rng_int(&copy,20);
+            if((roll==0?3:roll<6?2:1)==count) break;
+        }
+        s.rank[SV_HEAD]=sv_cards[SV_HEAD].cap;
+        s.treasure=true; s.chest=s.pos;
+        ev.n=0;
+        sv_tick(&s,&still,&ev);
+        CHECK(s.prizes==count,"correct Stash tier");
+        if(count==1) CHECK(s.maxhp==110,"single max health");
+        else CHECK(s.maxhp==100 && s.freeze && s.rush && (count<3 || s.last_power==SV_SEND),"full kit gets powers");
+    }
+    SvBudget budget={0};
+    sv_budget(&budget,.1);
+    CHECK(!budget.lean,"one stall keeps full detail");
+    for(int j=0;j<35;j++) sv_budget(&budget,.03);
+    CHECK(budget.lean,"sustained slow frames reduce decoration");
+    for(int j=0;j<60;j++) sv_budget(&budget,1./60);
+    CHECK(budget.lean,"hold reduced detail during recovery");
+    for(int j=0;j<90;j++) sv_budget(&budget,1./60);
+    CHECK(!budget.lean,"restore decoration after sustained headroom");
+    int score=circuit();
+    CHECK(score>0 && score==circuit(),"deterministic tour score");
+}
+
+// Optional CSV pilot study. Start each world at rank three without level-up
+// choices. Floor powers and chest upgrades remain part of the run.
+static const int gear[]={SV_SACK,SV_PLANE_CARD,SV_LADDER_CARD,SV_POLE,SV_PENCIL};
+static const char *weapon_name(int i) {
+    if (i<0) return "-";
+    return i<SV_HEADS?sv_ids[i]:sv_cards[gear[i-SV_HEADS]].title;
+}
+static void trial(int a,int b,int seed,SvHead world,int fusion) {
+    Survivors s;
+    bool solo_gear=a>=SV_HEADS;
+    sv_init(&s,seed,solo_gear?SV_RING:a);
+    s.world=world;
+    s.rank[SV_HEAD]=solo_gear?0:3;
+    if (solo_gear) s.rank[gear[a-SV_HEADS]]=3;
+    if (b>=SV_HEADS) s.rank[gear[b-SV_HEADS]]=3;
+    if(fusion>=0) {
+        const SvRecipe *r=&sv_recipes[fusion];
+        s.rank[r->first]=s.rank[r->second]=3;
+        s.treasure=true;
+        s.chest=s.pos;
+    }
+    while (s.clock<SV_DURATION && !s.outcome && !s.gates) {
+        s.xp=0;
+        s.picking=0;
+        if (solo_gear) s.reload=500;
+        Input in=none();
+        Events ev={0};
+        sv_pilot(&s,&in);
+        sv_tick(&s,&in,&ev);
+    }
+    printf("%s,%s,%s,%d,%.0f,%d,%.3f,%d,%.0f\n",fusion<0?weapon_name(a):sv_recipes[fusion].name,weapon_name(b),
+           sv_ids[world],seed,s.dealt,s.kills,s.clock/(double)SV_HZ,s.taken,s.elite);
+    fflush(stdout);
+}
+static void weapon_matrix(void) {
+    enum { TOTAL=SV_HEADS+sizeof gear/sizeof *gear };
+    int seeds[]={7,23,91};
+    SvHead worlds[]={SV_FIRE,SV_CODE,SV_CATS};
+    puts("main,pair,world,seed,damage,kills,seconds,taken,elite");
+    for (int a=0;a<TOTAL;a++) for(int z=0;z<3;z++) {
+        if (a<SV_HEADS) for(int w=0;w<SV_HEADS;w++) trial(a,-1,seeds[z],w,-1);
+        else trial(a,-1,seeds[z],worlds[z],-1);
+    }
+    for (int a=0;a<TOTAL;a++) for (int b=SV_HEADS;b<TOTAL;b++)
+        if (b>a) for(int z=0;z<3;z++) trial(a,b,seeds[z],worlds[z],-1);
+}
+
+// A normal wave runs out of targets. Keep durable targets in three formations
+// to measure damage potential without the ceiling from killing the entire wave.
+static void fusion_matrix(void) {
+    puts("recipe,formation,seed,pair,fused");
+    for(int i=0;i<SV_FUSIONS;i++) for(int j=0;j<3;j++) for(int z=0;z<3;z++) {
+        int seed=(int[]){7,23,91}[z];
+        printf("%s,%d,%d",sv_recipes[i].name,j,seed);
+        for(int on=0;on<2;on++) {
+            Survivors s;
+            sv_init(&s,seed,i==SV_TETHER?SV_RING:i);
+            const SvRecipe *r=&sv_recipes[i];
+            s.rank[SV_HEAD]=0;
+            s.rank[r->first]=s.rank[r->second]=3;
+            s.foes=0;
+            s.spawn_wait=s.immune=9999;
+            s.treasure=on;
+            s.chest=s.pos;
+            Input in=none();
+            Events ev={0};
+            if(i==SV_TETHER) s.reload=9999;
+            sv_tick(&s,&in,&ev);
+            s.opening=0;
+            s.foes=j==0?9:j==1?45:88;
+            for(int n=0;n<s.foes;n++) {
+                float angle=seed+n*2.39996f;
+                float range=55+(n*83+seed)%(j==2?410:200);
+                s.foe[n]=(SvFoe){.kind=j?SV_MITE:SV_TANK,.pos=sv_mul(sv_axis(angle),range),
+                    .hp=100000,.maxhp=100000,.radius=j?12:22,.serial=n+1};
+            }
+            for(int t=0;t<720;t++) {
+                ev.n=0;
+                sv_tick(&s,&in,&ev);
+            }
+            printf(",%.0f",s.dealt);
+        }
+        puts("");
+    }
+}
+
+int main(int argc,char **argv) {
+    if(argc==2 && !strcmp(argv[1],"--survivors-evolved")) {
+        puts("main,pair,world,seed,damage,kills,seconds,taken,elite");
+        for(int i=0;i<SV_FUSIONS;i++) for(int w=0;w<SV_HEADS;w++)
+            for(int z=0;z<3;z++) trial(i,-1,(int[]){7,23,91}[z],w,i);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"--survivors-fusions")) { fusion_matrix(); return 0; }
+    if (argc==2 && !strcmp(argv[1],"--survivors-weapons")) {
+        weapon_matrix();
+        return 0;
+    }
     test_grind();
     test_night();
     test_shatter();
     test_skate();
+    test_survivors();
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
     return fails ? 1 : 0;
 }

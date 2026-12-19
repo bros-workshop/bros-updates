@@ -37,6 +37,23 @@ for clock in neon classic; do
     fi
 done
 
+# A swipe lock looks exactly like any other: no keyboard hint, ever. The slider still responds to custom words.
+if rt --only hud --name custom --slide-text "Welcome home" &&
+   rt --only hud --name swipe --swipe --slide-text "Welcome home" &&
+   rt --only hud --name other --swipe --slide-text "Another label" &&
+   ! same "$O/swipe.png" "$O/other.png" && cmp -s "$O/swipe.png" "$O/custom.png"; then
+    ok "swipe shows no keyboard hint and keeps personal words"
+else
+    bad "swipe draws something extra or lost the personal words"
+fi
+
+# An accepted swipe shines across the track like an accepted password.
+if rt --only swiped --swipe && ! same "$O/swiped-030.png" "$O/swiped-100.png" && ! same "$O/swiped-100.png" "$O/swiped-170.png"; then
+    ok "an accepted swipe sweeps light across the track"
+else
+    bad "an accepted swipe has no moving light"
+fi
+
 # --- 1. the copy presets: every state renders, and the two presets differ where the words are
 rt --only copy --name bro && rt --only copy --name plain --copy plain || bad "render-test copy failed: $(tail -2 "$SB/rt.err")"
 for st in slide prompt checking caps empty wrong tries cooldown; do

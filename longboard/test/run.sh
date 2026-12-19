@@ -43,7 +43,12 @@ cat >"$W/bin/noctalia" <<EOF
 echo "\$*" >>"$W/noctalia.log"
 case "\$*" in
   "msg status") echo '{"barVisible": true, "locked": false}' ;;
-  "msg config-get nightlight.enabled") echo true ;;
+  "msg afterglow-status")
+      if grep -q '^held_by = ' "$CF/noctalia/hyprbro.toml"; then
+          echo '{"held_by":"Business in the Front"}'
+      else
+          echo '{"held_by":""}'
+      fi ;;
   *) echo ok ;;
 esac
 EOF
@@ -99,6 +104,27 @@ t_cli() {
     check "rejected preset leaves the deck riding Pill" jq -e '._resolved.looks.shape == "pill"' "$ST/deck.json"
     check "every-deck preset respects deck validation" bash -c "! '$repo/bin/bro' window look --all glass clear --no-apply"
     check "failed every-deck preset saves no overrides" jq -e '.all.window == null' "$CF/hyprbro/deck-overrides.json"
+    local choice="$CF/hyprbro/deck-overrides.json" look="$repo/bin/bro"
+    "$BL" set window.glow false --no-apply >/dev/null 2>&1
+    "$BL" set --all window.border 3 --no-apply >/dev/null 2>&1
+    "$look" window look shape '{"group":"shape","deck":"hellfire","overrides":{"rounding":13}}' >/dev/null
+    check "Undo restores just the fields set before the preset" jq -e '
+        .decks.hellfire.window == {"rounding":13,"glow":false} and .all.window == {"border":3}' "$choice"
+    cp "$choice" "$W/before-invalid"
+    for bad in '{"group":"shape","deck":"hellfire","overrides":{"glow":true}}' \
+               '{"group":"shape","deck":"hellfire","overrides":{"rounding":NaN}}' \
+               '{"group":"shape","deck":"hellfire","overrides":{"rounding":999}}' \
+               '{"group":"shape","deck":"golden-era","overrides":{}}' \
+               '{"group":"glass","deck":"hellfire","overrides":{}}'; do
+        if "$look" window look shape "$bad" >/dev/null 2>&1; then no "accepted invalid window Undo"; fi
+        check "invalid window Undo preserved the previous settings" cmp "$choice" "$W/before-invalid"
+    done
+    "$look" window look shape default >/dev/null
+    check "reset inherits the shared border and leaves glow alone" jq -e '
+        .decks.hellfire.window == {"glow":false} and .all.window == {"border":3}' "$choice"
+    "$BL" unset window.glow --no-apply >/dev/null 2>&1
+    "$BL" unset --all window.border --no-apply >/dev/null 2>&1
+    "$look" window look shape pill >/dev/null
     "$repo/bin/bro" deck set palette.rainbow '"#ddeeff, #ffccdd"' >/dev/null 2>&1
     check "Customize color text saves an ordered list" jq -e '.palette.rainbow == ["#ddeeff", "#ffccdd"]' "$ST/deck.json"
     "$BL" unset palette.rainbow >/dev/null 2>&1
@@ -114,12 +140,12 @@ t_cli() {
     check "new: bad name refused" bash -c "! '$BL' new 'Bad Name'"
     # export / import
     (cd "$W" && "$BL" export sunset-cruise >/dev/null 2>&1)
-    check "export makes a .deck" test -s "$W/sunset-cruise.deck"
-    check "deck file holds wallpaper + preview" bash -c "tar tzf '$W/sunset-cruise.deck' | grep -q 'sunset-cruise/wallpaper.jpg' && tar tzf '$W/sunset-cruise.deck' | grep -q preview.webp"
-    "$BL" import "$W/sunset-cruise.deck" --as cruise2 >/dev/null 2>&1
+    check "old deck name exports the current .deck" test -s "$W/vaporwave.deck"
+    check "deck file holds wallpaper + preview" bash -c "tar tzf '$W/vaporwave.deck' | grep -q 'vaporwave/wallpaper.jpg' && tar tzf '$W/vaporwave.deck' | grep -q preview.webp"
+    "$BL" import "$W/vaporwave.deck" --as cruise2 >/dev/null 2>&1
     check "import --as" bash -c "'$BL' list | grep -q cruise2"
     check "imported deck rides" "$BL" ride cruise2
-    check "import twice refused" bash -c "! '$BL' import '$W/sunset-cruise.deck' --as cruise2"
+    check "import twice refused" bash -c "! '$BL' import '$W/vaporwave.deck' --as cruise2"
     check "preview (no tty) prints the look" bash -c "'$BL' preview hellfire | grep -q 'glass   blur kawase'"
     check "doctor ok" "$BL" doctor
     check "pick falls back to a prompt without a display" bash -c "echo 1 | env -u WAYLAND_DISPLAY -u DISPLAY '$BL' pick --ui auto"
@@ -130,6 +156,13 @@ t_cli() {
 t_live_fake() {
     echo "== live paths against fake hyprctl/noctalia"
     rm -f "$W/hyprctl.log" "$W/noctalia.log"
+    # Also work when requested on its own. Only our recording stand-ins
+    # may run in this scope, under the guard's private home.
+    [[ "$W" == "$HYPRBRO_TEST_SANDBOX/"* && -x "$W/bin/hyprctl" && -x "$W/bin/noctalia" ]] || { no "private test commands"; return 1; }
+    # A first ride creates both fragments and asks for a full reload.
+    # Prime them offline so this check always exercises a change of Deck.
+    HYPRBRO_NO_LIVE=1 "$BL" ride golden-era >"$W/prime.log" 2>&1 || { no "prime the Deck fragments"; return 1; }
+    local -x HYPRBRO_NO_LIVE=0
     export HYPRBRO_HYPR_SIG=fake_sig HYPRBRO_HYPRCTL="$W/bin/hyprctl" HYPRBRO_NOCTALIA="$W/bin/noctalia"
     "$BL" ride business >"$W/live.log" 2>&1
     check "hyprctl eval dofile(longboard fragment)" grep -q "^-i fake_sig eval dofile(.*$CF/hypr/hyprbro/20-longboard.lua" "$W/hyprctl.log"
@@ -137,11 +170,12 @@ t_live_fake() {
     check "hyprctl eval dofile(send fragment) after it" bash -c "grep -n eval '$W/hyprctl.log' | tail -1 | grep -q 80-send.lua"
     check "noctalia: wallpaper-set first (the store copy)" bash -c "grep -m1 -v -e status -e config-get '$W/noctalia.log' | grep -q '^msg wallpaper-set $HOME/.local/share/hyprbro/wallpapers/files/'"
     check "noctalia: custom palette selected" grep -q '^msg color-scheme-set custom hyprbro-business' "$W/noctalia.log"
-    check "noctalia: night light state saved, then off" bash -c "grep -q 'config-get nightlight.enabled' '$W/noctalia.log' && grep -q 'config-set nightlight.enabled false' '$W/noctalia.log' && grep -qx true '$ST/longboard/nightlight-before'"
+    check "Business holds Afterglow off" grep -qx 'held_mode = "off"' "$CF/noctalia/hyprbro.toml"
+    check "Business leaves the personal schedule alone" bash -c "! grep -q 'config-set nightlight' '$W/noctalia.log' && test ! -e '$ST/longboard/nightlight-before'"
     check "noctalia: transition set" grep -q 'config-set wallpaper.transition \[ "fade" \]' "$W/noctalia.log"
     : >"$W/noctalia.log"
     "$BL" ride golden-era >/dev/null 2>&1
-    check "leaving business restores the night light" grep -q 'config-set nightlight.enabled true' "$W/noctalia.log"
+    check "leaving Business removes the hold" bash -c "! grep -q '^held_' '$CF/noctalia/hyprbro.toml' && ! grep -q 'config-set nightlight' '$W/noctalia.log'"
     check "golden-era: wallpaper-derived colors" grep -q 'color-scheme-set wallpaper m3-tonal-spot' "$W/noctalia.log"
     check "night light state cleared" test ! -e "$ST/longboard/nightlight-before"
     # bailed: fragment written, no live eval
@@ -201,8 +235,31 @@ sys.exit(not (o['wallpapers']['mode']=='single' and o['wallpaper'].startswith('$
     check "the deck's own picture = no pick in the overrides" python3 -c "
 import json,sys; o=json.load(open('$CF/hyprbro/deck-overrides.json'))['decks'].get('golden-era',{}); sys.exit('wallpaper' in o)"
     check "unknown wallpaper refused (exit 2)" bash -c "'$BW' set 'no such picture' >/dev/null 2>&1; [ \$? = 2 ]"
+    "$BL" set window.rounding 21 --no-apply >/dev/null
     "$BW" undo >/dev/null 2>&1
     check "undo: the previous pick (Glacier) is back" bash -c "'$BW' | head -1 | grep -q Glacier"
+    local ov="$CF/hyprbro/deck-overrides.json"
+    cp "$ov" "$W/before-shared-art"
+    "$BW" set --every-deck "Night Drive" >/dev/null
+    "$BW" undo >/dev/null
+    check "one shared pick restored both layers" cmp "$W/before-shared-art" "$ov"
+    cp "$CF/hyprbro/wallpapers.json" "$W/preferences" 2>/dev/null || printf '{"version":1}\n' >"$W/preferences"
+    printf 'not json\n' >"$CF/hyprbro/wallpapers.json"
+    if "$BW" follow-deck off >/dev/null 2>&1; then no "unreadable library accepted an edit"; fi
+    check "unreadable wallpaper preferences remained intact" grep -qx 'not json' "$CF/hyprbro/wallpapers.json"
+    cp "$W/preferences" "$CF/hyprbro/wallpapers.json"
+    check "undo preserved a window change made afterwards" jq -e \
+        '.decks["golden-era"].window.rounding == 21' "$CF/hyprbro/deck-overrides.json"
+    "$BW" try "Night Drive" >/dev/null
+    "$BW" try infinite >/dev/null
+    "$BW" undo >/dev/null
+    check "one undo returns to the picture before the first try" bash -c "'$BW' | head -1 | grep -q Glacier"
+    "$BW" mode variants >/dev/null
+    "$BL" set wallpapers.mode continuation --no-apply >/dev/null
+    if "$BW" undo >/dev/null 2>&1; then no "a stale Undo replaced a later choice"; fi
+    check "undo refused a newer mode" jq -e '.decks["golden-era"].wallpapers.mode == "continuation"' \
+        "$CF/hyprbro/deck-overrides.json"
+    "$BW" mode single >/dev/null
     # a user-made set: three pictures -> variants, valid for Kickflip's walls contract
     "$BW" set "Glacier" "Night Drive" "mikes shot" --name "my three" >/dev/null 2>&1
     check "three pictures -> your set (variants), wallpapers.json cycle = 3 store copies" python3 -c "
@@ -272,18 +329,18 @@ t_release() {
     echo "== releases come and go, the pictures stay (bro release keeps current + previous)"
     export HYPRBRO_NO_LIVE=1
     local L="$W/lib/release" c
-    mkdir -p "$L/c1" "$CF/hyprbro"
-    for c in core longboard send; do cp -r "$repo/$c" "$L/c1/$c"; done
-    rm -rf "$L/c1/longboard/test" "$L/c1/longboard/shots"
-    ln -sfn c1 "$L/current"
+    mkdir -p "$L/111111111111" "$CF/hyprbro"
+    for c in core longboard send; do cp -r "$repo/$c" "$L/111111111111/$c"; done
+    rm -rf "$L/111111111111/longboard/test" "$L/111111111111/longboard/shots"
+    ln -sfn 111111111111 "$L/current"
     # infinite wallpapers on golden-era -> panels + the single picture all handed out
     printf '{"version":1,"all":{},"decks":{"golden-era":{"wallpapers":{"mode":"continuation"}}}}\n' >"$CF/hyprbro/deck-overrides.json"
     HYPRBRO_ROOT="$L/current" "$L/current/longboard/bin/bro-longboard" ride golden-era >"$W/rel.log" 2>&1
     check "ride from a release" grep -q "riding Golden Era" "$W/rel.log"
-    for c in c2 c3; do                       # two releases later the first one is pruned
+    for c in 222222222222 333333333333; do                       # two releases later the first one is pruned
         cp -r "$L/$(readlink "$L/current")" "$L/$c"; ln -sfn "$c" "$L/current"
     done
-    rm -rf "$L/c1" "$L/c2"
+    rm -rf "$L/111111111111" "$L/222222222222"
     python3 -I - "$ST" "$CF" "$L" >"$W/rel-paths.txt" <<'PY'
 import json, sys, tomllib, os
 st, cf, rel = sys.argv[1:4]
@@ -296,6 +353,15 @@ for p in paths:
 PY
     check "after two releases every handed-out path still resolves (deck, wallpapers.json, Noctalia)" bash -c "! grep -q '^DEAD' '$W/rel-paths.txt' && [ \$(grep -c '^ok' '$W/rel-paths.txt') -ge 8 ]"
     check "nothing handed out points into a release (only _resolved records where it came from)" bash -c "python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.pop(\"_resolved\"); sys.exit(\"/release/\" in json.dumps(d))' '$ST/deck.json' && ! grep -q '/release/' '$ST/wallpapers.json' '$CF/noctalia/hyprbro.toml'"
+    check "deck source, directory and wallpaper source map survive pruning via current" python3 -I - "$ST/deck.json" "$L/current" <<'PYTEST'
+import json, sys
+from pathlib import Path
+meta = json.loads(Path(sys.argv[1]).read_text())["_resolved"]
+sources = list(meta["wallpaper_sources"].values())
+assert sources
+for path in map(Path, [meta["dir"], meta["source"], *sources]):
+    assert path.is_relative_to(sys.argv[2]) and path.exists(), path
+PYTEST
     rm -f "$CF/hyprbro/deck-overrides.json"
     rm -rf "$W/lib"
     "$BL" ride golden-era >/dev/null 2>&1

@@ -1,6 +1,6 @@
 # Rain Check
 
-Root Access can write its phosphor glyphs down the desktop. Near streams run faster and end in bright heads. Smaller, softer streams drift behind them. A few characters in each tail turn over while the head moves on. The green blends the resolved accent and first rainbow color, the head from foreground, and the background from the deck.
+Hackerman can write its phosphor glyphs down the desktop. Near streams run faster and end in bright heads. Smaller, softer streams drift behind them. A few characters in each tail turn over while the head moves on. The green blends the resolved accent and first rainbow color, the head from foreground, and the background from the deck.
 
 `bro rain auto` follows the deck and Send. `bro rain still` keeps the original wallpaper. `bro rain status` reports that preference. With automatic rain selected, the floor, tunnel, custom pictures, potato rigs, Chill, Locked-in and Bail all show the static wallpaper. Each output follows its own active workspace.
 
@@ -36,7 +36,7 @@ frames=$(mktemp -d)
 rain/build/rain --selftest rain/build/atlas.bin "$frames" 20
 ```
 
-For the optional gallery, create the output directory in your checkout and run the screenshot generator. It uses FFmpeg, ImageMagick and the Root Access wallpaper.
+For the optional gallery, create the output directory in your checkout and run the screenshot generator. It uses FFmpeg, ImageMagick and the Hackerman wallpaper.
 
 ```sh
 cd rain

@@ -17,7 +17,7 @@
 //    same phase and never show a seam.
 //  * A border only counts if Hyprland would actually draw it: not a fullscreen window,
 //    not hidden behind one, not a no-border/decorate=false window, on a powered monitor,
-//    session not locked. When none is left the timer drops to a 2 Hz no-op poll;
+//    session not locked. When none is left only the idle-pause deadline remains;
 //    focus/workspace/fullscreen/config events wake it immediately.
 //  * If the built-in borderangle animation is enabled, Hyprland already rotates the
 //    border; the plugin then leaves that window alone instead of rotating twice.
@@ -51,7 +51,6 @@ using namespace Pacer;
 namespace {
     using FDraw = void (*)(CHyprBorderDecoration*, Render::CRenderContext&, PHLMONITOR, const float&, const Render::SWindowRenderPresentation&);
 
-    constexpr auto  IDLE_INTERVAL = std::chrono::milliseconds(500);
     constexpr float TAU           = 2.F * std::numbers::pi_v<float>;
 
     struct SBorderState {
@@ -63,7 +62,7 @@ namespace {
         float phase    = 0.F;   // radians
         bool  rotating = false; // apply `phase` in draw
 
-        bool  idle = true; // timer is on the slow poll
+        bool  idle = true; // no repeating border tick
 
         // stats for `hyprctl pacer`
         uint64_t ticks = 0, activeTicks = 0, rotatedDraws = 0;
@@ -122,6 +121,11 @@ namespace {
             ORIGINAL(self, ctx, std::move(mon), a, presentation);
             return;
         }
+
+        // DPMS wake, unlock and the end of a built-in animation can reveal a
+        // gradient without a focus change. Restart when it is actually drawn.
+        if (g.idle && !g.paused && cur.m_colors.size() >= 2)
+            Border::kick();
 
         const float   ROTATED = wrapAngle(cur.m_angle + g.phase);
         SAngleRestore restore{.cur = cur, .prev = prev, .curBase = cur.m_angle, .prevBase = prev.m_angle, .rotated = ROTATED};
@@ -423,8 +427,8 @@ namespace {
         });
     }
 
-    void arm(std::chrono::microseconds delay, bool idle) {
-        g.idle = idle;
+    void arm(std::chrono::microseconds delay) {
+        g.idle = false;
         if (g.timer)
             g.timer->updateTimeout(delay);
     }
@@ -493,10 +497,21 @@ namespace {
         return SECS > 0 && std::chrono::duration<double>(Time::steadyNow() - g.lastInput).count() > SECS;
     }
 
+    // CEventLoopTimer clears its deadline before calling tick. With no visible
+    // ring the one remaining deadline is the shared cursor/border idle signal.
+    // New input can move it later. Recheck then instead of rearming per event.
+    void waitForInputOrBorder(bool watchIdle) {
+        g.idle = true;
+        const auto secs = g_config.idlePauseSeconds->value();
+        if (watchIdle && secs > 0 && !g.paused) {
+            const auto due = g.lastInput + std::chrono::seconds(secs);
+            g.timer->updateTimeout(std::max(Time::steady_dur::zero(), due - Time::steadyNow()));
+        }
+    }
+
     void tick() {
         g.ticks++;
 
-        // housekeeping rides on this timer: it always runs (>= 2 Hz) while the plugin is loaded
         FrameCap::sync();
 
         const bool  ENABLED = g_config.enabled->value();
@@ -509,7 +524,7 @@ namespace {
                 damageMultiColorBorders(); // repaint once at the base angle
             }
             g.lastRotating = 0;
-            arm(IDLE_INTERVAL, true);
+            waitForInputOrBorder(false);
             return;
         }
 
@@ -522,7 +537,7 @@ namespace {
                 // one socket2 event per transition, so other components can share this idle signal
                 IPC::Socket2::sock()->postEvent({.event = "paceridle", .data = "1"});
             }
-            arm(IDLE_INTERVAL, true);
+            waitForInputOrBorder(false);
             return;
         }
 
@@ -533,7 +548,7 @@ namespace {
             const double SINCE    = std::chrono::duration<double>(Time::steadyNow() - g.lastCursor).count();
             const double DEADLINE = 1.25 * g.cursorInterval;
             g.cursorDeferred++;
-            arm(std::chrono::microseconds(sc<int64_t>((DEADLINE - SINCE) * 1e6) + 1000), false);
+            arm(std::chrono::microseconds(sc<int64_t>((DEADLINE - SINCE) * 1e6) + 1000));
             return;
         }
 
@@ -543,7 +558,7 @@ namespace {
             const double ELAPSED = std::chrono::duration<double>(Time::steadyNow() - g.lastAdvance).count();
             const double TAKEOVER = 1.25 / FPS;
             if (ELAPSED < TAKEOVER) {
-                arm(std::chrono::microseconds(sc<int64_t>((TAKEOVER - ELAPSED) * 1e6) + 1000), false);
+                arm(std::chrono::microseconds(sc<int64_t>((TAKEOVER - ELAPSED) * 1e6) + 1000));
                 return;
             }
         }
@@ -553,13 +568,15 @@ namespace {
 
         if (rotating) {
             g.activeTicks++;
-            arm(std::chrono::microseconds(1'000'000 / FPS), false);
+            arm(std::chrono::microseconds(1'000'000 / FPS));
         } else
-            arm(IDLE_INTERVAL, true);
+            waitForInputOrBorder(true);
     }
 }
 
 bool Border::init(std::string& err) {
+    // A reload may reuse the mapped library. Start with a fresh idle epoch.
+    g = {};
     const auto ADDR = findFunction("CHyprBorderDecoration4draw",
                                    "CHyprBorderDecoration::draw(Render::CRenderContext&, Hyprutils::Memory::CSharedPointer<Monitor::CMonitor>, float const&, "
                                    "Render::SWindowRenderPresentation const&)",
@@ -688,7 +705,7 @@ void Border::onInput() {
     g.paused = false;
     IPC::Socket2::sock()->postEvent({.event = "paceridle", .data = "0"});
     if (g.timer)
-        arm(std::chrono::microseconds(0), false);
+        arm(std::chrono::microseconds(0));
 }
 
 void Border::onRenderPre(PHLMONITOR mon) {
@@ -748,9 +765,9 @@ void Border::onCursorChanged() {
 }
 
 void Border::kick() {
-    // only wake the slow poll; a running 15 fps loop doesn't need it
+    // An active animation already has a tick scheduled.
     if (g.timer && g.idle)
-        arm(std::chrono::microseconds(0), false);
+        arm(std::chrono::microseconds(0));
 }
 
 std::string Border::status(bool json) {
@@ -764,7 +781,7 @@ std::string Border::status(bool json) {
                            g_tightDamages, g_exactDamages, g_bandOccluders, g_bandSkipped, g_fullDamages, g.synced, g.cursorSynced, g.cursorDeferred, g.cursorInterval * 1000.0);
 
     return std::format("border: {} fps={} period={:.2f}s rotating={} builtin={} timer={} ticks={} active_ticks={} rotated_draws={} phase={:.1f}deg damage={} (tight {} / exact {} / full {}) band occluders={} (skipped {}) synced={} (cursor {}, timer deferred to cursor {}, cursor interval {:.1f} ms)\n", ON ? "on" : "off", FPS,
-                       PERIOD, g.lastRotating, g.lastBuiltin, g.idle ? "idle(2Hz)" : "active", g.ticks, g.activeTicks, g.rotatedDraws, g.phase * 180.F / std::numbers::pi_v<float>,
+                       PERIOD, g.lastRotating, g.lastBuiltin, g.idle ? "idle" : "active", g.ticks, g.activeTicks, g.rotatedDraws, g.phase * 180.F / std::numbers::pi_v<float>,
                        (g_config.tightDamage && g_config.tightDamage->value()) ? "tight" : "full", g_tightDamages, g_exactDamages, g_fullDamages, g_bandOccluders, g_bandSkipped, g.synced, g.cursorSynced, g.cursorDeferred,
                        g.cursorInterval * 1000.0) +
         std::format("idle pause: {} ({}; {} pauses; cursor animation {}, held {} times)\n", g_config.idlePauseSeconds && g_config.idlePauseSeconds->value() > 0 ? std::format("after {} s", g_config.idlePauseSeconds->value()) : std::string("off"),

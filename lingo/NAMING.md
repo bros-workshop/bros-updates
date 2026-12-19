@@ -30,8 +30,14 @@ The tutorial guide and desktop pet use `tutorial_guide` and `desktop_pet` in
 [`core/product-names.json`](../core/product-names.json). Use `@tutorial_guide` and `@desktop_pet` as words
 in Lingo sentence patterns. In a sentence like `bro turn NAME on` or `bro bring NAME back`, the current
 name decides which character responds. For the guide this changes the Welcome preference. For the pet
-it changes desktop presence. Scripts can still use `bro bruddy get enabled` and `bro bruddy set enabled on`
-for the desktop pet. The stored Welcome guide remains `lilbro`. Big Bro remains reserved.
+it changes desktop presence. `bro little bro` opens the pet's settings and `bro set little bro ...` changes
+them. `bro bruddy` starts the tutorial, and `bro set bruddy on` or `off` picks the guide's voice. Neither
+name reaches the other character.
+
+Scripts use `bro desktop-pet get enabled` and `bro desktop-pet set enabled on`, named for the role so a
+rename never moves them. Saved choices keep their IDs: `bruddy.*` in `bruddy.json`, `bruddy-*` in Boombox,
+and `lilbro` for the Welcome guide. Settings pages that still run `bro bruddy ...` are sent to the pet by
+`page_argv` in [`core/lib/product_names.py`](../core/lib/product_names.py). Big Bro remains reserved.
 
 For a rename, change the registry once and run `python3 -IB tools/product-names.py --write` in the
 source checkout. Review the changed copy, regenerate the Lingo catalog and snapshots, and verify with

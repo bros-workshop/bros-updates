@@ -2,22 +2,25 @@ format = 1
 component = "arcade"
 title = "BrOS Arcade"
 group = "apps"
-summary = "four original neon games: snake, a chase, bricks, 2p"
+summary = "five neon games and a shelf for handheld games"
 headline = "Yeah bro, I got games."
 body = """
-The **BrOS Arcade** is four small games drawn in the house style: neon on smoked glass, the deck's rainbow,
+The **BrOS Arcade** has five games drawn in the house style: neon on smoked glass, the deck's rainbow,
 the lock screen's scanlines on the bright stuff.
 
 - **Grind** - snake. Eat the gems, grow the line, don't bite your own tail. **Walls** or **Infinite** (leave one edge, come back on the other).
 - **Night Session** - a chase through a two-sided skatepark at night. Grab every spark, fill your meter, then **send it** and bust the drones. Flip pads kickflip you to the other side.
 - **Shatter** - brick breaker. Keep the ball alive, smash every pane.
 - **S.K.A.T.E.** - two-player snake (or you against the CPU). Crash and you take a letter; spell SKATE and you lose.
+- **Bruddy Survivors** - dodge the swarm. Your Deck picks your starting attack.
 
-High scores stay on this machine, per user. Sound is off until you turn it on, and it stays quiet.
+**Cartridges** opens your handheld games with **C** or `bro open cartridges`. Pick a game under **Play now**.
+
+High scores stay on this machine, per user. Sound starts on in Bruddy Survivors and Cartridges. Game sounds sets both at once. You can change either one afterward. M in Survivors saves the sound choice for that game.
 It costs nothing until you open it, and it pauses the moment you look away.
 """
 see = ["bro arcade", "concept:arcade-games", "place:arcade-scores"]
-names = ["games", "game", "arcade", "snake", "maze", "pac", "bricks", "breakout", "play", "fun"]
+names = ["games", "game", "arcade", "snake", "maze", "pac", "bricks", "breakout", "play", "fun", "cartridges"]
 status = "live"
 tips = ["`bro you got any games on your phone` - yeah, it does.", "`bro play snake` goes straight into Grind.", "`bro arcade scores` shows your best runs without opening anything."]
 
@@ -26,27 +29,46 @@ path = "arcade"
 summary = "open the arcade (or go straight into a game)"
 headline = "Free play, forever."
 body = """
-Opens the **BrOS Arcade** launcher: three cards with live previews. Arrows pick, Enter plays, **S** settings,
-**H** high scores, Esc quits. Name a game to skip the launcher: `bro arcade grind`, `bro arcade night`,
-`bro arcade shatter` (snake / maze / bricks work too). If it's already open, this brings it forward.
+Opens **BrOS Arcade**. Swipe left past the five games for **Cartridges**. Arrows pick, Enter plays, **S** settings,
+**H** high scores, **C** Cartridges, Esc quits. Name a game to skip the launcher: `bro arcade grind`, `bro arcade night`,
+`bro arcade shatter`, `bro arcade skate` or `bro arcade survivors` (snake / maze / bricks work too). If it's already open, this brings it forward.
 """
 usage = "bro arcade [GAME] [--mode MODE] [--fullscreen]"
 examples = [["bro arcade", "the launcher"], ["bro arcade snake", "straight into Grind"], ["bro arcade grind --mode infinite", "snake without walls"]]
 safety = "read"
 default = "play"
-args = [{ name = "GAME", values = [["grind", "snake"], ["night", "skatepark chase"], ["shatter", "brick breaker"], ["skate", "two-player snake"]], optional = true, summary = "skip the launcher" }]
+args = [{ name = "GAME", values = [["grind", "snake"], ["night", "skatepark chase"], ["shatter", "brick breaker"], ["skate", "two-player snake"], ["survivors", "Bruddy Survivors"], ["cartridges", "handheld games"]], optional = true, summary = "skip the launcher" }]
 flags = [{ name = "--fullscreen", summary = "take the whole screen (F11 toggles it any time)" },
+         { name = "--cartridges", summary = "open the handheld shelf" },
          { name = "--greet", summary = "open with a hello (what `bro you got any games on your phone` runs)" },
          { name = "--mode", arg = "MODE", summary = "with a game: walls / infinite (Grind), session / late night (Night Session), warm-up / deep end (Shatter)" }]
 see = ["concept:arcade-games"]
-validate = { kind = "source", subs = "case", ignore = ["--list", "--help", "--version", "help", "snake", "maze", "night-session", "bricks", "brick-breaker", "grind", "night", "shatter", "skate", "versus", "duel"] }
+validate = { kind = "source", subs = "case", ignore = ["--expect-sound", "--restore-sound", "--cartridges", "--list", "--help", "--version", "help", "snake", "maze", "night-session", "bricks", "brick-breaker", "grind", "night", "shatter", "skate", "survivors", "versus", "duel"] }
+
+[[command]]
+path = "arcade cartridges"
+summary = "open your handheld games"
+body = """
+Arcade finds supported games on your computer and connected drives. You can also drop a folder
+on the shelf. Select a tile to play. Hold left Shift for 3× speed. F5 saves a quick state and
+F9 loads it. Esc pauses the game or takes you back to Arcade from the shelf.
+"""
+safety = "read"
+flags = [{ name = "--fullscreen", summary = "whole screen" }]
+examples = [["bro open cartridges", "go straight to the shelf"]]
+
+[[phrase]]
+say = ["open (my) cartridges", "play cartridges", "show (my) cartridges"]
+run = "arcade cartridges"
+theme = "apps"
+summary = "open your handheld games"
 
 [[command]]
 path = "arcade play"
 summary = "play a game (the launcher if you don't name one)"
 usage = "bro arcade play [GAME] [--mode MODE]"
 safety = "read"
-args = [{ name = "GAME", values = [["grind", "snake"], ["night", "skatepark chase"], ["shatter", "brick breaker"], ["skate", "two-player snake"]], optional = true, summary = "which game" }]
+args = [{ name = "GAME", values = [["grind", "snake"], ["night", "skatepark chase"], ["shatter", "brick breaker"], ["skate", "two-player snake"], ["survivors", "Bruddy Survivors"], ["cartridges", "handheld games"]], optional = true, summary = "which game" }]
 flags = [{ name = "--mode", arg = "MODE", summary = "the game's mode" }, { name = "--fullscreen", summary = "whole screen" }]
 
 [[command]]
@@ -60,7 +82,7 @@ summary = "your best runs, top five per game and mode"
 body = "Prints the local high-score table (per user, `~/.local/state/hyprbro/arcade/scores.tsv`). Name a game to see just that one."
 usage = "bro arcade scores [GAME]"
 safety = "read"
-args = [{ name = "GAME", values = ["grind", "night", "shatter", "skate"], optional = true, summary = "just this game" }]
+args = [{ name = "GAME", values = ["grind", "night", "shatter", "skate", "survivors"], optional = true, summary = "just this game" }]
 see = ["place:arcade-scores"]
 
 [[command]]
@@ -69,7 +91,7 @@ summary = "show the arcade's settings (or one of them)"
 usage = "bro arcade get [KEY | --json]"
 flags = [{ name = "--json", summary = "print the effective settings as JSON" }]
 safety = "read"
-args = [{ name = "KEY", values = ["colors", "crt", "sound", "volume", "shake", "fullscreen", "grind.mode"], optional = true, summary = "colors crt sound volume shake fullscreen grind.mode" }]
+args = [{ name = "KEY", values = ["colors", "crt", "sound", "survivors.sound", "cartridges.sound", "cartridges.volume", "volume", "music", "numbers", "shake", "fullscreen", "grind.mode"], optional = true, summary = "colors crt sound survivors.sound cartridges.sound cartridges.volume volume music numbers shake fullscreen grind.mode" }]
 
 [[phrase]]
 say = ["show my arcade settings as json"]
@@ -83,61 +105,34 @@ body = """
 The same settings as the arcade's own **Settings** screen, from the command line:
 - `colors` deck | classic - ride the deck's palette, or the classic BrOS rainbow
 - `crt` off | subtle | medium | full - scanlines and glow on the bright stuff (text stays sharp; on battery it caps at subtle)
-- `sound` on | off - off by default, and quiet when on
-- `volume` 1-5
+- `sound` on | off - set sound for all games
+- `survivors.sound` on | off - Bruddy Survivors alone, on by default
+- `cartridges.sound` on | off - cartridge game audio, on by default
+- `cartridges.volume` 0-5 - game volume for Cartridges, 3 by default
+- `volume` 0-5 for Arcade effects
+- `music` 0-5 for Bruddy Survivors
+- `numbers` on | off - damage numbers in Bruddy Survivors
 - `shake` on | off - a small jolt when you bail
 - `fullscreen` on | off
 - `grind.mode` walls | infinite - Grind's default mode
 """
 usage = "bro arcade set KEY VALUE"
 safety = "changes"
-args = [{ name = "KEY", values = ["colors", "crt", "sound", "volume", "shake", "fullscreen", "grind.mode"], summary = "which setting" }, { name = "VALUE", summary = "its new value" }]
+args = [{ name = "KEY", values = ["colors", "crt", "sound", "survivors.sound", "cartridges.sound", "cartridges.volume", "volume", "music", "numbers", "shake", "fullscreen", "grind.mode"], summary = "which setting" }, { name = "VALUE", summary = "its new value" }]
 examples = [["bro arcade set crt full", "the full tube"], ["bro arcade set sound on", "quiet blips"]]
 
-# ---- settings (set inside the arcade or with `bro arcade set`) ----
-[[setting]]
-key = "arcade.colors"
-values = ["deck", "classic"]
-summary = "the deck's palette, or the classic BrOS rainbow"
-command = "arcade set colors"
+[[command]]
+path = "arcade unset"
+summary = "let an arcade setting use its default again"
+safety = "changes"
+args = [{ name = "KEY", values = ["colors", "crt", "sound", "survivors.sound", "cartridges.sound", "cartridges.volume", "volume", "music", "numbers", "shake", "fullscreen", "grind.mode"], summary = "which setting" }]
 
-[[setting]]
-key = "arcade.crt"
-values = ["off", "subtle", "medium", "full"]
-summary = "how much CRT: scanlines + glow on the bright stuff"
-command = "arcade set crt"
+[[phrase]]
+say = ["restore the default arcade filter", "use the usual arcade filter"]
+run = "arcade unset crt"
+theme = "apps"
 
-[[setting]]
-key = "arcade.sound"
-values = ["on", "off"]
-summary = "little synth blips (off by default)"
-command = "arcade set sound"
-
-[[setting]]
-key = "arcade.volume"
-values = ["1", "2", "3", "4", "5"]
-summary = "five polite steps"
-command = "arcade set volume"
-
-[[setting]]
-key = "arcade.shake"
-values = ["on", "off"]
-summary = "screen shake when you bail"
-command = "arcade set shake"
-
-[[setting]]
-key = "arcade.fullscreen"
-values = ["on", "off"]
-summary = "open fullscreen"
-command = "arcade set fullscreen"
-
-[[setting]]
-key = "arcade.grind.mode"
-values = ["walls", "infinite"]
-summary = "Grind's default mode"
-command = "arcade set grind.mode"
-
-# ---- sentences: Mike's signature line first ----
+# ---- sentences: The signature line first ----
 [[phrase]]
 say = ["(you) got any games on (your) phone", "(you) got games on (your) phone", "any games on (your) phone"]
 run = "arcade --greet"
@@ -168,6 +163,11 @@ theme = "apps"
 [[phrase]]
 say = ["play bricks", "play shatter", "play brick breaker", "smash (some) glass", "break (some) bricks"]
 run = "arcade shatter"
+theme = "apps"
+
+[[phrase]]
+say = ["play survivors", "play bruddy survivors", "(open|start) bruddy survivors", "play bruddysurvivors"]
+run = "arcade survivors"
 theme = "apps"
 
 [[phrase]]
@@ -237,6 +237,31 @@ run = "arcade set sound off"
 theme = "apps"
 
 [[phrase]]
+say = ["show damage numbers", "arcade damage numbers on"]
+run = "arcade set numbers on"
+theme = "apps"
+
+[[phrase]]
+say = ["hide damage numbers", "arcade damage numbers off"]
+run = "arcade set numbers off"
+theme = "apps"
+
+[[phrase]]
+say = ["mute (bruddy) survivors", "survivors sound off"]
+run = "arcade set survivors.sound off"
+theme = "apps"
+
+[[phrase]]
+say = ["unmute (bruddy) survivors", "survivors sound on"]
+run = "arcade set survivors.sound on"
+theme = "apps"
+
+[[phrase]]
+say = ["arcade music {number}", "set (the) arcade music (to) {number}"]
+run = "arcade set music {number}"
+theme = "apps"
+
+[[phrase]]
 say = ["arcade volume {number}", "set (the) arcade volume (to) {number}"]
 run = "arcade set volume {number}"
 theme = "apps"
@@ -299,9 +324,9 @@ theme = "apps"
 [[concept]]
 id = "arcade-games"
 title = "The arcade's games"
-names = ["grind", "night session", "shatter", "skate", "snake", "skatepark", "brick breaker", "two player", "drones", "send it", "flip pads", "kickers"]
-summary = "Grind, Night Session, Shatter and S.K.A.T.E.: how to win"
-headline = "Three games, zero quarters."
+names = ["grind", "night session", "shatter", "skate", "survivors", "snake", "skatepark", "brick breaker", "two player", "drones", "send it", "flip pads", "kickers"]
+summary = "How to play all five Arcade games"
+headline = "Five games, zero quarters."
 body = """
 **Grind** (snake): steer with the arrows or WASD. Each gem grows you by one and speeds you up a little. Eat
 inside three seconds of the last one for a combo (up to x5). The rainbow prism is +50 and won't wait.
@@ -325,9 +350,15 @@ Hexes that fall are power-ups: wide, split, slow-mo. Break several before the ba
 **vs CPU**. Hit a wall or any ribbon and you take a letter; heads meeting is a draw. Spell SKATE and you lose. After
 30 seconds a round goes to overtime: both ribbons grow every step.
 
+**Bruddy Survivors** starts Little Bro with your active Deck head. It attacks automatically. Move with
+arrows, WASD or the left stick. Dash through a crowd with Space or South. Rest in a safe spot to heal.
+Collect gems to level up. Pick a weapon or item with the arrows and confirm with Space or South.
+A lucky fourth choice offers a souvenir. Survive 105 seconds on each of eight Decks. The timer stops
+while you pick upgrades and choose your next door. Keep your gear all the way through.
+
 Pause any time with P or Esc; the game also pauses itself when its window loses focus.
 """
-try = [["bro arcade", "open it"], ["bro arcade scores", "your best runs"]]
+try = [["bro arcade", "open it"], ["bro arcade survivors", "take Little Bro on a circuit"], ["bro arcade scores", "your best runs"]]
 see = ["bro arcade"]
 
 [[place]]
@@ -346,4 +377,19 @@ names = ["arcade.conf"]
 path = "$XDG_CONFIG_HOME/hyprbro/arcade.conf"
 owner = "you"
 edit = "yes - or use the Settings screen / `bro arcade set`"
-body = "Colors, CRT, sound, volume, shake, fullscreen, Grind's mode and your key map (`key.up = Up,W`)."
+body = "Colors, CRT, sound, volume, music, damage numbers, shake, fullscreen, Grind's mode and your key map (`key.up = Up,W`)."
+
+[[phrase]]
+say = ["mute (the) cartridges", "cartridge sound off", "turn off cartridge sound"]
+run = "arcade set cartridges.sound off"
+theme = "apps"
+
+[[phrase]]
+say = ["unmute (the) cartridges", "cartridge sound on", "turn on cartridge sound"]
+run = "arcade set cartridges.sound on"
+theme = "apps"
+
+[[phrase]]
+say = ["cartridge volume {number}", "set (the) cartridge volume (to) {number}"]
+run = "arcade set cartridges.volume {number}"
+theme = "apps"

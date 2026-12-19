@@ -3,7 +3,7 @@
 GTK4 (python-gobject, already on every Hyprland/Noctalia box we target) window of preview cards, themed
 with the riding deck's own palette; arrow keys / click to choose, Enter or double-click to ride, Esc to
 leave. It is a fixed-size window, so Hyprland floats it by itself (no window rule needed).
-Fallbacks when GTK4 or a display is missing: `noctalia dmenu` (text launcher), then fzf with
+Fallbacks when GTK4 or a display is missing: fzf with
 `bro deck preview` as the preview pane, then a numbered prompt."""
 import json
 import os
@@ -252,17 +252,6 @@ def run_gtk(items: list[dict], screenshot: str | None = None) -> int:
 
 
 # ------------------------------------------------------------------------------------- fallbacks
-def run_dmenu(items: list[dict]) -> int:
-    lines = "\n".join(f"{i['title']}\t" + (f"[{i['mark']}] " if i.get("mark") else "") + i["blurb"] for i in items)
-    try:
-        r = subprocess.run(["noctalia", "dmenu", "-p", "Ride which deck?"], input=lines, capture_output=True, text=True, timeout=300)
-    except (OSError, subprocess.TimeoutExpired):
-        return 1
-    pickd = r.stdout.strip().split("\t")[0]
-    it = next((i for i in items if i["title"] == pickd), None)
-    return subprocess.run(bro_cmd() + ["ride", it["name"]]).returncode if it else 1
-
-
 def run_fzf(items: list[dict]) -> int:
     lines = "\n".join(f"{i['name']}\t{i['title']}" + (f" [{i['mark']}]" if i.get("mark") else "") + f" — {i['blurb']}" for i in items)
     r = subprocess.run(["fzf", "--delimiter=\t", "--with-nth=2", "--prompt=deck> ", "--preview-window=right:60%",
@@ -289,14 +278,13 @@ def main(a) -> int:
         print("bro deck: no decks found", file=sys.stderr)
         return 1
     ui = getattr(a, "ui", "auto")
+    if ui == "dmenu":  # Compatibility with saved picker shortcuts.
+        ui = "auto"
     if ui in ("auto", "gtk") and gtk_ok():
         return run_gtk(items, getattr(a, "screenshot", None))
     if ui == "gtk":
         print("bro deck: GTK4 (python-gobject) or a display is missing", file=sys.stderr)
         return 1
-    from . import noctalia
-    if ui in ("auto", "dmenu") and shutil.which("noctalia") and noctalia.ipc_ok()[0]:   # our own home's Noctalia only
-        return run_dmenu(items)
     if ui in ("auto", "fzf") and shutil.which("fzf") and sys.stdin.isatty():
         return run_fzf(items)
     return run_prompt(items)

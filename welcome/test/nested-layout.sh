@@ -23,7 +23,7 @@ N=(WAYLAND_DISPLAY="$NSOCK" HYPRLAND_INSTANCE_SIGNATURE="$NSIG" HYPRBRO_HYPR_SIG
 wenv "${N[@]}" WELCOME_TEST_WALLPAPER="$REPO/longboard/decks/golden-era/wallpaper.jpg" qs -p "$here/bg/shell.qml" >"$OUT/bg.log" 2>&1 &
 CLIENT_PIDS+=($!)
 QML="$REPO/welcome/ui/shell.qml"
-wenv "${N[@]}" "$TR/bin/bro" welcome --chapter hello >"$OUT/welcome.log" 2>&1 &
+wenv "${N[@]}" "$TR/bin/bro" welcome --route full --chapter hello >"$OUT/welcome.log" 2>&1 &
 CLIENT_PIDS+=($!)
 ipc() { wenv "${N[@]}" qs -p "$QML" ipc call welcome "$@" 2>>"$OUT/ipc.err"; }
 jq_() { python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(eval(sys.argv[2]))" "$1" "$2" 2>/dev/null; }
@@ -72,24 +72,27 @@ sweep() { # TAG
         done
     done
     # a toast must never land on an option (it takes over lil bro's speech line)
-    ipc go glass; sleep 2.2; ipc say "rode it like Mike: 52 BrOS picks (a long toast to see where it goes)"; sleep 0.6
+    ipc go glass; sleep 2.2; ipc say "applied the recommendations: 52 BrOS picks (a long toast to see where it goes)"; sleep 0.6
     snap="$OUT/snap/$tag-toast.json"; ipc measure >"$snap"; checks=$((checks + 1))
     if probs=$(python3 -I "$here/layout_check.py" "$snap"); then ok "$tag toast on glass: no option covered"; else no "$tag toast:"; printf '%s\n' "$probs" | head -5; fi
     nested_shot "$OUT/$tag-toast.png"
-    # the sample windows (real toplevels under the overlay) stay clear of the card
-    python3 - "$(ipc measure)" "$(nhc -j clients)" "$(nhc -j monitors)" <<'PY' && ok "$tag samples: the card covers no sample window" || no "$tag samples: the card covers a sample window"
+    # Both panes must fit beside the coach, with a clear gutter for the beam.
+    python3 - "$(ipc measure)" "$(nhc -j clients)" "$(nhc -j monitors)" <<'PY' && ok "$tag sample split" || no "$tag sample geometry"
 import json, sys
-m, cl, mons = json.loads(sys.argv[1]), json.loads(sys.argv[2]), json.loads(sys.argv[3])
-mon = next(x for x in mons if x["name"] == "WLC")
-c = m["card"]
-bad = 0
-for w in cl:
-    if not w["title"].startswith("bro-welcome-sample-a"):
-        continue
-    x, y = w["at"][0] - mon["x"], w["at"][1] - mon["y"]
-    if min(c["x"] + c["w"], x + w["size"][0]) - max(c["x"], x) > 1 and min(c["y"] + c["h"], y + w["size"][1]) - max(c["y"], y) > 1:
-        print("   ", w["title"], (x, y, *w["size"]), "under the card", c); bad = 1
-sys.exit(bad)
+m, clients, monitors = map(json.loads, sys.argv[1:])
+mon = next(x for x in monitors if x["name"] == "WLC")
+card = m["card"]
+def pane(tag):
+    w = next(w for w in clients if w["title"] == "bro-welcome-sample-" + tag)
+    return (w["at"][0] - mon["x"], w["at"][1] - mon["y"], *w["size"])
+a, b = pane("a"), pane("b")
+beam = m["sampleBeam"]
+for x, y, width, height in (a, b):
+    assert 8 <= x - card["x"] - card["w"] <= 16, (x, card)
+    assert 8 <= m["screen"]["w"] - x - width <= 16, (x, width)
+assert abs(a[1] - card["y"]) <= 3 and abs(b[1] + b[3] - card["y"] - card["h"]) <= 3, (a, b, card)
+assert 8 <= b[1] - a[1] - a[3] <= 16, (a, b)
+assert a[1] + a[3] < beam["y"] < b[1] and a[0] < beam["x"] < a[0] + a[2], (a, b, beam)
 PY
 }
 

@@ -36,7 +36,7 @@
           "label": "Tour route",
           "help": "Choose which chapters to visit when you continue.",
           "layout": "tiles",
-          "default": "full",
+          "default": "quick",
           "choices": [
             {
               "value": "full",
@@ -54,7 +54,7 @@
             },
             {
               "value": "mike",
-              "label": "Ride it like Mike",
+              "label": "Use BrOS picks",
               "preview": {
                 "image": "{root}/welcome/customize/previews/route-mike.jpg"
               }

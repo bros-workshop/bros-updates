@@ -567,6 +567,13 @@ class Assets(unittest.TestCase):
         r = run("unpack", str(self.tmp / "release.tar"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue((self.tmp / "home/.local/share/hyprbro/showoff/score.opus").is_file())
+        self.assertEqual(run("check").returncode, 1)  # a legacy install cannot override the checkout
+        shutil.copytree(self.src, comp / "media")
+        self.assertNotEqual(run("release", "RELEASE_TAG", str(self.tmp)).returncode, 0)
+        result = run("release", "v2026.12.0", str(self.tmp))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(Path(result.stdout.strip()).read_bytes(), data)
+        self.assertIn("/download/v2026.12.0/", (comp / "assets.release").read_text())
         for argv in (("check",), ("check", str(self.src))):
             r = run(*argv)
             self.assertEqual((r.returncode, r.stdout), (0, "ok\n"), r.stderr)
@@ -655,6 +662,11 @@ class NewShowFiles(unittest.TestCase):
         self.assertIn("less motion", r.stdout)
         self.assertNotIn("why the classic reel", self._cli("off", "--short", "--plan").stdout)   # asked for by name
 
+    def test_zalgo_track_is_plain_outside_the_player(self):
+        decks = json.loads((COMP / "film" / "names.json").read_text())["decks"]
+        self.assertEqual([(d["id"], d["track"]) for d in decks if d.get("track_glitch")],
+                         [("zalgo", "Zalgo (glitch Remix)")])
+
     def test_beat_sheet_is_whole(self):
         """With every combination of Bruddy's switches: shots tile the show with no gap or overlap, sections tile whole
         bars, every cue sits in a shot of its deck, and Pass off is six bars shorter on the other score."""
@@ -700,8 +712,8 @@ class Cli(unittest.TestCase):
     def test_plan(self):
         r = self.run_cli("off", "--plan")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("LongBoard", r.stdout)
-        for flags in ((), ("--short",)):
+        self.assertIn("the new show", r.stdout)
+        for flags in (("--motion", "less"), ("--short",)):
             r = self.run_cli("off", "--plan", *flags)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("LongBoard: Zalgo", r.stdout)
@@ -742,219 +754,62 @@ class Cli(unittest.TestCase):
         self.assertTrue(p.parse_args(["off", "--short", "--motion", "less"]).short)
 
 
-class Fetch(unittest.TestCase):
-    """The over-the-air download of the show's files (lib/showoff/fetch.py). No real network: a file: URL and a
-    stub http server on loopback stand in for GitHub; the production rules are checked on their own."""
+class OfflineMedia(unittest.TestCase):
+    def test_live_timeline(self):
+        from types import SimpleNamespace
+        with mock.patch.object(sys, "path", [str(COMP / "film"), *sys.path]):
+            import show
+            import previews
+        with tempfile.TemporaryDirectory() as work:
+            film = show.Show(SimpleNamespace(out=Path(work)/"run", lazy=True, shoot_clips=False,
+                                             both_live=True, score=COMP/"media"))
+            self.addCleanup(film._log.close)
+            film.deck_size = (2560, 1600)
+            clips = previews.playlist(film, 0, 172)
+            for cue in clips:
+                if "command" not in cue:
+                    continue
+                cmd = cue["command"]
+                width, height = map(int, cmd[cmd.index("--size") + 1].split("x"))
+                self.assertEqual(width * 5, height * 8)
+                self.assertLessEqual(width, 800)
+            self.assertEqual([(c["name"], c["at"], c["seconds"]) for c in clips
+                              if c["name"].startswith("arcade-")][-2:],
+                             [("arcade-night", 82, 1.5), ("arcade-survivors", 83.5, .5)])
+            self.assertEqual([c["name"] for c in clips if "file" in c], ["boot"])
+            self.assertEqual([c["at"] for c in clips if "nightmarket-decks" in c["name"]],
+                             [104, 105, 106, 107])
+            self.assertTrue(all(":film:" in c["command"] for c in clips if "command" in c))
+            events = film.events(0, 172)
+            self.assertFalse({"lock", "drag", "password"} & {kind for _, kind, _ in events})
+            self.assertEqual(sum(kind == "toast" for _, kind, _ in events), 2)
+            # The renderer intervals and real desks must cover each beat exactly once.
+            spans = [(c["at"], c["at"]+c["seconds"]) for c in clips]
+            for shot in film.shots["shots"]:
+                if film.is_live(shot) or shot["kind"] == "ui":
+                    start = show.bar_t(shot["bar"])
+                    spans.append((start, start + shot["bars"]*2))
+            end = 0
+            for start, stop in sorted(spans):
+                self.assertEqual(start, end)
+                end = stop
+            self.assertEqual(end, 172)
 
-    def setUp(self):
-        from showoff import fetch
-        self.fetch = fetch
-        tmp = tempfile.TemporaryDirectory(dir=SANDBOX)
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
-        src = self.tmp / "src"
-        (src / "clips").mkdir(parents=True)
-        (src / "clips" / "a.mp4").write_bytes(os.urandom(300_000))
-        (src / "score.opus").write_bytes(b"OggS" + os.urandom(5000))
-        self.listing = self.tmp / "assets.manifest"
-        assets.write_manifest(src, self.listing)
-        self.archive = self.tmp / "out.tar"
-        self.digest = assets.pack(src, self.archive, manifest_path=self.listing)
-        self.size = self.archive.stat().st_size
-        self.dest = self.tmp / "installed"
-        shutil.rmtree(fetch.download_dir(), ignore_errors=True)
-        env_patch = mock.patch.dict(os.environ, {"HYPRBRO_SHOWOFF_FETCH_TEST_URL": self.archive.as_uri()})
-        env_patch.start()
-        self.addCleanup(env_patch.stop)
-        for k in ("HYPRBRO_NO_LIVE", "HYPRBRO_DRY_RUN", "HYPRBRO_SHOWOFF_NO_FETCH"):
-            os.environ.pop(k, None)
 
-    def pin(self, digest=None, size=None):
-        d = digest or self.digest
-        p = self.tmp / "assets.release"
-        p.write_text(f"# test\n{d}  {size or self.size}  "
-                     f"https://github.com/bros-workshop/bros-updates/releases/download/v2026.12.0/showoff-assets-{d[:12]}.tar\n")
-        return p
-
-    def ensure(self, **kw):
-        out = io.StringIO()
-        with mock.patch("sys.stdout", out):
-            got = self.fetch.ensure(release_path=self.pin(**kw), manifest_path=self.listing, dest=self.dest)
-        return got, out.getvalue()
-
-    def test_the_tree_pins_one_release_asset_named_by_its_hash(self):
-        digest, size, url = self.fetch.pinned()
-        self.assertRegex(digest, r"^[0-9a-f]{64}$")
-        self.assertLess(size, 100_000_000)                    # past 100 MB is reported before it ships
-        self.assertEqual(url, "https://github.com/bros-workshop/bros-updates/releases/download/v2026.12.0/"
-                              f"showoff-assets-{digest[:12]}.tar")
-        self.assertTrue(assets.manifest())                    # a pin without a file list would be meaningless
-
-    def test_pin_refuses_other_urls(self):
-        d = "ab" * 32
-        good = f"https://github.com/bros-workshop/bros-updates/releases/download/v1/showoff-assets-{d[:12]}.tar"
-        bad = [good.replace("https:", "http:"), good.replace("github.com", "evil.example"),
-               good.replace("github.com", "github.com:8443"), good + "?x=1", good.replace("bros-updates", "other"),
-               good.replace(d[:12], "0" * 12), good.replace("github.com", "user@github.com")]
-        p = self.tmp / "r"
-        p.write_text(f"{d}  10  {good}\n")
-        self.assertEqual(self.fetch.pinned(p), (d, 10, good))
-        for url in bad:
-            p.write_text(f"{d}  10  {url}\n")
-            with self.assertRaises(self.fetch.Failed, msg=url):
-                self.fetch.pinned(p)
-
-    def test_production_hosts(self):
-        ok = self.fetch._allowed
-        self.assertTrue(ok("https://github.com/x", False))
-        self.assertTrue(ok("https://objects.githubusercontent.com/x", False))
-        self.assertTrue(ok("https://release-assets.githubusercontent.com/x", False))
-        for url in ("http://github.com/x", "https://evil.example/x", "https://github.com.evil.example/x",
-                    "https://github.com:444/x", "file:///etc/passwd", "https://u@github.com/x"):
-            self.assertFalse(ok(url, False), url)
-        self.assertFalse(ok("http://203.0.113.9/x", True))   # tests: loopback and file: only
-
-    def test_installs_verified_and_says_one_line(self):
-        got, said = self.ensure()
-        self.assertEqual(got, "installed")
-        self.assertEqual(said, "  Getting the show's clips (0 MB)…\n")
-        self.assertEqual(assets.check(base=self.dest, manifest_path=self.listing), [])
-        self.assertEqual(list(self.fetch.download_dir().glob("showoff-assets-*")), [])   # nothing left behind
-        self.assertEqual(self.ensure()[0], "ok")                                            # and no second download
-
-    def test_wrong_archive_installs_nothing(self):
-        got, said = self.ensure(digest="0" * 64)
-        self.assertEqual(got, "later")
-        self.assertTrue(said.endswith("  " + self.fetch.LATER + "\n"))
-        self.assertFalse(self.dest.exists() and any(self.dest.iterdir()))
-        self.assertEqual(list(self.fetch.download_dir().glob("showoff-assets-*")), [])   # a bad file is not resumed
-        self.assertIn("sha256", (self.fetch.download_dir() / "last.txt").read_text())
-        self.assertEqual(self.ensure(size=self.size + 1)[0], "later")
-
-    def test_never_in_tests_or_dry_runs(self):
-        for k in ("HYPRBRO_NO_LIVE", "HYPRBRO_DRY_RUN", "HYPRBRO_SHOWOFF_NO_FETCH"):
-            with mock.patch.dict(os.environ, {k: "1"}):
-                self.assertEqual(self.ensure(), ("skipped", ""), k)
-                self.assertFalse(self.fetch.start_in_background())
-        self.assertFalse(self.dest.exists())
-
-    def serve(self, *, honor_range=True, stall=0.0, redirect_to=None):
-        import http.server
-        import threading
-        data, seen = self.archive.read_bytes(), []
-
-        class H(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
-            def do_GET(self):
-                seen.append((self.path, self.headers.get("Range")))
-                if redirect_to and self.path == "/start":
-                    self.send_response(302)
-                    self.send_header("Location", redirect_to)
-                    self.end_headers()
-                    return
-                rng = self.headers.get("Range")
-                start = int(rng[6:-1]) if rng and honor_range else 0
-                self.send_response(206 if start else 200)
-                if start:
-                    self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
-                self.send_header("Content-Length", str(len(data) - start))
-                self.end_headers()
-                if stall:
-                    self.wfile.write(data[start:start + 1000])
-                    self.wfile.flush()
-                    import time
-                    time.sleep(stall)
-                    return
-                self.wfile.write(data[start:])
-
-        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(srv.server_close)
-        self.addCleanup(srv.shutdown)
-        return f"http://127.0.0.1:{srv.server_address[1]}", seen
-
-    def part(self, n):
-        d = self.fetch.download_dir()
-        d.mkdir(parents=True, exist_ok=True)
-        p = d / f"showoff-assets-{self.digest[:12]}.tar.part"
-        p.write_bytes(self.archive.read_bytes()[:n])
-        return p
-
-    def test_resumes_a_partial_download(self):
-        base, seen = self.serve()
-        self.part(100_000)
-        with mock.patch.dict(os.environ, {"HYPRBRO_SHOWOFF_FETCH_TEST_URL": base + "/a.tar"}):
-            self.assertEqual(self.ensure()[0], "installed")
-        self.assertEqual(seen, [("/a.tar", "bytes=100000-")])
-        self.assertEqual(assets.check(base=self.dest, manifest_path=self.listing), [])
-
-    def test_a_bad_partial_file_is_fetched_again_at_once(self):
-        base, seen = self.serve()
-        p = self.part(100_000)
-        p.write_bytes(b"\0" * 100_000)
-        with mock.patch.dict(os.environ, {"HYPRBRO_SHOWOFF_FETCH_TEST_URL": base + "/a.tar"}):
-            self.assertEqual(self.ensure()[0], "installed")
-        self.assertEqual(seen, [("/a.tar", "bytes=100000-"), ("/a.tar", None)])
-
-    def test_whole_file_answer_to_a_resume_starts_over(self):
-        base, seen = self.serve(honor_range=False)
-        self.part(100_000)
-        with mock.patch.dict(os.environ, {"HYPRBRO_SHOWOFF_FETCH_TEST_URL": base + "/a.tar"}):
-            self.assertEqual(self.ensure()[0], "installed")
-        self.assertEqual(assets.check(base=self.dest, manifest_path=self.listing), [])
-
-    def test_redirects_only_to_allowed_hosts(self):
-        base, seen = self.serve()
-        base2, _ = self.serve(redirect_to=base + "/a.tar")
-        with mock.patch.dict(os.environ, {"HYPRBRO_SHOWOFF_FETCH_TEST_URL": base2 + "/start"}):
-            self.assertEqual(self.ensure()[0], "installed")
-        shutil.rmtree(self.dest)
-        base3, seen3 = self.serve(redirect_to="http://203.0.113.9/a.tar")    # TEST-NET: never contacted
-        with mock.patch.dict(os.environ, {"HYPRBRO_SHOWOFF_FETCH_TEST_URL": base3 + "/start"}):
-            self.assertEqual(self.ensure()[0], "later")
-        self.assertIn("not allowed", (self.fetch.download_dir() / "last.txt").read_text())
-
-    def test_a_stall_ends_the_try_and_keeps_what_came(self):
-        base, _ = self.serve(stall=3.0)
-        with mock.patch.object(self.fetch, "STALL", 0.5), \
-                mock.patch.dict(os.environ, {"HYPRBRO_SHOWOFF_FETCH_TEST_URL": base + "/a.tar"}):
-            with self.assertRaisesRegex(self.fetch.Failed, "stalled"):
-                self.fetch.download(base + "/a.tar", self.digest, self.size, self.fetch.download_dir(), test=True, stall=0.5)
-        part = self.fetch.download_dir() / f"showoff-assets-{self.digest[:12]}.tar.part"
-        self.assertEqual(part.stat().st_size, 1000)                        # kept, to be resumed
-
-    def test_bro_show_off_tries_in_the_background(self):
-        import time
-        junk = self.tmp / "junk.tar"
-        junk.write_bytes(b"x" * 100)
-        with mock.patch.dict(os.environ, {"HYPRBRO_SHOWOFF_FETCH_TEST_URL": junk.as_uri()}):
-            self.assertTrue(self.fetch.start_in_background())
-        last = self.fetch.download_dir() / "last.txt"
-        for _ in range(200):
-            if last.exists() and last.read_text().strip():
-                break
-            time.sleep(0.1)
-        self.assertIn("ended early", last.read_text())          # it ran, detached, and failed quietly
-        self.assertEqual((self.fetch.download_dir() / "background.log").read_text(), "")
-        src = (COMP / "lib" / "showoff" / "cli.py").read_text()
-        self.assertIn("fetch.start_in_background()", src)
-
-    def test_command_fails_in_one_line_and_exits_zero_from_the_hook(self):
-        junk = self.tmp / "junk.tar"
-        junk.write_bytes(b"x" * 100)
-        e = {"HOME": str(self.tmp / "home"), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",
-             "HYPRBRO_SHOWOFF_FETCH_TEST_URL": junk.as_uri()}
-        r = subprocess.run([str(COMP / "bin" / "showoff-assets"), "fetch"], capture_output=True, text=True, env=e, timeout=60)
-        lines = r.stdout.splitlines()
-        self.assertEqual(lines[-1], "  " + self.fetch.LATER, r.stdout + r.stderr)
-        self.assertRegex(lines[0], r"^  Getting the show's clips \(\d+ MB\)…$")
-        self.assertEqual(r.returncode, 1)
-        hook = (COMP / "hooks" / "install").read_text()
-        self.assertIn('"$assets" fetch 2>/dev/null || true', hook)
-        self.assertLess(hook.index("for archive in"), hook.index('"$assets" fetch'))   # local archives first
-
+    def test_workbench_and_compatibility_pin(self):
+        from showoff import live
+        self.assertEqual(live.assets_root(), COMP / "media")
+        self.assertEqual(live.problems(), [])
+        lines = (COMP / "assets.release").read_text().splitlines()
+        pin, size, url = next(x.split() for x in lines if x and not x.startswith("#"))
+        with tempfile.TemporaryDirectory() as work:
+            archive = Path(work) / "showoff.tar"
+            self.assertEqual(assets.pack(COMP / "media", archive), pin)
+            self.assertEqual(archive.stat().st_size, int(size))
+            self.assertLess(int(size), 9_000_000)
+        self.assertTrue(url.endswith(f"/showoff-assets-{pin[:12]}.tar"))
+        self.assertNotIn("fetch", (COMP / "hooks/install").read_text())
+        self.assertNotIn("fetch", (COMP / "lib/showoff/cli.py").read_text())
 
 
 if __name__ == "__main__":

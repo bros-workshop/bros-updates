@@ -1,6 +1,6 @@
 # Licenses
 
-Boombox’s code, scores, synthesized instrument sounds, interface blips and waveform artwork are provided under the MIT license below. Imported packs retain the licenses of their creators.
+Boombox’s code, scores, synthesized instrument sounds, Little Bro foley, interface blips and waveform artwork are provided under the MIT license below. Imported packs retain the licenses of their creators.
 
 Python, PyGObject, GLib/Gio, GUdev, PipeWire, NumPy and Pillow are external dependencies used through their installed APIs or binaries. This component bundles none of their code.
 

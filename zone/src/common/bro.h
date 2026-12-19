@@ -136,6 +136,7 @@ struct bro_app {
     bool hide_cursor;           // savers: hide the pointer on our surfaces
     struct bro_out outs[BRO_MAX_OUT];
     int nouts;
+    bool reuse_outputs;         // long-lived watcher only, no surfaces referencing removed slots
     // xkb
     struct xkb_context *xkb;
     struct xkb_keymap *keymap;

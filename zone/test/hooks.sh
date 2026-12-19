@@ -35,7 +35,10 @@ for f in 62-zone 63-peaceout; do
     if [ -f "$F" ] && luac -p "$F" 2>/dev/null; then ok "fragment $f compiles"; else no "fragment $f"; fi
 done
 grep -q 'SUPER + ALT + Z' "$SB/.config/hypr/hyprbro/62-zone.lua" && ok "zone keybind in fragment" || no "zone keybind"
-grep -q 'hl.unbind("SUPER + ALT + C")' "$SB/.config/hypr/hyprbro/63-peaceout.lua" && ok "peaceout takes over SUPER+ALT+C" || no "unbind"
+# it takes the key over by binding the base action again (the shortcut registry replaces the base entry); an
+# hl.unbind is left only behind the replaces_slots check (an adopted config's older registry needs it)
+grep -q 'hl.bind("SUPER + ALT + C".*action = "session.menu"' "$SB/.config/hypr/hyprbro/63-peaceout.lua" &&
+    ! grep 'hl.unbind' "$SB/.config/hypr/hyprbro/63-peaceout.lua" | grep -v '^--' | grep -qv replaces_slots && ok "peaceout takes over SUPER+ALT+C" || no "peaceout takeover"
 [ ! -e "$SB/.config/hyprbro/zone.toml" ] && ok "zone.toml left to the user (not written)" || no "zone.toml written"
 # fragments against a real Hyprland parser (verify mode needs a full config: wrap them)
 if command -v Hyprland >/dev/null; then

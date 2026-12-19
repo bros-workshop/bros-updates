@@ -17,7 +17,7 @@ def main():
         if info.st_uid != 0 or not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o022:
             raise ValueError(f"Unsafe helper directory: {path}")
     for name in ("bro-fixed-release-recover.py", "fixed_release.py", "fixed_release_adopter.py",
-                 "fixed_release_alpm.py", "fixed_release_apply.py", "fixed_release_recovery.py"):
+                 "fixed_release_alpm.py", "fixed_release_apply.py", "fixed_release_recovery.py", "boot_identity.py"):
         info = (INSTALL / name).lstat()
         if info.st_uid != 0 or not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
             raise ValueError(f"Unsafe helper file: {name}")

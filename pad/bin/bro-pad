@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# bro-help: open the pad and pick up where you left off
+set -eu
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+    echo 'bro pad [page | fresh | previous | next | tear | torn | restore | pads | save | open [FILE]]'
+    exit 0
+fi
+export GIO_USE_VFS=local
+exec python3 -IB "$(dirname "$(readlink -f "$0")")/../app.py" "$@"

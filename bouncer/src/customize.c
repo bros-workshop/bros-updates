@@ -185,8 +185,8 @@ static const struct cz_option O_VIBE[] = {
 static const struct cz_option O_SCENES[] = {
     {"background", "Scene", "The main display's backdrop for the current deck.", "choice", "auto", CZ_STILL, 0, C_BG, N(C_BG), NULL, 0, 0, 0},
     {"prism_shape", "Prism shape", "The cut that catches the beam in Prism.", "choice", "crystal", CZ_STILL, 0, C_PRISM, N(C_PRISM), NULL, 0, 0, 0},
-    {"nightmarket_walk", "Night Market dolly", "A slow camera move down the alley during the first 46 seconds.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
-    {"nightmarket_props", "Night Market props", "Delivery crates, lanterns and street details.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
+    {"nightmarket_walk", "Night Market dolly", "Walk slowly past shops and cross streets on a ten-minute circuit.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
+    {"nightmarket_props", "Night Market props", "Set out delivery crates and curbside bollards.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
 };
 static const struct cz_option O_BACKDROP[] = {
     {"wallpaper", "Your own image", "Choose an image, then select Your wallpaper in Scenes to show it.", "text", "", CZ_STILL, 0, NULL, 0, NULL, 0, 0, 0},

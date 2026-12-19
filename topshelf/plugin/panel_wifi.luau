@@ -2,14 +2,14 @@
 -- Top Shelf Wi-Fi picker (replaces the control-center network tab when you click the network widget).
 -- Networks from NetworkManager's cached scan (`nmcli ... --rescan no`), strongest first, LED signal bars; click a
 -- known or open network to connect, a new secured one asks for the password inline. Rescan on demand only.
--- No plugin network API exists in Noctalia 5.6, so this is nmcli. Cost: queries on open / after actions only.
+-- No plugin network API exists in Noctalia 5.6, so this is nmcli. While open, read the local cache every five seconds and after actions.
 local core = require("./lib/core.luau")
 local H = require("./lib/house.luau")
 local sys = require("./lib/sys.luau")
 local plan = require("./lib/wifi_plan.luau")
 
 local W = 356   -- panel width 384 - 2 x Noctalia's panel padding (14, Style::panelPadding)
-local st = { enabled = true, nets = {}, asking = nil, busy = nil, note = nil, pw = "", mode = "pick",
+local st = { enabled = nil, nets = {}, asking = nil, busy = nil, note = nil, pw = "", mode = "pick",
   saved = {}, devices = {}, airplane = false, hidden = { ssid = "", pw = "" } }
 local RUNTIME = noctalia.getenv("XDG_RUNTIME_DIR")
 local secrets = {}   -- secret files still on disk (normally none: each lives only while `nmcli connection up` runs)
@@ -27,7 +27,10 @@ if RUNTIME and string.sub(RUNTIME, 1, 1) == "/" then
 end
 local open = false
 local openGeneration = 0
+local cacheTimer = plan.cacheTimer()
 local render
+local scanHelper = noctalia.pluginDir() .. "/bin/wifi-seen.py"
+local search, lastScan
 
 local function unescape(s) return (string.gsub(s or "", "\\:", ":")) end
 
@@ -107,28 +110,62 @@ local function hop(net, shown)
 end
 
 local function refresh()
+  if not open or st.mode ~= "pick" or (search and not search.since) then return end
+  local scan = cacheTimer.begin()
   if sys.FAKE() then
+    cacheTimer.finish(scan)
     local w = sys.fixture().wifi or {}
-    if #st.nets == 0 or st.fixture ~= sys.probe() then
+    if search then
+      search.step += 1
+      if search.step >= 3 then search = nil end
+    end
+    if search or #st.nets == 0 or st.fixture ~= sys.probe() then
       st.enabled, st.nets, st.fixture = w.enabled ~= false, {}, sys.probe()
       for _, n in ipairs(w.networks or {}) do
+        if search and not n.active and #st.nets >= search.step + 1 then break end
         local c = table.clone(n)
         c.km = plan.keyMgmt(n.security or (if n.secure then "WPA2" else ""))
-        if c.active then st.connected = c.ssid end
+        if c.active then st.connected = c.ssid; c.inuse = true end
         table.insert(st.nets, c)
       end
     end
+    if search then st.fixture = nil end
     refreshRoam()
     render()
     return
   end
-  noctalia.runAsync({ "sh", "-c",
-    "nmcli -t -f WIFI radio; printf '\\036'; nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY,FREQ,BSSID dev wifi list --rescan no;"
-      .. " printf '\\036'; nmcli -t -f NAME,TYPE connection show" }, function(r)
+  local session = search or lastScan
+  local started = noctalia.runAsync({ "sh", "-c",
+    "export LC_ALL=C; if [ -n \"$2\" ]; then seen=$(python3 -I \"$1\" \"$2\") || exit 1; fi;"
+      .. " nmcli -t -f WIFI radio || exit 1; printf '\\036'; nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY,FREQ,BSSID dev wifi list --rescan no;"
+      .. " printf '\\036'; nmcli -t -f NAME,TYPE connection show;"
+      .. " printf '\\036'; nmcli -t -f TYPE,STATE device status || exit 1;"
+      .. " if [ -n \"$2\" ]; then printf '\\036%s' \"$seen\"; fi",
+    "wifi", scanHelper, if session then tostring(session.since) else "" }, function(r)
+    -- A previous open or a slow cached scan must never restore an old sign-in action.
+    if not cacheTimer.finish(scan) or not open or st.mode ~= "pick" then return end
     local parts = {}
     for part in string.gmatch((r.stdout or "") .. "\030", "(.-)\030") do table.insert(parts, part) end
+    local fresh
+    if session then
+      -- Never let a later cache read resurrect a stale AP after the scan ends.
+      local ok, seen = pcall(noctalia.json.decode, parts[5] or "")
+      if not ok or type(seen) ~= "table" or type(seen.addresses) ~= "table" then
+        lastScan = nil
+        search, st.note = nil, "Couldn’t check the scan. Try Rescan again."
+        render()
+        return
+      end
+      fresh = seen.addresses
+      if search and (seen.done or noctalia.nowMs() >= session.deadline) then
+        if seen.done then lastScan = session end
+        search = nil
+        if not seen.done then st.note = "The scan timed out. Try Rescan again." end
+      end
+    end
     st.fixture = "real"   -- the machine's networks: a later fixture read must replace them (shots never show them)
-    st.enabled = noctalia.string.trim(parts[1] or "") == "enabled"
+    st.enabled, st.reason = plan.radioState(noctalia.string.trim(parts[1] or ""),
+      if r.exitCode == 0 then parts[4] else nil)
     local known = {}
     for line in string.gmatch(parts[3] or "", "[^\n]+") do
       local name, typ = string.match(line, "^(.*):([^:]+)$")
@@ -141,7 +178,7 @@ local function refresh()
     local observed = nil
     for line in string.gmatch(parts[2] or "", "[^\n]+") do
       local ap = plan.scanRow(line)
-      if ap then
+      if ap and plan.inScan(ap, fresh) then
         local n = bySsid[ap.ssid]
         local km = plan.keyMgmt(ap.security)
         if n == nil then
@@ -161,6 +198,8 @@ local function refresh()
         end
         if ap.active then
           n.inuse, n.signal = true, ap.signal       -- the access point we are on decides the bars
+          -- Access points sharing a name can disagree about security.
+          n.km, n.secure = km, km ~= "none-open" and km ~= "owe"
           observed = ap.ssid
         elseif not n.inuse and ap.signal > n.signal then
           n.signal = ap.signal
@@ -169,12 +208,23 @@ local function refresh()
     end
     -- hold the connection across scans: it changes at once after our own join/leave, otherwise only when two
     -- refreshes in a row agree (a scan caught mid-roam or mid-rescan can't flip the row)
+    if search and not observed and st.connected and st.enabled then
+      -- A scan in progress can briefly omit the active AP.
+      for _, n in ipairs(st.nets) do
+        if n.active then
+          observed = n.ssid
+          if not bySsid[n.ssid] then bySsid[n.ssid] = n; table.insert(nets, n) end
+          break
+        end
+      end
+    end
     if observed == st.connected then
       st.pendingConn = nil
-    elseif not st.connKnown or sys.held("wifi-conn") or st.pendingConn == (observed or "") then
+    elseif st.enabled and st.connected and st.connKnown and sys.held("wifi-conn") then
+      st.pendingConn = nil
+    elseif not st.connKnown or st.pendingConn == (observed or "") then
       st.connKnown = true                 -- the first scan is the truth; after that, two scans must agree
       st.connected, st.pendingConn = observed, nil
-      st.connKnown = true
     else
       st.pendingConn = observed or ""
     end
@@ -191,19 +241,49 @@ local function refresh()
     st.nets = nets
     refreshRoam()
     render()
-  end)
+  end, 5000)
+  if not started and cacheTimer.finish(scan) then
+    search = nil
+    st.enabled, st.reason = nil, "Unavailable"
+    render()
+  end
+end
+
+local function rescan()
+  if search or st.busy then return end
+  if not st.enabled then st.note = "Turn on Wi-Fi to look for networks."; render(); return end
+  local ticket = cacheTimer.begin()  -- invalidate the previous cache read
+  local session = { step = 0, deadline = noctalia.nowMs() + 15000 }
+  search = session
+  st.note, st.asking, st.pw, st.expanded = nil, nil, "", nil
+  local old = st.nets
+  st.nets = {}
+  for _, n in ipairs(old) do if n.active then table.insert(st.nets, n) end end
+  render()
+  local function requested(r)
+    if search ~= session or not cacheTimer.finish(ticket) then return end
+    session.since = tonumber(r.stdout)
+    if r.exitCode ~= 0 or not session.since then
+      search, st.nets, st.note = nil, old, "Couldn’t start a scan. Try Rescan again."
+      render()
+    end
+  end
+  if not sys.act({ "sh", "-c", "cut -d' ' -f1 /proc/uptime; exec nmcli device wifi rescan >/dev/null" },
+      requested, "1", 5000) then requested({ exitCode = 1 }) end
 end
 
 local function joined(n, ok, why)
-  st.busy = nil
+  if st.attempt ~= n then return end
+  st.attempt, st.busy = nil, nil
+  plan.joinResult(st, n.ssid, ok, why)
   if ok then
-    st.connected, st.pendingConn = n.ssid, nil
+    st.connected, st.pendingConn, st.connKnown = n.ssid, nil, true
     sys.hold("wifi-conn", 8000)          -- our own join: the next scans may still show the old access point
-    for _, x in ipairs(st.nets) do x.active = x.ssid == n.ssid end
-    n.known = true
+    for _, x in ipairs(st.nets) do
+      x.active = x.ssid == n.ssid
+      if x.active then x.known = true end
+    end
     st.asking = nil
-  else
-    st.note = why or ("couldn't join " .. n.ssid)
   end
   render()
   if not sys.TEST then refresh() end
@@ -224,6 +304,7 @@ local function joinWithPassword(n, password)
   local started = sys.act(plan.addArgv(n.ssid, n.km, n.hidden), function(r)
     local uuid = plan.parseUuid(r.stdout)
     if r.exitCode ~= 0 or uuid == nil then return joined(n, false) end
+    if st.attempt ~= n then sys.act(plan.deleteArgv(uuid)); return end
     local function failed(reason)
       dropSecret(path)
       sys.act(plan.deleteArgv(uuid))
@@ -248,18 +329,19 @@ local function joinWithPassword(n, password)
 end
 
 local function connect(n, password)
-  st.busy = n.ssid
+  n = table.clone(n) -- attempt identity must survive duplicate clicks on the same row
+  st.attempt, st.busy = n, n.ssid
   st.note = nil
   st.pw = ""
   render()
-  if n.known then
-    -- NetworkManager picks the saved profile for this SSID itself (profile names need not equal the SSID)
-    sys.act({ "nmcli", "device", "wifi", "connect", n.ssid }, function(r) joined(n, r.exitCode == 0) end)
-  elseif n.secure then
+  if n.secure and not n.known then
     joinWithPassword(n, password)
-  else
-    sys.act({ "nmcli", "device", "wifi", "connect", n.ssid }, function(r) joined(n, r.exitCode == 0) end)
+    return
   end
+  local started = sys.act({ "nmcli", "device", "wifi", "connect", n.ssid }, function(r)
+    joined(n, r.exitCode == 0)
+  end)
+  if not started then joined(n, false, "Couldn't start the connection. Try again.") end
 end
 
 -- network settings (replaces Noctalia's control-center network tab): saved connections (autoconnect, forget),
@@ -297,15 +379,26 @@ end
 
 local function joinHidden()
   local ssid, pw = st.hidden.ssid, st.hidden.pw
+  st.note, st.joinFailure = nil, nil
   if ssid == "" then st.note = "type the network name"; render(); return end
   local n = { ssid = ssid, km = if pw == "" then "none-open" else "wpa-psk", secure = pw ~= "", known = false }
   st.hidden.pw = ""
+  st.attempt, st.busy = n, ssid
   if pw == "" then
-    sys.act(plan.addArgv(ssid, "none-open", true), function(r)
+    local function refused() joined(n, false, "Couldn't start the connection. Try again.") end
+    local started = sys.act(plan.addArgv(ssid, "none-open", true), function(r)
       local uuid = plan.parseUuid(r.stdout)
-      if uuid then sys.act({ "nmcli", "connection", "up", "uuid", uuid }, function(r2) joined(n, r2.exitCode == 0) end)
-      else joined(n, false) end
+      if r.exitCode ~= 0 or not uuid then return joined(n, false) end
+      if st.attempt ~= n then sys.act(plan.deleteArgv(uuid)); return end
+      if not sys.act({ "nmcli", "connection", "up", "uuid", uuid }, function(r2)
+        -- A timeout can still turn into a successful join. Keep the active attempt's profile.
+        joined(n, r2.exitCode == 0)
+      end) then
+        sys.act(plan.deleteArgv(uuid))
+        refused()
+      end
     end, "Connection '" .. ssid .. "' (00000000-0000-4000-8000-000000000001) successfully added.")
+    if not started then refused() end
   else
     n.hidden = true
     joinWithPassword(n, pw)
@@ -391,8 +484,78 @@ local function radioRows(rows, net)
   end
 end
 
+-- A connected open network may require sign-in. Check once on request.
+local function signinRows(rows, net)
+  local si = st.signin
+  if si and si.ssid ~= net.ssid then si = nil; st.signin = nil end
+  local kind = si and si.kind
+  local heading = if kind == "online" then "Online. No sign-in page needed."
+    elseif kind == "unreachable" then "Couldn't reach the server. Reconnect to Wi-Fi or try another network."
+    elseif kind == "unavailable" then "Couldn't start the check. Try again in a moment."
+    elseif kind == "opening" then "Opening the sign-in page in your browser."
+    elseif kind == "browser" then "Couldn't open the sign-in page. Check your default browser and try again."
+    else "Your browser opens if sign-in is needed."
+  local label = if si and si.busy then "Checking…"
+    elseif kind == "opening" then "Check after signing in"
+    elseif kind == "online" or kind == "browser" then "Check again"
+    elseif kind then "Try again" else "Check for sign-in"
+  local textW = W - 30 - 46
+  rows[#rows + 1] = ui.row({ key = "signin " .. net.ssid, gap = 0, paddingH = 8 }, {
+    -- A spacer grows by default. Hold the name column steady when the response changes length.
+    ui.spacer({ width = 25, flexGrow = 0 }),
+    ui.column({ gap = 4 }, {
+      ui.label({ text = heading, fontSize = 10, color = "on_surface", maxWidth = textW, maxLines = 3 }),
+      ui.row({ gap = 6, align = "center" }, {
+        H.action("arrow-right", label, function()
+          -- A pending click can outlive the network or panel it came from.
+          if not open or st.mode ~= "pick" or not st.enabled or not table.find(st.nets, net)
+             or not net.active or not net.inuse or net.km ~= "none-open" then return end
+          if st.signin and st.signin.busy then return end
+          local request = { ssid = net.ssid, busy = true }
+          st.signin = request
+          render()
+          local ssid = net.ssid
+          -- test bed only (sys.TEST): the fixture may name what the fake `bro signin` prints; never read otherwise
+          local fake = "This network is already online; no sign-in page needed.\n"
+          if sys.TEST then fake = (sys.fixture().wifi or {}).signinStdout or fake end
+          local started = sys.act({ broPath(), "signin" }, function(r)
+            if st.signin ~= request then return end   -- the panel closed or the connection changed
+            local first = string.match(r.stdout or "", "[^\r\n]+")
+            -- The command returns success for both online and opening the browser.
+            -- Keep redirects and other arbitrary command output out of the panel.
+            local k = "unavailable"
+            if first and string.find(first, "already online", 1, true) then k = "online"
+            elseif first and (string.find(first, "Couldn't reach Arch Linux's server.", 1, true)
+                or string.find(first, "isn't reaching the internet", 1, true)) then k = "unreachable"
+            elseif first and string.find(first, "Opening its sign-in page", 1, true) then
+              k = if r.exitCode == 0 then "opening" else "browser"
+            end
+            st.signin = { ssid = ssid, kind = k }
+            render()
+          end, fake)
+          if not started then st.signin = { ssid = net.ssid, kind = "unavailable" }; render() end
+        end),
+      }),
+      ui.label({ text = "Each check asks Arch Linux’s server once.", fontSize = 10, color = "on_surface_variant",
+        maxWidth = textW, maxLines = 2 }),
+      ui.spacer({ height = 6 }),   -- more room below the block than above it: it hangs off the row above
+    }),
+  })
+end
+
+local function networkSettings()
+  search = nil
+  cacheTimer.cancel()
+  st.mode = "settings"
+  H.opened()
+  loadSettings()
+end
+
 render = function()
   if not open then return end
+  plan.reconcileJoin(st)
+  -- Keep the dry press targets in sync with the visible rows on a cache refresh.
+  if sys.TEST then H.handlers, H.hovers = {}, {} end
   if sys.TEST and st.mode == "pick" and #st.nets > 0 then
     local shown = "no"
     for _, n in ipairs(st.nets) do if n.active then shown = "yes" end end
@@ -403,29 +566,45 @@ render = function()
     settingsKids(kids)
     if st.note then kids[#kids + 1] = H.label(st.note, 10, H.pal.warn, "bold") end
     kids[#kids + 1] = ui.row({ gap = 8, justify = "end" }, {
-      H.action("arrow-back-up", "networks", function() st.mode = "pick"; H.opened(); render() end),
+      H.action("arrow-back-up", "networks", function() st.mode = "pick"; H.opened(); refresh(); render() end),
     })
     panel.render(H.stage(kids, { gap = 10, width = W }))
     return
   end
   local active = nil
   for _, n in ipairs(st.nets) do if n.active then active = n end end
+  local canSignIn = st.enabled and active and active.inuse and active.km == "none-open"
+  if not canSignIn or (st.signin and st.signin.ssid ~= active.ssid) then
+    st.signin = nil
+  end
+  if st.enabled == nil then
+    local kids = { H.header("Wi-Fi", st.reason or "Checking…", W) }
+    if st.reason then
+      kids[#kids + 1] = H.label(if st.reason == "No adapter" then "Connect a Wi-Fi adapter and try again."
+        else "Couldn’t read Wi-Fi from NetworkManager.", 11, "on_surface_variant", "medium")
+      kids[#kids + 1] = ui.row({ gap = 8, justify = "end" }, {
+        H.action("refresh", "try again", refresh),
+        H.action("settings", "network settings", networkSettings),
+      })
+    end
+    panel.render(H.stage(kids, { gap = 10, width = W }))
+    return
+  end
   local kids = { H.header("Wi-Fi", if not st.enabled then "off" elseif active then active.ssid else "not connected", W) }
   kids[#kids + 1] = ui.row({ gap = 8, align = "center" }, {
     H.tile(if st.enabled then "wifi" else "wifi-off", "Wi-Fi", if st.enabled then "radio on" else "radio off", st.enabled, function()
+      search, lastScan = nil, nil
+      cacheTimer.cancel()
       st.enabled = not st.enabled
       st.roam = nil
       render()
       sys.act({ "nmcli", "radio", "wifi", if st.enabled then "on" else "off" })
-    end, 168),
-    H.tile("refresh", "Rescan", "ask the radio", false, function()
-      st.note = "scanning..."; render()
-      sys.act({ "nmcli", "device", "wifi", "rescan" }, function() st.note = nil; refresh() end)
-    end, 168),
+    end, (W - 8) / 2),
+    H.tile("refresh", "Rescan", if search then "Looking…" else "ask the radio", search ~= nil, rescan, (W - 8) / 2),
   })
   local grow
   if st.enabled then
-    local rows = { H.caption(#st.nets .. " networks") }
+    local rows = { H.caption(if search then "Looking for networks…" elseif #st.nets == 1 then "1 network" else #st.nets .. " networks") }
     for _, n in ipairs(st.nets) do
       local right = {}
       local hasDetails = #(n.aps or {}) > 0
@@ -447,13 +626,14 @@ render = function()
       rows[#rows + 1] = H.listRow("net " .. n.ssid, n.active, {   -- keyed by SSID (listRow): reorders never remount it
         H.signal(bars(n.signal)),
         H.label(n.ssid, 11, if n.active then "on_surface" else "on_surface_variant",
-          if n.active then "bold" else "medium", W - (if hasDetails then 176 else 150)),
+          if n.active then "bold" else "medium", W - 102 - (if hasDetails then 36 else 0) - (if n.active then 76 else 0) - (if st.busy == n.ssid then 52 else 0)),
         ui.spacer({ flexGrow = 1 }),
         ui.row({ gap = 6, align = "center" }, right),
       }, function()
         if n.active then if hasDetails then toggleDetails() end; return end
         if n.secure and not n.known then st.asking = n.ssid; st.pw = ""; render() else connect(n) end
       end, 30)
+      if canSignIn and n == active then signinRows(rows, n) end
       if st.expanded == n.ssid then radioRows(rows, n) end
       if st.asking == n.ssid then
         -- the typed password lives in st.pw, not in a render-local: the panel re-renders every 2 s while open
@@ -465,7 +645,10 @@ render = function()
         })
       end
     end
-    kids[#kids + 1] = H.scroll({ key = "networks-" .. openGeneration,
+    -- A reused scroll view keeps its previous height. Remeasure when the sign-in block
+    -- appears or disappears, while preserving scroll position on ordinary scan updates.
+    local networkKey = "networks-" .. openGeneration .. (if canSignIn then "-signin" else "")
+    kids[#kids + 1] = H.scroll({ key = networkKey,
       reveal = st.asking and ("password-" .. st.asking), onScroll = if sys.TEST then "onNetworkScroll" else nil }, {
       H.card(rows, { gap = 3 }),
     })
@@ -473,7 +656,7 @@ render = function()
   end
   if st.note then kids[#kids + 1] = H.label(st.note, 10, H.pal.warn, "bold") end
   kids[#kids + 1] = ui.row({ gap = 8, justify = "end" }, {
-    H.action("settings", "network settings", function() st.mode = "settings"; H.opened(); loadSettings() end),
+    H.action("settings", "network settings", networkSettings),
   })
   panel.render(H.stage(kids, { gap = 10, width = W, grow = grow }))
 end
@@ -483,9 +666,13 @@ function onOpen()
   open = true
   openGeneration += 1
   H.opened()
-  st.asking, st.note, st.mode = nil, nil, "pick"
-  st.expanded, st.roam = nil, nil
-  noctalia.setUpdateInterval(5000)
+  st.asking, st.note, st.joinFailure, st.mode = nil, nil, nil, "pick"
+  st.attempt, st.busy = nil, nil
+  st.expanded, st.roam, st.signin = nil, nil, nil
+  st.nets, st.connected, st.pendingConn, st.connKnown = {}, nil, nil, false
+  st.enabled, st.reason = nil, nil
+  -- The interval API only throttles callbacks. Ask for ticks while the panel is open.
+  panel.setWantsSecondTicks(true)
   refresh()
   render()
 end
@@ -521,9 +708,11 @@ end
 
 function onClose()
   open = false
-  noctalia.setUpdateInterval(3600000)
+  search, lastScan = nil, nil
+  cacheTimer.cancel()
+  panel.setWantsSecondTicks(false)
   st.pw, st.hidden.pw, st.asking = "", "", nil
-  st.expanded, st.roam = nil, nil
+  st.expanded, st.roam, st.signin = nil, nil, nil
 end
 
 function onExit()
@@ -533,7 +722,6 @@ end
 -- while open: the scan cache every 5 s (no rescan), so bars and new networks stay current; the hold keeps the
 -- connected row steady
 function update()
-  if open and st.mode == "pick" then refresh() end
+  if not open or st.mode ~= "pick" or st.asking or st.busy then return end
+  if cacheTimer.tick(search ~= nil) then refresh() end
 end
-
-noctalia.setUpdateInterval(3600000)

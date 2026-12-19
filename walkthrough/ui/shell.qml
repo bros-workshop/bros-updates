@@ -13,13 +13,21 @@ ShellRoot {
     property var lay: ({ lb: 120, map: [0, 0, 0, 0], app: [0, 0, 0, 0], card: [0, 0, 0, 0] })
     property var mapData: null
     property var beat: ({})
+    property var house: null              // the house tour's practice panels (chapter "house")
+    property var ownPal: Theme.pal        // your Deck's colors; a practice Deck borrows the tour's and gives them back
+    property bool plain: false            // "just the words, no guide" (Welcome's choice)
+    readonly property bool touring: stage === "house"
+    onHouseChanged: Theme.pal = house && house.palette ? house.palette : ownPal
     property string phase: ""
     property bool paused: false
+    property bool hasVoice: false         // the house tour can be listened to
+    property bool voiceOn: false
     property var peekData: null
     property real lingerStart: 0
     property real lingerSecs: 0
 
     function rectOf(a) { return a && a.length === 4 ? Qt.rect(a[0], a[1], a[2], a[3]) : Qt.rect(0, 0, 0, 0); }
+    function restartClock(secs) { lingerSecs = secs; lingerStart = Date.now(); }
     readonly property rect appRect: rectOf(beat.rect && beat.rect[2] > 0 ? beat.rect : lay.app)
     readonly property bool cinema: phase === "linger" || phase === "card" || phase === "end"
     readonly property bool cardUp: phase === "card" || phase === "end"
@@ -28,7 +36,8 @@ ShellRoot {
         target: Bridge
         function onMessage(m) {
             if (m.ev === "hello") {
-                if (m.palette) Theme.pal = m.palette;
+                if (m.palette) { root.ownPal = m.palette; Theme.pal = m.palette; }
+                root.plain = !!m.plain;
                 Theme.less = !!m.less;
                 Theme.big = !!m.big;
             } else if (m.ev === "setup") {
@@ -37,7 +46,13 @@ ShellRoot {
                 root.lay = m.layout || root.lay;
                 root.mapData = m.map || null;
                 root.peekData = null;
+                root.house = null;
+            } else if (m.ev === "house") {
+                root.house = m.house;
+            } else if (m.ev === "clock") {
+                root.restartClock(m.seconds || 0);
             } else if (m.ev === "beat") {
+                root.house = m.house || null;
                 root.beat = m;
                 root.phase = m.phase;
                 root.peekData = m.phase === "linger" ? m.peek : null;
@@ -48,8 +63,18 @@ ShellRoot {
                 root.paused = !!m.on;
             } else if (m.ev === "peek") {
                 root.peekData = m.peek;
+            } else if (m.ev === "voice") {
+                if (m.has !== undefined) root.hasVoice = m.has;
+                root.voiceOn = !!m.on;
+            } else if (m.ev === "say") {
+                speaker.active = true;          // the sound player loads with the first line, and only then
+                if (speaker.item) speaker.item.say(m);
+                else Bridge.send({ ev: "said", id: m.id, ok: false });
+            } else if (m.ev === "hush") {
+                if (speaker.item) speaker.item.hush();
             } else if (m.ev === "bye") {
-                Qt.quit();
+                if (speaker.item && speaker.item.busy) { speaker.item.quiet.connect(Qt.quit); speaker.item.hush(); }
+                else Qt.quit();
             }
         }
     }
@@ -61,7 +86,7 @@ ShellRoot {
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "bro-tutorial"
-        WlrLayershell.keyboardFocus: root.phase === "turn" ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+        WlrLayershell.keyboardFocus: root.phase === "turn" && !root.touring ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
         screen: {
             var want = Quickshell.env("WALK_MONITOR") || "";
             for (var i = 0; i < Quickshell.screens.length; i++)
@@ -70,7 +95,16 @@ ShellRoot {
         }
         mask: Region {
             item: controls
+            Region { item: stageHit }
             Region { item: endHit }
+        }
+        // While a practice room is up, Super+S and the rest land here and not in the real Studio. Bail still works, and
+        // the hold goes when this window does.
+        ShortcutInhibitor {
+            id: hold
+            window: win
+            enabled: root.touring && !!root.beat.hold
+            onActiveChanged: Bridge.send({ ev: "held", on: active })
         }
         Component.onCompleted: readyTimer.start()
         Timer { id: readyTimer; interval: 60; onTriggered: Bridge.send({ ev: "ready", w: scene.width, h: scene.height }) }
@@ -82,9 +116,37 @@ ShellRoot {
             // the type scale: the same number as director.type_scale() (a 1920x1080 panel at 1.5 = 720 logical rows)
             readonly property real k: Math.max(0.62, Math.min(1.6, height / 1080)) * Theme.ts
 
+            readonly property bool featured: root.touring && !!root.phase
+            // the registry's names for the keys a shortcut can end in
+            readonly property var named: ({ [Qt.Key_Left]: "Left", [Qt.Key_Right]: "Right", [Qt.Key_Up]: "Up", [Qt.Key_Down]: "Down",
+                                            [Qt.Key_Slash]: "slash", [Qt.Key_Question]: "slash", [Qt.Key_Return]: "Return", [Qt.Key_Space]: "space",
+                                            [Qt.Key_Tab]: "Tab", [Qt.Key_Comma]: "comma", [Qt.Key_Period]: "period" })
+            function chord(e) {
+                var name = named[e.key] || (e.key >= Qt.Key_A && e.key <= Qt.Key_Z ? String.fromCharCode(e.key)
+                                            : e.key >= Qt.Key_F1 && e.key <= Qt.Key_F12 ? "F" + (e.key - Qt.Key_F1 + 1) : "");
+                if (!name) return "";
+                return (e.modifiers & Qt.MetaModifier ? "SUPER + " : "") + (e.modifiers & Qt.ControlModifier ? "CTRL + " : "")
+                     + (e.modifiers & Qt.AltModifier ? "ALT + " : "") + (e.modifiers & Qt.ShiftModifier ? "SHIFT + " : "") + name;
+            }
             Keys.onPressed: function (e) {
                 var end = root.phase === "end";
+                if (root.touring && e.key === Qt.Key_Escape) {
+                    Bridge.key(end ? "done" : "quit")
+                    e.accepted = true
+                    return
+                }
+                if (root.touring && e.modifiers & (Qt.MetaModifier | Qt.ControlModifier | Qt.AltModifier)) {
+                    var c = chord(e);
+                    if (c && !e.isAutoRepeat) Bridge.send({ ev: "chord", chord: c });
+                    e.accepted = true;
+                    return;
+                }
+                if (root.touring && root.phase === "turn") {
+                    if (e.key === Qt.Key_Up || e.key === Qt.Key_Down) { Bridge.key(e.key === Qt.Key_Up ? "up" : "down"); e.accepted = true; return; }
+                    if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { Bridge.key("continue"); e.accepted = true; return; }
+                }
                 if (e.key === Qt.Key_Space) Bridge.key("pause");
+                else if (root.hasVoice && e.key === Qt.Key_V) { if (!e.isAutoRepeat) Bridge.key("voice"); }
                 else if (e.key === Qt.Key_Right || e.key === Qt.Key_N || e.key === Qt.Key_PageDown) Bridge.key("next");
                 else if (e.key === Qt.Key_Left || e.key === Qt.Key_P || e.key === Qt.Key_PageUp) Bridge.key("back");
                 else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) Bridge.key(end ? "continue" : "next");
@@ -93,14 +155,30 @@ ShellRoot {
                 e.accepted = true;
             }
 
+            Loader {
+                id: speaker
+                active: false
+                source: "Voice.qml"
+                onLoaded: {
+                    item.paused = Qt.binding(() => root.paused);
+                    item.said.connect((id, ok) => Bridge.send({ ev: "said", id: id, ok: ok }));
+                }
+            }
+
             // ---------------------------------------------------- the spotlight (darkens the real desktop)
             Spotlight {
                 id: spot
+                visible: !scene.featured
                 anchors.fill: parent
                 tint: Qt.darker(Theme.bg, 1.6)
                 hole: {
                     if (root.cardUp || !root.stage) return Qt.rect(0, 0, 0, 0);
                     var f = root.beat.focus;
+                    if (root.touring) {
+                        // Kickflip is your real desktop, so it stays lit; a door you haven't opened has nothing to light
+                        if (f === "all" || (root.house && root.house.panel === "sides")) return Qt.rect(0, 0, scene.width, scene.height);
+                        if (f === "none") return Qt.rect(0, 0, 0, 0);
+                    }
                     if (f === "map" && root.stage === "files") return root.rectOf(root.lay.map);
                     if (f === "places") return Qt.rect(root.appRect.x, root.appRect.y + 44 * scene.k, Math.min(240 * scene.k, root.appRect.width * 0.24), root.appRect.height - 44 * scene.k);
                     return root.appRect;
@@ -113,7 +191,8 @@ ShellRoot {
             // ---------------------------------------------------- the town (chapter 1)
             TownMap {
                 id: town
-                x: root.lay.map[0]; y: root.lay.map[1]; width: root.lay.map[2]; height: root.lay.map[3]
+                readonly property rect r: root.rectOf(root.lay.map)
+                x: r.x; y: r.y; width: r.width; height: r.height
                 mapData: root.mapData
                 shown: root.stage === "files" && !!root.mapData && !root.cardUp
                 focusId: root.beat.map || "*"
@@ -145,6 +224,7 @@ ShellRoot {
             // ---------------------------------------------------- the bars
             Letterbox {
                 id: bars
+                visible: !scene.featured
                 anchors.fill: parent
                 // exactly director.bar_height(): the windows are laid out around it, so it never grows
                 barSize: root.lay.lb || 120
@@ -156,7 +236,7 @@ ShellRoot {
                 id: topbar
                 width: parent.width; height: bars.h
                 opacity: bars.amount
-                visible: opacity > 0.01
+                visible: !scene.featured && opacity > 0.01
                 Row {
                     x: (root.lay.app ? Math.min(root.lay.app[0], root.lay.map ? root.lay.map[0] || 9999 : 9999) : 40)
                     anchors.verticalCenter: parent.verticalCenter
@@ -167,7 +247,7 @@ ShellRoot {
                         font.family: Theme.fontHud; font.pixelSize: 16 * scene.k; font.letterSpacing: 5 * scene.k
                     }
                     Text {
-                        visible: !!root.beat.section && root.stage === "terminal"
+                        visible: !!root.beat.section && root.stage !== "files"
                         text: "·  " + (root.beat.section || "")
                         color: Theme.label
                         font.family: Theme.fontHud; font.pixelSize: 16 * scene.k; font.letterSpacing: 2 * scene.k
@@ -206,7 +286,7 @@ ShellRoot {
                 y: parent.height - bars.h
                 width: parent.width; height: bars.h
                 opacity: root.phase === "linger" ? 1 : 0
-                visible: opacity > 0.01
+                visible: !scene.featured && opacity > 0.01
                 Behavior on opacity { NumberAnimation { duration: Theme.fade } }
                 // one title line and two body lines, inside the bar; long words shrink (to 75%), never spill
                 Column {
@@ -264,6 +344,7 @@ ShellRoot {
             // the controls, always there
             Row {
                 id: controls
+                visible: !scene.featured
                 anchors.right: parent.right; anchors.rightMargin: 36 * scene.k
                 anchors.bottom: parent.bottom; anchors.bottomMargin: Math.max(18 * scene.k, (bars.h - height) / 2)
                 spacing: 8 * scene.k
@@ -296,7 +377,7 @@ ShellRoot {
             // ---------------------------------------------------- while it acts: a small chip, the frame open
             Item {
                 id: chip
-                readonly property bool active: root.phase === "act"
+                readonly property bool active: !scene.featured && root.phase === "act"
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: parent.height - height - 26 * scene.k + (active ? 0 : 12)
                 width: chipRow.implicitWidth + 44 * scene.k; height: 46 * scene.k
@@ -326,7 +407,7 @@ ShellRoot {
                 y: parent.height - height - 30 * scene.k
                 width: Math.min(parent.width * 0.6, 900 * scene.k); height: turnCol.implicitHeight + 48 * scene.k
                 opacity: active ? 1 : 0
-                visible: opacity > 0.01
+                visible: !scene.featured && opacity > 0.01
                 Behavior on opacity { NumberAnimation { duration: Theme.fade } }
                 Chamfer { anchors.fill: parent; fill: Theme.alpha(Theme.bg, 0.92); edgeWidth: 2.2 }
                 Column {
@@ -345,7 +426,7 @@ ShellRoot {
                 id: card
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: -20 * scene.k
-                shown: root.cardUp
+                shown: root.cardUp && !scene.featured
                 kicker: root.chapter.kicker || ""
                 title: root.beat.title || ""
                 body: root.beat.body || ""
@@ -355,11 +436,30 @@ ShellRoot {
                 onDoneForNow: Bridge.key("done")
             }
             Item {
+                id: stageHit
+                width: scene.featured ? scene.width : 0
+                height: scene.featured ? scene.height : 0
+            }
+            Loader {
+                anchors.fill: parent
+                active: scene.featured
+                z: 6
+                sourceComponent: HouseStage {
+                    info: root.cardUp ? {decks: root.house?.decks || []} : root.house || ({})
+                    beat: root.beat
+                    chapter: root.chapter
+                    paused: root.paused
+                    plain: root.plain
+                    voiceOn: root.voiceOn
+                    remaining: turnBar.frac
+                }
+            }
+            Item {
                 id: endHit
                 visible: root.phase === "end"
                 x: card.x + card.buttonRow.x; y: card.y + card.buttonRow.y
-                width: root.phase === "end" ? card.buttonRow.width : 0
-                height: root.phase === "end" ? card.buttonRow.height : 0
+                width: root.phase === "end" && !scene.featured ? card.buttonRow.width : 0
+                height: root.phase === "end" && !scene.featured ? card.buttonRow.height : 0
             }
         }
     }

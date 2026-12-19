@@ -1,0 +1,2 @@
+type = "small"
+text = "When a stay-awake timer ends, BrOS restarts the sleep countdown even if it came due while the screen was locked."

@@ -38,6 +38,7 @@ Item {
     signal stepDone(string id, string how)
     signal wantSample(bool on)
     signal finished()
+    signal continueTour()
 
     readonly property var steps: [
         { id: "flames", title: "Flick it into the flames", glyph: "swipe-up", gesture: "up",
@@ -48,9 +49,11 @@ Item {
           keys: "SUPER + F", sample: true },
         { id: "cube", title: "Kick the cube", glyph: "swipe", gesture: "horizontal",
           say: touchpad ? "Three fingers sideways. Your desktop turns." : "SUPER + CTRL + → turns the cube.", keys: "SUPER + CTRL + →", linger: 2 },
+        { id: "launcher", title: "Find an app", glyph: "apps", keys: launcherKey,
+          say: (launcherKey ? "Press " + launcherKey : "Open the app launcher") + ". Type “Files” to find it. Press Esc to come back." },
         { id: "search", title: "Ask anything", glyph: "search", say: "Press SUPER + G. Try “def prism” for a definition or “etym prism” for its origin. Esc closes Search.", keys: "SUPER + G",
           owns: /^(hypr-search)$/ },
-        { id: "shortcuts", title: "Every shortcut", glyph: "keyboard", say: "SUPER + / shows every shortcut — you can change them right there. Esc closes it.", keys: "SUPER + /",
+        { id: "shortcuts", title: "Every shortcut", glyph: "keyboard", say: "Press Super and question mark to see every shortcut — you can change them right there. Esc closes it.", keys: "SUPER + ?",
           owns: /^(hypr-shortcuts)$/ },
         { id: "shelf", title: "The shelf", glyph: "apps", say: "SUPER + X opens the shelf: meters, battery, the deck.", keys: "SUPER + X", shelf: true },
         { id: "talk", title: "Talk to your computer", glyph: "terminal", say: "SUPER + Return opens the BrOS terminal. Type:  bro what can i say", keys: "SUPER + Return",
@@ -79,7 +82,10 @@ Item {
         talkSeen = false;
         if (step.id === "cube" && Hyprland.focusedWorkspace)
             Engine.call("own", { kind: "workspace", workspace: Hyprland.focusedWorkspace.id, scope: scope }, function () {});
-        Engine.call("lesson", { step: step.id }, function () {});
+        if (step.id === "launcher") launcherKey = "";
+        Engine.call("lesson", { step: step.id }, function (reply) {
+            if (mv.step.id === "launcher") mv.launcherKey = reply.launcher || "";
+        });
     }
     // the move happened (or was skipped): linger while what it opened is still up, then put it all away
     function complete(how) {
@@ -144,6 +150,7 @@ Item {
         onTriggered: { mv.secsLeft--; if (mv.secsLeft <= 0) mv.finishStep(); }
     }
     property int misses: 0
+    property string launcherKey: ""
     property bool talkSeen: false
     onVisibleChanged: if (!visible) pauseAll()
 
@@ -155,7 +162,7 @@ Item {
             var n = ev.name, d = ev.data || "";
             if (mv.debug) console.info("welcome event " + n + " >> " + d + " (step " + mv.step.id + ", " + mv.phase + ")");
             var f = d.split(",");
-            if (n === "openwindow" && d.indexOf("bro-welcome-sample-a") >= 0) mv.sampleAddr = f[0];
+            if (n === "openwindow" && d.indexOf("bro-welcome-sample-lesson") >= 0) mv.sampleAddr = f[0];
             if (n === "closewindow") mv.gone(f[0]);
             if (n === "closelayer" && /^noctalia-(panel|attached-panel)/.test(d) && mv.shelfOpen) {
                 mv.shelfOpen = false;
@@ -196,10 +203,24 @@ Item {
         onFileChanged: { reload(); if (mv.step.id === "talk" && /what can i say/.test(text())) mv.complete("done") }
     }
 
+    // A completed lesson can also be revisited from the rail or resumed after Bail.
+    Column {
+        visible: mv.at >= mv.steps.length
+        anchors.centerIn: parent
+        spacing: 16
+        Pips { anchors.horizontalCenter: parent.horizontalCenter }
+        NeonButton {
+            text: "Continue to your setup"
+            glyph: G.g("right")
+            primary: true
+            onClicked: mv.continueTour()
+        }
+    }
+
     // ---------------------------------------------------------------- the mission strip
     Row {
         id: strip
-        visible: !mv.docked
+        visible: !mv.docked && mv.at < mv.steps.length
         anchors.fill: parent
         spacing: 26
         Item {
@@ -232,14 +253,16 @@ Item {
                 spacing: 10
                 // the keys, lit like a keyboard row
                 Repeater {
-                    model: (mv.hint || !mv.touchpad || !mv.step.gesture) ? mv.step.keys.split(" + ") : []
+                    model: mv.step.keys && (mv.hint || !mv.touchpad || !mv.step.gesture) ? mv.step.keys.split(" + ") : []
                     Rectangle {
                         width: Math.max(38, kt.implicitWidth + 18); height: 30
-                        color: Theme.alpha(Theme.accent, 0.14)
-                        border.color: Theme.accent
+                        color: Theme.alpha(Theme.accent, 0.25)
+                        radius: 5
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 3; color: Theme.accent }
                         Text { id: kt; anchors.centerIn: parent; text: modelData; color: Theme.hot; font.family: Theme.fontHud; font.pixelSize: 13 }
                     }
                 }
+                NeonButton { visible: mv.step.id === "launcher"; text: "I found it"; primary: true; onClicked: mv.complete("done") }
                 NeonButton { visible: mv.step.id === "talk" && mv.talkSeen; text: "I typed it"; primary: true; onClicked: mv.complete("done") }
                 NeonButton { text: "skip this one"; quiet: true; onClicked: mv.complete("skipped") }
                 NeonButton { visible: !mv.hint && !!mv.step.gesture && mv.touchpad; text: "hint"; quiet: true; onClicked: mv.hint = true }

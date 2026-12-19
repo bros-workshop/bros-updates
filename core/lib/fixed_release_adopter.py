@@ -55,7 +55,7 @@ def inventory(rows):
 def expected(lock, selected, *, ahead=None, lock_sha256=None):
     """Accept ahead only as a separately authenticated profile from the caller."""
     if not isinstance(lock, dict) or lock.get("format") != "bros-fixed-release-oz5-v1":
-        raise ValueError("This is not an Oz factory package lock.")
+        raise ValueError("This is not a supported factory package lock.")
     if (not isinstance(selected, list) or not all(isinstance(group, str) for group in selected)
             or set(selected) - GROUPS or len(selected) != len(set(selected))):
         raise ValueError("Select each factory profile at most once: NVIDIA, Steam or Welcome.")

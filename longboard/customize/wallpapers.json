@@ -342,7 +342,7 @@
             },
             {
               "value": "crt",
-              "label": "CRT",
+              "label": "Tube TV (CRT)",
               "preview": {
                 "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-crt.webp"
               }
@@ -358,6 +358,7 @@
         {
           "key": "live.wallpaper",
           "read_key": "rain_choice",
+          "state_flag": {"file": "rain.still", "value": "still"},
           "label": "Wallpaper motion",
           "help": "Moving wallpaper takes more work. Reduced motion and power-saving modes hold the picture still.",
           "type": "choice",
@@ -504,6 +505,7 @@
         },
         {
           "key": "wallpaper.add_folder",
+          "try": false,
           "label": "Add a folder",
           "help": "a folder of your pictures (or one picture): its thumbnails are made once, now",
           "type": "text",

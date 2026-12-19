@@ -45,6 +45,8 @@ def value_for(row, value, verb="set"):
     if row.get("full_key") == "welcome.guide":
         value = env.products.guide_value(value)
     if row["type"] in ("enum", "boolean"):
+        if row.get("value_labels"):
+            value = norm(value)
         alias = row["value_aliases"].get(value, value)
         return next((v for v in sc.choices(row, verb) if norm(v) == norm(alias)), None)
     if row["type"] in ("integer", "number"):
@@ -70,7 +72,8 @@ def short(verb, name, row, value):
 
 
 def description(row, verb, name):
-    return ("preview" if verb == "try" else verb) + " the " + name + " " + row["key"].replace(".", " ").replace("-", " ")
+    name = env.products.DESKTOP_PET + "'s" if name == env.products.PET_COMMAND else "the " + name
+    return ("preview" if verb == "try" else verb) + " " + name + " " + row["key"].replace(".", " ").replace("-", " ")
 
 
 def value_text(value):
@@ -88,10 +91,12 @@ def menu(verb, name=None, row=None):
     def display(text):
         if name == "welcome" and (row is None or row["key"] == "guide"):
             return text.replace("lilbro", guide)
-        if name == "bruddy":
-            return re.sub(r"\bbruddy\b", pet, text).replace("screen-awareness", "screen awareness")
-        if text == "bruddy" or name == "sound" and (text.startswith("bruddy ") or row and row["key"].startswith("bruddy ")):
-            return re.sub(r"\bbruddy\b", pet, text)
+        if name == env.products.PET_COMMAND:
+            return text.replace(env.products.PET_COMMAND, pet).replace("screen-awareness", "screen awareness")
+        if text == env.products.PET_COMMAND:
+            return pet
+        if name == "sound" and (text.startswith("pet ") or row and row["key"].startswith("pet ")):
+            return re.sub(r"\bpet\b", pet, text)
         return text
 
     return display(title), [(key, display(label)) for key, label in options]
@@ -103,6 +108,30 @@ def _menu(verb, name=None, row=None):
         areas = [area for area, data in index["areas"].items() if keys(data, verb)]
         return f"bro {verb} — pick an area", [(a, a) for a in areas]
     data = index["areas"][name]
+    if name == "boot" and verb == "reset":
+        # Read effective values and the result of removing the local layer together.
+        sys.path.insert(0, str(env.ROOT))
+        try:
+            from dropin.lib.settings import reset_info, settings
+        finally:
+            sys.path.pop(0)
+        info = reset_info(settings())
+
+        def reset_line(item):
+            target = info[item["full_key"]]
+            key = norm(item["key"])
+            if key == "plymouth":
+                key = "splash"
+            current, value = map(value_text, (target["current"], target["target"]))
+            source = value_text(target["origin"])
+            if target["overridden"]:
+                change = f"{current} (yours) → {value}"
+            else:
+                change = f"Using {value}"
+            return f"bro reset boot {key}  ·  {change} ({source})"
+        if row is not None:
+            return reset_line(row), []
+        return "bro reset boot — pick a setting", [(r, reset_line(r)) for r in keys(data, verb)]
     currents = sc.current_values(name, data)
     if row is None:
         options = []
@@ -121,7 +150,9 @@ def _menu(verb, name=None, row=None):
                 if verb in WRITES_VALUE:
                     example.append("<value>")
             command = shlex.join(example).replace("'<value>'", "<value>")
-            options.append((r, f"{r['key']}  ·  {value_text(current)} now  ·  bro {command}"))
+            display = value_text(current)
+            display = r.get("value_labels", {}).get(display, display)
+            options.append((r, f"{r['key']}  ·  {display} now  ·  bro {command}"))
         if not options:
             return f"bro {verb} {name} — no settings here for this move", []
         return f"bro {verb} {name} — pick a setting", options
@@ -131,7 +162,9 @@ def _menu(verb, name=None, row=None):
         current = value_text(currents.get(row["key"]))
         aliases = row["value_aliases"]
         current = aliases.get(current, current).casefold()
-        return title, [(v, v + ("  ·  current" if aliases.get(v, v).casefold() == current else "")) for v in vals]
+        labels = row.get("value_labels", {})
+        return title, [(v, labels.get(v, v) + ("  ·  current" if aliases.get(v, v).casefold() == current else ""))
+                       for v in vals]
     shape = {"integer": "a whole number", "number": "a number", "string": "text", "json": "a value"}.get(row["type"], "a choice")
     if "minimum" in row and "maximum" in row:
         shape += f" from {row['minimum']} to {row['maximum']}"
@@ -165,6 +198,16 @@ def teach(verb, name=None, row=None):
 
 def read_or_execute(name, row, verb):
     if verb == "get" and "get" not in row["actions"]:
+        if row.get("current", {}).get("sources") == [["deck", "$HYPRBRO_DECK", row["full_key"]]]:
+            # LongBoard can hold saved overrides newer than the resolved deck file.
+            sys.path.insert(0, str(env.ROOT / "longboard/lib"))
+            from longboard import cli, deck
+            active = cli.riding_now() or cli.default_deck()
+            effective = deck.resolve(active)
+            observed = sc._read_current_values({"keys": {row["key"]: row}}, deck=effective)
+            print(value_text(observed.get(row["key"])))
+            cli._say_source(active, row["full_key"])
+            return 0
         print(value_text(sc.current_values(name, sc.load()["areas"][name]).get(row["key"])))
         return 0
     return execute(row, verb)
@@ -202,7 +245,7 @@ def resolve(verb, argv):
     from .rescue import similarity
     index = sc.load()
     spoken_argv = argv
-    argv = env.products.pet_args(argv)
+    argv = env.products.setting_args(argv)
     words = [verb, *argv]
     if argv and argv[-1] in ("--help", "-h"):
         print("\n".join(help_lines([verb, *argv[:-1]])))
@@ -241,11 +284,23 @@ def resolve(verb, argv):
     if not rest:
         return teach(verb, name)
     hits, used = key_matches(rows, rest)
+    if len(rest) > 1 and argv != spoken_argv and (name, hits[:1]) == ("welcome", [index["areas"]["welcome"]["keys"].get("guide")]):
+        # `bro set bruddy height 72`: the guide has no height, the desktop pet does.
+        pet = env.products.PET_COMMAND
+        theirs, depth = key_matches(keys(index["areas"].get(pet, {"keys": {}}), verb), rest[1:])
+        if len(theirs) == 1:
+            value = value_for(theirs[0], " ".join(rest[1 + depth:]), verb)
+            form = short(verb, pet, theirs[0], value) if value is not None else [verb, pet, theirs[0]["key"]]
+            return repair(words, prefix, f"{env.products.TUTORIAL_GUIDE} is your tutorial guide. That setting is {env.products.DESKTOP_PET}'s.",
+                          [(form, label(theirs[0]))])
     if verb in WRITES_VALUE and len(rest) == 1:
         value = rest[0]
         simple = sc.abbreviated(index, name, value, verb)
         if simple:
             return execute(simple, verb, value_for(simple, value, verb))
+        if name == env.products.PET_COMMAND and value in ("on", "off"):
+            # Three of his settings are switches. On its own, the word means him.
+            return execute(index["areas"][name]["keys"]["enabled"], verb, value)
         if not hits:
             tied = [(r, value_for(r, value, verb)) for r in rows if r["type"] in ("enum", "boolean", "integer", "number")]
             tied = [(r, v) for r, v in tied if v is not None]
@@ -353,12 +408,12 @@ def execute(row, verb, value=None):
 
 def completions(words, cur):
     index = sc.load()
-    words = [words[0], *env.products.pet_args(words[1:])]
+    words = [words[0], *env.products.setting_args(words[1:])]
     verb = words[0]
     name = sc.area(index, words[1]) if len(words) > 1 else None
     pet = env.products.DESKTOP_PET.lower().split()
     if len(words) == 1:
-        options = [(pet[0], "settings for " + env.products.DESKTOP_PET) if n == "bruddy" else (n, "settings for " + n)
+        options = [(pet[0], "settings for " + env.products.DESKTOP_PET) if n == env.products.PET_COMMAND else (n, "settings for " + n)
                    for n, a in index["areas"].items() if keys(a, verb)]
     elif not name and len(words) <= len(pet) and words[1:] == pet[:len(words)-1]:
         options = [(pet[len(words)-1], "settings for " + env.products.DESKTOP_PET)]
@@ -378,10 +433,10 @@ def completions(words, cur):
             options = []
     if name == "welcome":
         options = [(env.products.TUTORIAL_GUIDE.lower() if w == "lilbro" else w, d) for w, d in options]
-    elif name == "bruddy":
+    elif name == env.products.PET_COMMAND:
         options = [(w.replace("-", " "), d) for w, d in options]
     elif name == "sound":
-        options = [(w.replace("bruddy ", " ".join(pet) + " ", 1) if w.startswith("bruddy ") else w, d)
+        options = [(w.replace("pet ", " ".join(pet) + " ", 1) if w.startswith("pet ") else w, d)
                    for w, d in options]
     return [(w, d, "value") for w, d in dict(options).items() if w.startswith(cur)]
 
@@ -389,7 +444,7 @@ def completions(words, cur):
 
 def help_lines(words):
     index = sc.load()
-    words = [words[0], *env.products.pet_args(words[1:])]
+    words = [words[0], *env.products.setting_args(words[1:])]
     verb = words[0]
     name = sc.area(index, words[1]) if len(words) > 1 else None
     rows = keys(index["areas"][name], verb) if name else []

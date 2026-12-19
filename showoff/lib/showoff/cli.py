@@ -127,9 +127,6 @@ def main(argv: list[str]) -> int:
         show = live.LiveShow(motion=a.motion, bars="1-4" if a.what == "check" else "")
     elif why and not a.plan:
         print("bro show off: " + why)
-        if why.startswith("the new show's files"):      # missing or wrong: try the download now, for next time
-            from . import fetch
-            fetch.start_in_background()
     if a.plan and kind == "new":
         return print_new_plan(a.json)
     if a.plan:

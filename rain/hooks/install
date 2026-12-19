@@ -17,7 +17,11 @@ fi
 if ! bro_dry_run; then
     build=$(mktemp -d "${TMPDIR:-/tmp}/rain-build.XXXXXX")
     trap 'rm -rf -- "$build"' EXIT
-    nice -n 10 make -C "$comp" BUILD="$build" -j3
+    if [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/rain/rain && -s $BROS_DESKTOP_CACHE/rain/atlas.bin ]]; then
+        cp "$BROS_DESKTOP_CACHE/rain"/{rain,atlas.bin} "$build/"
+    else
+        nice -n 10 make -C "$comp" BUILD="$build" -j3
+    fi
     bro_put "$build/rain" "$HYPRBRO_LIB/rain/rain" 0755
     bro_put "$build/atlas.bin" "$HYPRBRO_LIB/rain/atlas.bin"
 fi

@@ -13,7 +13,7 @@ FILES = "__files__"
 
 
 def first_word(path):
-    return products.DESKTOP_PET.lower().split()[0] if path == "bruddy" else path
+    return products.DESKTOP_PET.lower().split()[0] if path == products.PET_COMMAND else path
 
 
 def _canon(cat, words: list[str]) -> list[str]:

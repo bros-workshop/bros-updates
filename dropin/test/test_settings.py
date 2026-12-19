@@ -14,6 +14,54 @@ import settings
 
 
 class SettingsTest(unittest.TestCase):
+    def test_retired_handover_migrates_only_the_local_hold_once(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+            "HYPRBRO_CONFIG": temp, "DROPIN_SETTINGS_FILE": str(Path(temp) / "dropin.json"),
+            "HYPRBRO_NO_LIVE": "1",
+        }), patch("settings.subprocess.run") as run:
+            config = Path(temp) / "dropin.json"
+            migrate = lambda: settings.edit({}, apply_boot=False, migrate=True)
+            self.assertFalse(migrate())
+            self.assertFalse(config.exists())
+            before = {"plymouth": "verbose", "rotation": ["verbose", "torus"],
+                      "handover": "retain", "entrance_duration": 2.3, "extra": {"other": True}}
+            config.write_text(json.dumps(before))
+            self.assertEqual(settings.load_deck()["dropin"]["handover"], "plain")
+            self.assertTrue(migrate())
+            self.assertEqual(json.loads(config.read_text()), before | {"handover": "plain"})
+            inode = config.stat().st_ino
+            self.assertFalse(migrate())
+            self.assertEqual(config.stat().st_ino, inode)
+            for value in ("finish", "future", "plain"):
+                config.write_text(json.dumps(before | {"handover": value}))
+                original = config.read_bytes()
+                self.assertFalse(migrate())
+                self.assertEqual(config.read_bytes(), original)
+            config.write_text("{")
+            with self.assertRaises(ValueError):
+                migrate()
+            self.assertEqual(config.read_text(), "{")
+            config.unlink()
+            target = Path(temp) / "personal.json"
+            target.write_text(json.dumps(before))
+            config.symlink_to(target)
+            self.assertFalse(migrate())
+            self.assertTrue(config.is_symlink())
+            self.assertEqual(json.loads(target.read_text()), before)
+            run.assert_not_called()
+
+    def test_legacy_deck_never_reenables_a_splash_hold(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deck = Path(temp) / "deck.json"
+            for value, expected in (("retain", "plain"), ("plain", "plain"), ("finish", "finish"),
+                                    ("other", "plain"), (None, "plain")):
+                deck.write_text(json.dumps({"dropin": {"handover": value}}))
+                self.assertEqual(settings.load_deck(deck, include_local=False)["dropin"]["handover"], expected)
+            self.assertEqual(settings.validate("handover", "retain"), "plain")
+            self.assertEqual(settings.validate("handover", "finish"), "finish")
+            with self.assertRaises(ValueError):
+                settings.validate("handover", "other")
+
     def test_apply_cancellation_never_publishes_staged_settings(self):
         with tempfile.TemporaryDirectory() as temp:
             config = Path(temp) / "dropin.json"

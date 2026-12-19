@@ -1,0 +1,486 @@
+{
+ "name": "portal_fold",
+ "_doc": "Portal 2, no gun: an orange portal opens on the floor ahead and a blue one beside his destination. He tucks into his head, rolls through the orange ring's center line and on into it, rolls out of the blue one leading edge first, unfolds over a few frames (legs sprouting, a knee bend) and steps clear of the ring; both close. The rings are world props drawn as back and front halves on the effect layer ('role': in/out says which side of the ring hides him). The anchor jumps at 1.06 (the frame steps, no flight).",
+ "base": "quarter",
+ "stage": "floor",
+ "duration": 2.6,
+ "props": [
+  {
+   "prop": "portal",
+   "attach": "ground",
+   "layer": "back",
+   "frame": 0,
+   "at": [
+    30.0,
+    0.0
+   ],
+   "from": 0.15,
+   "to": 1.5,
+   "solid": true,
+   "role": "in",
+   "params": {
+    "color": "#ff9b2f"
+   },
+   "params_keys": {
+    "open": [
+     [
+      0.15,
+      0.0
+     ],
+     [
+      0.38,
+      1.0
+     ],
+     [
+      1.15,
+      1.0
+     ],
+     [
+      1.45,
+      0.0
+     ]
+    ]
+   }
+  },
+  {
+   "prop": "portal",
+   "attach": "ground",
+   "layer": "back",
+   "frame": 1,
+   "at": [
+    -26.0,
+    0.0
+   ],
+   "from": 0.7,
+   "to": 2.1,
+   "solid": true,
+   "role": "out",
+   "params": {
+    "color": "#3fa9ff"
+   },
+   "params_keys": {
+    "open": [
+     [
+      0.7,
+      0.0
+     ],
+     [
+      0.95,
+      1.0
+     ],
+     [
+      1.7,
+      1.0
+     ],
+     [
+      2.05,
+      0.0
+     ]
+    ]
+   }
+  }
+ ],
+ "study_path": [
+  [
+   -60,
+   0
+  ],
+  [
+   40,
+   0
+  ]
+ ],
+ "strip": [
+  0.0,
+  0.35,
+  0.6,
+  0.8,
+  0.93,
+  1.03,
+  1.12,
+  1.24,
+  1.36,
+  1.46,
+  1.56,
+  1.9
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 31.0,
+    "turn": 0.62,
+    "spine": 0,
+    "neck": 0,
+    "head": 0,
+    "arm_n": 4,
+    "elbow_n": 4,
+    "arm_f": -17,
+    "elbow_f": 20,
+    "leg_n": 2,
+    "knee_n": -4,
+    "leg_f": -3,
+    "knee_f": -4,
+    "plant_n": [
+     6.75,
+     3.0,
+     1
+    ],
+    "plant_f": [
+     -6.75,
+     3.0,
+     1
+    ],
+    "grip_n": [
+     0,
+     0,
+     0
+    ],
+    "grip_f": [
+     0,
+     0,
+     0
+    ],
+    "thigh_n": 1.0,
+    "thigh_f": 1.0,
+    "foot_n": 0,
+    "foot_f": 0,
+    "torso_sq": 1.0,
+    "squash": 1.0,
+    "gaze_x": 0.2,
+    "gaze_y": 0.0,
+    "eyes": "open",
+    "lid": 0.0,
+    "sprout": 1.0,
+    "head_spin": 0.0,
+    "opacity": 1.0
+   }
+  },
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0
+   }
+  },
+  {
+   "t": 0.3,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.6,
+    "gaze_y": -0.4,
+    "head": 4
+   }
+  },
+  {
+   "t": 0.5,
+   "ease": "inout",
+   "set": {
+    "sprout": 1.0,
+    "root_y": 31.0,
+    "root_x": 0.0,
+    "plant_n": [
+     6.75,
+     3.0,
+     1.0
+    ],
+    "plant_f": [
+     -6.75,
+     3.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 0.6,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     6.75,
+     3.0,
+     0.0
+    ],
+    "plant_f": [
+     -6.75,
+     3.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "t": 0.72,
+   "ease": "inout",
+   "set": {
+    "sprout": 0.0,
+    "root_y": -20.5,
+    "eyes": "half",
+    "head": 0,
+    "gaze_x": 0.6,
+    "gaze_y": 0.0
+   }
+  },
+  {
+   "t": 0.76,
+   "ease": "inout",
+   "set": {
+    "root_x": 0.0,
+    "head_spin": 0.0
+   }
+  },
+  {
+   "t": 0.93,
+   "ease": "in",
+   "set": {
+    "root_x": 30.0,
+    "head_spin": -180.0
+   }
+  },
+  {
+   "t": 1.05,
+   "ease": "linear",
+   "set": {
+    "root_x": 48.0,
+    "head_spin": -280.0
+   }
+  },
+  {
+   "t": 1.055,
+   "ease": "hold",
+   "set": {
+    "frame": 0.0
+   }
+  },
+  {
+   "t": 1.06,
+   "ease": "inout",
+   "set": {
+    "frame": 1.0
+   }
+  },
+  {
+   "t": 1.06,
+   "ease": "inout",
+   "set": {
+    "root_x": -44.0,
+    "head_spin": -280.0
+   }
+  },
+  {
+   "t": 1.06,
+   "ease": "inout",
+   "set": {
+    "root_y": -20.5
+   }
+  },
+  {
+   "t": 1.18,
+   "ease": "linear",
+   "set": {
+    "root_x": -26.0,
+    "head_spin": -325.0
+   }
+  },
+  {
+   "t": 1.32,
+   "ease": "out",
+   "set": {
+    "root_x": -12.0,
+    "head_spin": -360.0
+   }
+  },
+  {
+   "t": 1.32,
+   "ease": "inout",
+   "set": {
+    "root_y": -20.5,
+    "sprout": 0.0
+   }
+  },
+  {
+   "t": 1.42,
+   "ease": "out",
+   "set": {
+    "sprout": 0.55,
+    "root_y": 6.0,
+    "root_x": -11.0,
+    "eyes": "open",
+    "head_spin": -360.0,
+    "plant_n": [
+     -4.0,
+     3.0,
+     0.0
+    ],
+    "plant_f": [
+     -15.0,
+     3.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "t": 1.52,
+   "ease": "out",
+   "set": {
+    "sprout": 1.08,
+    "root_y": 25.0,
+    "root_x": -10.0,
+    "plant_n": [
+     -3.25,
+     3.0,
+     1.0
+    ],
+    "plant_f": [
+     -16.75,
+     3.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 1.62,
+   "ease": "inout",
+   "set": {
+    "sprout": 1.0,
+    "root_y": 30.0
+   }
+  },
+  {
+   "t": 1.7,
+   "ease": "inout",
+   "set": {
+    "plant_f": [
+     -16.75,
+     3.0,
+     1.0
+    ],
+    "root_x": -10.0
+   }
+  },
+  {
+   "t": 1.84,
+   "ease": "inout",
+   "set": {
+    "plant_f": [
+     -7.0,
+     7.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 1.92,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     -3.25,
+     3.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 1.98,
+   "ease": "inout",
+   "set": {
+    "plant_f": [
+     6.75,
+     3.0,
+     1.0
+    ],
+    "root_x": 0.0,
+    "root_y": 31.0
+   }
+  },
+  {
+   "t": 2.05,
+   "ease": "inout",
+   "set": {
+    "gaze_x": -0.7,
+    "gaze_y": 0.0,
+    "head": -2
+   }
+  },
+  {
+   "t": 2.06,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     1.0,
+     6.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 2.2,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     -6.75,
+     3.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 2.35,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.2,
+    "gaze_y": 0.0,
+    "head": 0
+   }
+  },
+  {
+   "t": 2.6,
+   "ease": "inout",
+   "set": {
+    "root_y": 31.0,
+    "sprout": 1.0
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.38,
+   "name": "portal_a_open"
+  },
+  {
+   "t": 0.5,
+   "name": "fold_start",
+   "event": "magic_move_start"
+  },
+  {
+   "t": 0.93,
+   "name": "into_portal"
+  },
+  {
+   "t": 1.18,
+   "name": "out_of_portal"
+  },
+  {
+   "t": 1.42,
+   "name": "unfold"
+  },
+  {
+   "t": 1.45,
+   "name": "portal_a_close"
+  },
+  {
+   "t": 1.52,
+   "name": "feet_down",
+   "event": "magic_move_end"
+  },
+  {
+   "t": 1.98,
+   "name": "step_clear"
+  },
+  {
+   "t": 2.05,
+   "name": "portal_b_close"
+  }
+ ]
+}

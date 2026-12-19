@@ -27,9 +27,11 @@ from boombox_cli import post
 from first_boot import sink_ready
 
 # The launcher strips the environment and creates a short, private runtime path.
-assert Path.home().parent == Path("/tmp") and Path.home().name.startswith("bbx.")
+assert Path(os.environ["HYPRBRO_TEST_SANDBOX"]).resolve() in Path.home().resolve().parents and Path.home().name.startswith("bbx.")
 assert Path(pwd.getpwuid(os.getuid()).pw_dir) != Path.home()
-assert RUNTIME == Path.home() / "run" == Path(os.environ["PIPEWIRE_RUNTIME_DIR"])
+assert RUNTIME == Path(os.environ["PIPEWIRE_RUNTIME_DIR"]) and RUNTIME.is_dir()
+assert Path(os.environ["HYPRBRO_TEST_RUNTIME"]).resolve() in RUNTIME.resolve().parents  # short dir from the guard, never /run/user/<uid>
+assert RUNTIME.resolve() != Path(f"/run/user/{os.getuid()}").resolve()
 assert "WAYLAND_DISPLAY" not in os.environ
 os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = os.environ["DBUS_SESSION_BUS_ADDRESS"]
 
@@ -521,6 +523,8 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
         ipc.sendall(b"openlayer>>hyprbro-peace\n")
         assert capture(.65) is not None
         capture(.45, drain=True)
+        set_value("kickflip", "on")  # off by default since 01cd9630; the test exercises the cue
+        capture(.30, drain=True)
         ipc.sendall(b"kickflip>>end,monitor,3,aborted\n")
         assert capture(.40) is None
         ipc.sendall(b"kickflip>>end,monitor,3,settled\n")

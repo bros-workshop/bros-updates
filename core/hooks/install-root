@@ -5,16 +5,19 @@
 #   /etc/hyprbro/users                          "<user> <repo>" lines: whose plugins to rebuild
 #   /etc/pacman.d/hooks/90-hyprbro-rebuild.hook
 # BrOS identity (docs/BrOS.md; HYPRBRO_BRAND=0 / bro install --no-brand skips it and takes it back out):
-#   /usr/local/lib/hyprbro/bros-identity.sh     PRETTY_NAME="BrOS (<base>)", VARIANT, BROS_VERSION in /etc/os-release,
+#   /usr/local/lib/hyprbro/bros-identity.sh     PRETTY_NAME="BrOS", VARIANT, BROS_VERSION in /etc/os-release,
 #   /etc/hyprbro/bros-identity.conf             lsb-release description, Limine TARGET_OS_NAME pin; ID/ID_LIKE stay
 #   /etc/pacman.d/hooks/zz-hyprbro-bros-identity.hook   re-applies it after CachyOS's own branding hooks
-#   HYPRBRO_BOOT_ENTRY=NAME (bro install --boot-entry BrOS): also rename the Limine OS entry (opt-in); keep = don't
+#   HYPRBRO_BOOT_ENTRY=NAME (bro install --boot-entry BrOS): override the automatic group name
 # Adopt (HYPRBRO_ADOPT=1): nothing extra here (pacer's own root hook retires the old 90-hypr-pacer.hook).
 # --uninstall: removes this user from /etc/hyprbro/users; removes the hook + script when no user is left.
+# Privacy defaults (core/privacy/system.sh): NetworkManager's connectivity check off, the mirror-ranking timer off,
+#   Firefox policies (telemetry, studies, sponsored content off); --uninstall puts them back.
 # Backups of anything replaced: /var/lib/hyprbro/backup/core/
 set -euo pipefail
 : "${HYPRBRO_ROOT:?}" "${HYPRBRO_USER:?}"
 [ "$(id -u)" = 0 ] || { echo "core install-root: must run as root" >&2; exit 1; }
+/usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/root_guard.py" || exit 1
 # Only a signed first-transition tree carries this marker. Keep all boot
 # branding and existing pacman integration in place during its root transaction.
 if [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] && [ "${1:-}" != --uninstall ] &&
@@ -44,9 +47,99 @@ HOOK=/etc/pacman.d/hooks/90-hyprbro-rebuild.hook
 LIBD=/usr/local/lib/hyprbro
 USERS=/etc/hyprbro/users
 IDSH=$LIBD/bros-identity.sh IDHOOK=/etc/pacman.d/hooks/zz-hyprbro-bros-identity.hook IDCONF=/etc/hyprbro/bros-identity.conf
+LABELHOOK=/etc/boot/hooks/post.d/90-bros-labels
+if [ -f /etc/default/limine ] && [ "${HYPRBRO_DRY_RUN:-0}" != 1 ]; then
+    python3 -IB "$HYPRBRO_ROOT/core/lib/boot_identity.py"
+    install -Dm644 "$HYPRBRO_ROOT/core/lib/boot_identity.py" "$LIBD/boot_identity.py.new"
+    mv -f "$LIBD/boot_identity.py.new" "$LIBD/boot_identity.py"
+    pre=/etc/boot/hooks/pre.d/00-bros-esp
+    install -d -m 0755 "${pre%/*}"
+    printf '%s\n' '#!/bin/sh' '/usr/bin/python3 -IB /usr/local/lib/hyprbro/boot_identity.py || exit 100' >"$pre.new"
+    chmod 0755 "$pre.new"
+    mv -f "$pre.new" "$pre"
+    # Core runs before any label or Drop In edits. A rescue or factory
+    # refresh deliberately keeps the already installed boot files intact.
+    if [[ ${BROS_VERIFIED_SYSTEM_INSTALL:-0} == 1 && ${BROS_RESCUE_KEEP_BOOT:-0} != 1 && ${1:-} != --uninstall ]]; then
+        /usr/bin/python3 -IB -c '
+from pathlib import Path
+import subprocess
+import sys
+signed = Path(sys.argv[1])
+sys.path.insert(0, str(signed / "core/lib"))
+from fixed_release_apply import install_boot_signer
+try:
+    install_boot_signer(signed)
+except subprocess.CalledProcessError as error:
+    sys.exit(error.returncode)
+except (OSError, ValueError) as error:
+    sys.exit(str(error))
+' "$HYPRBRO_ROOT"
+    fi
+    # The Limine rebuild runs after pacman replaces the kernel and modules.
+    # Abort before that transaction, including removals and EFI deployment.
+    early=/etc/pacman.d/hooks/00-bros-esp.hook
+    install -d -m 0755 "${early%/*}"
+    cat >"$early.new" <<'ESP_HOOK'
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/initcpio/*
+Target = usr/lib/firmware/*
+Target = usr/lib/modules/*/extramodules/
+Target = usr/src/*/dkms.conf
+Target = usr/lib/systemd/systemd
+Target = usr/bin/cryptsetup
+Target = usr/bin/lvm
+Target = usr/lib/modules/*/modules.builtin
+Target = usr/lib/modules/*/vmlinuz
+Target = boot/*
+
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = mkinitcpio
+Target = mkinitcpio-git
+Target = limine
+Target = limine-git
+Target = limine-dev
+Target = bros-limine
+Target = limine-mkinitcpio-hook
+Target = limine-mkinitcpio-hook-git
+
+[Action]
+Description = Checking the BrOS startup drive...
+When = PreTransaction
+Exec = /usr/bin/python3 -IB /usr/local/lib/hyprbro/boot_identity.py
+AbortOnFail
+ESP_HOOK
+    chmod 0644 "$early.new"
+    mv -f "$early.new" "$early"
+fi
 identity_off() { # take BrOS's identity back out (exact restore), then its files
-    if [ -x "$IDSH" ]; then "$IDSH" remove || echo "core: BrOS identity: restore reported a problem (above)" >&2; fi
-    rm -f "$IDHOOK" "$IDSH" "$IDCONF"
+    if [ -x "$IDSH" ]; then "$IDSH" remove || return 1; fi
+    if [ -f "$LABELHOOK" ] && grep -qxF '# BrOS generated boot labels' "$LABELHOOK"; then rm -f "$LABELHOOK"; fi
+    rm -f "$LIBD/boot-labels.py" "$IDHOOK" "$IDSH" "$IDCONF"
+}
+# Move In's drive helper: a root-owned copy pkexec runs for the person at the desk.
+MOVEIN=$LIBD/move-in MOVEIN_POLICY=/usr/share/polkit-1/actions/dev.hyprbro.movein.drive.policy
+movein_drive() { # [--uninstall]
+    if [ "${1:-}" = --uninstall ]; then
+        rm -f -- "$MOVEIN/move_in_drive.py" "$MOVEIN/winshare.py" "$MOVEIN_POLICY"
+        rmdir "$MOVEIN" 2>/dev/null || true
+        return 0
+    fi
+    [ -f "$HYPRBRO_ROOT/installer/migrate/move_in_drive.py" ] || return 0
+    install -d -m 0755 "$MOVEIN" "${MOVEIN_POLICY%/*}"
+    install -o root -g root -m 0755 "$HYPRBRO_ROOT/installer/migrate/move_in_drive.py" "$MOVEIN/move_in_drive.py.new"
+    install -o root -g root -m 0644 "$HYPRBRO_ROOT/installer/windows/share/winshare.py" "$MOVEIN/winshare.py.new"
+    install -o root -g root -m 0644 "$HYPRBRO_ROOT/installer/migrate/dev.hyprbro.movein.drive.policy" "$MOVEIN_POLICY.new"
+    mv -f "$MOVEIN/winshare.py.new" "$MOVEIN/winshare.py"
+    mv -f "$MOVEIN/move_in_drive.py.new" "$MOVEIN/move_in_drive.py"
+    mv -f "$MOVEIN_POLICY.new" "$MOVEIN_POLICY"
 }
 # back up a file we replace — unless it's HyprBro's own (then uninstall must not "restore" it)
 backup() {
@@ -62,7 +155,10 @@ if [ "${1:-}" = --uninstall ]; then
         mv -f "$USERS.new" "$USERS"
     fi
     if [ ! -s "$USERS" ]; then
+        python3 -IB "$HYPRBRO_ROOT/core/pin/printing.py" --uninstall || true
+        bash "$HYPRBRO_ROOT/core/privacy/system.sh" --uninstall || true
         identity_off
+        movein_drive --uninstall
         rm -f "$HOOK" "$LIBD/pacman-hook.sh" "$USERS"
         rmdir "$LIBD" /etc/hyprbro 2>/dev/null || true
         [ -e "$B/$(basename "$HOOK")" ] && cp --preserve=mode,timestamps "$B/$(basename "$HOOK")" "$HOOK"
@@ -88,6 +184,17 @@ install -o root -g root -m 0644 "$HYPRBRO_ROOT/core/pin/90-hyprbro-rebuild.hook.
 sed -i "s/@USER@/$HYPRBRO_USER/g" "$HOOK.new"
 mv -f "$HOOK.new" "$HOOK"
 echo "core: pacman hook $HOOK -> $LIBD/pacman-hook.sh (rebuilds as $HYPRBRO_USER)"
+if [ "${HYPRBRO_DRY_RUN:-0}" != 1 ]; then
+    movein_drive
+fi
+
+if [ "${HYPRBRO_DRY_RUN:-0}" != 1 ] && [ -x /usr/bin/cupsd ] && [ -x /usr/bin/ipp-usb ]; then
+    python3 -IB "$HYPRBRO_ROOT/core/pin/printing.py" ||
+        echo "core: printing reported a problem (above); the rest is installed" >&2
+fi
+
+# --- privacy defaults: base-system requests BrOS does not need, off (core/privacy/system.sh, docs/PRIVACY.md)
+bash "$HYPRBRO_ROOT/core/privacy/system.sh" || echo "core: privacy defaults reported a problem (above); the rest is installed" >&2
 
 # --- BrOS identity
 if [ "${HYPRBRO_BRAND:-1}" = 0 ]; then
@@ -95,14 +202,30 @@ if [ "${HYPRBRO_BRAND:-1}" = 0 ]; then
     exit 0
 fi
 read -r bv bc 2>/dev/null <"$HYPRBRO_ROOT/VERSION" || { bv=unknown; bc=""; }
-be="${HYPRBRO_BOOT_ENTRY:-keep}"
+be="${HYPRBRO_BOOT_ENTRY:-auto}"
+if [ "${BROS_VERIFIED_SYSTEM_INSTALL:-0}" = 1 ] && [ "$be" = keep ]; then
+    # The signed updater passes keep for every machine. Retain an explicit
+    # opt-out or custom name recorded by this version of the installer.
+    be=auto
+    if [ -f "$IDCONF" ] && grep -qxF '# BrOS boot label policy' "$IDCONF"; then
+        be=$(bash -c '. "$1"; echo "${BROS_BOOT_ENTRY:-keep}"' _ "$IDCONF")
+    fi
+fi
 case "$be" in keep | "") be="" ;; *[!A-Za-z0-9\ ._-]*) echo "core: --boot-entry '$be': letters, digits, space . _ - only — kept the entry name" >&2; be="" ;; esac
+install -o root -g root -m 0644 "$HYPRBRO_ROOT/core/brand/boot-labels.py" "$LIBD/boot-labels.py.new" && mv -f "$LIBD/boot-labels.py.new" "$LIBD/boot-labels.py"
 install -o root -g root -m 0755 "$HYPRBRO_ROOT/core/brand/bros-identity.sh" "$IDSH.new" && mv -f "$IDSH.new" "$IDSH"
-printf '# BrOS identity (written by HyprBro core install-root; bro install re-writes it)\nBROS_VERSION=%q\nBROS_CODENAME=%q\nBROS_BOOT_ENTRY=%q\n' \
+printf '# BrOS identity (written by HyprBro core install-root; bro install re-writes it)\n# BrOS boot label policy\nBROS_VERSION=%q\nBROS_CODENAME=%q\nBROS_BOOT_ENTRY=%q\n' \
     "$bv" "$bc" "$be" >"$IDCONF.new" && chmod 0644 "$IDCONF.new" && mv -f "$IDCONF.new" "$IDCONF"
 backup "$IDHOOK"
 install -o root -g root -m 0644 "$HYPRBRO_ROOT/core/brand/zz-hyprbro-bros-identity.hook" "$IDHOOK.new" && mv -f "$IDHOOK.new" "$IDHOOK"
 "$IDSH" apply
+if [ -f /etc/default/limine ] && { [ ! -e "$LABELHOOK" ] || grep -qxF '# BrOS generated boot labels' "$LABELHOOK"; }; then
+    mkdir -p "${LABELHOOK%/*}"
+    printf '%s\n' '#!/bin/sh' '# BrOS generated boot labels' 'exec /usr/local/lib/hyprbro/bros-identity.sh post --quiet' >"$LABELHOOK.new"
+    chmod 0755 "$LABELHOOK.new"
+    mv -f "$LABELHOOK.new" "$LABELHOOK"
+fi
+if [ "$be" = auto ] || [ "${BROS_RESCUE_KEEP_BOOT:-0}" = 1 ]; then exit 0; fi
 if [ -n "$be" ]; then
     "$IDSH" boot-entry apply || echo "core: boot entry left as it was (reason above); the rest of BrOS's identity is in place" >&2
 elif [ -f /var/lib/hyprbro/backup/core/identity/boot-entry.orig ]; then

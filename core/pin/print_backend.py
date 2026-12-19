@@ -1,0 +1,120 @@
+#!/usr/bin/python3 -I
+"""CUPS transport guard for BrOS queues. The distribution IPP backend renders nothing here."""
+from hashlib import sha256
+import os
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+from uuid import UUID
+
+OK, HOLD, RETRY = 0, 3, 6
+STATE = Path("/var/lib/bros-print")
+IPP = "/usr/local/lib/hyprbro/print/ipp"
+FIELDS = "/usr/local/lib/hyprbro/print/printer-info.test"
+SUPPLIES = {"media-empty", "media-jam", "media-needed", "cover-open", "door-open",
+            "toner-empty", "marker-supply-empty", "output-area-full"}
+
+
+def probe(uri):
+    result = subprocess.run(["/usr/bin/ipptool", "-T", "4", "-X", uri, FIELDS], timeout=6,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if result.returncode or len(result.stdout) > 262144:
+        return None
+    reply, = plistlib.loads(result.stdout, fmt=plistlib.FMT_XML)["Tests"]
+    if reply["Successful"] is not True or reply["Operation"] != "Get-Printer-Attributes":
+        return None
+    return reply["ResponseAttributes"][1]
+
+
+def waiting(attrs, identity):
+    if not attrs:
+        return "offline"
+    uid = UUID(attrs["printer-uuid"].lower().removeprefix("urn:uuid:"))
+    if sha256(uid.bytes).hexdigest()[:24] != identity:
+        return "offline"
+    reasons = attrs.get("printer-state-reasons", [])
+    for reason in ([reasons] if isinstance(reasons, str) else reasons):
+        value = re.sub("-(error|warning|report)$", "", reason)
+        if value in SUPPLIES:
+            return value
+    if attrs.get("printer-is-accepting-jobs") is not True or attrs.get("printer-state") == 5:
+        return "offline"
+    return ""
+
+
+def change(marker, pending):
+    if pending:
+        with marker.open("xb") as stream:
+            os.fsync(stream.fileno())
+    else:
+        marker.unlink()
+    fd = os.open(marker.parent, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def deliver(marker, identity, check, send):
+    # A crash between handoff and a scheduler receipt can leave the job pending
+    # at boot. A second backend invocation must hold it for an explicit release.
+    if marker.exists():
+        change(marker, False)
+        return HOLD
+    try:
+        reason = waiting(check(), identity)
+    except (OSError, ValueError, TypeError, IndexError, KeyError, AttributeError, subprocess.SubprocessError):
+        reason = "offline"
+    if reason:
+        print("STATE: +" + reason + "-error", file=sys.stderr)
+        return RETRY
+    print("STATE: -" + ",".join(sorted(SUPPLIES | {"offline"})), file=sys.stderr)
+    change(marker, True)
+    status = send()
+    if status != OK:
+        change(marker, False)
+        return HOLD
+    # Leave the empty receipt in place until the scheduler has committed the
+    # completion. Old completed jobs can be pruned by the next root upgrade.
+    return OK
+
+
+def main():
+    if len(sys.argv) == 1:
+        return OK  # CUPS backend enumeration must never start a scan.
+    uri = os.environ.get("DEVICE_URI", "")
+    match = re.search(r"-bros-([a-f0-9]{24})$", os.environ.get("PRINTER", ""))
+    if (not match or len(sys.argv) not in (6, 7) or not re.fullmatch("[0-9]{1,10}", sys.argv[1])
+            or not uri.startswith(("brosipp://", "brosipps://"))):
+        return HOLD
+    uri = uri[4:]
+    marker = STATE / (match[1] + "-" + sys.argv[1])
+
+    def send():
+        # Preserve the scheduler's side channel and back channel. Never log argv.
+        return subprocess.call([uri, *sys.argv[1:]], executable=IPP, close_fds=False,
+                               env=os.environ | {"DEVICE_URI": uri})
+
+    held = marker.with_suffix(".held")
+    try:
+        held.unlink(missing_ok=True)
+        result = deliver(marker, match[1], lambda: probe(uri), send)
+        if result == HOLD:
+            change(held, True)
+        return result
+    finally:
+        # A content-free wakeup for the per-login path unit. No job metadata.
+        try:
+            with open("/run/bros-print/changed", "wb"):
+                pass
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception:
+        sys.exit(HOLD)

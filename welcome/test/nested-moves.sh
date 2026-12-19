@@ -83,12 +83,12 @@ BASE=$(others); BASEL=$(layers noctalia-panel)
 echo "== walk all ten moves (baseline: $BASE other windows)"
 [ "$(step)" = flames ] && ok "moves start at: flick it into the flames" || no "first move $(step)"
 nested_shot "$OUT/00-flames.png"
-nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-a)$" })' >/dev/null; sleep 0.3
+nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-lesson)$" })' >/dev/null; sleep 0.3
 nhc dispatch 'hl.dsp.window.close()' >/dev/null
 wait_step closer && ok "1 flames: closing the sample window passed it" || no "after flames: $(step)/$(phase)"
 [ "$(others)" = "$BASE" ] && ok "1 flames: windows back to baseline ($BASE)" || no "1 flames: $(others) windows"
-for _ in $(seq 1 20); do nhc clients | grep -q bro-welcome-sample-a && break; sleep 0.2; done
-nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-a)$" })' >/dev/null; sleep 0.3
+for _ in $(seq 1 20); do nhc clients | grep -q bro-welcome-sample-lesson && break; sleep 0.2; done
+nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-lesson)$" })' >/dev/null; sleep 0.3
 nhc dispatch 'hl.dsp.window.fullscreen()' >/dev/null; sleep 0.8
 [ "$(mv_ 'd["docked"]')" = True ] && ok "2 closer: the card docks while the sample window is fullscreen" || no "2 closer: not docked in fullscreen"
 nested_shot "$OUT/02-closer-fullscreen.png"

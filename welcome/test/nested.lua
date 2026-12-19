@@ -19,9 +19,18 @@ hl.config({
 })
 hl.layer_rule({ match = { namespace = "^(bro-welcome.*)$" }, blur = true, ignore_alpha = 0.02 })
 hl.window_rule({ match = { class = "^(bro.welcome.*|wlt.*)$" }, monitor = "WLC" })
--- Welcome's sample windows (same rules as welcome/hypr/welcome.lua)
-hl.window_rule({ match = { title = "^(bro-welcome-sample-a)$" }, float = true, size = { "monitor_w*0.27", "monitor_h*0.40" }, move = { "monitor_w*0.47", "monitor_h*0.12" } })
-hl.window_rule({ match = { title = "^(bro-welcome-sample-b)$" }, float = true, size = { "monitor_w*0.25", "monitor_h*0.36" }, move = { "monitor_w*0.66", "monitor_h*0.44" }, no_initial_focus = true })
+-- Welcome reserves the left column for its coach. Keep a 12 px gutter around the two real
+-- toplevels so compositor opacity, frost, borders and window effects still apply independently.
+local coach = "min(660,max(540,monitor_w*0.36))"
+local pane = { "monitor_w-36-" .. coach, "monitor_h*0.425-6" }
+hl.window_rule({ name = "bro-welcome-sample-a", match = { title = "^(bro-welcome-sample-a)$" }, float = true,
+    size = pane, move = { coach .. "+24", "monitor_h*0.06" } })
+hl.window_rule({ name = "bro-welcome-sample-b", match = { title = "^(bro-welcome-sample-b)$" }, float = true,
+    size = pane, move = { coach .. "+24", "monitor_h*0.485+6" }, no_initial_focus = true })
+-- Moves needs one unobstructed practice window above its instruction strip.
+hl.window_rule({ name = "bro-welcome-sample-lesson", match = { title = "^(bro-welcome-sample-lesson)$" }, float = true,
+    size = { "monitor_w-24", "monitor_h*0.54-36" }, move = { 12, "monitor_h*0.06" } })
+
 -- stand-ins for the windows the moves open, with the base config's own rules (~/.config/hypr/config/windowrules.lua)
 hl.window_rule({ match = { class = "^hypr-shortcuts$" }, float = true, center = true, size = { "min(monitor_w*0.86, 1240)", "monitor_h*0.84" } })
 hl.window_rule({ match = { class = "^hypr-search$" }, float = true, pin = true, size = { 640, 56 }, move = { "monitor_w*0.5-320", "monitor_h*0.22" } })

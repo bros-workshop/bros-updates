@@ -413,6 +413,14 @@ local function squareCorner(c, which, fill, edgeH, edgeV, ew)
   return ui.column({ width = c, height = c, gap = 0, fill = fill, align = "stretch" }, if top then { h, v } else { v, h })
 end
 
+-- Older shells keep the existing faceted frame and hit regions.
+function M.pill(o, kids)
+  if not ui.glassRow or not noctalia.getConfig("glass_pills") then return M.frame(o, kids) end
+  return ui.glassRow({ width = o.w, height = o.h, radius = o.h / 2, gap = o.gap or 0,
+    paddingH = (o.padH or 0) + o.cut, align = o.align, justify = o.justify,
+    fill = "#111329dc", border = o.tint, borderWidth = 1 }, kids)
+end
+
 -- frame(o, kids): the house shape around a column (or row, o.row = true) of kids.
 --   o.cut (px), o.cuts = { tl, tr, bl, br } (default all four: an octagon), o.fill, o.hi (top highlight line),
 --   o.edge, o.lead (top + left + top-left cut, the "leading edge"), o.leadFade (the top edge fades from lead to
@@ -450,9 +458,11 @@ function M.frame(o, kids)
     -- explicit sizes where known: flex-distributed sizes leave sub-pixel gaps (visible seams) at fractional scales.
     -- flexGrow is always set (0, never nil): Noctalia keeps an omitted flexGrow from the node's previous render, so a
     -- reused node would keep growing (cards rendered twice as tall after a fixture/state change)
+    -- A stretched box retains its last arranged height when omitted. Start each measure
+    -- at zero so the vertical edge can shrink with a shorter card.
     local strip = ui.row({ gap = 0, flexGrow = if o.h then 0 else 1, height = if o.h then o.h - 2 * c else nil, fill = fill,
       align = "stretch", justify = if left then "start" else "end" },
-      { ui.box({ width = ew, fill = if left then lead else rightEdge, softness = if left then leadSoft else 1 }) })
+      { ui.box({ width = ew, height = 0, fill = if left then lead else rightEdge, softness = if left then leadSoft else 1 }) })
     return ui.column({ width = c, gap = 0, align = "stretch" },
       { corner(if left then "tl" else "tr"), strip, corner(if left then "bl" else "br") })
   end
@@ -484,10 +494,13 @@ function M.frame(o, kids)
   local center = ui.column({ gap = 0, flexGrow = if o.w then 0 else 1, width = if o.w then o.w - 2 * c else nil,
     height = o.h, fill = fill, align = "stretch" }, {
     topEdge, ui.box({ height = 1, fill = o.hi or HI }),
-    ui.row({ gap = 0, flexGrow = 1, paddingV = pad, align = "stretch" }, { content }),
+    -- A rainbow adds two rows. Keep the growing body distinct from those fixed edges
+    -- when the shell reconciles children by type and key on a selection change.
+    ui.row({ key = "frame-body", gap = 0, flexGrow = 1, paddingV = pad, align = "stretch" }, { content }),
     ui.box({ height = 1, fill = LO }), bottomEdge or ui.box({ height = ew, fill = edge }),
   })
   return ui.row({ key = o.key, gap = 0, width = o.w, height = o.h, align = "stretch", onClick = o.onClick, onMiddleClick = o.onMiddleClick, onHover = o.onHover,
+    focusRing = if M.focusRings and o.onClick then true else nil,
     tooltip = o.tooltip, opacity = o.opacity or 1, translateY = o.translateY or 0, scale = o.scale or 1 },
     { side(true), center, side(false) })
 end

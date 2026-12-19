@@ -18,7 +18,7 @@ plugin_api  = 56
 author      = "hyprbro"
 license     = "MIT"
 icon        = "layout-navbar"
-description = "HyprBro's living top bar: LED meters, real watts, Send level and a morphing island."
+description = "BrOS top bar with LED meters, power readings and the island."
 tags        = ["hyprbro", "system", "hud"]
 dependencies = []
 
@@ -132,6 +132,12 @@ label_key = "settings.island.label"
 default = true
 
 [[setting]]
+key = "glass_pills"
+type = "bool"
+label_key = "settings.glass_pills.label"
+default = true
+
+[[setting]]
 key = "tint_app_icons"
 type = "bool"
 label_key = "settings.tint_app_icons.label"
@@ -181,6 +187,12 @@ hover_highlight = false
   middle = "none"
 
   [[widget.setting]]
+  key = "headline"
+  type = "bool"
+  label_key = "settings.headline.label"
+  default = false
+
+  [[widget.setting]]
   key = "meters"
   type = "string_list"
   label_key = "settings.meters.label"
@@ -192,7 +204,41 @@ hover_highlight = false
   type = "string_list"
   label_key = "settings.spark.label"
   description_key = "settings.spark.description"
-  default = ["cpu"]
+  default = ["cpu", "gpu"]
+
+  [[widget.setting]]
+  key = "meter_layout"
+  type = "select"
+  label_key = "settings.meter_layout.label"
+  default = "labels-right"
+  options = [
+    { value = "labels-right", label_key = "settings.meter_layout.labels-right" },
+    { value = "four-questions", label_key = "settings.meter_layout.four-questions" },
+    { value = "wings", label_key = "settings.meter_layout.wings" },
+    { value = "twin-dials", label_key = "settings.meter_layout.twin-dials" },
+    { value = "spine", label_key = "settings.meter_layout.spine" },
+    { value = "headline", label_key = "settings.meter_layout.headline" },
+    { value = "horizon", label_key = "settings.meter_layout.horizon" },
+  ]
+
+  [[widget.setting]]
+  key = "paired_cell"
+  type = "bool"
+  label_key = "settings.paired_cell.label"
+  default = false
+
+  [[widget.setting]]
+  key = "history_style"
+  type = "select"
+  label_key = "settings.history_style.label"
+  default = "columns"
+  options = [
+    { value = "columns", label_key = "settings.history_style.columns" },
+    { value = "range", label_key = "settings.history_style.range" },
+    { value = "signs", label_key = "settings.history_style.signs" },
+    { value = "dials", label_key = "settings.history_style.dials" },
+    { value = "classic", label_key = "settings.history_style.classic" },
+  ]
 
   [[widget.setting]]
   key = "style"
@@ -203,6 +249,7 @@ hover_highlight = false
     { value = "led", label_key = "settings.style.led" },
     { value = "bar", label_key = "settings.style.bar" },
     { value = "ring", label_key = "settings.style.ring" },
+    { value = "slashes", label_key = "settings.style.slashes" },
     { value = "stack", label_key = "settings.style.stack" },
   ]
 
@@ -262,6 +309,12 @@ hover_highlight = false
   max = 16
 
   [[widget.setting]]
+  key = "compact"
+  type = "bool"
+  label_key = "settings.compact.label"
+  default = false
+
+  [[widget.setting]]
   key = "labels"
   type = "bool"
   label_key = "settings.labels.label"
@@ -297,6 +350,12 @@ hover_highlight = false
   middle = "none"
 
   [[widget.setting]]
+  key = "deck_label"
+  type = "bool"
+  label_key = "settings.deck_label.label"
+  default = false
+
+  [[widget.setting]]
   key = "show_level"
   type = "bool"
   label_key = "settings.show_level.label"
@@ -313,6 +372,15 @@ hover_highlight = false
   type = "bool"
   label_key = "settings.show_swatch.label"
   default = true
+
+# ---------------------------------------------------------------- bar widget: volume capsule (opens the Mixer)
+[[widget]]
+id = "volcap"
+entry = "volcap.luau"
+hover_highlight = false
+
+  [widget.actions]
+  middle = "none"
 
 # ---------------------------------------------------------------- bar widget: cached BrOS update
 [[widget]]
@@ -333,14 +401,40 @@ hover_highlight = false
   middle = "none"
 
   [[widget.setting]]
+  key = "meter_layout"
+  type = "select"
+  label_key = "settings.meter_layout.label"
+  default = "labels-right"
+  options = [
+    { value = "labels-right", label_key = "settings.meter_layout.labels-right" },
+    { value = "four-questions", label_key = "settings.meter_layout.four-questions" },
+    { value = "wings", label_key = "settings.meter_layout.wings" },
+    { value = "twin-dials", label_key = "settings.meter_layout.twin-dials" },
+    { value = "spine", label_key = "settings.meter_layout.spine" },
+    { value = "headline", label_key = "settings.meter_layout.headline" },
+    { value = "horizon", label_key = "settings.meter_layout.horizon" },
+  ]
+
+  [[widget.setting]]
+  key = "hp"
+  type = "bool"
+  label_key = "settings.hp.label"
+  default = false
+
+  [[widget.setting]]
   key = "skin"
   type = "select"
   label_key = "settings.skin.label"
-  default = "segments"
+  default = "boost"
   options = [
+    { value = "boost", label_key = "settings.skin.boost" },
+    { value = "coins", label_key = "settings.skin.coins" },
+    { value = "ammo", label_key = "settings.skin.ammo" },
+    { value = "reactor", label_key = "settings.skin.reactor" },
     { value = "segments", label_key = "settings.skin.segments" },
     { value = "hearts", label_key = "settings.skin.hearts" },
     { value = "potion", label_key = "settings.skin.potion" },
+    { value = "slashes", label_key = "settings.skin.slashes" },
   ]
 
   [[widget.setting]]
@@ -353,6 +447,28 @@ hover_highlight = false
     { value = "heat", label_key = "settings.colors.heat" },
     { value = "accent", label_key = "settings.colors.accent" },
   ]
+
+  [[widget.setting]]
+  key = "hearts"
+  type = "select"
+  label_key = "settings.hearts.label"
+  default = "five"
+  options = [
+    { value = "three", label_key = "settings.hearts.three" },
+    { value = "five", label_key = "settings.hearts.five" },
+  ]
+
+  [[widget.setting]]
+  key = "pixel"
+  type = "bool"
+  label_key = "settings.pixel.label"
+  default = false
+
+  [[widget.setting]]
+  key = "pixel_scales"
+  type = "string_list"
+  label_key = "settings.pixel_scales.label"
+  default = []
 
   [[widget.setting]]
   key = "show_time"
@@ -379,11 +495,34 @@ hover_highlight = false
   middle = "none"
 
   [[widget.setting]]
+  key = "clock_pixels"
+  label_key = "settings.clock_pixels.label"
+  type = "int"
+  default = 21
+  min = 13
+  max = 21
+
+  [[widget.setting]]
+  key = "clock_twelve"
+  label_key = "settings.clock_twelve.label"
+  type = "bool"
+  default = false
+
+  [[widget.setting]]
+  key = "clock_date"
+  label_key = "settings.clock_date.label"
+  type = "bool"
+  default = false
+
+  [[widget.setting]]
   key = "style"
   type = "select"
   label_key = "settings.spaces_style.label"
   default = "gems"
   options = [
+    { value = "numbers", label_key = "settings.spaces_style.numbers" },
+    { value = "dots", label_key = "settings.spaces_style.dots" },
+    { value = "arcade", label_key = "settings.spaces_style.arcade" },
     { value = "gems", label_key = "settings.spaces_style.gems" },
     { value = "cube", label_key = "settings.spaces_style.cube" },
   ]
@@ -437,10 +576,27 @@ max_height = 640
 placement = "attached"
 open_near_click = true
 dismiss_on_outside_click = true
+# keyboard (panel_audio.luau): up/down move the focus rail between rows, left/right/page keys change the focused level,
+# digits + Return type a value, m mutes, Return/Space open the destination list, Backspace undoes a digit or closes a list.
+# Escape and Tab stay with Noctalia (Escape always closes the panel).
+capture_keys = ["up", "down", "left", "right", "shift+left", "shift+right", "page_up", "page_down", "home", "end",
+  "return", "kp_enter", "space", "backspace", "delete", "m",
+  "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+  "kp_0", "kp_1", "kp_2", "kp_3", "kp_4", "kp_5", "kp_6", "kp_7", "kp_8", "kp_9"]
 
 [[panel]]
 id = "wifi"
 entry = "panel_wifi.luau"
+width = 384
+height = "content"
+max_height = 620
+placement = "attached"
+open_near_click = true
+keyboard_focus = "on_demand"
+
+[[panel]]
+id = "bluetooth"
+entry = "panel_bluetooth.luau"
 width = 384
 height = "content"
 max_height = 620
@@ -530,3 +686,20 @@ name                     = "Apps"
 prefix                   = "apps"
 glyph                    = "apps"
 include_in_global_search = true
+
+[[widget]]
+id = "heybro"
+entry = "heybro.luau"
+
+  [widget.actions]
+  middle = "none"
+
+[[panel]]
+id = "microphone"
+entry = "panel_microphone.luau"
+width = 384
+height = "content"
+max_height = 520
+placement = "attached"
+open_near_click = true
+keyboard_focus = "on_demand"

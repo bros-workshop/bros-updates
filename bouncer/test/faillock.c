@@ -11,7 +11,7 @@ int main(void) {
     assert(get_policy(config, &deny, &interval, &wait, dir));
     assert(deny == 6 && interval == 40 && wait == 60 && !strcmp(dir, "/somewhere/faillock"));
     char disabled[] = "deny = 0\n";
-    assert(!get_policy(disabled, &deny, &interval, &wait, dir));
+    assert(get_policy(disabled, &deny, &interval, &wait, dir) && deny == 0);
     char unknown[] = "admin_group = wheel\n";
     assert(!get_policy(unknown, &deny, &interval, &wait, dir));
     char no_timeout[] = "deny = 6\nunlock_time = never\n";

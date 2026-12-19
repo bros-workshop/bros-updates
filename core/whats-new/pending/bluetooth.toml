@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Bluetooth"
+lines = ["Pair nearby devices from the bar. Reconnect and check battery levels where available.", "In Controllers, preview and undo button swaps on supported models."]
+reach = "Click Bluetooth beside Wi-Fi or say bro bluetooth."

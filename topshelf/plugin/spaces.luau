@@ -23,6 +23,7 @@ local pal = core.palette()
 local output = barWidget.outputName()
 local TESTBED = noctalia.getenv("TOPSHELF_TESTBED") == "1"
 local STYLE = noctalia.getConfig("style") or "gems"
+local STATIC = STYLE == "arcade" or STYLE == "dots" or STYLE == "numbers"
 local send = core.normLevel(noctalia.state.get("send"))
 
 local SLOT = 17                      -- UI units per gem slot
@@ -178,11 +179,45 @@ local function renderCube()
   return ui.row({ width = CUBE_W, height = 20, gap = 0, align = "center" }, layered(CUBE_W, nodes))
 end
 
+local function workspaceMarkers()
+  local nodes = {}
+  for i, w in ipairs(ws) do
+    local selected = w.id == active
+    local color = if w.urgent then pal.bad else pal.accent
+    local numbered = STYLE == "numbers"
+    local mark = if numbered then
+      ui.label({ text = tostring(w.id), fontFamily = "monospace", fontSize = 11, fontWeight = "bold",
+        color = if selected or w.urgent then color else "on_surface_variant" })
+    else
+      ui.box({ width = if selected then 19 else 9, height = 5, radius = 2.5,
+        fill = if w.urgent or selected then color else "outline_variant",
+        border = if w.urgent or selected then nil else "on_surface/0.47", borderWidth = 0.8 })
+    table.insert(nodes, ui.row({ paddingV = 2, paddingH = if numbered then 6 else 2,
+      fill = if numbered and selected then core.alpha(color, 0.2) else "#00000000", radius = 5,
+      tooltip = "Workspace " .. tostring(w.name),
+      onClick = function() noctalia.runAsync({ "hyprctl", "dispatch", string.format("hl.dsp.focus({ workspace = %d })", w.id) }) end,
+    }, { mark }))
+  end
+  return ui.row({ gap = 1, align = "center" }, nodes)
+end
+
 local function render()
+  if STYLE == "arcade" then
+    local format = if noctalia.getConfig("clock_twelve") then "%I:%M %p" else "%H:%M"
+    if noctalia.getConfig("clock_date") then format = "%a %d %b  " .. format end
+    barWidget.render(ui.column({ gap = 0, align = "center" }, {
+      ui.row({ onClick = function() noctalia.togglePanel("hyprbro/topshelf:calendar") end }, {
+        ui.label({ text = os.date(format), fontSize = noctalia.getConfig("clock_pixels") or 21, fontWeight = "bold", fontFamily = "monospace" }),
+      }),
+      workspaceMarkers(),
+    }))
+    return
+  end
   if #ws == 0 then
     barWidget.render(ui.row({ gap = 0 }, { ui.box({ width = 1, height = 1, fill = "#00000000" }) }))
     return
   end
+  if STATIC then barWidget.render(workspaceMarkers()); return end
   barWidget.render(if STYLE == "cube" then renderCube() else renderGems())
 end
 
@@ -224,7 +259,12 @@ local function simulate(fromId, toId)
   render()
 end
 
+local function nextMinute()
+  noctalia.setUpdateInterval((60 - os.date("*t").sec) * 1000)
+end
+
 function update()
+  if STYLE == "arcade" then render(); nextMinute(); return end
   if motion and motion.src == "sim" then
     local now = noctalia.nowMs()
     local done = stepSpring(math.min(50, now - motion.t))
@@ -239,6 +279,7 @@ end
 
 -- Kickflip events (socket2 "kickflip>>WHAT,..." -> event "kickflip", data "WHAT,...")
 local function onKickflip(data)
+  if STATIC then return end
   local f = {}
   for part in string.gmatch(data .. ",", "([^,]*),") do table.insert(f, part) end
   local what, mon = f[1], f[2]
@@ -328,6 +369,7 @@ local function switched(prev, id)
   active = id
   for _, w in ipairs(ws) do if w.id == id then w.urgent = nil end end
   if not indexOf(id) then refreshSoon(); return end
+  if STATIC then render(); return end
   if motion and motion.src == "kickflip" then return end     -- the cube is already driving
   if kf.present then
     pendingSim = { from = prev, to = id, at = noctalia.nowMs() + 150 }
@@ -450,7 +492,7 @@ function onIpc(event, payload)
 end
 
 noctalia.state.watch("send", function(v) send = core.normLevel(v) end)
-noctalia.setUpdateInterval(3600000)
-readKickflip()
+if STYLE == "arcade" then nextMinute() else noctalia.setUpdateInterval(3600000) end
+if not STATIC then readKickflip() end
 query()
 render()

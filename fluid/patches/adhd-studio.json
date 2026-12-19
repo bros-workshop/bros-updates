@@ -3,10 +3,10 @@
  "effect_choice": {
   "value": "adhd",
   "label": "ADHD",
-  "help": "a sliced sunset sits behind your pointer like a presenter's highlight; move and it stretches into level bars of sunset that slide home when you stop, and it sets before it goes idle",
+  "help": "A sliced sunset stretches with your pointer. Its bars fold home when you stop, then the sun rises and sets.",
   "preview": {
    "image": "{root}/fluid/previews/mouse-adhd.jpg",
-   "loop": "{root}/fluid/previews/mouse-adhd.webp"
+   "loop": "{root}/fluid/previews/mouse-adhd.gif"
   }
  },
  "sections": [
@@ -20,12 +20,12 @@
      "type": "choice",
      "layout": "tiles",
      "default": "cruise",
-     "help": "a starting point: sets the sliders below in one go",
+     "help": "Choose a starting point for all ADHD settings.",
      "choices": [
       {
        "value": "cruise",
        "label": "Cruise",
-       "help": "the BrOS pick: a big sunset that stretches into level steps, a chrome glint, a gentle screen slip",
+       "help": "A chrome glint, stepped ribbons and a ripple as you land.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-preset-cruise.jpg"
        },
@@ -34,7 +34,7 @@
       {
        "value": "presenter",
        "label": "Presenter",
-       "help": "a calm highlight: the sun barely stretches, no screen slip, no glint",
+       "help": "A calm highlight with a short wake, a plain top and no screen slip.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-preset-presenter.jpg"
        }
@@ -42,17 +42,41 @@
       {
        "value": "slices",
        "label": "Slices",
-       "help": "four long level slabs joined by lines of light instead of the stepped ribbon, with fine scanlines in the top half",
+       "help": "Four bars linked by light under a sun with fine scanlines.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-preset-slices.jpg"
        }
       },
       {
        "value": "afterglow",
-       "label": "Afterglow",
-       "help": "everything up: a bigger sun, a long stretch, bold steps, more slip",
+       "label": "High Noon",
+       "help": "A bigger sun with a long wake, bold steps and a stronger screen slip.",
        "preview": {
-        "image": "{root}/fluid/previews/adhd-preset-afterglow.jpg"
+        "image": "{root}/fluid/previews/adhd-preset-high-noon.jpg"
+       }
+      },
+      {
+       "value": "nightdrive",
+       "label": "Night Drive",
+       "help": "Slide past a neon skyline with a glass freeway behind you. Clicks and landings ripple across the horizon.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-preset-nightdrive.jpg"
+       }
+      },
+      {
+       "value": "poolside",
+       "label": "Poolside",
+       "help": "Four turquoise reflections on the water. Click for a ripple and watch a star trace the rim.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-preset-poolside.jpg"
+       }
+      },
+      {
+       "value": "daybreak",
+       "label": "Daybreak",
+       "help": "A steady sun with a cool skyline. It follows the pointer without stretching or bending the screen.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-preset-daybreak.jpg"
        }
       }
      ]
@@ -66,7 +90,7 @@
     {
      "key": "adhd.sun_size",
      "label": "Sun size",
-     "help": "how wide the resting sun is behind your pointer",
+     "help": "Width of the sun behind your pointer. A larger sun takes more work to draw.",
      "type": "slider",
      "default": 170,
      "min": 60,
@@ -89,7 +113,7 @@
     {
      "key": "adhd.halo",
      "label": "Halo",
-     "help": "the warm light around the resting sun",
+     "help": "Light around the sun.",
      "type": "slider",
      "default": 0.3,
      "min": 0,
@@ -111,7 +135,7 @@
     {
      "key": "adhd.glow",
      "label": "Glow",
-     "help": "the glow off the sun and its bars",
+     "help": "Light spilling from the sun and its bars.",
      "type": "slider",
      "default": 0.32,
      "min": 0,
@@ -133,7 +157,7 @@
     {
      "key": "adhd.sink",
      "label": "Sink",
-     "help": "how far the sun dips toward its horizon while you move fast, in sun radii (0 = it stays up)",
+     "help": "How deep the sun dips at speed, in sun radii.",
      "type": "slider",
      "default": 0.4,
      "min": 0,
@@ -155,7 +179,7 @@
     {
      "key": "adhd.front",
      "label": "Over windows",
-     "help": "how strongly the sun shows in front of a window while your pointer is over one (0 = never; your cursor stays on top)",
+     "help": "Over windows, only the rim shows up to 0.55. Turn it higher to bring the whole sun forward. Zero keeps it behind windows.",
      "type": "slider",
      "default": 0.42,
      "min": 0,
@@ -173,6 +197,55 @@
        "{output}"
       ]
      }
+    },
+    {
+     "key": "adhd.rim",
+     "label": "Edge light",
+     "help": "How much light catches the cut edges of the sun and its bars.",
+     "type": "slider",
+     "default": 0.7,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.rim",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.motion",
+     "label": "Motion",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "full",
+     "help": "Keep a steady highlight or let the sun stretch and settle.",
+     "choices": [
+      {
+       "value": "full",
+       "label": "Full",
+       "help": "Use the wake, screen slip and reflections you picked.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-motion-full.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "steady",
+       "label": "Steady",
+       "help": "Only the sun follows you. It fades at idle without a wake, shimmer, slip or flash.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-motion-steady.jpg"
+       }
+      }
+     ]
     }
    ]
   },
@@ -186,12 +259,12 @@
      "type": "choice",
      "layout": "tiles",
      "default": "ribbon",
-     "help": "how the sun's slices stretch behind you",
+     "help": "How the four slices stretch behind you.",
      "choices": [
       {
        "value": "ribbon",
        "label": "Ribbon",
-       "help": "each slice becomes a level staircase of steps: one stretched sun at any length",
+       "help": "Each slice stretches into a staircase of overlapping steps.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-style-ribbon.jpg"
        },
@@ -200,9 +273,17 @@
       {
        "value": "slices",
        "label": "Slices",
-       "help": "the four slices as four long level slabs, joined by thin lines of light into one staircase",
+       "help": "Four long bars linked by lines of light.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-style-slices.jpg"
+       }
+      },
+      {
+       "value": "freeway",
+       "label": "Freeway",
+       "help": "The bars turn to smoked glass with neon rails and a grid that narrows in the distance.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-style-freeway.jpg"
        }
       }
      ]
@@ -210,7 +291,7 @@
     {
      "key": "adhd.stretch",
      "label": "Stretch",
-     "help": "the longest the sun stretches behind a fast move, in sun widths (0 = it never stretches)",
+     "help": "Longest wake in sun widths. Zero keeps the sun round.",
      "type": "slider",
      "default": 4,
      "min": 0,
@@ -233,7 +314,7 @@
     {
      "key": "adhd.lag",
      "label": "Trail",
-     "help": "how much of your recent path the stretched sun covers, in seconds of movement",
+     "help": "How much of your recent path the sun follows at speed, in seconds.",
      "type": "slider",
      "default": 0.34,
      "min": 0.05,
@@ -256,7 +337,7 @@
     {
      "key": "adhd.step_size",
      "label": "Step length",
-     "help": "ribbon: how long each step of the staircase is, in sun radii (short steps look smooth, long steps look bold)",
+     "help": "Length of each step in sun radii for Ribbon and Freeway. Short steps are smoother and take more work.",
      "type": "slider",
      "default": 0.55,
      "min": 0.2,
@@ -278,7 +359,7 @@
     {
      "key": "adhd.slab_height",
      "label": "Bar height",
-     "help": "how tall the stretched bars are",
+     "help": "Height of the bars in the wake.",
      "type": "slider",
      "default": 1,
      "min": 0.5,
@@ -301,7 +382,7 @@
     {
      "key": "adhd.ghost",
      "label": "Linking light",
-     "help": "slices: the thin lines of light that join the four slabs into one staircase (0 = none)",
+     "help": "Brightness of the lines between bars in Slices. Zero turns them off.",
      "type": "slider",
      "default": 0.6,
      "min": 0,
@@ -314,6 +395,28 @@
        "mouse",
        "preview",
        "adhd.ghost",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
+    },
+    {
+     "key": "adhd.spread",
+     "label": "Spread",
+     "help": "How far the bars open apart as you pick up speed.",
+     "type": "slider",
+     "default": 0.35,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.spread",
        "{value}",
        "--output",
        "{output}"
@@ -332,12 +435,12 @@
      "type": "choice",
      "layout": "tiles",
      "default": "glint",
-     "help": "what the solid top half of the sun does while it stretches",
+     "help": "What appears in the top half of the sun.",
      "choices": [
       {
        "value": "glint",
        "label": "Chrome glint",
-       "help": "a glint slides across it as you move, with a bright rim on its edge",
+       "help": "A band of light travels over a bright chrome rim.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-cap-glint.jpg"
        },
@@ -346,7 +449,7 @@
       {
        "value": "scanlines",
        "label": "Scanlines",
-       "help": "fine scanlines inside it",
+       "help": "Fine horizontal lines give the sun a CRT texture.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-cap-scanlines.jpg"
        }
@@ -354,9 +457,17 @@
       {
        "value": "plain",
        "label": "Plain",
-       "help": "solid sunset color only",
+       "help": "Only the sunset gradient.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-cap-plain.jpg"
+       }
+      },
+      {
+       "value": "skyline",
+       "label": "Skyline",
+       "help": "Two ridges and a neon skyline slide past one another as you turn.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-cap-skyline.jpg"
        }
       }
      ]
@@ -364,7 +475,7 @@
     {
      "key": "adhd.taper",
      "label": "Taper",
-     "help": "how much the stretched top half narrows toward its end (0 = full height all the way)",
+     "help": "How much the top half narrows toward the end of the wake.",
      "type": "slider",
      "default": 0.15,
      "min": 0,
@@ -386,7 +497,7 @@
     {
      "key": "adhd.glint",
      "label": "Glint",
-     "help": "how bright the chrome glint is",
+     "help": "Brightness of the moving reflection in Chrome glint and Skyline.",
      "type": "slider",
      "default": 0.8,
      "min": 0,
@@ -414,7 +525,7 @@
     {
      "key": "adhd.shift",
      "label": "Screen slip",
-     "help": "how far the screen slips sideways in rows between the stretched bars (0 = off)",
+     "help": "How far the screen slips sideways between the bars. Zero keeps it still.",
      "type": "slider",
      "default": 6.5,
      "min": 0,
@@ -437,9 +548,9 @@
     {
      "key": "adhd.shift_windows",
      "label": "Slip over windows",
-     "help": "how much of the slip also bends your windows and the bar (0 = only the desktop behind them); your cursor always stays crisp",
+     "help": "How much of the slip reaches windows and the bar. At zero, only the wallpaper moves.",
      "type": "slider",
-     "default": 1,
+     "default": 0,
      "min": 0,
      "max": 1,
      "step": 0.05,
@@ -465,7 +576,7 @@
     {
      "key": "adhd.fold_back",
      "label": "Fold back",
-     "help": "seconds each bar takes to slide home after you stop (the far end goes first)",
+     "help": "Seconds each bar takes to slide home. The far end goes first.",
      "type": "slider",
      "default": 0.3,
      "min": 0.05,
@@ -488,7 +599,7 @@
     {
      "key": "adhd.rise",
      "label": "Rise",
-     "help": "seconds the sun takes to rise back up once everything is home",
+     "help": "Seconds the sun takes to rise after the bars fold home.",
      "type": "slider",
      "default": 0.6,
      "min": 0.1,
@@ -511,7 +622,7 @@
     {
      "key": "adhd.sunset",
      "label": "Sunset",
-     "help": "seconds the sun takes to set before the effect goes idle (0 = it just goes)",
+     "help": "Seconds the sun takes to set at idle. Zero hides it immediately at idle.",
      "type": "slider",
      "default": 1,
      "min": 0,
@@ -530,6 +641,72 @@
        "{output}"
       ]
      }
+    },
+    {
+     "key": "adhd.ripples",
+     "label": "Ripples",
+     "type": "choice",
+     "layout": "tiles",
+     "default": "landings",
+     "help": "When to send a ripple across the horizon. Clicks use Outline. Chill skips ripples.",
+     "choices": [
+      {
+       "value": "landings",
+       "label": "Landings",
+       "help": "A fast swipe sends out a ripple as the wake folds back.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-ripples-landings.jpg"
+       },
+       "pick": true
+      },
+      {
+       "value": "clicks",
+       "label": "Clicks",
+       "help": "A click sends a ripple across the horizon.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-ripples-clicks.jpg"
+       }
+      },
+      {
+       "value": "both",
+       "label": "Both",
+       "help": "Ripple on clicks and at the end of fast swipes.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-ripples-both.jpg"
+       }
+      },
+      {
+       "value": "off",
+       "label": "Off",
+       "help": "Keep the horizon still.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-ripples-off.jpg"
+       }
+      }
+     ]
+    },
+    {
+     "key": "adhd.glimmer",
+     "label": "Glimmer",
+     "help": "Seconds a star travels along the rim after you stop. Longer keeps drawing more frames. Zero or Chill turns it off.",
+     "type": "slider",
+     "default": 0,
+     "min": 0,
+     "max": 5,
+     "step": 0.1,
+     "unit": "s",
+     "preview": {
+      "image": "{root}/fluid/previews/mouse-adhd.jpg",
+      "argv": [
+       "bro",
+       "mouse",
+       "preview",
+       "adhd.glimmer",
+       "{value}",
+       "--output",
+       "{output}"
+      ]
+     }
     }
    ]
   },
@@ -543,12 +720,12 @@
      "type": "choice",
      "layout": "tiles",
      "default": "deck",
-     "help": "the sun's colors",
+     "help": "Colors of the sun and its wake.",
      "choices": [
       {
        "value": "deck",
        "label": "Sunset",
-       "help": "the Vaporwave sun: yellow at the top through orange and pink to violet",
+       "help": "Yellow through orange and pink to Vaporwave violet.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-palette-deck.jpg"
        },
@@ -557,9 +734,25 @@
       {
        "value": "rainbow",
        "label": "Deck rainbow",
-       "help": "the rainbow of the deck you ride",
+       "help": "Use the rainbow of your current deck.",
        "preview": {
         "image": "{root}/fluid/previews/adhd-palette-rainbow.jpg"
+       }
+      },
+      {
+       "value": "midnight",
+       "label": "Midnight",
+       "help": "A hot pink sun with a violet and electric blue wake.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-palette-midnight.jpg"
+       }
+      },
+      {
+       "value": "lagoon",
+       "label": "Lagoon",
+       "help": "Lemon and turquoise over deep ocean blue.",
+       "preview": {
+        "image": "{root}/fluid/previews/adhd-palette-lagoon.jpg"
        }
       }
      ]

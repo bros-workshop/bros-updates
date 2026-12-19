@@ -25,8 +25,7 @@ import bar as barmod  # noqa: E402
 import rig as rigmod  # noqa: E402
 from showoff import env, reel, stage as stagemod  # noqa: E402
 
-TOASTS = [(0.0, "skate crew", "session at 9, bring the long board"),      # two fit the frame at this size
-          (2.0, "Oz", "bro. your desktop. how")]
+from notices import TOASTS
 SECONDS = 8.0
 
 

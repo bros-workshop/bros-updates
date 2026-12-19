@@ -324,7 +324,7 @@ r3new() {
     openp r3-panel-calendar calendar
     openp r3-panel-media media
     openp r3-panel-customize customize
-    openp r3-panel-mixer audio "full mixer"
+    openp r3-panel-mixer audio "Details"
     openp r3-panel-network wifi "network settings"
 }
 

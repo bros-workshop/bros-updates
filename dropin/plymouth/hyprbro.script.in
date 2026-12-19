@@ -420,10 +420,25 @@ fun vb_phase(rank, title) {
     global.vb_phase_rank = rank;
     vb_enqueue(title, 1);
 }
+# Time one unchanged status. Metrics and refresh ticks are not job changes.
+job_line = "";
+job_since = 0;
+slow_visible = 0;
+asking = 0;
+fun job_changed() {
+    global.job_since = Math.Max(t, boot_duration);
+    if (slow_visible) msg.SetOpacity(0);
+    global.slow_visible = 0;
+}
 fun vb_root_mounted() {
+    job_changed();
     vb_phase(1, "Root filesystem");
 }
 fun vb_status(line) {
+    if (line && line != job_line && String(line).SubString(0, 8) != "hyprbro:") {
+        global.job_line = line;
+        job_changed();
+    }
     if (!verbose_active() || !line || handover || quitting) return;
     if (String(line).SubString(0, 13) == "hyprbro:stat ") { vb_metrics(line); return; }
     if (String(line).SubString(0, 12) == "hyprbro:gpu ") { vb_gpu(line); return; }
@@ -989,6 +1004,7 @@ fun text(s, size, r, g, b, a) {
 
 msg = Sprite();
 msg.SetZ(20);
+msg.SetOpacity(0);
 fun show_message(s) {
     if (s == cfg.handover_msg) {
         # sent by the display-manager drop-in just before `plymouth quit --retain-splash`
@@ -996,7 +1012,9 @@ fun show_message(s) {
         global.handover = 1;
         return;
     }
-    global.msg_img = text(s, Math.Max(10, 0.0125 * S), cfg.muted_r, cfg.muted_g, cfg.muted_b, 1);
+    # A specific status replaces the generic delay notice and owns the line until hidden.
+    global.slow_visible = 0;
+    global.msg_img = text(s, Math.Max(15, 0.022 * S), cfg.muted_r, cfg.muted_g, cfg.muted_b, 1);
     msg.SetImage(msg_img);
     put(msg, CX, Window.GetHeight() - 0.075 * S);
     msg.SetOpacity(1);
@@ -1025,6 +1043,8 @@ fun ui_hide() {
     for (j = 0; j < nb_shown; j++) bullet[j].SetOpacity(0);
 }
 fun ui_frame(label) {
+    global.asking = 1;
+    job_changed();
     global.act_target = 0.3;
     global.title_img = text(cfg.txt_unlock, Math.Max(11, 0.0165 * S), cfg.fg_r, cfg.fg_g, cfg.fg_b, 1);
     title.SetImage(title_img);
@@ -1074,6 +1094,8 @@ fun on_prompt(label, answer, secret) {
     else on_question(label, answer);
 }
 fun on_normal() {
+    global.asking = 0;
+    job_changed();
     global.act_target = 1;
     ui_hide();
 }
@@ -1144,24 +1166,11 @@ fun intro_step() {
 }
 
 fun outro_step() {
-    # shutdown / reboot: hold the keyframe, then the ring unwinds anticlockwise into the unlit tube.
-    ring_dim.SetOpacity(1);
-    u = smooth((t - 0.35) / 1.5);
-    if (t > 0.35 && ring.GetOpacity() > 0) {
-        pieces_opacity(1);
-        ring.SetOpacity(0);
-    }
-    if (t > 0.35) {
-        left = (1 - u) * (cfg.n_pieces + 3);
-        for (k = 0; k < cfg.n_pieces; k++) piece_op(k, clamp01((left - k) / 3));
-    }
-    bloom.SetOpacity(cfg.key_bloom * (1 - u));
-    brand_at(smooth(t / 0.3) * (1 - smooth((t - 0.35) / 0.9)), 0);
-    if (mode == "reboot" && t > 1.6) {
-        th = PI2 * 0.55 * (t - 1.6);
-        put(head, CX + R * Math.Sin(th), CY - R * Math.Cos(th));
-        head.SetOpacity(0.8 * smooth((t - 1.6) / 0.4));
-    }
+    # Stay on the handoff frame until the machine actually powers off.
+    # A late stop job must never leave a blank field.
+    ring.SetOpacity(1);
+    bloom.SetOpacity(cfg.key_bloom);
+    brand_at(1, 0);
 }
 
 fun snap_keyframe() {
@@ -1215,6 +1224,15 @@ fun refresh() {
         return;
     }
     if (quitting) return;
+    if (!asking && !slow_visible && Math.Max(t, boot_duration) - job_since >= 20) {
+        if ((mode == "boot" || mode == "unknown") && msg.GetOpacity() == 0) {
+            show_message(cfg.txt_slow_start);
+            global.slow_visible = 1;
+        } else if (mode == "shutdown" || mode == "reboot") {
+            show_message(cfg.txt_slow_stop);
+            global.slow_visible = 1;
+        }
+    }
     if (mode == "boot" || mode == "unknown") {
         if (t < 0.44 || (!verbose_active() && t < 1.40)) intro_step();
         else {

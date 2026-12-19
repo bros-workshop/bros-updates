@@ -6,8 +6,9 @@
   "pacman": ["hyprland", "uwsm", "noctalia", "kitty", "jq", "python", "lua", "git", "base-devel", "libnotify", "util-linux",
              "coreutils", "diffutils", "pciutils", "hyprpicker",
              "python-gobject", "gtk3", "gtk4", "libadwaita",
+             "cups", "cups-filters", "ipp-usb", "python-pycups",
              "mpv", "python-mpv", "yt-dlp", "nodejs", "xdg-utils"],
-  "optional_pacman": ["dolphin", "firefox", "gnome-calculator", "gnome-text-editor", "mission-center", "shellcheck"],
+  "optional_pacman": ["dolphin", "firefox", "gnome-calculator", "mission-center", "shellcheck"],
   "aur": [],
   "optional": false
 }

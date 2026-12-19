@@ -1,0 +1,51 @@
+// Require seat0's current local user, including desktop services outside a session.
+// A cached active flag alone can survive switching away from the desktop.
+polkit.addRule(function(action, subject) {
+    if (action.id !== "org.hyprbro.controller.layout")
+        return;
+    try {
+        var activeSession = function() {
+            return polkit.spawn(["/usr/bin/loginctl", "show-seat", "seat0",
+                                 "-p", "ActiveSession", "--value"]).trim();
+        };
+        var id = activeSession();
+        var manager = /^user@([1-9][0-9]*)\.service$/.exec(subject.system_unit || "");
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id) || !subject.user || subject.user === "root")
+            return polkit.Result.NO;
+        if (subject.session) {
+            if (manager || subject.session !== id || subject.seat !== "seat0" ||
+                subject.local !== true || subject.active !== true)
+                return polkit.Result.NO;
+        } else {
+            if (subject.seat)
+                return polkit.Result.NO;
+            // Some Polkit builds omit system_unit even for a desktop service.
+            // Require the same user manager in the kernel's unified cgroup.
+            if (subject.system_unit === null && subject.session === null && subject.seat === null &&
+                subject.local === true && subject.active === true && /^[1-9][0-9]*$/.test(subject.pid)) {
+                var group = polkit.spawn(["/usr/bin/cat", "/proc/" + subject.pid + "/cgroup"]);
+                manager = /^0::\/user\.slice\/user-([1-9][0-9]*)\.slice\/user@\1\.service\/[^\r\n]+\n?$/.exec(group);
+            }
+            if (!manager)
+                return polkit.Result.NO;
+        }
+        var lines = polkit.spawn(["/usr/bin/loginctl", "show-session", id,
+                                  "-p", "Id", "-p", "User", "-p", "Name", "-p", "Seat",
+                                  "-p", "Active", "-p", "Remote", "-p", "Class"]).trim().split("\n");
+        var session = {};
+        for (var i = 0; i < lines.length; ++i) {
+            var field = /^(Id|User|Name|Seat|Active|Remote|Class)=(.+)$/.exec(lines[i]);
+            if (!field || session[field[1]] !== undefined)
+                return polkit.Result.NO;
+            session[field[1]] = field[2];
+        }
+        if (session.Id === id && session.Seat === "seat0" && session.Name === subject.user &&
+            /^[1-9][0-9]*$/.test(session.User) && (!manager || manager[1] === session.User) &&
+            session.Active === "yes" && session.Remote === "no" && session.Class === "user" &&
+            activeSession() === id)
+            return polkit.Result.YES;
+    } catch (e) {
+        // Leave the action denied if logind cannot confirm the owner.
+    }
+    return polkit.Result.NO;
+});

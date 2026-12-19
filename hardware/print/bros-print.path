@@ -1,0 +1,6 @@
+[Unit]
+Description=Watch for local print problems
+PartOf=graphical-session.target
+
+[Path]
+PathChanged=/run/bros-print/changed

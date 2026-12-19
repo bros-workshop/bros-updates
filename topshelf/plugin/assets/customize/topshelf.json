@@ -5,7 +5,43 @@
   "subtitle": "the bar, the island and their panels",
   "icon": "layout-navbar",
   "order": 10,
+  "reset_label": "Reset Top Shelf…",
+  "reset_prompt": "Clear all your Top Shelf edits and use the defaults?",
+  "one_page": {
+    "stage": "TopShelf",
+    "groups": [
+      {"title": "Meters", "controls": ["meter_layout", "meters", "rack_split", "history_style", "sparklines", "spark_style", "net_spark", "meter_style", "segments", "values", "meter_colors", "meter_color_overrides"]},
+      {"title": "Battery", "controls": ["show_battery", "battery_skin", "battery_hearts", "battery_pixel", "battery_colors", "send_panel"]},
+      {"title": "Bar style", "controls": ["profile", "placement", "top_margin", "side_margin", "corners", "trim", "opacity", "pill_finish", "app_icon_style", "accent_style"]},
+      {"title": "Workspaces", "controls": ["workspaces"]},
+      {"title": "Clock", "controls": ["clock_position", "clock_size", "clock_date", "clock_format"]},
+      {"title": "Island", "controls": ["island", "island_events", "island_hold_ms", "island_width", "bar_height"]},
+      {"title": "Widgets", "controls": ["extra_start", "extra_center", "extra_end", "weather", "viz", "power_button", "bluetooth_panel"]},
+      {"title": "Notifications", "controls": ["notify_style", "toasts", "charger_sound"]},
+      {"title": "Prism", "controls": ["test_prism_notification", "prism_speed", "prism_motion", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"]},
+      {"title": "Typeset", "controls": ["prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "test_typeset_notification"]},
+      {"title": "Fine tuning", "controls": ["period_ms", "chill_factor", "idle_seconds", "pause_fullscreen", "replace_panels", "panels", "peace"]}
+    ],
+    "fold": [
+      {"controls": ["meters", "rack_split", "history_style", "sparklines", "spark_style", "net_spark", "meter_style", "segments", "values", "meter_colors", "meter_color_overrides"], "key": "meter_layout", "is": ["labels-right"], "why": "This layout sets its own meters", "go": "Build your own", "set": "labels-right"},
+      {"controls": ["meters", "rack_split"], "key": "profile", "is": ["cockpit"], "explain": "meters", "why": "Cockpit only", "go": "Use Cockpit", "set": "cockpit"},
+      {"controls": ["meters"], "key": "rack_split", "is": [false], "explain": "meters", "why": "Meters are split", "go": "Use one side", "set": false},
+      {"controls": ["sparklines", "spark_style", "net_spark"], "key": "history_style", "is": ["classic"], "why": "Classic history only", "go": "Use Classic", "set": "classic"},
+      {"controls": ["spark_style", "net_spark"], "key": "sparklines", "is": [true], "why": "Sparklines are off", "go": "Turn on", "set": true},
+      {"controls": ["segments"], "key": "meter_style", "is": ["led"], "why": "LEDs only", "go": "Use LEDs", "set": "led"},
+      {"controls": ["battery_skin", "battery_hearts", "battery_pixel", "battery_colors"], "key": "show_battery", "is": [true], "why": "Battery is hidden", "go": "Show battery", "set": true},
+      {"controls": ["battery_colors"], "key": "battery_skin", "is": ["segments", "slashes"], "why": "Segments or Slashes only"},
+      {"controls": ["battery_hearts"], "key": "battery_skin", "is": ["hearts"], "why": "Hearts only", "go": "Use Hearts", "set": "hearts"},
+      {"controls": ["battery_pixel"], "key": "battery_skin", "is": ["boost", "hearts", "coins", "ammo"], "why": "Boost, Hearts, Coins or Ammo only"},
+      {"controls": ["top_margin"], "key": "placement", "is": ["floating"], "why": "Bar is attached", "go": "Float the bar", "set": "floating"},
+      {"controls": ["island_events", "island_hold_ms", "island_width", "bar_height"], "key": "island", "is": [true], "why": "Island is off", "go": "Turn on", "set": true},
+      {"controls": ["test_prism_notification", "prism_speed", "prism_motion", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], "key": "notify_style", "is": ["prism", "prism_deck"], "explain": "test_prism_notification", "why": "Prism notifications only", "go": "Use Prism", "set": "prism"},
+      {"controls": ["prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "test_typeset_notification"], "key": "notify_style", "is": ["prism", "prism_deck"], "explain": "prism_title", "why": "Prism notifications only", "go": "Use Prism", "set": "prism"},
+      {"controls": ["prism_spectrum"], "key": "notify_style", "is": ["prism_deck"], "why": "Deck rainbow only", "go": "Use deck rainbow", "set": "prism_deck"}
+    ]
+  },
   "store": {
+    "local_overrides": true,
     "local": "~/.config/hyprbro/topshelf.json",
     "deck_key": "topshelf",
     "get": [
@@ -32,6 +68,15 @@
     {
       "title": "Layout",
       "options": [
+        {
+          "key": "bluetooth_panel",
+          "label": "Bluetooth and controllers",
+          "help": "Pair devices, check connections or preview supported controller layouts.",
+          "type": "action",
+          "icon": "device-gamepad-2",
+          "button": "Open Bluetooth",
+          "argv": ["bro", "bluetooth", "open"]
+        },
         {
           "key": "app_icon_style",
           "label": "App icon colors",
@@ -82,10 +127,10 @@
             },
             {
               "value": "hud",
-              "label": "HUD",
+              "label": "Heads-up display",
               "help": "every meter, no island",
               "preview": {
-                "image": "assets/customize/examples/profile-hud.webp"
+                "image": "assets/customize/examples/profile-hud.png"
               }
             },
             {
@@ -94,6 +139,22 @@
               "help": "minimal bar, everything in the island",
               "preview": {
                 "image": "assets/customize/examples/profile-island.webp"
+              }
+            },
+            {
+              "value": "arcade",
+              "label": "Arcade",
+              "help": "Deck name, battery HP and a large clock over workspace dots",
+              "preview": {
+                "image": "assets/customize/examples/profile-arcade.png"
+              }
+            },
+            {
+              "value": "neon",
+              "label": "Neon glass",
+              "help": "Floating glass with a glowing edge and values above the meters",
+              "preview": {
+                "image": "assets/customize/examples/profile-neon.png"
               }
             }
           ],
@@ -136,9 +197,25 @@
             {
               "value": "classic",
               "label": "Classic pills",
-              "help": "Noctalia's own indicator",
+              "help": "Mark each workspace with a pill.",
               "preview": {
                 "image": "assets/customize/examples/workspaces-classic.webp"
+              }
+            },
+            {
+              "value": "dots",
+              "label": "Dots",
+              "help": "The wide pill marks the current workspace.",
+              "preview": {
+                "image": "assets/customize/examples/workspaces-dots.png"
+              }
+            },
+            {
+              "value": "numbers",
+              "label": "Numbers",
+              "help": "Show the workspace number and highlight the current one.",
+              "preview": {
+                "image": "assets/customize/examples/workspaces-numbers.png"
               }
             }
           ],
@@ -439,9 +516,100 @@
       "title": "Meters",
       "options": [
         {
+          "key": "meter_layout",
+          "label": "Meter layout",
+          "type": "choice",
+          "default": "labels-right",
+          "help": "Choose how the meters fit together. Return to Build your own to use your own meter order, split, style and history.",
+          "aliases": [
+            "gauges",
+            "CPU",
+            "GPU",
+            "RAM",
+            "power",
+            "battery",
+            "traffic",
+            "temperature"
+          ],
+          "choices": [
+            {
+              "value": "labels-right",
+              "label": "Build your own",
+              "aliases": ["Labels right"],
+              "help": "Keep your meter styles, history and order.",
+              "preview": {
+                "image": "assets/customize/examples/meter-layout-labels-right.png",
+                "loop": "assets/customize/examples/meter-layout-labels-right.gif"
+              }
+            },
+            {
+              "value": "four-questions",
+              "label": "Four questions",
+              "help": "Read every number in less space with icons in place of words.",
+              "preview": {
+                "image": "assets/customize/examples/meter-layout-four-questions.png",
+                "loop": "assets/customize/examples/meter-layout-four-questions.gif"
+              }
+            },
+            {
+              "value": "horizon",
+              "label": "Horizon",
+              "help": "Compare two minutes of CPU, GPU and traffic peaks across one line.",
+              "preview": {
+                "image": "assets/customize/examples/meter-layout-horizon.png",
+                "loop": "assets/customize/examples/meter-layout-horizon.gif"
+              }
+            },
+            {
+              "value": "wings",
+              "label": "Wings",
+              "help": "Put heat between the processors in the widest layout.",
+              "preview": {
+                "image": "assets/customize/examples/meter-layout-wings.png",
+                "loop": "assets/customize/examples/meter-layout-wings.gif"
+              }
+            },
+            {
+              "value": "twin-dials",
+              "label": "Twin dials",
+              "help": "Read load on two arcs without CPU or GPU percentages.",
+              "preview": {
+                "image": "assets/customize/examples/meter-layout-twin-dials.png",
+                "loop": "assets/customize/examples/meter-layout-twin-dials.gif"
+              }
+            },
+            {
+              "value": "spine",
+              "label": "Spine",
+              "help": "Compare paired readings on either side of the labels.",
+              "preview": {
+                "image": "assets/customize/examples/meter-layout-spine.png",
+                "loop": "assets/customize/examples/meter-layout-spine.gif"
+              }
+            },
+            {
+              "value": "headline",
+              "label": "Headline",
+              "help": "Show one priority at a time and keep the other levels in view.",
+              "preview": {
+                "image": "assets/customize/examples/meter-layout-headline.png",
+                "loop": "assets/customize/examples/meter-layout-headline.gif"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/meter-layout-labels-right.png"
+          },
+          "media": {
+            "source": "native-runtime",
+            "status": "Top Shelf at rest and under load in a private shell with sample readings."
+          }
+        },
+        {
           "key": "meters",
+          "visible_when": {"key": "profile", "value": "cockpit"},
           "label": "Meters and their order",
-          "help": "cockpit: tap to add or remove, arrows to move",
+          "help": "For one Cockpit rack in Build your own. Tap to add or remove a meter, then use the arrows to move it.",
           "type": "order",
           "default": [
             "cpu",
@@ -454,70 +622,79 @@
           "choices": [
             {
               "value": "cpu",
-              "label": "CPU",
+              "label": "Processor",
+              "aliases": ["CPU"],
               "preview": {
-                "image": "assets/customize/examples/meters-cpu.webp"
+                "image": "assets/customize/examples/meters-cpu.png"
               }
             },
             {
               "value": "gpu",
-              "label": "GPU",
+              "label": "Graphics",
+              "aliases": ["GPU"],
               "preview": {
-                "image": "assets/customize/examples/meters-gpu.webp"
+                "image": "assets/customize/examples/meters-gpu.png"
               }
             },
             {
               "value": "ram",
-              "label": "RAM",
+              "label": "Memory",
+              "aliases": ["RAM"],
               "preview": {
-                "image": "assets/customize/examples/meters-ram.webp"
+                "image": "assets/customize/examples/meters-ram.png"
               }
             },
             {
               "value": "swap",
-              "label": "SWP",
+              "label": "Swap",
+              "aliases": ["SWP"],
               "preview": {
-                "image": "assets/customize/examples/meters-swap.webp"
+                "image": "assets/customize/examples/meters-swap.png"
               }
             },
             {
               "value": "temp",
-              "label": "TMP",
+              "label": "Temperature",
+              "aliases": ["TMP"],
               "preview": {
-                "image": "assets/customize/examples/meters-temp.webp"
+                "image": "assets/customize/examples/meters-temp.png"
               }
             },
             {
               "value": "gputemp",
-              "label": "GTP",
+              "label": "Graphics temperature",
+              "aliases": ["GTP"],
               "preview": {
-                "image": "assets/customize/examples/meters-gputemp.webp"
+                "image": "assets/customize/examples/meters-gputemp.png"
               }
             },
             {
               "value": "disk",
-              "label": "SSD",
+              "label": "Storage",
+              "aliases": ["SSD"],
               "preview": {
-                "image": "assets/customize/examples/meters-disk.webp"
+                "image": "assets/customize/examples/meters-disk.png"
               }
             },
             {
               "value": "net",
-              "label": "NET",
+              "label": "Network",
+              "aliases": ["NET"],
               "preview": {
-                "image": "assets/customize/examples/meters-net.webp"
+                "image": "assets/customize/examples/meters-net.png"
               }
             },
             {
               "value": "watts",
-              "label": "PWR",
+              "label": "Power",
+              "aliases": ["PWR"],
               "preview": {
-                "image": "assets/customize/examples/meters-watts.webp"
+                "image": "assets/customize/examples/meters-watts.png"
               }
             }
           ],
           "preview": {
-            "image": "assets/customize/examples/meters-default.webp",
+            "image": "assets/customize/examples/meters-default.png",
             "argv": [
               "python3",
               "-I",
@@ -530,8 +707,80 @@
           }
         },
         {
+          "key": "history_style",
+          "label": "CPU, GPU and network history",
+          "type": "choice",
+          "default": "columns",
+          "help": "Choose a history style for Build your own. Click the meters for CPU load, available GPU load and both transfer rates.",
+          "aliases": [
+            "processor",
+            "graphics",
+            "internet",
+            "graph",
+            "traffic",
+            "upload",
+            "download",
+            "spike",
+            "trend",
+            "bandwidth",
+            "NET"
+          ],
+          "choices": [
+            {
+              "value": "columns",
+              "label": "Peak columns",
+              "pick": true,
+              "help": "12-second peaks keep short spikes visible but hide dips.",
+              "preview": {
+                "image": "assets/customize/examples/history_style-columns.png"
+              }
+            },
+            {
+              "value": "range",
+              "label": "Now and peak",
+              "help": "Compare load with its average and peak, without a timeline.",
+              "preview": {
+                "image": "assets/customize/examples/history_style-range.png"
+              }
+            },
+            {
+              "value": "signs",
+              "label": "Trend signs",
+              "help": "A symbol shows the trend but leaves out its duration.",
+              "preview": {
+                "image": "assets/customize/examples/history_style-signs.png"
+              }
+            },
+            {
+              "value": "dials",
+              "label": "Dials",
+              "help": "Four averages smooth out short bursts.",
+              "preview": {
+                "image": "assets/customize/examples/history_style-dials.png"
+              }
+            },
+            {
+              "value": "classic",
+              "label": "Classic",
+              "help": "Numbers and thin traces take more space.",
+              "preview": {
+                "image": "assets/customize/examples/history_style-classic.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/history_style-columns.png"
+          },
+          "media": {
+            "source": "native-runtime",
+            "status": "Compact CPU, GPU and network meters captured in the sandbox at 1.5× with a fixed traffic and load sample."
+          }
+        },
+        {
           "key": "meter_style",
-          "label": "Meter style",
+          "label": "Memory, heat and power",
+          "aliases": ["Meter style"],
+          "help": "In Build your own, change standard meters, Classic history and the gauges in Trend signs.",
           "type": "choice",
           "default": "led",
           "choices": [
@@ -555,6 +804,14 @@
               "preview": {
                 "image": "assets/customize/examples/meter_style-ring.webp"
               }
+            },
+            {
+              "value": "slashes",
+              "label": "Slashes",
+              "help": "Five diagonal steps with hollow outlines where the bar is empty.",
+              "preview": {
+                "image": "assets/customize/examples/meter_style-slashes.png"
+              }
             }
           ],
           "preview": {
@@ -572,6 +829,7 @@
         },
         {
           "key": "segments",
+          "visible_when": {"key": "meter_style", "value": "led"},
           "label": "LED segments",
           "help": "How many steps each LED meter shows.",
           "type": "slider",
@@ -580,7 +838,7 @@
           "max": 16,
           "step": 1,
           "preview": {
-            "image": "assets/customize/examples/segments-default.webp",
+            "image": "assets/customize/examples/segments-default.png",
             "argv": [
               "python3",
               "-I",
@@ -595,7 +853,7 @@
         {
           "key": "values",
           "label": "Show meter values",
-          "help": "Show numbers beside the meters.",
+          "help": "Show numbers beside standard meters in Build your own. Choose Classic history to include CPU, GPU and network numbers on the bar.",
           "type": "choice",
           "default": true,
           "choices": [
@@ -652,8 +910,9 @@
         },
         {
           "key": "rack_split",
+          "visible_when": {"key": "profile", "value": "cockpit"},
           "label": "Meters on both sides",
-          "help": "costs one more bar repaint per tick",
+          "help": "Two fixed groups take more work to refresh.",
           "type": "toggle",
           "default": false,
           "preview": {
@@ -724,39 +983,48 @@
           "entries": [
             {
               "value": "cpu",
-              "label": "CPU"
+              "label": "Processor",
+              "aliases": ["CPU"]
             },
             {
               "value": "gpu",
-              "label": "GPU"
+              "label": "Graphics",
+              "aliases": ["GPU"]
             },
             {
               "value": "ram",
-              "label": "RAM"
+              "label": "Memory",
+              "aliases": ["RAM"]
             },
             {
               "value": "swap",
-              "label": "SWP"
+              "label": "Swap",
+              "aliases": ["SWP"]
             },
             {
               "value": "temp",
-              "label": "TMP"
+              "label": "Temperature",
+              "aliases": ["TMP"]
             },
             {
               "value": "gputemp",
-              "label": "GTP"
+              "label": "Graphics temperature",
+              "aliases": ["GTP"]
             },
             {
               "value": "disk",
-              "label": "SSD"
+              "label": "Storage",
+              "aliases": ["SSD"]
             },
             {
               "value": "net",
-              "label": "NET"
+              "label": "Network",
+              "aliases": ["NET"]
             },
             {
               "value": "watts",
-              "label": "PWR"
+              "label": "Power",
+              "aliases": ["PWR"]
             }
           ],
           "values": [
@@ -765,7 +1033,7 @@
             "accent"
           ],
           "preview": {
-            "image": "assets/customize/examples/meter_color_overrides-default.webp",
+            "image": "assets/customize/examples/meter_color_overrides-default.png",
             "argv": [
               "python3",
               "-I",
@@ -814,6 +1082,7 @@
         {
           "key": "spark_style",
           "label": "Sparklines",
+          "help": "Choose the trace colors for Classic history and other meters with graphs.",
           "type": "choice",
           "default": "rainbow",
           "choices": [
@@ -855,6 +1124,7 @@
         {
           "key": "net_spark",
           "label": "Network graph",
+          "help": "Choose how Classic history draws download and upload traces.",
           "type": "choice",
           "default": "split",
           "choices": [
@@ -896,6 +1166,7 @@
         {
           "key": "sparklines",
           "label": "Show sparklines",
+          "help": "Show the thin graphs in Classic history and on other meters with graphs.",
           "type": "toggle",
           "default": true,
           "preview": {
@@ -917,6 +1188,25 @@
       "title": "Battery",
       "options": [
         {
+          "key": "show_battery",
+          "label": "Battery indicator",
+          "help": "Show or hide the battery on Top Shelf. The power menu and charge alerts keep their own settings.",
+          "type": "choice",
+          "default": true,
+          "choices": [
+            {
+              "value": true,
+              "label": "Show",
+              "preview": { "image": "assets/customize/examples/show_battery-true.png" }
+            },
+            {
+              "value": false,
+              "label": "Hide",
+              "preview": { "image": "assets/customize/examples/show_battery-false.png" }
+            }
+          ]
+        },
+        {
           "key": "send_panel",
           "label": "Battery Send controls",
           "help": "Click the battery to pick a level. Middle-click or scroll to cycle.",
@@ -933,41 +1223,146 @@
           "key": "battery_skin",
           "label": "Battery skin",
           "type": "choice",
-          "default": "segments",
+          "default": "boost",
+          "help": "A bolt means charging. A red exclamation mark warns of low charge.",
           "choices": [
             {
-              "value": "segments",
-              "label": "Segments",
+              "value": "boost",
+              "label": "Boost",
+              "pick": true,
               "preview": {
-                "image": "assets/customize/examples/battery_skin-segments.webp"
+                "image": "assets/customize/examples/battery_skin-boost.png"
               }
             },
             {
               "value": "hearts",
               "label": "Hearts",
               "preview": {
-                "image": "assets/customize/examples/battery_skin-hearts.webp"
+                "image": "assets/customize/examples/battery_skin-hearts.png"
+              }
+            },
+            {
+              "value": "coins",
+              "label": "Coins",
+              "preview": {
+                "image": "assets/customize/examples/battery_skin-coins.png"
+              }
+            },
+            {
+              "value": "ammo",
+              "label": "Ammo",
+              "preview": {
+                "image": "assets/customize/examples/battery_skin-ammo.png"
+              }
+            },
+            {
+              "value": "reactor",
+              "label": "Reactor",
+              "preview": {
+                "image": "assets/customize/examples/battery_skin-reactor.png"
+              }
+            },
+            {
+              "value": "segments",
+              "label": "Segments",
+              "preview": {
+                "image": "assets/customize/examples/battery_skin-segments.png"
               }
             },
             {
               "value": "potion",
               "label": "Potion",
               "preview": {
-                "image": "assets/customize/examples/battery_skin-potion.webp"
+                "image": "assets/customize/examples/battery_skin-potion.png"
+              }
+            },
+            {
+              "value": "slashes",
+              "label": "Slashes",
+              "preview": {
+                "image": "assets/customize/examples/battery_skin-slashes.png"
               }
             }
           ],
           "preview": {
-            "image": "assets/customize/examples/battery_skin-segments.webp",
-            "argv": [
-              "python3",
-              "-I",
-              "{root}/topshelf/plugin/bin/shelf-preview.py",
-              "{key}",
-              "{json}",
-              "--output",
-              "{output}"
+            "image": "assets/customize/examples/battery_skin-boost.png"
+          },
+          "media": {
+            "source": "native-runtime",
+            "status": "Top Shelf at 1.5× with a simulated battery."
+          }
+        },
+        {
+          "key": "battery_hearts",
+          "label": "Heart count",
+          "type": "choice",
+          "default": "five",
+          "help": "A quarter heart represents 5% with five hearts or 8⅓% with three.",
+          "visible_when": {
+            "key": "battery_skin",
+            "value": "hearts"
+          },
+          "choices": [
+            {
+              "value": "five",
+              "label": "Five hearts",
+              "preview": {
+                "image": "assets/customize/examples/battery_hearts-five.png"
+              }
+            },
+            {
+              "value": "three",
+              "label": "Three hearts",
+              "preview": {
+                "image": "assets/customize/examples/battery_hearts-three.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/battery_hearts-five.png"
+          },
+          "media": {
+            "source": "native-runtime",
+            "status": "Top Shelf at 1.5× with a simulated battery."
+          }
+        },
+        {
+          "key": "battery_pixel",
+          "label": "Pixel art",
+          "type": "toggle",
+          "default": false,
+          "help": "Use a sharp pixel grid for Boost, Hearts, Coins and Ammo.",
+          "visible_when": {
+            "key": "battery_skin",
+            "values": [
+              "boost",
+              "hearts",
+              "coins",
+              "ammo"
             ]
+          },
+          "choices": [
+            {
+              "value": false,
+              "label": "Smooth",
+              "preview": {
+                "image": "assets/customize/examples/battery_pixel-false.png"
+              }
+            },
+            {
+              "value": true,
+              "label": "Pixel art",
+              "preview": {
+                "image": "assets/customize/examples/battery_pixel-true.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/battery_pixel-false.png"
+          },
+          "media": {
+            "source": "native-runtime",
+            "status": "Top Shelf at 1.5× with a simulated battery."
           }
         },
         {
@@ -1026,7 +1421,7 @@
         {
           "key": "island",
           "label": "The island",
-          "help": "the center that morphs for volume, tracks, notifications",
+          "help": "Show volume, tracks and notifications in the center of Cockpit and Island.",
           "type": "choice",
           "default": true,
           "choices": [
@@ -1199,7 +1594,7 @@
         {
           "key": "bar_height",
           "label": "Bar height for the island",
-          "help": "Set 0 to follow Noctalia's bar thickness.",
+          "help": "Set to 0 to match the bar height automatically.",
           "type": "slider",
           "default": 0,
           "min": 0,
@@ -1257,7 +1652,7 @@
             {
               "value": "classic",
               "label": "Classic toast",
-              "help": "Noctalia's plain toast",
+              "help": "Show a simple notification without the Prism effect.",
               "preview": {
                 "image": "assets/customize/media/notify_style-classic.webp"
               }
@@ -1274,7 +1669,7 @@
         },
         {
           "key": "toasts",
-          "label": "Noctalia's own toasts",
+          "label": "Notification position",
           "type": "choice",
           "default": "top_center",
           "choices": [
@@ -1349,7 +1744,7 @@
         {
           "key": "chill_factor",
           "label": "Meter interval in Chill",
-          "help": "Multiply the regular meter update interval by this factor in Chill.",
+          "help": "Chill saves power. At 2×, meters wait twice as long between readings.",
           "type": "number",
           "default": 2,
           "min": 1,
@@ -1412,7 +1807,7 @@
         {
           "key": "charger_sound",
           "label": "Charger sounds",
-          "help": "Boombox uses its pack’s charger cues. Noctalia uses its own sound settings.",
+          "help": "Choose your Boombox pack or the desktop’s built-in charger sounds.",
           "type": "choice",
           "default": "auto",
           "choices": [
@@ -1432,9 +1827,9 @@
             },
             {
               "value": "noctalia",
-              "label": "Noctalia",
+              "label": "Built-in sounds",
               "preview": {
-                "image": "assets/customize/examples/charger_sound-noctalia.webp"
+                "image": "assets/customize/examples/charger_sound-noctalia.png"
               }
             }
           ],
@@ -1566,7 +1961,7 @@
         },
         {
           "key": "panels",
-          "label": "Restyle Noctalia's own panels",
+          "label": "Desktop panel style",
           "type": "choice",
           "default": "house",
           "choices": [
@@ -1574,19 +1969,19 @@
               "value": "house",
               "label": "House style",
               "preview": {
-                "image": "assets/customize/examples/panels-house.webp"
+                "image": "assets/customize/examples/panels-house.png"
               }
             },
             {
               "value": "keep",
               "label": "Stock",
               "preview": {
-                "image": "assets/customize/examples/panels-keep.webp"
+                "image": "assets/customize/examples/panels-keep.png"
               }
             }
           ],
           "preview": {
-            "image": "assets/customize/examples/panels-house.webp",
+            "image": "assets/customize/examples/panels-house.png",
             "argv": [
               "python3",
               "-I",
@@ -2411,6 +2806,408 @@
           "preview": {
             "image": "assets/customize/media/notify_style-prism.webp",
             "loop": "assets/customize/media/notify_style-prism-motion.webp"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Bar shape",
+      "options": [
+        {
+          "key": "placement",
+          "label": "Bar placement",
+          "help": "Attach to the screen edge or leave room above the bar.",
+          "default": "attached",
+          "type": "choice",
+          "choices": [
+            {
+              "value": "attached",
+              "label": "Attached",
+              "preview": {
+                "image": "assets/customize/examples/placement-attached.png"
+              }
+            },
+            {
+              "value": "floating",
+              "label": "Floating",
+              "preview": {
+                "image": "assets/customize/examples/placement-floating.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/placement-attached.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "side_margin",
+          "label": "Side margin",
+          "help": "Leave this much room at each end of the bar.",
+          "default": 0,
+          "type": "slider",
+          "min": 0,
+          "max": 36,
+          "step": 1,
+          "unit": " px",
+          "preview": {
+            "image": "assets/customize/examples/side_margin-0.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "top_margin",
+          "label": "Floating top margin",
+          "help": "Set the gap above a floating bar.",
+          "default": 8,
+          "type": "slider",
+          "min": 1,
+          "max": 32,
+          "step": 1,
+          "unit": " px",
+          "preview": {
+            "image": "assets/customize/examples/top_margin-8.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "corners",
+          "label": "Bar corners",
+          "help": "Shape the ends of the bar.",
+          "default": "round",
+          "type": "choice",
+          "choices": [
+            {
+              "value": "round",
+              "label": "Round",
+              "preview": {
+                "image": "assets/customize/examples/corners-round.png"
+              }
+            },
+            {
+              "value": "cut",
+              "label": "Cut",
+              "preview": {
+                "image": "assets/customize/examples/corners-cut.png"
+              }
+            },
+            {
+              "value": "square",
+              "label": "Square",
+              "preview": {
+                "image": "assets/customize/examples/corners-square.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/corners-round.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "opacity",
+          "label": "See-through",
+          "aliases": ["Bar opacity"],
+          "help": "Lower values show more wallpaper through the bar.",
+          "default": 72,
+          "type": "slider",
+          "min": 20,
+          "max": 100,
+          "step": 1,
+          "unit": "%",
+          "preview": {
+            "image": "assets/customize/examples/opacity-72.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "pill_finish",
+          "label": "Pill finish",
+          "help": "Choose the tray glass or give all the pills a flat finish.",
+          "default": "clear",
+          "type": "choice",
+          "choices": [
+            {
+              "value": "clear",
+              "label": "Clear",
+              "preview": {
+                "image": "assets/customize/examples/pill_finish-clear.png"
+              }
+            },
+            {
+              "value": "prism",
+              "label": "Prism",
+              "preview": {
+                "image": "assets/customize/examples/pill_finish-prism.png"
+              }
+            },
+            {
+              "value": "crystal",
+              "label": "Crystal",
+              "preview": {
+                "image": "assets/customize/examples/pill_finish-crystal.png"
+              }
+            },
+            {
+              "value": "matte",
+              "label": "Matte",
+              "preview": {
+                "image": "assets/customize/examples/pill_finish-matte.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/pill_finish-clear.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "trim",
+          "label": "Bar trim",
+          "help": "Trace the edge with a line or a glow in your Deck color.",
+          "default": "none",
+          "type": "choice",
+          "choices": [
+            {
+              "value": "none",
+              "label": "None",
+              "preview": {
+                "image": "assets/customize/examples/trim-none.png"
+              }
+            },
+            {
+              "value": "line",
+              "label": "Thin line",
+              "preview": {
+                "image": "assets/customize/examples/trim-line.png"
+              }
+            },
+            {
+              "value": "neon",
+              "label": "Neon",
+              "preview": {
+                "image": "assets/customize/examples/trim-neon.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/trim-none.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Clock",
+      "options": [
+        {
+          "key": "clock_position",
+          "label": "Clock position",
+          "help": "Keep the layout position or move the clock.",
+          "default": "layout",
+          "type": "choice",
+          "choices": [
+            {
+              "value": "layout",
+              "label": "Follow layout",
+              "preview": {
+                "image": "assets/customize/examples/clock_position-layout.png"
+              }
+            },
+            {
+              "value": "left",
+              "label": "Left",
+              "preview": {
+                "image": "assets/customize/examples/clock_position-left.png"
+              }
+            },
+            {
+              "value": "center",
+              "label": "Center",
+              "preview": {
+                "image": "assets/customize/examples/clock_position-center.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/clock_position-layout.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "clock_size",
+          "label": "Clock size",
+          "help": "Change the size of the time on the bar.",
+          "default": "normal",
+          "type": "choice",
+          "choices": [
+            {
+              "value": "small",
+              "label": "Small",
+              "preview": {
+                "image": "assets/customize/examples/clock_size-small.png"
+              }
+            },
+            {
+              "value": "normal",
+              "label": "Normal",
+              "preview": {
+                "image": "assets/customize/examples/clock_size-normal.png"
+              }
+            },
+            {
+              "value": "large",
+              "label": "Large",
+              "preview": {
+                "image": "assets/customize/examples/clock_size-large.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/clock_size-normal.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "clock_date",
+          "label": "Clock date",
+          "help": "Include the day and date alongside the time.",
+          "default": "show",
+          "type": "choice",
+          "choices": [
+            {
+              "value": "show",
+              "label": "Show date",
+              "preview": {
+                "image": "assets/customize/examples/clock_date-show.png"
+              }
+            },
+            {
+              "value": "hide",
+              "label": "Time only",
+              "preview": {
+                "image": "assets/customize/examples/clock_date-hide.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/clock_date-show.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "clock_format",
+          "label": "Clock format",
+          "help": "Choose how the clock counts hours.",
+          "default": "24h",
+          "type": "choice",
+          "choices": [
+            {
+              "value": "12h",
+              "label": "12 hour",
+              "preview": {
+                "image": "assets/customize/examples/clock_format-12h.png"
+              }
+            },
+            {
+              "value": "24h",
+              "label": "24 hour",
+              "preview": {
+                "image": "assets/customize/examples/clock_format-24h.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/clock_format-24h.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
           }
         }
       ]

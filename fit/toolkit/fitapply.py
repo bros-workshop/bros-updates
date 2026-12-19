@@ -751,7 +751,7 @@ def installed_theme(deck, level=None):
                     previous = line.split("=", 1)[1].strip().strip("'")
     except OSError:
         pass
-    for name in (theme, looks.theme_name(t["look"], t["stance"], "still", t["style"]), previous):
+    for name in (theme, looks.target(deck, "still")["theme"], previous):
         if name and on_disk(name):
             return name
     return theme          # nothing of ours is built yet (a first install draws before it gets here)

@@ -35,8 +35,7 @@
    "id": "zalgo",
    "title": "Zalgo",
    "track": "Zalgo (glitch Remix)",
-   "track_glitch": "glitch",
-   "note": "the remix word is drawn glitched to the point of being unreadable, in Zalgo's own visual language"
+   "track_glitch": true
   },
   {
    "id": "business",

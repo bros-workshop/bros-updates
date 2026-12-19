@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# bro-help: warm the screen and soften its light in the evening (bro afterglow on|off, bro more afterglow)
+set -euo pipefail
+if [ -z "${HYPRBRO_ROOT:-}" ]; then
+    HYPRBRO_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
+fi
+export HYPRBRO_ROOT
+exec python3 -I "$HYPRBRO_ROOT/afterglow/lib/afterglow.py" "$@"

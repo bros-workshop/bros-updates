@@ -659,5 +659,116 @@ static void frame_done(''', "pause an output and discard its previous pointer po
                     double ly = (gy - o->gy) * (o->height > 0 ? o->height / o->gh : 1.0);
                     if (moved) {
 ''', "apply existing suppression to active effects")
+if "static bool input_idle" not in s:  # 12. sleep while the pointer is parked
+    rep('#include "viewporter-client-protocol.h"',
+        r'''#include "ext-idle-notify-v1-client-protocol.h"
+#include "viewporter-client-protocol.h"''', "parked pointer")
+    rep('static bool geometry_dirty = true;',
+        r'''static bool geometry_dirty = true;
+
+// The compositor knows about input even when our last surface is gone.
+// v2 ignores video inhibitors. On older compositors keep the old poll.
+static struct wl_seat *idle_seat;
+static struct ext_idle_notifier_v1 *idle_notifier;
+static struct ext_idle_notification_v1 *idle_watch;
+static uint32_t seat_name, notifier_name;
+static bool input_idle, sample_now;
+
+static void input_stopped(void *data, struct ext_idle_notification_v1 *watch) {
+    input_idle = true;
+    sample_now = true;  // take the final sample before parking
+}
+
+static void input_resumed(void *data, struct ext_idle_notification_v1 *watch) {
+    input_idle = false;
+    sample_now = true;
+}
+
+static const struct ext_idle_notification_v1_listener input_listener = {
+    .idled = input_stopped, .resumed = input_resumed,
+};''', "parked pointer")
+    rep('    if (!strcmp(iface, wl_compositor_interface.name)) {',
+        r'''    if (!idle_seat && !strcmp(iface, wl_seat_interface.name)) {
+        seat_name = name;
+        idle_seat = wl_registry_bind(r, name, &wl_seat_interface, 1);
+    } else if (!idle_notifier && version >= 2 && !strcmp(iface, ext_idle_notifier_v1_interface.name)) {
+        notifier_name = name;
+        idle_notifier = wl_registry_bind(r, name, &ext_idle_notifier_v1_interface, 2);
+    } else if (!strcmp(iface, wl_compositor_interface.name)) {''', "parked pointer")
+    rep(r'''    }
+}
+
+static void registry_remove(void *data, struct wl_registry *r, uint32_t name) {''',
+        r'''    }
+    if (!idle_watch && idle_seat && idle_notifier) {
+        idle_watch = ext_idle_notifier_v1_get_input_idle_notification(idle_notifier, 150, idle_seat);
+        ext_idle_notification_v1_add_listener(idle_watch, &input_listener, NULL);
+    }
+}
+
+static void registry_remove(void *data, struct wl_registry *r, uint32_t name) {
+    if (name == seat_name || name == notifier_name) {
+        if (idle_watch) ext_idle_notification_v1_destroy(idle_watch);
+        idle_watch = NULL;
+        input_idle = false;
+        if (name == seat_name) {
+            wl_seat_destroy(idle_seat);
+            idle_seat = NULL;
+            seat_name = 0;
+        } else {
+            ext_idle_notifier_v1_destroy(idle_notifier);
+            idle_notifier = NULL;
+            notifier_name = 0;
+        }
+    }''', "parked pointer")
+    rep('    display = wl_display_connect(NULL);',
+        r'''    // Block before EGL creates workers. ppoll releases the mask atomically
+    // so a reload or stop just before an indefinite wait cannot be lost.
+    sigset_t blocked, previous;
+    sigemptyset(&blocked);
+    sigaddset(&blocked, SIGTERM);
+    sigaddset(&blocked, SIGINT);
+    sigaddset(&blocked, SIGHUP);
+    if (sigprocmask(SIG_BLOCK, &blocked, &previous)) return 1;
+    display = wl_display_connect(NULL);''', "parked pointer")
+    rep('        if (t >= next_poll) {',
+        r'''        bool sampled = false;
+        if (sample_now || t >= next_poll) {
+            sample_now = false;''', "parked pointer")
+    rep('            if (cursor_pos(&gx, &gy)) {',
+        r'''            if (cursor_pos(&gx, &gy)) {
+                sampled = true;''', "parked pointer")
+    rep(r'''                            o->cur_fps = top_fps(o);
+                        } else if (o->cur_fps != top_fps(o)) {''',
+        r'''                            o->cur_fps = top_fps(o);
+                            if (!o->surface && o->name[0]) create_surface(o);
+                        } else if (o->cur_fps != top_fps(o)) {''', "parked pointer")
+    rep(r'''        while (wl_display_prepare_read(display) != 0) wl_display_dispatch_pending(display);
+        wl_display_flush(display);
+        struct pollfd pfd = {.fd = wl_fd, .events = POLLIN};
+        int r = poll(&pfd, 1, timeout);''',
+        r'''        if (wl_display_prepare_read(display) != 0) {
+            if (wl_display_dispatch_pending(display) < 0) break;
+            continue;
+        }
+        struct pollfd pfd = {.fd = wl_fd, .events = POLLIN};
+        if (wl_display_flush(display) < 0) {
+            if (errno != EAGAIN) {
+                wl_display_cancel_read(display);
+                break;
+            }
+            pfd.events |= POLLOUT;
+        }
+        bool park = input_idle && !bench_mode && !any_active && sampled && !geometry_dirty;
+        struct timespec wait = {.tv_sec = timeout / 1000, .tv_nsec = (timeout % 1000) * 1000000L};
+        int r = ppoll(&pfd, 1, park ? NULL : &wait, &previous);''', "parked pointer")
+    rep(r'''    wl_display_disconnect(display);
+    return 0;''',
+        r'''    if (idle_watch) ext_idle_notification_v1_destroy(idle_watch);
+    if (idle_notifier) ext_idle_notifier_v1_destroy(idle_notifier);
+    if (idle_seat) wl_seat_destroy(idle_seat);
+    wl_display_disconnect(display);
+    // Restart=on-failure should reconnect after a compositor replacement.
+    return running && !bench_mode ? 1 : 0;''', "parked pointer")
 open(path, "w").write(s)
 print("apply-hyprbro-patches: follow_send, level overlay, looks, reload in place, mouse effects")

@@ -1,0 +1,160 @@
+{
+ "name": "send_off",
+ "_doc": "Off you go, toward the window as a game starts: the forward arm comes up (elbow leading) and out to shoulder height, the mitten about 40 units from the head so the whole arm reads; two quick forearm snaps of about 26 degrees (the shoulder holds) toward the window, fast out and softer back; a closed-arc smile; the arm drops with a little settle. Overlay; the engine faces him toward the window.",
+ "base": "quarter",
+ "stage": "host",
+ "duration": 1.45,
+ "overlay": {
+  "in": 0.06,
+  "out": 0.12
+ },
+ "strip": [
+  0.0,
+  0.1,
+  0.2,
+  0.42,
+  0.48,
+  0.6,
+  0.72,
+  0.78,
+  0.95,
+  1.2
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 0.0,
+    "arm_n": 10,
+    "elbow_n": 20,
+    "uarm_n": 1.0,
+    "farm_n": 1.0,
+    "gaze_x": 0.4,
+    "eyes": "open"
+   }
+  },
+  {
+   "t": 0.1,
+   "ease": "inout",
+   "set": {
+    "arm_n": 58,
+    "elbow_n": 62,
+    "uarm_n": 1.1,
+    "farm_n": 1.1
+   }
+  },
+  {
+   "t": 0.22,
+   "ease": "out",
+   "set": {
+    "arm_n": 96,
+    "elbow_n": 14,
+    "uarm_n": 1.26,
+    "farm_n": 1.26,
+    "gaze_x": 0.8
+   }
+  },
+  {
+   "t": 0.33,
+   "ease": "inout",
+   "set": {
+    "arm_n": 96,
+    "elbow_n": 14
+   }
+  },
+  {
+   "t": 0.4,
+   "ease": "out",
+   "set": {
+    "arm_n": 96,
+    "elbow_n": 40
+   }
+  },
+  {
+   "t": 0.56,
+   "ease": "inout",
+   "set": {
+    "arm_n": 96,
+    "elbow_n": 14
+   }
+  },
+  {
+   "t": 0.59,
+   "ease": "inout",
+   "set": {
+    "arm_n": 96,
+    "elbow_n": 14
+   }
+  },
+  {
+   "t": 0.62,
+   "ease": "inout",
+   "set": {
+    "eyes": "happy",
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 0.66,
+   "ease": "out",
+   "set": {
+    "arm_n": 96,
+    "elbow_n": 40
+   }
+  },
+  {
+   "t": 0.82,
+   "ease": "inout",
+   "set": {
+    "arm_n": 96,
+    "elbow_n": 14
+   }
+  },
+  {
+   "t": 0.98,
+   "ease": "inout",
+   "set": {
+    "arm_n": 96,
+    "elbow_n": 14,
+    "uarm_n": 1.26,
+    "farm_n": 1.26
+   }
+  },
+  {
+   "t": 1.18,
+   "ease": "in",
+   "set": {
+    "arm_n": 24,
+    "elbow_n": 26,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 1.3,
+   "ease": "out",
+   "set": {
+    "arm_n": 12,
+    "elbow_n": 18
+   }
+  },
+  {
+   "t": 1.45,
+   "ease": "inout",
+   "set": {
+    "eyes": "happy"
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.4,
+   "name": "flick"
+  },
+  {
+   "t": 0.66,
+   "name": "flick_2"
+  }
+ ]
+}

@@ -55,7 +55,15 @@ static pid_t spawn_lock(const char *a1, const char *a2) {
     bro_discover_session(false);
     char *argv[] = {"bouncer", "lock", (char *)a1, (char *)a2, NULL};
     pid_t pid;
-    if (posix_spawn(&pid, self_exe(), NULL, NULL, argv, environ) != 0) return -1;
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    sigset_t empty;
+    sigemptyset(&empty);
+    posix_spawnattr_setsigmask(&attr, &empty);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK);
+    int rc = posix_spawn(&pid, self_exe(), NULL, &attr, argv, environ);
+    posix_spawnattr_destroy(&attr);
+    if (rc != 0) return -1;
     return pid;
 }
 
@@ -71,17 +79,31 @@ static int on_prepare_for_sleep(sd_bus_message *m, void *data, sd_bus_error *err
         return 0;
     }
     double t0 = now_s();
+    sigset_t block, old;
+    sigemptyset(&block);
+    sigaddset(&block, SIGCHLD);
+    sigprocmask(SIG_BLOCK, &block, &old);  // don't let reap() steal the handshake
     pid_t pid = spawn_lock("--sleep", NULL);
+    bool ready = false;
     if (pid > 0) {
         // `lock --sleep` returns once the lock frame is up (it daemonizes the actual lock)
         for (int i = 0; i < 80; i++) {
             int st;
             pid_t r = waitpid(pid, &st, WNOHANG);
-            if (r == pid || (r < 0 && errno != EINTR)) break;
+            if (r == pid) {
+                ready = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+                break;
+            }
+            if (r < 0 && errno != EINTR) break;
             usleep(50 * 1000);
         }
     }
-    LOGI("going to sleep: locked in %.0f ms, releasing the inhibitor", (now_s() - t0) * 1000);
+    sigprocmask(SIG_SETMASK, &old, NULL);
+    if (ready) LOGI("going to sleep: locked in %.0f ms, releasing the inhibitor", (now_s() - t0) * 1000);
+    else {
+        LOGW("no lock readiness acknowledgment before sleep");
+        while (now_s() - t0 < 4.0) usleep(50000);
+    }
     drop_inhibitor(w);
     return 0;
 }
@@ -132,6 +154,9 @@ int watch_main(int argc, char **argv) {
     struct sigaction sa = {.sa_handler = reap, .sa_flags = SA_RESTART | SA_NOCLDSTOP};
     sigaction(SIGCHLD, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
+    // An older updater can stop the previous watcher's entire cgroup.
+    // Hyprland retains its lock until a replacement authenticates.
+    spawn_lock("--restore-if-locked", NULL);
     LOGI("watching logind (session %s)", w.session_path[0] ? w.session_path : "?");
     for (;;) {
         r = sd_bus_process(w.bus, NULL);

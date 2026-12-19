@@ -107,8 +107,8 @@ def build(outdir, deck, size, art_dir=None, kit_dir=None, kit_uid=None):
         "bad": pal["bad"], "rainbow": ",".join(pal["rainbow"]),
         "font": "Inter", "ambient": "true", "hold_ms": 260, "gem_r": round(gem_r, 3),
         "kit": kit["source"], "art": "bundled" if art else "",
-        "clock_format": "HH:mm", "date_format": "dddd  \u00b7  MMMM d",
-        "placeholder": "let yourself in", "error_text": "nope. try again, BrOS.", "timeout_text": "no answer. try again, BrOS.",
+        "clock_format": "auto", "date_format": "dddd  \u00b7  MMMM d",
+        "placeholder": "let yourself in", "error_text": "That password didn’t work. Try again.", "timeout_text": "Sign-in is taking too long. Starting over.",
         "form_on_every_screen": "false", "n_stops": len(pal["rainbow"]),
     }
     with open(os.path.join(outdir, "theme.conf"), "w") as f:

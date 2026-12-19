@@ -61,10 +61,28 @@ bro_components() {
 }
 
 bro_install_components() {
-    local d
+    local d missing defer_qs=0
+    # The published controllers use this selector to discover new desktop defaults.
+    # On the frozen profiles without Welcome, neither UI dependency is installed.
+    # Only defer automatic additions on that exact result. A failed package query,
+    # a partial installation, or an explicit request still gets the normal checks.
+    if [[ -z ${HYPRBRO_ONLY:-} && ${HYPRBRO_STAGED_UPDATE:-} == 1 &&
+          ${HYPRBRO_INSTALL_LOCKED:-} == 1 && -f $HYPRBRO_ROOT/core/update/fixed-release.json ]]; then
+        if missing=$(LC_ALL=C pacman -T quickshell qt6-imageformats); then
+            :
+        elif [[ $? == 127 && ( $missing == $'quickshell\nqt6-imageformats' ||
+                              $missing == $'qt6-imageformats\nquickshell' ) ]]; then
+            defer_qs=1
+        fi
+    fi
     while IFS= read -r d; do
         [ -x "$d/hooks/install" ] || continue
         if [ -z "${HYPRBRO_ONLY:-}" ] && [ -e "$HYPRBRO_STATE/removed/${d##*/}" ]; then continue; fi
+        if [[ $defer_qs == 1 && ! -e $HYPRBRO_STATE/installed/${d##*/} ]]; then
+            case ${d##*/} in
+                apps|bigbro|pipeup|showoff|studio|walkthrough|welcome) continue ;;
+            esac
+        fi
         printf '%s\n' "$d"
     done < <(bro_components)
 }
@@ -536,7 +554,9 @@ _bro_sha() { sha256sum <"$1" 2>/dev/null | cut -c1-64; }
 _bro_manifest_get() { # PATH -> recorded sha (empty if none)
     local m
     m=$(_bro_manifest)
-    [ -f "$m" ] && awk -F'\t' -v p="$1" '$3 == p { s = $1 } END { if (s) print s }' "$m"
+    # A factory-seeded file can predate the component’s first manifest.
+    [ -f "$m" ] || return 0
+    awk -F'\t' -v p="$1" '$3 == p { s = $1 } END { if (s) print s }' "$m"
 }
 _bro_manifest_set() { # SHA KIND PATH
     local m tmp

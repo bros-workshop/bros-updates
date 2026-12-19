@@ -1,228 +1,266 @@
-"""Factory scores. Beats are in seconds, with absolute onsets and written tails.
+"""Original BrOS desktop scores. One line per event, in listening order.
 
-Each line is a complete cue: length | onset/lifetime/notes | design intent.
-A plus joins simultaneous notes, a greater-than sign marks a slide, and an
-optional fourth field sets velocity. Named percussion hits have no MIDI pitch.
+Each gesture is onset/[instrument:]pitch/duration[/velocity]. Times are in
+milliseconds and velocity is linear percent. + voices a chord, > draws a
+continuous slide. A bare pitch selects that pack's lead instrument.
 """
 
-SCORES = {
-    "glass": """
-lock .32 | 0/.32/A5+E6 | Close two glass panels together
-unlock .52 | 0/.30/D5 .12/.40/A5+D6 | Lift the latch into an open fifth
-login 1.22 | 0/.44/D4+A4 .23/.50/E5 .43/.55/F#5 .61/.61/A4+D5+A5 | Settle a hanging fourth into daylight
-welcome 4.32 | 0/2.1/D4+A4 .47/1.2/E5 .89/1.5/B5 .95/.92/A5 1.48/1.05/F#5 2.22/2.10/G4+D5 2.58/1.74/A5+D6 2.96/1.36/F#5 | Let a high pair answer a floating chord
-logout .91 | 0/.51/A5+E6 .33/.58/D5+A5 | Draw the two panels down together
-power-menu .33 | 0/.33/E4+B5 | Reveal a low facet and its reflection
-shutdown .92 | 0/.52/B5+F#6 .23/.47/F#5 .43/.49/B4 | Dim three facets into the root
-reboot .85 | 0/.33/E5 .24/.30/C#5 .45/.40/A4+A5 | Dip and return as an octave
-sleep .64 | 0/.43/F#5+C#6 .27/.37/E5 | Let the high edge sink away
-deck .53 | 0/.27/G5+D6 .16/.37/A5+E6 | Replace one open fifth with another
-kickflip .40 | 0/.24/C#6 .10/.30/E6>A5 | Arc around the pivot
-window-open .105 | 0/.105/B5>F#6 | Flick a high facet open
-window-close .128 | 0/.128/E5>A4 | Fold a lower facet away
-notification .38 | 0/.21/A5 .13/.25/B5+F#6 | Catch the ear with a high answer
-volume-tick .067 | 0/.067/D6 | Mark a level step with one pinprick
-screenshot .30 | 0/.09/click .045/.255/G6 | Open a shutter and leave a glint
-charger-in .42 | 0/.16/E4 .09/.33/B4+F#5 | Let the grounded tone light a fifth
-charger-out .31 | 0/.31/F#5>D5+A4 | Release the bright upper edge
-low-battery .58 | 0/.22/F#4+G4 .30/.28/F#4 | Rub briefly before the reminder fades
-send-level .37 | 0/.37/D4+A4+E5 | Set a new level with a three-note stack
-usb-in .27 | 0/.14/F#5 .067/.203/D6 | Snap the plug into a bright slot
-usb-out .35 | 0/.18/D6 .19/.16/F#5 | Pull the plug back out in two beats
-denied .27 | 0/.22/C#5+D5 .19/.08/click | Meet the latch with a small dissonance
-workspace .119 | 0/.055/F#5 .041/.078/C#6 | Light the next tile with two quiet facets
-update-available .68 | 0/.31/E5 .17/.36/G5 .36/.32/D6+E6 | Signal a new item with an open-ended ascent
-""",
-    "crt": """
-lock .26 | 0/.10/relay .018/.24/F#3>C2 | Collapse the raster to a dot
-unlock .56 | 0/.22/E2>B2 .20/.36/degauss | Charge the tube then open the raster
-login 1.10 | 0/.52/relay .10/.67/A2>E3 .54/.56/B3+E4 | Bring the coils and line oscillator online
-welcome 4.40 | 0/.5/relay .21/1.8/E2>B2 .93/1.41/degauss 1.53/2.11/A3+E4 2.40/1.9/B3+D#4+G#4 | Warm up to a suspended tube hum
-logout .73 | 0/.71/E3>A1 .38/.14/relay | Drop the carrier and trip the relay
-power-menu .25 | 0/.25/degauss | Open with a low coil pulse
-shutdown 1.08 | 0/.84/G2>C2 .33/.66/static .94/.14/relay | Let the tube discharge and cut the relay
-reboot .92 | 0/.12/relay .29/.54/C2>G3 .79/.13/relay | Toggle off then charge the coil again
-sleep .49 | 0/.49/A2>F#2 | Settle into standby hum
-deck .55 | 0/.20/static .14/.41/B3+F#4 | Tune past noise into a clear channel
-kickflip .51 | 0/.51/G2>D4>G2 | Bend the deflection coil out and back
-window-open .12 | 0/.12/E3>A3 | Wake one line in the raster
-window-close .14 | 0/.14/static | Blank a line in the raster
-notification .42 | 0/.13/relay .14/.28/E4+Bb4 | Deliver a relay tap and a signal pair
-volume-tick .060 | 0/.060/relay | Nudge one relay contact
-screenshot .23 | 0/.08/static .04/.19/C4 | Freeze the scan with a held line
-charger-in .57 | 0/.57/C2>C3 | Let current fill the coil
-charger-out .39 | 0/.13/degauss .11/.28/static | Let the field sputter out
-low-battery .71 | 0/.31/B2+C3 .39/.32/B2+C3 | Repeat a brownout beat
-send-level .33 | 0/.11/A2 .10/.23/E3 | Shift the oscillator by a fifth
-usb-in .28 | 0/.10/relay .045/.235/B3>D4 | Connect and acquire a signal
-usb-out .33 | 0/.20/D4 .19/.14/relay | Cut the signal and release the contact
-denied .36 | 0/.36/G#2+D3 | Block the attempt with a buzzing tritone
-workspace .11 | 0/.11/B3 | Switch a line quietly
-update-available .60 | 0/.17/E3 .24/.12/relay .33/.27/A3+C#4 | Signal a new channel with a carrier and a double tap
-""",
-    "skate": """
-lock .22 | 0/.16/wood .042/.178/rail | Stop the deck against a curb
-unlock .44 | 0/.44/wheel .10/.17/wood .30/.14/wood | Push off with two spaced taps
-login .95 | 0/.35/wheel .18/.21/wood .31/.54/rail .74/.21/landing | Approach, ride a rail and land
-welcome 4.12 | 0/1.48/wheel .68/.27/wood .94/1.18/rail 2.02/.43/landing 2.33/1.79/wheel 2.66/.30/D3+A3 3.02/.56/G3+D4 | Roll through a line with a pitched landing
-logout .86 | 0/.19/landing .12/.74/wheel | Roll out after a single landing
-power-menu .21 | 0/.21/landing | Plant both trucks
-shutdown .89 | 0/.69/wheel .59/.30/rail | Drag to a stop
-reboot .76 | 0/.18/wood .19/.16/landing .37/.39/wheel | Reset the deck and push away
-sleep .39 | 0/.39/wheel | Coast into silence
-deck .49 | 0/.18/wood .11/.18/wood .25/.24/A3+D4 | Tap a deck twice and hear it ring
-kickflip .62 | 0/.14/wood .13/.31/rail .43/.19/landing | Pop, flick and catch
-window-open .093 | 0/.093/wood | Pop the tail
-window-close .130 | 0/.13/landing | Catch the nose
-notification .34 | 0/.24/E4 .17/.17/E4 | Tap the same short tube twice
-volume-tick .058 | 0/.058/click | Tick the bearing
-screenshot .25 | 0/.09/click .074/.176/wood | Snap and catch the shutter
-charger-in .33 | 0/.13/A2 .09/.24/E3>A3 | Load the board with a rising bend
-charger-out .30 | 0/.30/A3>E2 | Relax the board in one bend
-low-battery .63 | 0/.13/landing .24/.11/wood .46/.17/landing | Knock a slow uneven warning
-send-level .40 | 0/.13/click .13/.27/rail | Change surface from hard to rough
-usb-in .25 | 0/.11/click .065/.185/D4 | Snap in with a resonant tap
-usb-out .28 | 0/.17/D4 .13/.15/wheel | Slide away from the tap
-denied .28 | 0/.28/rail .16/.12/landing | Hit the rail and come up short
-workspace .114 | 0/.114/wheel | Roll to the next tile
-update-available .57 | 0/.18/G3 .16/.18/D4 .32/.25/E4 | Knock three ascending resonances
-""",
-    "lofi": """
-lock .51 | 0/.51/D3+F4+A4+C5 | Mute a Dm7 as the tape stops
-unlock .61 | 0/.22/A4 .17/.44/F3+A4+D5+G5 | Find a warm F6/9 on the swung answer
-login 1.76 | 0/.93/G3+F4+Bb4+D5 .68/1.08/F3+E4+A4+C5+G5 | Resolve Gm7 to Fmaj9 behind the beat
-welcome 4.46 | 0/1.35/D3+F4+A4+C5+E5 .69/.58/A5 1.20/1.37/G3+F4+Bb4+D5 2.01/.57/Bb5 2.42/.95/C3+E4+Bb4+D5+A5 3.16/1.30/F3+E4+A4+C5+G5 | Drift through Dm9 and a swung ii–V–I
-logout 1.12 | 0/.67/F3+E4+A4+C5 .41/.71/D3+F4+A4+C5 | Leave for the relative minor
-power-menu .46 | 0/.46/C3+E4+Bb4 | Keep the menu suspended on C7
-shutdown 1.88 | 0/1.88/F3+A4+C5+E5 .32/1.56/D5 | Let the last Rhodes voicing slow to a halt
-reboot 1.19 | 0/.39/F3+Ab4+C5 .57/.62/F3+A4+C5 | Restart the same chord in major
-sleep .83 | 0/.83/Bb3+F4+A4+D5 | Settle onto Bbmaj7
-deck .68 | 0/.32/C5+E5 .23/.45/D5+G5+A5 | Slip into a new voicing on the offbeat
-kickflip .47 | 0/.18/G4 .12/.18/C5 .23/.24/D5 | Tip three quick swung notes upward
-window-open .105 | 0/.105/A5 | Brush a high tine
-window-close .133 | 0/.133/F4 | Dampen a low tine
-notification .55 | 0/.29/E5 .18/.37/G5+C6 | Answer with a soft upper fourth
-volume-tick .073 | 0/.073/C6 | Mark the knob with one high tine
-screenshot .32 | 0/.09/click .06/.26/E5+A5 | Close the shutter into a soft fourth
-charger-in .56 | 0/.29/F4 .21/.35/A4+C5+G5 | Add color over a rising bass note
-charger-out .43 | 0/.43/C5+E5>Bb4 | Let the chord sag
-low-battery .71 | 0/.28/E4+F4 .37/.34/F4 | Repeat a close-voiced reminder
-send-level .45 | 0/.45/D4+A4+E5 | Settle on a wide ninth
-usb-in .31 | 0/.15/G4 .10/.21/E5 | Find the high tine on the offbeat
-usb-out .37 | 0/.17/Bb5 .18/.19/G4 | Let a high note fall away
-denied .38 | 0/.38/C#4+F4+G4 | Play a muted altered voicing
-workspace .107 | 0/.107/G5 | Glide by one quiet tine
-update-available .72 | 0/.35/A4+D5 .22/.50/G4+C5+E5 | Glance at the next change
-""",
+BOOK = {
+    # Upright answers a vibraphone. The brush moves into the beat like a
+    # breath. The same Dm7 G7 Cmaj9 voicing opens the long and short versions.
     "jazz": """
-lock .34 | 0/.24/E2 .16/.18/rim | Walk into a closed rim hit
-unlock .58 | 0/.32/B2 .12/.46/E4+A4+D5 | Open on a dry quartal answer
-login 1.55 | 0/.43/D2+F4+C5 .39/.29/brush .53/.44/G2+B4+F5 .92/.63/C3+E4+B4+D5 | Play a compact ii–V–I
-welcome 4.25 | 0/.63/D2+F4+C5 .38/.40/F2 .65/.47/brush .83/.6/A2 .99/.57/G2+B4+F5 1.45/.46/Ab2 1.78/.44/G2 2.06/.75/C3+E4+B4+D5 2.56/.50/B2 2.98/1.27/C3+G4+B4+E5 | Walk the turnaround and answer with vibes
-logout 1.03 | 0/.24/G2 .22/.26/Gb2 .48/.55/F2+A4+E5 | Take a chromatic exit to Fmaj7
-power-menu .27 | 0/.27/A2+rim | Set down a bass and rim accent
-shutdown .99 | 0/.28/C3 .24/.27/B2 .50/.49/C2+brush | Finish with a low turnaround
-reboot .80 | 0/.22/G2 .19/.23/B2 .41/.39/C3+E5 | Walk back up into the tonic
-sleep .65 | 0/.65/brush .21/.44/E4+B4 | Set down a brush and a soft fifth
-deck .59 | 0/.24/E2 .21/.38/Bb4+D5+G5 | Change key with a dry upper inversion
-kickflip .47 | 0/.15/rim .11/.20/A2 .27/.20/Eb3 | Land a syncopated blue note
-window-open .091 | 0/.091/rim | Tap the high side of the rim
-window-close .13 | 0/.13/brush | Sweep the brush inward
-notification .39 | 0/.19/B4 .15/.24/E5 | Answer a single vibe strike
-volume-tick .056 | 0/.056/click | Mark a step with the stick
-screenshot .23 | 0/.09/rim .055/.175/G5 | Hit the shutter on the upbeat
-charger-in .43 | 0/.16/D2 .11/.32/D2>A2 | Slide the second pluck up
-charger-out .48 | 0/.18/G2 .15/.33/G2>C2 | Slide the second pluck down
-low-battery .63 | 0/.27/Eb3 .34/.29/E3 | Repeat a low chromatic prompt
-send-level .37 | 0/.37/C3+G4+Bb4 | Set the mood with C7
-usb-in .29 | 0/.14/rim .075/.215/D5 | Pair a rim strike with a high vibe
-usb-out .32 | 0/.17/G5 .15/.17/brush | Dampen the top note on a brush
-denied .45 | 0/.45/wah | Answer with a muted trumpet wah
-workspace .118 | 0/.118/F3 | Walk one quiet step
-update-available .70 | 0/.21/A2 .19/.24/Bb2 .39/.31/B2+D5+F5 | Walk toward an unresolved B half-diminished cue
+login 0/bass:D2/348 48/F4+C5/335/70 220/brush:D3/244/22 377/bass:G2/263/90 413/B3+F4/245/70 578/A4/148/58 714/bass:C3/521 758/E4+B4+D5/641/80
+notification 0/B4/146/75 105/E5/187/92
+lock 0/bass:E2/229 135/rim:G4/102/78
+charger-in 0/bass:D3/144 91/bass:F3>A3/209/85 158/A4/173/47
+unlock 0/bass:B2/236 94/E4+A4/282/76 163/D5/304/56
+volume-tick 0/rim:B4/52
+screenshot 0/rim:D4/76 46/rim:A4/89/75 64/G4/135/54
+charger-out 0/A4/141/63 87/bass:A3>D3/204
+low-battery 0/bass:Eb3/202 240/bass:E3/218/87 255/Bb3/203/46
+update-available 0/bass:A2/157 119/bass:Bb2/152/84 264/bass:B2/240 297/D4+F4+A4/331/72
+deck 0/bass:E2/207 123/Bb3+D4/247/78 193/G4/232/68
+send-level 0/bass:C3/273 24/G4+Bb4/246/70
+denied 0/mute:Ab3>G3/115 148/mute:G3>Eb3/159/92
+power-menu 0/bass:A2/245 40/rim:D4/88/53
+sleep 0/E4+B4/431 70/brush:D3/316/22 222/bass:A2/347/64
+logout 0/bass:G2/177 155/bass:Gb2/159/86 325/bass:F2/324 365/A3+E4/384/73
+reboot 0/bass:G2/179 159/bass:B2/144/82 353/bass:C3/244 390/E4+G4/294/64
+shutdown 0/bass:C3/206 174/bass:B2/155/75 336/bass:C2/546 346/G3+E4/512/67 462/brush:D3/283/18
+kickflip 0/rim:F4/74 71/bass:A2/129 183/Eb4/146/82
+window-open 0/rim:G4/61 36/B4/66/75
+window-close 0/bass:G3/115 25/brush:D3/78/42
+workspace 0/bass:F3>A3/98
+usb-in 0/rim:G4/62 53/D5/141/87
+usb-out 0/D5/108 91/rim:G4/92/90
+welcome 0/bass:D2/444 49/F4+C5/466/75 352/bass:F2/284/78 487/brush:D3/315/26 601/bass:A2/183/69 784/bass:G2/412 832/B3+F4/426/75 1064/D5/223/52 1173/bass:Ab2/228/77 1427/bass:G2/181 1589/bass:C3/470 1641/E4+B4+D5/714/80 2108/bass:B2/294/74 2255/G4/198/55 2421/bass:C3/602 2496/G3+B3+E4+A4/1024/83
+""",
+    # Warm tape piano. Shell voicings keep the top of the chord open.
+    # The opening melody descends D–C–A against a delayed Gm7 to Fmaj9.
+    "lofi": """
+login 0/G3+F4+Bb4/741 47/D5/504/59 407/C5/258/54 621/F3+E4+G4/942 683/A4/818/71 715/dust:F3/624/10
+notification 0/E4/172 118/G4+C5/214/78
+lock 0/stop:D3+F4+A4/332
+charger-in 0/F3/169 112/A3+C4+G4/271/93
+unlock 0/A3/185 134/F3+D4+G4/346/91
+volume-tick 0/C5/65
+screenshot 0/key:G4/64 41/E4+A4/142/80
+charger-out 0/C4+E4/179 94/E4>Bb3/214/85
+low-battery 0/E4+F4/189/85 264/F4/260
+update-available 0/A3+D4/244 129/G4/139/65 261/G3+C4+E4/328
+deck 0/C4+E4/179 134/D4+G4/246/85 182/A4/219/52
+send-level 0/D3+A3+E4/287
+denied 0/C#4+G4/115 161/C4+Gb4/131/88
+power-menu 0/C3+E3+Bb3/307
+sleep 0/Bb3+F4+A4/631 215/D4/414/50
+logout 0/F3+E4+A4/377 294/D3+F4+A4+C5/512/81
+reboot 0/F3+Ab3+C4/253 372/F3+A3+C4+G4/467
+shutdown 0/stop:F3+A3+C4+E4/1242 44/stop:A4/1034/40 48/dust:F3/833/8
+kickflip 0/G3/147 96/C4/139/76 160/D4/182/87
+window-open 0/A4/108
+window-close 0/F4>D4/123
+workspace 0/G4/99 32/key:C4/50/28
+usb-in 0/key:G4/69 51/E5/141/78
+usb-out 0/E5/100 81/key:G4/86/82
+welcome 0/D3+F4+A4+C5/1157 18/dust:F3/2788/12 539/E5/367/52 873/G3+F4+Bb4/880 942/D5/636/66 1427/Bb4/325/57 1736/C3+E4+Bb4/837 1824/G4/455/54 2293/A4/240/56 2571/F3+E4+G4/1239 2653/A4+C5/1124/58
+""",
+    # A short and a long pulse recur as the opening pickup, then in half time.
+    "arcade": """
+login 0/C4/94 73/G4/159 221/A4/93/78 302/C5/180 326/triangle:C3/273/73 476/E5/264/72
+notification 0/G4/79 78/D5/149/90
+lock 0/G4/72 65/E4/72/85 131/triangle:C4/107
+charger-in 0/triangle:C4/119 95/G4/154/88
+unlock 0/triangle:C4/96 81/E4/83 152/C5/164/86
+volume-tick 0/triangle:G4/54
+screenshot 0/B4/49 36/F4/49 80/triangle:D5/87
+charger-out 0/G4/92/85 94/triangle:C4/143
+low-battery 0/E4/139 191/E4/72/85 269/triangle:D4/157
+update-available 0/C4/87 77/G4/166 229/D5/93/75 310/E5/157/70
+deck 0/F4/115 80/A4/99/80 162/D4+B4/165/88
+send-level 0/triangle:G3/223 23/D4+G4/153
+denied 0/F#4/86 132/F4/96 139/triangle:B3/99/68
+power-menu 0/triangle:A3/205 41/E4/106/64
+sleep 0/A4/144/80 118/E4/158/72 234/triangle:A3/292
+logout 0/E5/101/79 92/C5/97 185/A4/121/81 291/triangle:G4/223
+reboot 0/G4/100 89/C4/114/84 278/C4/78 345/G4/162
+shutdown 0/C5/93 73/G4/159 221/E4/93/80 302/triangle:C3/346 316/C4/191/56
+kickflip 0/E4/72 58/G4/76 108/C5/82 178/G4/116
+window-open 0/E4/55 47/G4/60
+window-close 0/G4/57 51/triangle:E4/70
+workspace 0/triangle:D4/95 36/A4/55/45
+usb-in 0/triangle:G4/53 40/triangle:C5/86
+usb-out 0/triangle:C5/53 53/triangle:G4/85
+welcome 0/C4/94 73/G4/159 221/A4/93/78 302/C5/180 326/triangle:C3/273/73 476/E5/251/72 701/triangle:F3/251 731/A4/97 811/C5/166 1036/triangle:G3/297 1109/B4/97/78 1190/D5/172 1376/G4/93/84 1525/triangle:C3/652 1537/C4/165 1683/G4/286 1915/E4+C5/503/78
+""",
+    # Glass. A water drop and a lighter reflection. Leave on two
+    # staggered dyads, switch off in one low bloom with no extra attacks.
+    "glass": """
+login 0/D4/509 128/A4/433/72 291/E5/362/61 466/F#4+A4+D5/653/93
+notification 0/A4/164 106/B4/187/85 130/F#5/148/34
+lock 0/A4/157 79/D4/187
+charger-in 0/E4/151 92/B4+F#5/236/79
+unlock 0/D4/193 89/A4/219/80 152/D5/251/64
+volume-tick 0/F#5/59
+screenshot 0/frost:C5/71 44/G5/157/81
+charger-out 0/B4>G4/209 94/E4/188/75
+low-battery 0/G4+F#4/176 252/F#4/223
+update-available 0/E4/175 156/G4/189/82 302/D5+E4/301
+deck 0/G4+D5/201 148/A4+E5/238/93
+send-level 0/D4+A4+E5/292
+denied 0/C#4+D4/147 154/frost:D4/96/76
+power-menu 0/E4+B4/286 49/frost:E5/138/25
+sleep 0/F#4+C#5/434 220/E4/472/70
+logout 0/A4+E5/303 253/D4+A4/379/89
+reboot 0/E4/193 143/C#4/171/86 329/A4+A3/382
+shutdown 0/B3+F#4/897 43/D4/579/60 50/frost:B3/645/23
+kickflip 0/C#5/113 89/E5>A4/238
+window-open 0/A4>D5/106
+window-close 0/E4>A3/117
+workspace 0/F#4/76 36/C#5/76/61
+usb-in 0/frost:F#4/81 56/D5/129
+usb-out 0/D5/114 96/frost:F#4/92
+welcome 0/D4/1131 254/A4/709/72 577/E5/666/63 891/F#4+A4+D5/914 1524/B4/546/80 1827/A4/462/62 2223/G3+D4/1271 2391/A4/1081/61 2619/F#4+B4/1154/68
+""",
+    # CRT. A tuning coil draws a pitch arc. A narrow soft halo follows.
+    "crt": """
+login 0/relay:E4/113/52 31/A2>E3/464 338/B3/414/68 475/E4/521/62 492/hiss:E4/361/14
+notification 0/relay:B3/90/67 69/E4/224 105/B4/157/53
+lock 0/E3>B2/192 123/relay:G3/95/34
+charger-in 0/C3>G3/265 154/C4/179/59
+unlock 0/B2>E3/184 81/halo:A3/313 171/E4/245/54
+volume-tick 0/relay:B4/55
+screenshot 0/hiss:E4/92/52 48/relay:C4/137
+charger-out 0/C4>G3/217 96/halo:C3/195/69
+low-battery 0/B2+C3/189 251/B2+C3/221/89
+update-available 0/E3/173 148/relay:E4/79/68 225/A3+C#4/305
+deck 0/F3>A3/239 53/hiss:B3/233/25 152/B3+F#4/241/75
+send-level 0/A2/125 102/E3/195
+denied 0/G#3+D4/137 166/G#3>D3/129/93
+power-menu 0/halo:A2/246 24/E3/182/65
+sleep 0/E3+B3/552 48/hiss:E3/375/10
+logout 0/E3/203 152/A2/274/88 341/relay:B3/133/65
+reboot 0/E3>B2/183 264/relay:B3/82/57 277/B2>E3/278
+shutdown 0/G3>C3/732 42/hiss:C3/558/20 201/halo:C3/594/65
+kickflip 0/G3>D4>G3/337 108/hiss:G4/146/21
+window-open 0/E3>A3/116
+window-close 0/A3>E3/122 36/hiss:E3/76/29
+workspace 0/B3/104
+usb-in 0/relay:A4/70 47/B3>D4/129
+usb-out 0/D4>B3/113 102/relay:A4/69
+welcome 0/relay:E4/114/50 45/A2>E3/782 449/halo:B2/985/74 537/hiss:A4/865/10 971/B3/1094/81 1147/E4/897/60 1630/A3/896 2129/B3+D#4+G#4/1447/82
+""",
+    # Skate. Every pitched sound is the same slab at different strike
+    # positions. Let the wheels decelerate through the last impact.
+    "skate": """
+login 0/wheel:G2>D3/453/77 151/G3/169 265/rail:D3/319/59 580/axle:G2/271 644/D3/177/65
+notification 0/A3/122/79 101/D4/184 127/axle:D3/121/27
+lock 0/G3/114/83 52/axle:D3/154
+charger-in 0/D3/158 97/A3/208/89 134/wheel:G2>D3/176/50
+unlock 0/wheel:D3/331/72 78/A3/115 207/E4/152/85
+volume-tick 0/D4/53
+screenshot 0/B3/67 49/E4/114
+charger-out 0/A3/132 91/D3/173 125/wheel:D3>G2/151/39
+low-battery 0/axle:G2/166 177/D3/103/65 328/axle:G2/191
+update-available 0/G3/141 142/D4/151/81 261/E4/202 287/wheel:D3/165/44
+deck 0/D3/144 96/A3/135/86 222/D4/214
+send-level 0/G3/118 79/rail:D3/201/46 154/D4/149/68
+denied 0/rail:E3/156/52 19/E3/84/63 139/axle:C3/126
+power-menu 0/axle:A2/218 20/E3/114/48
+sleep 0/wheel:D3>A2/457 79/G3/145/42
+logout 0/axle:D3/152 93/wheel:D3>G2/524/85
+reboot 0/D3/162 154/axle:A2/172/83 302/wheel:G2>D3/317/88
+shutdown 0/wheel:A2>F2/661 266/rail:C3>F2/439/66 497/axle:F2/166/62
+kickflip 0/D4/106 84/rail:G3/184/56 270/axle:G2/185
+window-open 0/B3/93
+window-close 0/axle:D3/117
+workspace 0/wheel:G3/106
+usb-in 0/A3/66 47/E4/118
+usb-out 0/E4/79 71/A3/123
+welcome 0/wheel:G2>D3/1088 502/G3/181 692/rail:D3/581/61 1314/axle:G2/272 1421/D3/197/56 1651/wheel:D3>G2/1411 2102/G3/172 2249/D4/161/85 2431/E4/244 2820/axle:G2/289 2881/G3/315/68
+""",
+    # Kalimba. Alternating thumbs around a center tine.
+    "kalimba": """
+login 0/C4/306 94/E4/315/70 221/G4/368/94 411/D5/389/73 609/A4/424/56 704/E4+G4/491
+notification 0/E4/143/84 105/A4/195
+lock 0/G4/132 86/C4/154
+charger-in 0/C4/135 89/G4/205 135/C5/165/59
+unlock 0/C4/167 83/E4/174/81 175/G4/255
+volume-tick 0/D5/63
+screenshot 0/G4/69 42/D5/134
+charger-out 0/C5/121 88/G4/121/84 164/C4/162
+low-battery 0/A3/183 236/A3/226 259/E4/192/45
+update-available 0/E4/193 111/A4/213/86 252/D5+G4/309
+deck 0/E4+A4/216 129/G4+C5/236/85
+send-level 0/C4/223 44/G4/207/86 86/D5/188/57
+denied 0/E4+D4/111 139/D4/135
+power-menu 0/A3+E4/257
+sleep 0/A4/315 173/G4/289/72 333/E4/316/65
+logout 0/C5/195 146/A4/195/78 290/E4/178/70 409/G4/297
+reboot 0/G4/167 123/C4/151 291/E4/126/85 379/G4/237
+shutdown 0/G4/277 214/E4/256/85 411/C4/405/75 446/G3/356/62
+kickflip 0/E4/107 66/A4/129 136/D5/117/78 215/A4/146/65
+window-open 0/A4/99
+window-close 0/E4/114
+workspace 0/G4/76 39/A4/72/70
+usb-in 0/G4/85 51/C5/147
+usb-out 0/C5/83 61/G4/144
+welcome 0/C4/582 249/E4/473/75 418/G4/531 634/D5/552/79 912/A4/433/69 1123/E4+G4/587 1491/C4/425 1636/G4/485/74 1847/C5/468/89 2041/E5/375/71 2233/D5/455/78 2545/G3+C4/731 2628/E4/629/77 2776/G4+C5/719/70
+""",
+    # Club. The upper note in each bass response is part of the score.
+    # A short clave on the offbeat reads even when the kick falls away.
+    "club": """
+login 0/kick:G1/206 61/G2/331/89 155/hat:D4/94/37 185/clave:D4/81/62 313/chop:Bb3+D4/184/82 477/kick:D2/177/87 520/D3/224 640/hat:D4/86/37 677/chop:F3+A3/235/84 802/G2/316
+notification 0/clave:G4/91/70 83/chop:D4+G4/175
+lock 0/kick:G1/164 9/chop:G3/112/73 114/clave:D4/85/57
+charger-in 0/G2/172 11/clave:G3/75/54 112/chop:D4/188 123/D3/167/80
+unlock 0/G2/246 95/clave:D4/83/60 157/chop:G3+Bb3+D4/206
+volume-tick 0/clave:D4/56
+screenshot 0/clave:F4/63 46/clave:Bb4/111
+charger-out 0/chop:D4/131 91/D3>G2/213 128/clave:G3/91/53
+low-battery 0/G2/156 14/chop:Ab3/129/65 245/G2/193 267/chop:G3/164/71
+update-available 0/kick:G1/149 19/chop:G3/126 154/clave:D4/79/76 264/chop:Bb3+F4/251 303/F2/234/87
+deck 0/chop:F3+C4/172 145/kick:G1/205 175/chop:G3+Bb3+D4/211
+send-level 0/G2/247 31/chop:Bb3+D4/168/83
+denied 0/chop:Ab3+D4/106 142/chop:G3+Db4/122
+power-menu 0/kick:D2/213 31/chop:A3/193/63
+sleep 0/F2>D2/442 56/chop:A3/289/69
+logout 0/chop:D4/133 162/chop:Bb3/153 303/clave:G3/85/63 386/G2/274
+reboot 0/kick:D2/164 38/chop:A3/133/74 309/kick:G1/181 340/chop:G3+D4/212
+shutdown 0/kick:G1/242 22/chop:G3+D4/269 196/G2>D2/518 253/chop:F3/297/58
+kickflip 0/clave:G3/79 83/chop:D4/144 182/kick:G1/165
+window-open 0/chop:D4/104
+window-close 0/chop:G3/117
+workspace 0/clave:G3/68 44/chop:D4/62/64
+usb-in 0/clave:G3/71 54/chop:G4/128
+usb-out 0/chop:G4/97 86/clave:G3/86
+welcome 0/kick:G1/242 65/G2/477/86 186/hat:D4/113/37 201/clave:D4/103/65 372/chop:Bb3+D4/236 560/hat:D4/107/34 597/clave:G4/105/64 748/kick:D2/231 790/D3/381 935/hat:D4/127/36 957/chop:F3+A3/248/87 1296/clave:D4/112/77 1310/hat:D4/101/33 1499/kick:G1/246 1562/G2/447/85 1686/hat:D4/120/35 1846/chop:G3+Bb3/311 2058/hat:D4/124/33 2074/chop:D4/202/75 2253/kick:F1/242 2292/F2/294 2440/hat:D4/109/34 2476/clave:C4/109/75 2701/G2/593 2732/chop:G3+Bb3+D4/513
+""",
+    # Console. A slow pad makes room around a small, fast on-screen reply.
+    "console": """
+login 0/D3+A3+E4/1158 135/star:A4/421/67 474/F#4/867/85 754/star:E5/546/48 924/G3+D4/811/89
+notification 0/star:G4/177 107/star:D5/202/90
+lock 0/star:F#4/109 82/D3/193
+charger-in 0/D3>A3/277 143/star:E4/206/74
+unlock 0/star:D4/146 91/A3+E4/316 180/star:F#4/233/62
+volume-tick 0/star:D5/56
+screenshot 0/star:A4/69 41/star:E5/124/81
+charger-out 0/star:A4/183 112/star:E4/185/91
+low-battery 0/B3+C4/196 264/B3/229 291/star:B3/153/55
+update-available 0/star:D4/181 145/star:A4/147/87 251/E4+G4/369
+deck 0/D4+A4/231 148/G3+B3/271 221/star:D5/177/48
+send-level 0/star:D4/108 79/star:F#4/116/86 167/star:A4/147
+denied 0/gate:C4+F#4/106 144/gate:B3+F4/124/92
+power-menu 0/A3+E4/339
+sleep 0/B3+F#4/586 174/D4/446/74
+logout 0/star:A4/213 172/star:F#4/222/81 327/D3+A3/487
+reboot 0/A3>D3/246 312/D3>A3/322 409/star:E4/217/71
+shutdown 0/D3+A3+F#4/908 187/A3>D3/746/75
+kickflip 0/star:A4>D5>A4/275 151/E4/192/66
+window-open 0/star:E4>A4/109
+window-close 0/star:G4>D4/126
+workspace 0/A3+E4/120
+usb-in 0/star:A4/82 56/star:C#5/121
+usb-out 0/star:C#5/83 61/star:A4/123
+welcome 0/D3+A3+E4/2214 201/star:A4/784/65 594/F#4/1437/69 985/star:E5/536/58 1552/star:B4/619/55 1853/G3+D4/1939 2227/A4/1473/71 2583/star:D5/884/62 2741/B3+F#4/1413/67
 """,
 }
-
-SCORES.update({
-    "kalimba": """
-lock .34 | 0/.20/A5 .096/.244/D5 | Close the latch in two descending steps
-unlock .45 | 0/.22/D5 .072/.24/G5 .17/.28/C6 | Open a rising pentatonic fan
-login 1.21 | 0/.42/C4 .13/.47/D5 .31/.48/G5 .56/.65/A4+C6 | Welcome with a rising fan above a low C
-welcome 4.14 | 0/.8/C4+G4 .37/.94/D5 .71/.94/E5 1.03/1.04/G5 1.69/.88/A5 2.27/.96/C6 2.36/1.18/G4+E5 2.85/1.29/C5+G5+C6 | Let a pentatonic stair reach a bright chord
-logout .95 | 0/.36/A5 .23/.40/G5 .46/.49/E5+C5 | Walk down and leave a low open third
-power-menu .33 | 0/.33/G4+D5 | Reveal an open fifth
-shutdown .98 | 0/.31/C6 .15/.34/A5 .33/.39/E5 .58/.40/C4 | Step down to a single low root
-reboot .83 | 0/.28/G5 .18/.31/D5 .41/.42/C6 | Fall and spring up to a high C
-sleep .64 | 0/.42/E5 .27/.37/C4+G4 | Lower the lid into a fifth
-deck .55 | 0/.28/D5+G5 .19/.36/E5+A5 | Change voicing with paired upward tines
-kickflip .43 | 0/.18/G4 .09/.24/A5 .22/.21/G4 | Jump an octave and catch the low tine
-window-open .110 | 0/.069/G5 .048/.062/A5 | Raise the upper tine
-window-close .123 | 0/.065/E5 .051/.072/C5 | Lower the middle tine
-notification .38 | 0/.21/G6 .12/.26/G6 | Strike the same high bell twice
-volume-tick .064 | 0/.064/D6 | Tap one high tine
-screenshot .24 | 0/.09/click .046/.194/E6 | Catch a frame in a small bell
-charger-in .48 | 0/.23/C4 .075/.24/E5 .16/.32/A5 | Bring the current up from the root
-charger-out .46 | 0/.29/A5 .17/.29/G4 | Release an octave into the lower fifth
-low-battery .63 | 0/.21/D4 .20/.22/D4 .39/.24/D4 | Repeat the low tine three times
-send-level .39 | 0/.39/A4+C5+E5 | Settle onto an A minor triad
-usb-in .29 | 0/.13/A4 .096/.194/D6 | Snap upward to a high tine
-usb-out .31 | 0/.14/D6 .12/.19/C5 | Pull away in a steep fall
-denied .41 | 0/.14/E4 .095/.15/E4 .22/.19/C4 | Repeat a low warning and fall away
-workspace .126 | 0/.126/G5+D6 | Light one quiet, open fifth
-update-available .64 | 0/.20/C5 .20/.22/C5 .38/.26/E5+G5 | Repeat the root and open a higher pair
-""",
-    "club": """
-lock .24 | 0/.24/E2>B1 .065/.065/clave | Cut a sub drop against a dry clave
-unlock .51 | 0/.30/D2 .21/.30/A2+E3 | Let a fifth answer the opening kick
-login 1.45 | 0/.33/F1 .22/.68/C2+G2 .62/.41/Eb2 .77/.68/F1+Ab2+C3 | Bring in a low syncopated groove
-welcome 4.24 | 0/.42/G1 .43/1.14/D2+A2 .92/.19/clave 1.42/.44/F1 .64/1.54/G2+Bb2 2.07/.44/F1 2.34/1.65/G1+D2+Bb2 3.17/1.07/A2 | Open the filter over a spaced kick pattern
-logout .97 | 0/.21/Bb2 .28/.26/F2 .46/.51/G1 | Leave the floor on a single sub pulse
-power-menu .28 | 0/.28/C2+clave | Bring the menu in on a kick and clave
-shutdown 1.43 | 0/.54/G2>D2 .36/1.07/G1>F1 | Roll the bass away in two slopes
-reboot 1.01 | 0/.24/F1 .42/.19/F1 .57/.44/C2+G2 | Leave a gap and reset the downbeat
-sleep .61 | 0/.61/A1>F1 | Close the filter on a descending sub
-deck .58 | 0/.22/G2+Bb2 .15/.43/F2+C3 | Replace the stab on the offbeat
-kickflip .39 | 0/.10/clave .11/.28/F2>C3>F2 | Throw the bass up and catch it
-window-open .087 | 0/.087/clave | Flick the clave
-window-close .109 | 0/.109/A2>F2 | Drop one dark stab
-notification .33 | 0/.33/Eb3+Bb3 | Let a midrange fifth cut through
-volume-tick .054 | 0/.054/rim | Mark the step with a dry rim
-screenshot .21 | 0/.09/click .057/.153/C3 | Put a small bass accent under the shutter
-charger-in .43 | 0/.43/G1>G2+D3 | Power up an octave sweep
-charger-out .42 | 0/.21/D3 .17/.25/A1 | Cut from the midrange straight to sub
-low-battery .64 | 0/.26/E2 .32/.32/E2>B1 | Repeat the warning on two spaced kicks
-send-level .31 | 0/.15/clave .115/.195/Bb2+F3 | Put a new setting on the upbeat
-usb-in .23 | 0/.10/F2 .068/.162/C3 | Click upward to the fifth
-usb-out .30 | 0/.13/rim .09/.21/C3>G2 | Retreat from the rim accent
-denied .36 | 0/.36/F#2+C3 | Hit a short dark tritone
-workspace .117 | 0/.117/D3 | Move one quiet bass step
-update-available .66 | 0/.16/clave .18/.20/G2 .39/.27/C3+Eb3 | Mark an arriving change in three offbeats
-""",
-    "console": """
-lock .59 | 0/.59/B4+F#5>B4 | Close to one still point
-unlock .83 | 0/.83/D4+A4 .24/.59/E5+B5 | Open one layer above a held fifth
-login 1.95 | 0/1.45/C3+G3+D4 .37/.77/F#5 .80/1.15/B3+E4+A4 .99/.96/E6 | Let an upper bell reveal the second harmony
-welcome 4.75 | 0/3.00/D3+A3+E4  .10/1.70/A4/.4 .61/2.29/F#4 .92/1.35/B5 1.73/1.50/E6 2.19/2.56/G3+D4+G4 2.64/2.11/A4+B4 3.08/1.67/D5+F#5 3.35/1.40/A5 | Open from Dadd9 into a spacious Gmaj13 voicing
-logout 1.42 | 0/.81/G4+D5 .49/.93/E3+B3 | Fade the lit surface into the lower fifth
-power-menu .46 | 0/.46/B3+E4+B4 | Inhale in a suspended E voicing
-shutdown 1.68 | 0/1.68/G3+D4>G3 .22/1.08/B4>E4 | Let the upper pad close around the root
-reboot 1.47 | 0/.48/F#4>C#4 .56/.91/F#3+C#4+G#4 | Let the edge blink then return as a wider pad
-sleep .94 | 0/.94/B3+F#4 .19/.60/C#5>B4 | Let a bell slip into the pedal tone
-deck .73 | 0/.43/A4+E5 .18/.55/B4+F#5 | Move the surface up one harmonic step
-kickflip .54 | 0/.54/B4>F#5>B4 .14/.32/B5 | Orbit the held center
-window-open .126 | 0/.126/E5>G#5 | Draw a short opening arc
-window-close .139 | 0/.139/F#5>C#5 | Fold a shorter arc downward
-notification .52 | 0/.26/D6 .11/.41/A5+E6 | Let the far bell answer
-volume-tick .074 | 0/.074/B5 | Put one pin of light on the volume step
-screenshot .30 | 0/.075/click .036/.264/A6 | Freeze the image with a bright reflection
-charger-in .63 | 0/.63/B3>F#4+E5 | Bring a low carrier into focus
-charger-out .58 | 0/.58/F#5>B4+E4 | Let the carrier fall into standby
-low-battery .77 | 0/.32/C#5+B4 .39/.38/B4+C#5 | Repeat a warning pair from the far side
-send-level .45 | 0/.45/A3+E4+B4 | Hold a new mode in an open fifth and ninth
-usb-in .30 | 0/.14/E5 .08/.22/C#6 | Catch the peripheral with a high bell
-usb-out .33 | 0/.18/B5 .14/.19/E4 | Move away into a lower register
-denied .46 | 0/.46/F4+B4 | Close the interface with a small tritone
-workspace .129 | 0/.129/A4+E5 | Wake the adjacent pane
-update-available .80 | 0/.38/A5 .27/.53/E4+B4+F#5 | Signal a new item above an open pad
-""",
-})

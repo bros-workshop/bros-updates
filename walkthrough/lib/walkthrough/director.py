@@ -19,9 +19,11 @@ import time
 import tomllib
 from pathlib import Path
 
-from . import chapters, dolphin, env, facts as factsmod, hypr, practice, state
+from . import chapters, dolphin, env, facts as factsmod, house, hypr, practice, state, voice
 
 TURN_WAIT = 12.0
+HOUSE_WAIT = 16.0         # the house tour: from the last key you pressed, so nobody is cut off mid-try
+TRY_WAIT = 8.0            # and never sooner than this after he stops talking
 END_WAIT = 14.0
 SPEED = float(os.environ.get("HYPRBRO_WALK_SPEED") or 1.0)      # tests: < 1 plays faster
 SHOTS = os.environ.get("HYPRBRO_WALK_SHOTS", "")                 # tests: a screenshot at every explanation
@@ -96,6 +98,11 @@ def layout(mon: dict, stage: str, big: bool = False) -> dict:
     if stage == "files":
         mw = round(w * (0.42 if w < 1500 else 0.40))
         return {"lb": lb, "map": [m, top, mw, ah], "app": [mw + 2 * m, top, w - mw - 3 * m, ah]}
+    if stage == "house":
+        # one practice panel in the middle, clear of the turn box under it
+        ah = h - top - round(250 * type_scale(h, big))
+        pw = min(w - 2 * m, round(ah * 1.95))
+        return {"lb": lb, "app": [m, top, w - 2 * m, ah], "house": [(w - pw) // 2, top, pw, ah]}
     tw = round(w * (0.56 if w < 1500 else 0.575))
     return {"lb": lb, "app": [m, top, tw, ah], "card": [tw + 2 * m, top, w - tw - 3 * m, ah]}
 
@@ -126,6 +133,13 @@ class Director:
         self.log_lines: list[str] = []
         self.ui_size = (0, 0)
         self.last_section = ""
+        self.house: house.House | None = None
+        self.voice: voice.Voice | None = None
+        self.switched = False       # the Voice button was just used: the clock on screen needs a fresh look
+        self.start_space = 0        # the workspace the house tour started on
+        self.held = False           # the overlay holds the shortcuts (Super+S reaches the practice Studio)
+        self.playing = ""
+        self.next_cid = self.next_beat = ""
 
     # ------------------------------------------------------------------ overlay
     def log(self, s: str) -> None:
@@ -226,10 +240,37 @@ class Director:
                 continue
             if m.get("ev") == "ready":
                 self.ui_size = (m.get("w", 0), m.get("h", 0))
+            if m.get("ev") == "held":
+                self.held = bool(m.get("on"))
+            if m.get("ev") == "said" and self.voice:
+                self.log("voice line over" if m.get("ok") else "voice: the overlay can't play it")
+                self.voice.said(m)
             msgs.append(m)
         if self.qs and self.qs.poll() is not None:
             raise Quit("overlay exited")
         return msgs
+
+    def say(self, b: dict, part: str) -> float:
+        """He says the line for this moment, if the voice is on and there is one. How many seconds that takes."""
+        if not self.voice:
+            return 0.0
+        long = self.voice.say(b["id"], part, bool(self.house and self.house.enter_only))
+        if long:
+            self.log(f"voice {self.voice.line['id']} {long:.1f}s")
+        return long
+
+    def hush(self) -> None:
+        try:
+            if self.voice:
+                self.voice.hush()
+        except Quit:                # no overlay, no voice: whoever reads it next finds out
+            pass
+
+    def set_paused(self, on: bool) -> None:
+        self.paused = on
+        self.send(ev="pause", on=on)
+        if self.voice:
+            self.voice.pause(on)
 
     def _keys(self, msgs: list[dict], linger: bool) -> str:
         """Apply control keys; returns 'next' when the current wait should end."""
@@ -243,14 +284,23 @@ class Director:
                 self.result = "stopped"
                 raise Quit("esc")
             if k == "back":
+                self.hush()
+                if self.paused:
+                    self.set_paused(False)
                 raise Back()
             if k == "pause":
-                self.paused = not self.paused
-                self.send(ev="pause", on=self.paused)
+                self.set_paused(not self.paused)
+            if k == "voice" and self.voice:
+                self.voice.switch(self.paused)
+                self.switched = True
+                try:
+                    state.put("voice", self.voice.on)
+                except (OSError, PermissionError) as e:
+                    self.log(f"voice choice not saved: {e}")
             if k in ("next", "continue", "done"):
+                self.hush()
                 if self.paused:
-                    self.paused = False
-                    self.send(ev="pause", on=False)
+                    self.set_paused(False)
                 if linger:
                     out = k
                 else:
@@ -258,11 +308,12 @@ class Director:
         return out
 
     def wait(self, seconds: float, linger: bool = False, tick=None) -> str:
-        """Wait while handling keys. Pause stops the clock. Returns 'next'/'continue' if skipped."""
+        """Wait while handling keys. Pause stops the clock. Returns 'next'/'continue' if skipped. An explanation never
+        ends while he's still talking."""
         left = seconds * SPEED * (0.02 if (self.fast and not linger) else 1.0)
         last = time.monotonic()
         next_tick = last + 2.0
-        while left > 0 or self.paused:
+        while left > 0 or self.paused or (linger and self.voice and self.voice.talking()):
             r = self._keys(self._poll(min(0.1, max(left, 0.02))), linger)
             now = time.monotonic()
             if not self.paused:
@@ -270,6 +321,9 @@ class Director:
             last = now
             if r:
                 return r
+            if self.switched:
+                self.switched = False
+                self.send(ev="clock", seconds=max(left, self.voice.left()))
             if tick and now >= next_tick:
                 tick()
                 next_tick = now + 2.0
@@ -284,6 +338,8 @@ class Director:
         stage = ch["chapter"].get("stage")
         lay = layout(self.mon, stage, env.big_text())
         self.lay = lay
+        if stage == "house":
+            return                  # nothing to open: its panels live in the overlay
         if stage == "files":
             if self.term:
                 self.term.stop()
@@ -317,6 +373,166 @@ class Director:
             except Exception as e:  # noqa: BLE001 - put away everything we can
                 self.log(f"teardown: {e}")
         self.dolphin = self.term = None
+        self.leave_house()
+
+    # ------------------------------------------------------------------ the house tour
+    def leave_house(self) -> None:
+        """Wherever the tour ends, you are on the workspace you started on."""
+        if self.house and self.start_space:
+            self.go_to_space(self.start_space)
+        self.hush()
+        self.house = self.voice = None
+        self.start_space = 0
+
+    def go_to_space(self, n: int) -> None:
+        if self.look_at_spaces() != n:
+            hypr.dispatch(f"hl.dsp.focus({{ workspace = {int(n)} }})")
+            self.look_at_spaces()
+
+    def look_at_spaces(self) -> int:
+        self.house.ids, self.house.at = house.spaces()
+        return self.house.at
+
+    def show_house(self) -> None:
+        self.send(ev="house", house=self.house.view())
+
+    def land_cube(self) -> None:
+        """Leave a beat for the turn, including slow custom springs. Keep handling the overlay while it settles."""
+        self.wait(0.8)
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
+            status = hypr.query("kickflip")
+            if not isinstance(status, dict) or not status.get("spinning"):
+                break
+            self.wait(0.1)
+        self.wait(0.15)
+
+    def house_turn(self, b: dict, i: int, n: int) -> None:
+        """One thing to do. You do it, or Enter or a few seconds of nothing does it for you. Nothing it reaches is
+        real except the workspace, and that one is put back."""
+        h = self.house
+        real = b.get("press") if str(b.get("press", "")).startswith("workspace.") else ""
+        before = self.look_at_spaces() if real else 0
+        extra = {}
+        if h.chord() and not real and self.turns and not self.held:
+            # the key must land in the tour and nowhere else: without the hold, ask for Enter instead
+            self.send(**self.beat_msg(b, i, n, "turn", seconds=HOUSE_WAIT))
+            end = time.monotonic() + 1.5
+            while not self.held and time.monotonic() < end:
+                self._poll(0.05)
+            if not self.held:
+                self.log("shortcuts not held: asking for Enter")
+                h.enter_only = True
+        if h.enter_only and h.ask and not real:
+            extra["title"] = "Your turn: press Enter"
+        skipped = False
+        if self.turns:
+            secs = self.turn_time(self.say(b, "turn"))
+            self.send(**self.beat_msg(b, i, n, "turn", seconds=secs, **extra))
+            self.shot(self.cur_ch, i, b, "-turn")
+            deadline = time.monotonic() + secs * SPEED
+            while time.monotonic() < deadline or (self.voice and self.voice.talking()):
+                msgs = self._poll(0.1)
+                for m in msgs:
+                    if (m.get("ev") == "said" and m.get("ok") and self.voice
+                            and m.get("id") == self.voice.serial and self.voice.until):
+                        # A delayed player start must not eat into the time to try the shortcut.
+                        deadline = max(deadline, time.monotonic() + TRY_WAIT * SPEED)
+                        self.send(ev="clock", seconds=max(0, deadline - time.monotonic()))
+                    if m.get("ev") == "chord":
+                        self.log(f"chord {m.get('chord')}")
+                        if h.heard(str(m.get("chord", ""))):
+                            self.log("turn done by the person")
+                            self.hush()
+                            if real:
+                                self.land_cube()
+                            return h.finish(b)
+                        if b.get("miss") and "Super" in house.split(str(m.get("chord", "")))[0]:
+                            secs = self.turn_time(self.say(b, "miss"))
+                            deadline = time.monotonic() + secs * SPEED
+                            self.send(**self.beat_msg(b, i, n, "turn", seconds=secs, body=b["miss"], **extra))
+                    elif m.get("ev") == "key" and m.get("k") in ("up", "down"):
+                        self.hush()
+                        h.move(-1 if m["k"] == "up" else 1)
+                        deadline = time.monotonic() + HOUSE_WAIT * SPEED
+                        self.show_house()
+                        self.send(ev="clock", seconds=HOUSE_WAIT)
+                    elif m.get("ev") == "row" and h.pick:
+                        self.hush()
+                        h.point(int(m.get("i", 0)))
+                        deadline = time.monotonic() + HOUSE_WAIT * SPEED
+                        self.show_house()
+                        self.send(ev="clock", seconds=HOUSE_WAIT)
+                        if h.pick == "output" and h.accepts():
+                            self.log("turn done by the person")
+                            return h.finish(b)
+                    elif m.get("ev") == "key" and m.get("k") == "continue" and h.pick and h.accepts():
+                        self.log("turn done by the person")
+                        self.hush()
+                        return h.finish(b)
+                r = self._keys(msgs, linger=True)
+                if self.paused:
+                    while self.paused:
+                        self._keys(self._poll(0.1), linger=True)
+                    self.switched = True
+                elif r:
+                    skipped = True
+                    break
+                if self.switched:
+                    self.switched = False
+                    secs = self.turn_time(self.voice.left() if self.voice else 0)
+                    deadline = time.monotonic() + secs * SPEED
+                    self.send(ev="clock", seconds=secs)
+                if real and self.look_at_spaces() not in (before, 0):
+                    self.log("turn done by the person")
+                    self.show_house()
+                    self.hush()
+                    self.land_cube()
+                    if real == "workspace.previous":
+                        self.go_to_space(self.start_space)
+                    return h.finish(b)
+        # it does it itself, where you can see it
+        doing = b["title"].removeprefix("Your turn: ")
+        self.send(**self.beat_msg(b, i, n, "act", title=doing[:1].upper() + doing[1:]))
+        if not skipped and not (self.turns and b["id"] == "kick_go"):
+            self.say(b, "help" if self.turns else "watch")
+        if real:
+            where = "m+1" if real == "workspace.next" else str(self.start_space)
+            hypr.dispatch(f'hl.dsp.focus({{ workspace = "{where}" }})')
+            self.look_at_spaces()
+            self.show_house()
+            self.land_cube()
+        elif h.pick:
+            while h.sel != h.target():
+                h.move(1 if h.sel < h.target() else -1)
+                self.show_house()
+                self.wait(1.4 if h.pick == "deck" else 0.5)
+        if not skipped:
+            self.wait(0, linger=True)               # let him finish the sentence
+        h.finish(b)
+
+    @staticmethod
+    def turn_time(talk: float) -> float:
+        """How long a turn waits: the usual time, or long enough after what he says to try it."""
+        return max(HOUSE_WAIT, talk + TRY_WAIT)
+
+    def play_house_beat(self, ch: dict, b: dict, i: int, n: int) -> None:
+        h = self.house
+        h.set(b)
+        self.look_at_spaces()
+        if b["kind"] == "turn":
+            self.house_turn(b, i, n)
+            if not b.get("done"):
+                return                              # straight on to the next turn
+            b = {**b, "title": b.get("section", ""), "body": b["done"]}
+            b["seconds"] = chapters.linger(b, self.pace)
+            talk = self.say(b, "done")
+        else:
+            talk = self.say(b, "room")
+        b = {**b, "seconds": max(b["seconds"], talk + voice.BREATH if talk else 0)}
+        self.send(**self.beat_msg(b, i, n, "linger", focus="house" if h.panel else "all"))
+        self.shot(ch, i, b)
+        self.wait(b["seconds"], linger=True)
 
     # ------------------------------------------------------------------ beats
     def beat_msg(self, b: dict, i: int, n: int, phase: str, **extra) -> dict:
@@ -326,6 +542,10 @@ class Director:
                "badge": b.get("badge", ""), "bro": b.get("bro", ""), "anatomy": b.get("anatomy", []),
                "line": b.get("run") or b.get("show") or b.get("type") or (b.get("paste") or "").split("\n")[0],
                "focus": "app", "rect": self.app_rect(), "peek": None}
+        if self.house:
+            # every room but Kickflip holds the shortcuts while it's up; cards let go of them
+            msg.update(house=self.house.view(), rect=self.lay["house"], focus="house" if self.house.panel else "none",
+                       hold=b["kind"] in ("room", "turn") and self.house.panel != "sides")
         msg.update(extra)
         return msg
 
@@ -453,7 +673,12 @@ class Director:
             return
         if kind == "end":
             return
+        if stage == "house" and kind != "card":
+            return self.play_house_beat(ch, b, i, n)
         if kind == "card":
+            if self.voice:
+                talk = self.say(b, "room")
+                b = {**b, "seconds": max(b["seconds"], talk + voice.BREATH if talk else 0)}
             self.send(**self.beat_msg(b, i, n, "card", focus="card"))
             self.shot(ch, i, b)
             self.wait(b.get("seconds", 4), linger=True)
@@ -496,11 +721,21 @@ class Director:
     def play_chapter(self, cid: str, start_beat: str = "") -> str:
         ch = chapters.build(cid, self.facts, self.pace)
         meta = ch["chapter"]
-        nxt = meta.get("next") or ""
-        next_meta = chapters.load_raw(nxt)["chapter"] if nxt else {}
+        self.playing = cid
+        state.write_now(cid)
+        self.leave_house()
+        if cid == env.TOUR:
+            self.house = house.House()
+            self.start_space = self.look_at_spaces()
+            shipped = house.shipped_keys()
+            self.voice = voice.Voice(self.send, state.settings()["voice"], self.house.table,
+                                     {n: shipped.get(slot, "") for n, slot in house.ACTIONS.items()},
+                                     {"spaces": len(self.house.ids) > 1})
+        self.next_cid, self.next_beat, next_meta = self.next_for(meta)
+        self.send(ev="voice", has=bool(self.voice), on=bool(self.voice and self.voice.on))
         lay = layout(self.mon, meta.get("stage"), env.big_text())
         self.lay = lay
-        self.send(ev="setup", chapter={**meta, "index": env.CHAPTERS.index(cid) + 1, "count": len(env.CHAPTERS),
+        self.send(ev="setup", chapter={**meta, "index": env.ALL.index(cid), "count": len(env.CHAPTERS),
                                        "next_title": next_meta.get("title", ""), "next_say": next_meta.get("say", "")},
                   stage=meta.get("stage"), layout=lay, sections=sorted({b["section"] for b in ch["beats"] if b["section"]},
                                                                        key=[b["section"] for b in ch["beats"]].index),
@@ -533,6 +768,20 @@ class Director:
                 replay = True
         return "done"
 
+    def next_for(self, meta: dict) -> tuple[str, str, dict]:
+        """What the end card offers. Linux 101 goes in order; the house tour offers the place you stopped in it."""
+        nxt, beat = meta.get("next") or "", ""
+        if meta["id"] == env.TOUR:
+            pos = state.position()
+            if pos.get("chapter") in env.CHAPTERS:
+                nxt, beat = pos["chapter"], pos.get("beat", "")
+            else:
+                nxt = next((c for c in env.CHAPTERS if c not in pos.get("done", [])), nxt)
+        next_meta = dict(chapters.load_raw(nxt)["chapter"]) if nxt else {}
+        if beat:
+            next_meta["say"] = "bro tutorial"           # the sentence that picks it up there
+        return nxt, beat, next_meta
+
     def end_card(self, ch: dict, b: dict, i: int, next_meta: dict) -> str:
         cid = ch["chapter"]["id"]
         self.done.append(cid)
@@ -541,6 +790,7 @@ class Director:
         self.send(**self.beat_msg(b, i, len(ch["beats"]), "end", focus="card",
                                   next={"title": next_meta.get("title", ""), "say": next_meta.get("say", ""),
                                         "auto": self.all and bool(next_meta)}, seconds=END_WAIT))
+        self.say(b, "room")
         self.shot(ch, i, b)
         auto = self.all and bool(next_meta)
         r = self.wait(8.0 if auto else END_WAIT, linger=True)
@@ -587,7 +837,9 @@ class Director:
                 r = self.play_chapter(cid, self.start_beat if first else "")
                 first = False
                 if r == "next":
-                    nxt = chapters.load_raw(cid)["chapter"].get("next")
+                    nxt = self.next_cid
+                    if cid == env.TOUR:
+                        first, self.start_beat = True, self.next_beat
                     if nxt and nxt not in self.queue:
                         self.queue.insert(0, nxt)
                     self.next_say = ""

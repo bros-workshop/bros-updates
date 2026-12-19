@@ -10,8 +10,8 @@
     bro welcome get [KEY] | set KEY VALUE | unset [KEY]  preferences for a later tour
     bro welcome status [--json]    where you are, what's done, what changed
     bro welcome undo CHAPTER|all   put one chapter back, or everything Welcome changed
-    bro welcome picks [--json]     the BrOS picks (Mike's choices: the rainbow star)
-    bro welcome picks apply        ride it like Mike: every BrOS pick (undo: bro welcome undo all)
+    bro welcome picks [--json]     the BrOS picks (recommended choices: the rainbow star)
+    bro welcome picks apply        use BrOS picks: every BrOS pick (undo: bro welcome undo all)
     bro welcome apps [catalog|status|queue ID…|cancel ID] [--json]
     bro welcome check [--json]     every option maps to a real command (fails on drift)
     bro welcome quit               close a running Welcome
@@ -27,7 +27,7 @@ import subprocess
 import sys
 import time
 
-from . import apps, check, env, journal, model, picks, runner, state
+from . import env, runner, state
 
 
 sys.path.insert(0, str(env.WELCOME_DIR.parent / "core/lib"))
@@ -68,6 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     setting.add_argument("value")
     sp.add_parser("unset", help="restore one or all Welcome preferences to their initial values").add_argument(
         "key", choices=state.PREFERENCES, nargs="?")
+    sp.add_parser("wordcraft", help="open WordCraft or the Pad")
     sp.add_parser("quit", help="close a running Welcome")
     s = sp.add_parser("autostart", help="open at every login (on) or not by itself again (off)")
     s.add_argument("onoff", nargs="?", choices=["on", "off"])
@@ -79,6 +80,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     a = build_parser().parse_args(argv)
+    if a.cmd == "wordcraft":
+        from . import apps
+        return apps.open_wordcraft()
     if a.cmd == "serve":
         from . import serve
         return serve.main()
@@ -106,6 +110,8 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 initial = state.fresh()
                 state.set_preferences({k: initial[k] for k in ([a.key] if a.key else state.PREFERENCES)})
+            if a.key in ("route", None) and ui_pid():
+                env.write_json(env.wstate() / "request.json", {"route": state.load()["route"], "at": time.time()})
         except (ValueError, OSError) as exc:
             print(f"welcome: {exc}", file=sys.stderr)
             return 1
@@ -140,22 +146,28 @@ def cmd_open(a) -> int:
             return 0
         if not os.environ.get("WAYLAND_DISPLAY"):
             return 0
+    first = a.first_login and not state.exists()
     st = state.load()
-    data = model.chapters()
     panic = env.wstate() / "lesson-panic-done"
     if panic.exists():                                 # Bail ended the panic-key lesson: that's a pass
         st.setdefault("moves", {})["panic"] = "done"
         panic.unlink(missing_ok=True)
     if a.restart:
         st["chapter"] = "hello"
+        st.pop("follow_remaining", None)
+        st.pop("quick_covered", None)
         st["chapters"] = {}
         st["moves"] = {}
         st["finished"] = None
     if a.route:
+        if a.route != st["route"]:
+            st["follow_remaining"] = st["chapter"] != "hello"
         st["route"] = a.route
     if a.guide:
         st["guide"] = a.guide
     if a.chapter:
+        from . import model
+        data = model.chapters()
         try:
             model.chapter(a.chapter, data)
         except KeyError:
@@ -171,7 +183,7 @@ def cmd_open(a) -> int:
     state.save(st)                                     # before anything shows: a crash counts as "seen"
     pid = ui_pid()
     if pid:
-        env.write_json(env.wstate() / "request.json", {"chapter": st["chapter"], "at": time.time()})
+        env.write_json(env.wstate() / "request.json", {"chapter": st["chapter"], "route": a.route, "at": time.time()})
         _say("welcome: already open — it jumped there")
         return 0
     if a.text:
@@ -194,9 +206,11 @@ def cmd_open(a) -> int:
     os.set_inheritable(lock.fileno(), True)
     engine = [sys.executable, "-I", str(env.WELCOME_DIR / "lib" / "welcome" / "__main__.py"), "serve"]
     e = dict(os.environ)
+    e["WELCOME_FIRST_FRAME"] = "1" if first else "0"
     e.update({"WELCOME_ENGINE_ARGV": json.dumps(engine), "WELCOME_DIR": str(env.WELCOME_DIR),
               "WELCOME_CHAPTER": st["chapter"], "WELCOME_STATE": str(env.wstate()),
               "QT_QPA_PLATFORM": "wayland", "QSG_RENDER_LOOP": e.get("QSG_RENDER_LOOP", "basic")})
+    env.write_json(env.wstate() / "request.json", {})  # watch an existing file, never replay an old jump
     (env.wstate() / "ui.pid").write_text(f"{os.getpid()}\n")
     # Seed the same combined palette observation that future deck and Send hooks compare.
     subprocess.run([str(env.WELCOME_DIR / "hooks/deck"), str(env.deck_file())], check=False,
@@ -209,7 +223,7 @@ def cmd_open(a) -> int:
 
 
 def _quiet_shell(path) -> None:
-    """The window's own log goes to a file, not to the terminal `bro show me around` was typed in: Quickshell
+    """The window's own log goes to a file, not to the terminal `bro take the tour` was typed in: Quickshell
     prints its toolkit notes there (a Qt build-version notice on every start, on a frozen package set). The pid
     stays the window's, so this is a redirect before the exec, not a wrapper."""
     try:
@@ -251,6 +265,7 @@ def cmd_quit() -> int:
 
 # ------------------------------------------------------------------------------------------------ status/undo
 def cmd_status(a) -> int:
+    from . import journal, model
     st = state.load()
     data = model.chapters()
     j = journal.load()
@@ -273,6 +288,7 @@ def cmd_status(a) -> int:
 
 
 def cmd_undo(a) -> int:
+    from . import journal
     ok, why = env.sane()
     if not ok:
         _say(f"welcome: refusing: {why}")
@@ -295,11 +311,12 @@ def cmd_undo(a) -> int:
 
 # ------------------------------------------------------------------------------------------------ picks/apps/check
 def cmd_picks(a) -> int:
+    from . import picks
     if a.action == "apply":
         from . import serve
         eng = serve.Engine()
         res = eng.do_picks_apply({})
-        _say(f"welcome: rode it like Mike ({len(res['applied'])} picks)" + (f"; {len(res['problems'])} problems" if res["problems"] else ""))
+        _say(f"welcome: applied the recommendations ({len(res['applied'])} picks)" + (f"; {len(res['problems'])} problems" if res["problems"] else ""))
         for p in res["problems"]:
             _say("  " + p)
         return 1 if res["problems"] else 0
@@ -314,6 +331,7 @@ def cmd_picks(a) -> int:
 
 
 def cmd_apps(a) -> int:
+    from . import apps
     if a.action == "queue":
         res = apps.queue(a.ids)
     elif a.action == "cancel":
@@ -336,6 +354,7 @@ def cmd_apps(a) -> int:
 
 
 def cmd_check(a) -> int:
+    from . import check
     probs = check.validate_model() + check.apps_problems() + check.contribution_problems()
     wait = check.waiting()
     if a.json:

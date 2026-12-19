@@ -116,6 +116,36 @@ def check_fire():
     assert get("fire") == "rainbow" and get("glitch_opt_in") is False
 
 
+def check_app_undo():
+    # Files explicitly chooses today's inherited effect. Player is hidden,
+    # and Browser uses the original one-word rule format.
+    base = {"Files": {"open": "stardust", "close": "burn"}, "Player": {"close": "shatter"}}
+    saved = {"Files": {"open": "stardust", "close": None}, "Browser": "shatter", "Player": None}
+    name = "drip-inheritance"
+    path = HOME / ".config/hyprbro/decks" / f"{name}.json"
+    path.write_text(json.dumps({"name": name, "extends": "golden-era", "drip": {"per_app": base}}))
+    run(BRO, "deck", "ride", name, "--only", "drip")
+    run(BRO, "deck", "set", "--no-apply", "drip.per_app", json.dumps(saved))
+    run(BRO, "deck", "ride", "current", "--only", "drip")
+    pages = json.loads(run(sys.executable, MODEL, "model", "--structure"))["pages"]
+    drip = next(p for p in pages if p["id"] == "drip")
+    snap = next(o for s in drip["sections"] for o in s["options"] if o["key"] == "per_app")
+    assert snap["undo_value"]["overrides"] == saved
+    run(sys.executable, MODEL, "unset", "drip", "per_app")
+    run(sys.executable, MODEL, "set", "drip", "per_app", json.dumps(snap["undo_value"]))
+    for bad in ({"bad;class": None}, {"Files": {"bogus": None}}, {"Files": {"open": "broken"}}):
+        run(sys.executable, MODEL, "set", "drip", "per_app",
+            json.dumps({"_restore": True, "overrides": bad}), valid=False)
+    stored = json.loads((HOME / ".config/hyprbro/deck-overrides.json").read_text())
+    assert stored["decks"][name]["drip"]["per_app"] == saved
+    base["Files"]["open"] = "portal"
+    path.write_text(json.dumps({"name": name, "extends": "golden-era", "drip": {"per_app": base}}))
+    run(BRO, "deck", "ride", "current", "--only", "drip")
+    rules = json.loads(run(BRO, "drip", "get", "per_app"))
+    assert rules == {"Files": {"open": "stardust"}, "Browser": "shatter"}, rules
+    run(sys.executable, MODEL, "unset", "drip", "per_app")
+
+
 def main():
     if os.environ.get("HYPRBRO_NO_LIVE") != "1" or HOME == Path(pwd.getpwuid(os.getuid()).pw_dir):
         sys.exit("Use the isolated Drip test home.")
@@ -186,6 +216,7 @@ for i = 2,#arg,2 do assert(tostring(config[arg[i]]) == arg[i+1], arg[i]) end
         assert json.loads(run(BRO, "drip", "get", key)) == "", key
         run(sys.executable, MODEL, "unset", "drip", key)
         assert json.loads(run(BRO, "drip", "get", key)) == parent, key
+    check_app_undo()
     run(BRO, "deck", "ride", "golden-era", "--only", "drip")
     check_fire()
     print("Fire style, four-stop picker, preview, inherited Zalgo colors and existing override verified.")

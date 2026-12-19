@@ -38,18 +38,10 @@ done
 case "${1:-}" in
 --recover-help)
     cat <<'TXT'
-If the lock screen ever died and Hyprland shows "the lockscreen app died":
-  1. Ctrl+Alt+F3, log in.
-  2. Usually Bouncer's supervisor already brought a fresh lock screen back — go back with Ctrl+Alt+F1/F2.
-  3. If not:  bro lock --recover -d    (a fresh Bouncer takes over the dead lock - it finds the session by
-                                          itself; needs misc:allow_session_lock_restore, which Bouncer's
-                                          Hyprland fragment sets). Then switch back and unlock as usual.
-     or:      hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'   (unlocks without a password)
-  If a lock screen is up but will not take your password, end it first (supervisor, then lock screen),
-  then clear the dead lock:
-              pkill -KILL -f 'bouncer lock'; pkill -KILL -f 'bouncer locker'
-              hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'
-  4. Log out of the TTY (Ctrl+D) and switch back.
+Your session stays locked if the lock screen stops. Press Ctrl+Alt+L to retry.
+To bring it back from a text console, press Ctrl+Alt+F3 and sign in.
+Run bro lock --recover -d, then sign out of the console with Ctrl+D.
+Switch back with Ctrl+Alt+F1 or Ctrl+Alt+F2 and enter your password.
 Logs: ~/.local/state/hyprbro/bouncer/bouncer.log
 TXT
     exit 0 ;;

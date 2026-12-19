@@ -724,6 +724,10 @@ namespace {
             CHyprSignalListener commit, newChild, childQueued, childCommit, childDestroy;
             std::vector<Damage> damage;
             CBox previousReach;
+            // Native-size three-strip clients report all nonneutral offsets, including the old
+            // frame. Keep this independent of the pointer, which can move before presentation.
+            CBox heatBounds, frontBounds;
+            Vector2D stripSize;
         };
 
         template <typename F>
@@ -1076,7 +1080,7 @@ namespace {
                 if (n >= 2 && state.viewport.hasSource && !reported.empty() && source.y == (n - 1) * source.h) {
                     auto strip = source.copy().translate({0.0, -source.h});
                     frontDamage = stripDamage(reported, strip, mon);
-                    // The slot includes a pixel at the origin of the front strip, even if every extra strip is unchanged.
+                    // The slot supplies a marker when the front strip would otherwise be empty.
                     extraReported = !frontDamage.empty();
                     if (extraReported) {
                         for (int i = 2; i < n; i++) {
@@ -1090,6 +1094,12 @@ namespace {
                 if (child->m_current.viewport.hasSource && !damage.empty())
                     mon->addDamage(damage);
                 refreshBlur(ls, mon, damage);
+            }
+            t->stripSize = {};
+            if (extraReported && n == 3 && child->m_current.viewport.source.size() == mon->m_transformedSize && !passDamage.empty()) {
+                t->stripSize = mon->m_transformedSize;
+                t->frontBounds = frontDamage.getExtents().expand(2);
+                t->heatBounds = passDamage.getExtents().expand(2);
             }
             if (n >= 2) {  // the box the effect says it can touch, around the pointer
                 const auto pos = Pointer::mgr()->position() - mon->m_position;
@@ -1231,6 +1241,9 @@ namespace {
                     const int pad = 2 * (int(std::ceil(bleed * mon->m_scale)) + 1);
                     const float r = pass.reach;
                     auto area = CBox{pos.x - r, pos.y - r, 2.F * r, 2.F * r}.scale(mon->m_scale).round().intersection(whole);
+                    // A source change can only bend destinations with a nonneutral offset.
+                    if (n == 3 && t.stripSize == whole.size())
+                        area = area.intersection(t.heatBounds);
                     auto pending = mon->m_damage.getBufferDamage(1);
                     auto extra = pending.copy().intersect(area.copy().expand(pad));
                     if (!extra.empty()) {
@@ -1265,6 +1278,12 @@ namespace {
                     CBox         logical{pos.x - reach, pos.y - reach, 2 * reach, 2 * reach};
                     CBox       px = logical.copy().scale(mon->m_scale).round();
                     px          = px.intersection(CBox{0, 0, size.x, size.y});
+                    // Continue refreshing both unbent copies across the full frame damage.
+                    // Only the distortion write is bounded. UVs stay in monitor coordinates.
+                    if (n == 3 && t.stripSize == size) {
+                        if (const auto clipped = px.intersection(t.heatBounds); clipped.w >= 2 && clipped.h >= 2)
+                            px = clipped;
+                    }
                     SP<Render::ITexture> cursorTex;
                     CBox                 cursorPx;
                     if (!underWindows && g_pHyprRenderer->shouldRenderCursor()) {  // the software cursor is already in this frame
@@ -1280,6 +1299,8 @@ namespace {
                     continue;
                 CTexPassElement::SRenderData data;
                 data.tex = tex;
+                if (n == 3 && t.stripSize == size)
+                    data.clipBox = t.frontBounds;
                 // The whole buffer at monitor scale, placed so that its front strip lands on the screen.
                 data.box = CBox{0.0, -(n - 2) * size.y, size.x, n * size.y};
                 g_pHyprRenderer->addPassElement(ctx, makeUnique<CTexPassElement>(std::move(data)));

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="org.hyprbro.controller.layout">
+    <description>Change a game controller's button layout</description>
+    <message>Allow this local session to change a game controller's button layout</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>no</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/hyprbro/controller-layout</annotate>
+  </action>
+</policyconfig>

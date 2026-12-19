@@ -9,7 +9,12 @@ bro set notice duration to 125 percent
 bro notices set enabled off
 bro just dismiss notifications when I click them
 bro notices log
+bro quiet notifications for 25 minutes
+bro are notifications quiet
+bro resume notifications
 ```
+
+The desktop shell owns the Do Not Disturb timer. Choose from one minute to seven days. Closing Big Bro leaves the timer with the shell. A manual switch in Top Shelf replaces it. Signing out ends it. A separate lock screen preference can keep notifications quiet while locked. The timer never replaces an existing Do Not Disturb choice.
 
 At 100%, info cards last six seconds. Heads-up and problem cards last ten. Click a card to open its details in the notice log. The × button and middle-click dismiss the card. Change the shared notification click preference under **System Notices → Notification clicks**. A maximum of three share the stack. Problems take priority, including during Do Not Disturb. A problem's edge brightens once on arrival when full motion is enabled.
 

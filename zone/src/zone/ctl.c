@@ -91,5 +91,6 @@ int zone_ctl_main(int argc, char **argv) {
         return 1;
     }
     fputs(reply, stdout);
+    if (!strcmp(reply, "inhibit declined\n")) return 1;
     return strncmp(reply, "unknown", 7) ? 0 : 64;
 }

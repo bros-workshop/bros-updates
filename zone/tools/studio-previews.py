@@ -26,7 +26,7 @@ with TemporaryDirectory() as scratch:
             zone / "build/hyprbro-zone", "render", saver, "--out", frames,
             "--size", "960x540", "--fps", "30", "--times", times,
         ], env={"HOME": scratch, "PATH": "/usr/bin", "LIBGL_ALWAYS_SOFTWARE": "1",
-                "EGL_PLATFORM": "surfaceless"}, check=True)
+                "EGL_PLATFORM": "surfaceless", "LP_NUM_THREADS": "3"}, check=True)
         images = [Image.open(p).convert("RGB") for p in sorted(frames.glob("*.png"))]
         assert len(images) == 48
         if index < 3:
@@ -38,6 +38,17 @@ with TemporaryDirectory() as scratch:
         loop = images[8:40] + [
             Image.blend(images[40+i], images[i], (i+1)/8) for i in range(8)
         ]
+        if saver == "nightmarket":
+            path = output / "saver-nightmarket.mp4"
+            subprocess.run([
+                "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "rawvideo",
+                "-pix_fmt", "rgb24", "-s", "960x540", "-r", "10", "-i", "pipe:0",
+                "-an", "-c:v", "libx264", "-threads", "2", "-crf", "19", "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart", str(path),
+            ], input=b"".join(frame.tobytes() for frame in loop), check=True)
+            if path.stat().st_size > 1_500_000:
+                raise ValueError(f"{path} exceeds the Studio size budget")
+            continue
         path = output / f"saver-{saver}.webp"
         for quality in (64, 48, 32, 20, 12):
             loop[0].save(path, save_all=True, append_images=loop[1:], loop=0,

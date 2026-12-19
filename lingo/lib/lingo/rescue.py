@@ -324,6 +324,8 @@ def _offer(words, sentence, dry, preferred, native_status):
         display_only = bool(results)
     options = {}
     for argv, desc in results:
+        if list(argv) == ["peace", "windows"] and not env.windows_offered():
+            continue
         if not packed and list(argv) == canon:
             continue
         if '<' in desc or not desc.strip():

@@ -1,0 +1,5 @@
+# BrOS controller button layout: when a HID device appears, hid-layout attaches a button-swap program only if BrOS
+# has one for that model and the owner chose a layout for that controller. Every other device exits at once.
+# On removal it drops the pin. Nothing stays running. See topshelf/controller/README.md.
+SUBSYSTEM=="hid", ACTION=="add", RUN+="/usr/lib/hyprbro/hid-layout add %k"
+SUBSYSTEM=="hid", ACTION=="remove", RUN+="/usr/lib/hyprbro/hid-layout remove %k"

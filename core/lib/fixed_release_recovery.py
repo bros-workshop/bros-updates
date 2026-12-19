@@ -1,21 +1,27 @@
 """Bounded recovery for the first freeze. The caller can select only its checkpoint."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import errno
+import fcntl
 import hashlib
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import stat
 import subprocess
 import struct
+import sys
 import tempfile
 import uuid
 
-from fixed_release import OID, TAG, digest, directory, require
+import boot_identity
+import roles
+from fixed_release import BOOT_SIGNER_FILES, OID, TAG, digest, directory, require
 from fixed_release_adopter import inventory, load_json, package_differences
 from fixed_release_alpm import Transaction
-from fixed_release_apply import exchange_runtime, exclusive, flush_packages, mismatch_report, owned, owned_tree, record, sync_dir
+from fixed_release_apply import (SIGNER_DIR, SIGNER_HOOKS, SIGNER_STATE, exchange_runtime, exclusive,
+                                 flush_packages, mismatch_report, owned, owned_tree, record, sync_dir)
 
 STATE = Path("/var/lib/bros-fixed-release")
 DB = "var/lib/pacman"
@@ -24,6 +30,7 @@ TOKEN = ".bros-recovery-lock"
 BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 EFI_SEED = "loader/random-seed"
 RAW_LIMINE = "EFI/limine/limine_x64.efi"
+PACKAGED_LIMINE = "usr/share/limine/BOOTX64.EFI"
 LIMINE_ENROLLMENT = b"CONFIG_B2SUM_SIGNATURE++"
 SHIM_LOADERS = {"efi/boot/bootx64.efi": "EFI/BOOT/grubx64.efi",
                 "efi/bros/shimx64.efi": "EFI/BrOS/grubx64.efi"}
@@ -92,10 +99,23 @@ def describe(path, *, boot=False, package=False):
     return ["directory", stat.S_IMODE(mode), info.st_uid, info.st_gid]
 
 
-def tree(path, *, boot=False):
+# FAT names are case insensitive. Protect Windows in both directions,
+# including checkpoints made before this exclusion.
+WINDOWS = "--exclude=/[Ee][Ff][Ii]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]"
+
+
+def bros_files(entries):
+    if not isinstance(entries, dict):
+        return entries
+    return {k: v for k, v in entries.items() if not (k.lower() + "/").startswith("efi/microsoft/")}
+
+
+def tree(path, *, boot=False, esp=False):
     entries = {}
 
     def scan(current):
+        if esp and str(current.relative_to(path)).lower() == "efi/microsoft":
+            return
         entry = describe(current, boot=boot)
         if entry is None:
             return
@@ -108,12 +128,13 @@ def tree(path, *, boot=False):
     return entries
 
 
-def boot_evidence(root):
+def boot_evidence(root, *, include_windows=False):
     names = ("boot", "efi", "usr/lib/modules")
     roots = [root / name for name in names]
     for path in roots:
         require(path.resolve() == path, f"Unexpected symlink in boot path: {path}")
-    evidence = {name: tree(path, boot=True) for name, path in zip(names, roots)}
+    evidence = {name: tree(path, boot=True, esp=name == "boot" and not include_windows)
+                for name, path in zip(names, roots)}
     evidence["limine_package"] = describe(root / "usr/share/limine/BOOTX64.EFI", boot=True)
     identity = root / "proc/sys/kernel/random/boot_id"
     evidence["boot_id"] = identity.read_text().strip() if identity.exists() else None
@@ -122,6 +143,12 @@ def boot_evidence(root):
         seed.append((root / "boot" / EFI_SEED).lstat().st_size)
     evidence["mounts"] = sorted(str(path.relative_to(root)) for path in mount_points()
                                 if any(path.is_relative_to(base) for base in roots))
+    evidence.update(firmware_evidence(root))
+    return evidence
+
+
+def firmware_evidence(root):
+    evidence = {}
     variables = root / "sys/firmware/efi/efivars"
     if variables.is_dir():
         security = {"PK", "KEK", "db", "dbx", "SecureBoot", "SetupMode", "MokListRT", "MokSBStateRT"}
@@ -138,6 +165,7 @@ def boot_evidence_changes(before, after):
     changes = sorted(name for name in before.keys() | after.keys()
                      if name != "boot" and before.get(name, missing) != after.get(name, missing))
     old_boot, new_boot = before.get("boot", missing), after.get("boot", missing)
+    old_boot, new_boot = bros_files(old_boot), bros_files(new_boot)
     if old_boot != new_boot:
         if isinstance(old_boot, dict) and isinstance(new_boot, dict):
             changes.extend("/boot/" + name for name in sorted(old_boot.keys() | new_boot.keys())
@@ -183,7 +211,7 @@ def reconcile_stock_boot(root, before, after, checkpoint, verifier):
         return []
     message = "Boot or EFI evidence changed during the desktop refresh in " + ", ".join(changes) + "."
     require(checkpoint is not None and all(path.startswith("/boot/") for path in changes), message)
-    old, new = before["boot"], after["boot"]
+    old, new = bros_files(before["boot"]), after["boot"]
     machine = (root / "etc/machine-id").read_text().strip()
     require(re.fullmatch(r"[0-9a-f]{32}", machine), message)
     history = f"{machine}/limine_history"
@@ -223,6 +251,10 @@ def reconcile_stock_boot(root, before, after, checkpoint, verifier):
 
 
 def boot_evidence_matches(observed, checkpoint):
+    if "boot" in checkpoint:
+        checkpoint = checkpoint | {"boot": bros_files(checkpoint["boot"])}
+    if "boot" in observed:
+        observed = observed | {"boot": bros_files(observed["boot"])}
     if observed == checkpoint:
         return True
     current_id, old_id = observed.get("boot_id"), checkpoint.get("boot_id")
@@ -248,14 +280,32 @@ def boot_evidence_matches(observed, checkpoint):
     return without_seed(observed) == without_seed(checkpoint)
 
 
-def verify_boot(root, state):
-    require(boot_evidence_matches(boot_evidence(root), read(state / "recovery.json")["boot"]),
+def loader_package_changed(additions):
+    """Whether a package transaction installed a new Limine loader package."""
+    return any(roles.role_of(row["name"]) == "bootloader" for row in additions)
+
+
+def verify_boot(root, state, expected=None, *, loader_changed=False):
+    if expected is None:
+        expected = read(state / "recovery.json")["boot"]
+    observed = boot_evidence(root)
+    if loader_changed:
+        # The new package's loader file. The ESP copies are still checked.
+        observed["limine_package"] = expected.get("limine_package")
+    require(boot_evidence_matches(observed, expected),
             "Boot or EFI evidence changed since the pre-update checkpoint.")
 
 
 # The signed hooks install only inside these system directories. The root
 # snapshot supplies the previous bytes; the FAT filesystem has its own copy.
+# Never roll back the machine key, vendor files or other installer tools.
+SIGNER_STAMP = f"{SIGNER_STATE}/published.json"
+SIGNER_PATHS = (
+    *SIGNER_HOOKS, *(f"{SIGNER_DIR}/{name}" for name, _ in reversed(BOOT_SIGNER_FILES.values())),
+    SIGNER_STAMP, f"{SIGNER_STATE}/published.new",
+)
 HOOK_ROOTS = (
+    "etc/boot/hooks/pre.d/00-bros-esp", "etc/boot/hooks/post.d/90-bros-labels",
     "etc/default", "etc/hyprbro", "etc/mkinitcpio.conf.d", "etc/pacman.d/hooks",
     "etc/pam.d", "etc/plymouth", "etc/sddm.conf.d", "etc/systemd/system", "etc/udev/rules.d",
     "etc/os-release", "etc/lsb-release", "etc/limine-entry-tool.conf",
@@ -265,12 +315,13 @@ HOOK_ROOTS = (
 )
 
 
-def root_hook_checkpoint(root, checkpoint, snapshot):
+def root_hook_checkpoint(root, checkpoint, snapshot, *, predecessor=None):
+    boot_identity.bind(root)
     boot = root / "boot"
     mounts = set(mount_points())
     require(boot in mounts and not any(p != boot and p.is_relative_to(boot) for p in mounts),
             "BrOS cannot protect the boot partition on this layout.")
-    for name in HOOK_ROOTS:
+    for name in SIGNER_PATHS + HOOK_ROOTS:
         target = root / name
         require(not any(m == target or m.is_relative_to(target) for m in mounts),
                 "BrOS cannot protect system files on this layout.")
@@ -278,6 +329,16 @@ def root_hook_checkpoint(root, checkpoint, snapshot):
         # and activation. All other protected system bytes must still match.
         active = tree(target, boot=True)
         prior = tree(snapshot / name, boot=True)
+        # USB repair can create a 0644 cache that the snapshot hook rewrites
+        # as 0600. A new stamp must describe the freshly published files.
+        if name == SIGNER_STAMP and active and prior and active["."][0] == prior["."][0] == "file":
+            if active["."][-1] != prior["."][-1]:
+                stamp = load_json(target.read_bytes())
+                published = {"package": digest(root / "usr/share/limine/BOOTX64.EFI"),
+                             "menu": boot_menu_checksum(boot).decode()}
+                require(all(stamp == published | {"loader": digest(boot / slot)} for slot in SHIM_LOADERS.values()),
+                        "The Secure Boot cache does not match the startup files.")
+            continue
         if name == "usr/lib/bros/fixed-release" and not prior:
             continue
         if name == "etc/systemd/system":
@@ -286,14 +347,21 @@ def root_hook_checkpoint(root, checkpoint, snapshot):
             active = {p: value for p, value in active.items() if p not in paths}
             prior = {p: value for p, value in prior.items() if p not in paths}
         require(active == prior, "System files changed since BrOS took its safety snapshot.")
-    evidence = boot_evidence(root)
+    # These frozen helpers run rsync --delete over the entire ESP. They
+    # need both Windows bytes and hashes if a cut leaves them in charge.
+    # Current recovery always excludes Windows, even for such a backup.
+    whole_esp = predecessor in {"v2026.12.0", "v2026.12.1", "v2026.12.2"}
+    evidence = boot_evidence(root, include_windows=whole_esp)
     require(not any(entry[0] not in {"file", "directory"} for entry in evidence["boot"].values()),
             "BrOS cannot protect this boot partition.")
     saved = checkpoint / "boot"
     with tempfile.TemporaryDirectory(prefix=".boot-checkpoint-", dir=checkpoint) as temporary:
         staged = Path(temporary) / "boot"
-        copy(boot, staged)
-        require(tree(staged, boot=True) == tree(boot, boot=True), "The boot backup did not match.")
+        exclude = [] if whole_esp else [WINDOWS]
+        subprocess.run(["/usr/bin/rsync", "-a", *exclude, "--", f"{boot}/", f"{staged}/"], env=ENV, check=True)
+        recorded = {name: entry[:5] if name == EFI_SEED else entry for name, entry in evidence["boot"].items()}
+        require(tree(staged, boot=True) == recorded == tree(boot, boot=True, esp=not whole_esp),
+                "The boot backup did not match.")
         if saved.exists():
             shutil.rmtree(owned(saved))
         staged.rename(saved)
@@ -326,6 +394,11 @@ def boot_option(root):
     require(len(entry) == 2, "BrOS could not identify the booted EFI entry.")
     number = int.from_bytes(entry, "little")
     option = (variables / f"Boot{number:04X}-{EFI_GLOBAL}").read_bytes()[4:]
+    paths, partitions, _ = option_fields(option)
+    return paths, set(partitions)
+
+
+def option_fields(option):
     require(len(option) >= 8, "BrOS could not read the booted EFI entry.")
     end = next((i for i in range(6, len(option) - 1, 2) if option[i:i + 2] == b"\0\0"), len(option))
     start = end + 2
@@ -333,19 +406,96 @@ def boot_option(root):
     require(start + length <= len(option), "BrOS could not read the booted EFI device path.")
     nodes = option[start:start + length]
     paths = []
-    partitions = []
+    partitions, offsets = [], []
     while nodes:
         require(len(nodes) >= 4, "BrOS could not read the booted EFI device path.")
         kind, subtype, size = struct.unpack_from("<BBH", nodes)
         require(4 <= size <= len(nodes), "BrOS could not read the booted EFI device path.")
         if (kind, subtype) == (4, 1) and size == 42 and nodes[40:42] == b"\2\2":
+            offsets.append(start + length - len(nodes) + 4)
             partitions.append(uuid.UUID(bytes_le=nodes[24:40]))
         if (kind, subtype) == (4, 4):
             require(size >= 6 and not size % 2 and nodes[size - 2:size] == b"\0\0",
                     "BrOS could not read the booted EFI loader path.")
             paths.append(nodes[4:size - 2].decode("utf-16-le").lower().replace("\\", "/").lstrip("/"))
         nodes = nodes[size:]
-    return paths, set(partitions)
+    return paths, partitions, offsets
+
+
+def startup_before_restore(root, saved, phase):
+    esp = boot_identity.bind(root, expected=saved.get("esp"))
+    # A voluntary undo can wait. An interrupted transaction may already
+    # have replaced the kernel modules or a subset of the system files.
+    if phase == "active":
+        return recovery_boot(root, saved["boot"], esp)
+    return None
+
+
+def verify_interrupted_boot(root, expected):
+    """Report changed firmware choices without trapping recovery in a retry loop."""
+    observed = boot_evidence(root)
+    def choices(evidence):
+        return {k: v for k, v in evidence.items()
+                if re.fullmatch(rf"Boot(?:Order|Next|[0-9a-fA-F]{{4}})-{EFI_GLOBAL}", k)}
+
+    old, current = choices(expected), choices(observed)
+    # Never relax verification of keys, modules, mounts or startup files.
+    require(boot_evidence_matches(observed, {k: v for k, v in expected.items() if k not in old} | current),
+            "Boot or EFI evidence changed since the pre-update checkpoint.")
+    if old != current:
+        print("BrOS restored the system. The firmware startup choices changed. "
+              "If needed, choose BrOS in the startup menu.", file=sys.stderr)
+
+
+def recovery_boot(root, checkpoint, esp):
+    """Prove an EFI renumbering before undo. Never change the firmware."""
+    current = firmware_evidence(root)
+    old = {k: v for k, v in checkpoint.items() if k not in
+           {"boot", "efi", "usr/lib/modules", "limine_package", "boot_id", "mounts"}}
+    if old == current:
+        return checkpoint
+    error = ("The firmware startup choices changed. Start BrOS from its original startup "
+             "partition before trying undo again.")
+    variables = root / "sys/firmware/efi/efivars"
+    active = (variables / f"BootCurrent-{EFI_GLOBAL}").read_bytes()[4:]
+    require(len(active) == 2, error)
+    number = int.from_bytes(active, "little")
+    key = f"Boot{number:04X}-{EFI_GLOBAL}"
+    order = f"BootOrder-{EFI_GLOBAL}"
+    removed = old.keys() - current.keys()
+    previous = next(iter(removed)) if removed else key
+    require(len(removed) <= 1 and re.fullmatch(rf"Boot[0-9A-F]{{4}}-{EFI_GLOBAL}", previous)
+            and key in current and previous in old and order in current and order in old
+            and (previous == key or key not in old)
+            and {k: v for k, v in old.items() if k not in (previous, order)} ==
+                {k: v for k, v in current.items() if k not in (key, order)}, error)
+    def load(name):
+        data = (variables / name).read_bytes()
+        require(current[name][0] == "file" and hashlib.sha256(data).hexdigest() == current[name][-1], error)
+        return data
+
+    raw = load(key)
+    paths, partitions, offsets = option_fields(raw[4:])
+    require(partitions == [uuid.UUID(esp["partuuid"])] and len(paths) == 1 and
+            paths[0] in (*SHIM_LOADERS, RAW_LIMINE.lower()), error)
+
+    # Old releases saved hashes only. Recover the exact old hashes by
+    # substituting only the GPT slot in HD() and the boot number in BootOrder.
+    # The GUID, loader, arguments, other entries and trust variables stay pinned.
+    def matches(name, prior_name, data):
+        return current[name][:4] + [hashlib.sha256(data).hexdigest()] == old[prior_name]
+
+    pos = 4 + offsets[0]
+    require(matches(key, previous, raw) or any(
+        matches(key, previous, raw[:pos] + struct.pack("<I", slot) + raw[pos+4:])
+        for slot in range(1, 129)), error)
+    data = load(order)
+    require(len(data) >= 6 and len(data) % 2 == 0, error)
+    entries = list(struct.unpack(f"<{len(data)//2-2}H", data[4:]))
+    require(entries.count(number) == 1, error)
+    entries[entries.index(number)] = int(previous[4:8], 16)
+    require(matches(order, order, data[:4] + struct.pack(f"<{len(entries)}H", *entries)), error)
+    return {k: v for k, v in checkpoint.items() if k != previous} | current
 
 
 def booted_shims(root):
@@ -434,6 +584,7 @@ def unsigned_efi(image):
 def loader_checkpoint(boot):
     codes = {}
     stale_raw = False
+    raw_unenrolled = False
     for name in (RAW_LIMINE, *SHIM_LOADERS.values()):
         path = boot / name
         if not path.exists():
@@ -442,34 +593,96 @@ def loader_checkpoint(boot):
         if name == RAW_LIMINE:
             code, field = limine_code(image)
             stale_raw = field != boot_menu_checksum(boot)
+            raw_unenrolled = field == b"0" * 128
         else:
             program = unsigned_efi(image)
             code = {"sha256": None, "size": len(image)}
             if program is not None and program.count(LIMINE_ENROLLMENT) == 1:
                 code = limine_code(program)[0]
         codes[name] = code
-    return {"codes": codes, "stale_raw": stale_raw}
+    # Distinguish a stock, never-enrolled loader from a previously bound
+    # loader whose checksum was erased. Older checkpoints stay strict.
+    checkpoint = {"codes": codes, "stale_raw": stale_raw}
+    if raw_unenrolled:
+        checkpoint["raw_unenrolled"] = True
+    return checkpoint
 
 
 def boot_menu_checksum(boot):
     return hashlib.blake2b((boot / "limine.conf").read_bytes()).hexdigest().encode()
 
 
-def verify_raw_limine(root, checkpoint):
+def pe_sections(image):
+    """The entry point and each section's name and file bytes, or None when the image is not a PE file."""
+    if len(image) < 64 or image[:2] != b"MZ":
+        return None
+    pe, = struct.unpack_from("<I", image, 60)
+    if pe + 44 > len(image) or image[pe:pe + 4] != b"PE\0\0":
+        return None
+    count, = struct.unpack_from("<H", image, pe + 6)
+    optional, = struct.unpack_from("<H", image, pe + 20)
+    sections = {b"": image[pe + 40:pe + 44]}
+    for index in range(count):
+        entry = pe + 24 + optional + index * 40
+        if entry + 40 > len(image):
+            return None
+        name = image[entry:entry + 8].rstrip(b"\0")
+        size, position = struct.unpack_from("<II", image, entry + 16)
+        if name in sections or position + size > len(image):
+            return None
+        sections[name] = image[position:position + size]
+    return sections
+
+
+def packaged_loader(root):
+    """The installed Limine package's loader with its checksum field blanked, or None."""
+    try:
+        image = (root / PACKAGED_LIMINE).read_bytes()
+    except OSError:
+        return None
+    if image.count(LIMINE_ENROLLMENT) != 1:
+        return None
+    offset = image.index(LIMINE_ENROLLMENT) + len(LIMINE_ENROLLMENT)
+    return image[:offset] + b"0" * 128 + image[offset + 128:]
+
+
+def packaged_program(root, program):
+    """Whether an unsigned loader is the installed package's program plus the signer's SBAT section.
+
+    A loader package swap (stock Limine to bros-limine) legitimately changes
+    the program the signed hooks publish. Accept exactly that program.
+    """
+    package = packaged_loader(root)
+    if package is None or program.count(LIMINE_ENROLLMENT) != 1:
+        return False
+    offset = program.index(LIMINE_ENROLLMENT) + len(LIMINE_ENROLLMENT)
+    expected = pe_sections(package)
+    actual = pe_sections(program[:offset] + b"0" * 128 + program[offset + 128:])
+    return (bool(expected) and actual is not None and actual.keys() - expected.keys() <= {b".sbat"}
+            and all(actual.get(name) == data for name, data in expected.items()))
+
+
+def verify_raw_limine(root, checkpoint, *, allow_unenrolled=False):
     code, field = limine_code((root / "boot" / RAW_LIMINE).read_bytes())
-    require(code == checkpoint, "The updated raw Limine code differs from its checkpoint.")
-    require(field == boot_menu_checksum(root / "boot"), "The raw Limine loader does not match the current boot menu.")
+    package = packaged_loader(root)
+    require(code == checkpoint or (package is not None and code == limine_code(package)[0]),
+            "The updated raw Limine code differs from its checkpoint.")
+    require(field == boot_menu_checksum(root / "boot") or (allow_unenrolled and field == b"0" * 128),
+            "The raw Limine loader does not match the current boot menu.")
 
 
 def verify_changed_efi(root, paths, verifier, *, checkpoint=None, get_verifier=None):
     variables = root / "sys/firmware/efi/efivars"
-    secure_boot = [path.read_bytes()[4:] for path in variables.glob("SecureBoot-*")]
+    states = list(variables.glob("SecureBoot-*"))
+    secure_boot = [path.read_bytes()[4:] for path in states]
     if not paths:
         return
     paths = set(paths)
     codes = (checkpoint or {}).get("codes", {})
     if RAW_LIMINE in paths:
-        verify_raw_limine(root, codes.get(RAW_LIMINE))
+        off = states == [variables / f"SecureBoot-{EFI_GLOBAL}"] and secure_boot == [b"\0"]
+        verify_raw_limine(root, codes.get(RAW_LIMINE),
+                          allow_unenrolled=off and checkpoint is not None and checkpoint.get("raw_unenrolled") is True)
         paths.remove(RAW_LIMINE)
     for name in sorted(paths):
         previous = codes.get(name)
@@ -479,7 +692,8 @@ def verify_changed_efi(root, paths, verifier, *, checkpoint=None, get_verifier=N
             program = unsigned_efi((root / "boot" / name).read_bytes())
             require(program is not None, f"BrOS could not read the updated EFI loader {name}.")
             code, field = limine_code(program)
-            require(code == previous, f"The updated EFI loader {name} differs from its checkpoint.")
+            require(code == previous or packaged_program(root, program),
+                    f"The updated EFI loader {name} differs from its checkpoint.")
             require(field == boot_menu_checksum(root / "boot"),
                     f"The updated EFI loader {name} does not match the current boot menu.")
     if secure_boot == [b"\0"]:
@@ -508,18 +722,21 @@ def verify_changed_efi(root, paths, verifier, *, checkpoint=None, get_verifier=N
                     f"The signed EFI loader {name} does not match the current boot menu.")
 
 
-def verify_root_hook_boot(root, before, *, verifier=None, loader_enrollment=None):
+def verify_root_hook_boot(root, before, *, verifier=None, loader_enrollment=None, loader_changed=False):
     after = boot_evidence(root)
+    # A new loader package changes its packaged loader. verify_changed_efi
+    # then accepts published loaders only when they carry that program.
     fixed = sorted(key for key in (before.keys() | after.keys()) - {"boot"}
-                   if before.get(key) != after.get(key))
+                   if before.get(key) != after.get(key) and not (loader_changed and key == "limine_package"))
     require(not fixed, "This update changed protected boot evidence for " + ", ".join(fixed) + ".")
-    old, new = before["boot"], after["boot"]
+    old, new = bros_files(before["boot"]), after["boot"]
     machine = (root / "etc/machine-id").read_text().strip()
     require(re.fullmatch(r"[0-9a-f]{32}", machine), "BrOS could not identify the active boot files.")
     # The installed Limine tools may update history, menu enrollment and the
     # active initramfs. Loader sources, fallback identities and kernel stay put.
     resized = re.compile(rf"{machine}/(?:linux-cachyos/initramfs|limine_history/.*)")
-    enrollment = {"limine.conf", "limine.conf.bak", "EFI/BrOS/grubx64.efi", "EFI/BOOT/grubx64.efi",
+    kept = "limine.conf.good"
+    enrollment = {"limine.conf", kept, "limine.conf.bak", "EFI/BrOS/grubx64.efi", "EFI/BOOT/grubx64.efi",
                   RAW_LIMINE, "hyprbro", "hyprbro/limine.conf.before-dropin",
                   "hyprbro/dropin-wallpaper.png", "hyprbro/dropin-font.bin", "hyprbro/dropin-font-OFL.txt"}
     changed = {name for name in old.keys() | new.keys() if old.get(name) != new.get(name)}
@@ -528,6 +745,21 @@ def verify_root_hook_boot(root, before, *, verifier=None, loader_enrollment=None
         and new.get(name) is not None and new[name][0] == ("directory" if name == "hyprbro" else "file")))
     require(not unexpected, "This update changed protected boot files " + ", ".join(unexpected) + ".")
     changed_efi = {name for name in changed if name.lower().endswith(".efi")}
+    # A new copy alone is a boot change. Check both slots even if neither
+    # EFI file changed, including a signed setup with enforcement off.
+    slots = set(SHIM_LOADERS.values())
+    if kept in new and changed.intersection({kept, "limine.conf", *slots}):
+        menu = new.get("limine.conf")
+        require(menu and menu[0] == "file" and new[kept] == menu,
+                "The kept limine.conf.good does not match the current boot menu.")
+        checksum = boot_menu_checksum(root / "boot")
+        for name in slots:
+            require(name in new and new[name][0] == "file"
+                    and limine_code((root / "boot" / name).read_bytes())[1] == checksum,
+                    f"The installed EFI loader {name} does not match limine.conf.good.")
+        changed_efi.update(slots)
+        if RAW_LIMINE in new:
+            changed_efi.add(RAW_LIMINE)
     if loader_enrollment and loader_enrollment.get("stale_raw"):
         changed_efi.add(RAW_LIMINE)
     if changed_efi:
@@ -537,8 +769,8 @@ def verify_root_hook_boot(root, before, *, verifier=None, loader_enrollment=None
 def protected_boot(checkpoint, saved):
     before = checkpoint / "boot"
     require(before.is_dir(), "BrOS only keeps boot backups for the last two system updates.")
-    require(tree(before, boot=True) == {name: entry[:5] if name == EFI_SEED else entry
-                                        for name, entry in saved["boot"]["boot"].items()},
+    require(tree(before, boot=True, esp=True) == {name: entry[:5] if name == EFI_SEED else entry
+                                        for name, entry in bros_files(saved["boot"]["boot"]).items()},
             "The protected boot backup changed.")
     return before
 
@@ -559,10 +791,8 @@ def prune_boot_backups(state, journal):
             sync_dir(path.parent)
 
 
-def restore_root_hooks(root, checkpoint, snapshot, saved):
-    before = checkpoint / "boot"
-    protected_boot(checkpoint, saved)
-    for name in HOOK_ROOTS:
+def restore_hook_files(root, snapshot, names):
+    for name in names:
         if name == VERIFIER_RUNTIME:
             continue
         source, target = snapshot / name, root / name
@@ -583,10 +813,112 @@ def restore_root_hooks(root, checkpoint, snapshot, saved):
         elif describe(source, boot=True) != describe(target, boot=True):
             replace_file(source, target)
         require(tree(source, boot=True) == tree(target, boot=True), "BrOS could not verify the restored system files.")
-    subprocess.run(["/usr/bin/rsync", "-rlt", "--checksum", "--delete", "--modify-window=2", "--",
-                    f"{before}/", f"{root / 'boot'}/"], env=ENV, check=True)
-    subprocess.run(["/usr/bin/sync", "-f", root / "boot"], env=ENV, check=True)
-    require(tree(before, boot=True) == tree(root / "boot", boot=True), "BrOS could not verify the restored boot files.")
+
+
+def load_boot_writer(root, snapshot, checkpoint):
+    # Undo can replace this interpreter's standard library. Load the entire
+    # replacement path (including mmap and dataclasses) before restoring packages.
+    # The installed tool may be incomplete or from a different release.
+    tool = root / SIGNER_DIR / "boot-commit"
+    try:
+        if not (snapshot / SIGNER_DIR / "refresh-secure-boot").is_file() or not all(
+                (checkpoint / "boot" / name).is_file() for name in SHIM_LOADERS.values()):
+            return None
+        owned_tree(tool.parent)
+        writer = runpy.run_path(str(owned(tool, file=True)))
+        steps = ("staging_name", "clear_staging", "check_space", "replace", "sync_dir")
+        if all(callable(writer[name]) for name in steps) and issubclass(writer["Refused"], Exception):
+            return writer
+    except Exception:
+        # A frozen recovery helper must still be able to do a plain restore.
+        return None
+    return None
+
+
+@contextmanager
+def signer_lock(root):
+    fd = os.open(root / "run/bros-secureboot.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def restore_esp(before, fd, writer, files):
+    esp = Path(f"/proc/self/fd/{fd}")
+
+    def bulk(exclude):
+        subprocess.run(["/usr/bin/rsync", "-rlt", "--checksum", "--delete", "--modify-window=2", WINDOWS,
+                        *exclude, "--", f"{before}/", f"{esp}/"], pass_fds=(fd,), env=ENV, check=True)
+        subprocess.run(["/usr/bin/sync", "-f", esp], pass_fds=(fd,), env=ENV, check=True)
+
+    if not writer:
+        bulk([])
+        return
+
+    kept = esp / "limine.conf.good"
+    names = ("limine.conf", "EFI/BrOS/grubx64.efi", "EFI/BOOT/grubx64.efi", kept.name)
+    menu = (before / "limine.conf").read_bytes()
+    # Keep the current normal entry usable through the bulk copy and flush.
+    candidates = [name for name in sorted(files)
+                  if re.fullmatch(r"[0-9a-f]{32}/linux-cachyos/(initramfs|vmlinuz)", name)
+                  and (name.endswith("/initramfs") or f"boot():/{name}#".encode() in menu)]
+    images = [name for name in candidates
+              if not (esp / name).is_file() or digest(esp / name) != files[name][-1]]
+
+    def exclusions(paths):
+        return [f"--exclude=/{path.relative_to(esp)}" for name in paths
+                for path in (esp / name, writer["staging_name"](esp / name))]
+
+    try:
+        # On retry, a staging name might share blocks with an already
+        # restored image. Check it before rsync can delete anything.
+        for name in (*candidates, *names):
+            writer["clear_staging"](esp / name)
+        bulk(exclusions((*images, *names)))
+        # Keep the current fallback until both restored slots have switched.
+        changes = []
+        for name in (*images, *names):
+            if name != kept.name or (before / name).exists():
+                changes.append((esp / name, (before / name).read_bytes(), f"undo:{name}"))
+        try:
+            writer["check_space"](esp, changes)
+        except writer["Refused"]:
+            if not images:
+                raise
+            # A tight ESP can still use the original bulk order for the images.
+            del changes[:len(images)]
+            bulk(exclusions(names))
+            writer["check_space"](esp, changes)
+        for change in changes:
+            writer["replace"](*change)
+        if not (before / kept.name).exists():
+            kept.unlink(missing_ok=True)
+            writer["sync_dir"](esp)
+    except writer["Refused"] as error:
+        raise ValueError(str(error)) from error
+
+
+def restore_root_hooks(root, checkpoint, snapshot, saved, *, writer=None):
+    boot_identity.bind(root, expected=saved.get("esp"))
+    before = protected_boot(checkpoint, saved)
+    signed = (snapshot / SIGNER_DIR / "refresh-secure-boot").is_file()
+    restore_hook_files(root, snapshot, HOOK_ROOTS)
+    # Never run a hook or call settle with its lock held. Only the ESP copy
+    # and direct replacement steps share the signer's critical section.
+    with signer_lock(root) if signed else nullcontext():
+        # Recheck the mount after waiting and keep it open across rsync --delete.
+        fd = os.open(root / "boot", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            boot_identity.bind(root, expected=saved.get("esp"), held=fd)
+            restore_esp(before, fd, writer, saved["boot"]["boot"])
+        finally:
+            os.close(fd)
+    require(tree(before, boot=True, esp=True) == tree(root / "boot", boot=True, esp=True),
+            "BrOS could not verify the restored boot files.")
+    if signed:
+        restore_hook_files(root, snapshot, SIGNER_PATHS)
 
 
 def restore_runtime(root, snapshot):
@@ -632,6 +964,18 @@ def replace_file(source, dest):
         sync_dir(dest.parent)
 
 
+def legacy_hook_paths(snapshot, journal):
+    # Before the runtime swap, the 12.0/12.2 helper can restore only its
+    # own hook list plus the individual paths recorded in recovery.json.
+    if not journal.get("root_hooks"):
+        return ()
+    paths = HOOK_ROOTS[:2]  # ESP guard and labels, including unsigned installs
+    if ((snapshot / SIGNER_DIR / "refresh-secure-boot").is_file()
+            and not (snapshot / SIGNER_DIR / "boot-commit").exists()):
+        paths += SIGNER_PATHS
+    return paths
+
+
 def protect(root, state, journal, old_paths, new_paths, *, snapshot=snapshot_tree, retain=retain_snapshot):
     plan = read(state / "recovery-plan.json")
     auth = journal["authorization"]
@@ -644,9 +988,9 @@ def protect(root, state, journal, old_paths, new_paths, *, snapshot=snapshot_tre
             "Missing root authorization for the recovery checkpoint.")
     before = snapshot(root, plan["snapshot"])
     retain(plan["snapshot"])
-    # Keep the older verifier able to recover an interruption before runtime swap.
     paths = sorted(set(old_paths).union(new_paths, journal.get("app_route_paths", ()),
-                                       journal.get("post_retirement_pacsaves", {})))
+                                       journal.get("post_retirement_pacsaves", {}),
+                                       legacy_hook_paths(before, journal)))
     expected = shell_evidence(before, paths)
     require(expected == shell_evidence(root, paths), "Shell files differ from the recorded snapshot.")
     require(all(expected[name] is not None for name in old_paths), "Snapshot lacks old shell files.")
@@ -670,14 +1014,16 @@ def protect(root, state, journal, old_paths, new_paths, *, snapshot=snapshot_tre
         copy(database / name, backup / name)
         require(tree(backup / name) == expected_db, "Protected database copy failed verification.")
     subprocess.run(["/usr/bin/sync", "-f", backup], env=ENV, check=True)
-    system = root_hook_checkpoint(root, state, before) if journal.get("root_hooks") else None
+    esp = boot_identity.bind(root) if journal.get("root_hooks") else None
+    predecessor = journal.get("previous", {}).get("authorization", {}).get("tag")
+    system = root_hook_checkpoint(root, state, before, predecessor=predecessor) if journal.get("root_hooks") else None
     enrollment = loader_checkpoint(state / "boot") if system is not None else None
     if enrollment and enrollment["stale_raw"]:
         journal["raw_limine_enrollment_was_stale"] = True
     config = describe(root / CONFIG)
     require(config is not None and config[0] == "file", "Missing old pacman.conf.")
     record(state / "recovery.json", plan | {"package_paths": expected, "database": evidence,
-                                            "config": config,
+                                            "config": config, "esp": esp,
                                             "boot": system or boot_evidence(root),
                                             "loader_enrollment": enrollment})
 
@@ -839,6 +1185,9 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                 "Unrecognized fixed-release recovery phase.")
         if failure and journal["phase"] == "active":
             return False
+        expected_boot = None
+        if journal.get("root_hooks") and not check_only:
+            expected_boot = startup_before_restore(root, saved, journal["phase"])
         if journal.get("root_hooks") and journal["phase"] != "restored":
             protected_boot(checkpoint, saved)
         if check_only:
@@ -861,7 +1210,7 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                             if app_worker in journal.get("app_route_paths", ()) else {})
             regular = {name: value for name, value in expected.items() if name not in restore_last}
             if not journal.get("root_hooks"):
-                verify_boot(root, checkpoint)
+                verify_boot(root, checkpoint, loader_changed=loader_package_changed(journal.get("additions", ())))
             old_config = owned(checkpoint / "pacman.conf.before", private=True, file=True)
             require(digest(old_config) == journal["authorization"]["pacman_conf_sha256"],
                     "Protected pacman.conf differs from the approved checkpoint.")
@@ -881,7 +1230,11 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                     before_restore(journal)
                 journal["phase"] = "restoring"
                 record(journal_path, journal)
-                restore_shell(root, before, regular)
+                writer = load_boot_writer(root, before, checkpoint) if journal.get("root_hooks") else None
+                # The legacy path list includes the signer for frozen helpers.
+                # Keep it available for a retry until the ESP is verified.
+                deferred = legacy_hook_paths(before, journal)
+                restore_shell(root, before, {k: v for k, v in regular.items() if k not in deferred})
                 restore_database(database, checkpoint, saved["database"])
                 # Apply writes the config over the original root-owned file.
                 if describe(config) != saved["config"]:
@@ -889,7 +1242,7 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                     os.chown(config, saved["config"][2], saved["config"][3])
                     config.chmod(saved["config"][1])
                 if journal.get("root_hooks"):
-                    restore_root_hooks(root, checkpoint, before, saved)
+                    restore_root_hooks(root, checkpoint, before, saved, writer=writer)
                 flush_packages(root, database)
             require(all(tree(database / name) == entries for name, entries in saved["database"].items()),
                     "Current package database differs from the restored checkpoint.")
@@ -901,7 +1254,10 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                         and actual[name][0] == "directory" for name, entry in regular.items())
                     and describe(config) == saved["config"],
                     "Restored shell or pacman.conf differs from the checkpoint.")
-            verify_boot(root, checkpoint)
+            if journal.get("root_hooks") and expected_boot is None:
+                verify_interrupted_boot(root, saved["boot"])
+            else:
+                verify_boot(root, checkpoint, expected_boot)
             if journal["phase"] != "restored":
                 restore_shell(root, before, restore_last)
                 if journal.get("root_hooks"):

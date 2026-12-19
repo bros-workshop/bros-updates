@@ -131,6 +131,21 @@ local function filtered()
       matches[#matches + 1] = n
     end
   end
+  if st.history.groupByApp then
+    -- Keep newest apps first, and newest messages first within each app.
+    local buckets, order = {}, {}
+    for _, n in ipairs(matches) do
+      if not buckets[n.app] then
+        buckets[n.app] = {}
+        order[#order + 1] = n.app
+      end
+      table.insert(buckets[n.app], n)
+    end
+    matches = {}
+    for _, app in ipairs(order) do
+      for _, n in ipairs(buckets[app]) do table.insert(matches, n) end
+    end
+  end
   return matches, unread
 end
 
@@ -267,8 +282,8 @@ end
 
 local function settingsView(kids)
   local hours = st.history.retentionHours
-  local storage = if st.history.storageReady then "History is saved in Noctalia’s encrypted store."
-    elseif st.history.storageNeedsRecovery then "Encrypted history needs storage recovery in Noctalia settings."
+  local storage = if st.history.storageReady then "Saved history is encrypted."
+    elseif st.history.storageNeedsRecovery then "Open Studio to recover encrypted storage."
     else "History is available for this session while encrypted storage is unavailable."
   kids[#kids + 1] = back()
   kids[#kids + 1] = H.card({
@@ -277,7 +292,7 @@ local function settingsView(kids)
     H.label(if hours > 0 then "Retention: " .. hours .. " hours" else "Retention: no time limit", 11, "on_surface", "medium"),
     H.label("Up to 100 notifications", 10, "on_surface_variant", "medium"),
     ui.row({ gap = 8 }, {
-      H.action("settings", "Manage retention and filters", function()
+      H.action("settings", "Open notification settings in Studio", function()
         H.closeThen(function() panel.close(); sys.msg("settings-open", "notifications") end)
       end),
     }),

@@ -44,7 +44,10 @@ struct app {
     const char *wanted;
     const char *directory;
     char pose[64];
+    unsigned background, next_background;
+    cairo_surface_t *furniture;
     int x, y, width, height;
+    uint32_t plane;
     unsigned scale120;
     bool awake, locked, configured, dirty, done;
 };
@@ -76,6 +79,31 @@ static void frame_done(void *data, struct wl_callback *frame, uint32_t ms) {
 }
 static const struct wl_callback_listener frame_listener = {frame_done};
 
+// The stationary layer and pose share one commit, input region and scale.
+// Keep only the current underlay decoded, even during a change of scene.
+static void background(struct app *a, unsigned id) {
+    if (id == a->background) return;
+    if (a->furniture) cairo_surface_destroy(a->furniture);
+    a->background = id;
+    a->furniture = NULL;
+    char path[4096];
+    if (!id || snprintf(path, sizeof(path), "%s/terrain_%u.png", a->directory, id) >= (int)sizeof(path))
+        return;
+    cairo_surface_t *image = cairo_image_surface_create_from_png(path);
+    if (cairo_surface_status(image) == CAIRO_STATUS_SUCCESS) a->furniture = image;
+    else cairo_surface_destroy(image);
+}
+
+static void paint(struct app *a, cairo_t *ctx, cairo_surface_t *image) {
+    if (a->furniture && cairo_image_surface_get_width(a->furniture) == cairo_image_surface_get_width(image)
+                     && cairo_image_surface_get_height(a->furniture) == cairo_image_surface_get_height(image)) {
+        cairo_set_source_surface(ctx, a->furniture, 0, 0);
+        cairo_paint(ctx);
+    }
+    cairo_set_source_surface(ctx, image, 0, 0);
+    cairo_paint(ctx);
+}
+
 static void draw(struct app *a) {
     a->dirty = false;
     char path[4096];
@@ -106,8 +134,7 @@ static void draw(struct app *a) {
     cairo_surface_t *dest = cairo_image_surface_create_for_data(mem, CAIRO_FORMAT_ARGB32, w, h, stride);
     cairo_t *ctx = cairo_create(dest);
     cairo_scale(ctx, (double)w / src_w, (double)h / src_h);
-    cairo_set_source_surface(ctx, image, 0, 0);
-    cairo_paint(ctx);
+    paint(a, ctx, image);
     cairo_destroy(ctx);
     cairo_surface_flush(dest);
     cairo_surface_destroy(dest);
@@ -119,6 +146,7 @@ static void draw(struct app *a) {
     wl_shm_pool_destroy(pool);
     close(fd);
     wl_buffer_add_listener(buffer, &buffer_listener, NULL);
+    zwlr_layer_surface_v1_set_margin(a->layer, a->y, 0, 0, a->x);
     wl_surface_attach(a->surface, buffer, 0, 0);
     wl_surface_damage_buffer(a->surface, 0, 0, w, h);
     a->frame = wl_surface_frame(a->surface);
@@ -160,9 +188,8 @@ static void map(struct app *a) {
         a->scale = wp_fractional_scale_manager_v1_get_fractional_scale(a->fraction, a->surface);
         wp_fractional_scale_v1_add_listener(a->scale, &scale_listener, a);
     }
-    // The actor lives with the wallpaper, underneath app content and shell controls.
     a->layer = zwlr_layer_shell_v1_get_layer_surface(a->shell, a->surface, a->output->wl,
-                ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, "hyprbro-bruddy");
+                a->plane, "hyprbro-bruddy");
     zwlr_layer_surface_v1_add_listener(a->layer, &layer_listener, a);
     zwlr_layer_surface_v1_set_keyboard_interactivity(a->layer,
                 0);
@@ -259,10 +286,46 @@ static void removed(void *data, struct wl_registry *r, uint32_t id) {
 }
 static const struct wl_registry_listener registry_listener = {global, removed};
 
+static void command(struct app *a, char *line) {
+    if (!a->awake || a->locked) return;
+    int x = a->x, y = a->y;
+    // An older surface ignores this prefix and keeps showing normal poses.
+    // Latch it only with the next pose, even across a split pipe read.
+    if (*line == '+') {
+        unsigned id;
+        char tail;
+        if (sscanf(line+1, "%9u%c", &id, &tail) == 1) a->next_background = id;
+        return;
+    }
+    unsigned scene = a->next_background;
+    a->next_background = 0;
+    char *margin = strchr(line, ' ');
+    if (margin) {
+        char tail;
+        *margin++ = 0;
+        if (sscanf(margin, "%6d %6d %c", &x, &y, &tail) != 2 || x < 0 || y < 0) return;
+    }
+    size_t len = strlen(line);
+    if (!len || len >= sizeof(a->pose) || strspn(line, "abcdefghijklmnopqrstuvwxyz0123456789_") != len)
+        return;
+    if (x == a->x && y == a->y && !strcmp(a->pose, line) && scene == a->background) return;
+    background(a, scene);
+    memcpy(a->pose, line, len + 1);
+    a->x = x;
+    a->y = y;
+    a->dirty = true;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 9) return 2;
+    if (argc != 9 && argc != 10) return 2;
     struct app a = {.wanted = argv[1], .directory = argv[2], .x = atoi(argv[3]), .y = atoi(argv[4]),
-                    .width = atoi(argv[5]), .height = atoi(argv[6]), .scale120 = atoi(argv[7])};
+                    .width = atoi(argv[5]), .height = atoi(argv[6]), .scale120 = atoi(argv[7]),
+                    .plane = ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM};
+    if (argc == 10) {
+        if (!strcmp(argv[9], "top")) a.plane = ZWLR_LAYER_SHELL_V1_LAYER_TOP;
+        else if (!strcmp(argv[9], "overlay")) a.plane = ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY;
+        else return 2;
+    }
     int idle_ms = atoi(argv[8]);
     if (a.width <= 0 || a.width > 320 || a.height <= 0 || a.height > 320 ||
         a.x < 0 || a.y < 0 || a.scale120 < 60 || a.scale120 > 720 || idle_ms <= 0) return 2;
@@ -294,6 +357,8 @@ int main(int argc, char **argv) {
             puts(visible ? "visible" : "hidden");
             if (!visible) {
                 a.pose[0] = 0;
+                a.next_background = 0;
+                background(&a, 0);
                 if (a.surface) reset(&a);
             }
         }
@@ -319,12 +384,7 @@ int main(int argc, char **argv) {
             while ((newline = memchr(pending, '\n', used))) {
                 size_t len = newline - pending;
                 pending[len] = 0;
-                if (a.awake && !a.locked && len && len < sizeof(a.pose) &&
-                    strspn(pending, "abcdefghijklmnopqrstuvwxyz0123456789_") == len &&
-                    strcmp(a.pose, pending)) {
-                    memcpy(a.pose, pending, len + 1);
-                    a.dirty = true;
-                }
+                command(&a, pending);
                 used -= len + 1;
                 memmove(pending, newline + 1, used);
             }
@@ -333,6 +393,7 @@ int main(int argc, char **argv) {
         if (fds[1].revents & (POLLHUP | POLLERR)) break;
     }
     reset(&a);
+    background(&a, 0);
     wl_display_flush(a.display);
     wl_display_disconnect(a.display);
     return 0;

@@ -8,8 +8,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fixed_release import (closure, expected, git, house_rows, load_json, match_profile, profile_db_path,
-                           profile_lock, require, select_manifest, write_blob)
+from fixed_release import (PROFILE_FORMAT, REVISION, closure, expected, git, house_rows, load_json, match_profile,
+                           profile_db_path, profile_lock, require, select_manifest, write_blob)
 from fixed_release_adopter import inventory
 from fixed_release_alpm import Transaction
 from fixed_release_apply import (apply, digest, install_signed_root, install_signed_runtime, owned, owned_tree,
@@ -26,6 +26,17 @@ CONFIG = Path("/etc/pacman.conf")
 MEDIA = Path("/var/lib/bros-install")
 MANIFEST = "core/update/fixed-release.json"
 DATA = "core/update/fixed-release-data"
+
+
+def require_factory_policy(policy):
+    """Shared admission check for erase media and the root-owned first boot."""
+    require(policy.get("root_hooks") is True, "The factory release must include system hooks.")
+    if not house_rows(policy):
+        # Sequence 3 and earlier did not authorize a stock factory bootstrap.
+        require(policy.get("format") == PROFILE_FORMAT and policy.get("revision") == REVISION
+                and type(policy.get("sequence")) is int and policy["sequence"] >= 4
+                and type(policy.get("minimum_base")) is int and 1 <= policy["minimum_base"] <= policy["sequence"],
+                "This release does not support a fresh fixed-package installation.")
 
 
 def package_setup(work, anchor, candidate, policy):
@@ -67,10 +78,10 @@ def package_setup(work, anchor, candidate, policy):
             permitted = {name: (row["version"], row["arch"]) for name, row in lexar.items()}
             require(actual == wanted | {name: value for name, value in permitted.items() if name in actual},
                     "The factory package inventory differs from the signed stock profile.")
-        require("welcome" in selected, "The BrOS factory image needs the signed Welcome profile.")
         pending = bound | {"channel": "stable", "selected": selected, "recovery": secrets.token_hex(32),
                            "pacman_conf_sha256": digest(CONFIG)}
-        record(bootstrap_path, {"candidate": candidate, "pending": pending})
+    require(pending["selected"] in (["welcome"], ["nvidia", "welcome"]),
+            "The factory inventory must match a signed Welcome profile without Steam.")
     require(all(pending.get(key) == value for key, value in bound.items()),
             "The authorized factory release differs from the signed release on the installer.")
     variant = select_manifest(policy, pending["selected"])
@@ -80,6 +91,8 @@ def package_setup(work, anchor, candidate, policy):
     for origin in variant["databases"]:
         path = profile_db_path(variant, origin)
         write_blob(work, commit, f"{DATA}/{path}", stage / f"{origin}.db", 16 * 1024**2)
+    if not bootstrap_path.exists():
+        record(bootstrap_path, {"candidate": candidate, "pending": pending})
     record(STATE / "policy.json", {"minimum_sequence": policy["sequence"]})
     record(pending_path, pending)
     routes = signed_app_routes(work, commit)
@@ -93,6 +106,37 @@ def package_setup(work, anchor, candidate, policy):
 
 
 def finish(work, candidate, uid):
+    import re
+    from fixed_release_recovery import EFI_GLOBAL, EFI_SEED, RAW_LIMINE, verify_changed_efi
+
+    def restart_choices(saved):
+        # Same EFI global namespace and choice set as verify_interrupted_boot.
+        # Firmware can renumber or remove entries when the USB is unplugged.
+        if observed["boot_id"] == saved["boot_id"]:
+            return saved
+        choice = re.compile(rf"Boot(?:Order|Next|[0-9a-fA-F]{{4}})-{EFI_GLOBAL}")
+        return ({k: v for k, v in saved.items() if not choice.fullmatch(k)} |
+                {k: v for k, v in observed.items() if choice.fullmatch(k)})
+
+    def check_factory_loaders():
+        secure = (root / f"sys/firmware/efi/efivars/SecureBoot-{EFI_GLOBAL}").read_bytes()[4:]
+        require(secure in (b"\0", b"\1"), "BrOS could not determine whether Secure Boot is on.")
+        if secure == b"\0":
+            require((root / "boot" / RAW_LIMINE).is_file(), "The installed raw Limine loader is missing.")
+            return
+        state = root / "var/lib/bros-secureboot"
+        esp = root / "boot"
+        for name, original in (("BROS-PC.CER", "machine.der"),
+                               ("EFI/BrOS/shimx64.efi", "vendor/shimx64.efi.signed"),
+                               ("EFI/BOOT/BOOTX64.EFI", "vendor/shimx64.efi.signed"),
+                               ("EFI/BrOS/mmx64.efi", "vendor/mmx64.efi.signed"),
+                               ("EFI/BOOT/mmx64.efi", "vendor/mmx64.efi.signed")):
+            entry = observed["boot"].get(name)
+            require(entry and entry[0] == "file" and entry[4] == digest(owned(state / original, file=True)),
+                    f"BrOS could not confirm the installed copy of {name}.")
+        for directory in ("EFI/BrOS", "EFI/BOOT"):
+            require((esp / directory / "grubx64.efi").is_file(), "A signed BrOS loader is missing.")
+
     pending_path = STATE / "pending.json"
     path = STATE / "journal.json"
     journal = load_json(owned(path, private=True, file=True).read_bytes())
@@ -107,20 +151,45 @@ def finish(work, candidate, uid):
     before_path = STATE / "factory-boot-before.json"
     observed = boot_evidence(root)
     if journal.get("root_hooks"):
-        require(boot_evidence_matches(observed, journal["post_boot"])
+        require(boot_evidence_matches(observed, restart_choices(journal["post_boot"]))
                 and active_evidence(root) == journal["active_evidence"],
                 "BrOS cannot verify the completed system and boot files from first login.")
     else:
-        if not before_path.exists():
-            record(before_path, {"boot": observed, "enrollment": loader_checkpoint(root / "boot")})
-        checkpoint = load_json(owned(before_path, private=True, file=True).read_bytes())
-        before, enrollment = checkpoint["boot"], checkpoint["enrollment"]
-        require(before["boot_id"] == observed["boot_id"],
-                "First boot was interrupted while configuring boot files. Reinstall from the BrOS image.")
-        install_signed_root(work, candidate["commit"], uid, repair_enrollment=enrollment["stale_raw"])
-        verify_root_hook_boot(root, before, verifier=Path("/usr/bin/sbverify"), loader_enrollment=enrollment)
+        interrupted = "First boot was interrupted while configuring boot files. Reinstall from the BrOS image."
+        resuming = before_path.exists()
+        if resuming:
+            checkpoint = load_json(owned(before_path, private=True, file=True).read_bytes())
+            before, enrollment = restart_choices(checkpoint["boot"]), checkpoint["enrollment"]
+            # A reboot gives the kernel a new UUID. The EFI loader can also
+            # rotate an existing 32-byte random seed. The recovery matcher
+            # checks both UUIDs and the seed's type, ownership, mode and size.
+            # All other evidence, including firmware variables, must match.
+            require(boot_evidence_matches(observed, before), interrupted)
+            require(loader_checkpoint(root / "boot") == enrollment, interrupted)
+        else:
+            check_factory_loaders()
+            before, enrollment = observed, loader_checkpoint(root / "boot")
+
+        # The installer already generated the splash, menu and initramfs and
+        # enrolled the loaders. Use the signed hooks' keep-boot mode even on
+        # the first attempt. A partial or complete replay thus has the same
+        # allowed boot state as an untouched install. Check unchanged loaders
+        # explicitly since verify_root_hook_boot normally checks changes only.
+        verifier = Path("/usr/bin/sbverify")
+        verify_changed_efi(root, set(enrollment["codes"]), verifier, checkpoint=enrollment)
+        if not resuming:
+            record(before_path, {"boot": before, "enrollment": enrollment})
+        install_signed_root(work, candidate["commit"], uid, keep_boot=True)
+        # Only project the restart differences already validated above into
+        # the same-boot verifier. Never replace or update the durable record.
+        baseline = before | {"boot_id": observed["boot_id"]}
+        if EFI_SEED in observed["boot"]:
+            baseline["boot"] = before["boot"] | {EFI_SEED: observed["boot"][EFI_SEED]}
+        verify_root_hook_boot(root, baseline, verifier=verifier, loader_enrollment=enrollment)
         os.sync()
-        record(path, journal | {"root_hooks": True, "post_boot": boot_evidence(root),
+        after = boot_evidence(root)
+        require(after == observed, interrupted)
+        record(path, journal | {"root_hooks": True, "post_boot": after,
                                 "active_evidence": active_evidence(root)})
     pending_path.unlink(missing_ok=True)
     before_path.unlink(missing_ok=True)
@@ -144,6 +213,7 @@ def seed_desktop(tag, commit, tag_object):
         require(prior == {"current": current}, "The desktop already has an update history.")
         update.git("update-ref", f"refs/hyprbro/fixed-baseline/{commit}", tag_object)
         update.save(update.RECORD, {"current": current})
+        update.flush_desktop()
 
 
 def main(args):
@@ -162,7 +232,7 @@ def main(args):
     candidate = {"tag": tag, "commit": commit, "tag_object": tag_object}
     if phase == "packages":
         policy = load_json(git(work, "show", f"{commit}:{MANIFEST}"))
-        require(policy.get("root_hooks") is True and bool(house_rows(policy)), "This is not a house-package release.")
+        require_factory_policy(policy)
         package_setup(work, anchor, candidate, policy)
     else:
         finish(work, candidate, int(uid))

@@ -39,6 +39,10 @@ def main():
         "bro get lock scene",
         "bro set wallpaper mode continuation",
         "bro set wallpaper continuation",
+        "bro set little bro height 72",
+        "bro set bruddy off",
+        "bro little bro hide",
+        "bro set little bro off",
     )
     invalid = (
         "bro lock set background prisim",
@@ -46,6 +50,8 @@ def main():
         "bro set lock prisim",
         "bro set loxk prism",
         "bro set sound volume 401",
+        "bro set bruddy height 72",
+        "bro bruddy hide",
     )
     assert all(current.valid(line) for line in valid)
     assert not any(current.valid(line) for line in invalid)
@@ -65,7 +71,7 @@ def main():
             TERM="xterm-256color", LANG="C.UTF-8", HYPRBRO_ROOT=str(ROOT),
             LINGO_NO_ANIM="1", LINGO_COLOR="truecolor",
         )
-        for invocation in (*valid[:2], valid[5], valid[7], invalid[0], invalid[1], invalid[-1]):
+        for invocation in (*valid[:2], valid[5], valid[7], *valid[-4:], invalid[0], invalid[1], *invalid[-3:]):
             screen, _, _ = drive(["zsh", "-i"], [invocation], cols=110, rows=14, env=env, settle=0.45)
             colors = set(re.findall(r"38;2;\d+;\d+;\d+", " ".join(foregrounds(screen, invocation))))
             assert len(colors) == (len(invocation) if invocation in valid else 0), (invocation, colors)

@@ -57,6 +57,8 @@ def render(cids: list[str], width: int | None = None, color: bool | None = None)
                 section = b["section"]
                 out += ["", p.c("accent2", "▌ " + section, True)]
             title = b.get("title") or ""
+            if cid == env.TOUR:
+                title, b = in_words(b)
             out.append("")
             if b.get("map") and b["kind"] in ("map", "live", "turn") and b["map"] not in ("*",):
                 out.append(p.dim(f"   [{b['map']}]"))
@@ -90,6 +92,15 @@ def render(cids: list[str], width: int | None = None, color: bool | None = None)
                 out.append("   " + p.dim("the bro way: ") + p.c("accent", b["bro"]))
     out.append("")
     return "\n".join(out)
+
+
+def in_words(b: dict) -> tuple[str, dict]:
+    """The house tour on paper: no practice panels, so it says what the real ones do."""
+    title = (b.get("title") or "").removeprefix("Your turn: ")
+    if b.get("press") and title == "press Enter":       # no shortcut of yours opens it: name the place
+        title = b["section"]
+    title = title[:1].upper() + title[1:]
+    return title, {**b, "body": b.get("text", b.get("body", "")), "done": b.get("done_text", b.get("done", ""))}
 
 
 def show(cids: list[str]) -> int:

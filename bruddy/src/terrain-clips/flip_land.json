@@ -1,0 +1,639 @@
+{
+ "name": "flip_land",
+ "_doc": "An impressive landing: a crouch, a real hop that rises above the takeoff edge with a beat at the apex, a tight tucked backflip (knees to chest, mittens on the shins) on the way down to a lower surface, a stuck landing that absorbs it, a small flourish (arms out low, chest up, level half-lids: composure, not attitude) and a nod. Earns the line 'Planned.' The engine's start is the upper contact, the end the landing.",
+ "base": "quarter",
+ "stage": "flip",
+ "duration": 2.2,
+ "flight": {
+  "launch_root_y": 36.0,
+  "catch_root_y": 31.0,
+  "overshoot": 14.0,
+  "apex": 13.0
+ },
+ "touchdown": 0.98,
+ "study_path": [
+  [
+   -50,
+   -40
+  ],
+  [
+   20,
+   0
+  ]
+ ],
+ "strip": [
+  0.0,
+  0.14,
+  0.26,
+  0.38,
+  0.48,
+  0.58,
+  0.68,
+  0.78,
+  0.88,
+  0.98,
+  1.06,
+  1.4
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 31.0,
+    "turn": 0.62,
+    "spine": 0,
+    "neck": 0,
+    "head": 0,
+    "arm_n": 4,
+    "elbow_n": 4,
+    "arm_f": -17,
+    "elbow_f": 20,
+    "leg_n": 2,
+    "knee_n": -4,
+    "leg_f": -3,
+    "knee_f": -4,
+    "plant_n": [
+     6.75,
+     3.0,
+     1
+    ],
+    "plant_f": [
+     -6.75,
+     3.0,
+     1
+    ],
+    "grip_n": [
+     0,
+     0,
+     0
+    ],
+    "grip_f": [
+     0,
+     0,
+     0
+    ],
+    "thigh_n": 1.0,
+    "thigh_f": 1.0,
+    "foot_n": 0,
+    "foot_f": 0,
+    "torso_sq": 1.0,
+    "squash": 1.0,
+    "gaze_x": 0.2,
+    "gaze_y": 0.0,
+    "eyes": "open",
+    "lid": 0.0,
+    "head_tuck": 0.0,
+    "off_x": 0.0,
+    "off_y": 0.0,
+    "root_rot": 0.0
+   }
+  },
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0
+   }
+  },
+  {
+   "t": 0.14,
+   "ease": "inout",
+   "set": {
+    "root_y": 25.0,
+    "spine": 14,
+    "neck": -6,
+    "arm_n": -40,
+    "elbow_n": 20,
+    "arm_f": -55,
+    "elbow_f": 20,
+    "squash": 0.95
+   }
+  },
+  {
+   "t": 0.24,
+   "ease": "linear",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 36.0,
+    "spine": 0,
+    "arm_n": 92,
+    "elbow_n": 10,
+    "arm_f": 84,
+    "elbow_f": 10,
+    "squash": 1.04,
+    "plant_n": [
+     6.75,
+     3.0,
+     1.0
+    ],
+    "plant_f": [
+     -6.75,
+     3.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 0.27,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     6.75,
+     7.0,
+     0.0
+    ],
+    "plant_f": [
+     -6.75,
+     7.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "t": 0.36,
+   "ease": "inout",
+   "set": {
+    "leg_n": 40,
+    "knee_n": -70,
+    "leg_f": 30,
+    "knee_f": -70,
+    "arm_n": 60,
+    "arm_f": 50,
+    "elbow_n": 30,
+    "elbow_f": 30,
+    "root_rot": 0.0,
+    "off_x": 0.0,
+    "off_y": 0.0,
+    "squash": 1.0
+   }
+  },
+  {
+   "t": 0.42,
+   "ease": "linear",
+   "set": {
+    "root_rot": -0.0,
+    "off_x": 0.0,
+    "off_y": 0.0,
+    "leg_n": 40.0,
+    "knee_n": -70.0,
+    "leg_f": 30.0,
+    "knee_f": -70.0,
+    "arm_n": 60.0,
+    "arm_f": 50.0,
+    "elbow_n": 30.0,
+    "elbow_f": 30.0,
+    "spine": 0.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.458,
+   "ease": "linear",
+   "set": {
+    "root_rot": -5.25,
+    "off_x": 1.46,
+    "off_y": 0.07,
+    "leg_n": 79.9,
+    "knee_n": -112.6,
+    "leg_f": 72.6,
+    "knee_f": -112.6,
+    "arm_n": 49.4,
+    "arm_f": 42.0,
+    "elbow_n": 67.2,
+    "elbow_f": 67.2,
+    "spine": 7.4,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.496,
+   "ease": "linear",
+   "set": {
+    "root_rot": -19.94,
+    "off_x": 5.46,
+    "off_y": 0.96,
+    "leg_n": 107.6,
+    "knee_n": -142.1,
+    "leg_f": 102.1,
+    "knee_f": -142.1,
+    "arm_n": 42.0,
+    "arm_f": 36.5,
+    "elbow_n": 93.1,
+    "elbow_f": 93.1,
+    "spine": 12.6,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.534,
+   "ease": "linear",
+   "set": {
+    "root_rot": -42.51,
+    "off_x": 10.81,
+    "off_y": 4.2,
+    "leg_n": 115.0,
+    "knee_n": -150.0,
+    "leg_f": 110.0,
+    "knee_f": -150.0,
+    "arm_n": 40.0,
+    "arm_f": 35.0,
+    "elbow_n": 100.0,
+    "elbow_f": 100.0,
+    "spine": 14.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.571,
+   "ease": "linear",
+   "set": {
+    "root_rot": -71.37,
+    "off_x": 15.16,
+    "off_y": 10.89,
+    "leg_n": 115.0,
+    "knee_n": -150.0,
+    "leg_f": 110.0,
+    "knee_f": -150.0,
+    "arm_n": 40.0,
+    "arm_f": 35.0,
+    "elbow_n": 100.0,
+    "elbow_f": 100.0,
+    "spine": 14.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.609,
+   "ease": "linear",
+   "set": {
+    "root_rot": -104.96,
+    "off_x": 15.46,
+    "off_y": 20.13,
+    "leg_n": 115.0,
+    "knee_n": -150.0,
+    "leg_f": 110.0,
+    "knee_f": -150.0,
+    "arm_n": 40.0,
+    "arm_f": 35.0,
+    "elbow_n": 100.0,
+    "elbow_f": 100.0,
+    "spine": 14.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.647,
+   "ease": "linear",
+   "set": {
+    "root_rot": -141.69,
+    "off_x": 9.92,
+    "off_y": 28.55,
+    "leg_n": 115.0,
+    "knee_n": -150.0,
+    "leg_f": 110.0,
+    "knee_f": -150.0,
+    "arm_n": 40.0,
+    "arm_f": 35.0,
+    "elbow_n": 100.0,
+    "elbow_f": 100.0,
+    "spine": 14.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.685,
+   "ease": "linear",
+   "set": {
+    "root_rot": -180.0,
+    "off_x": 0.0,
+    "off_y": 32.0,
+    "leg_n": 115.0,
+    "knee_n": -150.0,
+    "leg_f": 110.0,
+    "knee_f": -150.0,
+    "arm_n": 40.0,
+    "arm_f": 35.0,
+    "elbow_n": 100.0,
+    "elbow_f": 100.0,
+    "spine": 14.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.723,
+   "ease": "linear",
+   "set": {
+    "root_rot": -218.31,
+    "off_x": -9.92,
+    "off_y": 28.55,
+    "leg_n": 115.0,
+    "knee_n": -150.0,
+    "leg_f": 110.0,
+    "knee_f": -150.0,
+    "arm_n": 40.0,
+    "arm_f": 35.0,
+    "elbow_n": 100.0,
+    "elbow_f": 100.0,
+    "spine": 14.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.761,
+   "ease": "linear",
+   "set": {
+    "root_rot": -255.04,
+    "off_x": -15.46,
+    "off_y": 20.13,
+    "leg_n": 115.0,
+    "knee_n": -150.0,
+    "leg_f": 110.0,
+    "knee_f": -150.0,
+    "arm_n": 40.0,
+    "arm_f": 35.0,
+    "elbow_n": 100.0,
+    "elbow_f": 100.0,
+    "spine": 14.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.799,
+   "ease": "linear",
+   "set": {
+    "root_rot": -288.63,
+    "off_x": -15.16,
+    "off_y": 10.89,
+    "leg_n": 115.0,
+    "knee_n": -150.0,
+    "leg_f": 110.0,
+    "knee_f": -150.0,
+    "arm_n": 40.0,
+    "arm_f": 35.0,
+    "elbow_n": 100.0,
+    "elbow_f": 100.0,
+    "spine": 14.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.836,
+   "ease": "linear",
+   "set": {
+    "root_rot": -317.49,
+    "off_x": -10.81,
+    "off_y": 4.2,
+    "leg_n": 115.0,
+    "knee_n": -150.0,
+    "leg_f": 110.0,
+    "knee_f": -150.0,
+    "arm_n": 40.0,
+    "arm_f": 35.0,
+    "elbow_n": 100.0,
+    "elbow_f": 100.0,
+    "spine": 14.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.874,
+   "ease": "linear",
+   "set": {
+    "root_rot": -340.06,
+    "off_x": -5.46,
+    "off_y": 0.96,
+    "leg_n": 107.7,
+    "knee_n": -140.7,
+    "leg_f": 101.9,
+    "knee_f": -140.6,
+    "arm_n": 43.8,
+    "arm_f": 25.4,
+    "elbow_n": 92.6,
+    "elbow_f": 92.5,
+    "spine": 13.5,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 0.912,
+   "ease": "linear",
+   "set": {
+    "root_rot": -354.75,
+    "off_x": -1.46,
+    "off_y": 0.07,
+    "leg_n": 48.8,
+    "knee_n": -65.9,
+    "leg_f": 37.0,
+    "knee_f": -64.6,
+    "arm_n": 74.6,
+    "arm_f": -51.6,
+    "elbow_n": 33.2,
+    "elbow_f": 31.9,
+    "spine": 9.1,
+    "uarm_n": 1.1,
+    "farm_n": 1.1
+   }
+  },
+  {
+   "t": 0.94,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     6.75,
+     9.0,
+     0.0
+    ],
+    "plant_f": [
+     -6.75,
+     9.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "t": 0.95,
+   "ease": "linear",
+   "set": {
+    "root_rot": -360.0,
+    "off_x": -0.0,
+    "off_y": 0.0,
+    "leg_n": 8.0,
+    "knee_n": -14.0,
+    "leg_f": -8.0,
+    "knee_f": -12.0,
+    "arm_n": 96.0,
+    "arm_f": -105.0,
+    "elbow_n": -8.0,
+    "elbow_f": -10.0,
+    "spine": 6.0,
+    "uarm_n": 1.2,
+    "farm_n": 1.2
+   }
+  },
+  {
+   "t": 0.98,
+   "ease": "inout",
+   "set": {
+    "frame": 1.0
+   }
+  },
+  {
+   "t": 0.98,
+   "ease": "out",
+   "set": {
+    "root_x": 0.0,
+    "root_y": 31.0,
+    "plant_n": [
+     6.75,
+     3.0,
+     1.0
+    ],
+    "plant_f": [
+     -6.75,
+     3.0,
+     1.0
+    ],
+    "root_rot": -360.0,
+    "arm_n": 94,
+    "arm_f": -100
+   }
+  },
+  {
+   "t": 0.98,
+   "ease": "inout",
+   "set": {
+    "spine": 10,
+    "squash": 1.0
+   }
+  },
+  {
+   "t": 1.07,
+   "ease": "out",
+   "set": {
+    "root_y": 24.0,
+    "spine": 18,
+    "squash": 0.93,
+    "arm_n": 84,
+    "arm_f": -86,
+    "eyes": "open",
+    "lid": 0.2
+   }
+  },
+  {
+   "t": 1.27,
+   "ease": "inout",
+   "set": {
+    "root_y": 31.0,
+    "spine": -6,
+    "squash": 1.0,
+    "arm_n": 48,
+    "elbow_n": 10,
+    "arm_f": -50,
+    "elbow_f": 10,
+    "eyes": "half",
+    "lid": 0.4,
+    "head": 0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 1.57,
+   "ease": "inout",
+   "set": {
+    "arm_n": 50,
+    "arm_f": -52,
+    "spine": -6
+   }
+  },
+  {
+   "t": 1.77,
+   "ease": "inout",
+   "set": {
+    "arm_n": 4,
+    "elbow_n": 4,
+    "arm_f": -17,
+    "elbow_f": 20,
+    "spine": 0,
+    "head_tuck": 0.0
+   }
+  },
+  {
+   "t": 1.9,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 2.4,
+    "lid": 0.45
+   }
+  },
+  {
+   "t": 2.05,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 0.0,
+    "lid": 0.1,
+    "eyes": "open"
+   }
+  },
+  {
+   "t": 2.2,
+   "ease": "inout",
+   "set": {
+    "root_y": 31.0,
+    "head_tuck": 0.0
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.14,
+   "name": "crouch_low"
+  },
+  {
+   "t": 0.24,
+   "name": "toe_off",
+   "event": "jump"
+  },
+  {
+   "t": 0.69,
+   "name": "flip_over"
+  },
+  {
+   "t": 0.9,
+   "name": "tuck_open"
+  },
+  {
+   "t": 0.98,
+   "name": "land_feet",
+   "event": "land",
+   "data": {
+    "impact": 0.6
+   }
+  },
+  {
+   "t": 1.27,
+   "name": "flourish"
+  },
+  {
+   "t": 1.9,
+   "name": "nod"
+  }
+ ]
+}

@@ -4,8 +4,9 @@
 #   bro dropin status              what is installed, what the deck wants, anything pending
 #   bro dropin apply [--dry-run]   put the current deck on the boot screens (asks for sudo; --dry-run doesn't)
 #   bro dropin apply --uninstall   put the original boot screens back
-#   bro boot get                  read the effective boot settings as JSON
+#   bro boot get [KEY]            read one boot setting or show them all as JSON
 #   bro boot set KEY VALUE        change a setting, applying boot files when needed
+#   bro boot unset KEY            drop your saved value so the deck's (or the default) applies again
 #   bro boot spin KEY STYLE       play a splash or desktop entrance preview
 #   bro dropin acts                list the splash acts and which ones are in the shuffle
 #   bro dropin shuffle ACT,ACT...  choose the acts in rotation (or "all"); then: bro dropin apply
@@ -63,7 +64,7 @@ case "${1:-status}" in
             printf '  %-9s %s\n' "$a" "$mark"
         done
         exit 0 ;;
-    get | set | shuffle)
+    get | set | unset | shuffle)
         . "$comp/hooks/_common"
         dropin_guard_home
         exec "$PY" -B "$comp/lib/settings.py" "$@" ;;
@@ -129,6 +130,6 @@ case "${1:-status}" in
         d=${2:-$out/brand}
         "$PY" "$comp/brand/gen_brand.py" "$d" --deck "$HYPRBRO_DECK"
         exit 0 ;;
-    -h|--help|help) sed -n '2,14p' "$self"; exit 0 ;;
+    -h|--help|help) sed -n '2,15p' "$self"; exit 0 ;;
     *) bro_die "dropin: no such move: $1 (bro dropin help)" ;;
 esac

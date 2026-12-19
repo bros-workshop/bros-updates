@@ -2,7 +2,7 @@ import QtQuick
 import qs
 import "../Glyphs.js" as G
 
-// The closing card's "your setup": one row per big choice, the BrOS star where it matches Mike's pick.
+// The closing card's "your setup": one row per big choice, the BrOS star where it matches the recommendation.
 Column {
     id: sm
     property var items: []

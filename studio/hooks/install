@@ -6,5 +6,7 @@ bro_env_sane || bro_die 'studio: inconsistent home and XDG paths'
 if [[ ${1:-} == --uninstall ]]; then
     bro_unput_all
 else
-    bro_put "$HYPRBRO_ROOT/studio/share/bro-studio.desktop" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/bro-studio.desktop" 0644
+    for app in studio toggles hardware; do
+        bro_put "$HYPRBRO_ROOT/studio/share/bro-$app.desktop" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/bro-$app.desktop" 0644
+    done
 fi

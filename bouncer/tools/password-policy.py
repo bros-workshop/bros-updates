@@ -135,6 +135,11 @@ def change(args):
         return
 
     data = config_bytes()
+    # A Studio review covers both controls, including a wait that is dormant
+    # while lockout is disabled. Recheck after approval, under the writer lock.
+    reviewed = args.action == "set" and args.if_current is not None
+    if reviewed and effective(data) != args.if_current:
+        raise ValueError("The password policy changed. Review both choices again.")
     if {key for key, _ in entries(data)} & {b"even_deny_root", b"root_unlock_time"}:
         raise ValueError("The site policy locks root. Changing the shared try limit would also change root's policy.")
     if args.action == "set" or MANAGED in data.splitlines(keepends=True):
@@ -155,6 +160,8 @@ def change(args):
     sudo_staged = stage(SUDOERS, SUDO_RULE, 0o440)
     try:
         subprocess.run(["/usr/bin/visudo", "-cf", sudo_staged], check=True, stdout=subprocess.DEVNULL)
+        if reviewed and config_bytes() != data:
+            raise ValueError("The password policy changed. Review both choices again.")
         mode = stat.S_IMODE(conf_info.st_mode) if conf_info else 0o644
         gid = conf_info.st_gid if conf_info else 0
         if not original and not absent:
@@ -179,23 +186,49 @@ def normalize(parser, key, value):
     return choices[normalized]
 
 
+def prior(parser, key, value):
+    # An administrator may already have a custom value. It can guard a
+    # reviewed edit without making it an offered setting or a writable value.
+    limit = 65535 if key == "tries" else 604800
+    if re.fullmatch(r"[0-9]{1,6}", value) and int(value) <= limit:
+        return int(value)
+    return normalize(parser, key, value)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("install")
     sub.add_parser("uninstall")
     sub.add_parser("status")
-    for name in ("get", "set", "normalize"):
+    for name in ("get", "set", "normalize", "prepare"):
         action = sub.add_parser(name)
         action.add_argument("key", choices=("tries", "lockout"))
         if name != "get":
             action.add_argument("value", nargs="+")
+            action.add_argument("--if-current", nargs=2, metavar=("TRIES", "WAIT"),
+                                help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
-        if args.action in ("set", "normalize"):
+        if args.action in ("set", "normalize", "prepare"):
             args.value = normalize(parser, args.key, " ".join(args.value))
+            if args.if_current is not None:
+                tries, wait = args.if_current
+                args.if_current = (prior(parser, "tries", tries),
+                                   prior(parser, "lockout", wait))
         if args.action == "normalize":
             print(args.value)
+        elif args.action == "prepare":
+            # Older callers have no Studio snapshot. Pin what can be read
+            # before asking for permission, keeping an explicit review intact.
+            expected = args.if_current
+            if expected is None:
+                try:
+                    expected = effective(config_bytes())
+                except PermissionError:
+                    # Local site policy may reserve even reads for root.
+                    expected = ()
+            print(args.value, *expected)
         elif args.action in ("status", "get"):
             values = setting_values(config_bytes())
             print(json.dumps({f"password.{key}": value for key, value in values.items()})

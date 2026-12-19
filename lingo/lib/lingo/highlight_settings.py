@@ -5,6 +5,7 @@ import math
 import re
 
 from . import setting_catalog as sc, settings
+from .env import products
 
 
 @lru_cache(maxsize=1)
@@ -40,12 +41,14 @@ def rules():
                 if len(possible) == 1:
                     keys[f"{verb} {area} {name}"] = next(iter(possible))
     shorts = {tokens for tokens, candidates in short_candidates.items() if len(candidates) == 1}
+    shorts |= {("set", products.PET_COMMAND, value) for value in ("on", "off")}
     return area_aliases, keys, shorts, domains
 
 
 def recognized(words):
     """True/False for setting invocations. None lets unknown areas reach sentence grammar."""
     verb, *argv = words
+    argv = products.setting_args(argv)
     if not argv or argv in (["-h"], ["--help"]):
         return True
     area_aliases, keys, shorts, domains = rules()
@@ -81,7 +84,9 @@ def zsh_rules():
     """Associative tables computed once at shell startup, never during a redraw."""
     from shlex import quote
     areas, keys, shorts, domains = rules()
-    tables = {"area": areas, "key": keys, "short": {" ".join(x): "1" for x in shorts},
+    names = {name: " ".join(products.setting_args(name.split()))
+             for name in (*products.PET_SPELLINGS, *products.spellings(products.TUTORIAL_GUIDE))}
+    tables = {"name": names, "area": areas, "key": keys, "short": {" ".join(x): "1" for x in shorts},
               "kind": {}, "bounds": {}, "enum": {}, "alias": {}}
     for key, (kind, low, high, options, aliases) in domains.items():
         tables["kind"][key] = kind

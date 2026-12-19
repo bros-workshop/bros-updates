@@ -61,6 +61,8 @@ def header(p: term.Paint, title: str, icon: str = "", width: int | None = None, 
 
 def keycaps(p: term.Paint, chord: str, color: str | None = None) -> str:
     """'SUPER + CTRL + B' -> chips (color: the cap text color, default the accent)."""
+    if chord == "No shortcut":
+        return p.dim(chord)
     parts = [x.strip() for x in chord.split("+")] if "+" in chord and not chord.endswith("+") else [chord]
     caps = []
     for k in parts:

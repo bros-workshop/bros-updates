@@ -53,6 +53,8 @@ $(BUILD)/proto/%.o: $(BUILD)/proto/%-protocol.c $(PROTO_H)
 $(BUILD)/common/%.o: src/common/%.c $(HDR)
 	@mkdir -p $(BUILD)/common
 	$(CC) $(CFLAGS) $(BASE) -c -o $@ $<
+$(BUILD)/zone/render.o: ../showoff/tools/film_frame.h
+
 $(BUILD)/zone/%.o: src/zone/%.c $(HDR)
 	@mkdir -p $(BUILD)/zone
 	$(CC) $(CFLAGS) $(BASE) -c -o $@ $<
@@ -80,7 +82,17 @@ $(BUILD)/zone/nightmarket.o: $(BOUNCER)/src/show.h
 $(BUILD)/hyprbro-zone: $(OBJ) $(BUILD)/lock.o
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-test: $(BUILD)/hyprbro-zone
+$(BUILD)/test/lid: test/lid.c src/zone/watch.c $(HDR) $(BUILD)/common/util.o $(BUILD)/zone/conf.o $(PROTOS:%=$(BUILD)/proto/%.o)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(BASE) -ffunction-sections -Wl,--gc-sections -o $@ $< $(filter %.o,$^) $(LDLIBS)
+
+test-lid: $(BUILD)/test/lid
+	@"$(CURDIR)/../tools/testguard" check
+	timeout 15 dbus-run-session -- python3 -I test/lid.py $<
+
+.PHONY: test-lid
+
+test: $(BUILD)/hyprbro-zone test-lid
 	@"$(CURDIR)/../tools/testguard" check
 	bash test/timings.sh
 	python3 -I test/locker.py

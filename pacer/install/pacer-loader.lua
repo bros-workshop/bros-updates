@@ -100,6 +100,14 @@ local function decide(o)
     local sig = os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
     if not sig or sig == "" then return "missing", false end
 
+    -- The BrOS fragment uses the desktop crash guard. A second remembered
+    -- "skipped" decision here used to survive even an explicit bro unbail.
+    -- Preserve file/version checks and leave standalone installations alone.
+    if o.managed then
+        if not exists(o.so) then return "missing", false end
+        if not minorListed(o.prefix .. "/tested-minors", minorOf(hl.version())) then return "untested", false end
+        return "loaded", false
+    end
     local line = readLine(o.marker)
     local state, owner = nil, nil
     if line then state, owner = line:match("^(%S+) (%S+)$") end
@@ -135,6 +143,7 @@ end
 local function setup(opts)
     opts = opts or {}
     local o = {}
+    o.managed = opts.managed == true
     o.prefix   = opts.prefix or (HOME .. "/.local/lib/hypr-pacer")
     -- `current` (written by make install) names the per-build copy; see the Makefile
     local cur  = readLine(o.prefix .. "/current")

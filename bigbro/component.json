@@ -1,0 +1,8 @@
+{
+  "name": "bigbro",
+  "title": "Big Bro",
+  "description": "See live readings and investigate what your desktop is doing.",
+  "order": 97,
+  "pacman": ["python", "quickshell", "qt6-declarative", "qt6-base", "gcc", "pkgconf", "mesa", "libglvnd"],
+  "optional": true
+}

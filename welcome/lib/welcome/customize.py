@@ -1,4 +1,4 @@
-"""Shared readers and argv templates for HyprBro Customize contract 1."""
+"""Shared readers and argv templates for HyprBro Customize contracts 1 and 2."""
 from __future__ import annotations
 
 import json
@@ -14,7 +14,7 @@ def read_pages(directories: list[Path]) -> dict[str, tuple[dict, Path]]:
     for directory in directories:
         for path in sorted(directory.glob("*.json")):
             page = env.read_json(path)
-            if not isinstance(page, dict) or page.get("contract") != 1:
+            if not isinstance(page, dict) or page.get("contract") not in (1, 2):
                 continue
             page_id = page.get("id") or path.stem
             if isinstance(page_id, str) and isinstance(page.get("sections"), list):

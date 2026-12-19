@@ -34,6 +34,7 @@ cat >"$W/root/probe/hooks/send" <<EOF
 #!/bin/sh
 echo "\$1 \$HYPRBRO_SEND" >>"$W/probe.log"
 [ ! -e "$W/fail-probe" ] || exit 23
+[ ! -e "$W/fail-chill" ] || [ "\$1" != chill ] || exit 24
 EOF
 chmod +x "$W/root/probe/hooks/send"
 export HYPRBRO_ROOT="$W/root"
@@ -42,6 +43,14 @@ mkdir -p "$HOME/.local/state/hyprbro/installed"
 for c in core longboard send probe; do echo "time=test" >"$HOME/.local/state/hyprbro/installed/$c"; done
 BS="$W/root/send/bin/bro-send"
 st() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2]))' "$HOME/.local/state/hyprbro/send.json" "$1" 2>/dev/null; }
+desktop_power() {
+    python3 -c 'import json, sys
+data = json.load(open(sys.argv[1]))
+assert set(data) == {"on_ac", "level", "mode", "game", "power_saver"}
+assert data["on_ac"] is (sys.argv[2] == "connected")
+assert data["power_saver"] is (sys.argv[3] == "saver")
+' "$HOME/.local/state/hyprbro/send-desktop.json" "$1" "${2:-normal}"
+}
 wait_level() { # LEVEL TIMEOUT_S
     local i
     for i in $(seq 1 "$(python3 -c "print(int($2*20))")"); do [ "$(st level)" = "$1" ] && return 0; sleep 0.05; done
@@ -60,6 +69,8 @@ t_cli() {
     "$BS" chill >/dev/null 2>&1
     check "pin chill writes state" [ "$(cat "$HOME/.local/state/hyprbro/send")" = chill ]
     check "pin file" [ "$(cat "$HOME/.local/state/hyprbro/send.pin")" = chill ]
+    if "$BS" hold locked-in 1 >/dev/null 2>&1; then no "timer without a watcher"; else ok "no timer without a watcher"; fi
+    check "failed timer keeps the pin" [ "$(st level)" = chill ]
     check "probe hook got chill" grep -q '^chill chill$' "$W/probe.log"
     check "send fragment written: chill = deck blur at 3 passes (5x3)" grep -q '"decoration.blur.passes", 3' "$HOME/.config/hypr/hyprbro/80-send.lua"
     check "chill keeps the deck's blur size, glow range, motion blur" bash -c "grep -q '\"decoration.blur.size\", 5' '$HOME/.config/hypr/hyprbro/80-send.lua' && grep -q '\"decoration.glow.range\", 14' '$HOME/.config/hypr/hyprbro/80-send.lua' && grep -q '\"decoration.motion_blur.enabled\", true' '$HOME/.config/hypr/hyprbro/80-send.lua'"
@@ -99,6 +110,7 @@ t_cli() {
     n=$(wc -l <"$W/probe.log")
     "$BS" full-send >/dev/null 2>&1
     check "bailed: level recorded" [ "$(st level)" = full-send ]
+    check "pinned full-send on battery allows small desktop animations" desktop_power disconnected
     check "bailed: no hooks run" [ "$(wc -l <"$W/probe.log")" -eq "$n" ]
     rm -f "$HOME/.local/state/hyprbro/bailed"
     "$BS" auto >/dev/null 2>&1
@@ -278,10 +290,21 @@ t_daemon() {
     start_daemon
     check "daemon started and follows fake Hyprland" grep -q "following Hyprland" "$W/sendd.log"
     check "start on battery -> chill" wait_level chill 3
+    check "desktop reports battery power" desktop_power disconnected saver
     set_ac 1; uevent
     sleep 0.3
     check "AC plug is debounced (still chill at 0.3 s)" [ "$(st level)" = chill ]
     check "AC held -> full-send" wait_level full-send 3
+    check "desktop reports external power" desktop_power connected
+    check "Chill runs on a real deadline" "$BS" hold chill 2
+    check "the timer is separate from the saved pin" test ! -e "$HOME/.local/state/hyprbro/send.pin"
+    check "status includes the deadline" test "$(st until)" -gt "$(date +%s)"
+    check "end the timer early" "$BS" resume
+    check "automatic with no pin returns to the charger" [ "$(st level)/$(st mode)" = full-send/auto ]
+    touch "$W/fail-chill"
+    if "$BS" hold chill 2 >/dev/null 2>&1; then no "failed hook reported success"; else ok "report the failed hook"; fi
+    rm "$W/fail-chill"
+    check "failed hook restores the automatic level" [ "$(st level)/$(st mode)/$(st until)" = full-send/auto/None ]
     # flap: unplug and replug inside the debounce window -> no change
     # the previous switch logs its line after its hooks finished: wait for it before starting the flap
     for _ in $(seq 1 60); do grep -q 'level chill -> full-send' "$W/sendd.log" && break; sleep 0.05; done
@@ -293,6 +316,7 @@ t_daemon() {
     echo '[{"class":"steam_app_1091500","title":"Cyber","mapped":true,"pid":-1,"fullscreen":2,"contentType":"none","workspace":{"id":5,"name":"gaming"}}]' >"$W/clients.json"
     ev "openwindow>>5a5a,5,steam_app_1091500,Cyber"
     check "game opens -> locked-in fast (<1 s)" wait_level locked-in 1
+    check "desktop drops game titles and keeps power" desktop_power connected
     check "why names the game" bash -c "'$BS' status | grep -q steam_app_1091500"
     # the game's launcher window closes but the game stays: still locked-in
     ev "closewindow>>1234"
@@ -324,6 +348,25 @@ t_daemon() {
     echo '[{"class":"gamescope","title":"g","mapped":true,"pid":-1,"fullscreen":0,"contentType":"none","workspace":{"id":1,"name":"1"}}]' >"$W/clients.json"
     ev "openwindow>>aa,1,gamescope,g"; sleep 0.6
     check "pinned chill: a game does not override the pin" [ "$(st level)" = chill ]
+    check "hold over a saved pin" "$BS" hold full-send 2
+    check "a timer leaves the earlier pin on disk" grep -qx chill "$HOME/.local/state/hyprbro/send.pin"
+    check "a manual pin wins, even at the same level" "$BS" full-send
+    check "timer canceled" [ "$(st until)" = None ]
+    check "ending that timer cannot undo the manual choice" "$BS" resume
+    check "still pinned" [ "$(st level)/$(st mode)" = full-send/pinned ]
+    "$BS" chill >/dev/null 2>&1
+    # A short absolute deadline exercises the same request and timerfd as a one-minute hold.
+    check "arm a short hold on the live watcher" python3 -IB - "$send/lib" <<'PY'
+import sys, time
+sys.path.insert(0, sys.argv[1])
+from send import choice
+end = time.monotonic() + 4
+while not choice.ready(choice.current()) and time.monotonic() < end:
+    time.sleep(.05)
+choice.change(choice.current(), "chill", held="locked-in", until=int(time.time()) + 3)
+PY
+    check "temporary level applied" [ "$(st level)" = locked-in ]
+    check "deadline returns to saved Chill during a game" wait_level chill 4
     : >"$W/probe.log"
     check "installer reconciles with daemon running" "$send/libexec/reconcile"
     check "hooks finished before reconcile returned" grep -qx 'chill chill' "$W/probe.log"

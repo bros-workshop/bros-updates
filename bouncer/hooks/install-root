@@ -11,6 +11,7 @@ for a in "$@"; do
     case "$a" in --dry-run) DRY=1 ;; --uninstall) UNINSTALL=1 ;; *) echo "install-root: unknown option $a" >&2; exit 64 ;; esac
 done
 dst=/etc/pam.d/hyprbro-bouncer
+if [ "$DRY" = 0 ]; then /usr/bin/python3 -IB "$comp/../core/lib/root_guard.py" || exit 1; fi
 bak=/var/lib/hyprbro/backup/bouncer
 run() { if [ $DRY = 1 ]; then echo "would run: $*"; else "$@"; fi; }
 # Write and check a complete file beside its destination before publishing it.
@@ -25,9 +26,31 @@ publish() (
 )
 if [ $DRY = 0 ] && [ "$(id -u)" != 0 ]; then echo "bouncer install-root: must run as root (or --dry-run)" >&2; exit 1; fi
 [ -f /etc/pam.d/login ] || [ -f /usr/lib/pam.d/login ] || { echo "bouncer install-root: no 'login' PAM service here; nothing done" >&2; exit 1; }
+# Hyprland reads /usr/share/hypr before /usr/local/share. Keep the two
+# originals and the post-transaction hook outside the package's file set.
+art=/usr/local/share/bros-lock
+hook=/etc/pacman.d/hooks/98-bros-lock.hook
+install_art() {
+    run mkdir -p -- "$art" "${hook%/*}"
+    # If a package replaced our art while the hook was absent, preserve
+    # its new original before updating the BrOS copies.
+    local mode=install file
+    if [[ -x $art/refresh ]]; then
+        run "$art/refresh"
+        mode=upgrade
+    fi
+    for file in lockdead.png lockdead2.png; do
+        publish "$art/$file" install -m 0644 -- "$comp/recovery/$file"
+    done
+    publish "$art/refresh" install -m 0755 -- "$comp/recovery/refresh"
+    publish "$hook" install -m 0644 -- "$comp/recovery/${hook##*/}"
+    run "$art/refresh" "$mode"
+}
 policy="$comp/tools/password-policy.py"
 if [ $UNINSTALL = 1 ]; then
     run "$policy" uninstall
+    if [[ -x $art/refresh ]]; then run "$art/refresh" remove; fi
+    run rm -f -- "$hook" "$art/refresh" "$art/lockdead.png" "$art/lockdead2.png"
     if [[ -e $bak/hyprbro-bouncer.orig || -L $bak/hyprbro-bouncer.orig ]]; then
         publish "$dst" cp -aT -- "$bak/hyprbro-bouncer.orig"
         echo "bouncer: original PAM service restored"
@@ -41,6 +64,7 @@ run "$policy" install
 if [[ -e $dst || -L $dst ]]; then
     if [[ ! -L $dst ]] && cmp -s "$comp/pam/hyprbro-bouncer" "$dst"; then
         if [[ $(stat -c '%a %u %g' -- "$dst") == '644 0 0' ]]; then
+            install_art
             echo "bouncer: PAM service $dst is current"
             exit 0
         fi
@@ -50,4 +74,5 @@ if [[ -e $dst || -L $dst ]]; then
     fi
 fi
 publish "$dst" install -m 0644 -- "$comp/pam/hyprbro-bouncer"
+install_art
 echo "bouncer: PAM service $dst installed"

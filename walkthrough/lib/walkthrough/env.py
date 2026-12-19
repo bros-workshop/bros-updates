@@ -13,7 +13,9 @@ COMP = HERE.parents[2]                                 # <root>/walkthrough
 ROOT = Path(os.environ.get("HYPRBRO_ROOT") or COMP.parent)
 DATA = COMP / "data"
 UI = COMP / "ui"
-CHAPTERS = ["files", "terminal", "fixing"]
+CHAPTERS = ["files", "terminal", "fixing"]             # Linux 101: played in a row, remembers where you stopped
+TOUR = "house"                                         # Show Me Around: optional, on its own, keeps no place
+ALL = [TOUR, *CHAPTERS]                                # every chapter, in the order people see them listed
 
 
 def home() -> Path:

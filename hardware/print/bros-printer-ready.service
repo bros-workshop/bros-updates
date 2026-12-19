@@ -1,0 +1,10 @@
+[Unit]
+Description=Set up attached USB printers
+PartOf=graphical-session.target
+ConditionDirectoryNotEmpty=/dev/bros-printers
+ConditionPathExists=!%t/hyprbro/bouncer.sock
+
+[Service]
+Type=exec
+RuntimeMaxSec=90
+ExecStart=/usr/bin/python3 -IB %h/.local/lib/hyprbro/release/current/hardware/lib/printer_ready.py

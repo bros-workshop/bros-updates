@@ -32,7 +32,10 @@ if [ "${1:-}" = --update-timer ]; then
     exit
 fi
 
+portal_dir="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal"
+bro_test_fence "$portal_dir/hyprland-portals.conf"
 if [ "${1:-}" = --uninstall ]; then
+    python3 -IB "$HYPRBRO_ROOT/core/lib/print_preference.py" "$portal_dir" --uninstall
     if bro_live_ok && [ -z "${HYPRBRO_STAGED_UPDATE:-}" ] && [ "${HYPRBRO_NO_SYSTEMCTL:-0}" != 1 ] &&
         [ -f "$HYPRBRO_CONFIG/updates/config.json" ] && jq -e '.auto == true' "$HYPRBRO_CONFIG/updates/config.json" >/dev/null; then
         bro_run systemctl --user disable --now hyprbro-update.timer || true
@@ -45,6 +48,30 @@ if [ "${1:-}" = --uninstall ]; then
     exit 0
 fi
 
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+for unit in bros-print.{path,service} bros-printer-{ready,network}.{path,service}; do
+    bro_put "$HYPRBRO_ROOT/hardware/print/$unit" "$units/$unit"
+done
+for unit in bros-print.path bros-printer-{ready,network}.{path,service}; do
+    bro_put_link "../$unit" "$units/graphical-session.target.wants/$unit"
+done
+
+# The root printing hook registers the Print-only interface. Activation and
+# preferences belong to the user, with the normal release/current indirection.
+dispatcher="$HYPRBRO_LIB/session/print_portal.py"
+bro_put "$HYPRBRO_ROOT/hardware/lib/print_portal.py" "$dispatcher"
+service=org.freedesktop.impl.portal.desktop.bros.service
+python3 -IB - "$HYPRBRO_ROOT/hardware/print/$service.in" "$dispatcher" "$(bro_release_root)" <<'PYTHON' |
+import shlex, sys
+from pathlib import Path
+template, dispatcher, release = sys.argv[1:]
+command = shlex.join([dispatcher, release]).replace("\\", "\\\\")
+print(Path(template).read_text().replace("@COMMAND@", command), end="")
+PYTHON
+    bro_put_text "${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/$service"
+bro_mkdir "$portal_dir"
+python3 -IB "$HYPRBRO_ROOT/core/lib/print_preference.py" "$portal_dir"
+
 # --- bro on PATH + where the repo is
 # the `bro` on your PATH runs the release (committed code, docs/COMPONENTS.md §10); `bro dev …` runs the checkout
 bro_put_link "$(bro_release_root)/bin/bro" "$HOME/.local/bin/bro"
@@ -53,6 +80,24 @@ session_path="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d/90-hyprbro-path"
 if [ ! -e "$session_path" ] && [ ! -L "$session_path" ]; then
     bro_put "$HYPRBRO_ROOT/core/session/90-hyprbro-path" "$session_path"
 fi
+# A private PATH entry lets the compositor find the BrOS dialog without
+# replacing a package file or a personal executable in ~/.local/bin.
+dialogs="$HYPRBRO_LIB/session"
+bro_put "$HYPRBRO_ROOT/core/session/wallpaper.py" "$dialogs/wallpaper.py"
+bro_put "$HYPRBRO_ROOT/core/session/hyprland-dialog" "$dialogs/hyprland-dialog" 0755
+{
+    printf 'export BROS_SESSION_GUARD=%q\n' "$H/hyprbro.lua"
+    printf 'bros_dialogs=%q\n' "$dialogs"
+    cat <<'ENV'
+case ":${PATH:-}:" in
+    *":$bros_dialogs:"*) ;;
+    *) export PATH="$bros_dialogs${PATH:+:$PATH}" ;;
+esac
+BROS_WALLPAPER=$(python3 -ISB "$bros_dialogs/wallpaper.py" 2>/dev/null) || BROS_WALLPAPER=
+export BROS_WALLPAPER
+unset bros_dialogs
+ENV
+} | bro_put_text "$(dirname "$session_path")/91-bros-dialogs"
 printf 'root=%s\nrepo=%s\nbro=%s\nlib=%s\nadopted=%s\n' "$(bro_release_root)" "$(bro_repo)" "$HOME/.local/bin/bro" "$HYPRBRO_LIB" "${HYPRBRO_ADOPT:-0}" |
     bro_put_text "$HYPRBRO_CONFIG/env"
 
@@ -62,7 +107,14 @@ if [ -f "$HYPRBRO_CONFIG/updates/config.json" ] &&
 fi
 
 bro_put "$HYPRBRO_ROOT/core/customize/updates.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/updates.json"
+bro_put "$HYPRBRO_ROOT/core/customize/privacy.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/privacy.json"
 bro_put "$HYPRBRO_ROOT/core/customize/workspaces.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/workspaces.json"
+
+# Mask the package prompt per user. Leave personal XDG overrides alone.
+snapshot_notice="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/limine-restore-notify.desktop"
+if [[ ! -e $snapshot_notice && ! -L $snapshot_notice ]]; then
+    printf '[Desktop Entry]\nType=Application\nName=BrOS saved copy\nHidden=true\n' | bro_put_text "$snapshot_notice"
+fi
 
 # --- loader + dirs
 bro_put "$src/hyprbro.lua" "$H/hyprbro.lua"
@@ -77,8 +129,49 @@ rm -f "$HYPRBRO_STATE/reload/pending"
 
 # --- base config (not when adopting: then your own config/ stays exactly as it is)
 if [ "${HYPRBRO_ADOPT:-0}" != 1 ]; then
-    for f in "$src"/config/*.lua "$src"/scripts/*.py "$src"/shaders/*.frag "$src/search.toml" "$src/xdph.conf"; do
+    # Shortcuts first, before any base file is copied: snapshot what is there, convert a format 1 overrides file, carry
+    # a hand-edited binds.lua over to overrides and local/ (so bro_put below installs the shipped one), and move the
+    # profile onto a new default-map edition when one ships. One journaled step: on any error everything stays as it
+    # was and `bro shortcuts` says why. It never fails the install. (core/lib/shortcut_migrate.py, docs: its header)
+    comps=$(bro_installed_components 2>/dev/null | sed 's#.*/##' | paste -sd, -) || comps=""
+    # Track only a new profile's generated map. An old map and its edits belong to the user.
+    _bro_mkdirs "$H/config"
+    overrides="$H/config/shortcuts-overrides.lua"
+    keys_ready=1
+    if ! python3 -I "$HYPRBRO_ROOT/core/lib/shortcut_migrate.py" upgrade --hypr "$H" --state "$HYPRBRO_STATE" \
+        --release-root "$HYPRBRO_ROOT" --components "$comps" --report-deferred; then
+        keys_ready=0
+        bro_warn "your shortcut update is on hold"
+    elif [[ -f $overrides && ! -L $overrides ]] &&
+        fresh=$(jq -er '.fresh_sha256 // empty' "$HYPRBRO_STATE/shortcuts/profile.json" 2>/dev/null) &&
+        [[ $fresh == "$(_bro_sha "$overrides")" ]]; then
+        _bro_manifest_set "$fresh" file "$overrides"
+    fi
+    # (the data files first: a reload that lands mid-update must find them next to the new registry)
+    for f in "$src"/config/*.json "$src"/config/*.lua "$src"/scripts/*.py "$src"/shaders/*.frag "$src/search.toml" "$src/xdph.conf"; do
         rel="${f#"$src"/}"
+        # A failed conversion must not install a different map through this second path.
+        # Existing registries keep working as a set. Missing support files are still supplied.
+        if [[ $keys_ready == 0 && $rel == config/shortcut* ]]; then
+            if [[ $rel == config/shortcut-editions.json || -e "$H/$rel" || -L "$H/$rel" ]]; then
+                continue
+            fi
+        fi
+        if [[ $rel == config/binds.lua && ( -e "$H/$rel" || -L "$H/$rel" ) ]]; then
+            base="$H/$rel"
+            prior=$(_bro_manifest_get "$base" || :)
+            # A personal base without an install receipt is active configuration. bro_put
+            # normally backs up and replaces it. Offer the candidate without taking ownership.
+            if [[ $keys_ready == 0 || -L "$base" || -z "$prior" || $prior == - ]]; then
+                if [[ ! -e "$base.hyprbro-new" && ! -L "$base.hyprbro-new" ]]; then
+                    bro_test_fence "$base.hyprbro-new"
+                    cp -nT -- "$f" "$base.hyprbro-new" ||
+                        bro_warn "could not put the new defaults beside your shortcut file"
+                fi
+                bro_warn "kept your shortcut files in place. Say 'bro shortcuts' for details"
+                continue
+            fi
+        fi
         bro_put "$f" "$H/$rel"
     done
     # baseline shell config, only when there is none (the topshelf component owns the bar later)

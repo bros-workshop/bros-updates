@@ -62,6 +62,7 @@
 #include <wayland-client.h>
 #include <wayland-egl.h>
 
+#include "ext-idle-notify-v1-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
@@ -1624,9 +1625,37 @@ static const struct wl_output_listener output_listener = {
 
 static bool geometry_dirty = true;
 
+// The compositor knows about input even when our last surface is gone.
+// v2 ignores video inhibitors. On older compositors keep the old poll.
+static struct wl_seat *idle_seat;
+static struct ext_idle_notifier_v1 *idle_notifier;
+static struct ext_idle_notification_v1 *idle_watch;
+static uint32_t seat_name, notifier_name;
+static bool input_idle, sample_now;
+
+static void input_stopped(void *data, struct ext_idle_notification_v1 *watch) {
+    input_idle = true;
+    sample_now = true;  // take the final sample before parking
+}
+
+static void input_resumed(void *data, struct ext_idle_notification_v1 *watch) {
+    input_idle = false;
+    sample_now = true;
+}
+
+static const struct ext_idle_notification_v1_listener input_listener = {
+    .idled = input_stopped, .resumed = input_resumed,
+};
+
 static void registry_global(void *data, struct wl_registry *r, uint32_t name, const char *iface, uint32_t version) {
     (void)data;
-    if (!strcmp(iface, wl_compositor_interface.name)) {
+    if (!idle_seat && !strcmp(iface, wl_seat_interface.name)) {
+        seat_name = name;
+        idle_seat = wl_registry_bind(r, name, &wl_seat_interface, 1);
+    } else if (!idle_notifier && version >= 2 && !strcmp(iface, ext_idle_notifier_v1_interface.name)) {
+        notifier_name = name;
+        idle_notifier = wl_registry_bind(r, name, &ext_idle_notifier_v1_interface, 2);
+    } else if (!strcmp(iface, wl_compositor_interface.name)) {
         compositor = wl_registry_bind(r, name, &wl_compositor_interface, version < 4 ? version : 4);
     } else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) {
         layer_shell = wl_registry_bind(r, name, &zwlr_layer_shell_v1_interface, 1);
@@ -1650,9 +1679,27 @@ static void registry_global(void *data, struct wl_registry *r, uint32_t name, co
         wl_list_insert(&outputs, &o->link);
         geometry_dirty = true;
     }
+    if (!idle_watch && idle_seat && idle_notifier) {
+        idle_watch = ext_idle_notifier_v1_get_input_idle_notification(idle_notifier, 150, idle_seat);
+        ext_idle_notification_v1_add_listener(idle_watch, &input_listener, NULL);
+    }
 }
 
 static void registry_remove(void *data, struct wl_registry *r, uint32_t name) {
+    if (name == seat_name || name == notifier_name) {
+        if (idle_watch) ext_idle_notification_v1_destroy(idle_watch);
+        idle_watch = NULL;
+        input_idle = false;
+        if (name == seat_name) {
+            wl_seat_destroy(idle_seat);
+            idle_seat = NULL;
+            seat_name = 0;
+        } else {
+            ext_idle_notifier_v1_destroy(idle_notifier);
+            idle_notifier = NULL;
+            notifier_name = 0;
+        }
+    }
     (void)data; (void)r;
     struct output *o, *tmp;
     wl_list_for_each_safe(o, tmp, &outputs, link) {
@@ -2822,6 +2869,14 @@ int main(int argc, char **argv) {
         fprintf(stderr, "cursor-fluid: needs Hyprland (HYPRLAND_INSTANCE_SIGNATURE not set)\n");
         return 1;
     }
+    // Block before EGL creates workers. ppoll releases the mask atomically
+    // so a reload or stop just before an indefinite wait cannot be lost.
+    sigset_t blocked, previous;
+    sigemptyset(&blocked);
+    sigaddset(&blocked, SIGTERM);
+    sigaddset(&blocked, SIGINT);
+    sigaddset(&blocked, SIGHUP);
+    if (sigprocmask(SIG_BLOCK, &blocked, &previous)) return 1;
     display = wl_display_connect(NULL);
     if (!display) {
         fprintf(stderr, "cursor-fluid: cannot connect to Wayland\n");
@@ -2901,9 +2956,12 @@ int main(int argc, char **argv) {
         bool any_active = false;
         wl_list_for_each(o, &outputs, link) any_active |= o->active;
 
-        if (t >= next_poll) {
+        bool sampled = false;
+        if (sample_now || t >= next_poll) {
+            sample_now = false;
             double gx, gy;
             if (cursor_pos(&gx, &gy)) {
+                sampled = true;
                 bool moved = !isnan(last_gx) && (gx != last_gx || gy != last_gy);
                 bool tracking = moved || any_active;
                 if (tracking && cfg.pause_in_fullscreen && t - last_fullscreen_query > 0.5) refresh_fullscreen();
@@ -2951,6 +3009,7 @@ int main(int argc, char **argv) {
                             o->active = true;
                             o->next_frame = t;
                             o->cur_fps = top_fps(o);
+                            if (!o->surface && o->name[0]) create_surface(o);
                         } else if (o->cur_fps != top_fps(o)) {
                             o->cur_fps = top_fps(o);  // moving again: back to the top rate right away
                             if (o->next_frame > t) o->next_frame = t;
@@ -2987,10 +3046,21 @@ int main(int argc, char **argv) {
         if (timeout < 0) timeout = 0;
         if (timeout > 1000) timeout = 1000;
 
-        while (wl_display_prepare_read(display) != 0) wl_display_dispatch_pending(display);
-        wl_display_flush(display);
+        if (wl_display_prepare_read(display) != 0) {
+            if (wl_display_dispatch_pending(display) < 0) break;
+            continue;
+        }
         struct pollfd pfd = {.fd = wl_fd, .events = POLLIN};
-        int r = poll(&pfd, 1, timeout);
+        if (wl_display_flush(display) < 0) {
+            if (errno != EAGAIN) {
+                wl_display_cancel_read(display);
+                break;
+            }
+            pfd.events |= POLLOUT;
+        }
+        bool park = input_idle && !bench_mode && !any_active && sampled && !geometry_dirty;
+        struct timespec wait = {.tv_sec = timeout / 1000, .tv_nsec = (timeout % 1000) * 1000000L};
+        int r = ppoll(&pfd, 1, park ? NULL : &wait, &previous);
         if (r > 0 && (pfd.revents & POLLIN)) {
             if (wl_display_read_events(display) < 0) break;
         } else {
@@ -3008,6 +3078,10 @@ int main(int argc, char **argv) {
     }
     if (egl_context != EGL_NO_CONTEXT) eglDestroyContext(egl_display, egl_context);
     if (egl_display != EGL_NO_DISPLAY) eglTerminate(egl_display);
+    if (idle_watch) ext_idle_notification_v1_destroy(idle_watch);
+    if (idle_notifier) ext_idle_notifier_v1_destroy(idle_notifier);
+    if (idle_seat) wl_seat_destroy(idle_seat);
     wl_display_disconnect(display);
-    return 0;
+    // Restart=on-failure should reconnect after a compositor replacement.
+    return running && !bench_mode ? 1 : 0;
 }

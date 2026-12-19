@@ -46,12 +46,16 @@
    Zone                bro zone     idle: screensaver ("zoned out") → lock → screen off
    Peace Out           bro peace    the power menu and the shutdown animation
    Drop In             bro boot     the boot chain: boot menu → splash → login → entrance
+   Afterglow           bro aftergl… warm the screen and soften its light in the evening
    Show Off            bro show     an automated demo reel of the BrOS desktop
 
  ⊛ SYSTEM ─────────────────────────────────────────────────────────────────────────────────────
    Core                bro doctor   installer, Spotter, Pin, Bail, doctor and the loader
    Apps                bro apps     find, install, remove, and update apps
+   Big Bro             bro bigbro   see live readings and check which apps are busy
+   Mixer               bro mixer    how loud each app is, and where it plays
    System Notices      bro notices  see desktop problems and find the next step
+   Pad                 bro pad      write on lined paper and keep your notes on this computer
    Bro Signal          bro signal   preview and control optional BrOS check-ins
    Roam                bro roam     stay on the stronger radio on your Wi-Fi network
    BrOS Studio         bro studio   explore desktop customizations and audition each choice
@@ -68,10 +72,11 @@
             rig · pin · loader · dry-run · adopt · component · hold · drop-ins · burn
             glitch-opt-in · plymouth · splash-acts · ring · cursor · icons · plasma
             mouse-effect · gains · budget · sentences · deck · overrides · house-style
-            color-neutral · wallpaper-library · border · send-levels · keep-lists
-            game-detection · chip · caffeine · filesystem · dir-home · dir-etc · dir-usr
-            dir-var · dir-tmp · dir-boot · dir-dev · dir-proc · dir-run · dir-opt · pipe · sudo
-            path-variable · journal · welcome · bros-pick · bruddy
+            color-neutral · wallpaper-library · mixer-moves · border · send-levels · keep-lists
+            game-detection · chip · caffeine · bluetooth · controller-layout · filesystem
+            dir-home · dir-etc · dir-usr · dir-var · dir-tmp · dir-boot · dir-dev · dir-proc
+            dir-run · dir-opt · pipe · sudo · path-variable · journal · welcome · bros-pick
+            bruddy
 
    ⏻ panic? [SUPER]+[CTRL]+[ALT]+[B]  everything plain, right now · back: bro unbail
 

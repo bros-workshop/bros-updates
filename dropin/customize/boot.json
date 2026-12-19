@@ -17,6 +17,12 @@
       "set",
       "{key}",
       "{json}"
+    ],
+    "unset": [
+      "bro",
+      "boot",
+      "unset",
+      "{key}"
     ]
   },
   "try": [
@@ -261,9 +267,10 @@
         {
           "key": "dropin.entrance",
           "label": "Entrance style",
+          "short_label": "Style",
           "type": "choice",
           "default": "iris",
-          "help": "Pick how BrOS reveals the desktop after sign-in.",
+          "help": "How the desktop appears after sign-in.",
           "layout": "tiles",
           "choices": [
             {
@@ -339,7 +346,7 @@
           "label": "Sign-in transition",
           "type": "choice",
           "default": "plain",
-          "help": "Keep the final splash frame visible until sign-in starts.",
+          "help": "Standard goes straight to sign-in. Finish the animation gives the boot ring 0.4 seconds to settle first.",
           "choices": [
             {
               "value": "plain",
@@ -349,10 +356,10 @@
               }
             },
             {
-              "value": "retain",
-              "label": "Keep splash frame",
+              "value": "finish",
+              "label": "Finish the animation",
               "preview": {
-                "image": "{root}/dropin/customize/previews/handover-retain.webp"
+                "image": "{root}/dropin/customize/previews/handover-finish.png"
               }
             }
           ],

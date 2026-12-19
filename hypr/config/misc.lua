@@ -7,9 +7,10 @@ hl.config({
         no_donation_nag = true,
     },
     misc = {
-        col = {
-            splash = CACHYLGREEN,
-        },
+        -- A missing shell should reveal only the Deck color. LongBoard updates it on each ride.
+        disable_hyprland_logo = true,
+        disable_splash_rendering = true,
+        background_color = "rgb(0b0d12)",
         middle_click_paste = false,
         enable_swallow = true,
         swallow_regex = "(kitty|ghostty|[Kk]onsole|Alacritty|gnome-terminal|xfce[0-9]?-terminal)",

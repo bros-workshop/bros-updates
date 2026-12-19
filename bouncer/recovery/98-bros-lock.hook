@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/share/hypr/lockdead.png
+Target = usr/share/hypr/lockdead2.png
+
+[Action]
+Description = Restoring the BrOS lock screen artwork
+When = PostTransaction
+Exec = /usr/local/share/bros-lock/refresh

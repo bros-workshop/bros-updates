@@ -15,3 +15,9 @@ bro shelf unset prism_title
 ```
 
 The speed is relative to the original animation. Urgent alerts and notifications with short timeouts may form faster. Send and reduced motion can simplify the effect.
+
+## Clicking a notification
+
+In Qoopa builds with notification activation, a primary click invokes the sender’s default action, focuses its running window, or launches its installed desktop entry. Kickflip handles cross-workspace animation when enabled. In Top Shelf history, the chevron opens the full text and action buttons. Middle-click or the close button dismisses the card.
+
+Change this under **Studio → System Notices → Notification clicks** or run `bro notices set click open` or `bro notices set click dismiss`.

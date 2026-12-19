@@ -1,10 +1,14 @@
-"""Event-driven Hyprland placement for the desktop pet's floor and bar slice."""
+"""Event-driven Hyprland placement and window terrain for the desktop pet."""
+import argparse
+from collections import deque
 import ctypes
-from dataclasses import dataclass
+from contextlib import suppress
+from dataclasses import dataclass, replace
 import json
 import math
 import os
 from pathlib import Path
+import secrets
 import selectors
 import signal
 import socket
@@ -15,20 +19,24 @@ from tempfile import TemporaryDirectory
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from awareness import Awareness, REFRESH, T3_APPS, context
 from bruddy_settings import DESKTOP_PET, paths, read, settings
+from motion_events import EventStream, MAX_AGE, STOP_CUES
+import terrain
+import edges
+import wander
+from authored import is_authored
+from figure import camp as camp_life, furnish
 
-EVENTS = {
-    b"workspace", b"workspacev2", b"activewindowv2", b"openwindow", b"closewindow",
-    b"movewindow", b"movewindowv2", b"changefloatingmode", b"fullscreen", b"pin",
-    b"monitoradded", b"monitoraddedv2", b"monitorremoved", b"focusedmon", b"focusedmonv2",
-    b"activespecial", b"activespecialv2", b"moveworkspace", b"configreloaded",
-    b"openlayer", b"closelayer",
-}
-URGENT = {b"fullscreen", b"workspace", b"workspacev2", b"activespecial", b"activespecialv2",
-          b"monitorremoved", b"focusedmon", b"focusedmonv2"}
-WATCHED = {"deck.json", "send", "send.json", "bailed", "bruddy.json", "preferences.json"}
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "longboard/lib"))
+from longboard.optin import less_motion
+
+WATCHED = {"loader.json", "deck.json", "send", "send-desktop.json", "bailed", "bruddy.json", "preferences.json"}
 BAR_NAMES = {"noctalia-bar", "qoopa-bar", "waybar", "hyprbro-bar"}
 EDGE = 8
+BREATH_FRAMES = 36
+BREATH_SECONDS = (4., 3.8, 4.15)
+SETTLE = .3     # seconds a resting Then clip takes to ease back into the camp sit
 
 
 @dataclass(frozen=True)
@@ -96,9 +104,12 @@ def choose(monitors, clients, layers, focus, height):
             obstacles.append(rect)
             x, y, width, _ = rect
             if (name in BAR_NAMES or name.startswith("noctalia-bar-")) and y >= oy + ah + EDGE and width >= aw + 2*EDGE:
-                ledges.extend(((x+width-aw-EDGE, y-ah), (x+EDGE, y-ah)))
-    ledges.extend(((ox+w-aw-EDGE, oy+h-ah-EDGE), (ox+EDGE, oy+h-ah-EDGE)))
-    for x, y in ledges:
+                ledges.append((x, x+width, y-ah))
+    ledges.append((ox, ox+w, oy+h-ah-EDGE))
+    spots = ((right-aw-EDGE, y) for start, end, y in ledges
+             for left, right in reversed(list(terrain.free_spans(start, end, y, y+ah, obstacles)))
+             if right-left >= aw+2*EDGE)
+    for x, y in spots:
         if not (ox <= x and oy <= y and x+aw <= ox+w and y+ah <= oy+h):
             continue
         if any(overlap((x, y, aw, ah), obstacle) for obstacle in obstacles):
@@ -111,16 +122,87 @@ def choose(monitors, clients, layers, focus, height):
         return Berth(m["name"], x-ox, y-oy, aw, ah, round(scale*120), gaze)
 
 
-def request(ipc, command):
+def ask(ipc, command):
     with socket.socket(socket.AF_UNIX) as peer:
         peer.settimeout(.5)
         peer.connect(str(ipc / ".socket.sock"))
-        peer.sendall(("j/" + command).encode("ascii"))
+        peer.sendall(command.encode("ascii"))
         with peer.makefile("rb") as stream:
             data = stream.read(2**22 + 1)
         if len(data) > 2**22:
             raise ValueError("compositor snapshot too large")
-        return json.loads(data)
+    return data
+
+
+def request(ipc, command):
+    return json.loads(ask(ipc, "j/" + command))
+
+
+def world_choice(message, monitor, snapshot, points, canvas, shell=()):
+    """Resolve a private placement cue against the active geometry frame."""
+    exterior = [point for point in points if point.plane != "overlay"]
+    if not exterior and points:
+        # An unsampled bezel can be an open panel. Only exposed wallpaper
+        # has known clearance while waiting for a new measurement.
+        exterior = terrain.bottom_peeks(monitor, snapshot, points, canvas, shell)
+    lean = len(message) == 7 and message[0] == "lean"
+    if not lean and (len(message) not in (6, 9, 10) or message[0] != "camp"):
+        return exterior
+    try:
+        output, window = map(int, message[1:3])
+        if output != monitor["id"] or window != snapshot["focus"]:
+            return exterior
+        selected = next((w for w in snapshot["windows"] if w["id"] == window), None)
+        if selected is None:
+            return exterior
+        x, y = map(float, message[3:5])
+        left, top, width, height = selected["box"]
+        # Geometry and private placement arrive independently. A previously
+        # good camp may now straddle a split, or sit under a new window.
+        if any(terrain.intersects(selected["box"], w["box"]) for w in snapshot["windows"] if w is not selected):
+            return exterior
+        if lean:
+            look = tuple(map(int, message[5:]))
+            if max(map(abs, look)) > 6:
+                return exterior
+            grip = terrain.side_lean(selected, x, y, look, canvas, terrain.monitor_bounds(monitor), shell)
+            return [grip] if grip else exterior
+        home, span, route = "", None, ""
+        feature=0
+        if len(message) == 9 or (len(message)==10 and message[5]!="ledge"):
+            if len(message)==10:
+                feature=float(message[9])
+                if not left<=feature<=left+width:
+                    return exterior
+            home, route = message[5], message[8]
+            span = tuple(map(float, message[6:8]))
+            if (home not in ("rail", "bar", "room", "column")
+                    or route not in ("float", "ride", "run", "hide", "drop", "fall", "fold", "climb_box", "slide", "gap")
+                    or not left <= span[0] <= x <= span[1] <= left+width
+                    or (home != "column" and y+canvas[1]*.25>top+height)
+                    or (home == "column" and (route not in ("float", "hide") or
+                        span[0]-canvas[0]/2 < left or span[1]+canvas[0]/2 > left+width))
+                    or (route == "float" and home != "column")):
+                return exterior
+        ledge = None
+        if len(message) == 10 and message[5] == "ledge":
+            ledge = tuple(map(float, message[6:]))
+            a, b, w, h = ledge
+            if not (left <= a < x < a+w <= left+width and top <= b == y < b+h <= top+height):
+                return exterior
+        if home and home not in ("room", "column"):
+            # Include dangling feet when a shelf or split changed after sampling.
+            feet = (x, y+round(canvas[1]*.18))
+            if not terrain.clear(feet, canvas, terrain.monitor_bounds(monitor), shell):
+                return exterior
+        if (terrain.clear((x, y), canvas, selected["box"], ()) and
+                terrain.clear((x, y), canvas, terrain.monitor_bounds(monitor), shell, clip=True)):
+            return [terrain.Contact(window, x, y, "overlay", facing=-1 if x > left+width/2 else 1,
+                                    camp=True, walk_here=message[5] == "walk", ledge=ledge,
+                                    home=home, span=span, route=route, feature=feature)]
+    except (IndexError, KeyError, TypeError, ValueError):
+        pass
+    return exterior
 
 
 def names(fd):
@@ -133,229 +215,2037 @@ def names(fd):
         offset += size
 
 
-def send_policy(state):
+def motion_settings(config):
+    cfg = settings(config / "bruddy.json")
+    if less_motion():
+        cfg["motion"] = "reduced"
+    return cfg
+
+
+def send_policy(state, games="yield", decision=None):
     if (state / "bailed").exists():
         return "locked-in"
-    decision = read(state / "send.json")
-    inputs = decision.get("inputs")
-    if decision.get("level") == "locked-in" or isinstance(inputs, dict) and inputs.get("games"):
+    if decision is None:
+        decision = read(state / "send-desktop.json")
+    if decision.get("game") is True:
+        if games == "show" and decision.get("mode") == "auto":
+            return "chill"
+        return "locked-in"
+    if decision.get("level") == "locked-in":
         return "locked-in"
     try:
         current = (state / "send").read_text().strip()
     except OSError:
         current = "full-send"
+    if current == "full-send" and (decision.get("power_saver") or decision.get("level") == "chill"):
+        return "chill"
     return current if current in {"full-send", "chill"} else "locked-in"
 
 
+@dataclass
+class Motion:
+    name: str
+    start: terrain.Contact
+    end: terrain.Contact
+    began: float
+    duration: float
+    plane: str
+    correction: tuple = (0, 0)
+    corrected_at: float = 0
+    entry: dict | None = None
+    touchdown: float | None = None
+    velocity_y: float = 0
+    landed: bool = False
+    event_elapsed: float = -1
+    settle: float = 0    # seconds at the end spent easing from the clip's last pose into the camp rest pose
+    passage: edges.Passage | edges.Climb | edges.Inspection | None = None
+    clip: dict | None = None    # named contact clip and its timing options
+    base: dict | None = None    # an overlay emote: the pose he held when it began, which it blends over and back to
+
+
 class Session:
-    def __init__(self, selector, storage):
+    def __init__(self, selector, storage, pointer=None, visit=None, foley=None, events=None):
         self.selector = selector
         self.storage = storage
-        self.child = None
-        self.key = None
-        self.requested = None
+        self.pointer = pointer
+        self.visit = visit
+        self.wandering, self.next_trip, self.last_trip = "little", None, None
+        self.foley = foley
+        self.attach_stream(events)
+        self.events_allowed = True
+        self.events_active = False
+        self.child = self.key = self.requested = None
+        self.surface_visible = False
+        from figure import Renderer
+        from figure.clips import DesktopClips
+        self.clips = DesktopClips()
+        self.camp = camp_life.Routine()
+        self.stay = furnish.Stay()
+        self.renderer = Renderer()
+        self.motion_mode, self.level, self.idle_enabled = "normal", "full-send", True
+        self.look = ("house", "fire", False)
+        self.pastime = 0
         self.deck = {}
         self.height = 72
         self.density = 1
-        self.sleeping = False
-        self.suppressed = False
-        self.deadline = None
-        self.action = None
+        self.sleeping = self.suppressed = False
+        self.doze_pending = False
+        self.deadline = self.action = None
+        self.contact = self.animation = self.world = None
+        self.held_clip = None
+        self.held_base = None   # the host pose under a held overlay (the open umbrella), for its rest frame and its stow
+        self.frame = 0
+        self.furniture = None
+        self.cached_frame = None
+        self.retired = deque()
+        self.breath_cycle = 0
+        self.rest_xy = None
+        self.on_ac = True
+        self.next_hobby = None
+        self.breath_at = None
+        self.breath_step = 0
+        self.next_idle = self.idle_move = self.last_idle = None
+        self.last_picture = None
+        self.seated = False
+        self.gesture = 0
+        self.after_stand = None
+        self.pending_world = None
         self.last_look = 0
-        self.played = False
+        self.last_reaction = 0
+        self.inspect_after = 0
+        self.ride_from = None
+        self.last_touchdown = 0
+        self.floor_pose = "standing"
+        self.inside_mode = "edges"
+        self.on_foot = True
+        self.waiting_for_camp = False
+        self.camp_ready_at = 0
+        self.geometry_target = None
+        self.menu = (), None
+        self.lean = self.peek = self.last_beat = None
+        self.speech = None
+        self.idle_since = None
+        self.dozed_at = None    # when a doze reached its rest frame, until he wakes from it
+        self.backdrop = None    # luminance 0-1 of the page behind him; None draws no rim
+
+    def attach_stream(self, events):
+        self.events = events
+        self.awareness = Awareness(events) if events else None
+
+    def unmount(self):
+        child, self.child = self.child, None
+        if child:
+            try:
+                with suppress(KeyError):
+                    self.selector.unregister(child.stdout)
+            finally:
+                child.stdin.close()
+                child.terminate()
+                try:
+                    child.wait(timeout=.3)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+                child.stdout.close()
+        for png in self.storage.glob("*.png"):
+            png.unlink()
+        self.rest_xy = None
+        self.retired.clear()
+        self.furniture = None
+        self.key = self.requested = self.cached_frame = self.breath_at = None
+        self.breath_step = 0
+        self.idle_move = None
+        self.surface_visible = False
+
+    def cancel_events(self):
+        if self.awareness:
+            self.awareness.clear(time.monotonic())
+        if self.foley:
+            self.foley.stop()
+        if self.events and self.events_active:
+            self.events.emit("cancel", time.monotonic())
+        self.events_active = False
 
     def stop(self):
-        if self.child:
-            self.selector.unregister(self.child.stdout)
-            self.child.stdin.close()
-            self.child.terminate()
-            try:
-                self.child.wait(timeout=.3)
-            except subprocess.TimeoutExpired:
-                self.child.kill()
-                self.child.wait()
-            self.child.stdout.close()
-        if self.key:
-            for file in self.storage.glob("*.png"):
-                file.unlink()
-        self.child = self.key = self.requested = self.deadline = self.action = None
-        self.sleeping = False
-        self.suppressed = False
+        self.stay = furnish.Stay()
+        self.camp.cancel()
+        self.clips.reset()
+        if self.speech:
+            self.speech.clear("stop")
+        self.dozed_at = None
+        self.cancel_events()
+        self.unmount()
+        self.deadline = self.action = self.contact = self.animation = self.world = None
+        self.after_stand = self.last_picture = self.pending_world = None
+        self.held_clip = self.held_base = None
+        self.sleeping = self.suppressed = self.seated = False
+        self.doze_pending = False
+        self.last_touchdown = 0
+        self.waiting_for_camp = False
+        self.ride_from = None
+        self.geometry_target = None
+        self.menu = (), None
+        self.lean = self.peek = None
+
+    def set_game(self, game):
+        if game and self.speech:
+            self.speech.clear("game")
+        if game and self.events_allowed:
+            self.stay = furnish.Stay()
+            self.cancel_events()
+        self.events_allowed = not game
+
+    def update_awareness(self, enabled, window, output, metadata, now):
+        if self.awareness:
+            eligible = enabled and self.events_allowed and self.surface_visible and not self.suppressed
+            self.awareness.update(context(window, output, metadata) if eligible else None, now)
+
+    def terrain_event(self, message, previous):
+        """Act on revocations in the socket callback, even without a geometry change."""
+        if not message:
+            return previous
+        event = message[0]
+        snapshot = self.world.snapshot if self.world else {}
+        active = [str(snapshot.get("monitor")), str(snapshot.get("focus"))]
+        if event == "hush":
+            if message[1:] == active and self.speech:
+                # The compositor already released this reservation.
+                self.speech.watched = None
+                self.speech.clear("terrain")
+            return previous  # A bubble has no authority to replace a contact.
+        if event in ("yield", "busy") and message[1:] != active:
+            # A cue and its revocation can arrive in one batch before a
+            # first contact exists. Discard that queued cue as well.
+            return message if message[1:] == previous[1:3] else previous
+        if event in ("yield", "busy", "featureless"):
+            if event != "busy" and self.speech:
+                self.speech.watched = None
+            # No departure clip on a revoked surface. An animation can be
+            # between contacts, a peek can be holding a previous drawing.
+            if (self.peek or self.lean or any(c and c.camp for c in
+                    (self.contact, self.animation and self.animation.start, self.animation and self.animation.end))):
+                self.stop()
+            elif self.speech:
+                self.speech.clear("terrain")
+        return message
+
+    def yield_camp(self, delay=.65):
+        """Clear a camp before damage reaches its occupant."""
+        contact = self.animation.end if self.animation else self.contact
+        if contact and contact.camp:
+            self.stay = furnish.Stay()
+            self.clips.busy_until = time.monotonic()+5
+            if self.on_foot and self.last_picture and not contact.home and not contact.gutter:
+                _, point, facing = self.last_picture
+                self.transfer(replace(contact, x=point[0], y=point[1], facing=facing), None, time.monotonic())
+                return
+            self.cancel_events()
+            self.unmount()
+            self.contact = self.animation = self.last_picture = None
+            self.deadline = self.action = self.after_stand = None
+            self.waiting_for_camp = True
+            self.camp_ready_at = time.monotonic()+delay
+
+    def send_pose(self, message):
+        if self.child and not self.suppressed and message != self.requested:
+            self.child.stdin.write((message + "\n").encode())
+            self.requested = message
 
     def show(self, pose):
-        if not self.child or self.suppressed or self.requested == pose:
+        if not self.child or self.suppressed or self.requested == pose or self.lean or (self.contact and self.contact.gap):
             return
         from actor import put
-        put(self.storage, self.deck, self.height, pose, self.density)
-        self.child.stdin.write((pose + "\n").encode())
-        self.requested = pose
+        sample = ("idle", 0, 0) if pose == "standing" else ("mapped", .65, 0)
+        put(self.storage, self.deck, self.height, pose, self.density,
+            renderer=self.renderer, sample=sample, look=self.look)
+        self.rest_xy = None
+        self.send_pose(pose)
 
-    def place(self, berth, deck, cfg, level):
-        height = int(cfg["height"])
-        # Gaze changes do not move the same surface.
-        key = (berth.output, berth.x, berth.y, berth.width, berth.height, berth.scale, deck, height, level)
-        if key == self.key:
-            if self.action in {"start", "shoe"} and (cfg["motion"] == "reduced" or cfg["idle_moments"] == "off"):
-                self.action = self.deadline = None
-                self.show("standing")
-            now = time.monotonic()
-            if (not self.suppressed and not self.sleeping and not self.action and not self.played and
-                level != "chill" and cfg["idle_moments"] == "on" and cfg["motion"] != "reduced"):
-                self.action, self.deadline = "start", now + 30
-            if not self.sleeping and not self.action and now - self.last_look >= 25:
-                self.show("eye_" + berth.gaze if cfg["motion"] == "reduced" and berth.gaze != "standing" else berth.gaze)
-                self.last_look = now
+    def mount(self, point, plane):
+        world = self.world
+        ox, oy, _, _ = world.bounds
+        w, h = world.canvas
+        if self.contact and self.contact.gap and plane == "bottom":
+            h = self.contact.gap
+        x, y, _, _ = terrain.box(point, w, h, world.bounds if plane == "overlay" else None)
+        x, y = round(x-ox), round(y-oy)
+        scale = round(world.monitor["scale"]*120)
+        output = world.monitor["name"]
+        moving = plane != "bottom" or (self.contact and self.contact.gutter)
+        key = (output, None if moving else (x, y), w, h, scale,
+               self.deck, self.height, self.level, self.look, plane)
+        if key != self.key:
+            self.unmount()
+            self.key = key
+            self.density = math.ceil(scale/120)
+            lib = Path(os.getenv("HYPRBRO_LIB", Path.home() / ".local/lib/hyprbro"))
+            executable = os.getenv("HYPRBRO_BRUDDY_SURFACE", str(lib / "bruddy/surface"))
+            argv = [executable, output, str(self.storage), str(x), str(y), str(w), str(h), str(scale),
+                    "30000" if self.level == "chill" else "60000"]
+            if plane != "bottom":
+                argv.append(plane)
+            self.child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+            self.selector.register(self.child.stdout, selectors.EVENT_READ, "surface")
+        return x, y
+
+    def set_furniture(self, point, cuts):
+        # Never extend his permission to draw. A moving actor, occluder or
+        # menu gets the plain tile immediately. Hobbies keep their scenery.
+        c = self.contact
+        stage, step = furnish.scene(self.stay.stage, self.stay.unpack, self.breath_step)
+        key = None
+        if (stage and c and c.point == point and not cuts and not self.quiet and self.idle_enabled
+                and not self.peek and not self.renderer.failed):
+            size = tuple(n*self.density for n in self.world.canvas)
+            key = (size, self.height, self.density, c.facing, self.look[1], bool(c.gutter), stage, step)
+        if self.furniture:
+            if self.furniture[0] == key:
+                return
+            self.retired.append(f"terrain_{self.furniture[1]}")
+            self.furniture = None
+        if key:
+            self.frame += 1
+            self.renderer.save_tile(furnish.layer(*key), self.storage / f"terrain_{self.frame}.png")
+            self.furniture = key, self.frame
+
+    def send_tile(self, name, x, y):
+        scene = f"+{self.furniture[1]}\n" if self.furniture else ""
+        self.send_pose(f"{scene}{name} {x} {y}")
+
+    def draw(self, body, point, plane, facing, cache=None, sample=("mapped", .65, 0)):
+        from actor import render
+        if self.suppressed:
             return
-        self.stop()
-        self.key, self.deck, self.height = key, deck, height
-        self.density = math.ceil(berth.scale / 120)
-        lib = Path(os.getenv("HYPRBRO_LIB", Path.home() / ".local/lib/hyprbro"))
-        executable = os.getenv("HYPRBRO_BRUDDY_SURFACE", str(lib / "bruddy/surface"))
-        argv = [executable, berth.output, str(self.storage), str(berth.x), str(berth.y),
-                str(berth.width), str(berth.height), str(berth.scale), "30000" if level == "chill" else "60000"]
-        self.child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
-        self.selector.register(self.child.stdout, selectors.EVENT_READ, "surface")
-        pose = berth.gaze
-        if cfg["motion"] == "reduced" and pose != "standing":
-            pose = "eye_" + pose
-        self.show(pose)
-        self.last_look = time.monotonic()
-        if level != "chill" and cfg["idle_moments"] == "on" and cfg["motion"] != "reduced" and not self.played:
-            self.action, self.deadline = "start", time.monotonic() + 30
+        x, y = self.mount(point, plane)
+        offset = round(point[0] - (self.world.bounds[0]+x+self.world.canvas[0]/2), 2)
+        masks = self.menu[0]+body.get("_behind", ())
+        if self.contact and self.contact.ledge:
+            masks += (self.contact.ledge,)
+        if self.world.shell:
+            tile = terrain.box(point, *self.world.canvas)
+            masks += tuple(r for r in self.world.shell if terrain.intersects(tile, r))
+        # Keep one resting location warm through visits and gestures. A
+        # different gaze, clipping edge or light needs its own set of tiles.
+        ox, oy = self.world.bounds[:2]
+        cuts = tuple((a-ox-x, b-oy-y, w, h) for a, b, w, h in masks)
+        signature = (cache, facing, offset, self.look, self.backdrop, cuts, self.renderer.dimming)
+        if cache and (not self.cached_frame or self.cached_frame[0] != signature):
+            if self.cached_frame:
+                self.retired.extend(name for name, _ in self.cached_frame[1].values())
+            self.cached_frame = signature, {}
+        frames = self.cached_frame[1] if cache else {}
+        active = cache and self.can_breathe()
+
+        def tile_for(step):
+            move = self.idle_move if step else None
+            key = self.tile_key(step) if active else (0, None)
+            if key in frames:
+                return frames[key]
+            self.frame += 1
+            name = f"terrain_{self.frame}"
+            pose = body
+            if key[0] in ("settle_in", "recline", "cushion", "rise"):
+                pose = furnish.seated(body, key)
+            elif key[0] == "chair_phone":
+                pose = furnish.chair_phone(body, key[1], key[2])
+            elif key[0] == "unpack":
+                pose = furnish.pose(body, key[1], key[2])
+            elif active and (self.camp.current or self.stay.unpack or self.stay.lounge):
+                if key != (0, None):
+                    pose = camp_life.perform(body, key)
+            elif key[0]:
+                from figure.beats import idle_pose
+                phase = key[0]/BREATH_FRAMES
+                pose = dict(body, _breath=(phase, move == "shift"))
+                if move and move != "shift":
+                    pose["_idle"] = idle_pose(move, phase*12)
+            image = render(self.deck, self.height, pose, self.density, facing=facing, offset_x=offset,
+                           backdrop=self.backdrop, renderer=self.renderer, look=self.look, sample=sample)
+            if self.contact and self.contact.home in ("room", "column") and not self.renderer.failed:
+                furnish.outline(image, self.density, self.height)
+            if self.contact and self.contact.gap and plane == "bottom":
+                image = edges.gap_frame(image, self.contact.gap, self.height, self.density)
+            if "_margin" in body:
+                # Even a wide Deck glow must fit the measured strip.
+                w, h = self.world.canvas
+                safe = body["_margin"]
+                trim = (safe if facing > 0 else 0, 0, w-safe, h)
+                pad = (h-self.height)//2
+                edges.behind(image, (0, 0), self.density, [trim, (0, 0, w, pad), (0, h-pad, w, pad)])
+            if masks:
+                edges.behind(image, (ox+x, oy+y), self.density, masks)
+            self.renderer.save_tile(image, self.storage / f"{name}.png")
+            if not cache:
+                self.retired.append(name)
+            frames[key] = name, pose.get("_joints")
+            return frames[key]
+
+        self.rest_xy = (x, y) if cache else None
+        name, self.clips.joints = tile_for(self.breath_step if active else 0)
+        self.set_furniture(point, cuts)
+        self.send_tile(name, x, y)
+        # Leave a short grace period for a pending Wayland frame.
+        while len(self.retired) > 40:
+            (self.storage / f"{self.retired.popleft()}.png").unlink(missing_ok=True)
+        # Pre-render one tick ahead, without a burst of work on entry or
+        # pointer movement. The next cycle needs no rendering at all.
+        if active and 0 < self.breath_step < BREATH_FRAMES-1 and len(frames) > 1:
+            tile_for(self.breath_step+1)
+        from moves import held_base
+        # What the next clip blends from: whole turns wrapped so a -360 ending hands off without a spin.
+        self.last_picture = held_base(body), point, facing
+        self.last_beat = body.get("_beat")
+
+    @property
+    def quiet(self):
+        return self.motion_mode == "reduced" or self.level != "full-send" or self.sleeping or not self.events_allowed
+
+    def can_breathe(self):
+        return (self.surface_visible and not self.suppressed and not self.quiet and self.idle_enabled
+                and self.contact and not self.animation and not self.peek and not self.menu[0]
+                and not self.waiting_for_camp and not self.pending_world
+                and (not self.lean or self.lean.reveal == 1)
+                and self.action not in {"pickup", "held", "release", "wake", "grip"}
+                and not (self.speech and self.speech.active))
+
+    def rest(self):
+        from moves import authored, pose, seat_offset, travel
+        contact = self.contact
+        if not contact or self.suppressed:
+            return
+        if self.lean:
+            self.lean.frame(self, time.monotonic())
+            return
+        # Start counting only after arrival. Unmeasured corners, leaning,
+        # shelves and the exposed strip below a window are never furnished.
+        floor = contact.plane == "bottom" and not self.world.windows and not contact.gap
+        if (self.stay.started is None and (self.camp_room() or floor) and self.idle_enabled
+                and not self.quiet and not self.renderer.failed and not self.menu[0]):
+            self.stay.started = time.monotonic()
+        if contact.home:
+            body, point, facing = wander.seat(contact, self.height)
+            self.draw(body, point, contact.plane, facing, ("home",contact.home), ("mapped",0,1+body["_drop"]))
+            return
+        if contact.gap:
+            body = pose("neutral")
+            body.update(root_y=20, _beat=("peek_over", .8, {"reveal": 1}))
+            if self.sleeping:
+                body["eyes"] = "sleep"
+            self.draw(body, contact.point, contact.plane, contact.facing, ("gap", self.sleeping))
+            return
+        if contact.ledge:
+            self.draw(pose("neutral"), contact.point, contact.plane, contact.facing,
+                      cache=("ledge",), sample=("idle", 0, 0))
+            return
+        if not self.quiet and self.clips.rest(self):
+            return
+        if contact.plane == "bottom" and not contact.camp:
+            self.mount(contact.point, contact.plane)
+            if self.action in ("wake", "pickup", "held", "release"):
+                return
+            if not self.world.windows and not self.quiet and self.idle_enabled:
+                self.draw(pose("neutral"), contact.point, contact.plane, contact.facing,
+                          cache=("standing",), sample=("idle", 0, 0))
+                return
+            focused = next((w for w in self.world.windows if w["id"] == self.world.snapshot.get("focus")), None)
+            now = time.monotonic()
+            if not self.sleeping and now-self.last_look >= 25:
+                self.floor_pose = "standing"
+                if focused:
+                    x, _, w, _ = focused["box"]
+                    self.floor_pose = "left" if x+w/2 < contact.x else "right"
+                    if self.motion_mode == "reduced":
+                        self.floor_pose = "eye_" + self.floor_pose
+                self.last_look = now
+            label = "sleep" if self.sleeping else self.floor_pose
+            self.show(label)
+            self.last_picture = pose("neutral"), contact.point, contact.facing
+            return
+        label = ("camp_sit" if contact.camp or (self.inside_mode != "edges" and contact.plane == "overlay")
+                 else "seat" if self.seated else "neutral")
+        point = contact.x, contact.y + (seat_offset(self.height) if self.seated and not contact.camp else 0)
+        if self.sleeping and contact.camp and is_authored("doze"):
+            label = "doze"
+            body, point = travel(label, authored.load(label)["rest"], point, point, self.height)
+        elif self.held_clip and not self.sleeping:
+            label = self.held_clip
+            clip = authored.load(label)
+            body, point = travel(label, clip.get("rest", clip["duration"]), point, point, self.height,
+                                 base=self.held_base)
+        else:
+            body = pose(label)
+            if self.sleeping:
+                body.update(eyes="sleep", fx_sleep=.82)
+        if label == "camp_sit" and (self.stay.stage or (self.stay.unpack and self.breath_step >= 30)):
+            body["_beat"] = "floor_sit", 1.5, {"variant": 1}
+            label = "rug_sit"
+        sample = ("mapped", .65, 0)
+        if label == "seat":
+            sample = ("sit", 1.84, seat_offset(self.height))
+        elif label == "neutral":
+            sample = ("idle", 0, 0)
+        self.draw(body, point, contact.plane, contact.facing, (label, self.sleeping, id(self.held_base)), sample)
+
+    def start(self, name, source, target, now, *, velocity_y=0, base=None, **options):
+        from moves import desktop_travel, motion_length, pose, seat_offset, touchdown_time
+        self.camp.cancel()
+        self.stay.interrupt()
+        if self.animation and now < self.animation.began+self.animation.duration:
+            self.cancel_events()
+        if base is None and self.clips.start(self, Motion, name, source, target, now, velocity_y, options):
+            return
+        duration = motion_length(name, source.point, target.point, self.height)
+        touchdown = touchdown_time(name)
+        if name == "fall":
+            fall_height = max(0, target.y-source.y)
+            acceleration = 1400
+            touchdown = max(.001, 2*fall_height/(velocity_y+math.sqrt(
+                velocity_y**2+2*acceleration*fall_height))) if fall_height else .02
+            duration = touchdown+.26
+        # Keep the actor visible across the two layers until the landing frame.
+        plane = "overlay" if name == "reach_ledge" or "overlay" in (source.plane, target.plane) else "top"
+        if name in ("perch", "stand_up", "depart", "arrive", "open", "move", "camp_idle", "camp_return",
+                    "camp_depart", "doze", "idle", "sack", *self.gestures()):
+            plane = source.plane
+        if base is not None:
+            plane = source.plane    # an emote plays in place, on the surface he is already on
+        entry = self.last_picture[0] if self.last_picture else pose("neutral")
+        motion = Motion(name, source, target, now, duration, plane, entry=entry,
+                        touchdown=touchdown, velocity_y=velocity_y, base=base)
+        if name in {"close", "burn", "drop", "jump", "move"}:
+            _, first = desktop_travel(name, 0, source.point, target.point, self.height)
+            beginning = (source.x, source.y+seat_offset(self.height)) if name == "move" else source.point
+            motion.correction = tuple(p-q for p, q in zip(beginning, first))
+            motion.corrected_at = now
+        self.animation = motion
+        self.held_clip = None
+        if base is None:
+            self.held_base = None
+        if name in {"close", "burn", "drop", "fall", "jump", "reach_ledge", "magic", "quiet_magic", "magic_exit", "camp_walk"}:
+            self.contact = None
+        self.action = "motion"
+        self.deadline = now
+
+    def emote(self, name, now, window=None):
+        """Play an overlay emote (chuckle, nod, send_off, umbrella_open, ...) over the pose he holds, in place.
+
+        window: a window id or box [x, y, w, h]; he turns toward its center first (send_off waves at it).
+        Returns whether it started. He is never moved, rebuilt or put back in a rest pose by it: the clip
+        blends in from, and out to, exactly the pose he holds."""
+        from moves import RELEASES, held_base, is_overlay
+        contact = self.contact
+        if (not contact or self.animation or self.suppressed or self.sleeping or not self.last_picture
+                or not is_overlay(name)):
+            return False
+        if self.held_clip and RELEASES.get(name) != self.held_clip:
+            return False    # something is already held (the umbrella): only its own release plays over it
+        box = window
+        if isinstance(window, int):
+            box = next((w["box"] for w in self.world.windows if w["id"] == window), None)
+        end = contact
+        if box:
+            toward = 1 if box[0]+box[2]/2 > contact.x else -1
+            end = replace(contact, facing=toward)
+        base = self.held_base if self.held_clip else held_base(self.last_picture[0])
+        self.start(name, contact, end, now, base=base)
+        return True
+
+    def can_play(self, name):
+        """Whether this clip can start now, where he is. A speech row's Then must pass this or the row is skipped."""
+        from moves import RELEASES, authored, is_overlay
+        contact = self.contact
+        if (not contact or self.animation or self.suppressed or self.sleeping or not self.last_picture
+                or not is_authored(name)):
+            return False
+        if is_overlay(name):
+            return not self.held_clip or RELEASES.get(name) == self.held_clip
+        if self.motion_mode == "reduced" or self.level == "chill":
+            return False    # the resting pose of a held clip is not something this slice can cut to
+        clip = authored.load(name)
+        # a clip that stays where he is: not a walk, and not a sit he is already doing
+        return bool(contact.camp and "rest" in clip and not clip.get("steps") and name != "camp_sit")
+
+    def play_then(self, name, now):
+        """Go into the emote a spoken line ends with. Reduced motion cuts to the resting pose: nothing to play."""
+        from moves import is_overlay
+        if not self.can_play(name):
+            return False
+        if self.motion_mode == "reduced":
+            return "cut"
+        if is_overlay(name):
+            return self.emote(name, now)
+        self.start(name, self.contact, self.contact, now)
+        self.animation.settle = SETTLE
+        self.animation.duration += SETTLE
+        return True
+
+    @staticmethod
+    def gestures():
+        from moves import GESTURES
+        return GESTURES
+
+    def scene_motion(self, motion, now, *, entry=True):
+        from moves import desktop_travel, ease, looks_back
+        from actor import rig
+        name = motion.name
+        elapsed = min(motion.duration, max(0, now-motion.began))
+        if name == "edge_look":
+            from moves import pose
+            body = pose("neutral")
+            body["_beat"] = name, elapsed, dict(reveal=elapsed/motion.duration, held=motion.entry["held"])
+            return body, motion.start.point, motion.start.facing
+        if motion.passage:
+            return motion.passage.frame(motion, elapsed)
+        if motion.clip is not None:
+            return self.clips.scene(self, motion, elapsed)
+        if name == "fall":
+            landing = motion.touchdown
+            flight = min(elapsed, landing)
+            ratio = flight/landing
+            fall_distance = motion.end.y-motion.start.y
+            curve = motion.velocity_y*flight + (fall_distance-motion.velocity_y*landing)*ratio*ratio
+            body_time = .52*ratio + max(0, elapsed-landing)
+            body, _ = desktop_travel(name, body_time, motion.start.point, motion.end.point, self.height)
+            point = (motion.start.x+(motion.end.x-motion.start.x)*ratio, motion.start.y+curve)
+        else:
+            body, point = desktop_travel(name, elapsed, motion.start.point, motion.end.point, self.height,
+                                         base=motion.base)
+        if motion.settle and elapsed > motion.duration-motion.settle:
+            # a resting clip ends on its own last frame, so ease from that into the camp sit he returns to
+            from moves import pose
+            weight = ease((elapsed-(motion.duration-motion.settle))/motion.settle)
+            body = {k: v for k, v in body.items() if not k.startswith("_")}   # its plank and book leave here
+            body = rig.blend(body, pose("camp_sit"), weight)
+        if motion.corrected_at:
+            remaining = motion.began + (motion.touchdown or motion.duration) - motion.corrected_at
+            weight = 1-ease((now-motion.corrected_at)/max(.02, remaining))
+            point = tuple(p + d*weight for p, d in zip(point, motion.correction))
+        if motion.entry and entry and motion.base is None and name not in {"arrive", "perch", "stand_up", "camp_return", *self.gestures()}:
+            opacity = body.get("opacity", 1)
+            body = rig.blend(motion.entry, body, ease(elapsed/.14))
+            body["opacity"] = opacity
+        if name == "reach_ledge" and motion.start.window == motion.end.window:
+            body["opacity"] = ease((elapsed-motion.touchdown)/.20)
+        if name == "perch_look" and self.look_side > 0:
+            body["gaze_x"] *= -1
+        faced = motion.end.facing
+        if name in {"board", "walk", "jump", "close", "burn", "fall", "magic", "camp_walk", "reach_ledge"} and motion.end.x != motion.start.x:
+            faced = 1 if motion.end.x > motion.start.x else -1
+        elif name == "open":
+            faced = self.look_side
+        elif name == "move":
+            from moves import seat_offset
+            point = motion.end.x, motion.end.y+seat_offset(self.height)
+            faced = self.look_side
+        return body, point, -faced if looks_back(name, elapsed) else faced
+
+    def show_motion(self, now):
+        body, point, facing = self.scene_motion(self.animation, now)
+        motion = self.animation
+        name = motion.name
+        t = min(motion.duration, max(0, now-motion.began))
+        sample = ("mapped", t, 0)
+        if name == "wander":
+            sample = ("mapped", t, 1+body.get("_drop",0))
+        elif name in {"walk", "camp_walk"}:
+            from moves import CAMP_WALK_LEAD
+            if name == "walk" or CAMP_WALK_LEAD <= t <= motion.duration-.25:
+                phase = abs(point[0]-motion.start.x)*96/(82*self.height)
+                sample = ("walk", phase, 0)
+        elif name in {"perch", "stand_up"}:
+            u = t/motion.duration
+            sample = ("sit", 1.84*(u if name == "perch" else 1-u), point[1]-motion.start.y)
+        elif name in self.gestures():
+            from moves import seat_offset
+            sample = ("sit", 1.84+t, seat_offset(self.height))
+        elif name in {"idle", "board", "sack"}:
+            sample = (name, t, 0)
+        if motion.passage and "_beat" not in body:
+            sample = ("walk", t, 0)
+        self.draw(body, point, motion.plane, facing, sample=sample)
+
+    def retarget(self, end, now):
+        """Keep the last displayed point when a moving landing shifts under him."""
+        motion = self.animation
+        if end == motion.end:
+            return True
+        _, before, _ = self.scene_motion(motion, now)
+        candidate = replace(motion, end=end, correction=(0, 0), corrected_at=now)
+        if motion.name != "reach_ledge" or now-motion.began < motion.touchdown:
+            _, raw, _ = self.scene_motion(candidate, now, entry=False)
+            candidate.correction = tuple(a-b for a, b in zip(before, raw))
+        if motion.name not in {"magic", "quiet_magic", "magic_exit"} and not self.remaining_clear(candidate, now):
+            return False
+        self.animation = candidate
+        return True
+
+    def remaining_clear(self, motion, now):
+        world = self.world
+        if motion.name == "board":
+            return world.route_ok("board", motion.start, motion.end, self.height)
+        obstacles = world.obstacles(motion.start, motion.end)
+        remaining = max(0, motion.began+motion.duration-now)
+        return all(terrain.clear(self.scene_motion(motion, now+remaining*i/12, entry=False)[1],
+                                 world.canvas, world.bounds, obstacles, clip=motion.plane == "overlay")
+                   for i in range(13))
+
+    def transfer(self, origin, target, now, *, hidden=False):
+        """Stay visible where the app has a clear path or the display has a rim."""
+        self.stay = furnish.Stay()
+        self.cancel_events()
+        self.after_stand = self.held_clip = self.held_base = None
+        if not self.on_foot:
+            self.start("quiet_magic" if target else "magic_exit", origin, target or origin, now)
+            return
+        if (target and not hidden and origin.window == target.window and origin.camp and target.camp and
+                bool(target.ledge) != bool(origin.ledge)):
+            if origin.ledge:
+                self.clips.busy_until = now+5
+            path = edges.Climb(origin, target, self.height)
+            self.animation = Motion("climb", origin, target, now, path.duration, "overlay", passage=path)
+            self.contact = self.action = None
+            self.deadline = now
+            return
+        if target and not hidden and origin.camp and target.camp and target.walk_here and origin.window == target.window:
+            if self.world.route_ok("camp_walk", origin, target, self.height):
+                small = abs(target.x-origin.x) < self.height*.4
+                step = "scoot" if self.clips.sitting else "sidestep"
+                self.start(step if small else "camp_walk", origin, target, now)
+                return
+        bottom = self.world.bounds[1]+self.world.bounds[3]
+        if (target and not hidden and origin.camp and target.camp and abs(origin.x-target.x) > self.height*6 and
+                min(origin.y, target.y) > bottom-self.height*.55 and
+                not any(terrain.intersects(rect, (min(origin.x, target.x), bottom-12, abs(origin.x-target.x), 12))
+                        for rect in self.world.shell)):
+            self.start("tuck", origin, target, now, via=((origin.x, bottom-4), (target.x, bottom-4)))
+            return
+        path = edges.Passage(origin, target, self.world, hidden=hidden)
+        self.animation = Motion("passage", origin, target or origin, now, path.duration, "overlay", passage=path)
+        self.contact = self.action = None
+        self.deadline = now
+
+    def recover(self, origin, now, *, continued_fall=False, velocity_y=0):
+        """Find a reachable place after losing support; fold away only when necessary."""
+        world = self.world
+        # A newly covering window clips him before he sets off.
+        same_app = origin.camp and any(p.camp and p.window == origin.window for p in world.rails)
+        obstacles = world.obstacles(origin) if same_app else world.obstacles()
+        if not terrain.clear(origin.point, world.canvas, world.bounds, obstacles, clip=origin.plane == "overlay"):
+            if self.on_foot:
+                self.transfer(origin, world.rails[0] if world.rails else world.floor, now)
+            else:
+                self.cancel_events()
+                self.unmount()
+                self.enter(world, now, expand=not self.quiet)
+            return
+        closing = origin.window and not any(w["id"] == origin.window for w in world.windows)
+        action = ("burn" if world.snapshot.get("burn") == origin.window else "close") if closing else "drop"
+        floor = world.landing_floor(origin)
+        rails = sorted(world.rails, key=lambda p: math.dist(p.point, origin.point))
+        camp = next((point for point in rails if point.camp), None)
+        if camp:
+            self.transfer(origin, camp, now)
+            return
+        if not self.quiet:
+            for target in [*rails, *([floor] if floor else [])]:
+                if (is_authored("reach_ledge") and not continued_fall and
+                        world.route_ok("reach_ledge", origin, target, self.height)):
+                    self.start("reach_ledge", origin, target, now)
+                    return
+                move = "jump" if action == "drop" and target.y < origin.y else action
+                falling = continued_fall and target.y > origin.y
+                if target.y > origin.y:
+                    target = world.beneath(target, origin.x)
+                if world.route_ok("drop" if falling else move, origin, target, self.height):
+                    if (self.on_foot and action != "burn" and target.y-origin.y > self.height and
+                            abs(target.x-origin.x) < self.height/2):
+                        self.start("plunge", origin, target, now, velocity_y=velocity_y)
+                    else:
+                        self.start("fall" if falling else move, origin, target, now, velocity_y=velocity_y)
+                    return
+        target = min([*rails, *([floor] if floor else [])],
+                     default=None, key=lambda p: math.dist(p.point, origin.point))
+        self.transfer(origin, target, now)
+
+    def enter(self, world, now, *, expand=False):
+        self.world = world
+        self.ride_from = self.held_clip = self.held_base = None
+        self.animation = self.last_picture = self.after_stand = self.pending_world = None
+        self.seated = False
+        self.last_touchdown = 0
+        self.contact = world.rails[0] if world.rails else world.floor
+        if not self.quiet and self.idle_enabled and world.grip_room(self.contact) and is_authored("reach_ledge"):
+            # Fold to the lip rather than crossing the page. Wait for the
+            # opening to settle before taking hold.
+            self.action, self.deadline = "grip", now+.85
+        elif expand and self.contact:
+            self.start("camp_return" if self.contact.camp else "arrive", self.contact, self.contact, now)
+        else:
+            self.prepare_rest(now, initial=True)
+
+    def peek_frame(self, now):
+        if self.peek.frame(self, now):
+            return
+        self.peek = None
+        target = self.world.refresh(self.contact, self.world)
+        if target:
+            self.contact = target
+            self.prepare_rest(now)
+        else:
+            _, point, facing = self.last_picture
+            self.recover(terrain.Contact(0, *point, "overlay", facing), now)
+
+    def follow(self, monitor, points, shell, bounds, snapshot, deck, cfg, level, floor=None, *,
+               menu=((), None), on_ac=True):
+        from actor import bounds as canvas_size
+        if shell is None:
+            self.stop()
+            return
+        now = time.monotonic()
+        was_idle = self.idle_enabled and not self.quiet
+        power_changed = self.on_ac != on_ac
+        self.on_ac = on_ac
+        if power_changed:
+            self.stay.interrupt()
+            self.camp.cancel()
+        self.deck, self.height, self.level = deck, int(cfg["height"]), level
+        still = (not snapshot.get("animations", True) or (deck.get("_resolved") or {}).get("less_motion")
+                 or (deck.get("animations") or {}).get("preset") == "calm")
+        self.motion_mode = "reduced" if still else cfg["motion"]
+        from figure.heads import resolve
+        self.look = (cfg.get("body", "house"), resolve(cfg.get("head", "fire"), deck),
+                     cfg.get("more_skater") == "on", cfg.get("build", 50), self.motion_mode == "reduced")
+        self.idle_enabled = cfg["idle_moments"] == "on"
+        if self.sleeping and self.idle_enabled:
+            self.sleeping = self.doze_pending = False
+        amount = cfg.get("wandering","little")
+        if amount != self.wandering or power_changed:
+            self.next_trip = None
+        self.wandering = amount
+        self.inside_mode = cfg.get("interactivity", "edges")
+        self.on_foot = cfg.get("getting_around") != "quick" and not self.quiet
+        origin = bounds[0], bounds[1]
+        ground = (terrain.Contact(0, origin[0]+floor.x+floor.width/2, origin[1]+floor.y+floor.height-3, "bottom")
+                  if floor else None)
+        if ground and points and points[0].gap:
+            points = []
+        if not points and not ground and not menu[0] and any(w.get("fullscreen") for w in snapshot.get("windows", [])):
+            self.stop()
+            return
+        previous = self.world
+        world = terrain.World(monitor, points, shell, bounds, snapshot, canvas_size(self.height), ground)
+        world.observe(previous, now)
+        self.menu = menu
+        target = points[0] if points else None
+        active = self.animation.end if self.animation else self.contact
+        if previous and active and active.camp and not active.gap and not menu[0]:
+            # A new owner or a vanished contact revokes the old tile before
+            # routing. Never draw the first half of a trip on lost support.
+            if (not target or not target.camp or target.window != active.window
+                    or previous.monitor["id"] != monitor["id"]
+                    or (target.home != active.home and "column" in (active.home, target.home))
+                    or (target.home == "column" and target.route == "hide" and target.point != active.point)):
+                self.stop()
+                previous = None
+        if self.stay.started is not None:
+            same_floor = (not target and ground and ground == self.contact and not world.windows
+                          and previous and previous.monitor["id"] == monitor["id"])
+            if self.quiet or not self.idle_enabled or not (same_floor or world.same_camp(self.contact, target, previous)):
+                self.stay = furnish.Stay()
+        if (self.lean or (self.contact and self.contact.gap) or
+                (target and (target.lean or (target.gap and not menu[0])))):
+            # Never cross an unmeasured part of the app on the way in or out.
+            if not self.lean and not (self.contact and self.contact.gap):
+                self.cancel_events()
+                self.clips.reset()
+            if target and target.lean:
+                if not self.lean or previous.bounds != bounds or self.contact.window != target.window:
+                    self.lean = edges.Lean(now)
+                elif self.contact.lean != target.lean or self.contact.point != target.point:
+                    self.idle_move = None  # give the pointer his full attention
+            else:
+                self.lean = None
+            self.peek = None
+            self.waiting_for_camp = False
+            self.enter(world, now, expand=bool(points and points[0].camp and not self.quiet))
+            return
+        if previous and previous.snapshot.get("focus") == snapshot.get("focus") and previous.monitor["id"] == monitor["id"]:
+            if menu[0] and self.last_picture and not self.peek:
+                # Catch him at the point on screen, including an interrupted crossing.
+                tile = terrain.box(self.last_picture[1], *world.canvas)
+                cover = next((r for r in menu[0] if terrain.intersects(tile, r)), None)
+                if cover:
+                    self.cancel_events()
+                    self.animation = self.after_stand = self.action = None
+                    self.peek = edges.Peek(cover, self.last_picture, now)
+                elif self.contact and self.contact.camp:
+                    return
+            if self.peek:
+                self.world = world
+                self.peek_frame(now)
+                return
+        else:
+            self.peek = None
+        if target and target.home and not menu[0]:
+            self.world = world
+            self.waiting_for_camp = False
+            active = self.animation.end if self.animation else self.contact
+            if active == target and self.animation and not self.quiet and self.on_foot and self.idle_enabled:
+                if (target.home != "column" or self.animation.passage is None
+                        or self.animation.passage.name != "float"
+                        or world.column_route(self.animation.start, target)):
+                    return
+                # A shell layer cut across the route after departure.
+                self.unmount()
+                active = None
+            self.cancel_events()
+            self.animation = self.after_stand = self.pending_world = self.held_clip = self.action = None
+            self.contact = target
+            if (self.quiet or not self.on_foot or not self.idle_enabled
+                    or world.same_camp(active, target, previous)):
+                self.prepare_rest(now)
+                return
+            if target.home == "column" and active and not world.column_route(active, target):
+                active = None
+            self.camp.cancel()
+            move = wander.choose(active, target, self.height, self.last_trip)
+            if move not in ("hide", "ride", "fold"):
+                self.last_trip = move
+            trip = wander.Trip(active, target, self.height, move)
+            self.animation = Motion("wander",active or target,target,now,trip.duration,"overlay",passage=trip)
+            self.deadline = now
+            return
+        camp = next((point for point in points if point.camp), None)
+        if self.waiting_for_camp and self.on_foot and self.last_picture and (points or ground):
+            self.world = world
+            self.waiting_for_camp = False
+            _, point, facing = self.last_picture
+            self.transfer(terrain.Contact(0, *point, "overlay", facing), points[0] if points else ground, now, hidden=True)
+            return
+        if self.waiting_for_camp and not camp and (points or ground):
+            self.waiting_for_camp = False
+        if self.waiting_for_camp:
+            self.world = world
+            if camp and now+1e-7 >= self.camp_ready_at:
+                self.waiting_for_camp = False
+                self.contact = camp
+                self.start("camp_return", camp, camp, now)
+            return
+        if previous is None or previous.monitor["id"] != monitor["id"]:
+            if previous and self.last_picture and not self.suppressed:
+                if self.pending_world is None:
+                    _, point, facing = self.last_picture
+                    source = terrain.Contact(0, *point, self.key[-1], facing)
+                    self.start("depart", source, source, now)
+                self.pending_world = world
+            else:
+                self.enter(world, now)
+            return
+        self.world = world
+        if self.pending_world:
+            self.cancel_events()
+            self.pending_world = self.animation = self.action = self.deadline = None
+            self.prepare_rest(now)
+            return
+        existing = world.refresh(self.contact, previous)
+        if (existing and (power_changed or was_idle != (self.idle_enabled and not self.quiet))
+                and not self.animation and self.action not in {"pickup", "held", "release", "wake"}):
+            self.contact = existing
+            self.prepare_rest(now, initial=not self.clips.sitting)
+            return
+        if self.action == "grip" and existing:
+            self.contact = existing
+            if world.grip_room(existing) and not self.quiet and self.idle_enabled:
+                self.deadline = world.still_since[existing.window]+.85
+            else:
+                self.prepare_rest(now)
+            return
+        if self.after_stand:
+            action, destination = self.after_stand
+            moved = world.refresh(destination, previous)
+            self.after_stand = (action, moved) if moved else None
+        source_support = self.contact
+        continued_fall = now-self.last_touchdown < 2
+        velocity_y = 0
+        replan_point = None
+        if self.animation:
+            motion = self.animation
+            source_support = motion.end if motion.landed else motion.start
+            action = motion.name
+            if motion.passage or action == "tuck":
+                target = world.refresh(motion.end, previous)
+                withdrawing = motion.name == "passage" and not motion.passage.into
+                if withdrawing:
+                    if not (points or ground):
+                        return
+                elif target == motion.end and world.windows == previous.windows and world.shell == previous.shell:
+                    return
+                hidden = motion.name == "passage" and motion.passage.hidden(now-motion.began)
+                if self.last_picture:
+                    _, point, facing = self.last_picture
+                    support = motion.end if action == "climb" and motion.end.ledge else motion.start
+                    origin = replace(support, x=point[0], y=point[1], facing=facing)
+                    self.transfer(origin, target or (points[0] if points else ground), now, hidden=hidden)
+                    return
+            stationary = {*self.clips.stationary, "edge_look", "perch", "stand_up", "arrive", "open", "move", "camp_idle", "camp_return",
+                          "camp_depart", "doze", "idle", "sack", *self.gestures()}
+            if motion.landed and existing:
+                self.contact = motion.end = existing
+                return
+            if motion.landed and not existing:
+                continued_fall = True
+            elif action in stationary and existing:
+                dx, dy = existing.x-self.contact.x, existing.y-self.contact.y
+                if action == "move" and (dx or dy):
+                    # Hold the balance pose until the ledge stops moving.
+                    motion.began = max(motion.began, now-.22)
+                motion.start = replace(motion.start, x=motion.start.x+dx, y=motion.start.y+dy)
+                motion.end = replace(motion.end, x=motion.end.x+dx, y=motion.end.y+dy)
+                self.contact = existing
+                if action == "doze" or not self.quiet:
+                    return
+            elif action not in stationary:
+                end = world.refresh(motion.end, previous)
+                if end and action in {"close", "burn", "drop", "fall"} and end.y > motion.start.y:
+                    end = world.beneath(end, motion.start.x)
+                if end and self.retarget(end, now) and (
+                    action in {"magic", "quiet_magic", "magic_exit"} or self.remaining_clear(self.animation, now)):
+                    self.contact = existing or self.contact
+                    return
+                if action in {"close", "burn", "drop", "fall", "plunge"}:
+                    _, first, _ = self.scene_motion(motion, now-.01)
+                    _, last, _ = self.scene_motion(motion, now)
+                    continued_fall = True
+                    velocity_y = max(0, (last[1]-first[1])/.01)
+                    if velocity_y > 0:
+                        replan_point = last
+            # The route disappeared. Replan from the last point actually shown.
+            self.cancel_events()
+            self.animation = self.after_stand = self.deadline = self.action = None
+            if existing and self.quiet:
+                self.contact = existing
+                self.rest()
+                return
+        elif existing:
+            # A drag can arrive as dozens of tiny deltas. React once to the
+            # distance covered in a short beat, never to stationary refreshes.
+            if (not self.ride_from or now-self.ride_from[0] > .25 or
+                    self.ride_from[1].window != existing.window):
+                self.ride_from = now, self.contact
+            start = self.ride_from[1]
+            self.contact = existing
+            if self.idle_enabled and not self.quiet and now-self.last_reaction > 6 and self.action not in {
+                "pickup", "held", "release", "shoe",
+            }:
+                seen = {w["id"] for w in previous.windows}
+                opened = next((w for w in world.windows if w["id"] not in seen), None)
+                if self.seated and math.dist(existing.point, start.point) > 12:
+                    self.look_side = 1 if existing.x >= start.x else -1
+                    self.last_reaction = now
+                    self.start("move", existing, existing, now)
+                    return
+                if opened:
+                    x, _, w, _ = opened["box"]
+                    self.look_side = 1 if x+w/2 > existing.x else -1
+                    self.last_reaction = now
+                    self.start("perch_look" if self.seated else "open", existing, existing, now)
+                    return
+            self.rest()
+            return
+        if self.last_picture:
+            _, point, facing = self.last_picture
+            point = replan_point or point
+            support = source_support or terrain.Contact(0, *point, self.key[-1], facing)
+            source = replace(support, x=point[0], y=point[1], facing=facing)
+            self.seated = False
+            self.recover(source, now, continued_fall=continued_fall, velocity_y=velocity_y)
+        elif points or ground:
+            self.contact = points[0] if points else ground
+            self.prepare_rest(now, initial=True)
+        else:
+            self.stop()
+
+    def prepare_rest(self, now, *, initial=False):
+        self.animation = self.deadline = self.action = None
+        if not self.contact:
+            self.stop()
+            return
+        if self.lean or self.contact.gap or self.contact.home:
+            self.rest()
+            return
+        if self.contact.ledge:
+            self.rest()
+            self.consider_edge(now)
+            return
+        if (initial and self.contact.plane == "bottom" and not self.world.windows
+                and not self.quiet and self.idle_enabled):
+            self.rest()
+            if self.on_ac:
+                self.action, self.deadline = "sit", now+14
+            return
+        if self.clips.prepare(self, now):
+            if not self.animation and self.contact.camp:
+                self.consider_edge(now)
+            return
+        if self.doze_pending:
+            self.doze_pending = False
+            if is_authored("doze") and self.contact.camp and self.motion_mode != "reduced" and self.level != "chill":
+                self.start("doze", self.contact, self.contact, now)
+                return
+        self.rest()
+        if self.quiet or not self.idle_enabled or not self.on_ac:
+            return
+        if self.held_clip == "reach_ledge":
+            self.action, self.deadline = "perch_after_reach", now+1.3
+            return
+        if self.camp_room():
+            # A solo window has no adjacent edge to inspect. The routine
+            # already includes the old ponder on its ordinary breath clock.
+            if self.on_foot and len(self.world.windows) > 1:
+                self.consider_edge(now)
+            return
+        if self.contact.camp or (self.inside_mode != "edges" and self.contact.plane == "overlay"):
+            self.action, self.deadline = "camp_idle", now+38+secrets.randbelow(36)
+        elif self.contact.plane == "top" and not self.seated:
+            self.start("perch", self.contact, self.contact, now)
+        elif self.contact.plane == "overlay" and initial:
+            self.action, self.deadline = "explore_edge", now+1.2
+        elif self.seated:
+            self.action, self.deadline = "gesture", now+11
+        else:
+            self.action, self.deadline = "visit", now+19
+
+    def consider_edge(self, now):
+        if self.idle_enabled and self.on_ac and not self.quiet and self.on_foot:
+            when = now+45+secrets.randbelow(61)
+            if self.deadline is None or when < self.deadline:
+                self.action, self.deadline = "inspect", when
+
+    def inspect_edge(self, now):
+        contact = self.contact
+        if not contact or not self.on_ac or self.quiet or not self.idle_enabled or not self.on_foot:
+            return
+        if self.menu[0] or self.peek or self.camp.current or (self.speech and self.speech.active):
+            self.consider_edge(now)
+            return
+        route = None if contact.ledge else edges.beside(contact, self.world, self.height)
+        if route:
+            self.animation = Motion("inspect", contact, contact, now, route.duration, "overlay", passage=route)
+        elif contact.ledge or contact.plane == "top":
+            self.animation = Motion("edge_look", contact, contact, now, 1.8, contact.plane, entry={"held": self.clips.joints})
+        else:
+            self.look_side = -contact.facing
+            self.start("notice", contact, contact, now, size="small", side=-1)
+            return
+        self.action, self.deadline = "motion", now
+
+    def play_on_rail(self, now):
+        """An occasional hobby on a clear window top, away from the active app interior."""
+        from figure.motion import distance
+        source = self.contact
+        if source.plane != "top" or self.renderer.failed:
+            return False
+        name = ("idle", "board", "sack")[self.pastime % 3]
+        self.pastime += 1
+        target = source
+        if name == "board":
+            if not self.clips.can_play(self, now) or self.clips.next_ride is None or now < self.clips.next_ride:
+                return False
+            target = replace(source, x=source.x+source.facing*distance(7.1)*self.height/96)
+            if not self.world.route_ok(name, source, target, self.height):
+                return False
+            self.clips.next_ride, self.clips.played = now+86400, now
+        self.after_stand = name, target
+        self.start("stand_up", source, source, now)
+        return True
+
+    def explore(self, now):
+        if self.contact.plane == "overlay":
+            corner = min(self.world.rails, key=lambda p: abs(p.x-self.contact.x), default=None)
+            if corner and abs(corner.x-self.contact.x) > 4:
+                dx = min(self.height, abs(corner.x-self.contact.x))
+                step = replace(corner, x=self.contact.x+math.copysign(dx, corner.x-self.contact.x))
+                if self.world.route_ok("walk", self.contact, step, self.height):
+                    self.start("walk", self.contact, step, now)
+                return
+            return
+        # Choosing to visit happens on his own timer, independent of focus and geometry updates.
+        origin = self.contact
+        distant_rail = None
+        routes = ("reach_ledge", "jump") if is_authored("reach_ledge") else ("jump",)
+        for target in sorted(self.world.rails, key=lambda rail: math.dist(origin.point, rail.point)):
+            if target.window == self.contact.window or now-self.world.still_since.get(target.window, 0) < 1:
+                continue
+            if distant_rail is None and target.plane == "top" and target.y < origin.y-1.55*self.height:
+                distant_rail = target
+            for action in routes:
+                if self.world.route_ok(action, origin, target, self.height):
+                    if self.seated:
+                        self.after_stand = action, target
+                        self.start("stand_up", origin, origin, now)
+                    else:
+                        self.start(action, origin, target, now)
+                    return
+        if distant_rail:
+            self.transfer(origin, distant_rail, now)
 
     def surface_event(self):
         line = self.child.stdout.readline().strip()
+        if line == b"sleep":
+            self.idle_since = time.monotonic()
+        elif line in (b"wake", b"hidden", b"visible"):
+            self.idle_since = None
         if not line:
             self.stop()
         elif line == b"hidden":
+            if self.speech:
+                self.speech.clear("hidden")
+            self.cancel_events()
+            self.surface_visible = False
+            self.breath_at = None
             self.suppressed = True
-            self.requested = self.action = self.deadline = None
-        elif line == b"visible" and self.suppressed:
-            self.suppressed = False
-            self.show("sleep" if self.sleeping else "standing")
+            self.camp.cancel()
+            self.stay = furnish.Stay()
+            self.peek = None
+            self.requested = self.action = self.deadline = self.animation = self.after_stand = None
+        elif line == b"visible":
+            self.surface_visible = True
+            if self.suppressed:
+                self.suppressed = False
+                if self.contact:
+                    self.prepare_rest(time.monotonic(), initial=not self.clips.sitting)
         elif line == b"sleep":
+            if self.speech:
+                self.speech.clear("sleep")
+            # The input idle notifier also fires while someone is watching
+            # the desktop. Lock and DPMS have a separate hidden event.
+            if self.idle_enabled:
+                return
+            self.cancel_events()
             self.sleeping = True
-            self.action = self.deadline = None
-            self.show("sleep")
-        elif line == b"wake" and not self.suppressed:
+            self.after_stand = None
+            self.doze_pending = bool(self.contact and self.contact.camp)
+            if not self.animation and not self.peek:
+                self.prepare_rest(time.monotonic())
+        elif line == b"wake" and not self.suppressed and (self.sleeping or self.dozed_at is not None):
+            if self.dozed_at is not None and self.speech:
+                self.speech.doze_woke(time.monotonic())
+            self.dozed_at = None
             self.sleeping = False
-            self.action, self.deadline = "wake", time.monotonic() + 3
+            self.doze_pending = False
+            self.action, self.deadline = "wake", time.monotonic()+3
+
+    def motion_events(self, motion, now):
+        if not (self.events or self.foley):
+            return
+        elapsed = now-motion.began
+        previous, motion.event_elapsed = motion.event_elapsed, elapsed
+        if not self.events_allowed or self.suppressed or self.sleeping:
+            return
+        from foley import deliver
+        from moves import event_cues
+        cues = event_cues(motion.name, motion.start.point, motion.end.point, self.height, motion.touchdown)
+        for cue in sorted(cues, key=lambda cue: cue.at):
+            name = cue.name
+            earliest = previous if name in STOP_CUES else max(previous, elapsed-MAX_AGE)
+            if not earliest < cue.at <= min(elapsed, motion.duration):
+                continue
+            contact = motion.start if name in {"jump", "magic_move_start", "effect_reaction"} else motion.end
+            surface = ("air" if contact.camp or name.startswith("magic_move_") else
+                       "window" if contact.window else "bar" if contact.plane == "top" else "floor")
+            if self.events:
+                data = dict(cue.data)
+                if name in {"land", "bounce"}:
+                    impact = (min(1, (motion.velocity_y+1400*cue.at)/600)
+                              if motion.name == "fall" else .45)
+                    data.setdefault("impact", impact)
+                when = motion.began+cue.at
+                point = contact.point
+                if name not in {"land", "catch", "mantle", "sit", "stand",
+                                "magic_move_start", "magic_move_end"}:
+                    _, point, _ = self.scene_motion(motion, when)
+                ox, oy, _, _ = self.world.bounds
+                self.events.emit(name, when, surface=surface, output=self.world.monitor["id"],
+                                 window=contact.window or None, x=round(point[0]-ox, 2),
+                                 y=round(point[1]-oy, 2), **data)
+                self.events_active = True
+            if self.foley:
+                deliver(self.foley, name, surface, cue.data)
+
+    def tile_key(self, step):
+        if self.stay.lounge:
+            return self.stay.lounge_frame(step)
+        if self.stay.unpack:
+            return furnish.frame(self.stay.stage+1, step or 36, self.stay.unpack)
+        if self.stay.stage == furnish.WINDOW and self.camp_room():
+            return furnish.chair_frame(self.camp, step)
+        if self.camp.current:
+            if self.stay.stage >= furnish.CHAIR and self.camp.current[0] == "phone":
+                return furnish.phone_frame(self.camp, step or 36)
+            return self.camp.tile(step) or (0, None)
+        # In a quiet camp breath he moves just a few pixels. Reuse each
+        # drawing for three ticks. Keep full timing for gestures and travel.
+        if not self.idle_move and self.camp_room():
+            step = step//3*3
+        return step, self.idle_move if step else None
+
+    def camp_room(self):
+        c = self.contact
+        return (c and c.camp and c.home in ("", "room", "column") and not (c.ledge or c.gap or c.lean)
+                and not self.held_clip and not self.renderer.failed)
+
+    def choose_idle(self, now):
+        # Only borrow an uninterrupted breath. No extra wakeups or travel.
+        if self.next_idle is None:
+            self.next_idle = now+8+secrets.randbelow(9)
+        if (now < self.clips.busy_until or self.contact.gap or self.held_clip
+                or (self.deadline and self.deadline < now+3.5)):
+            return None
+        if now < self.next_idle:
+            if self.breath_cycle == 2 and not self.lean and not self.seated and not self.clips.sitting:
+                return "shift"
+            return None
+        self.next_idle = now+8+secrets.randbelow(9)
+        moves = ("lookout", "stretch", "nod")
+        self.last_idle = secrets.choice([move for move in moves if move != self.last_idle])
+        return self.last_idle
+
+    def floor_hobby(self, now):
+        # Stay on the clear desktop. Never play through a sampled app margin.
+        if (not self.on_ac or (self.contact.home!="room" and (self.world.windows or self.contact.plane != "bottom"
+                or not self.clips.sitting)) or self.renderer.failed or self.held_clip
+                or now < self.clips.busy_until):
+            return False
+        if self.next_hobby is None:
+            self.next_hobby = now+48+secrets.randbelow(48)
+        if now < self.next_hobby:
+            return False
+        self.next_hobby = now+68+secrets.randbelow(54)
+        self.next_idle = now+14+secrets.randbelow(5)
+        name = ("sack", "idle")[self.pastime % 2]
+        self.pastime += 1
+        self.start("get_up", self.contact, self.contact, now, following=(name, self.contact))
+        return True
 
     def tick(self):
         now = time.monotonic()
-        if self.deadline is None or now < self.deadline:
+        self.advance(now)
+        # Keep the gesture deadline independent. Never catch up missed frames.
+        if self.camp.current and (not self.camp_room() or now < self.clips.busy_until):
+            self.camp.cancel()
+        if now < self.clips.busy_until:
+            self.stay.interrupt()
+        if not self.can_breathe():
+            if self.camp.current or self.stay.unpack or self.stay.lounge:
+                self.stay.interrupt()
+                self.camp.cancel()
+                if self.speech and self.speech.active and not self.animation and not self.peek:
+                    self.rest()
+            self.breath_at = self.idle_move = None
+            self.breath_step = 0
+        elif self.breath_at is None:
+            self.breath_at = now+BREATH_SECONDS[self.breath_cycle]/BREATH_FRAMES
+        elif now >= self.breath_at:
+            self.breath_step = (self.breath_step+1) % BREATH_FRAMES
+            if self.breath_step == 1:
+                if self.visit and self.contact.camp and self.wandering != "off" and self.on_foot and not self.lean:
+                    if self.next_trip is None:
+                        self.next_trip = now+wander.delay(self.wandering,self.on_ac)
+                    # A quiet, long stay should reach the window and chair.
+                    # Leave the more frequent Wandering choice independent.
+                    unpacking = (self.contact.home == "column" and self.wandering == "little"
+                                 and self.stay.started is not None and
+                                 (self.stay.stage < len(furnish.TIMES) or now < self.stay.earliest+30))
+                    if (now >= max(self.next_trip, self.clips.busy_until) and not unpacking
+                            and not self.stay.unpack and not self.stay.lounge):
+                        self.next_trip = now+wander.delay(self.wandering,self.on_ac)
+                        self.visit()
+                if self.stay.lounge:
+                    self.idle_move = None
+                elif (now >= self.clips.busy_until and not self.held_clip and not self.clips.ducked
+                        and (self.camp_room() or self.contact.plane == "bottom")
+                        and self.stay.begin(now, self.camp, self.contact.plane == "bottom"
+                                            and not self.contact.camp and not self.clips.sitting)):
+                    self.idle_move = None
+                elif self.camp_room() and now >= self.clips.busy_until:
+                    self.camp.next_breath(self.on_ac)
+                    self.idle_move = None
+                elif self.floor_hobby(now):
+                    self.breath_at = None
+                    self.breath_step = 0
+                    return
+                elif (self.stay.stage == furnish.WINDOW and now >= self.clips.busy_until
+                      and not self.held_clip and not self.clips.ducked and self.contact.plane == "bottom"):
+                    self.stay.sit_back("sit" if self.clips.sitting else "feet")
+                    self.idle_move = None
+                else:
+                    self.idle_move = self.choose_idle(now)
+            elif not self.breath_step:
+                camped = self.camp_room()
+                placing = self.stay.unpack or self.stay.lounge
+                unpacked = self.stay.unpack
+                pocketed = self.stay.phrases[:1] == ("pocket",)
+                keep_seat = (self.contact.plane == "bottom" and not self.contact.camp
+                             and (not self.on_ac or (self.next_hobby and now < self.next_hobby)))
+                self.stay.finish(now, keep_seat, camped)
+                if (unpacked or pocketed) and self.cached_frame:
+                    # Setup is one-shot. Keep just the shared support poses.
+                    frames = self.cached_frame[1]
+                    spent = ("unpack", "settle_in")
+                    if self.stay.stage == furnish.CHAIR:
+                        spent += ("phone",)  # subsequent scrolls use the chair
+                    if pocketed and not camped:
+                        spent += ("chair_phone",)
+                    for key in tuple(frames):
+                        floor_rest = (self.stay.stage == furnish.WINDOW and camped
+                                      and (key[0] == "sit" or isinstance(key[0], int)))
+                        if key[0] in spent or floor_rest:
+                            self.retired.append(frames.pop(key)[0])
+                if self.speech and self.camp.current == ("ponder", "look"):
+                    self.speech.completed("camp_idle", now)
+                if (not placing and (self.idle_move or (self.camp.current and self.camp.current[1] == "away"))
+                        and self.speech and self.speech.desktop_guard and self.idle_since is not None
+                        and now-self.idle_since >= (30 if self.level == "chill" else 0) and self.speech.present()):
+                    self.speech.offer("idle", {}, now)
+                self.idle_move = None
+                self.breath_cycle = (self.breath_cycle+1) % len(BREATH_SECONDS)
+            self.breath_at = now+BREATH_SECONDS[self.breath_cycle]/BREATH_FRAMES
+            # Bypass the rig and placement math while the current and next
+            # frames are both ready. A fresh placement always goes via draw.
+            if self.rest_xy and self.breath_step and not self.stay.unpack:
+                frames = self.cached_frame[1]
+                ready = frames.get(self.tile_key(self.breath_step))
+                if ready and (self.breath_step == BREATH_FRAMES-1 or self.tile_key(self.breath_step+1) in frames):
+                    name, self.clips.joints = ready
+                    x, y = self.rest_xy
+                    self.send_tile(name, x, y)
+                    return
+            self.rest()
+
+    def advance(self, now):
+        if self.deadline is None or now+1e-7 < self.deadline:
             return
-        if self.action in ("start", "shoe"):
-            from actor import idle
-            clip, frames = idle()
-            if self.action == "start":
-                self.played = True
-                self.action, self.started = "shoe", now
-            index = int((now - self.started) * len(frames) / clip.duration)
-            if index < len(frames):
-                self.show(f"idle_{index}")
-                self.deadline = self.started + (index + 1) * clip.duration / len(frames)
+        if self.lean:
+            self.lean.frame(self, now)
+            return
+        if self.peek:
+            self.peek_frame(now)
+            return
+        if self.animation:
+            self.clips.preflight(self, now)
+            motion = self.animation
+            if motion.touchdown is not None and not motion.landed and now+1e-7 >= motion.began+motion.touchdown:
+                motion.landed = True
+                self.contact = motion.end
+                self.last_touchdown = now
+            self.motion_events(motion, now)
+            if now < motion.began+motion.duration:
+                self.show_motion(now)
+                if motion.name == "passage" and motion.passage.hidden(now-motion.began):
+                    self.deadline = motion.began+motion.passage.arrive
+                    return
+                fps = 12 if motion.name in {"idle", "camp_idle", *self.gestures()} else 24
+                self.deadline = motion.began+(int((now-motion.began)*fps+1e-6)+1)/fps
                 return
-        if self.action in {"pickup", "held"}:
-            if self.action == "pickup":
-                self.show("held")
-                self.action, self.deadline = "held", now + 1.15
+            if motion.name == "passage" and not motion.passage.into:
+                self.show_motion(now)
+                self.animation = self.action = self.deadline = None
+                self.waiting_for_camp = True
+                return
+            if motion.name == "depart":
+                self.enter(self.pending_world, now, expand=True)
+                return
+            if motion.name == "magic_exit":
+                self.stop()
+                return
+            if motion.name == "camp_depart":
+                self.yield_camp(.35)
+                return
+            self.contact = motion.end
+            if self.clips.finished(self, motion, now):
+                return
+            if motion.base is not None:
+                # an overlay leaves him where he was: still seated, and holding the clip's rest frame if it has one
+                from moves import authored as clips
+                self.held_clip = motion.name if "rest" in clips.load(motion.name) else None
+                self.held_base = motion.base if self.held_clip else None
             else:
-                self.show("rising")
-                self.action, self.deadline = "release", now + .14
+                self.held_clip = "reach_ledge" if motion.name == "reach_ledge" else None
+                self.seated = motion.name in {"perch", "move", *self.gestures()}
+            if motion.name == "doze":
+                self.dozed_at = now
+            if self.speech:
+                self.speech.completed(motion.name, now)
+            following, self.after_stand = self.after_stand, None
+            if following and self.world.route_ok(following[0], self.contact, following[1], self.height):
+                self.start(following[0], self.contact, following[1], now)
+                return
+            self.prepare_rest(now, initial=motion.start.plane != motion.end.plane)
+            if motion.name == "walk" and self.contact.plane == "overlay" and not self.quiet and self.idle_enabled:
+                self.action, self.deadline = "explore_edge", now+.15
             return
-        self.deadline = self.action = None
-        self.show("sleep" if self.sleeping else "standing")
+        if self.clips.tick(self, now):
+            return
+        action = self.action
+        self.action = self.deadline = None
+        if action == "inspect":
+            self.inspect_edge(now)
+            return
+        if action == "grip" and self.contact:
+            from moves import touchdown_time
+            # Enter the qualified clip at the catch. The launch never happened.
+            if not is_authored("reach_ledge") or self.quiet:
+                self.prepare_rest(now)
+                return
+            grip = touchdown_time("reach_ledge")
+            self.start("reach_ledge", self.contact, self.contact, now-grip)
+            self.animation.event_elapsed = grip-1e-6
+            self.animation.entry = None
+            return
+        if action == "perch_after_reach" and self.contact:
+            if not self.quiet and self.idle_enabled:
+                self.start("perch", self.contact, self.contact, now)
+            return
+        if action == "camp_idle" and self.contact and self.speech and self.speech.active:
+            self.action, self.deadline = "camp_idle", now+1.5    # he does not start an idle pose under his own bubble
+            return
+        if action == "camp_idle" and self.contact and self.on_ac and not self.quiet and self.idle_enabled:
+            if self.on_foot and now >= self.inspect_after:
+                self.inspect_after = now+45+secrets.randbelow(61)
+                self.inspect_edge(now)
+                return
+            self.start("camp_idle", self.contact, self.contact, now)
+            return
+        if action in {"gesture", "explore_edge", "visit"} and self.contact and self.on_ac and not self.quiet and self.idle_enabled:
+            if action == "gesture":
+                options = self.gestures()
+                name = options[self.gesture % len(options)]
+                self.gesture += 1
+                self.look_side = -1
+                if name == "perch_look" and self.pointer:
+                    pointer_x = self.pointer()
+                    self.look_side = 1 if pointer_x is not None and pointer_x > self.contact.x else -1
+                if self.gesture % len(options) == 3 and self.play_on_rail(now):
+                    return
+                if self.gesture % len(options) == 0:
+                    self.explore(now)
+                if not self.animation:
+                    self.start(name, self.contact, self.contact, now)
+            else:
+                self.explore(now)
+                if not self.animation and action == "visit":
+                    self.action, self.deadline = "visit", now+19
+            return
+        if action == "pickup":
+            self.show("held")
+            self.action, self.deadline = "held", now+1.15
+        elif action == "held":
+            self.show("rising")
+            self.action, self.deadline = "release", now+.14
+        else:
+            self.prepare_rest(now)
+            if action == "release" and self.speech:
+                self.speech.released(now)
+
+def session_paths():
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    if os.getenv("HYPRBRO_NO_LIVE") == "1" and not runtime.resolve().is_relative_to(Path.home().parent.resolve()):
+        raise ValueError(f"{DESKTOP_PET} needs a private runtime in a sandbox")
+    signature = os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
+    if signature:
+        if "/" in signature or signature in {".", ".."}:
+            raise ValueError("invalid compositor instance")
+        return runtime, signature, runtime / "hypr" / signature
+
+    # The graphical target can start before Hyprland imports its environment.
+    # An already-running worker cannot inherit that later import. Pair the IPC
+    # socket and Wayland display from the same live compositor's lock instead.
+    display = os.getenv("WAYLAND_DISPLAY")
+    until = time.monotonic()+4
+    while True:
+        candidates = []
+        for lock in (runtime / "hypr").glob("*/hyprland.lock"):
+            try:
+                pid, wayland = lock.read_text().splitlines()[:2]
+            except (OSError, ValueError):
+                continue
+            if (not pid.isdecimal() or not Path("/proc", pid).is_dir() or
+                    not wayland or "/" in wayland or (display and display != wayland)):
+                continue
+            if (lock.parent / ".socket.sock").is_socket() and (runtime / wayland).is_socket():
+                candidates.append((lock.parent, wayland))
+        if len(candidates) == 1:
+            ipc, wayland = candidates[0]
+            os.environ.update(HYPRLAND_INSTANCE_SIGNATURE=ipc.name, WAYLAND_DISPLAY=wayland)
+            return runtime, ipc.name, ipc
+        if time.monotonic() >= until:
+            raise SystemExit(f"{DESKTOP_PET} needs a running Hyprland session")
+        time.sleep(.1)
+
+
+def geometry_camp(box, shell, bounds, canvas, pointer, retained=None):
+    """Without a sampler only wallpaper outside the app is safe."""
+    x, y, w, h = box
+    if shell is None or w < 900 or h < 540:
+        return None
+    width, height = canvas
+    for center, facing in ((x-width/2-EDGE, 1), (x+w+width/2+EDGE, -1)):
+        berths = [("upper", (center, y+height+54)), ("lower", (center, y+h*.65))]
+        if retained == "lower" or retained == berths[1][1]:
+            berths.reverse()
+        for gutter, point in berths:
+            if pointer_near(point, canvas, pointer):
+                continue
+            if terrain.clear(point, canvas, bounds, [*shell, box]):
+                # The bottom layer stays behind every other app even
+                # during a retile between two geometry replies.
+                return terrain.Contact(1, *point, "bottom", facing=facing, camp=True, gutter=gutter)
+    return None
+
+
+def pointer_near(point, canvas, pointer, guard=24):
+    left, top, width, height = terrain.box(point, *canvas)
+    return (pointer is not None and left-guard <= pointer[0] <= left+width+guard and
+            top-guard <= pointer[1] <= top+height+guard)
+
+
+def follow_geometry(session, monitor, box, shell, bounds, canvas, pointer, deck, cfg, level, now, *, on_ac=True):
+    previous = session.animation.end if session.animation else session.contact
+    retained = previous.gutter if previous else session.geometry_target
+    camp = geometry_camp(box, shell, bounds, canvas, pointer, retained)
+    if camp is None:
+        if previous or session.child:
+            session.stop()
+        return None
+    if previous and (camp.gutter != previous.gutter or camp.facing != previous.facing):
+        session.stop()
+        session.geometry_target = camp.gutter
+        session.waiting_for_camp = True
+        session.camp_ready_at = now+.35
+    elif previous and not session.quiet and pointer_near(camp.point, canvas, pointer, 154):
+        alternative = geometry_camp(box, shell, bounds, canvas, camp.point)
+        if alternative and not pointer_near(alternative.point, canvas, pointer, 154):
+            session.geometry_target = alternative.gutter
+            if not session.animation or session.animation.name != "camp_depart":
+                session.start("camp_depart", previous, previous, now)
+    snapshot = {"monitor": monitor["id"], "focus": 1, "windows": [{"id": 1, "box": box, "fullscreen": True}]}
+    session.follow(monitor, [camp], shell, bounds, snapshot, deck, {**cfg, "interactivity": "camp"}, level, on_ac=on_ac)
+    return camp
+
+
+def window_opens(clients, known, address, box, head):
+    """Addresses of toplevels that appeared since `known`, that are mapped, shown and within a head-width of the
+    selected window. It only reads where windows are, never what is in them. `known` is updated in place."""
+    seen = {c.get("address") for c in clients if c.get("mapped") and not c.get("hidden")}
+    fresh = [c for c in clients if c.get("address") in seen - known and c.get("address") != address]
+    known.clear()
+    known.update(seen)
+    near = (box[0]-head, box[1]-head, box[2]+2*head, box[3]+2*head)
+    return [c for c in fresh if len(c.get("at", ())) == 2 and len(c.get("size", ())) == 2
+            and c["size"][0] > 8 and c["size"][1] > 8 and overlap((*c["at"], *c["size"]), near)]
+
+
+class SpeechGuard:
+    """Short-lived checks during reservation and display only. No background listener."""
+
+    def __init__(self, runtime, ipc):
+        self.runtime, self.ipc = runtime, ipc
+        self.next_audio = 0
+        self.audio_clear = False
+
+    def bubble(self, canvas):
+        try:
+            rect = " ".join(str(round(n)) for n in (canvas or (0, 0, 0, 0)))
+            return ask(self.ipc, "bruddyworld bubble " + rect).strip() == b"ok"
+        except OSError:
+            return False
+
+    def quiet_time(self):
+        # Same local shell protocol as Boombox. Unknown state stays quiet.
+        display = (self.ipc / "hyprland.lock").read_text().splitlines()[1]
+        if not display or Path(display).name != display:
+            return True
+        with socket.socket(socket.AF_UNIX) as peer:
+            peer.settimeout(.035)
+            peer.connect(str(self.runtime / f"noctalia-{display}.sock"))
+            peer.sendall(b"notification-dnd-status")
+            peer.shutdown(socket.SHUT_WR)
+            return peer.recv(64).strip() != b"off"
+
+    def recording(self):
+        # The short listing has stream IDs and formats, no media names or
+        # audio. An open recording stream also covers browser calls.
+        now = time.monotonic()
+        if now >= self.next_audio:
+            self.next_audio = now+.5
+            self.audio_clear = False
+            probe = subprocess.run(["pactl", "--server=unix:"+str(self.runtime/"pulse/native"),
+                                    "list", "short", "source-outputs"], timeout=.15,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            self.audio_clear = probe.returncode == 0 and not probe.stdout.strip()
+        return not self.audio_clear
+
+    def __call__(self, monitor, focus):
+        try:
+            if self.quiet_time() or self.recording():
+                return None
+            state = json.loads(ask(self.ipc, f"bruddyspeech {monitor} {focus}"))
+            for key, count in (("pointer", 2), ("caret", 4)):
+                if key == "caret" and key not in state:
+                    continue
+                if len(state[key]) != count or not all(type(v) in (float, int) and math.isfinite(v)
+                                                       for v in state[key]):
+                    return None
+            if "busy" in state and (len(state["busy"]) != 144 or set(state["busy"]) - {"0", "1"}):
+                return None
+            return state
+        except (OSError, ValueError, TypeError, KeyError, IndexError, subprocess.TimeoutExpired):
+            return None
+
+
+def start_speech(session, directory):
+    """The speech director for this visit, or None when the lines bank cannot be read. He is then just quiet."""
+    import authored
+    from speech import Bank, Speaker
+    from talk import Talk
+    try:
+        bank = Bank.find()
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        return None
+    listed = authored.qualified_names()
+    clips = frozenset(p.stem for p in authored.CLIPS.glob("*.json"))
+    speaker = Speaker(bank, "quippy", clips if listed is None else listed)
+    return Talk(session, speaker, Path(directory)/"speech")
+
+
+def camp_here():
+    """A foreground, no-plugin visit to one T3 window, selected by focus."""
+    from actor import bounds as canvas_size
+    from authored import startup_check
+
+    startup_check()
+    config, state = paths()
+    runtime, signature, ipc = session_paths()
+    local = runtime / "hyprbro"
+    local.mkdir(mode=0o700, exist_ok=True)
+    born = time.monotonic()
+    selected = None
+    print(f"Focus T3 Code and leave wallpaper beside it for {DESKTOP_PET}. Press Ctrl+C to end the visit.", flush=True)
+    with selectors.DefaultSelector() as selector, TemporaryDirectory(dir=local, prefix="bruddy-camp-") as directory:
+        try:
+            events = EventStream(selector, signature)
+        except OSError as exc:
+            raise SystemExit(f"Another {DESKTOP_PET} session already owns this compositor's event socket.") from exc
+        session = Session(selector, Path(directory), events=events)
+        session.speech = speech = start_speech(session, directory)
+        known = set()
+        poll_at = check_motion = born
+        animations = False
+        try:
+            while True:
+                now = time.monotonic()
+                if now >= poll_at:
+                    poll_at = now+.12
+                    cfg = motion_settings(config)
+                    power = read(state / "send-desktop.json")
+                    game = power.get("game") is True
+                    session.set_game(game)
+                    # The plugin-free visit has no terrain feed. Read this
+                    # alongside its existing window checks, at most once a second.
+                    if now >= check_motion:
+                        check_motion = now+1
+                        animations = False
+                        with suppress(OSError, ValueError, AttributeError):
+                            option = request(ipc, "getoption animations:enabled")
+                            animations = option.get("bool", option.get("int"))
+                    if not animations:
+                        cfg["motion"] = "reduced"
+                    if speech:
+                        speech.configure(cfg["talk"], cfg["speaker_name"], cfg["motion"], cfg["bubble_style"])
+                    level = send_policy(state, cfg["games"], power)
+                    try:
+                        current = request(ipc, "activewindow") if level != "locked-in" and not game else {}
+                        address = current.get("address")
+                        app = current.get("class", "").casefold()
+                        box = (*current.get("at", ()), *current.get("size", ()))
+                        eligible = (app in T3_APPS and address and current.get("mapped") and not current.get("hidden")
+                                    and len(box) == 4 and box[2] >= 900 and box[3] >= 540)
+                        if not selected and eligible:
+                            selected = address
+                        if not selected and now-born >= 15:
+                            raise SystemExit("No large T3 Code window was focused.")
+                        if not eligible or selected != address:
+                            session.stop()
+                        else:
+                            monitors = request(ipc, "monitors")
+                            monitor = next((m for m in monitors if m["id"] == current["monitor"] and
+                                            m.get("dpmsStatus", True) and not m.get("disabled")), None)
+                            if not monitor:
+                                session.stop()
+                                continue
+                            bounds = terrain.monitor_bounds(monitor)
+                            layers = request(ipc, "layers").get(monitor["name"], {}).get("levels", {})
+                            shell = terrain.shell_obstacles(layers)
+                            cursor = request(ipc, "cursorpos")
+                            canvas = canvas_size(int(cfg["height"]))
+                            deck = read(Path(os.getenv("HYPRBRO_DECK", state / "deck.json")))
+                            camp = follow_geometry(session, monitor, box, shell, bounds, canvas,
+                                                   (cursor["x"], cursor["y"]), deck, cfg, level, now,
+                                                   on_ac=power.get("on_ac") is not False)
+                            session.update_awareness(cfg["screen_awareness"] == "on" and camp is not None,
+                                                     1, monitor["id"], current, now)
+                            if speech:
+                                speech.watch(bounds, [*(shell or ()), box], bounds, (cursor["x"], cursor["y"]))
+                                if cfg["talk"] != "chatty" or not camp:
+                                    known.clear()     # a stale set would call every window opened meanwhile new
+                                if cfg["talk"] == "chatty" and camp:
+                                    # only Chatty speaks at a window opening, so only then ask where windows are
+                                    first = not known
+                                    opened = window_opens(request(ipc, "clients"), known, address, box,
+                                                          round(int(cfg["height"])*.6))
+                                    if opened and not first:
+                                        right = opened[0]["at"][0]+opened[0]["size"][0]/2 > camp.x
+                                        speech.window_opened(now, right)
+                    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                        session.stop()
+                session.tick()
+                if speech:
+                    speech.tick(time.monotonic())
+                when = min(d for d in (poll_at, session.deadline, session.breath_at, speech.deadline if speech else None)
+                           if d is not None)
+                for key, _ in selector.select(max(0, when-time.monotonic())):
+                    if key.data is events:
+                        events.ready(key.fileobj)
+                    elif key.data == "companion":
+                        speech.event_surface()
+                    elif session.child and key.fileobj is session.child.stdout:
+                        try:
+                            session.surface_event()
+                        except (OSError, ValueError):
+                            session.stop()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            session.stop()
+            if speech:
+                speech.clear("end")
+            events.close()
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--camp-here", action="store_true", help="visit the focused T3 Code window without a plugin")
+    if parser.parse_args().camp_here:
+        def terminate(_signum, _frame):
+            raise SystemExit(0)
+        signal.signal(signal.SIGTERM, terminate)
+        camp_here()
+        return
+    runtime, signature, ipc = session_paths()
     config, state = paths()
     for path in (config, state):
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
-    signature = os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
-    if not signature or "/" in signature:
-        raise ValueError("invalid compositor instance")
-    if os.getenv("HYPRBRO_NO_LIVE") == "1" and not runtime.resolve().is_relative_to(Path.home().parent.resolve()):
-        raise ValueError(f"{DESKTOP_PET} needs a private runtime in a sandbox")
-    ipc = runtime / "hypr" / signature
     local = runtime / "hyprbro"
     local.mkdir(mode=0o700, exist_ok=True)
     action_path = local / f"bruddy-action.{signature}"
     deck_path = Path(os.getenv("HYPRBRO_DECK", state / "deck.json"))
     WATCHED.add(deck_path.name)
     selector = selectors.DefaultSelector()
-    socket_events = socket.socket(socket.AF_UNIX)
-    socket_events.connect(str(ipc / ".socket2.sock"))
-    selector.register(socket_events, selectors.EVENT_READ, "hypr")
     libc = ctypes.CDLL(None, use_errno=True)
     fd = libc.inotify_init1(os.O_CLOEXEC)
     if fd < 0:
         raise OSError(ctypes.get_errno(), f"{DESKTOP_PET} cannot watch settings")
-    for path in {config, state, local, deck_path.parent}:
+    for path in {config, state, local, deck_path.parent, ipc}:
         if libc.inotify_add_watch(fd, os.fsencode(path), 0x3CC) < 0:
             raise OSError(ctypes.get_errno(), f"{DESKTOP_PET} cannot watch settings")
+
+    def watch_motion():
+        libc.inotify_add_watch(fd, os.fsencode(state / "welcome"), 0x3CC)
+
+    watch_motion()
     selector.register(fd, selectors.EVENT_READ, "files")
+    vision = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK)
+    token = secrets.token_hex(16)
+    vision.bind("\0bruddy-world-" + token)
+    selector.register(vision, selectors.EVENT_READ, "vision")
     def terminate(_signum, _frame):
         raise SystemExit(0)
     signal.signal(signal.SIGTERM, terminate)
-    hidden, focus, buffer = False, "", b""
+    hidden = watching = False
+    watch_attempt = 0
+    vision_mode, vision_cue = None, []
+    measured = None
+    feed = ipc / "bruddy-terrain.json"
+    shell_key, monitors, layers = None, [], {}
+    active_output = pending_output = None
+    next_context = None
     action_path.unlink(missing_ok=True)
     dirty = time.monotonic()
     with TemporaryDirectory(dir=local, prefix="bruddy-") as directory:
-        session = Session(selector, Path(directory))
+        def pointer_x():
+            try:
+                return request(ipc, "cursorpos").get("x")
+            except (OSError, ValueError, TypeError, AttributeError):
+                return None
+
+        def visit():
+            with suppress(OSError):
+                ask(ipc, "bruddyworld visit")
+
+        events = None
+        guard = SpeechGuard(runtime, ipc)
+        known_windows = set()
+        session = Session(selector, Path(directory), pointer_x, visit)
+        speech = None
         try:
             while True:
                 now = time.monotonic()
                 if dirty is not None and now >= dirty:
                     dirty = None
-                    cfg = settings(config / "bruddy.json")
-                    level = send_policy(state)
-                    if hidden or cfg["enabled"] != "on" or level == "locked-in":
+                    cfg = motion_settings(config)
+                    power = read(state / "send-desktop.json")
+                    level = send_policy(state, cfg["games"], power)
+                    game = power.get("game") is True
+                    session.set_game(game)
+                    visible = not hidden and cfg["enabled"] == "on" and level != "locked-in"
+                    # On can reach us before the plugin registers its command.
+                    # A reload can leave loader.json unchanged, so wait for the
+                    # first publication, even when it lists no windows.
+                    if watching and not feed.exists():
+                        watching = False
+                        vision_mode = None
+                    if visible and cfg["talk"] != "off" and not speech:
+                        session.speech = speech = start_speech(session, directory)
+                    if speech:
+                        speech.configure(cfg["talk"], cfg["speaker_name"], cfg["motion"], cfg["bubble_style"])
+                    if visible != watching:
+                        try:
+                            reply = ask(ipc, "bruddywatch on" if visible else "bruddywatch off")
+                            watching = visible and reply.strip() == b"ok" and feed.is_file()
+                        except OSError:
+                            watching = False
+                    if visible and not watching:
+                        if watch_attempt < 12:
+                            dirty = time.monotonic()+min(.2*2**watch_attempt, 1.5)
+                            watch_attempt += 1
+                    else:
+                        watch_attempt = 0
+                    if not visible or not watching:
                         session.stop()
+                        if events:
+                            events.close()
+                            events = None
+                            session.attach_stream(None)
+                        shell_key = None
+                        vision_mode, vision_cue = None, []
                     else:
                         try:
-                            monitors, clients, layers = (request(ipc, q) for q in ("monitors", "clients", "layers"))
-                            if not focus:
-                                active = request(ipc, "activewindow")
-                                focus = active.get("address", "")
-                            berth = choose(monitors, clients, layers, focus, int(cfg["height"]))
-                            if berth:
-                                session.place(berth, read(deck_path), cfg, level)
-                            else:
+                            if events is None:
+                                with suppress(OSError):
+                                    events = EventStream(selector, signature)
+                                    session.attach_stream(events)
+                            from actor import bounds as canvas_size
+                            snapshot = read(feed)
+                            monitor_id = snapshot.get("monitor")
+                            active_output, pending_output = terrain.output_focus(active_output, pending_output, monitor_id, now)
+                            if pending_output:
                                 session.stop()
+                                dirty = pending_output[1]
+                                continue
+                            cache = monitor_id, snapshot.get("layers")
+                            if shell_key != cache:
+                                monitors = request(ipc, "monitors")
+                                layers = request(ipc, "layers")
+                                shell_key = cache
+                            monitor = next((m for m in monitors if m["id"] == monitor_id and
+                                            not m.get("disabled") and m.get("dpmsStatus", True)), None)
+                            if not monitor:
+                                session.stop()
+                                continue
+                            height = int(cfg["height"])
+                            mode = cfg["interactivity"] if not game else "edges"
+                            wanted = mode, height
+                            if vision_mode != wanted:
+                                vision_cue = []
+                                session.waiting_for_camp = False
+                                if mode != "edges" or vision_mode is not None:
+                                    with suppress(OSError):
+                                        ask(ipc, "bruddyworld off" if mode == "edges" else f"bruddyworld {mode} {height} {token}")
+                                vision_mode = wanted
+                            clients = [{"at": w["box"][:2], "size": w["box"][2:], "monitor": monitor_id,
+                                        "workspace": monitor["activeWorkspace"], "mapped": True,
+                                        "fullscreen": 2 if w["fullscreen"] else 0, "address": w["id"]}
+                                       for w in snapshot.get("windows", [])]
+                            shell_layers = layers.get(monitor["name"], {}).get("levels", {})
+                            points, shell, bounds = terrain.contacts(monitor, shell_layers, snapshot, canvas_size(height),
+                                                                    edges_only=mode == "edges" and not game)
+                            if shell is not None and mode != "edges":
+                                # A previously accepted cue belongs to one exact
+                                # focused rectangle, even if a resize leaves the
+                                # old point inside the new window.
+                                focused = next((w for w in snapshot["windows"] if w["id"] == snapshot["focus"]), None)
+                                frame = (monitor_id, focused)
+                                if measured and measured[0] is vision_cue and measured[1] != frame:
+                                    vision_cue = []
+                                points = world_choice(vision_cue, monitor, snapshot, points, canvas_size(height), shell)
+                                measured = (vision_cue, frame) if points and points[0].camp else None
+                            deck = read(deck_path)
+                            berth = choose([{**monitor, "focused": True}], clients, layers, snapshot.get("focus"), height)
+                            session.follow(monitor, points, shell, bounds, snapshot, deck,
+                                           {**cfg, "interactivity": mode}, level, berth, menu=edges.menu_cue(vision_cue, snapshot),
+                                           on_ac=power.get("on_ac") is not False)
+                            if speech:
+                                speech.desktop(guard)
+                                if cfg["talk"] == "chatty" and session.contact and speech.env:
+                                    x, y = session.contact.point
+                                    near = window_opens(clients, known_windows, None, (x, y-height, 1, height),
+                                                        round(height*.6))
+                                    if near and speech.here:
+                                        speech.window_opened(now, near[0]["at"][0] >= x)
+                                else:
+                                    known_windows.clear()
+                            if session.waiting_for_camp and any(point.camp for point in points):
+                                dirty = session.camp_ready_at
                         except (OSError, TypeError, KeyError, ValueError, AttributeError) as exc:
                             if os.getenv("HYPRBRO_BRUDDY_DEBUG") == "1":
                                 print(f"{DESKTOP_PET} placement unavailable: {type(exc).__name__}", file=sys.stderr)
                             session.stop()
                 session.tick()
-                when = [d for d in (dirty, session.deadline) if d is not None]
+                camp = session.contact
+                aware = (cfg["screen_awareness"] == "on" and events and events.peers and not game and
+                         session.surface_visible and camp and camp.camp and session.world and
+                         camp.window == session.world.snapshot.get("focus"))
+                if not aware or next_context is None or now >= next_context:
+                    metadata = {}
+                    if aware:
+                        with suppress(OSError, ValueError, TypeError):
+                            metadata = json.loads(ask(ipc, f"bruddycontext {camp.window}"))
+                    session.update_awareness(bool(aware), camp.window if camp else None,
+                                             session.world.monitor["id"] if session.world else None, metadata, now)
+                    next_context = now+REFRESH if aware else None
+                if speech:
+                    speech.tick(time.monotonic())
+                when = [d for d in (dirty, session.deadline, session.breath_at, next_context,
+                                    speech.deadline if speech else None) if d is not None]
                 timeout = max(0, min(when)-time.monotonic()) if when else None
                 for key, _ in selector.select(timeout):
-                    if key.data == "hypr":
-                        data = socket_events.recv(65536)
-                        if not data:
-                            return
-                        *lines, buffer = (buffer + data).split(b"\n")
-                        if len(buffer) > 65536:
-                            return
-                        for line in lines:
-                            event, _, value = line.partition(b">>")
-                            if event in {b"openlayer", b"closelayer"} and b"hyprbro-bruddy" in value:
-                                continue
-                            if event in EVENTS:
-                                dirty = time.monotonic() + .18
-                            if event in URGENT or (event == b"openlayer" and b"hyprbro-zone" in value):
-                                session.stop()
-                            if event == b"activewindowv2":
-                                address = value.split(b",", 1)[0].decode("ascii", errors="ignore").removeprefix("0x")
-                                focus = "0x" + address if address else ""
+                    if key.data is events:
+                        events.ready(key.fileobj)
+                    elif key.data == "companion" and speech:
+                        speech.event_surface()
+                    elif key.data == "vision":
+                        # A replacement and its preceding yield may be queued
+                        # together. Apply every veto before the next actor tick.
+                        with suppress(BlockingIOError, UnicodeError):
+                            for _ in range(32):
+                                message = vision.recv(1024).decode("ascii").split()
+                                vision_cue = session.terrain_event(message, vision_cue)
+                        dirty = time.monotonic()
                     elif key.data == "files":
                         changed = set(names(fd))
-                        if changed & (WATCHED | {"*"}):
-                            if not changed.isdisjoint({"bailed", "send", "send.json", "bruddy.json", "*"}):
-                                if send_policy(state) == "locked-in" or settings(config / "bruddy.json")["enabled"] != "on":
-                                    session.stop()
+                        if "welcome" in changed:
+                            watch_motion()
+                        if changed & (WATCHED | {feed.name, "welcome", "state.json", "*"}):
                             dirty = time.monotonic()
                         if action_path.name in changed and action_path.exists():
                             action = read(action_path).get("action")
@@ -365,7 +2255,7 @@ def main():
                                 session.stop()
                             elif action == "return":
                                 hidden = False
-                            elif action == "pick" and session.child and not (session.sleeping or session.suppressed):
+                            elif action == "pick" and session.child and not (session.sleeping or session.suppressed or session.animation):
                                 session.show("rising")
                                 session.action, session.deadline = "pickup", time.monotonic()+.14
                             dirty = time.monotonic()
@@ -376,8 +2266,15 @@ def main():
                             session.stop()
         finally:
             session.stop()
+            if events:
+                events.close()
             selector.close()
-            socket_events.close()
+            vision.close()
+            if watching:
+                try:
+                    ask(ipc, "bruddywatch off")
+                except OSError:
+                    pass
             os.close(fd)
 
 

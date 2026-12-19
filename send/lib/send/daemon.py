@@ -27,7 +27,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config as configmod, dbus, detect, env, levels, state
+from . import choice, config as configmod, dbus, detect, env, state
 
 HYPR_EVENTS = {b"openwindow", b"closewindow", b"fullscreen", b"workspacev2", b"movewindowv2",
                b"minimized", b"monitorremovedv2", b"monitoraddedv2", b"configreloaded"}
@@ -94,11 +94,13 @@ class Daemon:
         self.cfg, problems = configmod.load()
         for p in problems:
             log(f"config: {p}")
-        self.pin = state.read_pin()
+        self.until_fd = None
+        self.until = 0
         self.comps = state.components()
         self.sig = None
         self.s2 = None
         self.s2buf = b""
+        self.desks = None
         self.on_ac = None
         self.ac_why = ""
         self._power_init = False
@@ -340,12 +342,32 @@ class Daemon:
         if self.ino:
             self.ino.watch(detect.hypr_dir() / sig, IN_CREATE | IN_MOVED_TO)
         log(f"following Hyprland {sig[-24:]}")
+        if not self.dry and env.live_allowed() and not env.bailed():
+            try:
+                if str(env.ROOT) not in sys.path:
+                    sys.path.append(str(env.ROOT))
+                from hardware.lib.desk_events import Follower
+
+                def audio():
+                    if str(env.ROOT / "mixer") not in sys.path:
+                        sys.path.insert(0, str(env.ROOT / "mixer"))
+                    import mixer
+                    return mixer
+                self.desks = Follower(detect.hypr_dir() / sig, env.state_dir() / "controls",
+                                      lambda cmd: detect.request(sig, cmd),
+                                      lambda: self.sig == sig and env.live_allowed() and not env.bailed(), audio)
+            except (ImportError, OSError, ValueError):
+                pass
         if self.walls:
             self.walls.applied.clear()
             self.at("walls", 0.2)
         return True
 
     def drop_hypr(self) -> None:
+        self.cancel("desks")
+        if self.desks:
+            self.desks.close()
+            self.desks = None
         if self.s2:
             try:
                 self.sel.unregister(self.s2)
@@ -380,6 +402,13 @@ class Daemon:
                 opened |= ev == b"openwindow"
             if ev in WALL_EVENTS:
                 walls = True
+            if self.desks and (ev in WALL_EVENTS or ev == b"destroyworkspacev2"):
+                try:
+                    if self.desks.event(line):
+                        self.at("desks", 1.2, keep_earlier=False)
+                except OSError:
+                    self.desks.close()
+                    self.desks = None
         if walls and self.walls and self.walls.active():
             if self.walls.kickflip_draws(self.sig):
                 # kickflip draws them natively: only park Noctalia on the current panel once things are quiet
@@ -404,6 +433,10 @@ class Daemon:
     def on_timer_reconnect(self) -> None:
         if not self.s2 and self.connect_hypr():
             self.check_games()
+
+    def on_timer_desks(self) -> None:
+        if self.desks:
+            self.desks.settle()
 
     def on_timer_walls(self) -> None:
         if not (self.walls and self.sig):
@@ -490,8 +523,39 @@ class Daemon:
             self.evaluate(reason="thermal", urgent=True)
         self.thermal_arm()
 
+    def set_deadline(self, until):
+        # Use a wall-clock deadline so sleeping through it still ends the hold.
+        if until == self.until:
+            return
+        if self.until_fd is not None:
+            self.sel.unregister(self.until_fd)
+            os.close(self.until_fd)
+            self.until_fd = None
+        self.until = 0
+        if until:
+            fd = os.timerfd_create(time.CLOCK_REALTIME, flags=os.TFD_NONBLOCK)
+            try:
+                os.timerfd_settime(fd, flags=os.TFD_TIMER_ABSTIME, initial=until)
+                self.sel.register(fd, selectors.EVENT_READ, self.on_deadline)
+            except Exception:
+                os.close(fd)
+                raise
+            self.until_fd, self.until = fd, until
+
+    def on_deadline(self, fd):
+        if fd == self.until_fd:
+            self.set_deadline(0)
+            self.evaluate(reason="power timer", urgent=True)
+
     def evaluate(self, reason: str = "", urgent: bool = False) -> None:
-        d = levels.decide(self.cfg, self.inputs(), self.pin)
+        selected = choice.current()
+        if not self.dry:
+            try:
+                self.set_deadline(selected.until)
+            except (AttributeError, OSError) as error:
+                log(f"cannot arm the power timer: {error}")
+                selected = choice.Choice(selected.pin, selected.revision)
+        d = selected.decide(self.cfg, self.inputs())
         now = time.monotonic()
         dwell = self.cfg["timing"]["min_dwell_s"]
         if d["level"] != self.applied_level and not urgent and d["level"] != "locked-in" and \
@@ -503,6 +567,7 @@ class Daemon:
             self.applied_level = d["level"]
             return
         st = state.apply(d, self.cfg, by="sendd", inputs=self.inputs(), log=log, comps_dirs=self.comps)
+        choice.acknowledge(selected, st)
         if st["level"] != self.applied_level:
             log(f"level {self.applied_level} -> {st['level']} ({'; '.join(d['reasons'][:2])})")
             self.applied_level = st["level"]
@@ -524,13 +589,12 @@ class Daemon:
                 self.cfg, problems = configmod.load()
                 for p in problems:
                     log(f"config: {p}")
-                self.pin = state.read_pin()
                 self.comps = state.components()
                 self.sensor = detect.cpu_temp_sensor((self.cfg.get("thermal") or {}).get("sensor", "auto"))
                 if self.walls:
                     self.walls.reload()
                     self.at("walls", 0.0)
-                log(f"reloaded (pin: {self.pin or 'none'})")
+                log(f"reloaded (pin: {state.read_pin() or 'none'})")
                 self.evaluate(reason="reload", urgent=True)
             elif s == signal.SIGUSR2 and self.walls:
                 self.walls.reload()
@@ -552,6 +616,8 @@ class Daemon:
                     key.data(key.fileobj)
                 self._fire_due()
         finally:
+            self.drop_hypr()
+            self.set_deadline(0)
             try:
                 if pidf.read_text().strip() == str(os.getpid()):
                     pidf.unlink()
@@ -603,11 +669,11 @@ def notify_ready() -> None:
 def once(*, ignore_pin: bool = False) -> dict:
     """One-shot evaluation without the loop (bro send auto/why without a running daemon)."""
     d = Daemon(dry_run=True)
-    pin = None if ignore_pin else d.pin
+    selected = choice.Choice(None, "") if ignore_pin else choice.current()
     snapshot = os.environ.get("HYPRBRO_DRY_SEND_INPUTS")
     if os.environ.get("HYPRBRO_IN_JAIL") and snapshot:
         inputs = json.loads(Path(snapshot).read_text())["inputs"]
-        return {"decision": levels.decide(d.cfg, inputs, pin), "inputs": inputs, "cfg": d.cfg}
+        return {"decision": selected.decide(d.cfg, inputs), "inputs": inputs, "cfg": d.cfg}
     if os.environ.get("HYPRBRO_SEND_DBUS", "1") != "0":
         try:
             d.sysbus = dbus.Bus(system=True)
@@ -631,7 +697,7 @@ def once(*, ignore_pin: bool = False) -> dict:
     for b in (d.sysbus, d.sesbus):
         if b:
             b.close()
-    return {"decision": levels.decide(d.cfg, inputs, pin), "inputs": inputs, "cfg": d.cfg}
+    return {"decision": selected.decide(d.cfg, inputs), "inputs": inputs, "cfg": d.cfg}
 
 
 def main(argv: list[str]) -> int:

@@ -1,0 +1,501 @@
+#!/usr/bin/python3 -IB
+# bro-help: game controller button layout: see your controllers, swap A and B (or both pairs) per controller, undo
+#   bro controller                                   your controllers, their layout, and what each button gives the game
+#   bro controller layout WORDS native               leave that controller as it is
+#   bro controller layout WORDS swap ab              swap the lower and right buttons (A and B)
+#   bro controller layout WORDS swap both            swap lower/right and left/upper (A and B, X and Y)
+#   bro controller undo [WORDS]                      go back to the layout before the last change
+#   bro controller all native|swap ab|swap both      the layout for every controller that has no setting of its own
+#   bro controller link WORDS to WORDS               tell BrOS a wired controller is the same one as a Bluetooth one
+#   bro controller unlink WORDS                      undo that
+# WORDS are everyday words from the controller's name ("pro", "xbox", "bluetooth", "wired"); with only one controller
+# they can be left out. Changes go through one root helper (pkexec, no password for the person at the desk):
+# /usr/lib/hyprbro/controller-layout. This file only reads sysfs (read-only) and turns words into that helper's arguments.
+# `bro-controller @panel` prints one line of JSON for the Bluetooth panel (version 1).
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+
+HELPER = "/usr/lib/hyprbro/controller-layout"
+LOADER = "/usr/lib/hyprbro/hid-layout"
+POLICY = "/usr/share/polkit-1/actions/org.hyprbro.controller.layout.policy"
+PROGRAMS = "/usr/lib/hyprbro/hid-bpf"
+STORE = "/var/lib/bros-controller-layouts/current/controller-layouts.json"
+PKEXEC = "/usr/bin/pkexec"
+LAYOUTS = ("native", "swap-ab", "swap-both")
+LABELS = {"native": "Native", "swap-ab": "Swap A and B", "swap-both": "Swap both pairs"}
+IDENTITY = re.compile(r"bt:[0-9a-f]{2}(:[0-9a-f]{2}){5}|usb:[0-9a-f]{4}:[0-9a-f]{4}:[A-Za-z0-9._:-]{0,64}")
+# physical position -> the button name a game sees in the unswapped case (Xbox naming, by position)
+POSITIONS = (("lower", "A"), ("right", "B"), ("left", "X"), ("upper", "Y"))
+SWAPS = {"native": {}, "swap-ab": {"A": "B", "B": "A"}, "swap-both": {"A": "B", "B": "A", "X": "Y", "Y": "X"}}
+SAY = {"native": "original buttons", "swap-ab": "A and B swapped", "swap-both": "A and B swapped, and X and Y swapped"}
+STEAM = "If Steam's Nintendo button layout is on, turn it off to avoid a second swap."
+XPAD = "This controller uses Xbox mode over USB. BrOS can't swap its buttons on this connection."
+NO_ID = "BrOS can't identify this controller separately. Try connecting one controller at a time."
+NO_PROGRAM = "BrOS can't swap buttons on this connection yet. Keep the original layout or try the controller's other connection if it has one."
+NO_TOOLS = "The controller tools are missing. Say bro report a problem."
+GONE = "This controller isn't connected right now. Its setting is saved and applies when it connects."
+BTN_SOUTH = 0x130
+FILLER = {"my", "the", "a", "an", "to", "please", "bro", "controller", "controllers", "pad", "pads", "gamepad", "on", "of", "for"}
+BUS_WORDS = {"usb": "usb wired cable", "bt": "bluetooth wireless", "other": ""}
+BUS_TITLE = {"usb": "USB", "bt": "Bluetooth", "other": "other"}
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+def fail(text, code=1):
+    say(text)
+    sys.exit(code)
+
+
+def test_root():
+    """A fake tree for tests, honored ONLY inside a test sandbox (the guard's stamp file), never on a live system."""
+    fake = os.environ.get("HYPRBRO_SYSFS_ROOT", "")
+    if not fake:
+        return ""
+    sandbox = os.environ.get("HYPRBRO_TEST_SANDBOX", "")
+    try:
+        with open(os.path.join(sandbox, ".hyprbro-test-sandbox"), encoding="utf-8") as fh:
+            stamped = fh.read().strip() == sandbox
+    except OSError:
+        stamped = False
+    inside = os.path.realpath(fake).startswith(os.path.realpath(sandbox) + os.sep) if sandbox else False
+    if not (sandbox.startswith("/") and stamped and inside):
+        fail("HYPRBRO_SYSFS_ROOT only works inside a test sandbox. Unset it.", 2)
+    return os.path.realpath(fake)
+
+
+ROOT = test_root()
+if ROOT:
+    PKEXEC = os.environ.get("HYPRBRO_PKEXEC_BIN", "")
+    if not PKEXEC or not os.path.realpath(PKEXEC).startswith(ROOT + os.sep):
+        fail("A fake controller tree needs its own permission stub.", 2)
+    POLICY = ROOT + POLICY
+    HELPER, LOADER, PROGRAMS, STORE = (ROOT + p for p in (HELPER, LOADER, PROGRAMS, STORE))
+    SYS = ROOT + "/sys"
+else:
+    SYS = "/sys"
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def clean_id(text):
+    """Same rule as hid-layout and controller-layout: letters, digits and . _ : - only."""
+    return re.sub(r"[^A-Za-z0-9._:-]", "_", text)
+
+
+def has_gamepad_buttons(inputdir):
+    words = (read(inputdir + "/capabilities/key") or "").split()
+    try:
+        bit = int(words[-1 - BTN_SOUTH // 64], 16) >> (BTN_SOUTH % 64) & 1
+    except (IndexError, ValueError):
+        return False
+    return bool(bit)
+
+
+def entries(directory):
+    try:
+        return sorted(os.listdir(directory))
+    except OSError:  # the controller may have gone away
+        return []
+
+
+def installed():
+    return all(os.path.isfile(p) and os.access(p, os.X_OK) for p in (LOADER, HELPER, PKEXEC)) and os.path.isfile(POLICY)
+
+
+def discover():
+    """Controllers present now: dicts with identity, name, bus, driver, vid, pid and whether BrOS can swap them."""
+    found = []
+    base = SYS + "/bus/hid/devices/"
+    for sysname in entries(base):
+        info = dict(l.rstrip("\n").split("=", 1) for l in (read(base + sysname + "/uevent") or "").splitlines() if "=" in l)
+        try:
+            bus_id, vid, pid = (int(x, 16) for x in info["HID_ID"].split(":"))
+        except (KeyError, ValueError):
+            continue
+        inputs = entries(base + sysname + "/input")
+        if not any(has_gamepad_buttons("%s%s/input/%s" % (base, sysname, i)) for i in inputs):
+            continue
+        bus = {3: "usb", 5: "bt"}.get(bus_id, "other")
+        uniq = clean_id(info.get("HID_UNIQ", ""))
+        driver = os.path.basename(os.path.realpath(base + sysname + "/driver")) if os.path.islink(base + sysname + "/driver") else ""
+        identity = "bt:" + uniq.lower() if bus == "bt" else "%s:%04x:%04x:%s" % (bus, vid, pid, uniq)
+        program = os.path.isfile("%s/%04x-%04x-%s.bpf.o" % (PROGRAMS, vid, pid, bus))
+        found.append({"identity": identity, "name": info.get("HID_NAME", "Controller"), "bus": bus, "driver": driver,
+                      "hid": True, "program": program})
+    inp = SYS + "/class/input/"
+    for name in entries(inp):
+        if not name.startswith("input") or not has_gamepad_buttons(inp + name):
+            continue
+        dev = inp + name + "/device"
+        if os.path.basename(os.path.realpath(dev + "/driver")) != "xpad":
+            continue
+        try:
+            vid, pid = (int((read(inp + name + "/id/" + f) or "").strip(), 16) for f in ("vendor", "product"))
+        except ValueError:
+            continue
+        serial = clean_id((read(dev + "/../serial") or "").strip())
+        found.append({"identity": "usb:%04x:%04x:%s" % (vid, pid, serial), "name": (read(inp + name + "/name") or "Controller").strip(),
+                      "bus": "usb", "driver": "xpad", "hid": False, "program": False})
+    return found
+
+
+def load_store():
+    try:
+        uid = os.geteuid() if ROOT else 0
+        for path in (ROOT + "/var", ROOT + "/var/lib", os.path.dirname(os.path.dirname(STORE)), os.path.dirname(STORE)):
+            info = os.lstat(path)
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o7022:
+                raise ValueError
+        if not stat.S_ISREG(os.lstat(STORE).st_mode):
+            raise ValueError
+        with os.fdopen(os.open(STORE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid or info.st_mode & 0o7022
+                    or info.st_nlink != 1 or info.st_size > 1024 * 1024):
+                raise ValueError
+            data = json.load(stream)
+        if (data["version"] == 1 and data["all"] in (None, *LAYOUTS)
+                and isinstance(data["controllers"], dict)
+                and all(IDENTITY.fullmatch(k) and e["layout"] in LAYOUTS and e["previous"] in LAYOUTS
+                        and isinstance(e["name"], str) and isinstance(e["aliases"], list)
+                        and all(IDENTITY.fullmatch(a) for a in e["aliases"])
+                        for k, e in data["controllers"].items())):
+            return {"controllers": data["controllers"], "all": data["all"]}
+    except (OSError, TypeError, ValueError, KeyError, AttributeError, RecursionError):
+        pass
+    return {"controllers": {}, "all": None}
+
+
+def owner(store, identity):
+    return next((k for k, e in store["controllers"].items() if identity == k or identity in e.get("aliases", [])), None)
+
+
+def receives(layout):
+    swap = SWAPS[layout]
+    return {pos: swap.get(btn, btn) for pos, btn in POSITIONS}
+
+
+def rows():
+    """One row per controller: those present now (merged when linked) and saved ones that are away."""
+    store = load_store()
+    tools = installed()
+    table = {}
+    for dev in discover():
+        key = owner(store, dev["identity"]) or dev["identity"]
+        row = table.setdefault(key, {"key": key, "name": dev["name"], "present": True, "devices": []})
+        row["devices"].append(dev)
+    for key, entry in store["controllers"].items():
+        table.setdefault(key, {"key": key, "name": entry.get("name") or key, "present": False, "devices": []})
+    out = []
+    for key, row in sorted(table.items(), key=lambda kv: (not kv[1]["present"], kv[1]["name"].lower(), kv[0])):
+        entry = store["controllers"].get(key)
+        layout = entry["layout"] if entry else (store["all"] or "native")
+        devs = row["devices"]
+        reachable, reason = True, None
+        if not row["present"]:
+            reachable, reason = False, GONE
+        elif len({d["identity"] for d in devs}) < len(devs) or not IDENTITY.fullmatch(key):
+            reachable, reason = False, NO_ID
+        elif not all(d["program"] for d in devs):
+            reachable = False
+            reason = XPAD if any(d["driver"] == "xpad" for d in devs) else NO_PROGRAM
+        elif not tools:
+            reachable, reason = False, NO_TOOLS
+        buses = [d["bus"] for d in devs] or [key.split(":")[0]]
+        out.append({
+            "key": key, "name": row["name"], "bus": buses[0], "buses": sorted(set(buses)),
+            "driver": devs[0]["driver"] if devs else "", "present": row["present"],
+            "reachable": reachable, "reason": reason,
+            "layout": layout, "saved": entry is not None, "inherited": entry is None and layout != "native",
+            "previous": entry["previous"] if entry else None,
+            "aliases": list(entry.get("aliases", [])) if entry else [],
+            "receives": receives(layout) if reachable else None, "steam_note": STEAM if reachable else None,
+            "identities": [d["identity"] for d in devs],
+        })
+    for row in out:
+        row["label"] = label(row)
+        row["link_targets"] = [r["key"] for r in out if can_link(row, r)]
+    return out, store, tools
+
+
+def short(row):
+    tail = row["key"].split(":", 1)[1] if ":" in row["key"] else row["key"]
+    return tail[-5:] if tail else ""
+
+
+def label(row):
+    where = " and ".join(BUS_TITLE.get(b, b) for b in row["buses"])
+    return "%s (%s%s)" % (row["name"], where, ", " + short(row) if short(row) else "")
+
+
+def pick(words, table, need_present=False):
+    """The one row the everyday words name, or exit with a plain question."""
+    words = [w for w in (re.sub(r"[^a-z0-9:]", "", w.lower()) for w in words) if w and w not in FILLER]
+    pool = [r for r in table if r["present"]] if need_present else table
+    if not pool:
+        fail("I don't see a controller. Connect it, then try again." if need_present else "No controllers are saved or connected.")
+    if not words:
+        hits = pool
+    else:
+        def hay(r):
+            text = " ".join([r["name"].lower(), r["key"].lower(), " ".join(BUS_WORDS.get(b, "") for b in r["buses"]), " ".join(r["aliases"]).lower()])
+            return text + " " + re.sub(r"[^a-z0-9]", "", text)   # "x-box" is also found as "xbox"
+        hits = [r for r in pool if all(w in hay(r) for w in words)]
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        fail("I don't see a controller like that. `bro controller` lists them.")
+    fail("Which one? " + "; ".join(label(r) for r in hits) + ". Add a word from its name, like \"bluetooth\" or \"wired\".")
+
+
+def split_layout(tokens):
+    """(layout or None, the remaining words). Accepts: native / swap ab / swap both, plus a few everyday spellings."""
+    text = [t for t in re.split(r"[\s-]+", " ".join(tokens).lower()) if t]
+    words = set(text)
+    if words & {"swap", "swapped"}:
+        # Accept the same button-pair wording as our confirmation. Preserve
+        # "with" anywhere else so it can still disambiguate device names.
+        text = [word for i, word in enumerate(text)
+                if not (word == "with" and 0 < i < len(text) - 1
+                        and (text[i - 1], text[i + 1]) in (("a", "b"), ("x", "y")))]
+        ab = bool(words & {"ab", "ba"}) or {"a", "b"} <= words
+        xy = "xy" in words or {"x", "y"} <= words
+        both = bool(words & {"both", "abxy"}) or (ab and xy)
+        layout = "swap-both" if both else "swap-ab" if ab else None
+        if not both and words & {"x", "y", "xy"}:
+            layout = None
+        gone = {"swap", "swapped", "ab", "ba", "a", "b", "and", "both", "pairs", "pair", "xy", "abxy", "x", "y"}
+    elif words & {"native", "normal", "default", "original", "reset", "unswap", "unswapped"} or {"leave", "as"} <= words:
+        layout, gone = "native", {"native", "normal", "default", "original", "reset", "unswap", "unswapped", "leave", "as", "it", "is"}
+    else:
+        layout, gone = None, set()
+    return layout, [t for t in text if t not in gone]
+
+
+def run_helper(*args):
+    """Ask the root helper. Returns (status, plain sentence or None). Status: ok, saved, denied, failed."""
+    if not installed():
+        return "failed", NO_TOOLS
+    try:
+        done = subprocess.run([PKEXEC, "--disable-internal-agent", HELPER, *args], capture_output=True, text=True, timeout=180)
+    except OSError:
+        return "failed", "BrOS couldn’t ask for permission. Say bro report a problem."
+    except subprocess.TimeoutExpired:
+        return "failed", "That took too long. Check the saved layout before trying again."
+    if done.returncode == 0:
+        return "ok", None
+    if done.returncode == 3:
+        return "saved", None
+    if done.returncode in (126, 127):
+        return "denied", "Permission wasn't given, so nothing was changed."
+    detail = done.stderr.strip().splitlines()[-1] if done.stderr.strip() else ""
+    return "failed", "BrOS couldn't change that" + (": " + detail.replace("controller-layout: ", "") if detail else ".")
+
+
+def describe(layout):
+    return ", ".join("%s button gives the game %s" % (pos, btn) for pos, btn in receives(layout).items()) + "."
+
+
+def report(row, layout, status, problem):
+    if status in ("denied", "failed"):
+        fail(problem)
+    if status == "saved":
+        say("Saved. I couldn't apply it now. BrOS will try again the next time the controller connects.")
+    elif row["present"]:
+        say("Done.")
+    else:
+        say("Saved. It applies when this controller connects.")
+    say("With the saved layout for %s, the %s" % (row["name"], describe(layout)))
+    if layout != "native":
+        say(STEAM)
+
+
+def need_changeable(row):
+    if row["present"] and not row["reachable"]:
+        fail(row["name"] + ": " + row["reason"])
+    if not row["present"] and not row["saved"]:
+        fail("That controller isn't connected, so I can't change it.")
+
+
+def cmd_list(_args):
+    table, store, tools = rows()
+    if not table:
+        say("No game controllers are connected, and none are saved. Connect one (or pair it in the Bluetooth panel) and run this again.")
+        return
+    say("Your controllers:")
+    for row in table:
+        state = "connected" if row["present"] else "not connected"
+        if row["present"] and not row["reachable"]:
+            say("  %s, %s" % (label(row), state))
+        else:
+            say("  %s, %s, %s%s" % (label(row), state, SAY[row["layout"]], " (default)" if row["inherited"] else ""))
+            if row["reachable"]:
+                say("    With this layout the " + describe(row["layout"]))
+        if row["reason"] and row["present"]:
+            say("    " + row["reason"])
+        if row["aliases"]:
+            say("    Linked with " + ", ".join(row["aliases"]))
+    if store["all"]:
+        say("Controllers with no setting of their own: " + SAY[store["all"]] + ".")
+    if any(r["layout"] != "native" and r["reachable"] for r in table):
+        say(STEAM)
+
+
+def apply_layout(row, layout):
+    need_changeable(row)
+    report(row, layout, *run_helper("set", row["key"], layout))
+
+
+def undo_layout(row):
+    if row["previous"] is None or row["previous"] == row["layout"]:
+        fail("There is no earlier layout for %s." % row["name"])
+    need_changeable(row)
+    report(row, row["previous"], *run_helper("undo", row["key"]))
+
+
+def change_store(*args):
+    status, problem = run_helper(*args)
+    if status in ("denied", "failed"):
+        fail(problem)
+    if status == "saved":
+        say("Saved. I couldn't apply the change to every connected controller. BrOS will try again on reconnect.")
+    else:
+        say("Done.")
+
+
+def set_all(layout):
+    change_store("all", layout)
+    action = {"native": "keep their original buttons", "swap-ab": "swap A with B",
+              "swap-both": "swap A with B and X with Y"}[layout]
+    say("Supported controllers without a saved layout %s. Individual settings stay in place." % action)
+    if layout != "native":
+        say(STEAM)
+
+
+def can_link(first, second):
+    return (first["present"] and first["reachable"] and not first["saved"]
+            and (second["reachable"] or not second["present"])
+            and {first["key"].split(":")[0], second["key"].split(":")[0]} == {"bt", "usb"})
+
+
+def link_rows(first, second):
+    if first["key"] == second["key"]:
+        fail("Those are already the same controller.")
+    if first["saved"]:
+        fail("%s already has its own setting. Linking would replace it." % label(first))
+    if not can_link(first, second):
+        fail("Choose a connected, supported controller and its other connection (Bluetooth or USB).")
+    change_store("link", second["key"], first["key"])
+    say("%s now shares the setting for %s (%s)." % (label(first), label(second), SAY[second["layout"]]))
+
+
+def unlink_row(row, alias):
+    if alias not in row["aliases"]:
+        fail("That connection isn't linked to this controller.")
+    change_store("unlink", row["key"], alias)
+    say("%s is no longer linked to %s." % (alias, label(row)))
+
+
+def cmd_panel(args):
+    """Re-read the hardware and saved identities before acting. Never pick a new pad by its name."""
+    table, store, tools = rows()
+    if not args:
+        choices = [{"id": l, "label": LABELS[l], "receives": receives(l)} for l in LAYOUTS]
+        say(json.dumps({"version": 1, "available": tools, "all": store["all"] or "native", "choices": choices,
+                        "steam_note": STEAM, "controllers": table}, separators=(",", ":")))
+        return
+
+    def exact(key):
+        for row in table:
+            if row["key"] == key:
+                return row
+        fail("The list of controllers changed. Choose the controller again.")
+
+    if len(args) == 3 and args[0] == "set" and args[2] in LAYOUTS:
+        apply_layout(exact(args[1]), args[2])
+    elif len(args) == 2 and args[0] == "undo":
+        undo_layout(exact(args[1]))
+    elif len(args) == 2 and args[0] == "all" and args[1] in LAYOUTS:
+        set_all(args[1])
+    elif len(args) == 3 and args[0] == "link":
+        link_rows(exact(args[1]), exact(args[2]))
+    elif len(args) == 3 and args[0] == "unlink":
+        unlink_row(exact(args[1]), args[2])
+    else:
+        fail("Unknown controller action.", 2)
+
+
+def cmd_layout(args):
+    layout, rest = split_layout(args)
+    if not layout:
+        fail("Which layout? Say native, swap ab, or swap both. For example: bro controller layout my pro swap ab")
+    table, _store, _tools = rows()
+    apply_layout(pick(rest, table), layout)
+
+
+def cmd_undo(args):
+    table, _store, _tools = rows()
+    saved = [r for r in table if r["saved"]]
+    if not saved:
+        fail("Nothing has been changed yet, so there is nothing to undo.")
+    undo_layout(pick(args, saved))
+
+
+def cmd_all(args):
+    layout, rest = split_layout(args)
+    if not layout or any(word not in FILLER for word in rest):
+        fail("Which layout? Say native, swap ab, or swap both. For example: bro controller all swap ab")
+    set_all(layout)
+
+
+def cmd_link(args):
+    if "to" not in args:
+        fail("Say which controller is the same as which, like: bro controller link wired pro to bluetooth pro")
+    at = args.index("to")
+    table, _store, _tools = rows()
+    if not at or at == len(args) - 1:
+        fail("Name both connections, like: bro controller link wired pro to bluetooth pro")
+    link_rows(pick(args[:at], table, need_present=True), pick(args[at + 1:], table))
+
+
+def cmd_unlink(args):
+    table, _store, _tools = rows()
+    linked = [r for r in table if r["aliases"]]
+    if not linked:
+        fail("No controllers are linked.")
+    row = pick(args, linked)
+    aliases = row["aliases"]
+    if len(aliases) != 1:
+        aliases = [a for a in aliases if any(word.lower() in a.lower() for word in args if word.lower() not in FILLER)]
+        if len(aliases) != 1:
+            fail("Which connection? Add part of one of these names: " + ", ".join(row["aliases"]))
+    unlink_row(row, aliases[0])
+
+
+COMMANDS = {"list": cmd_list, "status": cmd_list, "@panel": cmd_panel, "layout": cmd_layout, "undo": cmd_undo,
+            "all": cmd_all, "link": cmd_link, "unlink": cmd_unlink}
+
+
+def main(argv):
+    if not argv:
+        argv = ["list"]
+    if argv[0] not in COMMANDS:
+        fail("I know: bro controller, layout, undo, all, link, unlink. For example: bro controller layout my pro swap ab", 2)
+    COMMANDS[argv[0]](argv[1:])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -135,6 +135,13 @@ check "D: alpha not re-run" bash -c "! grep -q 'hook alpha install' '$CALLS'"
 check "D: bravo ran now" grep -q "hook bravo install" "$CALLS"
 check "D: progress cleared after success" test ! -e "$H/.local/state/hyprbro/install/progress"
 
+keys="$H/.config/hypr/config/shortcuts-overrides.lua"
+printf '%s\n' 'return { binds = { ["SUPER + T"] = { keys = "SUPER + U" } } }' >"$keys"
+cp "$keys" "$W/edited-keys"
+"$R/bin/bro" uninstall --home "$H" --purge >"$W/uninstall.log" 2>&1
+check "D: uninstall with edited shortcuts succeeds" test $? -eq 0
+check "D: uninstall keeps edited shortcuts" cmp "$W/edited-keys" "$keys"
+
 # --- E. the root step uses ONE sudo with root-hooks.sh (stub sudo only logs), packages via pacman -T
 t_world inst-e
 t_fake_component alpha 20
@@ -293,7 +300,7 @@ echo "$1" >>"$CALLS.levels"
 [ ! -e "$HOME/fail-lamps" ] || exit 7
 HOOK
 git -C "$R" init -q
-git -C "$R" add -- bin core hypr send lamps VERSION
+git -C "$R" add -- bin core hypr hardware send lamps VERSION
 git -C "$R" -c user.name=t -c user.email=t@example.invalid commit -qm fixture
 export HYPRBRO_SEND_DBUS=0 HYPRBRO_NO_SYSTEMCTL=1
 state="$XDG_STATE_HOME/hyprbro"

@@ -282,13 +282,13 @@ def render(canvas, grid, texts, font_bytes, colors):
 
 def example_tree(expand_snapshots=False, n_snapshots=3, other=True):
     """A sample menu with two kernels, numbered recovery points and an EFI fallback."""
-    kern = [Entry("linux-cachyos", comment="Example kernel"),
-            Entry("linux-cachyos-lts", comment="Example long-term kernel")]
+    kern = [Entry("BrOS", comment="Example kernel"),
+            Entry("Spare BrOS", comment="Example spare kernel")]
     snaps = [Entry("Example recovery point %02d" % (i + 1), is_dir=True,
-                   sub=[Entry("linux-cachyos"), Entry("linux-cachyos-lts")],
+                   sub=[Entry("BrOS"), Entry("Spare BrOS")],
                    comment="Example package update")
              for i in range(n_snapshots)]
-    tree = [Entry("CachyOS", is_dir=True, expanded=True, sub=kern + [
+    tree = [Entry("BrOS", is_dir=True, expanded=True, sub=kern + [
         Entry("Snapshots", is_dir=True, expanded=expand_snapshots, sub=snaps, comment="%d snapshots" % n_snapshots)])]
     if other:
         tree += [Entry("Other systems and bootloaders", is_dir=True, expanded=True,

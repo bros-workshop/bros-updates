@@ -9,6 +9,7 @@
 #include <GLES3/gl3.h>
 #include <math.h>
 #include <png.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -90,12 +91,12 @@ const struct scene_def *scene_find(const char *name) {
 
 // ------------------------------------------------------------------------------------------ GL
 enum { U_RES, U_TIME, U_INTRO, U_PTR, U_PTRV, U_TRAIL, U_ENERGY, U_ALARM, U_QUALITY, U_RB, U_NRB, U_ACC, U_ACC2, U_BG, U_SEED, U_AMB,
-       U_PREV, U_STATE, U_PASS, U_DT, U_FRAME, U_CUT, U_MESH_FACES, U_MESH, U_DIE_GLITCH, U_DIGITS, U_REFLECT, U_REFLECT_PASS, U_WALK, U_PROPS, U_N };
+       U_PREV, U_STATE, U_PASS, U_DT, U_FRAME, U_CUT, U_MESH_FACES, U_MESH, U_DIE_GLITCH, U_DIGITS, U_REFLECT, U_REFLECT_PASS, U_WALK, U_PROPS, U_NOISE, U_N };
 static const char *UNAMES[U_N] = {"u_res", "u_time", "u_intro", "u_pointer", "u_pointer_v", "u_trail", "u_energy", "u_alarm",
                                   "u_quality", "u_rb", "u_nrb", "u_accent", "u_accent2", "u_bg", "u_seed", "u_ambient",
                                   "u_prev", "u_state", "u_pass", "u_dt", "u_frame",
                                   "u_prism_cut", "u_prism_faces", "u_prism_mesh", "u_die_glitch", "u_prism_digits", "u_prism_reflection", "u_prism_reflection_pass",
-                                  "u_market_walk", "u_market_props"};
+                                  "u_market_walk", "u_market_props", "u_lattice"};
 struct cached {
     GLuint prog;
     GLint loc[U_N];
@@ -104,6 +105,37 @@ struct cached {
 };
 static struct cached cache[N_SRC];
 static GLuint empty_vao, digit_atlas;
+
+// Match the prelude's pcg_u and lhash2. Pack all four corners of a cell
+// into one unfiltered fetch, leaving interpolation in the shader.
+static uint32_t pcg_u(uint32_t v) {
+    uint32_t s = v * 747796405u + 2891336453u;
+    uint32_t w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
+// Oil Slick's five octaves drift around (0,0), (17,17), (24,65),
+// (-22,149) and (-197,229). One shared table covers the common case.
+static GLuint lattice;
+static void load_lattice(void) {
+    if (lattice) return;
+    enum { W = 320, H = 320 };
+    float (*cells)[W][4] = malloc(H * sizeof *cells);
+    if (!cells) return;  // The shader can always compute the hashes directly.
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+            for (int k = 0; k < 4; k++) {
+                uint32_t i = x - 256 + (k & 1), j = y - 48 + (k >> 1);
+                cells[y][x][k] = (float)pcg_u(i * 1597334677u ^ pcg_u(j)) / 4294967295.f;
+            }
+    glGenTextures(1, &lattice);
+    glBindTexture(GL_TEXTURE_2D, lattice);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, W, H);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, W, H, GL_RGBA, GL_FLOAT, cells);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    free(cells);
+}
 
 static bool load_digit_atlas(void) {
     if (digit_atlas) return true;
@@ -159,11 +191,14 @@ static struct cached *program_for(const struct scene_def *d) {
         LOGE("scene %s: vertex shader: %s", d->name, c->log);
         return NULL;
     }
+    bool use_lattice = !strcmp(d->name, "oilslick") || !strcmp(d->name, "prism") || !strcmp(d->name, "rainglass");
+    if (use_lattice) load_lattice();
     // the scene's own source keeps its line numbers after a #line directive (errors point into the file)
-    const char *fs_parts[5] = {d->feedback ? "#version 300 es\nprecision highp float;\nprecision highp int;\n#define SCENE_FEEDBACK 1\n"
+    const char *fs_parts[6] = {d->feedback ? "#version 300 es\nprecision highp float;\nprecision highp int;\n#define SCENE_FEEDBACK 1\n"
                                            : "#version 300 es\nprecision highp float;\nprecision highp int;\n",
+                               use_lattice && lattice ? "#define SCENE_LATTICE 1\n" : "",
                                SCENE_SCANLINES, SCENE_PRELUDE, "\n#line 1\n", d->src};
-    GLuint fs = compile_one(GL_FRAGMENT_SHADER, fs_parts, 5, c->log, sizeof c->log);
+    GLuint fs = compile_one(GL_FRAGMENT_SHADER, fs_parts, 6, c->log, sizeof c->log);
     if (!fs) {
         glDeleteShader(vs);
         LOGE("scene %s: does not compile: %s", d->name, c->log);
@@ -376,6 +411,12 @@ bool scene_render(struct scene_rt *rt, int out_w, int out_h, double now, const s
             rt->frame++;
             glBindTexture(GL_TEXTURE_2D, rt->st_tex[rt->st_cur]);
             glUniform1i(c->loc[U_PASS], 1);
+            glActiveTexture(GL_TEXTURE0);
+        }
+        if (c->loc[U_NOISE] >= 0) {
+            glActiveTexture(GL_TEXTURE3);
+            glBindTexture(GL_TEXTURE_2D, lattice);
+            glUniform1i(c->loc[U_NOISE], 3);
             glActiveTexture(GL_TEXTURE0);
         }
         if (reflection) {

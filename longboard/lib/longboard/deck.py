@@ -1,5 +1,8 @@
 """Finding, loading, resolving and linting decks."""
+from contextlib import contextmanager
 import copy
+import fcntl
+import hashlib
 import json
 import os
 import re
@@ -9,6 +12,8 @@ from pathlib import Path
 from . import colors, env, looks, optin, schema
 
 MAX_CHAIN = 8
+SYSTEM_FONTS = {"fit.font_ui", "fit.font_mono", "fit.font_ui_size", "fit.font_mono_size"}
+SYSTEM_APPEARANCE = {"fit.icons", "fit.gtk", "fit.icon_style", "fit.gtk_glass", "fit.folder_glass"}
 # the tag, plus its pre-round-2 British spelling, still read as a deprecated alias (built, not written out, so
 # the repo-wide American spelling check stays clean)
 NEUTRAL_TAGS = {"color-neutral", "color-neutral".replace("color", "colo" + "ur")}
@@ -17,6 +22,10 @@ ANIMATED_BLUR = {"ripple", "drops", "water", "fluid_jar", "heat_shimmer"}
 
 class DeckError(Exception):
     pass
+
+
+class ReviewChanged(DeckError):
+    """A newer manual choice won. No save should be undone."""
 
 
 # --------------------------------------------------------------------------------------- locating
@@ -228,8 +237,38 @@ def read_overrides() -> dict:
     return data
 
 
+def review_id() -> str:
+    """The saved layers and the ride which were visible when a change was reviewed."""
+    state = env.state_dir() / "longboard"
+    digest = hashlib.sha256()
+    for path in (env.overrides_file(), env.deck_file(), state / "current", state / "parked.json",
+                 optin.state_file(), env.state_dir() / "bailed"):
+        try:
+            if path.is_symlink() or path.stat().st_size > 4 * 1024 * 1024 or not path.is_file():
+                raise DeckError("Could not check the saved Deck. Review your choice again.")
+            digest.update(b"+" + hashlib.sha256(path.read_bytes()).digest())
+        except FileNotFoundError:
+            digest.update(b"-")
+    return digest.hexdigest()
+
+
+@contextmanager
+def publishing(kind):
+    """Check any review under the same short lock as ordinary writes. Hooks run outside it."""
+    expected = os.environ.pop("HYPRBRO_LONGBOARD_EXPECT_" + kind, None)
+    path = env.state_dir() / "longboard" / ".publish.lock"
+    env._test_fence(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if expected is not None and expected != review_id():
+            raise ReviewChanged("The saved Deck or its settings changed. Review the current choice again.")
+        yield
+
+
+@publishing("OVERRIDES")
 def write_overrides(data: dict) -> None:
-    stored = dict(data, decks={saved_id(k): v for k, v in data["decks"].items()})
+    stored = dict(data, decks={saved_id(k): v for k, v in data.get("decks", {}).items()})
     env.atomic_write(env.overrides_file(), json.dumps(stored, indent=2, sort_keys=True) + "\n")
 
 
@@ -346,6 +385,10 @@ def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = N
     calm = isinstance(still, dict) and optin.less_motion()
     if calm:
         acc = merge(acc, still)
+    # A deck can suggest its own icons and GTK theme. Fonts are always the person's
+    # choice or the house defaults. Never edit the authored deck or stored overrides.
+    for key in SYSTEM_FONTS:
+        unset_path(acc, key)
     ov_used = []
     picked = False          # the single picture is the user's pick (bro wallpaper set / bro deck set wallpaper)
     personal: list[dict] = []
@@ -355,10 +398,18 @@ def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = N
         base = env.config_dir()
         decks_ov = ov.get("decks") if isinstance(ov.get("decks"), dict) else {}
         title = acc.get("title") if isinstance(acc.get("title"), str) and acc.get("title") else name
+        held = set(SYSTEM_FONTS)
         for label, who, layer in (("all", "every deck", ov.get("all") or {}), (name, title, decks_ov.get(name) or {})):
             if not strict_overrides:
                 layer, notes = sanitize_layer(layer, who)
                 set_aside += notes
+            if label == "all":
+                if isinstance(layer.get("fit"), dict):
+                    held.update(key for key in SYSTEM_APPEARANCE if key.split(".")[1] in layer["fit"])
+            elif "fit" in layer:
+                layer = copy.deepcopy(layer)
+                for key in held:
+                    unset_path(layer, key)
             if layer:
                 acc = merge(acc, _abs_paths(layer, base))
                 ov_used.append(label)
@@ -370,6 +421,13 @@ def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = N
     acc.pop("opt_in", None)
     left_out = optin.guard(acc, direct, personal)
     out = fill(schema.defaults(), acc)
+    # Fit also accepts a size in a saved font specification such as 'Inter 13'.
+    # Expose the same effective size when there is no separate point-size override.
+    for family in ("font_ui", "font_mono"):
+        spec = out["fit"][family]
+        parts = spec.strip().rsplit(" ", 1) if isinstance(spec, str) else []
+        size = float(parts[1]) if len(parts) == 2 and parts[1].replace(".", "", 1).isdigit() else 11.0
+        out["fit"].setdefault(family + "_size", int(size) if size.is_integer() else size)
     out["opt_in"] = (direct[0] if len(direct) == 1 else direct) if direct else None
     out["name"] = name
     out["schema_version"] = 1

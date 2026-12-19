@@ -963,7 +963,7 @@ def _tips_file():
 def _tip_sentence(rng, cheap=False) -> str:
     """A sentence from the phrasebook to try. `cheap`: only from the list a background render left behind."""
     try:
-        lines = [x for x in _tips_file().read_text().splitlines() if x]
+        lines = [x for x in _tips_file().read_text().splitlines() if x and x != "bro go to windows"]
         if lines:
             return rng.choice(lines)
     except OSError:
@@ -972,7 +972,7 @@ def _tip_sentence(rng, cheap=False) -> str:
         return "bro what can i say"
     try:
         from . import catalog, grammar
-        phs = [ph for ph in grammar.phrases(catalog.load()) if ph.theme not in ("help", "system")
+        phs = [ph for ph in grammar.phrases(catalog.load()) if ph.theme not in ("help", "system") and ph.run != "peace windows"
                and "{" not in ph.patterns[0].text]
         out = sorted({"bro " + grammar.surface(ph.patterns[0]) for ph in phs})
         if env.env_sane()[0]:

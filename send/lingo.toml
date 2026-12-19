@@ -79,6 +79,19 @@ safety = "changes"
 body = "Removes a pin. If the watcher isn't running it decides once now and tells you how to enable it."
 
 [[command]]
+path = "send hold"
+summary = "use one power level for a while, then resume your earlier choice"
+safety = "changes"
+args = [{name = "LEVEL", values = "@send-levels"}, {name = "MINUTES", summary = "1 to 1440 minutes"}]
+examples = [["bro use chill for 30 minutes", "trim the effects for half an hour"]]
+see = ["bro send resume"]
+
+[[command]]
+path = "send resume"
+summary = "end the power timer early and resume the earlier choice"
+safety = "changes"
+
+[[command]]
 path = "send why"
 summary = "explain the current level (every input read fresh)"
 headline = "Why am I at this level?"
@@ -275,6 +288,18 @@ say = ["let it decide", "back to auto", "auto", "auto power", "automatic power",
 run = "send auto"
 theme = "power"
 summary = "let Send pick the level again"
+
+[[phrase]]
+say = ["use {level} for {number} minutes", "switch to {level} for {number} minutes"]
+run = "send hold {level} {number}"
+theme = "power"
+summary = "use a level for a while"
+
+[[phrase]]
+say = ["end the power timer", "resume my usual power mode"]
+run = "send resume"
+theme = "power"
+summary = "end a power timer early"
 
 [[phrase]]
 say = ["switch to {level}", "set the level to {level}", "go {level}", "power level {level}", "make it {level}"]

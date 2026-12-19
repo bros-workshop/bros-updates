@@ -7,7 +7,7 @@
 | limine | `$ESP/limine.conf`: a managed block of **global** options at the top; earlier copies of the same global keys are commented out with `#hyprbro-dropin-was# `. New files `$ESP/hyprbro/dropin-wallpaper.png` and `$ESP/hyprbro/limine.conf.before-dropin` (rescue copy). | block removed, commented lines restored, both files removed |
 | plymouth | `/usr/share/plymouth/themes/hyprbro/` (new); `/etc/plymouth/plymouthd.conf` (`Theme=hyprbro`, via `plymouth-set-default-theme`, which also rewrites `plymouthd.confe`); initramfs images rebuilt by `limine-mkinitcpio` | both conf files restored byte-for-byte from `original/`, images rebuilt, theme dir removed |
 | greeter | `/usr/share/sddm/themes/hyprbro/` (new); `/etc/sddm.conf.d/zz-hyprbro-dropin.conf` (new: `[Theme] Current=hyprbro`) | both removed |
-| handover (only with `dropin.handover = "retain"`) | `/etc/systemd/system/sddm.service.d/zz-hyprbro-dropin.conf` (new) + `ServerArguments=... -background none` in the sddm conf above; `systemctl daemon-reload` | removed + daemon-reload |
+| handover | Optional `finish` adds a bounded animation step in `/etc/systemd/system/plymouth-quit.service.d/zz-hyprbro-dropin.conf`. Every apply retires the old BrOS SDDM override before generating images. |
 
 Never touched: kernel command lines (`/etc/default/limine` `KERNEL_CMDLINE`, `/etc/kernel/cmdline`), the
 mkinitcpio HOOKS, `/etc/sddm.conf`, any boot entry, snapshot entries or their files, the Limine binary, NVRAM.
@@ -91,9 +91,10 @@ Check by hand (optional): `sudo head -30 /boot/limine.conf`, `sudo limine-entry-
   system: `sudo .../install-root --uninstall --only limine`.
 * **Greeter fails to load**: SDDM falls back to its built-in theme (you can still log in). Roll back:
   `sudo .../install-root --uninstall --only greeter`, or `sudo rm /etc/sddm.conf.d/zz-hyprbro-dropin.conf`.
-* **handover=retain and the screen freezes on the splash**: Ctrl+Alt+F2 for a text login, then
-  `sudo rm /etc/systemd/system/sddm.service.d/zz-hyprbro-dropin.conf && sudo systemctl daemon-reload &&
-  sudo systemctl restart sddm`. (Or at the Limine menu append `plymouth.enable=0` for that boot.)
+* **Frozen on an older splash**. Press Ctrl+Alt+F3 for a text login. VT2 may belong to the frozen display server.
+  On the installed system, run `bro boot set handover plain` and check for a successful apply. Avoid restarting SDDM
+  while anyone is signed in. Another way in is a working entry under Snapshots in the boot menu. A change to a
+  snapshot's temporary system overlay does not repair the normal root.
 * **From a live USB** (nothing boots, very unlikely: no entry, kernel or snapshot is modified):
   ```sh
   mount /dev/<esp> /mnt                                  # the FAT32 ESP (lsblk -f)
@@ -156,7 +157,7 @@ Fallback to the old greeter, any time:
 ```sh
 sudo rm /etc/sddm.conf.d/zz-hyprbro-dropin.conf            # theme back to local-wallpaper at the next greeter start
 # or: sudo .../install-root --uninstall --only greeter
-# stuck at a black screen: Ctrl+Alt+F2, log in, run the above, then: sudo systemctl restart sddm
+# stuck at a black screen: Ctrl+Alt+F3, log in, run the above. Restart only when no one else is using the machine.
 ```
 
 ## Known limits of the evidence (read with the REPORT)
@@ -169,4 +170,4 @@ sudo rm /etc/sddm.conf.d/zz-hyprbro-dropin.conf            # theme back to local
   only: `findmnt` says vfat for the scratch /boot, and `cp` drops ownership preservation (userns root cannot
   chown to the host's root). Not run as real root on the real ESP.
 * The greeter ran in `sddm-greeter-qt6 --test-mode` in a nested Hyprland (Wayland), not under SDDM's X11
-  greeter on a VT; `-background none` + `plymouth deactivate` (handover=retain) is untested, hence opt-in.
+  greeter on a VT. The old retained-frame option was retired after three observed stalls before sign-in.

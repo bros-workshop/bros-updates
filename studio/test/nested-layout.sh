@@ -29,7 +29,7 @@ done
 rm -f "$TR/studio"
 mkdir "$TR/studio"
 cp -rL "$REPO/studio/ui" "$TR/studio/ui"
-ln -s "$REPO/studio/bin" "$REPO/studio/model.py" "$REPO/studio/component.json" "$REPO/studio/lingo.toml" "$TR/studio/"
+ln -s "$REPO/studio/bin" "$REPO/studio/share" "$REPO/studio/model.py" "$REPO/studio/component.json" "$REPO/studio/lingo.toml" "$TR/studio/"
 # The success page still queries its actual provider. Only this test-exclusive page fails.
 pages="$SB/.local/share/hyprbro/customize"
 jq '.id = "studio-test-failure" | .title = "Provider failure" | .sections[0].options[0].choices_from.argv = ["/usr/bin/false"]' \
@@ -389,7 +389,7 @@ if [[ ${1:-} = --navigation ]]; then
     cp "$here/ShowroomNavigation.qml" "$TR/studio/ui/"
     sed -i -e 's/width: Math.min(1280, Screen.width)/width: 1280/' \
         -e 's/height: Math.min(760, Screen.height - 32)/height: 720/' \
-        -e '/^    id: app$/a\    ShowroomNavigation { parent: win.contentItem; studio: app; rail: rail; lobby: lobby; grid: choicesGrid; evidenceDir: Quickshell.env("STUDIO_EVIDENCE_DIR") }' "$TR/studio/ui/shell.qml"
+        -e '/^    id: app$/a\    ShowroomNavigation { parent: win.contentItem; studio: app; rail: rail; lobby: lobby; grid: choicesGrid; field: search; results: rowList; previewPane: resultPane; openButton: openSetting; evidenceDir: Quickshell.env("STUDIO_EVIDENCE_DIR") }' "$TR/studio/ui/shell.qml"
     wenv STUDIO_EVIDENCE_DIR="$out" \
         timeout 120 "$TR/bin/bro" studio >"$out/navigation.log" 2>&1 || {
         cat "$out/navigation.log" >&2
@@ -399,7 +399,7 @@ if [[ ${1:-} = --navigation ]]; then
     rg -q STUDIO_NAVIGATION_PASS "$out/navigation.log"
     for entry in rail card; do
         [[ $(magick identify -format '%wx%h' "$out/decks-$entry.png") = 1280x720 ]]
-        magick "$out/decks-$entry.png" -quality 88 "$shots/decks-$entry.webp"
+        cp "$out/decks-$entry.png" "$shots/decks-$entry.png"
     done
     exit
 fi

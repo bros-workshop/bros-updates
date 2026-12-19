@@ -405,6 +405,30 @@ static void ln_unlocked(void *d, struct hyprland_lock_notification_v1 *n) {
 }
 static const struct hyprland_lock_notification_v1_listener ln_listener = {.locked = ln_locked, .unlocked = ln_unlocked};
 
+static void probe_global(void *data, struct wl_registry *r, uint32_t name, const char *iface, uint32_t version) {
+    struct locker *L = data;
+    if (strcmp(iface, hyprland_lock_notifier_v1_interface.name)) return;
+    L->lock_notifier = wl_registry_bind(r, name, &hyprland_lock_notifier_v1_interface, 1);
+    L->lock_notif = hyprland_lock_notifier_v1_get_lock_notification(L->lock_notifier);
+    hyprland_lock_notification_v1_add_listener(L->lock_notif, &ln_listener, L);
+}
+static void probe_remove(void *data, struct wl_registry *r, uint32_t name) {}
+
+bool session_locked(void) {
+    struct locker L = {0};
+    struct wl_display *d = wl_display_connect(NULL);
+    if (!d) return false;
+    struct wl_registry *r = wl_display_get_registry(d);
+    static const struct wl_registry_listener listener = {probe_global, probe_remove};
+    wl_registry_add_listener(r, &listener, &L);
+    bool ok = wl_display_roundtrip(d) >= 0 && wl_display_roundtrip(d) >= 0;
+    if (L.lock_notif) hyprland_lock_notification_v1_destroy(L.lock_notif);
+    if (L.lock_notifier) hyprland_lock_notifier_v1_destroy(L.lock_notifier);
+    wl_registry_destroy(r);
+    wl_display_disconnect(d);
+    return ok && L.already_locked;
+}
+
 // ------------------------------------------------------------------------------------------ registry
 static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t version) {
     struct locker *L = d;
@@ -637,14 +661,15 @@ bool wl_lock(struct locker *L) {
     return wl_display_flush(L->display) >= 0 || errno == EAGAIN;
 }
 
-void wl_unlock(struct locker *L) {
-    if (!L->lock) return;
-    if (L->locked_event) ext_session_lock_v1_unlock_and_destroy(L->lock);
-    else ext_session_lock_v1_destroy(L->lock);
+bool wl_unlock(struct locker *L) {
+    if (!L->lock || !L->locked_event) return false;
+    ext_session_lock_v1_unlock_and_destroy(L->lock);
     L->lock = NULL;
     struct output *o;
     wl_list_for_each(o, &L->outputs, link) destroy_lock_surface(o);
-    wl_display_flush(L->display);
+    // ext-session-lock-v1 requires a sync before exiting. A flush alone
+    // can lose the unlock on disconnect, particularly with no reveal.
+    return wl_display_roundtrip(L->display) >= 0 && !L->already_locked;
 }
 
 // ------------------------------------------------------------------------------------------ frames

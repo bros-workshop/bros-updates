@@ -41,6 +41,12 @@ if [ "${HYPRBRO_ADOPT:-0}" = 1 ]; then
     bro_ok "send: adopted setup kept; to start automatic switching, run systemctl --user enable --now hyprbro-sendd.service"
     exit 0
 fi
+# The factory runs a full, synchronous reconcile after every component
+# registers. The daemon belongs to the upcoming graphical session.
+if [[ ${BROS_FACTORY_FIXED_PACKAGES:-} == 1 && -z ${HYPRBRO_ONLY:-} ]]; then
+    sysd enable hyprbro-sendd.service
+    exit 0
+fi
 # Include our own fragment before core registers Send. A failed hook leaves the install retryable.
 HYPRBRO_INSTALLING=send "$comp/libexec/reconcile"
 if [ "${HYPRBRO_NO_SYSTEMCTL:-0}" = 1 ]; then

@@ -12,6 +12,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 from . import env, state, term, ui
 
@@ -34,49 +35,114 @@ def _int(p, default=None):
 
 
 # ------------------------------------------------------------------------------------------- probes
-def batteries() -> list[dict]:
-    out = []
+def _supplies(types):
     root = Path(os.environ.get("LINGO_SYSFS", "/sys")) / "class/power_supply"
-    if not root.is_dir():
-        return out
-    for d in sorted(root.iterdir()):
-        if _read(d / "type") != "Battery" or _read(d / "scope", "System") == "Device":
+    try:
+        supplies = sorted(root.iterdir())
+    except OSError:
+        return
+    for d in supplies:
+        if _read(d / "type") not in types:
             continue
         ev = {}
         for line in (_read(d / "uevent") or "").splitlines():
             if "=" in line:
                 k, v = line.split("=", 1)
-                ev[k.replace("POWER_SUPPLY_", "").lower()] = v
+                ev[k.removeprefix("POWER_SUPPLY_").lower()] = v
+        if (ev.get("scope") or _read(d / "scope")) == "Device" or (ev.get("present") or _read(d / "present")) == "0":
+            continue
+        yield d, ev
+
+
+def batteries() -> list[dict]:
+    out = []
+    for d, ev in _supplies({"Battery"}):
         def num(k):
             try:
-                return int(ev[k])
-            except (KeyError, ValueError):
+                n = int(ev[k] if k in ev else _read(d / k))
+                return n if 0 <= n < 2**63 else None
+            except (TypeError, ValueError):
                 return None
         e_now, e_full, e_design = num("energy_now"), num("energy_full"), num("energy_full_design")
-        p_now = num("power_now")
-        if e_now is None and num("charge_now") is not None and num("voltage_now"):
-            v = num("voltage_now") / 1e6
-            e_now = int(num("charge_now") * v)
-            e_full = int((num("charge_full") or 0) * v) or None
-            e_design = int((num("charge_full_design") or 0) * v) or None
-            if num("current_now") is not None:
-                p_now = int(num("current_now") * v)
-        out.append({"name": d.name, "status": ev.get("status", "?"), "capacity": num("capacity"),
+        p_now, capacity = num("power_now"), num("capacity")
+        if e_now is None or p_now is None:
+            voltage = num("voltage_now")
+            if voltage:
+                def convert(k):
+                    n = num(k)
+                    return n * voltage // 1_000_000 if n is not None else None
+                if e_now is None and (remaining := convert("charge_now")) is not None:
+                    e_now = remaining
+                    e_full = e_full or convert("charge_full")
+                    e_design = e_design or convert("charge_full_design")
+                if p_now is None:
+                    p_now = convert("current_now")
+        if capacity is not None and capacity > 100:
+            capacity = None
+        # A charge-only gauge can still report a percentage and a time. It
+        # cannot supply watts without a voltage, or be summed with other packs.
+        charge = {}
+        if e_now is None or not (e_full and e_design):
+            charge = {k: v for k in ("charge_now", "charge_full", "charge_full_design", "current_now")
+                      if (v := num(k)) is not None}
+        now, full = (e_now, e_full) if e_now is not None else (charge.get("charge_now"), charge.get("charge_full"))
+        if capacity is None and full and now is not None and now <= full:
+            capacity = round(100 * now / full)
+        out.append({"name": d.name, "status": ev.get("status") or _read(d / "status", "?"), "capacity": capacity,
                     "energy_now": e_now, "energy_full": e_full, "energy_design": e_design, "power_now": p_now,
-                    "cycles": num("cycle_count"), "model": ev.get("model_name")})
+                    "cycles": num("cycle_count"), "model": ev.get("model_name"), **charge})
     return out
 
 
 def on_ac() -> bool | None:
-    root = Path(os.environ.get("LINGO_SYSFS", "/sys")) / "class/power_supply"
-    seen = False
-    if root.is_dir():
-        for d in root.iterdir():
-            if _read(d / "type") in ("Mains", "USB", "Wireless") and _read(d / "scope", "System") != "Device":
-                seen = True
-                if _read(d / "online") == "1":
-                    return True
-    return False if seen else None
+    states = [ev.get("online") or _read(d / "online") for d, ev in
+              _supplies({"Mains", "USB", "USB_C", "USB_PD", "USB_PD_DRP", "Wireless", "BrickID"})]
+    if "1" in states:
+        return True
+    return False if states and all(value == "0" for value in states) else None
+
+
+class BatteryReading(NamedTuple):
+    capacity: int | None
+    health: int | None
+    status: str
+    watts: float | None
+    hours: float | None
+
+
+def battery_reading(packs) -> BatteryReading:
+    """Combine only comparable counters. A missing pack rate cannot count as zero watts."""
+    def total(key):
+        values = [p.get(key) for p in packs]
+        if values and all(v is not None and v >= 0 and (v or key == "energy_now") for v in values):
+            return sum(values)
+        return None
+
+    now, full, design = map(total, ("energy_now", "energy_full", "energy_design"))
+    cap = packs[0].get("capacity") if len(packs) == 1 else None
+    if cap is None and full and now is not None and now <= full:
+        cap = round(100 * now / full)
+    health = round(100 * full / design) if full and design else None
+    states = {p.get("status") for p in packs}
+    active = states - {"Full", "Not charging"}
+    status = next(iter(active)) if len(active) == 1 else (
+        "Full" if states == {"Full"} else "Not charging" if states and not active else "?")
+    rates = [p.get("power_now") for p in packs if p.get("status") == status]
+    rate = sum(rates) if rates and all(x and x > 0 for x in rates) else None
+    watts = rate / 1e6 if rate and status in {"Charging", "Discharging"} else None
+    if len(packs) == 1:
+        pack = packs[0]
+        if health is None and pack.get("charge_full") and pack.get("charge_full_design"):
+            health = round(100 * pack["charge_full"] / pack["charge_full_design"])
+        if now is None and pack.get("charge_now") is not None:
+            now, full, rate = pack["charge_now"], pack.get("charge_full"), pack.get("current_now")
+    hours = None
+    if status in {"Charging", "Discharging"} and rate:
+        if now is not None and status == "Discharging":
+            hours = now / rate
+        elif now is not None and full and full > now:
+            hours = (full - now) / rate
+    return BatteryReading(cap, health, status, watts, hours)
 
 
 def temps() -> list[tuple[str, float]]:
@@ -277,28 +343,27 @@ def battery_report(p) -> tuple[list[str], int]:
     bats = batteries()
     out = [""]
     if not bats:
-        out.append("  " + p.markup("No battery here — this machine runs on mains power, so it's **full-send** by default."))
+        out.append("  " + p.markup("No battery here."))
         return out + [""], 0
     ac = on_ac()
-    tot_now = sum(b["energy_now"] or 0 for b in bats)
-    tot_full = sum(b["energy_full"] or 0 for b in bats)
-    draw = sum(b["power_now"] or 0 for b in bats)
-    cap = round(100 * tot_now / tot_full) if tot_full else (bats[0]["capacity"] or 0)
-    status = bats[0]["status"]
-    headline = f"{cap}% left"
-    if status == "Discharging" and draw > 0:
-        headline += f" — about **{_hm(tot_now / draw)}** at the current draw ({draw / 1e6:.1f} W)"
-    elif status == "Charging" and draw > 0 and tot_full:
-        headline += f", charging — full in about **{_hm((tot_full - tot_now) / draw)}** ({draw / 1e6:.1f} W in)"
-    elif status in ("Full", "Not charging"):
+    cap, _, status, watts, hours = battery_reading(bats)
+    headline = f"{cap}% left" if cap is not None else "Charge unavailable"
+    if status == "Discharging" and hours is not None:
+        headline += f" — about **{_hm(hours)}** at the current draw" + (f" ({watts:.1f} W)" if watts else "")
+    elif status == "Charging" and hours is not None:
+        headline += f", charging — full in about **{_hm(hours)}**" + (f" ({watts:.1f} W in)" if watts else "")
+    elif status != "?":
         headline += f", {status.lower()}" + (" (plugged in)" if ac else "")
     out.append("  " + p.markup(headline))
-    out.append("  " + _bar(p, cap / 100, min(48, W - 6)))
+    if cap is not None:
+        out.append("  " + _bar(p, cap / 100, min(48, W - 6)))
     out.append("")
     rows = []
     for b in bats:
-        health = (f"{100 * b['energy_full'] / b['energy_design']:.0f}% of new" if b["energy_full"] and b["energy_design"] else "?")
-        rows.append((b["name"], f"{b['capacity']}% · {b['status'].lower()} · health {health}"
+        pct = battery_reading([b]).health
+        health = f"{pct}% of new" if pct is not None else "?"
+        charge = f"{b['capacity']}%" if b["capacity"] is not None else "?"
+        rows.append((b["name"], f"{charge} · {b['status'].lower()} · health {health}"
                      + (f" · {b['cycles']} cycles" if b.get("cycles") else "")))
     rows.append(("power", "on the charger" if ac else "on battery" if ac is False else "unknown"))
     s = state.send()
@@ -437,9 +502,17 @@ def hogs_report(p, samp=None) -> tuple[list[str], int]:
 
 
 # ------------------------------------------------------------------------------------------- changes
-def _events(limit_hours: float = 72) -> list[tuple[float, str, str]]:
-    """[(epoch, what, how-to-undo)] newest last."""
+class Event(NamedTuple):
+    at: float
+    kind: str
+    name: str
+    version: str = ""
+
+
+def change_records(limit_hours: float = 72, *, read=None, setup=True) -> list[Event]:
+    """Local history in time order. Presenters choose their wording and any allowed actions."""
     from datetime import datetime
+    read = read or _read
     ev = []
 
     def ts(s):
@@ -448,47 +521,64 @@ def _events(limit_hours: float = 72) -> list[tuple[float, str, str]]:
             if len(s) > 5 and s[-5] in "+-" and s[-3] != ":":
                 s = s[:-2] + ":" + s[-2:]
             return datetime.fromisoformat(s).timestamp()
-        except ValueError:
+        except (ValueError, OSError, OverflowError):
             return None
-    for line in (_read(env.lingo_state() / "deck-history") or "").splitlines():
-        t, _s, d = line.partition("\t")
-        if ts(t):
-            ev.append((ts(t), f"rode the **{d}** deck", "bro undo"))
-    for line in (_read(env.lingo_state() / "send-history") or "").splitlines():
-        t, _s, lvl = line.partition("\t")
-        if ts(t):
-            ev.append((ts(t), f"power level → **{lvl}**", ""))
-    for line in (_read(env.state_dir() / "bail.log") or "").splitlines()[-40:]:
+
+    for key in ("deck", "send"):
+        for line in (read(env.lingo_state() / f"{key}-history") or "").splitlines():
+            date, _, name = line.partition("\t")
+            if name and (at := ts(date)):
+                ev.append(Event(at, key, name))
+    for line in (read(env.state_dir() / "bail.log") or "").splitlines()[-40:]:
         m = re.match(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.*)", line)
         if m and re.search(r"\b(bail|unbail)", m.group(2)):
             t = ts(m.group(1).replace(" ", "T"))
             if t:
-                ev.append((t, m.group(2)[:90], ""))
+                ev.append(Event(t, "recovery", m.group(2)[:90]))
     inst = env.state_dir() / "install"
-    if inst.is_dir():
+    if setup and inst.is_dir():
         for f in sorted(inst.glob("*.log"))[-12:]:
             m = re.match(r"(\d{8})-(\d{6})-(\w+)", f.name)
             if m:
                 try:
                     t = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S").timestamp()
-                    ev.append((t, f"bro {m.group(3)} ran", ""))
-                except ValueError:
+                    ev.append(Event(t, "setup", m.group(3)))
+                except (ValueError, OSError, OverflowError):
                     pass
     reg = env.state_dir() / "installed"
-    if reg.is_dir():
+    if setup and reg.is_dir():
         for f in reg.iterdir():
-            kv = dict(l.split("=", 1) for l in (_read(f) or "").splitlines() if "=" in l)
-            if kv.get("time") and ts(kv["time"]):
-                ev.append((ts(kv["time"]), f"**{f.name}** installed", f"bro uninstall --only {f.name}"))
-    pl = _read(os.environ.get("LINGO_PACMAN_LOG", "/var/log/pacman.log")) or ""
+            kv = dict(l.split("=", 1) for l in (read(f) or "").splitlines() if "=" in l)
+            if kv.get("time") and (at := ts(kv["time"])):
+                ev.append(Event(at, "component", f.name))
+    pl = read(os.environ.get("LINGO_PACMAN_LOG", "/var/log/pacman.log")) or ""
     for line in pl.splitlines()[-4000:]:
         m = re.match(r"\[(\S+)\] \[ALPM\] (upgraded|installed|removed) (\S+) \((.*)\)", line)
         if m:
             t = ts(m.group(1))
             if t:
-                ev.append((t, f"package {m.group(2)}: {m.group(3)} {m.group(4)}", "pkg"))
+                ev.append(Event(t, m.group(2), m.group(3), m.group(4)))
     cutoff = time.time() - limit_hours * 3600
     return sorted([e for e in ev if e[0] >= cutoff], key=lambda e: e[0])
+
+
+def _events(limit_hours: float = 72) -> list[tuple[float, str, str]]:
+    """[(epoch, what, how-to-undo)] newest last. Preserve the CLI and JSON contract."""
+    def describe(row):
+        at, kind, name, version = row
+        if kind == "deck":
+            return at, f"rode the **{name}** deck", "bro undo"
+        if kind == "send":
+            return at, f"power level → **{name}**", ""
+        if kind == "recovery":
+            return at, name, ""
+        if kind == "setup":
+            return at, f"bro {name} ran", ""
+        if kind == "component":
+            return at, f"**{name}** installed", f"bro uninstall --only {name}"
+        return at, f"package {kind}: {name} {version}", "pkg"
+
+    return [describe(row) for row in change_records(limit_hours)]
 
 
 def _fit(p, text: str, w: int) -> str:
@@ -507,6 +597,12 @@ def _fit(p, text: str, w: int) -> str:
 
 
 SHOWN = 14   # rows `bro what changed` shows before it says how many more there are
+
+
+def desktop_package(name: str) -> bool:
+    """Packages to show before the rest when an update is too big to list."""
+    return bool(re.fullmatch(r"hyprland|aquamarine|hyprutils|noctalia-shell|noctalia|linux(?:-(?:lts|zen|hardened|rt|rt-lts))?|"
+                             r"(?:lib32-)?(?:mesa|vulkan-\S+|nvidia(?:-\S+)?)", name))
 
 
 def changes_report(p, hours: float = 72, everything: bool = False) -> tuple[list[str], int]:
@@ -531,7 +627,7 @@ def changes_report(p, hours: float = 72, everything: bool = False) -> tuple[list
         parsed = [m for m in parsed if m]
         verbs = {m.group(1) for m in parsed}
         verb = verbs.pop() if len(verbs) == 1 else "updated"
-        key_pkgs = [m for m in parsed if re.fullmatch(r"hyprland|aquamarine|hyprutils|noctalia-shell|noctalia|mesa|linux\S*", m.group(2))]
+        key_pkgs = [m for m in parsed if desktop_package(m.group(2))]
         names = [f"**{m.group(2)} {m.group(3)}**" for m in key_pkgs[:2]]
         names += [m.group(2) for m in parsed if m not in key_pkgs[:2]]
         n = len(parsed)
@@ -688,6 +784,15 @@ def cli_undo(argv) -> int:
         from .what import _help
         from . import catalog
         return _help(catalog.load(), "undo", p)
+    # A named change has its own undo operation. Only bare undo (with
+    # optional confirmation) may inspect the latest, unrelated change.
+    if argv and argv != ["--yes"]:
+        from .say import try_sentence
+        result = try_sentence("undo", argv)
+        if result is not None:
+            return result
+        print(p.markup("I don't recognize that change. Say `bro oops` to see what you can undo."))
+        return 64
     lc = last_change()
     if not lc:
         print(p.markup("  Nothing I can safely undo right now. Every way back: `bro oops`."))

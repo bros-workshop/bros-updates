@@ -928,7 +928,7 @@ static void *hellfire_create(const struct fx_input *in) {
         }
     }
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fb);
-    glViewport(0, 0, in->bw, in->bh);
+    glViewport(0, in->viewport_y, in->bw, in->bh);
     if (!ok) {
         hellfire_destroy(s);
         return NULL;
@@ -1911,7 +1911,7 @@ static void hf_draw_fire(struct hellfire *s, const struct fx_input *in, bool fro
             glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         }
         glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fb);
-        glViewport(0, 0, in->bw, in->bh);
+        glViewport(0, in->viewport_y, in->bw, in->bh);
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, s->gas_tex);
         glActiveTexture(GL_TEXTURE0);
@@ -2010,7 +2010,7 @@ static void hellfire_draw(void *st, const struct fx_input *in) {
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, np);
         glBlendEquation(GL_FUNC_ADD);
         glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fb);
-        glViewport(0, 0, in->bw, in->bh);
+        glViewport(0, in->viewport_y, in->bw, in->bh);
     }
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);   // premultiplied; alpha 0 = additive light
@@ -2089,8 +2089,11 @@ static void hellfire_draw_front(void *st, const struct fx_input *in) {
     s->front.valid = false;
     const char *dv = getenv("HF_DISTORT_VIEW");
     if (dv && *dv) {   // review tooling: `fxbook hellfire OUT --front --rgba` writes the offset buffer
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, in->viewport_y, in->bw, in->bh);
         glClearColor(128 / 255.0f, 128 / 255.0f, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
+        glDisable(GL_SCISSOR_TEST);
         hellfire_draw_distort(st, in);
         return;
     }
@@ -2214,7 +2217,7 @@ static void hellfire_draw_distort(void *st, const struct fx_input *in) {
     }
     glDisable(GL_BLEND);
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fb);
-    glViewport(0, 0, in->bw, in->bh);
+    glViewport(0, in->viewport_y, in->bw, in->bh);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, s->gas_tex);
     glActiveTexture(GL_TEXTURE0);
@@ -2269,6 +2272,7 @@ static const struct fx_effect fx_hellfire = {
     .create = hellfire_create, .update = hellfire_update, .draw = hellfire_draw, .destroy = hellfire_destroy,
     .draw_front = hellfire_draw_front,
     .draw_distort = hellfire_draw_distort,
+    .direct_strips = true,
     .extra_footprint = hellfire_extra_footprint,
     .frame_damage = hellfire_frame_damage,
 };

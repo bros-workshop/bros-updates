@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# bro-help: review a move from Windows with “bro move my things from Windows”
+set -euo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+if [[ $# != 0 ]]; then
+    echo 'bro move my things from Windows'
+    exit 2
+fi
+screen="$HYPRBRO_ROOT/installer/migrate/move_in_screen.py"
+if [[ ! -f $screen ]]; then
+    echo "Move In isn’t part of this build."
+    exit 1
+fi
+if [[ ${HYPRBRO_NO_LIVE:-0} == 1 ]] || ! bro_live_ok; then
+    echo 'Move In would open the Windows review.'
+    exit 0
+fi
+# Studio waits for actions to exit. Keep one review open, even on a double click.
+exec 9>"${XDG_RUNTIME_DIR:?}/bros-move-in.lock"
+flock -n 9 || exit 0
+python3 -IB "$screen" --asked </dev/null >/dev/null 2>&1 &

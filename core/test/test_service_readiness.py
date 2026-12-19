@@ -1,5 +1,6 @@
 """Exercise desktop service policy using a fake systemd user manager."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -64,6 +65,24 @@ class ServiceReadiness(unittest.TestCase):
     def check(self, **kwargs):
         return readiness.check(ROOT, self.state, self.config, **kwargs)
 
+    def test_promotion_keeps_both_possible_legacy_lock_owners_alive(self):
+        self.register("zone", "bouncer", "fluid")
+        watchers = ["hyprbro-bouncer-watch.service", "hyprbro-zone.service"]
+        for name in watchers + [readiness.FLUID]:
+            self.unit(name, active=True)
+        marker = self.runtime / "hyprbro/bouncer.lock"
+        marker.parent.mkdir()
+        with marker.open("wb") as owner:
+            fcntl.flock(owner, fcntl.LOCK_EX)
+            rows = self.check(repair=True, restart=True)
+            self.assertTrue(all(status == 0 for status, _, _ in rows), rows)
+            self.assertIn(("try-restart", readiness.FLUID), self.calls)
+            for name in watchers:
+                self.assertNotIn(("try-restart", name), self.calls)
+        self.check(repair=True, restart=True)
+        for name in watchers:
+            self.assertIn(("try-restart", name), self.calls)
+
     def test_doctor_reports_inactive_without_mutations_and_update_repairs_it(self):
         self.register("fluid")
         self.unit(readiness.FLUID)
@@ -101,7 +120,7 @@ class ServiceReadiness(unittest.TestCase):
         self.register("fluid")
         self.unit(readiness.FLUID)
         paths = {
-            self.config / "rig.json": (json.dumps({"tier": "potato"}), "off on potato rigs"),
+            self.config / "rig.json": (json.dumps({"tier": "potato"}), "off for a lighter desktop"),
             self.state / "deck.json": (json.dumps({"plasma": {"enabled": False}}), "off in this deck"),
             self.state / "send": ("locked-in", "paused by Send"),
             self.state / "lift/restore.json": (json.dumps({"services": [readiness.FLUID]}), "paused by Lift"),

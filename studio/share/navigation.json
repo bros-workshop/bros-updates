@@ -1,0 +1,107 @@
+{
+  "longboard": {"group":"Look","role":"theme","subtitle":"Theme","icon":"palette","aliases":["LongBoard","Decks","Themes","whole look"],"settingAliases":{"noctalia.nightlight":["night light"]},
+    "earlierHelp": {
+      "noctalia.nightlight": "Keep the current setting or force it while riding this deck."
+    }
+  },
+  "wallpapers": {"group":"Look","role":"wallpaper","subtitle":"Background","icon":"wallpaper","aliases":["Wallpapers","LongBoard"]},
+  "windows": {"group":"Look","role":"window_style","subtitle":"Window style","icon":"windows","aliases":["Windows","LongBoard","glass","gaps"]},
+  "appearance": {"group":"Look","role":"appearance","subtitle":"Text and icons","icon":"brush","aliases":["Fonts and icons"]},
+  "fit": {"group":"Look","role":"appearance","subtitle":"Cursor","icon":"cursor","aliases":["pointer"],"settingAliases":{"look":["each deck’s own","each deck's own"]},
+    "earlierHelp": {
+      "look": "shows at once in every app and is remembered for every deck (until you pick Each deck's own)"
+    }
+  },
+  "fluid": {"group":"Look","role":"cursor_effects","subtitle":"Plasma","icon":"water","settingAliases":{"look":["mouse","live","own config"]},
+    "earlierHelp": {
+      "look": "applies live: move the mouse to see it (classic is your own config, exactly as it was)"
+    }
+  },
+  "mouse": {"group":"Motion","role":"cursor_effects","subtitle":"Pointer","icon":"mouse","aliases":["pointer trails","Mouse effects"],"settingAliases":{"adhd.preset":["Afterglow"]},
+    "earlierHelp": {
+      "effect": "a sliced sunset sits behind your pointer like a presenter's highlight; move and it stretches into level bars of sunset that slide home when you stop, and it sets before it goes idle",
+      "adhd.preset": "a starting point: sets the sliders below in one go the BrOS pick: a big sunset that stretches into level steps, a chrome glint, a gentle screen slip a calm highlight: the sun barely stretches, no screen slip, no glint four long level slabs joined by lines of light instead of the stepped ribbon, with fine scanlines in the top half everything up: a bigger sun, a long stretch, bold steps, more slip",
+      "adhd.sun_size": "how wide the resting sun is behind your pointer",
+      "adhd.halo": "the warm light around the resting sun",
+      "adhd.glow": "the glow off the sun and its bars",
+      "adhd.sink": "how far the sun dips toward its horizon while you move fast, in sun radii (0 = it stays up)",
+      "adhd.front": "how strongly the sun shows in front of a window while your pointer is over one (0 = never; your cursor stays on top)",
+      "adhd.style": "how the sun's slices stretch behind you each slice becomes a level staircase of steps: one stretched sun at any length the four slices as four long level slabs, joined by thin lines of light into one staircase",
+      "adhd.stretch": "the longest the sun stretches behind a fast move, in sun widths (0 = it never stretches)",
+      "adhd.lag": "how much of your recent path the stretched sun covers, in seconds of movement",
+      "adhd.step_size": "ribbon: how long each step of the staircase is, in sun radii (short steps look smooth, long steps look bold)",
+      "adhd.slab_height": "how tall the stretched bars are",
+      "adhd.ghost": "slices: the thin lines of light that join the four slabs into one staircase (0 = none)",
+      "adhd.cap": "what the solid top half of the sun does while it stretches a glint slides across it as you move, with a bright rim on its edge fine scanlines inside it solid sunset color only",
+      "adhd.taper": "how much the stretched top half narrows toward its end (0 = full height all the way)",
+      "adhd.glint": "how bright the chrome glint is",
+      "adhd.shift": "how far the screen slips sideways in rows between the stretched bars (0 = off)",
+      "adhd.shift_windows": "how much of the slip also bends your windows and the bar (0 = only the desktop behind them); your cursor always stays crisp",
+      "adhd.fold_back": "seconds each bar takes to slide home after you stop (the far end goes first)",
+      "adhd.rise": "seconds the sun takes to rise back up once everything is home",
+      "adhd.sunset": "seconds the sun takes to set before the effect goes idle (0 = it just goes)",
+      "adhd.palette": "the sun's colors the Vaporwave sun: yellow at the top through orange and pink to violet the rainbow of the deck you ride"
+    }
+  },
+  "drip": {"group":"Motion","role":"window_effects","subtitle":"Window motion","icon":"flame","aliases":["Window effects","Opening","Closing","Effects"]},
+  "kickflip": {"group":"Motion","role":"workspace_cube","subtitle":"Workspaces","icon":"cube","aliases":["workspace switching","Cube"]},
+  "zone": {"group":"Motion","role":"screen_saver","subtitle":"Screensaver and sleep","icon":"moon","aliases":["screen saver","Screensaver"]},
+  "topshelf": {"group":"Shell","role":"desktop_bar","subtitle":"The bar","icon":"layout-navbar","aliases":["panel","status bar","Bar"],"settingAliases":{"meter_layout":["meter","meters","bar meters"],"meters":["reorder meters"],"meter_color_overrides":["individual meter colors"]},
+    "earlierHelp": {
+      "rack_split": "In Cockpit with Labels right, split the meters into two fixed groups. This adds one bar repaint per tick. Costs one more bar repaint per tick.",
+      "chill_factor": "Multiply the regular meter update interval by this factor in Chill.",
+      "workspaces": "Noctalia's own indicator",
+      "bar_height": "Set 0 to follow Noctalia's bar thickness.",
+      "notify_style": "Noctalia's plain toast",
+      "toasts": "Noctalia's own toasts",
+      "charger_sound": "Boombox uses its pack’s charger cues. Noctalia uses its own sound settings.",
+      "panels": "Restyle Noctalia's own panels",
+      "island": "the center that morphs for volume, tracks, notifications"
+    }
+  },
+  "bouncer": {"group":"Shell","role":"lock_screen","subtitle":"Lock screen","icon":"lock","aliases":["unlock text","lock screen look"],"settingAliases":{"slide_text":["unlock text","swipe text","unlock message","slider label"],"outputs":["monitor","per screen"]}},
+  "password": {"group":"System","role":"lock_screen","subtitle":"Passwords","icon":"key","aliases":["lock screen","sign in","automatic login","swipe","lockout","restart"],"settingAliases":{"password.lock":["swipe unlock"],"password.login":["sign in","login"]}},
+  "power": {"group":"Shell","role":"power_menu","subtitle":"Shutdown","icon":"power","aliases":["Power menu"]},
+  "boot": {"group":"Shell","role":"startup","subtitle":"Startup","icon":"rocket","aliases":["Boot"],"settingAliases":{"dropin.handover":["keep splash frame","retain","finish splash"]},
+    "earlierHelp": {
+      "dropin.entrance": "Pick how BrOS reveals the desktop after sign-in.",
+      "dropin.handover": "Keep the final splash frame visible until sign-in starts."
+    }
+  },
+  "boombox": {"group":"Sound","role":"sounds","subtitle":"Sounds","icon":"wave-sine"},
+  "lingo": {"group":"System","role":"terminal","subtitle":"Terminal","icon":"terminal"},
+  "saving": {"group":"System","role":"power_saving","subtitle":"Power saving","icon":"bolt"},
+  "arcade": {"group":"System","role":"game_settings","subtitle":"Games","icon":"device-gamepad-2",
+    "earlierHelp": {
+      "arcade.sound": "Play sound effects during games.",
+      "arcade.volume": "Set the sound effect level from 1 (quietest) to 5 (loudest)."
+    }
+  },
+  "apps": {"group":"System","role":"applications","subtitle":"App manager","icon":"apps"},
+  "bigbro": {"group":"System","role":"investigator","subtitle":"Voice and tools","icon":"diamond","aliases":["voice assistant","microphone"]},
+  "bruddy": {"group":"System","role":"desktop_pet","subtitle":"Desktop pet","icon":"sparkles","aliases":["bro pet","pet","his","him"],"settingAliases":{"enabled":["clear edge"],"height":["bro size"],"interactivity":["activity","window edges"]},
+    "earlierHelp": {
+      "enabled": "He appears where there is a clear edge.",
+      "getting_around": "On foot, Little Bro walks, climbs and slips behind edges. Quick lets him fold up and reappear.",
+      "wandering": "How often Little Bro sets off to explore when things are quiet.",
+      "games": "Step aside keeps the screen clear. Stay visible lets him rest by the edge and may prevent direct scanout.",
+      "interactivity": "Keep him on window edges or let him explore quiet spots inside windows. Visit other spots during idle moments. Take shorter breaks between visits.",
+      "talk": "Text bubbles when the desktop is clear. No voice or network access. Keeps speech bubbles off.",
+      "bubble_style": "Play a sample on your Deck. Pocket Prism takes more work as it forms.",
+      "screen_awareness": "While camping, Little Bro can notice the active app, window title and type of content."
+    }
+  },
+  "lift": {"group":"System","role":"performance","subtitle":"Performance","icon":"gauge"},
+  "notices": {"group":"System","role":"notifications","subtitle":"System alerts","icon":"bell","aliases":["notifications"]},
+  "report": {"group":"System","role":"help","subtitle":"Support","icon":"antenna"},
+  "roam": {"group":"System","role":"network_roaming","subtitle":"Wi-Fi roaming","icon":"wifi"},
+  "updates": {"group":"System","role":"system","subtitle":"Updates","icon":"refresh"},
+  "walkthrough": {"group":"System","role":"tutorial","subtitle":"Tutorial","icon":"school","settingAliases":{"all":["the whole thing"]}},
+  "welcome": {"group":"System","role":"first_run","subtitle":"First setup","icon":"route"},
+  "workspaces": {"group":"System","role":"workspaces","subtitle":"Desktop count","icon":"layers-subtract"},
+  "windows-files": {"group":"System","role":"file_access","subtitle":"Drive access","icon":"folder"},
+  "toggles": {"group":"System","role":"system_controls","subtitle":"System settings","icon":"tune"},
+  "hardware": {"group":"System","role":"devices","subtitle":"Devices","icon":"monitor"},
+  "backpack": {"group":"System","role":"backup","subtitle":"Backup","icon":"folder"},
+  "privacy": {"group":"System","role":"privacy","subtitle":"Data sharing","icon":"shield","aliases":["Permissions","Network privacy"]}
+}

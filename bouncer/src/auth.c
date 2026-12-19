@@ -232,7 +232,7 @@ static bool get_policy(char *conf, int *deny, int *interval, int *wait, char *di
         if (end == value || *end || n < 0 || n > (out == deny ? UINT16_MAX : 604800)) return false;
         *out = (int)n;
     }
-    return *deny > 0 && *interval > 0;
+    return *interval > 0;
 }
 
 static int tally_status(const struct tally *records, size_t n, int deny, int interval, int wait,
@@ -295,6 +295,7 @@ int faillock_status(const char *service, time_t *locked_until) {
     bool known = !conf || (size < (1 << 16) && strlen(conf) == size && get_policy(conf, &deny, &interval, &wait, dir));
     free(conf);
     if (!known) return -1;
+    if (!deny) return INT_MAX;  // explicit “never lock out”, distinct from unreadable policy
 
     struct passwd *pw = getpwuid(getuid());
     if (!pw || strchr(pw->pw_name, '/')) return -1;

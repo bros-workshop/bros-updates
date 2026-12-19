@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# bro-help: Bluetooth by name: see devices, turn the radio on or off, find, connect, pair, forget
+#   bro bluetooth                    the radio and your devices, in plain sentences
+#   bro show bluetooth controls       open the panel without scanning for devices
+#   bro bluetooth on | off           turn the radio on or off
+#   bro bluetooth service on         first time: turn on Bluetooth's background service
+#   bro bluetooth scan [SECONDS]     look for nearby devices (scan stop ends it early)
+#   bro bluetooth connect NAME       a remembered device, by everyday name ("my headphones")
+#   bro bluetooth disconnect NAME    let go of a connected device
+#   bro bluetooth pair NAME          pair a nearby device (the prompt is in the Bluetooth panel on the bar)
+#   bro bluetooth forget NAME        remove a saved pairing
+# Logic lives in ../lib/bluetooth_cli.py (python3, stdlib only). Every action is one `noctalia msg bluetooth-...`
+# verb, the same ones the Bluetooth panel uses; Qoopa (the shell) is the only Bluetooth client.
+set -euo pipefail
+exec python3 -IB "$(dirname "$(dirname "$(realpath "$0")")")/lib/bluetooth_cli.py" "$@"

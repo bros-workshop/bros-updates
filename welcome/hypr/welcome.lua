@@ -6,15 +6,24 @@ local bro = [[@BRO@]]   -- replaced at install time: ~/.local/bin/bro (the relea
 -- leaves the rest of the desktop clickable), no layer animation (Welcome animates itself).
 hl.layer_rule({ name = "bro-welcome", match = { namespace = "^bro-welcome$" }, blur = true, ignore_alpha = 0.02, no_anim = true })
 
--- The sample windows of the glass / borders / motion / effects chapters and the moves tutorial: real windows, so
--- every look and effect applies to them; floated to the right of the coach card.
+-- Welcome reserves the left column for its coach. Keep a 12 px gutter around the two real
+-- toplevels so compositor opacity, frost, borders and window effects still apply independently.
+local coach = "min(660,max(540,monitor_w*0.36))"
+local pane = { "monitor_w-36-" .. coach, "monitor_h*0.425-6" }
 hl.window_rule({ name = "bro-welcome-sample-a", match = { title = "^(bro-welcome-sample-a)$" }, float = true,
-    size = { "monitor_w*0.27", "monitor_h*0.40" }, move = { "monitor_w*0.47", "monitor_h*0.12" } })
+    size = pane, move = { coach .. "+24", "monitor_h*0.06" } })
 hl.window_rule({ name = "bro-welcome-sample-b", match = { title = "^(bro-welcome-sample-b)$" }, float = true,
-    size = { "monitor_w*0.25", "monitor_h*0.36" }, move = { "monitor_w*0.66", "monitor_h*0.44" }, no_initial_focus = true })
+    size = pane, move = { coach .. "+24", "monitor_h*0.485+6" }, no_initial_focus = true })
+-- Moves needs one unobstructed practice window above its instruction strip.
+hl.window_rule({ name = "bro-welcome-sample-lesson", match = { title = "^(bro-welcome-sample-lesson)$" }, float = true,
+    size = { "monitor_w-24", "monitor_h*0.54-36" }, move = { 12, "monitor_h*0.06" } })
 
 -- The first login opens Welcome once. `--first-login` exits at once unless this machine was set up fresh and Welcome
 -- has never opened (it never nags; `bro welcome` any time).
 hl.on("hyprland.start", function()
+    -- Leave the desktop accessible during crash recovery. A later healthy
+    -- start can still open the tour because no Welcome state was written.
+    local guard = HyprBro and HyprBro.status and HyprBro.status.guard
+    if guard and guard.decision ~= "ok" then return end
     hl.exec_cmd(bro .. " welcome --first-login")
 end)

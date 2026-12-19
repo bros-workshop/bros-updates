@@ -4,7 +4,12 @@
   "title": "System Notices",
   "icon": "bell",
   "order": 82,
-  "store": {"get": ["bro", "notices", "get"]},
+  "main_controls": ["notices.enabled", "notices.position", "notices.duration", "notifications.click"],
+  "store": {
+    "get": ["bro", "notices", "get"],
+    "local": "~/.config/hyprbro/notices.json",
+    "local_overrides": true
+  },
   "reset": ["bro", "notices", "unset"],
   "sections": [
     {
@@ -59,6 +64,38 @@
             "schematic": "time",
             "argv": ["python3", "-I", "-B", "{root}/notices/bin/duration_preview.py", "{value}", "{output}"]
           }
+        }
+      ]
+    },
+    {
+      "title": "Do Not Disturb",
+      "options": [
+        {
+          "key": "quiet",
+          "type": "action",
+          "label": "Quiet notifications for 25 minutes",
+          "help": "Pause ordinary pop-ups and their sounds. Priority alerts can still come through.",
+          "button": "Start quiet time",
+          "argv": ["bro", "notices", "quiet", "25"],
+          "preview": {"image": "{root}/notices/customize/previews/quiet.svg"}
+        },
+        {
+          "key": "resume",
+          "type": "action",
+          "label": "End the quiet timer early",
+          "help": "Allow new notifications again. For a manual switch, open Top Shelf with Super+X.",
+          "button": "Resume",
+          "argv": ["bro", "notices", "resume"],
+          "preview": {"image": "{root}/notices/customize/previews/resume.svg"}
+        },
+        {
+          "key": "scene",
+          "type": "action",
+          "label": "Quiet notifications and hold screen colors",
+          "help": "Keep your current colors or choose Movie Night for true colors. Review both timers together in Big Bro.",
+          "button": "Choose a scene",
+          "argv": ["bro", "bigbro", "scene", "status"],
+          "preview": {"image": "{root}/notices/customize/previews/scene.svg"}
         }
       ]
     },

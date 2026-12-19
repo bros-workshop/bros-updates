@@ -22,6 +22,7 @@ Singleton {
     readonly property color label: mix(muted, fg, 0.35)
 
     property bool less: Quickshell.env("SHOWOFF_MOTION") === "less"
+    readonly property bool calm: less
     property bool chill: Quickshell.env("SHOWOFF_CHILL") === "1"
 
     readonly property string root: Quickshell.env("HYPRBRO_ROOT") || ""

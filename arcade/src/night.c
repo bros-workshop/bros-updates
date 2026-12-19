@@ -505,7 +505,7 @@ static void draw(void *p, Gfx *G, Rect r, const DrawCtx *dc) {
         draw_face(v, G, face, pad, pad, cell, dc, true);
         fx_draw(&v->fx, G, pad, pad, cell, dc->u, dc->detail);   // the sparks ride the card
         gfx_layer_end(G);
-        gfx_layer_draw(G, ox + aw / 2, oy + ah / 2, (float)lw, (float)lh, ang, 1.0f);
+        gfx_layer_draw(G, ox + aw / 2, oy + ah / 2, (float)lw, (float)lh, ang, 1.0f, 0);
     } else {
         draw_face(v, G, n->p.face, ox, oy, cell, dc, true);
         fx_draw(&v->fx, G, ox, oy, cell, dc->u, dc->detail);

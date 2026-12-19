@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# bro shortcuts [status | old | new] [--json]: what happened to your shortcuts, and going back and forward between
+# the old and the new default map. One operation behind every front end (these sentences, the Shortcuts overlay's
+# button, Studio). The work is core/lib/shortcut_migrate.py; this only names the moves.
+#   bro shortcuts            your active map, changed keys and any edits that need attention
+#   bro shortcuts old        back to your old shortcuts (bro use my old shortcuts)
+#   bro shortcuts new        forward to the new shortcuts (bro use the new shortcuts)
+#   The Studio update sets aside your old shortcuts and additions once. Later edits stay with each map.
+#   (hidden) notice          the one "Your shortcuts moved" notice, sent by the registry after the first load
+#   (hidden) upgrade ARGS    the install hook's step (it calls the module directly; here for completeness)
+set -euo pipefail
+: "${HYPRBRO_ROOT:?}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+mod="$HYPRBRO_ROOT/core/lib/shortcut_migrate.py"
+sub="${1:-status}"
+[ $# -gt 0 ] && shift
+case "$sub" in
+    status | --json)
+        [ "$sub" = --json ] && set -- --json "$@"
+        exec python3 -I "$mod" status "$@" ;;
+    old) exec python3 -I "$mod" switch --to old "$@" ;;
+    new) exec python3 -I "$mod" switch --to new "$@" ;;
+    notice) exec python3 -I "$mod" notice "$@" ;;
+    upgrade) exec python3 -I "$mod" upgrade "$@" ;;
+    -h | --help)
+        cat <<'HELP'
+bro shortcuts [old | new] [--json]
+
+Use bro shortcuts to see your active map, changed keys and any edits that need attention.
+The Studio update sets aside your old shortcuts and additions once. Later edits stay with each map.
+Press Super + ? to edit shortcuts. Say "bro use my old shortcuts" or "bro use the new shortcuts" to switch.
+HELP
+        exit 0 ;;
+    *) bro_die "bro shortcuts: say 'bro shortcuts', 'bro shortcuts old' or 'bro shortcuts new'" ;;
+esac

@@ -106,7 +106,7 @@ def drive(seconds, jitter=False, y_center=360):
     return moves
 
 
-def verify_output(client, case):
+def verify_output(client, case, output="WLC"):
     """Compare the last rendered scene with a complete redraw of the same frozen buffers."""
     from PIL import Image, ImageChops
 
@@ -117,7 +117,7 @@ def verify_output(client, case):
         def capture(mode):
             shot = Path("shot.ppm")
             shot.unlink(missing_ok=True)
-            reply = subprocess.check_output(["hyprctl", "eval", f"hl.plugin.outlinecapture.{mode}()"], text=True)
+            reply = subprocess.check_output(["hyprctl", "eval", f"hl.plugin.outlinecapture.{mode}({json.dumps(output)})"], text=True)
             assert reply.strip() == "ok", reply
             deadline = time.monotonic() + 2
             while not shot.is_file() and time.monotonic() < deadline:
@@ -129,12 +129,36 @@ def verify_output(client, case):
         with capture("partial") as partial, capture("full") as full:
             difference = ImageChops.difference(partial, full)
             box = difference.getbbox()
-            if box:
+            worst = max(high for _, high in difference.getextrema())
+            tolerance = int(os.environ.get("PERF_PARITY_TOLERANCE", "0"))
+            if worst > tolerance:
                 pixels = sum(any(rgb) for rgb in zip(*[iter(difference.tobytes())] * 3))
-                raise RuntimeError(f"{case}: {pixels} pixels differ in {box} after a full redraw")
-            print(f"{case}: partial and full output match", file=sys.stderr)
+                raise RuntimeError(f"{case}: {pixels} pixels differ in {box} after a full redraw (max channel difference {worst})")
+            print(f"{case}: partial and full max RGB difference {worst} (tolerance {tolerance})", file=sys.stderr)
     finally:
         client.send_signal(signal.SIGCONT)
+
+
+def verify_crossings(client, case, bar):
+    if bar:
+        x, edge = 640, 56
+    else:
+        tile = next(window for window in json.loads(Path("clients.json").read_text())
+                    if window["class"] == "outline-test-window")
+        x = tile["at"][0] + tile["size"][0] // 2
+        edge = tile["at"][1]
+        if edge < 2:
+            raise RuntimeError("The tile needs a gap above it for a wallpaper crossing")
+
+    outside, inside = max(0, edge - 7), edge + 40
+    if bar:
+        outside, inside = edge + 40, edge - 7
+    for name, start, end in (("enter", outside, inside), ("exit", inside, outside)):
+        move(x, start)
+        for step in range(1, 13):
+            move(x, round(start + (end - start) * step / 12))
+            time.sleep(1 / 60)
+        verify_output(client, f"{case}.{name}")
 
 
 def frames(log):
@@ -170,11 +194,16 @@ def damage_without_blur(events):
 
 def run():
     comp, binary, base_config, variant = sys.argv[1:]
-    monitor, = json.loads(Path("monitors.json").read_text())
-    assert (monitor["name"], monitor["width"], monitor["height"], monitor["scale"]) == ("WLC", 1920, 1080, 1.5), monitor
+    monitors = {mon["name"]: mon for mon in json.loads(Path("monitors.json").read_text())}
+    monitor = monitors["WLC"]
+    second = monitors.get("WLC2")
+    assert (monitor["name"], monitor["width"], monitor["height"], monitor["scale"]) == ("WLC", 1920, 1080, float(os.environ["PERF_SCALE"])), monitor
     floating = os.environ["PERF_TILED"] == "0"
     assert any(window["class"] == "outline-test-window" and window["floating"] == floating
                for window in json.loads(Path("clients.json").read_text()))
+    if second:
+        assert any(window["class"] == "outline-test-window" and window["monitor"] == second["id"]
+                   for window in json.loads(Path("clients.json").read_text()))
     assert not Path("configerrors").read_text().strip(), Path("configerrors").read_text()
     assert "hypr-outline" in Path("plugins").read_text(), Path("plugins").read_text()
     assert "bool: true" in Path("blur").read_text(), Path("blur").read_text()
@@ -188,11 +217,15 @@ def run():
     scenarios = os.environ["PERF_CASES"].split() or ("none", "plasma", "hellfire", "adhd/rest", "adhd/swipe")
     seconds = float(os.environ["PERF_SECONDS"])
     fps = os.environ.get("PERF_FPS")
-    glass_updates = os.environ.get("PERF_GLASS_UPDATES")
+    default_glass_updates = os.environ.get("PERF_GLASS_UPDATES")
     lifetime = Path(__file__).with_name("child.sh")
     cursor_theme = "default"
     for scenario in scenarios:
-        case, _, rate = scenario.partition("@")
+        workload, _, selected_policy = scenario.partition(":")
+        case, _, rate = workload.partition("@")
+        glass_updates = selected_policy or default_glass_updates
+        if selected_policy and selected_policy not in ("every", "paced", "held"):
+            raise ValueError(f"Unknown glass policy in {scenario}")
         effect = case.partition("/")[0]
         pilot = case.endswith("/pilot")
         resting = case.endswith("/rest") or pilot
@@ -238,6 +271,7 @@ def run():
                 start_offset = log_path.stat().st_size
                 start_comp, start_client = snapshot(comp), snapshot(client.pid)
                 start = time.monotonic()
+                host_load = os.getloadavg()[0]
                 if resting:
                     time.sleep(seconds)
                     moves = 0
@@ -271,12 +305,22 @@ def run():
                     "pending_damage_px_without_blur_rebuild": damage_without_blur(events),
                     "pending_full_damage_frames": damage.count(monitor["width"] * monitor["height"]),
                     "blur_rebuilds": events.count(b"perf blur rebuilt\n"),
+                    "regional_blur_rebuilds": events.count(b"perf regional blur rebuilt\n"),
+                    "host_load_1m": host_load,
                     "compositor_gpu_ms_per_present": round(gpu * elapsed / presented, 3) if gpu is not None and presented else None,
                     "compositor": compositor,
                     "fluid": usage(start_client, end_client, elapsed),
                 }), flush=True)
                 if verify and theme == "default":  # the animated cursor can change between captures
                     verify_output(client, scenario)
+                    if os.environ.get("PERF_PARITY_CROSS") == "1":
+                        verify_crossings(client, scenario, bar != "0")
+                    if second:
+                        for x in range(second["x"] - 120, second["x"] + 221, 20):
+                            move(x, y_center)
+                            time.sleep(1 / 60)
+                        verify_output(client, scenario + ".primary", "WLC")
+                        verify_output(client, scenario + ".secondary", "WLC2")
                 if scenario == scenarios[0] and not record:
                     subprocess.run(["grim", "-o", "WLC", "scene.png"], check=True)
             finally:

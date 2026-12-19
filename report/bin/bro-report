@@ -206,7 +206,7 @@ def main(argv):
         return connect(args, reports)
     if args.command == "status":
         if args.field:
-            print("on" if reports.preferences()["enabled"] else "off")
+            print("on" if reports.preferences(strict=True)["enabled"] else "off")
             return 0
         status = reports.status()
         status["settings"] = {
@@ -228,11 +228,7 @@ def main(argv):
         return 0
     if args.command in {"on", "off"}:
         enabled = args.command == "on"
-        reports.configure(enabled=enabled)
-        if enabled:
-            reports.machine_id()
-        if not reports.sync_schedule():
-            print("Could not change the report schedule in the user service manager.", file=sys.stderr)
+        reports.configure(enabled=enabled, sync=True)
         print("Reporting is on." if enabled else "Reporting is off.")
         return 0
     reports.configure(include_name=args.mode == "on")

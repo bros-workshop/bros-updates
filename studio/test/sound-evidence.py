@@ -128,30 +128,33 @@ def retained_rows(page, catalog, data, size):
     import check
     import model
     name = f"r2-{size}-sound-evidence.json"
-    path = studio / "shots" / name
     paired = check.runtime_evidence()
-    if not path.is_file():
-        return []
     reusable = []
-    for row in json.loads(path.read_text())["rows"]:
-        key, value, asset, _, stage, _, duration, *_ = row
-        match = paired.get(("boombox", key, json.dumps(value)), {})
-        if (key, value) not in catalog or f"studio/shots/{name}" not in match.get("captures", []):
+    # The checker prefers public receipts over private shots. Only reuse the
+    # row from the exact file it validated for this subject at both sizes.
+    for folder in ("receipts", "shots"):
+        path = studio / folder / name
+        if not path.is_file():
             continue
-        owner = settings.preview_choice(data, key, value)
-        if owner is None:
-            if (key, value) != ("pack", "off"):
+        for row in json.loads(path.read_text())["rows"]:
+            key, value, asset, _, stage, _, duration, *_ = row
+            match = paired.get(("boombox", key, json.dumps(value)), {})
+            if (key, value) not in catalog or f"studio/{folder}/{name}" not in match.get("captures", []):
                 continue
-            owner = Path(catalog[key, value]["image"])
-            image, ms = owner, 0
-        else:
-            sample = model.waveform(page, {"key": key}, value)
-            if "image" not in sample:
-                continue
-            image, ms = Path(sample["image"]), sample["duration_ms"]
-        if (owner.resolve() == (ROOT / "boombox" / asset).resolve()
-                and ms == duration and digest(image.read_bytes()) == stage):
-            reusable.append(row)
+            owner = settings.preview_choice(data, key, value)
+            if owner is None:
+                if (key, value) != ("pack", "off"):
+                    continue
+                owner = Path(catalog[key, value]["image"])
+                image, ms = owner, 0
+            else:
+                sample = model.waveform(page, {"key": key}, value)
+                if "image" not in sample:
+                    continue
+                image, ms = Path(sample["image"]), sample["duration_ms"]
+            if (owner.resolve() == (ROOT / "boombox" / asset).resolve()
+                    and ms == duration and digest(image.read_bytes()) == stage):
+                reusable.append(row)
     return reusable
 
 

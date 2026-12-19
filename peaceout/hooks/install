@@ -22,9 +22,15 @@ else
     export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/peaceout"
     mkdir -p "$TMPDIR"
     bdir=$(bro_build_dir peaceout) || exit 1   # the staged tree is read-only: build elsewhere, fresh
-    nice -n 10 make -s -C "$here" BUILD="$bdir" -j3 all >/dev/null || bro_die "peaceout: build failed (run: make -C $here)"
+    reuse=()
+    if [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/peaceout/hyprbro-peace ]]; then
+        cp "$BROS_DESKTOP_CACHE/peaceout/hyprbro-peace" "$bdir/"
+        reuse=(-o "$bdir/hyprbro-peace")
+    else
+        nice -n 10 make -s -C "$here" BUILD="$bdir" -j3 all >/dev/null || bro_die "peaceout: build failed (run: make -C $here)"
+    fi
     _bro_mkdirs "$lib/assets"
-    make -s -C "$here" BUILD="$bdir" install PREFIX="$lib" >/dev/null || bro_die "peaceout: make install failed"
+    make -s -C "$here" BUILD="$bdir" "${reuse[@]}" install PREFIX="$lib" >/dev/null || bro_die "peaceout: make install failed"
     bro_build_done "$bdir"
     _bro_manifest_set "$(sha256sum <"$lib/hyprbro-peace" | cut -c1-64)" file "$lib/hyprbro-peace"
     _bro_manifest_set "$(sha256sum <"$lib/assets/glyphs.png" | cut -c1-64)" file "$lib/assets/glyphs.png"
@@ -38,8 +44,10 @@ local peace = "$lib/hyprbro-peace"
 -- renders nothing under it (docs/perf/peaceout.md)
 hl.layer_rule({ name = "hyprbro-peace", match = { namespace = "^hyprbro-peace\$" }, no_anim = true })
 hl.layer_rule({ name = "hyprbro-peace-sendoff", match = { namespace = "^hyprbro-peace-sendoff\$" }, no_anim = true })
-hl.unbind("SUPER + ALT + C")
-hl.bind("SUPER + ALT + C", hl.dsp.exec_cmd(peace), { description = "Peace Out (power menu)" })
+-- the same action as the Noctalia session panel key in binds.lua (session.menu), bound again: the shortcut registry replaces it
+-- (an adopted config's own, older registry cannot replace by slot: there the key is unbound first, as before)
+if not (rawget(_G, "HyprShortcuts") and HyprShortcuts.replaces_slots) then hl.unbind("SUPER + ALT + C") end
+hl.bind("SUPER + ALT + C", hl.dsp.exec_cmd(peace), { description = "Peace Out (power menu)", action = "session.menu" })
 -- the power key: logind leaves it to the session while Zone's watcher holds its handle-power-key inhibitor
-hl.bind("XF86PowerOff", hl.dsp.exec_cmd([==["$HYPRBRO_ROOT/bin/bro" peace power-key]==]), { description = "Peace Out (power key)" })
+hl.bind("XF86PowerOff", hl.dsp.exec_cmd([==["$HYPRBRO_ROOT/bin/bro" peace power-key]==]), { description = "Peace Out (power key)", action = "power.key" })
 LUA

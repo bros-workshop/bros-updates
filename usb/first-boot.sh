@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
 done
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 [ "$(id -u)" != 0 ] || { echo "Run this as yourself, not root (it asks for your password when it needs it)." >&2; exit 1; }
-grep -Eq '^(ID|ID_LIKE)=.*(arch|cachyos)' /etc/os-release || { echo "BrOS goes on top of CachyOS (or Arch). Install CachyOS from the stick first (Ventoy menu: \"BrOS, step 1\")." >&2; exit 1; }
+grep -Eq '^(ID|ID_LIKE)=.*(arch|cachyos)' /etc/os-release || { echo "BrOS needs an Arch base. Install the base system from the stick first (Ventoy menu: \"BrOS, step 1\")." >&2; exit 1; }
 [ -f "$stick/hyprbro.bundle" ] || { echo "Can't find hyprbro.bundle next to this script ($stick)." >&2; exit 1; }
 
 bundle="$stick/hyprbro.bundle"
@@ -119,6 +119,7 @@ first_boot() {
     fi
     launcher="$dest/bin/bro"
     if [ "$release" = 1 ]; then
+        if [[ ${BROS_FACTORY_FIXED_PACKAGES:-} == 1 ]]; then echo bros-step:release; fi
         "$launcher" release make --quiet
         launcher="$("$launcher" release root)/bin/bro"
     fi
@@ -140,6 +141,7 @@ first_boot() {
     # An explicit --update-source in the install arguments takes precedence.
     "$launcher" install ${fresh:+"$fresh"} --yes "${dry[@]}" "${source_args[@]}" "${extra[@]}"
     [ ${#dry[@]} -eq 0 ] || exit 0
+    if [[ ${BROS_FACTORY_FIXED_PACKAGES:-} == 1 ]]; then echo bros-step:doctor; fi
     "$launcher" doctor || true
     if [ "$release" = 1 ]; then
         say "HyprBro is ready for first login."

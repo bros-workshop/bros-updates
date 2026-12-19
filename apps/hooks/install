@@ -33,13 +33,22 @@ else
     manifest=$(_bro_manifest)
     if [[ -f $manifest ]]; then
         for id in octopi octopi-notifier octopi-notifier-qt5 octopi-notifier-qt6 octopi-repoeditor \
-                octopi-cachecleaner cachyos-pi cachyos-hello org.cachyos.KernelManager \
+                octopi-cachecleaner \
                 com.shellyorg.shelly com.shellyorg.shelly-notifications arch-update cachy-update; do
             retire_mask "$share/applications/$id.desktop"
         done
-        for id in octopi-notifier octopi-notifier-qt5 octopi-notifier-qt6 arch-update-tray cachy-update-tray cachyos-hello; do
+        for id in octopi-notifier octopi-notifier-qt5 octopi-notifier-qt6 arch-update-tray cachy-update-tray; do
             retire_mask "$config/autostart/$id.desktop"
         done
+    fi
+    # The factory excludes these. Older installs may still have the vendor
+    # launchers. Leave personal overrides and the live USB installer alone.
+    for dst in "$share/applications/"{cachyos-hello,cachyos-pi,org.cachyos.KernelManager}.desktop; do
+        if [[ ! -e $dst && ! -L $dst ]]; then bro_put "$hidden" "$dst"; fi
+    done
+    dst="$config/autostart/cachyos-hello.desktop"
+    if [[ -f $dst && ! -L $dst ]] && grep -Eq '^Exec=(/usr/bin/)?cachyos-hello([[:space:]]|$)' "$dst"; then
+        bro_put "$hidden" "$dst"
     fi
     bro_put "$HYPRBRO_ROOT/apps/share/bros-apps.desktop" "$share/applications/bros-apps.desktop"
     jq --arg root "$(bro_release_root)" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' \

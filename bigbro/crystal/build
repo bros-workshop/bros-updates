@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+exec g++ -O3 -fPIC -std=c++20 -Wall -Wextra Crystal.cpp worker.cpp -o "$1" $(pkg-config --cflags --libs Qt6Gui egl glesv2 gbm)

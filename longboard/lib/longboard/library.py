@@ -43,14 +43,25 @@ def cfg_path() -> Path:
     return env.config_dir() / "wallpapers.json"
 
 
-def load_cfg() -> dict:
+def load_cfg(*, strict=False) -> dict:
     try:
         d = json.loads(cfg_path().read_text())
-        if isinstance(d, dict):
-            d.setdefault("version", 1)
-            return d
-    except (OSError, ValueError):
+        if not isinstance(d, dict):
+            raise ValueError("expected an object")
+        if strict:
+            for key in ("folders", "files"):
+                paths = d.get(key, [])
+                if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+                    raise ValueError("invalid list of pictures")
+            if "sets" in d and not isinstance(d["sets"], dict):
+                raise ValueError("invalid sets")
+        d.setdefault("version", 1)
+        return d
+    except FileNotFoundError:
         pass
+    except (OSError, ValueError) as exc:
+        if strict:
+            raise deckmod.DeckError("Could not read your wallpaper preferences. Nothing was changed.") from exc
     return {"version": 1}
 
 

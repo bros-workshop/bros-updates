@@ -1,0 +1,226 @@
+{
+ "name": "umbrella_open",
+ "_doc": "Code rain reaches his camp: an umbrella is simply in his forward mitten and opens over his head. The shaft is drawn behind the head, so it never crosses the face, and shows between the ring and the canopy; the canopy (a scalloped dome with a tip, wider than his head) rides above the ring and in front of anything on top of his head. He looks up at it, follows one droplet down past the rim, and settles under it. Overlay that ends held; umbrella_stow puts it away.",
+ "base": "quarter",
+ "stage": "host",
+ "duration": 2.6,
+ "overlay": {
+  "in": 0.18,
+  "out": 0.0
+ },
+ "rest": 2.6,
+ "props": [
+  {
+   "prop": "umbrella",
+   "attach": "hand_n",
+   "layer": "back",
+   "from": 0.0,
+   "params": {
+    "shaft": 63,
+    "radius": 38,
+    "tilt": -25,
+    "dome": 0.62,
+    "part": "shaft"
+   },
+   "params_keys": {
+    "_pop": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.2,
+      1.0
+     ]
+    ],
+    "open": [
+     [
+      0.2,
+      0.15
+     ],
+     [
+      0.55,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "prop": "umbrella",
+   "attach": "hand_n",
+   "layer": "back",
+   "from": 0.0,
+   "to": 0.2,
+   "overflow": true,
+   "params": {
+    "shaft": 63,
+    "radius": 38,
+    "tilt": -25,
+    "dome": 0.62,
+    "part": "canopy"
+   },
+   "params_keys": {
+    "_pop": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.2,
+      1.0
+     ]
+    ],
+    "open": [
+     [
+      0.2,
+      0.15
+     ],
+     [
+      0.55,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "prop": "umbrella",
+   "attach": "hand_n",
+   "layer": "front",
+   "from": 0.2,
+   "overflow": true,
+   "params": {
+    "shaft": 63,
+    "radius": 38,
+    "tilt": -25,
+    "dome": 0.62,
+    "part": "canopy"
+   },
+   "params_keys": {
+    "_pop": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.2,
+      1.0
+     ]
+    ],
+    "open": [
+     [
+      0.2,
+      0.15
+     ],
+     [
+      0.55,
+      1.0
+     ]
+    ]
+   }
+  }
+ ],
+ "strip": [
+  0.0,
+  0.2,
+  0.4,
+  0.6,
+  0.9,
+  1.2,
+  1.5,
+  1.8,
+  2.1,
+  2.6
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n": [
+     23.32,
+     20.73
+    ],
+    "ik_hand_n_w": 1.0,
+    "ik_hand_n_bend": 1,
+    "gaze_x": 0.3,
+    "gaze_y": 0.3,
+    "head": 0
+   }
+  },
+  {
+   "t": 0.6,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.0,
+    "gaze_y": 0.95,
+    "head": -4,
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 1.0,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.45,
+    "gaze_y": 0.7
+   }
+  },
+  {
+   "t": 1.6,
+   "ease": "in",
+   "set": {
+    "gaze_x": 0.55,
+    "gaze_y": -0.8
+   }
+  },
+  {
+   "t": 1.95,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.3,
+    "gaze_y": -0.2,
+    "head": 0,
+    "lid": 0.3
+   }
+  },
+  {
+   "t": 2.6,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.3,
+    "gaze_y": -0.1,
+    "lid": 0.3
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.1,
+   "name": "notice_rain",
+   "event": "effect_reaction",
+   "data": {
+    "effect": "code_rain"
+   }
+  },
+  {
+   "t": 0.2,
+   "name": "umbrella_out",
+   "event": "prop_out",
+   "data": {
+    "prop": "umbrella"
+   }
+  },
+  {
+   "t": 0.55,
+   "name": "umbrella_opens"
+  },
+  {
+   "t": 1.0,
+   "name": "droplet_watch"
+  },
+  {
+   "t": 2.6,
+   "name": "rest"
+  }
+ ]
+}

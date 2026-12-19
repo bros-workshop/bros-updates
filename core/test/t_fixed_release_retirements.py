@@ -136,6 +136,28 @@ class Retirements(unittest.TestCase):
         return recover("12", 1000, root=self.root, state=self.state, snapshot=lambda *_: self.snapshot,
                        check_processes=lambda: None)
 
+    def test_printing_scripts_require_exact_outgoing_replacement(self):
+        payload = self.stage / "script.pkg.tar.zst"
+        with tarfile.open(payload, "w:zst") as archive:
+            for path, body in ((".PKGINFO", b"pkgname = bros-cups\npkgver = 2:2.4.20-1\narch = x86_64\n"),
+                               (".INSTALL", b"post_install() { exit 1; }\n")):
+                info = tarfile.TarInfo(path)
+                info.size = len(body)
+                archive.addfile(info, io.BytesIO(body))
+        with Transaction(self.root, self.db, self.world / "test.log") as transaction:
+            with self.assertRaisesRegex(ValueError, "unsupported package script"):
+                transaction.prepare_batch([(payload, {"name": "bros-cups", "version": "2:2.4.20-1",
+                                                       "arch": "x86_64"})], [])
+        for name, version in (("viewer", "1-1"), ("cups", "2:2.4.20-1"), ("ipp-usb", "99-1")):
+            self.install(name, "usr/bin/" + name, version=version)
+            (self.local / f"{name}-{version}" / "install").write_text("pre_remove() { exit 1; }\n")
+            with Transaction(self.root, self.db, self.world / "test.log") as tx:
+                old = tx.db_get_pkg(tx.get_localdb(tx.handle), name.encode())
+                with self.assertRaisesRegex(ValueError, "unsupported package script"):
+                    tx.check_paths(old, incoming=False)
+                with self.assertRaisesRegex(ValueError, "unsupported package script" if name == "viewer" else name):
+                    tx.check_paths(old, incoming=False, replacements={"bros-" + name})
+
     def test_manifest_and_frozen_inventory(self):
         row = self.stock_row("steam")
         self.lock["groups"]["steam"]["steam"] = row["sha256"]

@@ -191,12 +191,12 @@ def extract(package, root, dirs):
                     source = root / member.linkname
                     need(source.is_file() and not source.is_symlink(), f"{package.name}: bad hardlink {name}.")
                     shutil.copyfile(source, target)
-                    os.chmod(target, member.mode & 0o7777 | 0o200)
+                    os.chmod(target, member.mode & 0o777 | 0o600)
                     dirs[name] = member.mode & 0o7777
                 else:
                     with open(target, "wb") as out:
                         shutil.copyfileobj(archive.extractfile(member), out)
-                    os.chmod(target, member.mode & 0o7777 | 0o200)
+                    os.chmod(target, member.mode & 0o777 | 0o600)
                     dirs[name] = member.mode & 0o7777
                 entries.append(name)
     finally:
@@ -310,7 +310,10 @@ def build(args):
                     need(owners.setdefault(entry, row["name"]) == row["name"], f"{entry} is owned twice.")
             write_db(root, row["name"], info, text, entries, epoch)
         (root / "var/lib/pacman/local/ALPM_DB_VERSION").write_text("9\n")
-        (root / "etc").mkdir(exist_ok=True)
+        # Pacman resolves these directories even for an offline dependency
+        # check. Installed systems normally create them outside the archives.
+        for directory in ("etc/pacman.d/gnupg", "etc/pacman.d/hooks", "var/cache/pacman/pkg", "var/log"):
+            (root / directory).mkdir(parents=True, exist_ok=True)
         shutil.copyfile(makepkg_conf, root / "etc/makepkg.conf")
         shutil.copyfile(pacman_conf, root / "etc/pacman.conf")
         for item in ("etc/makepkg.conf", "etc/pacman.conf", "var/lib/pacman/local/ALPM_DB_VERSION"):
@@ -320,7 +323,9 @@ def build(args):
     finally:
         for current, names, _ in os.walk(work):
             for name in names:
-                os.chmod(os.path.join(current, name), 0o755)
+                directory = Path(current) / name
+                if not directory.is_symlink():
+                    directory.chmod(0o755)
         shutil.rmtree(work, ignore_errors=True)
     digest = sha256_file(archive)
     receipt = {"format": 1, "name": args.name, "archive": archive.name, "sha256": digest,

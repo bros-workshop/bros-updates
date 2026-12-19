@@ -22,6 +22,7 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include "../../showoff/tools/film_frame.h"
 #include <time.h>
 #include <unistd.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
@@ -82,6 +83,7 @@ struct ui {
     bool dirty;
     int rc;
     // round 3: the dial (light + rotation follow the pointer)
+    bool reopen;
     bool fancy;                // off: chill, plain/bailed, `hover = "simple"`
     bool ptr_in, key_mode;     // pointer over the menu output / last input was a key
     double ptr_ang, ptr_r;     // pointer angle (turns, 0 = 12 o'clock, clockwise) and radius (in S)
@@ -766,6 +768,10 @@ static void draw_menu(struct ui *u, int w, int h, double dt) {
         rad[k] = rp * (float)u->sc[a] * (float)(0.55 + 0.45 * ap);
         glow[k] = (float)fmax(0, u->gw[a]) * (u->state == ST_CLOSING ? 0 : 1);
         app[k] = (float)ap;
+        if (u->I.it[a].disabled) {
+            glow[k] = 0;
+            app[k] *= .28f;
+        }
         bro_rgb c = rb(&u->deck, item_angle(u, k));
         hue[k * 3] = c.r, hue[k * 3 + 1] = c.g, hue[k * 3 + 2] = c.b;
     }
@@ -790,7 +796,8 @@ static void draw_menu(struct ui *u, int w, int h, double dt) {
     glUniform1f(glGetUniformLocation(P, "busy"), u->state == ST_CLOSING ? (float)bro_smooth(0, 0.2, u->now - u->close_t0) : 0);
     glUniform1f(glGetUniformLocation(P, "t"), (float)t);
     glUniform1i(glGetUniformLocation(P, "n"), u->I.n);
-    glUniform1i(glGetUniformLocation(P, "sel"), u->sel);
+    const struct item *selected = u->sel >= 0 && u->sel < u->I.n ? &u->I.it[u->I.order[u->sel]] : NULL;
+    glUniform1i(glGetUniformLocation(P, "sel"), selected && selected->disabled ? -1 : u->sel);
     glUniform2fv(glGetUniformLocation(P, "pos"), 8, pos);
     glUniform1fv(glGetUniformLocation(P, "rad"), 8, rad);
     glUniform1fv(glGetUniformLocation(P, "glow"), 8, glow);
@@ -857,14 +864,14 @@ static void draw_menu(struct ui *u, int w, int h, double dt) {
                 glUniform1f(glGetUniformLocation(u->p_glyph, "bias"), 2.6f);
                 float hs = gs * 1.5f;
                 quad(u, u->p_glyph, u->glyph_tex, cx + pos[k * 2] - hs * .5f, cy + pos[k * 2 + 1] - hs * .5f, hs, hs, (float)w,
-                     (float)h, alpha * 0.55f * hot, cell / 8.f, (cell + 1) / 8.f);
+                     (float)h, alpha * 0.55f * hot, cell / 9.f, (cell + 1) / 9.f);
                 glUniform1f(glGetUniformLocation(u->p_glyph, "bias"), 0.f);
                 float wv = 1.0f + 0.25f * hot;
                 glUniform3f(glGetUniformLocation(u->p_glyph, "main_c"), main_c.r + (wv - main_c.r) * hot, main_c.g + (wv - main_c.g) * hot,
                             main_c.b + (wv - main_c.b) * hot);
             }
             quad(u, u->p_glyph, u->glyph_tex, gx, gy, gs, gs, (float)w, (float)h, alpha * fminf(app[k], 1) * (0.72f + 0.28f * g),
-                 cell / 8.f, (cell + 1) / 8.f);
+                 cell / 9.f, (cell + 1) / 9.f);
         }
     }
     // text
@@ -881,6 +888,8 @@ static void draw_menu(struct ui *u, int w, int h, double dt) {
         char sub[160];
         if (u->countdown) snprintf(sub, sizeof sub, "%s in %.0f… Enter = now", it->plain, ceil((1 - u->hold) * u->o->countdown_s));
         else if (u->hold_ptr) snprintf(sub, sizeof sub, "%s - keep holding", it->plain);
+        else if (!u->key_mode && it->destructive && !it->disabled) snprintf(sub, sizeof sub, "Hold to confirm");
+        else if (it->act == A_SOFT) snprintf(sub, sizeof sub, "A faster restart");
         else snprintf(sub, sizeof sub, "%s", it->plain);
         text_at(u, sub, "Medium", .017f * S, u->deck.muted, cx, cy + .030f * S, (float)w, (float)h, ta, (int)(.28f * S));
     }
@@ -895,13 +904,22 @@ static void draw_menu(struct ui *u, int w, int h, double dt) {
     }
     // warnings / holdout banner (top), state + hints (bottom)
     const char *warn = u->banner[0] ? u->banner : (u->sel >= 0 && u->sel < u->I.n ? u->I.it[u->I.order[u->sel]].warn : "");
-    if (warn[0]) {
+    bool soft = selected && selected->act == A_SOFT && !u->banner[0];
+    if (soft && !selected->disabled) {
+        text_at(u, "Your open apps will close.", "Medium", .019f * S,
+                u->deck.warn, cx, (warn[0] ? .049f : .064f) * h, w, h, ta, (int)(w * .9f));
+        if (warn[0]) text_at(u, warn, "Medium", .016f * S,
+                             u->deck.fg, cx, .078f * h, w, h, ta, (int)(w * .9f));
+    } else if (warn[0]) {
         char wl[320];
         snprintf(wl, sizeof wl, "\xe2\x9a\xa0  %s", warn);
         text_at(u, wl, "Medium", .017f * S, u->deck.warn, cx, .07f * h, (float)w, (float)h, ta, (int)(w * .9f));
     }
     char st[200];
-    peace_state_line(st, sizeof st);
+    if (u->reopen && selected && !selected->disabled && !u->banner[0] && (soft || selected->act == A_REBOOT))
+        snprintf(st, sizeof st, "%sSupported apps will come back at sign-in.", soft ? "Wi-Fi drops for a few seconds. " : "");
+    else if (soft && !selected->disabled) snprintf(st, sizeof st, "Wi-Fi drops for a few seconds.");
+    else peace_state_line(st, sizeof st);
     text_at(u, st, "Medium", .0145f * S, u->deck.muted, cx, h - .036f * S, (float)w, (float)h, ta * .9f, (int)(w * .9f));
     char hints[400];
     size_t o = 0;
@@ -910,7 +928,7 @@ static void draw_menu(struct ui *u, int w, int h, double dt) {
         o += (size_t)snprintf(hints + o, sizeof hints - o, "%s%c %s", k ? "   " : "", it->key - 32, it->plain);
     }
     snprintf(hints + o, sizeof hints - o, "   Esc stay");
-    text_at(u, hints, "Regular", .0122f * S, u->deck.muted, cx, h - .068f * S, (float)w, (float)h, ta * .62f, (int)(w * .95f));
+    text_at(u, hints, "Medium", .016f * S, u->deck.fg, cx, h - .068f * S, (float)w, (float)h, ta * .86f, (int)(w * .95f));
     glDisable(GL_BLEND);
 }
 
@@ -1063,6 +1081,7 @@ static void activate(struct ui *u, int k, bool from_key) {
     if (k < 0 || k >= u->I.n) return;
     const struct item *it = &u->I.it[u->I.order[k]];
     select_item(u, k);
+    if (it->disabled) return;
     if (!it->destructive) {
         u->act = it;
         confirm(u);
@@ -1126,7 +1145,7 @@ static void on_ptr(struct bro_app *a, enum bro_ptr_ev ev, struct bro_out *o, dou
                 return;
             }
             select_item(u, k);
-            if (u->I.it[u->I.order[k]].destructive) {
+            if (u->I.it[u->I.order[k]].destructive && !u->I.it[u->I.order[k]].disabled) {
                 u->hold_ptr = true;
                 u->countdown = false;
             }
@@ -1228,8 +1247,10 @@ static void begin_sendoff(struct ui *u) {
 
 static void confirm(struct ui *u) {
     const struct item *it = u->I.n > 0 && u->sel >= 0 ? &u->I.it[u->I.order[u->sel]] : NULL;
-    if (!u->act || u->act->destructive) u->act = it;
-    if (!u->act) return;
+    // A direct request already has a target. Never replace it with the
+    // highlighted tile, even if a future menu layout omits that action.
+    if (!u->o->only_action && (!u->act || u->act->destructive)) u->act = it;
+    if (!u->act || u->act->disabled) return;
     u->countdown = u->hold_ptr = false;
     LOGI("confirmed: %s", u->act->id);
     if (u->act->act == A_SLEEP && !strcmp(u->act->can, "yes") && !u->act->warn[0]) {
@@ -1238,14 +1259,15 @@ static void confirm(struct ui *u) {
         begin_sendoff(u);
         return;
     }
-    if (!u->act->destructive) {
-        // lock / sleep (inhibited or needs polkit): get out of the way first (keyboard focus!), then act
+    if (!u->act->destructive || u->act->act == A_SOFT) {
+        // lock / sleep / soft restart (inhibited or needs polkit): get out of the way first (keyboard focus!), then act
         if (u->mo >= 0) destroy_out(u, u->mo);
         wl_display_flush(u->app.dpy);
         u->rc = peace_run_action(u->act, false) == 0 ? 0 : 1;
         u->state = ST_DONE;
         return;
     }
+    peace_freeze(true);
     // blocked / needs authentication: no show - polkit may need the keyboard
     if (strcmp(u->act->can, "yes") || (u->act->warn[0] && u->act->act != A_LOGOUT)) {
         LOGI("%s is %s%s: asking the system directly", u->act->id, u->act->can, u->act->warn[0] ? " (inhibited)" : "");
@@ -1356,12 +1378,48 @@ static int instance_lock(const struct peace_opts *o) {
     return -1;
 }
 
+// A direct request must never fall back to the first tile. In particular,
+// an empty Windows entry clears logind's selection and would restart BrOS.
+static int direct_action(struct items *items, const char *id) {
+    static const char *const reason[A_N] = {
+        [A_SHUTDOWN] = "This computer can’t shut down right now.",
+        [A_REBOOT] = "This computer can’t restart right now.",
+        [A_SOFT] = "Soft Reset isn’t available. Choose Restart instead.",
+        [A_WINDOWS] = "BrOS couldn’t find Windows on this computer.",
+        [A_BOOTMENU] = "This computer can’t open the boot menu from BrOS.",
+        [A_FIRMWARE] = "This computer can’t open firmware settings from BrOS.",
+        [A_LOGOUT] = "BrOS can’t sign you out right now.",
+        [A_LOCK] = "BrOS can’t lock the screen right now.",
+        [A_SLEEP] = "This computer can’t sleep right now.",
+    };
+    struct item *it = items_find(items, id);
+    if (!it) return 64;
+    if (!it->available || it->disabled || (it->act == A_WINDOWS && !it->entry[0])) {
+        const char *why = it->disabled && it->warn[0] ? it->warn : reason[it->act];
+        fprintf(stderr, "%s\n", why);
+        if (!isatty(STDERR_FILENO)) notify(why);
+        return 1;
+    }
+    // confirm() and the retry screen both use the highlighted dial item.
+    if (it->act == A_BOOTMENU && items->it[A_WINDOWS].available)
+        for (int k = 0; k < items->n; k++)
+            if (items->order[k] == A_WINDOWS) items->order[k] = A_BOOTMENU;
+    return 0;
+}
+
 int peace_menu_main(struct peace_opts *opts) {
     struct ui *u = &U;
     memset(u, 0, sizeof *u);
     u->o = opts;
     u->mo = -1;
     u->wd_fd = -1;
+    if (opts->only_action) {
+        // Check before taking over an open menu, contacting any apps or starting a send-off.
+        items_init(&u->I);
+        items_detect(&u->I);
+        int rc = direct_action(&u->I, opts->only_action);
+        if (rc || opts->check_only) return rc;
+    }
     peace_lock_fd = instance_lock(opts);
     if (peace_lock_fd == -1) return 0;
     if (!opts->only_action) {   // the menu's pid, right away: a second launch can find and toggle it
@@ -1374,12 +1432,28 @@ int peace_menu_main(struct peace_opts *opts) {
     u->level = bro_send_level("peaceout");
     u->plain = opts->plain || bro_bailed() || u->level == BRO_LOCKEDIN;   // locked-in: plain, no animation
     u->fps_cap = u->level == BRO_CHILL ? 30 : 60;
+    char path[1100];
+    snprintf(path, sizeof path, "%s/reopen", bro_config_dir());
+    char *choice = bro_read_file(path, NULL);
+    u->reopen = choice && !strcmp(choice, "always\n");
+    free(choice);
     u->fancy = !u->plain && u->level != BRO_CHILL && peace_hover_fancy();
     LOGD("hover: %s", u->fancy ? "dial (round 3)" : "simple");
     if (peace_test_mode() && getenv("PEACEOUT_DEMO_SWEEP")) u->demo_rps = atof(getenv("PEACEOUT_DEMO_SWEEP"));
-    items_init(&u->I);
-    items_detect(&u->I);
+    if (!opts->only_action) {
+        items_init(&u->I);
+        items_detect(&u->I);
+    }
     u->sel = 0;
+    if (opts->only_action && !strcmp(opts->only_action, "logout") && !opts->force && u->I.it[A_LOGOUT].warn[0]) {
+        // A direct sign-out normally skips the menu. Show the same warning and confirmation
+        // as a selection in Peace Out, before asking any apps to close.
+        LOGW("%s", u->I.it[A_LOGOUT].warn);
+        opts->only_action = NULL;
+        for (int k = 0; k < u->I.n; k++)
+            if (u->I.order[k] == A_LOGOUT) u->sel = k;
+        u->key_mode = true;
+    }
     for (int k = 0; k < u->I.n; k++) u->sc[u->I.order[k]] = 1;
     u->forced = opts->force;
     signal(SIGTERM, on_sig);
@@ -1502,6 +1576,7 @@ int peace_menu_main(struct peace_opts *opts) {
                 int nw = hypr_windows(who, sizeof who);
                 if (nw <= 0) begin_sendoff(u);
                 else if (u->now - u->close_t0 > u->o->close_timeout) {
+                    peace_freeze(false);
                     LOGI("holdout: %d window(s) still open (%s)", nw, who);
                     snprintf(u->banner, sizeof u->banner, "%s still open (unsaved stuff?) - sort it, or confirm again to force it", who);
                     u->forced = true;
@@ -1648,7 +1723,7 @@ int peace_render_main(int argc, char **argv) {
         fprintf(stderr, "usage: hyprbro-peace render --out DIR [--size WxH] [--desktop PNG]\n");
         return 64;
     }
-    mkdir(out, 0755);
+    if (strcmp(out, ":film:")) mkdir(out, 0755);
     struct ui *u = &U;
     memset(u, 0, sizeof *u);
     static struct peace_opts po = {.hold_s = 0.75, .countdown_s = 1.6, .close_timeout = 4, .close_apps = true};
@@ -1684,9 +1759,49 @@ int peace_render_main(int argc, char **argv) {
     char path[1200];
     // entrance (selection on shutdown), then settle
     for (int k = 0; k < u->I.n; k++) u->sc[u->I.order[k]] = 1;
+    if (!strcmp(out, ":film:")) {
+        struct film_frame film = {0};
+        if (!film_open(&film, W, H)) return 1;
+        double t;
+        while (film_time(&t)) {
+            glBindFramebuffer(GL_FRAMEBUFFER, f.fb);
+            double dt = fmin(.05, t-u->now);
+            u->now = t;
+            if (t < 3.6) {
+                if (t >= .5 && t < 2.9) {
+                    u->ptr_in = true;
+                    u->ptr_r = .30;
+                    u->ptr_ang = fmod(.02 + (t-.5)/2.4, 1.);
+                    u->last_input = u->ptr_motion_at = t;
+                    dial_pick(u);
+                }
+                draw_menu(u, W, H, dt);
+            } else {
+                if (!u->cap_tex[0]) {
+                    u->act = &u->I.it[A_SHUTDOWN];
+                    glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, film.pixels);
+                    for (int y = 0; y < H; y++)
+                        for (int x = 0; x < W; x++) {
+                            uint8_t *d = dsk + 4*(W*y+x);
+                            uint8_t *s = film.pixels + 4*(W*(H-1-y)+x);
+                            for (int k = 0; k < 3; k++) d[k] = fmin(255, s[k]+d[k]*(1-s[3]/255.));
+                        }
+                    u->cap_tex[0] = bro_tex_rgba(dsk, W, H, false);
+                }
+                draw_sendoff(u, 0, W, H, fmin(1.6, t-3.6), 1.f);
+            }
+            film_publish(&film, dsk);
+        }
+        return 0;
+    }
+
     double times[] = {0.0, 0.05, 0.10, 0.16, 0.24, 0.34, 0.50, 0.90};
     double prev = 0;
     for (size_t i = 0; i < sizeof times / sizeof *times; i++) {
+        if (getenv("PEACEOUT_TEST_SOFT_ONLY") && u->I.it[A_SOFT].available) {
+            prev = .9;
+            break;
+        }
         u->t0 = 0;
         for (double tt = prev; tt < times[i]; tt += 1.0 / 120) {
             u->now = tt;
@@ -1699,6 +1814,18 @@ int peace_render_main(int argc, char **argv) {
         bro_gpu_timer_end();
         snprintf(path, sizeof path, "%s/menu-in-%03.0fms.png", out, times[i] * 1000);
         dump(&f, blurred, W, H, path);
+    }
+    if (u->I.it[A_SOFT].available) {
+        for (int k = 0; k < u->I.n; k++)
+            if (u->I.order[k] == A_SOFT) u->sel = k;
+        u->beam_t0 = prev;
+        for (int i = 0; i < 40; i++) {
+            u->now = prev + (i + 1) / 90.;
+            draw_menu(u, W, H, 1. / 90);
+        }
+        snprintf(path, sizeof path, "%s/restart-softly.png", out);
+        dump(&f, blurred, W, H, path);
+        if (getenv("PEACEOUT_TEST_SOFT_ONLY")) return 0;
     }
     // move the selection to "Brb" (lock) and let the springs/beam run
     double base = 1.0;

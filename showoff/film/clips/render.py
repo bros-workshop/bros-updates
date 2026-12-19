@@ -80,7 +80,7 @@ def deck(name):
 
 
 def desktop():
-    """The desktop under the savers: a frame of a sandboxed BrOS take (sample windows only), 1920x1080 PNG."""
+    """The desktop under the savers: a frame of a sandboxed BrOS take (sample windows only), 1280x800 PNG."""
     p = OUT / "desktop-golden-era.png"
     if not p.exists():
         from PIL import Image

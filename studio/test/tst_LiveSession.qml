@@ -1,8 +1,23 @@
 import QtQuick
 import QtTest
+import "../ui/StudioRoutes.js" as Routes
 import "../ui" as Studio
 
 Item {
+    TestCase {
+        name: "StudioSearch"
+        function test_editorWords() {
+            const option = {key:"meters", label:"Meters",
+                choices:[{value:"ring", label:"Ring", help:"Circular gauge"}],
+                entries:[{label:"Network speed"}], fields:[{label:"GPU colors"}]}
+            const pages = [{id:"fixture", title:"Fixture",
+                navigation:{settingAliases:{meters:["Old name"]}},
+                sections:[{title:"Bar", options:[option]}]}]
+            for (const word of ["Circular gauge","GPU colors","Network speed","Old name"])
+                compare(Routes.index(pages, word)[0].id, "fixture.meters", word)
+            compare(Routes.index(pages, "Circular gauge")[0].choice.value, "ring")
+        }
+    }
     QtObject {
         id: fake
         property var page: ({id: "windows", live_preview: ["fixture"]})

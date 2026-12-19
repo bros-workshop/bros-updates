@@ -26,7 +26,11 @@ local function render()
   end
   local glyph = ui.glyph({ name = "power", size = 14, color = glyphColor })
   local node
-  if send == "full-send" and not bailed then
+  if ui.glassRow and noctalia.getConfig("glass_pills") then
+    local tint = if bailed then pal.bad elseif send == "locked-in" then pal.warn else pal.accent2
+    node = ui.glassRow({ width = 24, height = 24, radius = 12, fill = "#111329dc", border = tint,
+      borderWidth = 1, align = "center", justify = "center" }, { glyph })
+  elseif send == "full-send" and not bailed then
     -- neon halo without overlap tricks: a faint outer disc around a bright-edged ring
     node = ui.row({ width = 24, height = 24, radius = 12, fill = core.alpha(pal.accent2, 0.10),
       border = core.alpha(pal.accent2, 0.22), borderWidth = 1, align = "center", justify = "center" }, {

@@ -1,6 +1,6 @@
 """The new show, live on your desktop: `bro show off` when its files are installed and motion is full.
 
-The picture is the film's own director (showoff/film/show.py) in its live mode: clips played on the film clock, deck
+The picture is the film's own director (showoff/film/show.py) in its live mode: previews drawn on the film clock, deck
 stages started ahead of their cues and retired after them, the Prism wipes drawn by the mixer plugin. What this
 module adds is everything that makes it safe on a session: the stage is one window on your compositor, fullscreen
 and focused; every compositor under it lives in a runtime directory of the show's own (so nothing in the show can
@@ -36,7 +36,7 @@ PRESENTER_DELAY = 0.02                 # the presenter puts a frame on the deskt
 
 def assets_root() -> Path:
     v = os.environ.get("HYPRBRO_SHOWOFF_ASSETS", "")
-    return Path(v) if v.startswith("/") else env.xdg("XDG_DATA_HOME", ".local/share") / "hyprbro" / "showoff"
+    return Path(v) if v.startswith("/") else env.COMP_DIR / "media"
 
 
 def _manifest_path() -> Path | None:
@@ -55,7 +55,7 @@ def problems() -> list[str]:
         mp = _manifest_path()
         if not assets.manifest(mp):
             return ["the show's file list (showoff/assets.manifest) is empty"]
-        bad = assets.check(manifest_path=mp)
+        bad = assets.check(base=root, manifest_path=mp)
     except Exception as e:  # noqa: BLE001
         return [f"the show's file list is broken ({e})"]
     if not bad and director.host_sig():                  # the mixer, for the Hyprland the stage will run
@@ -221,7 +221,7 @@ class LiveShow(director.Show):
         fx = os.environ.get("HYPRBRO_SHOWOFF_FX", "")
         cursors = os.environ.get("HYPRBRO_SHOWOFF_CURSORS", "")
         args = SimpleNamespace(
-            out=self.run_dir, plugin=None, score=root, clips=root / "clips", lazy=True, record=False,
+            out=self.run_dir, plugin=None, score=root, lazy=True, record=False,
             bars=self.bars or os.environ.get("HYPRBRO_SHOWOFF_BARS", ""),             # tests, and `check`: a short range
             icons=Path(os.environ["HYPRBRO_SHOWOFF_ICONS"]) if os.environ.get("HYPRBRO_SHOWOFF_ICONS", "").startswith("/") else None,
             cursors=Path(cursors) if cursors.startswith("/") else None,
@@ -279,9 +279,6 @@ class LiveShow(director.Show):
         self.film = Film(args)
         self.film.deck_scale = round(size[0] / 1280 * 120) / 120    # decks are laid out 1280 wide, whatever the monitor
         self.film.deck_size = size
-        # Two of the film's liberties stay in the live show, because clips of these same desks (the unlock, the
-        # roulette, Business) are cut against the live ones and were shot with them: the 72 px cursor and the bar's
-        # clock reading SAT 4:20 PM. Everything else on the live desks is the product's own.
         self.audio = None
         self.presenter = None
         old = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
@@ -376,7 +373,7 @@ class LiveShow(director.Show):
             why = (self.stage.run_dir / "presenter.err").read_text(errors="replace").strip().splitlines()[-1:] or ["it exited"]
             raise PresenterFailed(why[0][:200])
         self._place_host_window(self.presenter.pid)
-        self.log(f"presenter: pid {self.presenter.pid}, the stage at {self.film.deck_size[0]}x{self.film.deck_size[1]}")
+        self.log(f"presenter: pid {self.presenter.pid}, the stage at {self.stage.size[0]}x{self.stage.size[1]}")
 
     def _stop_presenter(self) -> None:
         p = getattr(self, "presenter", None)

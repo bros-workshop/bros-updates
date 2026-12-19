@@ -1,4 +1,4 @@
-"""BrOS picks: Mike's own choices, shown with the rainbow star (welcome/data/picks.json + LongBoard's
+"""BrOS picks: recommended choices, shown with the rainbow star (welcome/data/picks.json + LongBoard's
 per-picture `pick: true`). `bro welcome picks [--json]` is the one reader other pickers can call."""
 from __future__ import annotations
 

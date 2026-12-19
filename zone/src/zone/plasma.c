@@ -176,11 +176,23 @@ static void splat(struct pl *s, struct pv *p, float x, float y, float dx, float 
     glUniform3f(glGetUniformLocation(s->p_splat, "color"), dx, dy, 0);
     blit(&p->vel[p->cur_v ^ 1]);
     p->cur_v ^= 1;
+
+    // Leave velocity on its original path. For dye, keep the same filtered
+    // sample and half-float rounding, but update only the brush rectangle.
+    // Beyond it even the brightest dye adds at most exp(-100), too small
+    // to change any half-float value.
+    float r = 10.f * sqrtf(radius);
+    int left = fmaxf(0, floorf((x - r / aspect) * p->dw)), bottom = fmaxf(0, floorf((y - r) * p->dh));
+    int right = fminf(p->dw, ceilf((x + r / aspect) * p->dw)), top = fminf(p->dh, ceilf((y + r) * p->dh));
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(left, bottom, right - left, top - bottom);
     glUniform2f(glGetUniformLocation(s->p_splat, "texel"), 1.f / p->dw, 1.f / p->dh);
     tex(s->p_splat, "uTarget", 0, p->dye[p->cur_d].tex);
     glUniform3f(glGetUniformLocation(s->p_splat, "color"), col.r, col.g, col.b);
     blit(&p->dye[p->cur_d ^ 1]);
-    p->cur_d ^= 1;
+    glDisable(GL_SCISSOR_TEST);
+    // tex() left the current dye texture bound. Copy back from the scratch FBO.
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, left, bottom, left, bottom, right - left, top - bottom);
 }
 
 static bro_rgb deck_rainbow(const struct bro_deck *d, double t) {

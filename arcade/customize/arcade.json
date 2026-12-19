@@ -1,5 +1,5 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "arcade",
   "title": "Arcade",
   "icon": "device-gamepad",
@@ -10,6 +10,13 @@
       "arcade",
       "get",
       "--json"
+    ],
+    "current": [
+      [
+        "assignments",
+        "~/.config/hyprbro/arcade.conf",
+        "{name}"
+      ]
     ]
   },
   "sections": [
@@ -45,6 +52,12 @@
             "set",
             "colors",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "colors"
           ]
         },
         {
@@ -90,6 +103,12 @@
             "set",
             "crt",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "crt"
           ]
         },
         {
@@ -121,6 +140,12 @@
             "set",
             "fullscreen",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "fullscreen"
           ]
         }
       ]
@@ -128,6 +153,14 @@
     {
       "title": "Play",
       "options": [
+        {
+          "key": "arcade.cartridges",
+          "type": "action",
+          "label": "Open Cartridges",
+          "help": "Play handheld games Arcade finds on your computer or on connected drives.",
+          "icon": "device-gamepad",
+          "argv": ["bro", "arcade", "cartridges"]
+        },
         {
           "key": "arcade.shake",
           "label": "Screen shake",
@@ -159,6 +192,35 @@
             "set",
             "shake",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "shake"
+          ]
+        },
+        {
+          "key": "arcade.numbers",
+          "label": "Damage numbers",
+          "type": "toggle",
+          "default": true,
+          "help": "Show damage above enemies in Bruddy Survivors.",
+          "preview": {
+            "image": "{root}/arcade/customize/previews/numbers.png"
+          },
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "numbers",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "numbers"
           ]
         },
         {
@@ -190,6 +252,12 @@
             "set",
             "grind.mode",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "grind.mode"
           ]
         }
       ]
@@ -202,7 +270,7 @@
           "label": "Game sounds",
           "type": "toggle",
           "default": false,
-          "help": "Play sound effects during games.",
+          "help": "Changing this sets sound for every game, including Cartridges and Bruddy Survivors.",
           "preview": {
             "image": "{root}/arcade/customize/previews/sound.webp"
           },
@@ -212,14 +280,106 @@
             "set",
             "sound",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "sound"
+          ]
+        },
+        {
+          "key": "arcade.cartridges.sound",
+          "label": "Cartridge sound",
+          "type": "toggle",
+          "default": true,
+          "help": "Turn sound on or off for all games in Cartridges. Your volume setting stays the same.",
+          "preview": {
+            "image": "{root}/arcade/customize/previews/cartridge-audio.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/arcade/customize/cartridge-preview.py",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "cartridges.sound",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "cartridges.sound"
+          ]
+        },
+        {
+          "key": "arcade.cartridges.volume",
+          "label": "Cartridge volume",
+          "type": "slider",
+          "default": 3,
+          "help": "Set the volume for all games in Cartridges. Zero is silent. Turn Cartridge sound on to hear the game.",
+          "preview": {
+            "image": "{root}/arcade/customize/previews/cartridge-audio.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/arcade/customize/cartridge-preview.py",
+              "{value}",
+              "{output}"
+            ]
+          },
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "cartridges.volume",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "cartridges.volume"
+          ]
+        },
+        {
+          "key": "arcade.survivors.sound",
+          "label": "Survivors sound",
+          "type": "toggle",
+          "default": true,
+          "help": "Mute just Bruddy Survivors. M does the same during a run.",
+          "preview": {
+            "image": "{root}/arcade/customize/previews/numbers.png"
+          },
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "survivors.sound",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "survivors.sound"
           ]
         },
         {
           "key": "arcade.volume",
-          "label": "Game volume",
+          "label": "Sound effects",
           "type": "slider",
           "default": 2,
-          "help": "Set the sound effect level from 1 (quietest) to 5 (loudest).",
+          "help": "Set the effects level for all games except Cartridges. Zero turns effects off.",
           "preview": {
             "image": "{root}/arcade/customize/previews/volume-sample.webp",
             "argv": [
@@ -230,7 +390,7 @@
               "{output}"
             ]
           },
-          "min": 1,
+          "min": 0,
           "max": 5,
           "step": 1,
           "set": [
@@ -239,6 +399,46 @@
             "set",
             "volume",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "volume"
+          ]
+        },
+        {
+          "key": "arcade.music",
+          "label": "Survivors music",
+          "type": "slider",
+          "default": 2,
+          "help": "Set the soundtrack level in Bruddy Survivors. Zero turns music off.",
+          "preview": {
+            "image": "{root}/arcade/customize/previews/numbers.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/arcade/customize/volume-preview.py",
+              "{value}",
+              "{output}",
+              "music"
+            ]
+          },
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "set": [
+            "bro",
+            "arcade",
+            "set",
+            "music",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "arcade",
+            "unset",
+            "music"
           ]
         }
       ]

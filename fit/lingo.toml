@@ -108,6 +108,12 @@ args = [{ name = "N", values = [["32", "small"], ["48", "the house size"], ["64"
 examples = [["bro cursor size 64", "big"], ["bro cursor size bigger", "one step up"]]
 
 [[command]]
+path = "cursor pointer"
+summary = "use the arrow or open hand as the main pointer"
+safety = "changes"
+args = [{ name = "SHAPE", values = ["arrow", "hand", "reset"] }]
+
+[[command]]
 path = "cursor stance"
 summary = "right-handed (regular) or left-handed (goofy)"
 safety = "changes"
@@ -262,6 +268,16 @@ edit = "no — `bro cursor` rebuilds them"
 
 # ------------------------------------------------------------------------------------------- phrases
 [[phrase]]
+say = ["use (the) open hand as my pointer"]
+run = "cursor pointer hand"
+theme = "the look"
+
+[[phrase]]
+say = ["use (the) arrow as my pointer"]
+run = "cursor pointer arrow"
+theme = "the look"
+
+[[phrase]]
 say = ["i am left handed", "left handed cursor", "lefty mode", "goofy cursor", "flip the cursor", "make the cursor goofy", "goofy stance", "go goofy"]
 run = "cursor --goofy --save"
 theme = "the look"
@@ -294,17 +310,17 @@ sample = "HyprBro"
 
 [[phrase]]
 say = ["sharp cursor", "make the cursor sharp|pointy|faceted", "pointy cursor", "the house cursor"]
-run = "cursor --sharp --save"
+run = "cursor set sharp"
 theme = "the look"
 
 [[phrase]]
 say = ["soft cursor", "make the cursor soft|round|rounded", "rounded cursor", "round cursor"]
-run = "cursor --soft --save"
+run = "cursor set soft"
 theme = "the look"
 
 [[phrase]]
 say = ["lean the cursor {number} (degrees)", "cursor lean {number}", "tilt the cursor {number} (degrees)"]
-run = "cursor --lean {number} --save"
+run = "deck set cursor.lean {number} --all"
 theme = "the look"
 
 [[phrase]]
@@ -439,26 +455,6 @@ say = ["how is the style", "style status", "are my apps styled"]
 run = "style status"
 theme = "the look"
 
-[[setting]]
-key = "cursor.style"
-command = "cursor"
-values = ["sharp", "soft"]
-summary = "faceted house cursor or the rounded set"
-[[setting]]
-key = "cursor.displaylink_cap"
-values = ["true", "false"]
-summary = "the 64 px cursor cap on DisplayLink rigs"
-[[setting]]
-key = "cursor.stance"
-command = "cursor"
-values = ["regular", "goofy"]
-[[setting]]
-key = "cursor.lean"
-command = "cursor"
-[[setting]]
-key = "fit.gtk"
-summary = "choose the base theme for GTK 3 apps"
-
 [[command]]
 path = "style launchers"
 summary = "point launchers with absolute icon paths at their HyprBro tiles"
@@ -482,12 +478,6 @@ name = "cursorstance"
 values = [["regular", "right-handed"], ["goofy", "left-handed"]]
 synonyms = { "right" = "regular", "right handed" = "regular", "left" = "goofy", "left handed" = "goofy", "lefty" = "goofy", "righty" = "regular" }
 sample = "goofy"
-
-[[setting]]
-key = "cursor.look"
-command = "cursor set"
-values = ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice", "crosstalk"]
-summary = "the cursor's look; each deck pairs one (bro cursor list shows them)"
 
 [[phrase]]
 say = ["make the cursor|pointer|mouse pink|hot_pink", "pink cursor|pointer", "hot pink cursor|pointer"]
@@ -627,11 +617,6 @@ run = "cursor get source"
 theme = "the look"
 summary = "yours, or the deck's pairing"
 
-[[setting]]
-key = "cursor.size"
-command = "cursor size"
-summary = "the cursor size, every deck (bro cursor size N|bigger|smaller)"
-
 [[command]]
 path = "style choices"
 summary = "list installed appearance choices and their stills"
@@ -654,71 +639,6 @@ args = [{name = "ROLE", values = ["ui", "mono"]}]
 path = "style spin"
 summary = "open isolated GTK and Qt app previews"
 args = [{name = "KEY", optional = true}, {name = "JSON", optional = true}]
-
-[[setting]]
-key = "cursor.buttons"
-command = "style set cursor.buttons"
-values = ["lefty", "righty"]
-summary = "choose the physical mouse button that opens and selects"
-first_run = true
-
-[[setting]]
-key = "cursor.animation"
-command = "style set cursor.animation"
-values = ["full", "chill", "still"]
-summary = "limit how much the cursor can animate"
-
-[[setting]]
-key = "cursor.theme"
-summary = "use an installed cursor theme"
-
-[[setting]]
-key = "fit.icons"
-summary = "use an installed icon theme"
-
-[[setting]]
-key = "fit.folder_glass"
-command = "style set fit.folder_glass"
-values = ["aero", "smoked"]
-first_run = true
-summary = "use Aero or smoked glass BrOS folders"
-
-[[setting]]
-key = "fit.color_scheme"
-command = "style set fit.color_scheme"
-values = ["light", "dark", "deck"]
-summary = "use light mode, dark mode, or each deck's scheme"
-
-[[setting]]
-key = "fit.colors"
-summary = "use app colors from the riding deck or Noctalia"
-
-[[setting]]
-key = "fit.icon_style"
-summary = "use glass or candy BrOS icon tiles"
-first_run = true
-
-[[setting]]
-key = "fit.gtk_glass"
-summary = "make GTK window backgrounds translucent"
-
-[[setting]]
-key = "fit.font_ui"
-summary = "pick the interface font and its point size"
-
-[[setting]]
-key = "fit.font_mono"
-summary = "pick the terminal and code font and its point size"
-
-[[setting]]
-key = "fit.font_ui_size"
-command = "style set fit.font_ui_size"
-summary = "change the interface font's point size"
-
-[[setting]]
-key = "fit.font_mono_size"
-command = "style set fit.font_mono_size"
-summary = "change the monospace font's point size"
 
 [[phrase]]
 say = ["make the right mouse button primary", "swap mouse buttons for a lefty", "set cursor buttons lefty"]
@@ -773,4 +693,24 @@ theme = "the look"
 [[phrase]]
 say = ["try my app appearance", "take my app appearance for a spin"]
 run = "style spin"
+theme = "the look"
+
+[[phrase]]
+say = ["choose the small pointer size"]
+run = "cursor size 32"
+theme = "the look"
+
+[[phrase]]
+say = ["choose the regular pointer size"]
+run = "cursor size 48"
+theme = "the look"
+
+[[phrase]]
+say = ["choose the extra large pointer size"]
+run = "cursor size 72"
+theme = "the look"
+
+[[phrase]]
+say = ["choose the huge pointer size"]
+run = "cursor size 96"
 theme = "the look"

@@ -8,6 +8,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <pwd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -40,6 +41,57 @@ static int mkdir_p(const char *path, mode_t mode) {
     }
     if (mkdir(tmp, mode) < 0 && errno != EEXIST) return -1;
     return 0;
+}
+
+// Separate from the deck and bouncer.toml. A restored file must still belong to
+// this account, even when a backup tool copied the contents under a new UID.
+static bool swipe_paths(char *dir, char *record, bool create) {
+    const char *cfg = getenv("HYPRBRO_CONFIG"), *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
+    int n;
+    if (cfg && *cfg) n = snprintf(dir, PATH_MAX, "%s", cfg);
+    else if (xdg && *xdg == '/') n = snprintf(dir, PATH_MAX, "%s/hyprbro", xdg);
+    else if (home && *home == '/') n = snprintf(dir, PATH_MAX, "%s/.config/hyprbro", home);
+    else return false;
+    if (n <= 0 || n >= PATH_MAX - 32 || *dir != '/') return false;
+    if (create && mkdir_p(dir, 0700)) return false;
+    struct stat st;
+    if (lstat(dir, &st) || !S_ISDIR(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 0022)) return false;
+    struct passwd *pw = getpwuid(getuid());
+    if (!pw) return false;
+    n = snprintf(record, 128, "swipe %u %s\n", (unsigned)getuid(), pw->pw_name);
+    return n > 0 && n < 128;
+}
+
+bool swipe_enabled(void) {
+    char dir[PATH_MAX], expected[128], data[128];
+    if (!swipe_paths(dir, expected, false)) return false;
+    strcat(dir, "/swipe-unlock");
+    int fd = open(dir, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return false;
+    struct stat st;
+    size_t n = strlen(expected);
+    bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == getuid() &&
+              st.st_nlink == 1 && (st.st_mode & 07777) == 0600 && st.st_size == (off_t)n &&
+              read(fd, data, sizeof data) == (ssize_t)n && !memcmp(data, expected, n);
+    close(fd);
+    return ok;
+}
+
+bool set_swipe(bool enable) {
+    char dir[PATH_MAX], record[128], tmp[PATH_MAX];
+    if (!swipe_paths(dir, record, true)) return false;
+    strcpy(tmp, dir);
+    strcat(tmp, "/.swipe-XXXXXX");
+    strcat(dir, "/swipe-unlock");
+    if (!enable) return !unlink(dir) || errno == ENOENT;
+    int fd = mkostemp(tmp, O_CLOEXEC);
+    if (fd < 0) return false;
+    bool ok = !fchmod(fd, 0600) && write_full(fd, record, strlen(record)) && !fsync(fd);
+    if (close(fd) || !ok || rename(tmp, dir)) {
+        unlink(tmp);
+        return false;
+    }
+    return swipe_enabled();
 }
 
 const char *bro_state_dir(void) {

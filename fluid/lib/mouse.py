@@ -35,7 +35,11 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import plasma  # noqa: E402  (home/conf/state dirs, live reload, write rules)
+try:
+    import effect_store
+    import plasma  # (home/conf/state dirs, live reload, write rules)
+finally:
+    sys.path.pop(0)
 
 HERE = Path(__file__).resolve().parents[1]                 # fluid/
 ROOT = HERE.parent
@@ -123,30 +127,29 @@ def state_file() -> Path:
 
 def load_state() -> dict:
     try:
-        d = json.loads(state_file().read_text())
-        if isinstance(d, dict):
-            d.setdefault("effect", None)
-            if isinstance(d["effect"], str):
-                d["effect"] = effect_id(d["effect"])
-            params = d.setdefault("params", {})
-            for old, new in EFFECT_ALIASES.items():
-                if old in params:
-                    params[new] = {**params.pop(old), **params.get(new, {})}
-            return d
+        raw = state_file().read_bytes()
+        st = effect_store.Loaded(normalize_state(json.loads(raw)))
+        st.loaded = effect_store._digest(raw)
+        return st
     except (OSError, ValueError):
-        pass
-    return {"effect": None, "params": {}}
+        return normalize_state({})
+
+
+def normalize_state(raw) -> dict:
+    st = dict(raw) if isinstance(raw, dict) else {}
+    pick = st.get("effect")
+    st["effect"] = effect_id(pick) if isinstance(pick, str) else None
+    params = st.get("params")
+    params = {k: v for k, v in params.items() if isinstance(v, dict)} if isinstance(params, dict) else {}
+    for old, new in EFFECT_ALIASES.items():
+        if old in params:
+            params[new] = {**params.pop(old), **params.get(new, {})}
+    st["params"] = params
+    return st
 
 
 def save_state(st: dict) -> None:
-    plasma.env_ok_for_writes()
-    p = state_file()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".mouse.")
-    with os.fdopen(fd, "w") as f:
-        json.dump(st, f, indent=1, sort_keys=True)
-        f.write("\n")
-    os.replace(tmp, p)
+    effect_store.save(sys.modules[__name__], st)
 
 
 # ------------------------------------------------------------------------------------------------ deck
@@ -274,12 +277,12 @@ def resolve_colors(eff: dict, palette_word: str, d: dict) -> dict[str, str]:
 
 
 # ------------------------------------------------------------------------------------------------ values
-def values(cat: dict, st: dict, name: str) -> dict:
+def values(cat: dict, st: dict, name: str, d=None) -> dict:
     eff = cat[name]
     mine = (st.get("params") or {}).get(name) or {}
     # the deck's own starting values for this effect ([deck_settings.<deck>] in the manifest); yours still win
     starts = {deck_id(str(k)): v for k, v in (eff.get("deck_settings") or {}).items()}
-    start = starts.get(deck_name(deck())) or {}
+    start = starts.get(deck_name(deck() if d is None else d)) or {}
     out = {}
     for p in eff.get("params", []):
         v = mine.get(p["name"], start.get(p["name"], p["default"]))
@@ -360,24 +363,12 @@ def conf_path() -> Path:
 
 
 def write_conf(text: str | None) -> bool:
-    plasma.env_ok_for_writes()
-    p = conf_path()
-    try:
-        old = p.read_text()
-    except OSError:
-        old = None
-    if text == old:
-        return False
-    if text is None:
-        p.unlink(missing_ok=True)
-        return True
-    p.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".config.effect.")
-    with os.fdopen(fd, "w") as f:
-        f.write(text)
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, p)
-    return True
+    with effect_store.writer(sys.modules[__name__], catalog()) as txn:
+        if text != render(txn.cat, txn.before, txn.deck):
+            raise effect_store.Conflict("Renderer result is out of date")
+        changed = txn.original != txn._render(txn.before)
+        txn.sync()
+        return changed
 
 
 def build_has_effects() -> bool | None:
@@ -389,11 +380,8 @@ def build_has_effects() -> bool | None:
 
 
 def apply(cat: dict, st: dict, d: dict) -> str:
-    changed = write_conf(render(cat, st, d))
-    if not changed:
-        return "already like that"
-    msg = plasma.apply_live()
-    if build_has_effects() is False:
+    msg = effect_store.apply(sys.modules[__name__], cat, st, d)
+    if msg != "already like that" and build_has_effects() is False:
         msg += "; this cursor-fluid predates mouse effects (bro plasma rebuild --restart gets one that has them)"
     return msg
 
@@ -419,21 +407,44 @@ def snapshot(cat, st, d) -> dict:
     name, src = current(cat, st, d)
     out = {"effect": name, "source": src, "paired": paired(d, cat), "deck": deck_name(d), "glass": glass(st)}
     if name in cat:
-        out.update(values(cat, st, name))
+        out.update(values(cat, st, name, d))
     for n in cat:  # every effect's settings as EFFECT.PARAM (Studio's per-effect sections read these)
-        for k, v in values(cat, st, n).items():
+        for k, v in values(cat, st, n, d).items():
             out["%s.%s" % (n, k)] = v
         if cat[n].get("preset"):
             out["%s.preset" % n] = preset_in_use(cat, st, n)
     return out
 
 
+def preset_params(effect, preset):
+    return {k: v for k, v in preset.get("settings", {}).items()
+            if (p := param(effect, k)) and v != p["default"]}
+
+
+def preset_named(effect, value):
+    """IDs survive display-name changes. Never guess between ambiguous labels."""
+    presets = effect.get("preset", [])
+    key = value.strip().casefold()
+    for pr in presets:
+        if key == pr["name"].casefold():
+            return pr
+
+    def spelling(text):
+        return re.sub(r"[\s_-]+", "", text.casefold())
+
+    wanted = spelling(key)
+    matches = [pr for pr in presets if wanted and spelling(pr.get("label", pr["name"])) == wanted]
+    if len(matches) == 1:
+        return matches[0]
+    labels = [pr.get("label", pr["name"]) for pr in presets]
+    raise Problem("%s presets: %s" % (effect["name"], ", ".join(labels) or "none"))
+
+
 def preset_in_use(cat, st, eff_name) -> str:
     """The preset whose settings match the effect's current ones ("custom" when none does)."""
     mine = st.get("params", {}).get(eff_name, {})
     for pr in cat[eff_name].get("preset", []):
-        want = {k: v for k, v in pr.get("settings", {}).items() if param(cat[eff_name], k) and v != param(cat[eff_name], k)["default"]}
-        if want == mine:
+        if preset_params(cat[eff_name], pr) == mine:
             return pr["name"]
     return "custom"
 
@@ -447,6 +458,8 @@ def cmd_get(cat, st, d, what) -> int:
             for k, v in snap.items():
                 print("%-11s %s" % (k, fmt(v)))
         return 0
+    if what == "preset" and snap["effect"] + ".preset" in snap:
+        what = snap["effect"] + ".preset"
     if what in snap:
         print(fmt(snap[what]))
         return 0
@@ -458,6 +471,7 @@ def cmd_get(cat, st, d, what) -> int:
     raise Problem("nothing called %r here (effect, source, glass, %s)" % (what, ", ".join(k for k in snap if k not in ("effect", "source", "paired", "deck", "glass"))))
 
 
+@effect_store.edit
 def cmd_set(cat, st, d, what, value) -> int:
     if what == "glass":
         v = value.strip().lower().replace("-", " ").replace("_", " ")
@@ -490,18 +504,10 @@ def cmd_set(cat, st, d, what, value) -> int:
     if eff_name not in cat:
         raise Problem("no effect %r" % eff_name)
     if pname == "preset":  # a named starting point from the effect's manifest: every setting in one go
-        presets = {pr["name"]: pr for pr in cat[eff_name].get("preset", [])}
-        pick = presets.get(value.strip().lower())
-        if not pick:
-            raise Problem("%s presets: %s" % (eff_name, ", ".join(presets) or "none"))
-        new = {}
-        for k, raw in pick.get("settings", {}).items():
-            pk = param(cat[eff_name], k)
-            if pk and raw != pk["default"]:
-                new[k] = raw
-        st.setdefault("params", {})[eff_name] = new
+        pick = preset_named(cat[eff_name], value)
+        st.setdefault("params", {})[eff_name] = preset_params(cat[eff_name], pick)
         save_state(st)
-        print("%s preset: %s — %s" % (eff_name, pick["name"], apply(cat, st, d)))
+        print("%s preset: %s — %s" % (eff_name, pick.get("label", pick["name"]), apply(cat, st, d)))
         return 0
     p = param(cat[eff_name], pname)
     if not p:
@@ -512,7 +518,9 @@ def cmd_set(cat, st, d, what, value) -> int:
     cur = values(cat, st, eff_name)[pname]
     v = parse_value(p, value, cur)
     st.setdefault("params", {}).setdefault(eff_name, {})
-    if v == p["default"]:
+    # An explicit global choice can differ from a Deck's own starting value.
+    deck_starts = cat[eff_name].get("deck_settings", {}).values()
+    if v == p["default"] and not any(pname in start for start in deck_starts):
         st["params"][eff_name].pop(pname, None)
     else:
         st["params"][eff_name][pname] = v
@@ -521,6 +529,7 @@ def cmd_set(cat, st, d, what, value) -> int:
     return 0
 
 
+@effect_store.edit
 def cmd_reset(cat, st, d, what) -> int:
     if what == "effect":
         return cmd_set(cat, st, d, "effect", "deck-default")
@@ -529,7 +538,9 @@ def cmd_reset(cat, st, d, what) -> int:
     name, _ = current(cat, st, d)
     if what and "." in what and what.split(".", 1)[0] in cat:
         name, what = what.split(".", 1)
-    if what in (None, "all"):
+    # A preset is derived from the entire parameter set, just like cmd_set
+    # replaces that set. Only effects with presets expose this reset target.
+    if what in (None, "all") or (what == "preset" and cat.get(name, {}).get("preset")):
         st.get("params", {}).pop(name, None)
     else:
         if not param(cat.get(name, {}), what):
@@ -541,7 +552,7 @@ def cmd_reset(cat, st, d, what) -> int:
 
 
 def cmd_deck_sync(cat, st, d) -> int:
-    write_conf(render(cat, st, d)) and plasma.apply_live()
+    effect_store.apply(sys.modules[__name__], cat, st, d)
     return 0
 
 
@@ -572,30 +583,29 @@ def fx_args(cat, st, d, name, override: dict | None = None) -> list[str]:
     return args
 
 
+def preset_values(cat, name, value):
+    # Applying a preset replaces the effect's whole group, including custom
+    # sliders omitted by the preset. Use the same defaults in both previews.
+    effect = cat[name]
+    params = preset_params(effect, preset_named(effect, str(value)))
+    return values(cat, {"params": {name: params}}, name)
+
+
 def cmd_preview(cat, st, d, key, value, output) -> int:
     """One small still of a candidate (Studio's option-level argv): the effect in use, or EFFECT.SETTING's effect."""
-    name, _ = current(cat, st, d)
-    if key == "effect":
-        name, key = effect_id(value), None
-    elif "." in key and key.split(".", 1)[0] in cat:
-        name, key = key.split(".", 1)
-    if name not in cat or name in ("plasma", "none"):
-        still = HERE / "previews" / {"plasma": "classic.jpg", "none": "off.jpg"}.get(name, "off.jpg")
+    name, over, _ = live_candidate(cat, st, d, {}, setting_key(key), value)
+    if name in ("plasma", "none"):
+        still = HERE / "previews" / ("classic.jpg" if name == "plasma" else "off.jpg")
         shutil.copyfile(still, output)
         return 0
-    over = {}
-    if key:
-        p = param(cat[name], key)
-        if not p:
-            raise Problem("%s has no setting %r" % (name, key))
-        over[key] = parse_value(p, value, values(cat, st, name)[key])
     tmp = tempfile.mkdtemp(prefix="mouse-preview.")
     try:
-        r = preview_run([str(fxbook()), name, tmp, "--size", "512x288", "--scale", "0.75", "--path", "showcase",
-                         "--frames", "41", "--from", "40", "--every", "1000"] + fx_args(cat, st, d, name, over), name, d, 384, 216, 10)
+        frame = preview_frame(cat, name)
+        r = preview_run([str(fxbook()), name, tmp, "--size", "960x540", "--scale", "0.4", "--path", "showcase",
+                         "--frames", str(frame + 1), "--from", str(frame), "--every", "1000"] + fx_args(cat, st, d, name, over), name, d, 384, 216, 10)
         if r.returncode:
             raise Problem("preview failed: %s" % (r.stderr.strip() or r.stdout.strip()))
-        shutil.move(os.path.join(tmp, "f0040.png"), output)
+        shutil.move(os.path.join(tmp, f"f{frame:04d}.png"), output)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return 0
@@ -606,8 +616,7 @@ def preview_cache() -> Path:
 
 
 def pass_effects() -> set:
-    """Effects whose look goes through Outline's pass (draw_distort/draw_glitch): previews show them with --pass, over
-    content they can bend, with a cursor. Asked of fxbook once per build (an fxbook without --passes: none)."""
+    """Check for an Outline-aware fxbook once per build. Older tools lack --passes."""
     fx = fxbook()
     try:
         key = hashlib.sha1(("%s %d" % (fx, fx.stat().st_mtime_ns)).encode()).hexdigest()[:12]
@@ -623,7 +632,7 @@ def pass_effects() -> set:
 
 def preview_cursor() -> Path | None:
     """An Outline cursor record (outline/FORMAT.md) of a plain arrow for --pass previews, cached (None without PIL)."""
-    out = preview_cache() / "cursor-arrow.rec"
+    out = preview_cache() / "cursor-arrow-72.rec"
     if out.exists():
         return out
     try:
@@ -635,34 +644,41 @@ def preview_cursor() -> Path | None:
         for i in range(0, len(px), 4):  # premultiplied, as the plugin publishes it
             a = px[i + 3]
             px[i], px[i + 1], px[i + 2] = px[i] * a // 255, px[i + 1] * a // 255, px[i + 2] * a // 255
-        scale = 1.5   # the image is 72 px: a 48 px cursor, hotspot (9, 4) in image pixels
+        scale = 1.0   # A 72 px cursor stays legible when the scene is scaled down for a tile.
         rec = struct.pack("<8sIIII5f", b"BROSCUR1", 1, 3, w, h, 9 / scale, 4 / scale, scale, w / scale, h / scale) + bytes(px)
         out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".tmp")
-        tmp.write_bytes(rec)
-        tmp.replace(out)
+        with tempfile.NamedTemporaryFile(dir=out.parent, delete=False) as tmp:
+            tmp.write(rec)
+        Path(tmp.name).replace(out)
         return out
     except Exception:  # noqa: BLE001 — no PIL or no image: no cursor in the preview
         return None
 
 
+def preview_frame(cat, name):
+    # Between strokes the cursor is near the corner. Show the trail on its way
+    # back through the center. A preset preview and a live edit use the same beat.
+    return cat[name].get("preview_frame", {"adhd": 69, "hellfire": 69, "zalgo": 105}.get(name, 40))
+
+
 def preview_run(cmd: list, name: str, d: dict, w: int, h: int, timeout: int):
-    """fxbook for a preview: effects with a pass get --pass-auto, a cursor and a background with content to bend."""
+    """Use the compositor pass for the real cursor, including on pure particle effects."""
     env = None
-    if name in pass_effects():
-        cmd = cmd + ["--pass-auto"]
+    passes = pass_effects()
+    if passes:
         rec = preview_cursor()
         if rec:
             env = dict(os.environ, CF_CURSOR_SHAPE=str(rec))
-        bg = preview_bg(d, w, h, busy=True)
-    else:
-        bg = preview_bg(d, w, h)
+        cmd = cmd + ["--pass", "--seed", "63"]
+    # A quiet topographic sample makes translucent fog and displaced pixels
+    # visible. Only the backdrop changes. fx_args still uses the actual Deck.
+    backdrop = {"name": "business"} if name in ("adhd", "dryice", "hellfire", "zalgo") else d
+    bg = preview_bg(backdrop, w, h, dim=name == "dryice")
     return subprocess.run(cmd + ["--bg", str(bg)], capture_output=True, text=True, timeout=timeout, env=env)
 
 
-def preview_bg(d: dict, w: int, h: int, busy: bool = False) -> Path:
-    """The deck's wallpaper, dimmed like the desktop under glass, cached by size (PNG for fxbook --bg). busy: with a
-    window of text over it near where the showcase stroke lands, so a pass effect has something to bend and split."""
+def preview_bg(d: dict, w: int, h: int, *, dim: bool = False) -> Path:
+    """Center-crop the sample wallpaper once per preview size."""
     wall = str(d.get("wallpaper") or "")
     if wall and not os.path.isabs(wall):  # a raw deck file: relative to its own directory
         wall = str(ROOT / "longboard" / "decks" / (deck_name(d) or "golden-era") / wall)
@@ -670,16 +686,7 @@ def preview_bg(d: dict, w: int, h: int, busy: bool = False) -> Path:
         wall = str(ROOT / "longboard" / "decks" / (deck_name(d) or "golden-era") / "wallpaper.jpg")
     cache = preview_cache()
     key = hashlib.sha1(("%s %dx%d" % (wall, w, h)).encode()).hexdigest()[:12]
-    out = cache / ("bg-%s.png" % key)
-    if busy:
-        plain = preview_bg(d, w, h)
-        out = cache / ("bg-%s-busy.png" % key)
-        if not out.exists():
-            try:
-                busy_bg(plain, out, d, w, h)
-            except Exception:  # noqa: BLE001 — no PIL: the plain wallpaper
-                return plain
-        return out
+    out = cache / ("bg-%s%s.png" % (key, "-dim" if dim else ""))
     if out.exists():
         return out
     cache.mkdir(parents=True, exist_ok=True)
@@ -689,49 +696,47 @@ def preview_bg(d: dict, w: int, h: int, busy: bool = False) -> Path:
         r = max(w / im.width, h / im.height)
         im = im.resize((max(w, round(im.width * r)), max(h, round(im.height * r))), Image.LANCZOS)
         im = im.crop(((im.width - w) // 2, (im.height - h) // 2, (im.width - w) // 2 + w, (im.height - h) // 2 + h))
-        im.save(out)
+        if dim:  # Keep the sample wallpaper quieter than the faintest fog.
+            im = im.point(lambda c: c * 0.46)
+        with tempfile.NamedTemporaryFile(dir=out.parent, delete=False) as tmp:
+            im.save(tmp, format="PNG")
+        Path(tmp.name).replace(out)
     except Exception:  # noqa: BLE001 — no PIL or no wallpaper: a dark plate
         subprocess.run(["magick", "-size", "%dx%d" % (w, h), "xc:#0b0d12", str(out)], check=False)
     return out
 
 
-def busy_bg(plain: Path, out: Path, d: dict, w: int, h: int) -> None:
-    """Lines of colored text and a bright note on the desktop itself (no window: the effect's own frame is drawn over the
-    whole background, and on screen it is behind windows), around where the showcase stroke lands (0.82 W, 0.22 H)."""
-    from PIL import Image, ImageDraw  # type: ignore
-    im = Image.open(plain).convert("RGB")
-    dr = ImageDraw.Draw(im, "RGBA")
-    pal = d.get("palette") or {}
-    def col(key, fb):
-        h_ = _hex(pal.get(key)) or fb
-        return tuple(int(h_[i:i + 2], 16) for i in (0, 2, 4))
-    fg, acc, acc2, muted = col("fg", "e8ecf4"), col("accent", "38d9de"), col("accent2", "b669ff"), col("muted", "8f8aab")
-    x0, y0, x1, y1 = int(0.30 * w), int(0.07 * h), int(0.97 * w), int(0.66 * h)
-    lh = max(6, h // 27)
-    for i, y in enumerate(range(y0 + lh, y1 - lh, lh)):   # lines of "text": short dashes like words
-        x = x0 + lh
-        c = (fg, acc, fg, muted, acc2, fg)[i % 6]
-        k = 0
-        while x < x1 - lh * 2:
-            wd = lh * (1 + (i * 7 + k * 3) % 5)
-            dr.rectangle([x, y, min(x + wd, x1 - lh), y + max(2, lh // 2)], fill=c + (255,))
-            x += wd + lh // 2
-            k += 1
-    cx0, cy0 = int(0.33 * w), int(0.30 * h)   # a bright card with dark lines and colored chips
-    cx1, cy1 = int(0.58 * w), int(0.62 * h)
-    dr.rectangle([cx0, cy0, cx1, cy1], fill=(238, 237, 255, 255))
-    for i, y in enumerate(range(cy0 + lh, cy1 - lh * 2, lh)):
-        dr.rectangle([cx0 + lh, y, cx1 - lh * (1 + i % 3), y + max(2, lh // 2)], fill=(40, 36, 56, 255))
-    for i, c in enumerate((acc, acc2, fg)):
-        dr.rectangle([cx0 + lh + i * 3 * lh, cy1 - lh * 2, cx0 + lh + i * 3 * lh + 2 * lh, cy1 - lh], fill=c + (255,))
-    tmp = out.with_suffix(".tmp.png")
-    im.save(tmp)
-    tmp.replace(out)
-
-
 def live_dir() -> Path:
     base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
     return Path(base) / "hyprbro-mouse-preview"
+
+
+def live_candidate(cat, st, d, cand, key, val):
+    """Keep a disposable draft per effect. The addressed effect owns the frame."""
+    name = cand.get("effect") or current(cat, st, d)[0]
+    if key == "effect" and val is not None:
+        name = effect_id(str(val).strip().lower())
+        if name in ("deck", "normal", "default", "deck default", "deck-default", "deck_default"):
+            name = paired(d, cat)
+    elif "." in key:
+        name, key = key.split(".", 1)
+    if name not in cat:
+        raise Problem("no effect %r" % name)
+    prefix = name + "."
+    draft = dict(cand, effect=name)
+    if key and key not in ("effect", "glass") and val is not None:
+        if key == "preset":
+            group = preset_values(cat, name, val)
+            draft = {k: v for k, v in draft.items() if not k.startswith(prefix)}
+            draft.update({prefix + k: v for k, v in group.items()})
+        else:
+            p = param(cat[name], key)
+            if not p:
+                raise Problem("%s has no setting %r" % (name, key))
+            prior = draft.get(prefix + key, values(cat, st, name)[key])
+            draft[prefix + key] = parse_value(p, str(val), prior)
+    over = {p["name"]: draft[prefix + p["name"]] for p in cat[name]["params"] if prefix + p["name"] in draft}
+    return name, over, draft
 
 
 def cmd_live(cat, st, d, argv) -> int:
@@ -747,7 +752,10 @@ def cmd_live(cat, st, d, argv) -> int:
     if len(argv) < 2:
         print(json.dumps({"ok": False, "error": "usage: live SESSION KEY JSON [--replay] | SESSION --close"}))
         return 2
-    session = re.sub(r"[^A-Za-z0-9_.-]", "_", argv[0])[:80]
+    session = argv[0]
+    if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}", session) or (root / session).is_symlink():
+        print(json.dumps({"ok": False, "error": "Invalid preview session"}))
+        return 2
     sdir = root / session
     if argv[1] == "--close":
         shutil.rmtree(sdir, ignore_errors=True)
@@ -756,48 +764,60 @@ def cmd_live(cat, st, d, argv) -> int:
     key, raw = argv[1], argv[2] if len(argv) > 2 else "null"
     replay = "--replay" in argv[3:]
     sdir.mkdir(exist_ok=True)
-    cand = json.loads(sdir.joinpath("candidate.json").read_text()) if sdir.joinpath("candidate.json").exists() else {}
+    try:
+        cand = json.loads((sdir / "candidate.json").read_text())
+    except (OSError, ValueError):
+        cand = {}
+    if not isinstance(cand, dict) or not isinstance(cand.get("effect", ""), str):
+        cand = {}
     try:
         val = json.loads(raw)
     except ValueError:
         val = raw
-    if key and val is not None:
-        cand[key] = val
-    sdir.joinpath("candidate.json").write_text(json.dumps(cand))
-    name = cand.get("effect") or current(cat, st, d)[0]
-    if name in ("plasma", "none") or name not in cat:
+    try:
+        name, over, draft = live_candidate(cat, st, d, cand, setting_key(key), val)
+    except Problem as e:
+        print(json.dumps({"ok": False, "error": str(e)}))
+        return 0
+
+    def remember():
+        # A failed or interrupted render must not change the next preview.
+        with tempfile.NamedTemporaryFile(mode="w", dir=sdir, delete=False) as tmp:
+            json.dump(draft, tmp)
+        Path(tmp.name).replace(sdir / "candidate.json")
+
+    if name in ("plasma", "none"):
         still = HERE / "previews" / {"plasma": "classic.jpg", "none": "off.jpg"}.get(name, "off.jpg")
         out = sdir / ("still-%d.jpg" % time.monotonic_ns())
         shutil.copyfile(still, out)
+        remember()
+        for old in sorted(sdir.glob("still-*.jpg"), key=lambda p: p.stat().st_mtime_ns)[:-2]:
+            old.unlink(missing_ok=True)
         print(json.dumps({"ok": True, "image": str(out)}))
         return 0
-    over = {}
-    for k, v in cand.items():
-        if "." in k:  # EFFECT.SETTING (the page's keys): only this effect's
-            e, k = k.split(".", 1)
-            if e != name:
-                continue
-        p = param(cat[name], k)
-        if p:
-            try:
-                over[k] = parse_value(p, str(v), values(cat, st, name)[k])
-            except Problem as e:
-                print(json.dumps({"ok": False, "error": str(e)}))
-                return 0
     tag = "%d" % time.monotonic_ns()
     fdir = sdir / ("r-" + tag)
     fdir.mkdir()
-    frames, every, start = (180, 3, 0) if replay else (49, 1000, 48)
-    r = preview_run([str(fxbook()), name, str(fdir), "--size", "960x540", "--scale", "0.5", "--path", "showcase",
-                     "--frames", str(frames), "--from", str(start), "--every", str(every)] + fx_args(cat, st, d, name, over),
-                    name, d, 480, 270, 20)
-    if r.returncode:
-        print(json.dumps({"ok": False, "error": (r.stderr.strip() or r.stdout.strip())[:300]}))
+    frame = preview_frame(cat, name)
+    frames, every, start = (180, 3, 0) if replay else (frame + 1, 1000, frame)
+    try:
+        r = preview_run([str(fxbook()), name, str(fdir), "--size", "960x540", "--scale", "0.5", "--path", "showcase",
+                         "--frames", str(frames), "--from", str(start), "--every", str(every)] + fx_args(cat, st, d, name, over),
+                        name, d, 480, 270, 20)
+        if r.returncode:
+            raise Problem((r.stderr.strip() or r.stdout.strip() or "Preview failed.")[:300])
+        imgs = [str(fdir / f"f{n:04d}.png") for n in range(start, frames, every)]
+        if not all(Path(img).is_file() for img in imgs):
+            raise Problem("The preview did not finish.")
+        remember()
+    except (Problem, OSError, subprocess.TimeoutExpired) as error:
+        shutil.rmtree(fdir, ignore_errors=True)
+        print(json.dumps({"ok": False, "error": str(error)[:300]}))
         return 0
-    imgs = sorted(str(p) for p in fdir.glob("f*.png"))
-    for old in sdir.glob("r-*"):  # keep this render and the previous one (Studio may still show it)
-        if old != fdir and old.name < fdir.name and len(list(sdir.glob("r-*"))) > 2:
-            shutil.rmtree(old, ignore_errors=True)
+    # Studio may still be showing the last frame while the new one loads.
+    prior = [p for p in sdir.glob("r-*") if p.name[2:].isdigit() and int(p.name[2:]) < int(tag)]
+    for old in sorted(prior, key=lambda p: int(p.name[2:]))[:-1]:
+        shutil.rmtree(old, ignore_errors=True)
     reply = {"ok": True, "image": imgs[-1] if not replay else imgs[len(imgs) // 2]}
     if replay:
         reply["frames"] = imgs
@@ -808,8 +828,17 @@ def cmd_live(cat, st, d, argv) -> int:
 # ------------------------------------------------------------------------------------------------ main
 def main(argv: list[str]) -> int:
     cat = catalog()
-    st = load_state()
-    d = deck()
+    if argv and argv[0] in ("set", "reset", "deck-sync"):
+        try:
+            with effect_store.writer(sys.modules[__name__], cat):
+                return dispatch(argv, cat, load_state(), deck())
+        except (ValueError, OSError, plasma.Problem) as error:
+            print("bro mouse: %s" % error, file=sys.stderr)
+            return 2
+    return dispatch(argv, cat, load_state(), deck())
+
+
+def dispatch(argv, cat, st, d):
     cmd = argv[0] if argv else "get"
     rest = argv[1:]
     if rest and cmd in ("get", "set", "reset", "preview", "colors"):
@@ -822,6 +851,8 @@ def main(argv: list[str]) -> int:
         if cmd == "set":
             if len(rest) == 1 and rest[0] in cat:   # bro mouse set hackerman
                 rest = ["effect", rest[0]]
+            if len(rest) > 2 and (rest[0] == "preset" or rest[0].endswith(".preset")):
+                rest = [rest[0], " ".join(rest[1:])]
             if len(rest) != 2:
                 raise Problem("usage: set effect NAME|default · set glass every|paced|held · set SETTING VALUE|more|less")
             return cmd_set(cat, st, d, rest[0], rest[1])
@@ -832,6 +863,8 @@ def main(argv: list[str]) -> int:
         if cmd == "colors":
             return cmd_colors(cat, rest[0], rest[1], rest[2] if len(rest) > 2 else None)
         if cmd == "preview":
+            if len(rest) > 4 and rest[-2] == "--output" and (rest[0] == "preset" or rest[0].endswith(".preset")):
+                rest = [rest[0], " ".join(rest[1:-2]), *rest[-2:]]
             if len(rest) != 4 or rest[2] != "--output":
                 raise Problem("usage: preview SETTING VALUE --output PNG")
             return cmd_preview(cat, st, d, rest[0], rest[1], rest[3])

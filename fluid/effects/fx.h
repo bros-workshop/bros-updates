@@ -59,6 +59,7 @@ struct fx_input {
     float x0, y0;        // where the pointer was at the previous frame (== x1/y1 when !moved)
     float x1, y1;        // where it is now
     int bw, bh;          // buffer size
+    int viewport_y;      // GL origin when drawing an extra strip directly
     float scale;         // buffer px per logical px (the monitor's scale)
     bool covered;        // windows cover >= 85% of the monitor: the effect is seen only through their blur
     bool over_window;    // the pointer is over a visible window (from Hyprland's window list, refreshed every
@@ -136,6 +137,8 @@ struct fx_effect {
     // Optional support report after drawing the extra strips. Return false for the legacy reach
     // fallback. An empty footprint is valid. The pass region covers both distortion and glitch.
     bool (*extra_footprint)(void *state, const struct fx_input *in, struct fx_footprint *front, struct fx_footprint *pass);
+    // Draw extra strips at viewport_y. Restore that origin after temporary FBOs.
+    bool direct_strips;
     // Optional final damage report for effects that collect their bounds while drawing the frame.
     // Include the previous frame's support so pixels that disappeared get erased.
     void (*frame_damage)(void *state, const struct fx_input *in, struct fx_result *out);

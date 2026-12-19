@@ -72,8 +72,15 @@ def load_allow(path):
     return rules
 
 
+def skip_file(rules, rel):
+    for pattern, words in reversed(rules):
+        if not words and fnmatch.fnmatch(rel, pattern.removeprefix("!")):
+            return not pattern.startswith("!")
+    return False
+
+
 def allowed(rules, rel, word):
-    return any(fnmatch.fnmatch(rel, g) and (not ws or word.lower() in ws) for g, ws in rules)
+    return any(word.lower() in words and fnmatch.fnmatch(rel, pattern) for pattern, words in rules)
 
 
 def main(argv):
@@ -91,7 +98,7 @@ def main(argv):
     left, per_dir = [], {}
     for rel in files(root, paths):
         p = os.path.join(root, rel)
-        if any(part in SKIP_DIRS for part in rel.split(os.sep)[:-1]) or SKIP_FILE.search(rel):
+        if any(part in SKIP_DIRS for part in rel.split(os.sep)[:-1]) or SKIP_FILE.search(rel) or skip_file(rules, rel):
             continue
         if os.path.islink(p) or not os.path.isfile(p) or os.path.getsize(p) > 2_000_000 or not is_text(p):
             continue

@@ -27,5 +27,6 @@ case "${1:-}" in
     *)
         if [ -x "$HYPRBRO_ROOT/lingo/bin/bro-say" ]; then exec "$HYPRBRO_ROOT/lingo/bin/bro-say" show "$@"; fi ;;
 esac
-exec python3 -I -S -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from showoff.cli import main; sys.exit(main(sys.argv[1:]))' \
+# The live stage imports the system Pillow and Fit renderer. Keep user packages isolated.
+exec python3 -IB -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from showoff.cli import main; sys.exit(main(sys.argv[1:]))' \
     "$comp/lib" "$@"

@@ -1,0 +1,97 @@
+{
+ "adapter": {
+  "address": "00:1B:DC:0F:AA:01",
+  "name": "hci0",
+  "alias": "BrOS test machine",
+  "powered": true
+ },
+ "devices": [
+  {
+   "address": "00:1B:DC:0F:00:10",
+   "name": "Pairing Confirm Pad",
+   "kind": "gamepad",
+   "state": "nearby",
+   "appear_ms": 400,
+   "pairing": "confirm",
+   "rssi": -55,
+   "passkey": 123456,
+   "pin": "0000"
+  },
+  {
+   "address": "00:1B:DC:0F:00:11",
+   "name": "Pairing Authorize Speaker",
+   "kind": "speaker",
+   "state": "nearby",
+   "appear_ms": 700,
+   "pairing": "authorize",
+   "rssi": -56,
+   "passkey": 123456,
+   "pin": "0000"
+  },
+  {
+   "address": "00:1B:DC:0F:00:12",
+   "name": "Pairing Passkey Keyboard",
+   "kind": "keyboard",
+   "state": "nearby",
+   "appear_ms": 1000,
+   "pairing": "passkey-entry",
+   "rssi": -57,
+   "passkey": 123456,
+   "pin": "0000",
+   "expect": 123456
+  },
+  {
+   "address": "00:1B:DC:0F:00:13",
+   "name": "Pairing PIN Headset",
+   "kind": "headset",
+   "state": "nearby",
+   "appear_ms": 1300,
+   "pairing": "pin-entry",
+   "rssi": -58,
+   "passkey": 123456,
+   "pin": "0000",
+   "expect": "0000"
+  },
+  {
+   "address": "00:1B:DC:0F:00:14",
+   "name": "Pairing Display Keyboard",
+   "kind": "keyboard",
+   "state": "nearby",
+   "appear_ms": 1600,
+   "pairing": "display-passkey",
+   "rssi": -59,
+   "passkey": 123456,
+   "pin": "0000"
+  },
+  {
+   "address": "00:1B:DC:0F:00:15",
+   "name": "Pairing Display Mouse",
+   "kind": "mouse",
+   "state": "nearby",
+   "appear_ms": 1900,
+   "pairing": "display-pin",
+   "rssi": -60,
+   "passkey": 123456,
+   "pin": "0000"
+  },
+  {
+   "address": "00:1B:DC:0F:00:20",
+   "name": "Plain Earbuds",
+   "kind": "earbuds",
+   "state": "nearby",
+   "appear_ms": 2500,
+   "pairing": "just-works",
+   "rssi": -60
+  },
+  {
+   "address": "00:1B:DC:0F:00:21",
+   "name": "Smart Lamp Remote",
+   "kind": "unknown",
+   "state": "nearby",
+   "appear_ms": 2800,
+   "pairing": "just-works",
+   "connect": "unsupported",
+   "rssi": -72
+  }
+ ]
+}

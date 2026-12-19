@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="384" viewBox="0 0 256 192">
+<defs>
+ <linearGradient id="casing"><stop stop-color="#3b6594"/><stop offset=".32" stop-color="#245275"/><stop offset=".72" stop-color="#1f3055"/><stop offset="1" stop-color="#263861"/></linearGradient>
+ <linearGradient id="mesh" x1="0" y1="0" x2=".8" y2=".94"><stop stop-color="#74f3ff"/><stop offset=".44" stop-color="#4fc2fb"/><stop offset="1" stop-color="#9589ff"/></linearGradient>
+ <radialGradient id="lit"><stop stop-color="#43a9f8" stop-opacity=".29"/><stop offset="1" stop-color="#022448" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse fill="url(#lit)" cx="128" cy="89" rx="108" ry="104"/>
+<g stroke-linejoin="round">
+ <path d="M92 43L101 24L118 14H138L155 24L164 43V89L155 108L138 118H118L101 108L92 89Z" fill="url(#casing)" stroke="#3ac8ff" stroke-opacity=".21" stroke-width="12"/>
+ <path d="M92 43L101 24L118 14H138L155 24L164 43V89L155 108L138 118H118L101 108L92 89Z" fill="url(#casing)" stroke="url(#mesh)" stroke-width="2.6"/>
+ <path d="M94 43L102 25L118 16H137L94 86Z" fill="#5ad4fa" opacity=".27"/>
+ <path d="M104 108L161 48L161 89L153 106L136 116H118Z" fill="#7381df" opacity=".18"/>
+ <path d="M116 27H140M109 34H147M106 41H150M105 48H151M105 55H151M105 62H151M105 69H151M105 76H151M105 83H151M106 90H150M109 97H147M115 104H141" fill="none" stroke="url(#mesh)" stroke-width="2.6"/>
+ <path d="M124 18H132V114H124Z" fill="#17355a"/>
+ <path d="M77 69V96L87 117L107 132L121 135V158L98 163L87 171H169L158 163L135 158V135L149 132L169 117L179 96V69" fill="none" stroke="#53b6ff" stroke-width="10" stroke-opacity=".26"/>
+ <path d="M77 69V96L87 117L107 132L121 135V158L98 163L87 171H169L158 163L135 158V135L149 132L169 117L179 96V69" fill="none" stroke="url(#mesh)" stroke-width="3.6"/>
+ <path d="M82 69V93L92 115L110 127L124 130H132L146 127L164 115L174 93V69" fill="none" stroke="#6896fb" stroke-width="1.4"/>
+ <path d="M121 158H135L158 164L167 170H89L99 164Z" fill="#405b95"/>
+ <path d="M103 24L119 14H137M77 69V95L87 116" stroke="#deffff" stroke-width="1.9" fill="none"/>
+</g></svg>

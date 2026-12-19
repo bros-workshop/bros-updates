@@ -1,6 +1,10 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/ConfigManager.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
+#include <hyprland/src/desktop/state/WindowState.hpp>
+#include <hyprland/src/desktop/view/window/Window.hpp>
+#include <hyprland/src/ipc/s2/S2.hpp>
+#include <unordered_map>
 #include <hyprland/src/errorOverlay/Overlay.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/helpers/MiscFunctions.hpp>
@@ -101,6 +105,19 @@ namespace {
             m_timer = wl_event_loop_add_timer(m_loop, &expire, this);
             if (!m_timer)
                 return false;
+
+            // Socket2 has no split-resize event. Send no window metadata.
+            // The receiver coalesces these with move/open/close before taking a snapshot.
+            auto watch = [this](PHLWINDOW w) {
+                m_resizes[w.get()] = w->m_events.resize.listen([] {
+                    if (const auto& socket = IPC::Socket2::sock())
+                        socket->postEvent({.event = "brosresize", .data = ""});
+                });
+            };
+            m_open = Event::bus()->m_events.window.open.listen(watch);
+            m_close = Event::bus()->m_events.window.close.listen([this](PHLWINDOW w) { m_resizes.erase(w.get()); });
+            for (const auto& w : Desktop::windowState()->windows())
+                watch(w);
 
             m_renderPre = Event::bus()->m_events.render.pre.listen([this](PHLMONITOR monitor) {
                 if (m_inert || !monitor || monitor != Desktop::focusState()->monitor())
@@ -348,6 +365,8 @@ namespace {
         socklen_t m_addressLength = 0;
         wl_event_loop* m_loop = nullptr;
         wl_event_source* m_timer = nullptr;
+        std::unordered_map<const void*, CHyprSignalListener> m_resizes;
+        CHyprSignalListener m_open, m_close;
         CHyprSignalListener m_renderPre;
         CHyprSignalListener m_renderStage;
         std::list<Attempt> m_attempts;

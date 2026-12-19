@@ -13,7 +13,7 @@ $(if $(shell "$(CURDIR)/../tools/testguard" check >/dev/null 2>&1 && echo ok),,$
 endif
 
 .PHONY: all test
-all: $(BUILD)/surface
+all: $(BUILD)/figure.so $(BUILD)/surface $(BUILD)/hypr-bruddy.so
 define protocol
 $(BUILD)/$(1).h: $$($(1))
 	mkdir -p "$(BUILD)"
@@ -28,6 +28,39 @@ $(BUILD)/%.o: $(BUILD)/%.c
 $(BUILD)/surface: src/surface.c $(addprefix $(BUILD)/,$(addsuffix .h,$(PROTOS)) $(addsuffix .o,$(PROTOS)))
 	$(CC) -O2 -Wall -Wextra -Werror -I"$(BUILD)" $< $(filter %.o,$^) $$(pkg-config --cflags --libs wayland-client cairo) -o "$@"
 test:
+	$(MAKE) "$(BUILD)/world-sampler-test"
+	python3 -B test/chat_page.py "$(BUILD)/world-sampler-test"
 	@"$(CURDIR)/../tools/testguard" check
 	python3 -IB test/slice.py
 	python3 -IB test/mock-session.py
+	python3 -IB test/speech.py
+
+$(BUILD)/world-sampler-test: test/world-sampler.cpp src/world-map.hpp src/world-sampler.hpp src/world-interior.hpp
+	mkdir -p "$(BUILD)"
+	$(CXX) -std=c++20 -O2 -Wall -Wextra "$<" $$(pkg-config --cflags --libs egl glesv2) -o "$@"
+
+$(BUILD)/workspace-client: test/workspace-client.c $(BUILD)/xdg.h $(BUILD)/xdg.o
+	$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -I"$(BUILD)" $< $(BUILD)/xdg.o $$(pkg-config --cflags --libs wayland-client cairo) -o "$@"
+
+HYPRLAND_HEADERS ?= /usr/include/hyprland
+PLUGIN_LIBS = pixman-1 libdrm hyprutils aquamarine hyprlang hyprgraphics hyprcursor egl glesv2 cairo pangocairo xkbcommon libinput wayland-server lua
+$(BUILD)/hypr-bruddy.so: src/terrain-feed.cpp $(wildcard src/world-*.hpp) ../drip/plugin/safety.cpp ../drip/plugin/safety.hpp Makefile
+	mkdir -p "$(BUILD)"
+	$(CXX) -std=c++26 -O2 -fPIC -fno-gnu-unique -shared -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
+	  -I"$(HYPRLAND_HEADERS)/.." -I"$(HYPRLAND_HEADERS)" -I"$(HYPRLAND_HEADERS)/src" -I"$(HYPRLAND_HEADERS)/protocols" \
+	  -DSAFETY_PLUGIN='"hypr-bruddy"' -DSAFETY_ENV_PREFIX='"HYPRBRO_BRUDDY"' \
+	  -DSAFETY_BUILDINFO_TAG='"BRUDDY_BUILDINFO"' -DSAFETY_ALLOWLIST='"0.57"' \
+	  $$(pkg-config --cflags $(PLUGIN_LIBS)) "$<" ../drip/plugin/safety.cpp $$(pkg-config --libs glesv2) -o "$@"
+
+$(BUILD)/figure.so: src/figure/offscreen.c
+	mkdir -p "$(BUILD)"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared "$<" -o "$@" -lEGL -lGL -lpng
+
+.PHONY: test-character
+# Keep the native GL checks independent of the optional Cairo fallback test.
+test-character:
+	@"$(CURDIR)/../tools/testguard" check
+	@mkdir -p "$(HOME)/.local/lib/hyprbro/bruddy"
+	$(MAKE) BUILD="$(HOME)/.local/lib/hyprbro/bruddy" "$(HOME)/.local/lib/hyprbro/bruddy/figure.so"
+	HYPRBRO_LIB="$(HOME)/.local/lib/hyprbro" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 python3 -IB test/character.py
+	HYPRBRO_LIB="$(HOME)/.local/lib/hyprbro" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 python3 -IB test/stage.py

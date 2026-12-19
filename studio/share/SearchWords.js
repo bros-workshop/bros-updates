@@ -1,0 +1,59 @@
+.pragma library
+
+// Keep on, off and stop. They distinguish a switch from its page.
+const filler = ["a", "an", "the", "my", "me", "please", "how", "do", "i", "can",
+                "make", "turn", "change", "different", "what", "is", "show", "to"]
+
+const pages = {
+    wallpapers: ["desktop background", "wallpaper"],
+    appearance: ["text and icons", "fonts", "typefaces"],
+    fit: ["mouse pointer"],
+    bigbro: ["voice and tools", "assistant"],
+    backpack: ["backup", "backups", "restore files"],
+    boot: ["startup"],
+    arcade: ["games"],
+    workspaces: ["desktop count"],
+    power: ["shutdown"],
+    mouse: ["pointer", "mouse trail", "mouse trails", "cursor effects"],
+    drip: ["window motion", "window animations"],
+    kickflip: ["workspace cube", "switch desktops"],
+    topshelf: ["taskbar", "desktop bar", "top bar"],
+    bouncer: ["lock screen", "screen lock"],
+    notices: ["alerts", "do not disturb"],
+    boombox: ["system sounds", "sound effects"],
+    bruddy: ["pet"],
+    zone: ["idle screen"],
+    saving: ["battery saver"],
+    apps: ["installed apps"],
+    updates: ["system updates"]
+}
+
+// Give broad terms to the control that sets up the others.
+// A more specific name like "meter style" still goes to that control.
+const controls = {
+    "bigbro.bigbro.voice": ["voice", "big bro voice", "speak during checks", "speak while i wait"],
+    "bigbro.bigbro.hey_bro": ["hey bro", "wake word", "voice activation", "listen for hey bro"],
+    "bigbro.bigbro.t3_aloud": ["read aloud", "read messages aloud", "read t3 aloud"],
+    "topshelf.meter_layout": ["meter", "meters", "bar meters", "meter design"],
+    "topshelf.meter_colors": ["meter colors"],
+    "topshelf.opacity": ["see-through", "transparent bar", "see-through bar", "bar transparency", "translucent bar", "solid bar"],
+    "topshelf.battery_skin": ["battery", "battery icon"],
+    "topshelf.clock_position": ["clock", "move clock"],
+    "appearance.fit.font_ui_size": ["text size", "font size", "bigger text", "smaller text", "larger text", "bigger font", "smaller font"],
+    "appearance.fit.font_mono_size": ["terminal text size", "terminal font size"],
+    "fit.size": ["cursor size", "pointer size", "bigger cursor", "smaller cursor", "larger cursor", "bigger pointer", "smaller pointer"],
+    "mouse.effect": ["mouse trail color", "pointer trail color", "cursor trail", "mouse trail off"],
+    "kickflip.enabled": ["cube", "stop cube", "disable cube", "cube off", "cube on", "workspace cube off", "stop workspace cube"],
+    "notices.quiet": ["quieter notifications", "mute notifications", "silence alerts", "pause notifications", "quiet time"],
+    "bouncer.background": ["lock screen background", "lock screen wallpaper", "lock screen picture"],
+    "boombox.login_chime": ["startup sound", "plays on startup", "startup music", "login sound", "sign in sound", "boot sound"],
+    "bruddy.enabled": ["little bro off", "little bro on", "disable little bro", "hide little bro", "pet off", "pet on"]
+}
+
+const links = {
+    Launcher: ["app launcher"],
+    Notifications: ["notification rules"],
+    Devices: ["hardware"],
+    Afterglow: ["night light", "blue light"],
+    Mixer: ["volume", "sound level"]
+}

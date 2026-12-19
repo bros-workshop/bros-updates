@@ -452,6 +452,26 @@ static void draw_neon(struct locker *L, struct output *o, const struct frame *f,
     quad(p, bx - m, by - m, bw + 2 * m, bh + 2 * m);
 }
 
+// Success: a sweep of light along the password row, or the full track after a swipe. It leads into the unlock.
+static void draw_success_sweep(struct locker *L, struct output *o, const struct frame *f, struct dctx *d, const float box[4], float cy,
+                               float alpha) {
+    double t0 = L->ui.gems.fuse_t0;
+    float k = t0 > 0 ? (float)((f->now - t0) / GEM_FUSE_LEN) : -1.f;
+    if (k < 0 || k >= 1 || alpha <= 0.002f || L->cfg.send == SEND_LOCKED_IN) return;
+    float u = o->spr->lay.u * o->spr->lay.s;
+    const rgba *c = &L->cfg.pal.accent;
+    struct prog *p = &d->g->p[P_GEM];
+    use(d, p);
+    glUniform3f(p->col, c->r, c->g, c->b);
+    glUniform2f(p->c, box[0] + box[2] * (k * 1.15f - 0.05f), cy);
+    glUniform1f(p->r, box[3] * 0.5f);
+    glUniform1i(p->fx, 5);
+    glUniform1i(p->dark, 0);
+    glUniform1f(p->k, k);
+    glUniform1f(p->alpha, alpha);
+    quad(p, box[0] - 40 * u, box[1] - 30 * u, box[2] + 80 * u, box[3] + 60 * u);
+}
+
 // Password glyphs, live: ghosts (leaving) behind, then the row, then the success sweep. See gems.h.
 static void draw_gems(struct locker *L, struct output *o, const struct frame *f, struct dctx *d, float alpha) {
     struct ui *ui = &L->ui;
@@ -526,18 +546,7 @@ static void draw_gems(struct locker *L, struct output *o, const struct frame *f,
         }
         GEMQUAD(cx, cy);
     }
-    if (fk >= 0 && fk < 1 && !dark && !still) {
-        // the sweep of light that the row fuses into (leads into the unlock)
-        float sx = ly->field[0] + ly->field[2] * (fk * 1.15f - 0.05f);
-        const rgba *c = &pal->accent;
-        glUniform3f(p->col, c->r, c->g, c->b);
-        glUniform2f(p->c, sx, cy);
-        glUniform1f(p->r, ly->field[3] * 0.5f);
-        glUniform1i(p->fx, 5);
-        glUniform1f(p->k, fk);
-        quad(p, ly->field[0] - 40 * u, ly->field[1] - 30 * u, ly->field[2] + 80 * u, ly->field[3] + 60 * u);
-        glUniform1f(p->r, rad);
-    }
+    if (!dark && !still) draw_success_sweep(L, o, f, d, ly->field, cy, alpha);
 #undef GEMQUAD
 }
 
@@ -792,6 +801,8 @@ static void draw_scene(struct locker *L, struct output *o, const struct frame *f
             }
             draw_sprite(d, &s[SPR_KNOB], f->knob_px, 0, sa);
         }
+        if (L->ui.mode == UM_SLIDE && !f->plate)
+            draw_success_sweep(L, o, f, d, sp->lay.track, sp->lay.track[1] + sp->lay.track[3] / 2, sa);
         float pa = a * f->pw_alpha;
         if (pa > 0.002f) {
             if (neon) draw_neon(L, o, f, d, 1, pa, f->shake_dx, f->pw_dy);

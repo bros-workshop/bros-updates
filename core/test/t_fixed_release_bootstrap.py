@@ -54,7 +54,7 @@ observed_snapshot = {
 with patch.object(boot, "command", return_value=boot.json.dumps({"root": [observed_snapshot]})) as snapper:
     assert boot.snapshot_identity("4", "v2026.11.0", boot.FIELD) is None
     assert snapper.call_args.args[:7] == ("/usr/bin/snapper", "--no-dbus", "-c", "root", "--jsonout", "list", "--type")
-    for changes in ({"userdata": {"bros-update": "foreign"}}, {"user": "oz"}, {"read-only": False}):
+    for changes in ({"userdata": {"bros-update": "foreign"}}, {"user": "qa"}, {"read-only": False}):
         snapper.return_value = boot.json.dumps({"root": [observed_snapshot | changes]})
         rejected(lambda: boot.snapshot_identity("4", "v2026.11.0", boot.FIELD), ValueError,
                  "The recorded Snapper checkpoint does not match this update.")
@@ -540,6 +540,7 @@ with ExitStack() as mocks:
         patch.object(boot, "STATE", stage_at),
         patch.object(boot, "ANCHOR", trust),
         patch.object(boot, "FINGERPRINT", fingerprint),
+        patch("boot_identity.bind"),
         patch.dict(boot.RUNTIME, {"core/libexec/bro-fixed-release-bootstrap.py": 0o755}, clear=True),
         patch.dict(boot.os.environ, {"SUDO_UID": "1000"}),
         patch.object(boot.pwd, "getpwuid", return_value=account),

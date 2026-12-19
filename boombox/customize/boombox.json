@@ -78,6 +78,54 @@
       ]
     },
     {
+      "title": "Little Bro",
+      "options": [
+        {
+          "key": "bruddy-level",
+          "label": "Little Bro sounds",
+          "type": "choice",
+          "default": "off",
+          "help": "Set how quietly Little Bro’s little sounds play.",
+          "choices": [
+            {"value": "off", "label": "Off", "help": "Keep Little Bro silent.", "try": false, "preview": {"tile": "{root}/bruddy/customize/previews/stage/sound-off.png", "image": "{root}/boombox/customize/silent-cue.webp"}},
+            {"value": "hushed", "label": "Hushed", "help": "5 dB under Clear. For headphones, good speakers or a very quiet room.", "preview": {"image": "{root}/boombox/customize/bruddy-hushed.png"}},
+            {"value": "gentle", "label": "Gentle", "help": "2 dB under Clear. A pet that is there without announcing itself.", "preview": {"image": "{root}/boombox/customize/bruddy-gentle.png"}},
+            {"value": "clear", "label": "Clear", "help": "As loud as Boombox's other sounds. Easy to hear on laptop speakers.", "preview": {"image": "{root}/boombox/customize/bruddy-clear.png"}}
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Little Bro sound groups",
+      "collapsed": true,
+      "options": [
+        {
+          "key": "bruddy-moves",
+          "preview": {"image": "{root}/boombox/customize/bruddy-moves.png"},
+          "label": "Moves",
+          "type": "toggle",
+          "default": true,
+          "help": "Hear steps, landings, and other body movements."
+        },
+        {
+          "key": "bruddy-props",
+          "preview": {"image": "{root}/boombox/customize/bruddy-props.png"},
+          "label": "Props",
+          "type": "toggle",
+          "default": true,
+          "help": "Hear objects Little Bro takes out, uses, and puts away."
+        },
+        {
+          "key": "bruddy-magic",
+          "preview": {"image": "{root}/boombox/customize/bruddy-magic.png"},
+          "label": "Magic",
+          "type": "toggle",
+          "default": true,
+          "help": "Hear little folds, floats, and reactions to cursor effects."
+        }
+      ]
+    },
+    {
       "title": "Chimes",
       "options": [
         {

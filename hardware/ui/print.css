@@ -1,0 +1,30 @@
+#bros-print { background: linear-gradient(135deg, #111d2f, #0a1320 65%, #080f19); color: #f3f7ff; }
+#bros-print * { font-family: "Inter"; font-size: 15px; color: #f3f7ff; text-shadow: none; }
+#bros-print #strip { background: linear-gradient(to right, #37e2fc, #956cff 28%, #ff5097 52%, #ffbc50 78%, #5be7c4); }
+#bros-print #heading { font-size: 28px; font-weight: 700; }
+#bros-print #device, #bros-print #sub { font-size: 22px; font-weight: 700; }
+#bros-print #key, #bros-print #hint { color: #b2c4d8; }
+#bros-print #ok { color: #7ceeca; font-weight: 600; font-size: 17px; }
+#bros-print #warn { color: #ffbf6a; font-weight: 600; font-size: 17px; }
+#bros-print #note { color: #ffcf91; }
+#bros-print button, #bros-print entry, #bros-print spinbutton, #bros-print menu, #bros-print menuitem {
+ background: #152235; box-shadow: none; border: 1px solid #344960; border-radius: 6px; padding: 4px 12px; min-height: 30px;
+}
+#bros-print button label { color: #d3dff1; font-weight: 600; font-size: 14px; }
+#bros-print spinbutton button, #bros-print spinbutton entry { border: none; padding: 0 10px; }
+#bros-print button:hover, #bros-print menuitem:hover { background: #203249; border-color: #779bb0; }
+#bros-print #outline, #bros-print button:checked { border-color: #449da9; background: #1c3d4e; }
+#bros-print #outline label, #bros-print button:checked label { color: #63f6f5; }
+#bros-print #primary { background: #63f6f5; border-color: #63f6f5; padding: 5px 18px; }
+#bros-print #primary label { color: #091924; font-weight: bold; }
+#bros-print #primary:hover { background: #a5ffff; }
+#bros-print #arrow { padding: 2px 14px; border-color: #5bd6dc; background: #1c3d4e; }
+#bros-print #arrow label { font-size: 22px; color: #94ffff; font-weight: bold; }
+#bros-print #arrow:disabled { border-color: #52657b; background: #152235; }
+#bros-print #arrow:disabled label { color: #90a6bd; }
+#bros-print button:focus, #bros-print entry:focus { box-shadow: inset 0 0 0 2px white; }
+#bros-print entry placeholder { color: #b3c3d9; }
+#bros-print #quiet { background: transparent; border-color: transparent; }
+#bros-print #quiet label { color: #b2c4d8; }
+#bros-print #quiet:hover label, #bros-print spinner { color: #63f6f5; }
+#bros-print #home { background: #152235; border: 1px solid #449da9; border-radius: 8px; padding: 14px; }

@@ -1,4 +1,6 @@
-# HyprBro baseline Noctalia configuration.
+# Shared BrOS Noctalia baseline
+# minus personal bits (local/* bar widgets, the swash screenshot editor, ui_scale 1.2) and minus the weather widget:
+# BrOS sends nothing unless you ask (owner, 2026-12-13), so weather is something a person adds, not a default.
 # bro install writes it to ~/.config/noctalia/config.toml only when you have none; the topshelf
 # component takes the bar over later.
 
@@ -18,7 +20,7 @@ radius_bottom_right = 12
 radius_top_left = 0
 radius_top_right = 0
 scale = 1.10
-start = [ "launcher", "clock", "weather", "spacer_1", "group:g1" ]
+start = [ "launcher", "clock", "spacer_1", "group:g1" ]
 thickness = 35
 
     [[bar.default.capsule_group]]

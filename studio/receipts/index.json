@@ -3,16 +3,16 @@
     "page": "boombox",
     "method": "owner-pcm-window-v1",
     "captures": {
-      "r2-1280x720-sound-evidence.json": "becd6031e8779166d90e0ccf2815e888425ef7a233b82cfdce0d059ae75ed836",
-      "r2-900x600-sound-evidence.json": "edb31989c82071b1d17ad69905a4365df657da3bb66017249195f0d8bcb7cdd2"
+      "r2-1280x720-sound-evidence.json": "c1448871f15ac3ccf0243b3159c15a046d5b8325b0e7801be0a5eb49a3755af1",
+      "r2-900x600-sound-evidence.json": "764d46ded3d7d80cf46bafb8e4b823bb77634b3de56747248c540ba29260532c"
     }
   },
   {
     "method": "boombox-control-window-v1",
     "page": "boombox",
     "captures": {
-      "r2-1280x720-sound-controls.json": "7561b9be180f0940fed0e9bfc3d2316529a8ade14cb507b0e2eb02b379a5c4cd",
-      "r2-900x600-sound-controls.json": "e225baab5607bf90af474a08a8f6afedaf8c4ce2bbbb3de09b35eb49b13e6c78"
+      "r2-1280x720-sound-controls.json": "c35d7c4de9deb5a0fe9d3d2c0eaf4589fdc09a98e2d04892d7a9118d06d72bea",
+      "r2-900x600-sound-controls.json": "16b5b6b189de1c555ffa7a539f58b6513d5bd13aa5a63a7b4c71940e895a457e"
     }
   },
   {

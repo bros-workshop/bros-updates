@@ -1,0 +1,269 @@
+{
+ "name": "umbrella_stow",
+ "_doc": "The code rain has cleared: he looks up past the rim (a clear glance with the head tipping back a touch), holds it a beat, then the umbrella closes and slides down behind his head toward his mitten, where it is simply gone; the arm, already following the grip, lowers straight to his pose. Overlay starting from the held umbrella.",
+ "base": "quarter",
+ "stage": "host",
+ "duration": 1.25,
+ "overlay": {
+  "in": 0.0,
+  "out": 0.25
+ },
+ "props": [
+  {
+   "prop": "umbrella",
+   "attach": "hand_n",
+   "layer": "back",
+   "from": 0.0,
+   "to": 0.82,
+   "params": {
+    "shaft": 63,
+    "radius": 38,
+    "tilt": -25,
+    "dome": 0.62,
+    "part": "shaft"
+   },
+   "params_keys": {
+    "open": [
+     [
+      0.34,
+      1.0
+     ],
+     [
+      0.54,
+      0.15
+     ]
+    ],
+    "shaft": [
+     [
+      0.38,
+      63
+     ],
+     [
+      0.6,
+      32
+     ]
+    ],
+    "tilt": [
+     [
+      0.38,
+      -25
+     ],
+     [
+      0.6,
+      10
+     ]
+    ],
+    "_pop": [
+     [
+      0.66,
+      1.0
+     ],
+     [
+      0.8,
+      0.0
+     ]
+    ]
+   }
+  },
+  {
+   "prop": "umbrella",
+   "attach": "hand_n",
+   "layer": "front",
+   "from": 0.0,
+   "to": 0.82,
+   "overflow": true,
+   "params": {
+    "shaft": 63,
+    "radius": 38,
+    "tilt": -25,
+    "dome": 0.62,
+    "part": "canopy"
+   },
+   "params_keys": {
+    "open": [
+     [
+      0.34,
+      1.0
+     ],
+     [
+      0.54,
+      0.15
+     ]
+    ],
+    "shaft": [
+     [
+      0.38,
+      63
+     ],
+     [
+      0.6,
+      32
+     ]
+    ],
+    "tilt": [
+     [
+      0.38,
+      -25
+     ],
+     [
+      0.6,
+      10
+     ]
+    ],
+    "_pop": [
+     [
+      0.66,
+      1.0
+     ],
+     [
+      0.8,
+      0.0
+     ]
+    ]
+   }
+  }
+ ],
+ "strip": [
+  0.0,
+  0.14,
+  0.34,
+  0.45,
+  0.56,
+  0.66,
+  0.8,
+  0.95,
+  1.1,
+  1.25
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n": [
+     23.32,
+     20.73
+    ],
+    "ik_hand_n_w": 1.0,
+    "ik_hand_n_bend": 1,
+    "arm_n": 102,
+    "elbow_n": 1.6,
+    "gaze_x": 0.3,
+    "gaze_y": -0.1,
+    "lid": 0.3,
+    "head": 0
+   }
+  },
+  {
+   "t": 0.14,
+   "ease": "out",
+   "set": {
+    "gaze_x": 0.2,
+    "gaze_y": 1.0,
+    "head": -7,
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 0.32,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.2,
+    "gaze_y": 1.0,
+    "head": -7
+   }
+  },
+  {
+   "t": 0.6,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.3,
+    "gaze_y": 0.0,
+    "head": 0,
+    "lid": 0.2
+   }
+  },
+  {
+   "t": 0.64,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n": [
+     23.32,
+     20.73
+    ]
+   }
+  },
+  {
+   "t": 0.715,
+   "ease": "hold",
+   "set": {
+    "ik_hand_n_bend": 1
+   }
+  },
+  {
+   "t": 0.72,
+   "ease": "hold",
+   "set": {
+    "ik_hand_n_bend": -1
+   }
+  },
+  {
+   "t": 0.8,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 1.0
+   }
+  },
+  {
+   "t": 0.82,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n": [
+     17.27,
+     11.23
+    ]
+   }
+  },
+  {
+   "t": 0.82,
+   "ease": "inout",
+   "set": {
+    "arm_n": 43.7,
+    "elbow_n": 66.2
+   }
+  },
+  {
+   "t": 0.86,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 0.0
+   }
+  },
+  {
+   "t": 1.08,
+   "ease": "inout",
+   "set": {
+    "arm_n": 12,
+    "elbow_n": 26
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.14,
+   "name": "look_up"
+  },
+  {
+   "t": 0.34,
+   "name": "umbrella_closes"
+  },
+  {
+   "t": 0.8,
+   "name": "umbrella_away",
+   "event": "prop_away",
+   "data": {
+    "prop": "umbrella"
+   }
+  }
+ ]
+}

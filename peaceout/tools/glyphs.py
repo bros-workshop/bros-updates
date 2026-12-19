@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build peaceout/assets/glyphs.png: the power-menu icon atlas.
 
-Five glyphs come from Fit's icon set (fit/icons/glyphs.py: power, reboot, logout, moon, padlock), three are
-drawn here in the same style (firmware chip, other OS window, boot menu). Each cell is 192x192; channels are
+Five glyphs come from Fit's icon set (fit/icons/glyphs.py: power, reboot, logout, moon, padlock), four are
+drawn here in the same style (firmware chip, other OS window, boot menu, soft restart). Each cell is 192x192; channels are
 masks, not colors: R = main paint, G = accent paint, A = coverage. The menu tints them (main -> fg, accent ->
 the item's ring hue). Needs rsvg-convert. Usage: tools/glyphs.py [OUT.png]
 """
@@ -41,8 +41,14 @@ def bootmenu(c):
             f'<path d="M58,114 L78,128 L58,142 Z" fill="{c["a"]}" stroke="{c["a"]}" stroke-width="8" stroke-linejoin="round"/>')
 
 
+def soft(c):
+    return (f'<path d="M67 115a63 63 0 0 1 111-26l10 15m0-33v33h-33 M189 141a63 63 0 0 1-111 26l-10-15m0 33v-33h33" '
+            f'fill="none" stroke="{c["g"]}" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>'
+            f'<circle cx="128" cy="128" r="14" fill="{c["a"]}"/>')
+
+
 ORDER = [("shutdown", G.power), ("reboot", G.reboot), ("logout", G.logout), ("sleep", G.moon),
-         ("lock", G.padlock), ("firmware", chip), ("windows", window), ("bootmenu", bootmenu)]
+         ("lock", G.padlock), ("firmware", chip), ("windows", window), ("bootmenu", bootmenu), ("soft", soft)]
 
 
 def main():

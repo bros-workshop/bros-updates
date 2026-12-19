@@ -1,0 +1,842 @@
+"""Focused desktop interruption, contact and tile checks. Use the offscreen figure.so."""
+import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+from dataclasses import replace
+from io import BytesIO
+from math import ceil
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import actor
+import desktop
+import moves
+import terrain
+from figure import beats, pastimes, Renderer
+from figure.heads import MATERIALS
+
+
+def window():
+    return terrain.World({"id": 1, "name": "fixture", "scale": 1}, [], [], (0, 0, 1280, 720),
+                         {"windows": [], "focus": 0}, actor.bounds(72), None)
+
+
+def setup(name, folder, reduced=False):
+    s = desktop.Session(Mock(), Path(folder))
+    s.motion_mode = "reduced" if reduced else "normal"
+    s.world = window()
+    c = s.contact = terrain.Contact(1, 1080, 716, "overlay", -1)
+    end = c
+    if name == "plunge":
+        c = s.contact = replace(c, y=260)
+    if name in {"sidestep", "scoot", "tuck"}:
+        end = replace(c, x=1060 if name != "tuck" else 150)
+    s.start(name, c, end, 100)
+    return s
+
+
+class Motions(unittest.TestCase):
+    def test_unpack_waits_for_empty_hands_and_never_catches_up(self):
+        from figure import camp, furnish
+        stay, routine = furnish.Stay(), camp.Routine()
+        self.assertFalse(stay.begin(1000, routine))
+        stay.started = 120
+        for i, threshold in enumerate(furnish.TIMES):
+            now = 120+threshold
+            self.assertFalse(stay.begin(now-.001, routine))
+            routine.current = ("read", "play")
+            self.assertFalse(stay.begin(now, routine))
+            routine.current, routine.leave = ("read", "away"), "feet"
+            self.assertTrue(stay.begin(now, routine))
+            self.assertEqual(stay.unpack, "feet")
+            self.assertEqual(stay.stage, i)
+            self.assertFalse(stay.begin(now, routine))
+            self.assertEqual(furnish.scene(i, stay.unpack, 9), (i, 36))
+            self.assertEqual(furnish.scene(i, stay.unpack, 25), (i+1, 36))
+            stay.finish(now+4)
+            self.assertEqual(stay.stage, i+1)
+            if stay.stage >= furnish.CHAIR:
+                self.assertEqual(stay.lounge, "feet")
+                self.assertFalse(stay.begin(now+200, routine))
+                stay.finish(now+8)
+        self.assertFalse(stay.begin(1e6, routine))
+        stay = furnish.Stay()
+        stay.started = 0
+        self.assertTrue(stay.begin(3600, routine))
+        stay.finish(3604)
+        self.assertFalse(stay.begin(3638.999, routine))
+        self.assertTrue(stay.begin(3639, routine))
+
+    def test_chair_handoffs_preserve_the_grip_and_return_to_the_same_support(self):
+        from figure import camp, furnish
+        body = moves.pose("camp_sit")
+        for support in camp.REST:
+            for item in (furnish.CHAIR, furnish.LAMP, furnish.WINDOW):
+                self.assertEqual(furnish.frame(item, 1, support), camp.REST[support] or (0, None))
+                end = furnish.seated(body, furnish.frame(item, 35, support))
+                first = furnish.seated(body, furnish.relax_frame(support, 0))
+                self.assertAlmostEqual(end["_camp"][0][5], first["_camp"][0][5], delta=.1)
+                self.assertEqual(furnish.relax_frame(support, 36), camp.REST[support] or (0, None))
+        for phrase in ("take", "slow", "hold", "aside", "play", "pocket"):
+            for step in range(36):
+                key = furnish.scroll_frame(phrase, step)
+                if key[0] != "chair_phone":
+                    continue
+                seated = furnish.chair_phone(body, *key[1:])
+                v = seated["_camp"][0]
+                self.assertEqual(v[12:14], [-11, 23])
+                if not seated["_props"]:
+                    self.assertEqual(key[1], "lift")
+                    self.assertLessEqual(key[2], 5)
+                    continue
+                phone, = seated["_props"]
+                x, y = phone["at"]
+                self.assertAlmostEqual(x-v[63], 5, delta=1e-5)
+                self.assertAlmostEqual(v[59], max(26, y-2), delta=1e-5)
+                if key[1] == "lift":
+                    self.assertAlmostEqual(y-phone["params"]["_lip"], 28)
+                else:
+                    original = camp.perform(body, ("phone", *key[1:]))
+                    self.assertEqual(original["_props"][0]["params"], phone["params"])
+
+    def test_window_owns_a_whole_scroll_even_without_a_phone_in_the_queue(self):
+        from figure import camp, furnish
+        for support in camp.REST:
+            stay = furnish.Stay()
+            stay.stage, stay.unpack = furnish.LAMP, support
+            stay.finish(600)
+            keys = []
+            for i in range(9):
+                self.assertEqual(stay.lounge, support)
+                keys.append([stay.lounge_frame(t) for t in range(36)])
+                stay.finish(604+4*i)
+            self.assertFalse(stay.lounge)
+            self.assertEqual(keys[0][0], ("recline", 0, 0))
+            self.assertIn(("recline", 5, 0), keys[0])
+            lift = [k for k in keys[0] if k[0] == "chair_phone"]
+            self.assertEqual([k[2] for k in lift[:16]], list(range(1, 17)))
+            self.assertIn(("chair_phone", "play", 3), keys[1])
+            self.assertIn(("chair_phone", "aside", 7), keys[3])
+            self.assertEqual(keys[5][:16], lift[:16][::-1])
+            self.assertTrue(all(k[0] == "cushion" for k in keys[6]+keys[7]))
+            self.assertIn(("rise", 5, 0), keys[8])
+            self.assertEqual(keys[8][-1], camp.rest_key(support, "knees", 1))
+            self.assertLessEqual(len(set(sum(keys, []))), 70)
+            stay.sit_back(support)
+            stay.finish(650)
+            for i in range(100):
+                stay.finish(654+4*i, keep_seat=True)
+                self.assertEqual(stay.lounge_frame(12), ("cushion", 4, 0))
+            stay.interrupt()
+            self.assertFalse(stay.phrases)
+            self.assertIsNone(stay.lounge)
+
+    def test_finished_room_keeps_the_seat_between_hobbies(self):
+        from figure import camp, furnish
+        routine = camp.Routine()
+        stay = furnish.Stay()
+        stay.stage, stay.unpack = furnish.LAMP, "sit"
+        stay.finish(600, camped=True)
+        self.assertNotIn("rise", stay.phrases)
+        for step in range(36):
+            self.assertEqual(furnish.chair_frame(routine, step)[0], "cushion")
+        for name in camp.ACTIVITIES:
+            routine.current = name, "take"
+            into = [furnish.chair_frame(routine, t) for t in range(1, 36)]
+            routine.current = name, "away"
+            out = [furnish.chair_frame(routine, t) for t in range(1, 36)]
+            if name == "phone":
+                self.assertEqual(into[-1], out[0])
+                self.assertEqual([k[2] for k in out[:16]], list(range(16, 0, -1)))
+                self.assertFalse(any(k[0] == "rise" for k in into+out))
+                self.assertEqual(out[-1], ("recline", 0, 0))
+            else:
+                self.assertEqual(into[0], ("cushion", 0, 0))
+                self.assertEqual(out[28][0], "rise")
+                self.assertEqual(out[-1], ("cushion", 0, 0))
+                self.assertEqual(into[6], camp.REST[camp.CONTACTS[name][0]])
+
+    def test_burger_meets_chin_then_keeps_a_bite_out(self):
+        from figure import furnish
+        body = moves.pose("camp_sit")
+        v = furnish.pose(body, furnish.LUNCH, 20)["_camp"][0]
+        x, y = furnish.burger_at(20)
+        self.assertLess(abs(x+44-6-v[4]), 6)
+        self.assertAlmostEqual(y+10, v[5]-v[6], delta=4)
+        self.assertAlmostEqual(v[63], x+44+6)
+        self.assertEqual(v[11], 0)
+        self.assertGreater(furnish.pose(body, furnish.LUNCH, 22)["_camp"][0][84], .55)
+        # Count bun pixels above the lettuce on both sides of the bite.
+        for facing in (-1, 1):
+            def crown(t):
+                tile = furnish.layer((144, 136), 96, 1, facing, "fire", False, furnish.LUNCH, t)
+                pixels = bytes(tile.get_data())
+                return sum(pixels[row*tile.get_stride()+4*(72+facing*x)+3] > 127
+                           for row in range(84, 94) for x in range(27, 55))
+            self.assertLess(crown(36), .65*crown(15))
+
+    def test_furniture_tracks_a_berth_without_new_poses_or_wakeups(self):
+        from bruddy_settings import DEFAULTS
+        from figure import furnish
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        s = desktop.Session(Mock(), folder)
+        self.addCleanup(s.renderer.close)
+        s.child, s.surface_visible = Mock(), True
+        s.mount = lambda p, plane: tuple(round(v) for v in terrain.box(p, *s.world.canvas)[:2])
+        clock = self.enterContext(patch.object(desktop.time, "monotonic", return_value=100))
+        w = window()
+        cfg = dict(DEFAULTS, height=72, getting_around="quick")
+
+        def follow(box=(0, 0, 1120, 720), pointer=(300, 340), **changes):
+            return desktop.follow_geometry(s, w.monitor, box, [], w.bounds, w.canvas, pointer, {},
+                                           cfg | changes, "full-send", clock.return_value)
+
+        c = follow()
+        s.tick()
+        clock.return_value += furnish.TIMES[0]
+        s.tick()
+        self.assertEqual(s.stay.unpack, "sit")
+        for _ in range(35):
+            clock.return_value = s.breath_at
+            s.tick()
+        self.assertEqual(s.stay.stage, 1)
+        self.assertTrue(s.requested.startswith("+"))
+        self.assertIsNone(s.deadline)
+        tile, frame = s.furniture, s.frame
+        sent = s.child.stdin.write.call_count
+        for _ in range(30):
+            follow()
+        self.assertEqual(s.child.stdin.write.call_count, sent)
+        for box in ((1, 5, 1120, 680), (40, 14, 900, 540), (0, 0, 1120, 720)):
+            self.assertEqual(follow(box).gutter, "upper")
+            self.assertEqual(s.stay.started, 100)
+            self.assertIsNone(s.animation)
+            self.assertEqual(s.frame, frame)
+            self.assertEqual(s.furniture, tile)
+        s.speech = Mock(active=True)
+        s.tick()
+        self.assertIsNone(s.breath_at)
+        self.assertEqual(s.stay.stage, 1)
+        s.speech = None
+        follow(pointer=(c.x, c.y-30))
+        self.assertIsNone(s.stay.started)
+        self.assertIsNone(s.furniture)
+        s.child, s.surface_visible = Mock(), True
+        clock.return_value += 1
+        lower = follow()
+        self.assertEqual(lower.gutter, "lower")
+        clock.return_value += 2
+        s.tick()
+        self.assertEqual(s.stay.stage, 0)
+        self.assertEqual(follow((5, 8, 950, 560)).gutter, "lower")
+        self.assertIsNone(s.animation)
+        s.stay.stage, s.stay.unpack = furnish.LAMP, "sit"
+        s.stay.finish(clock.return_value)
+        s.breath_step = 33
+        s.rest()
+        self.assertEqual(s.tile_key(33), ("chair_phone", "lift", 15))
+        follow(motion="reduced")
+        s.tick()
+        self.assertIsNone(s.breath_at)
+        self.assertIsNone(s.stay.started)
+        self.assertFalse(s.requested.startswith("+"))
+        follow(idle_moments="off")
+        self.assertIsNone(s.stay.started)
+
+    def test_room_support_and_occlusion(self):
+        from bruddy_settings import DEFAULTS
+        s = desktop.Session(Mock(), Path(self.enterContext(TemporaryDirectory())))
+        self.addCleanup(s.renderer.close)
+        s.mount = Mock(return_value=(746, 301))
+        s.child, s.surface_visible = Mock(), True
+        w = window()
+        cfg = dict(DEFAULTS, height=72, getting_around="quick")
+        c = terrain.Contact(1, 800, 400, "overlay", -1, camp=True, home="room")
+
+        def follow(at, box):
+            snap = {"focus": at.window, "windows": [{"id": at.window, "box": box}]}
+            s.follow(w.monitor, [at], [], w.bounds, snap, {}, cfg, "full-send")
+
+        follow(c, w.bounds)
+        s.stay.stage = 6
+        s.rest()
+        self.assertTrue(s.requested.startswith("+"))
+        s.menu = ((terrain.box(c.point, *w.canvas),), None)
+        s.rest()
+        self.assertFalse(s.requested.startswith("+"))
+        s.menu = (), None
+        follow(replace(c, x=780, y=430), (-20, 30, 1280, 720))
+        self.assertEqual(s.stay.stage, 6)
+        follow(replace(c, x=300), w.bounds)
+        self.assertEqual(s.stay.stage, 0)
+        s.stay.stage = 4
+        follow(c, w.bounds)
+        self.assertEqual(s.stay.stage, 0)
+        s.stay.stage = 3
+        follow(replace(c, window=2), w.bounds)
+        self.assertEqual(s.stay.stage, 0)
+        follow(replace(c, home="rail"), w.bounds)
+        self.assertIsNone(s.stay.started)
+
+    def test_furnishings_stay_inside_the_existing_tile(self):
+        from figure import furnish
+        for h in (48, 51, 63, 72, 96):
+            for density, facing, compact in ((1, -1, True), (1, 1, False), (2, 1, False)):
+                size = tuple(x*density for x in actor.bounds(h))
+                for stage in range(1, len(furnish.TIMES)+1):
+                    for tick in (*range(10, 26), 36):
+                        layer = furnish.layer(size, h, density, facing, "fire", compact, stage, tick)
+                        pixels, stride = bytes(layer.get_data()), layer.get_stride()
+                        border = pixels[3:stride:4]+pixels[3::stride]+pixels[stride-1::stride]+pixels[-stride+3::4]
+                        self.assertFalse(any(border), (h, stage, tick))
+
+    def test_camp_rotation_and_quiet_intervals(self):
+        from figure import camp
+        for on_ac in (True, False):
+            available = camp.ACTIVITIES if on_ac else camp.QUIET_ACTIVITIES
+            routine = camp.Routine()
+            order = []
+            for _ in range(3):
+                seen = set()
+                for _ in available:
+                    routine.queue.clear()
+                    routine.plan(on_ac)
+                    sequence = list(routine.queue)
+                    name, first = sequence[0]
+                    self.assertEqual(first, "take")
+                    self.assertNotIn(name, seen)
+                    self.assertNotEqual(name, order[-1] if order else None)
+                    seen.add(name)
+                    order.append(name)
+                    end = sequence.index((name, "away"))
+                    self.assertIn(end+1, range(13, 20) if on_ac else range(8, 12))
+                    self.assertTrue(all(beat[0] == name for beat in sequence[:end]))
+                    if on_ac and None not in sequence:
+                        self.assertIn(sequence[end+1][0], (*camp.RESTS, "ponder"))
+                        self.assertGreaterEqual(len(sequence[end+1:]), 4)
+                    else:
+                        self.assertGreaterEqual(sequence.count(None), 3 if on_ac else 9)
+                    self.assertIsNone(camp.frame(name, "take", 1))
+                    self.assertIsNone(camp.frame(name, "away", 36))
+                    for phrase in ("play", "aside", "hold"):
+                        key = camp.frame(name, "take", 36)
+                        self.assertEqual(camp.frame(name, phrase, 1), key)
+                        self.assertEqual(camp.frame(name, phrase, 36), key)
+                        self.assertEqual(camp.frame(name, "away", 1), key)
+                self.assertEqual(seen, set(available))
+
+    def test_camp_handoffs_and_rare_beats(self):
+        import random
+        from figure import camp
+        rng = random.Random(227)
+        seen, keys = set(), set()
+        with (patch.object(camp.secrets, "choice", rng.choice),
+              patch.object(camp.secrets, "randbelow", rng.randrange)):
+            routine = camp.Routine()
+            previous = None
+            for _ in range(1800):
+                routine.next_breath(True)
+                self.assertEqual(previous, routine.tile(1))
+                previous = routine.tile(0)
+                if not routine.current:
+                    continue
+                name, phase = routine.current
+                if phase in camp.RARE.values():
+                    self.assertEqual(camp.RARE[name], phase)
+                    seen.add(phase)
+                if phase == "away" and routine.queue and routine.queue[0]:
+                    self.assertIsNotNone(previous)
+                for step in range(36):
+                    key = routine.tile(step)
+                    if key and key not in keys:
+                        keys.add(key)
+                        camp.perform(moves.pose("camp_sit"), key)
+        self.assertEqual(seen, set(camp.RARE.values()))
+        # The previous version drew 294 unique frames over a long AC visit.
+        self.assertLessEqual(len(keys)+12, 294)
+
+    def test_camp_does_not_occupy_motion_or_delay_speech(self):
+        from figure import camp
+        s = desktop.Session(Mock(), Path(self.enterContext(TemporaryDirectory())))
+        self.addCleanup(s.renderer.close)
+        s.world = window()
+        s.mount = Mock(return_value=(1158, 57))
+        s.child = Mock()
+        s.surface_visible = True
+        c = s.contact = terrain.Contact(1, 1212, 156, "overlay", -1, camp=True)
+        s.prepare_rest(10)
+        seated = s.requested
+        with patch.object(desktop.time, "monotonic", return_value=10) as clock:
+            s.tick()
+            for _ in range(2*desktop.BREATH_FRAMES+17):
+                clock.return_value = s.breath_at
+                s.tick()
+            self.assertIn(s.camp.current[0], camp.ACTIVITIES)
+            self.assertNotEqual(s.requested, seated)
+            self.assertIsNone(s.animation)
+            s.speech = Mock(active=True)
+            clock.return_value += .12
+            s.tick()
+            self.assertIsNone(s.breath_at)
+            self.assertIsNone(s.camp.current)
+            self.assertEqual(s.requested, seated)
+            s.speech = None
+            for name in camp.ACTIVITIES:
+                s.camp.current = (name, "play")
+                s.breath_step = 15
+                s.rest()
+                self.assertNotEqual(s.requested, seated)
+                self.assertFalse(s.clips.joints[67])
+                s.start("notice", c, c, clock.return_value)
+                self.assertIsNone(s.camp.current)
+                self.assertEqual(s.deadline, clock.return_value)
+                s.prepare_rest(clock.return_value)
+            for option, value in (("motion_mode", "reduced"), ("level", "chill"), ("idle_enabled", False)):
+                previous = getattr(s, option)
+                setattr(s, option, value)
+                s.tick()
+                self.assertIsNone(s.breath_at)
+                setattr(s, option, previous)
+            for home in ("rail", "bar", "room"):
+                s.contact = replace(c, home=home)
+                self.assertEqual(s.camp_room(), home == "room")
+
+    def test_camp_pickups_and_landings(self):
+        from figure import camp
+
+        def pose(name, phrase, step):
+            return camp.perform(moves.pose("camp_sit"), camp.frame(name, phrase, step))
+
+        for name in ("read", "phone", "handheld", "snack", "tune"):
+            for phase, steps in (("take", range(3, 17)), ("away", range(22, 8, -1))):
+                items = [item for step in steps for item in pose(name, phase, step).get("_props", ())
+                         if item["layer"] == "front"]
+                self.assertTrue(items)
+                self.assertTrue(all("_pop" not in item["params"] for item in items))
+                self.assertLess(items[0]["at"][1], 0)
+                self.assertGreater(items[-1]["at"][1], 0)
+                self.assertEqual(items[0]["params"].get("scale"), items[-1]["params"].get("scale"))
+
+        def joints(name, phrase, step):
+            return pose(name, phrase, step)["_camp"][0]
+
+        crouch = joints("handheld", "take", 10)
+        upright = joints("handheld", "take", 16)
+        self.assertGreater(crouch[4], upright[4]+8)
+        self.assertGreater(joints("handheld", "take", 14)[5], upright[5]+2)
+        self.assertEqual(crouch[32:34], upright[32:34])
+        self.assertEqual(crouch[52:54], upright[52:54])
+        bob = [joints("hover", "aside", i) for i in range(1, 37)]
+        self.assertGreaterEqual(min(min(v[33], v[53]) for v in bob), 16)
+        self.assertGreater(max(v[5] for v in bob)-min(v[5] for v in bob), 4)
+        self.assertEqual(joints("hover", "away", 15)[33], 5)
+        self.assertLess(joints("hover", "away", 16)[13], 17)
+        play = [joints("sack", "play", i) for i in range(1, 22)]
+        self.assertTrue(65 <= max(v[69] for v in play) <= 80)
+        self.assertGreater(play[7][10], .3)
+        self.assertLess(play[7][43], -32)
+        self.assertGreater(joints("sack", "miss", 13)[68], 50)
+        self.assertEqual(joints("sack", "miss", 13)[69], 9)
+        for i in (4, 12):
+            tap = joints("sack", "play", i)
+            self.assertLess(abs(tap[68]-tap[52]-8), 2)
+            self.assertLess(abs(tap[69]-tap[70]-tap[53]-5), 2)
+            self.assertLess(joints("sack", "play", i+1)[13], tap[13])
+
+    def test_camp_props_fit_the_gutter(self):
+        from figure import camp
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+        for name in camp.ROUTINES:
+            for body, more in (("house", False), ("skater", False), ("skater", True)):
+                for i, head in enumerate(MATERIALS):
+                    for build, phrase, step in ((0, "take", 16), (50, "play", 15), (100, "aside", 12)):
+                        pose = camp.perform(moves.pose("camp_sit"), camp.frame(name, phrase, step))
+                        image = actor.render({}, (64, 72, 80)[i % 3], pose, renderer=renderer,
+                                             look=(body, head, more, build), facing=(-1)**i,
+                                             sample=("mapped", .65, 0), backdrop=.94 if i % 2 else .12)
+                        self.assertTrue(renderer.handle)
+                        data, stride = bytes(image.get_data()), image.get_stride()
+                        self.assertFalse(any(data[3:stride:4]+data[3::stride]+data[stride-1::stride]),
+                                         (name, body, head, build))
+                        self.assertTrue(any(data[3::4]))
+
+    def test_camp_is_seated_even_without_a_ledge(self):
+        from figure import packet
+        for name in ("camp_return", "camp_idle"):
+            body, _ = moves.desktop_travel(name, .3, (200, 300), (200, 300), 72)
+            for build in (0, 50, 100):
+                v = packet(body, actor.rig.solve(body, moves.BODY), ("mapped", 0, 0), 0, .75, "Skater", build)
+                self.assertLess(v[13], 7)
+                self.assertGreater(v[29]-v[13], 20)
+                for i in (24, 44):
+                    self.assertAlmostEqual(v[i+15], .57*v[21], places=5)
+                    self.assertLess(v[i+19], v[12]-10)
+
+    def test_divider_support_stays_put_as_the_legs_swing(self):
+        from figure import packet
+        for body in ("House", "Skater"):
+            for build in (0, 50, 100):
+                frames = []
+                for phase in (0, .25, .75, 1):
+                    pose = {"_beat": ("rail_sit", 1.84, {}), "_breath": (phase, False)}
+                    v = packet(pose, None, ("mapped", 0, 19), 0, .75, body, build)
+                    for i in (24, 44):
+                        self.assertAlmostEqual(v[i+15], v[21]*.57, places=5)
+                        self.assertAlmostEqual(v[i+5], v[20]*.89, places=5)
+                        self.assertLess(v[i+9], 0)
+                    frames.append(v[32])
+                self.assertEqual(frames[0], frames[-1])
+                self.assertGreater(abs(frames[1]-frames[2]), 16)
+
+    def test_three_exits(self):
+        with TemporaryDirectory() as folder:
+            for name in sorted(beats.DURATION.keys()-{"settle"}):
+                for reason in ("soft", "quick", "gone"):
+                    with self.subTest(name=name, reason=reason):
+                        s = setup(name, folder)
+                        m = s.animation
+                        now = 100+.47*m.duration
+                        body, point, facing = s.scene_motion(m, now)
+                        s.last_picture = body, point, facing
+                        s.clips.joints = beats.sample(*body["_beat"], 0, .75)[:] if "_bead" not in body else None
+                        s.clips.interrupt(s, now, reason)
+                        if reason == "gone":
+                            self.assertIsNone(s.animation)
+                            self.assertIsNone(s.deadline)
+                            self.assertEqual(s.frame, 0)
+                        elif reason == "quick":
+                            self.assertEqual(s.animation.name, "tuck")
+                            self.assertLessEqual(s.animation.clip["fold"], .15)
+                            self.assertEqual(s.animation.start.point, point)
+                        elif name == "plunge":
+                            self.assertIs(s.animation, m)
+                        else:
+                            self.assertEqual(s.animation.name, "settle")
+                            self.assertLessEqual(s.animation.duration, .6)
+
+    def test_no_frames_held_or_hidden(self):
+        with TemporaryDirectory() as folder:
+            s = setup("floor_sit", folder)
+            s.draw = Mock()
+            with patch.object(desktop.time, "monotonic", return_value=102):
+                s.tick()
+            s.draw.assert_called_once()
+            with patch.object(desktop.time, "monotonic", return_value=102.02):
+                s.tick()
+            s.draw.assert_called_once()
+            s.start("shoe", s.contact, s.contact, 103)
+            s.child = Mock(stdout=BytesIO(b"hidden\n"))
+            s.surface_event()
+            s.tick()
+            self.assertTrue(s.suppressed)
+            self.assertIsNone(s.deadline)
+            s.draw.assert_called_once()
+
+    def test_reduced_motion(self):
+        with TemporaryDirectory() as folder:
+            for name in beats.DURATION:
+                s = setup(name, folder, True)
+                if name in pastimes.LENGTH:
+                    self.assertIsNone(s.animation)
+                else:
+                    self.assertLessEqual(s.animation.duration, .15)
+                if name == "dim":
+                    self.assertAlmostEqual(s.clips.light, 2/3)
+
+    def test_rim_and_gravity(self):
+        opt = dict(variant=1, facing=1, target=-1, direction=1, via=((190, 717), (640, 717)))
+        a, b = (190, 710), (640, 220)
+        duration = beats.plan("tuck", a, b, 72, opt)
+        for i in range(101):
+            body = {}
+            t = .55+(duration-1.05)*i/101
+            (x, y), _ = beats.place("tuck", t, opt, a, b, 72, window().bounds, body)
+            dx, dy = body["_bead"][0]
+            self.assertTrue(abs(x+dx-190) < .01 or abs(y+dy+3-717) < .01 or abs(x+dx-640) < .01)
+        for h in (1, 100, 400, 800, 2200):
+            self.assertAlmostEqual(beats.gravity(beats.fall_time(h)), h)
+        self.assertAlmostEqual(beats.gravity(4)-beats.gravity(3), 520)
+
+    def test_travel_light_at_screen_edges_and_on_reroute(self):
+        with TemporaryDirectory() as folder:
+            s = setup("tuck", folder)
+            m = s.animation
+            now = m.began+.47*m.duration
+            body, point, facing = s.scene_motion(m, now)
+            s.last_picture = body, point, facing
+            c = replace(m.start, x=point[0], y=point[1])
+            s.start("tuck", c, m.start, now)
+            after, anchor, _ = s.scene_motion(s.animation, now)
+            self.assertEqual(after["_bead"][0], body["_bead"][0])
+            self.assertEqual(anchor, point)
+        for height in (64, 72, 80):
+            opt = dict(facing=1, target=-1, direction=1, via=((0, 0), (1280, 0)))
+            a, b = (0, 720), (1280, 720)
+            duration = beats.plan("tuck", a, b, height, opt)
+            for i in range(80):
+                body = moves.pose("neutral")
+                t = .55+(duration-1.05)*i/80
+                beats.place("tuck", t, opt, a, b, height, window().bounds, body)
+                image = actor.render({}, height, body, look=("house", tuple(MATERIALS)[i % len(MATERIALS)], False))
+                data, stride = bytes(image.get_data()), image.get_stride()
+                self.assertFalse(any(data[3:stride:4]+data[3::stride]+data[stride-1::stride]+data[-stride+3::4]),
+                                 (height, t, body["_bead"]))
+
+    def test_grip_and_peek(self):
+        for name in ("peek_over", "peek_under", "peek_around"):
+            for u in (0, .2, .56, .85, 1):
+                opt = dict(reveal=u, edge=name)
+                pose = beats.sample(name, u, opt, 0, .75)
+                duck = beats.sample("duck", u, opt, 0, .75)
+                self.assertEqual(pose[:], duck[:])
+        for u in (0, .1, .34, .5, .75, 1):
+            up = beats.sample("edge_pull_up", u, dict(reveal=u), 0, .75)
+            down = beats.sample("edge_climb_down", u, dict(reveal=1-u), 0, .75)
+            self.assertEqual(up[:], down[:])
+            if u <= .5:
+                self.assertAlmostEqual(up[39], 48*(1-u)+1.7, places=4)
+                self.assertAlmostEqual(up[59], up[39], places=4)
+
+    def test_interrupted_board_and_night_clock(self):
+        with TemporaryDirectory() as folder:
+            s = setup("kickturn", folder)
+            body, point, facing = s.scene_motion(s.animation, 101.1)
+            s.last_picture = body, point, facing
+            s.clips.joints = beats.sample(*body["_beat"], 0, .75)[:]
+            s.world.shell.append((900, 640, 45, 70))
+            s.clips.preflight(s, 101.1)
+            self.assertEqual(s.animation.name, "tuck")
+            self.assertIn("_sparks", s.scene_motion(s.animation, 101.12)[0])
+            self.assertFalse(s.clips.can_play(s, 699.99))
+            self.assertTrue(s.clips.can_play(s, 700))
+            s = setup("floor_sit", folder, reduced=True)
+            with patch("figure.clips.time.localtime") as clock:
+                clock.return_value = Mock(tm_hour=23, tm_min=21, tm_sec=0)
+                s.clips.schedule(s, 100)
+                self.assertAlmostEqual(s.renderer.dimming, 2/3)
+                self.assertEqual(s.deadline, 100+7*3600+39*60)
+                clock.return_value = Mock(tm_hour=7, tm_min=0, tm_sec=0)
+                s.clips.schedule(s, s.deadline)
+                self.assertEqual(s.renderer.dimming, 0)
+
+    def test_geometry_rechecks_the_seam(self):
+        with TemporaryDirectory() as folder:
+            s = setup("floor_sit", folder)
+            s.contact = replace(s.contact, x=560)
+            s.world.snapshot["windows"] = [dict(box=(8, 44, 628, 668)), dict(box=(644, 44, 628, 668))]
+            s.clips.seam = s.clips.split(s)
+            self.assertTrue(s.clips.play(s, "last_inch", 102))
+            self.assertEqual(s.animation.clip["destination"], 644-30*.75)
+            s.world.snapshot["windows"].pop()
+            s.clips.preflight(s, 103)
+            self.assertEqual(s.animation.name, "tuck")
+
+    def test_breath_keeps_feet_and_grips_for_every_head(self):
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+        for body, more in (("house", False), ("skater", False), ("skater", True)):
+            for head in MATERIALS:
+                with self.subTest(body=body, head=head, more=more):
+                    poses = [dict(moves.pose("neutral"), _breath=(amount, False),
+                                  _beat=("peek_around", .38, dict(reveal=1, look=(0, 0), inset=12)))
+                             for amount in (0, .4)]
+                    frames = [bytes(actor.render({}, 72, p, renderer=renderer, look=(body, head, more),
+                                                 sample=("mapped", 0, 0)).get_data()) for p in poses]
+                    self.assertTrue(frames[0] != frames[1])
+                    a, b = (p["_joints"] for p in poses)
+                    self.assertGreater(b[5], a[5])
+                    for i in (24, 44):
+                        self.assertEqual(a[i:i+12], b[i:i+12])
+                        self.assertEqual((a[i+15], a[i+19]), (b[i+15], b[i+19]))
+
+    def test_breath_travel_at_desktop_size(self):
+        for shift in (False, True):
+            frames = []
+            for step in range(desktop.BREATH_FRAMES):
+                v = beats.pose(0, 0, 0, .75)
+                beats.breathe(v, step/desktop.BREATH_FRAMES, shift, standing=True, free=True)
+                frames.append(v)
+            def travel(i):
+                return .75*(max(v[i] for v in frames)-min(v[i] for v in frames))
+            for i in (37, 57):
+                self.assertTrue(4 <= travel(i) <= 6)
+            self.assertGreater(max(range(len(frames)), key=lambda i: frames[i][5]),
+                               max(range(len(frames)), key=lambda i: frames[i][37]))
+            self.assertEqual(bool(travel(12)), shift)
+            for i in (32, 33, 52, 53):
+                self.assertEqual(travel(i), 0)
+
+    def test_stretch_opens_free_hands_but_keeps_a_bezel_grip(self):
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+        for leaning in (True, False):
+            pose = moves.pose("neutral" if leaning else "camp_sit")
+            if leaning:
+                pose["_beat"] = ("peek_around", .38, dict(reveal=1, look=(-1, -1), inset=12))
+            def joints(move, step):
+                pose["_idle"] = beats.idle_pose(move, step)
+                actor.render({}, 72, pose, renderer=renderer, look=("skater", "aurora", False), sample=("mapped", 0, 0))
+                return pose["_joints"]
+            normal, wide = joints("stretch", 1), joints("stretch", 5)
+            if leaning:
+                for i in (39, 43, 59, 63):
+                    self.assertEqual(normal[i], wide[i])
+                self.assertGreaterEqual(joints("lookout", 7)[10], -.4)
+            else:
+                self.assertGreater(abs(wide[43]-wide[63]), 60)
+
+    def test_idle_gestures_stay_inside_the_tile(self):
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+        for body, more in (("house", False), ("skater", False), ("skater", True)):
+            for head in MATERIALS:
+                for name, step in (("lookout", 3), ("lookout", 7), ("stretch", 6), ("nod", 5)):
+                    pose = dict(moves.pose("neutral"), _idle=beats.idle_pose(name, step), _breath=(step/12, False))
+                    image = actor.render({}, 72, pose, renderer=renderer, look=(body, head, more),
+                                         sample=("idle", 0, 0))
+                    self.assertTrue(renderer.handle)
+                    data, stride = bytes(image.get_data()), image.get_stride()
+                    self.assertEqual(max(data[3:stride:4] + data[3::stride] + data[stride-1::stride]), 0,
+                                     (body, more, head, name, step))
+
+    def test_head_clocks(self):
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+
+        def still(head, t, reduced=False, pose="standing"):
+            image = actor.render({}, 72, pose, renderer=renderer, sample=("mapped", t, 0),
+                                 look=("house", head, False, 50, reduced))
+            self.assertTrue(renderer.handle)
+            return bytes(image.get_data())
+
+        for head in MATERIALS:
+            self.assertNotEqual(still(head, 0), still(head, 0, pose="sleep"), head)
+        for head in ("zalgo", "hackerman"):
+            self.assertNotEqual(still(head, 0), still(head, 1.85), head)
+            self.assertTrue(still(head, 0, True) == still(head, 1.85, True), head)
+            self.assertTrue(still(head, 0, True, "sleep") == still(head, 1.85, True, "sleep"), head)
+        self.assertTrue(still("zalgo", 0, pose="sleep") == still("zalgo", 1.85, pose="sleep"))
+
+        # Only two slow columns continue through dozing. The mirrorball rests.
+        def changed(pose):
+            frames = [still("hackerman", t, pose=pose) for t in (0, .5, 1, 1.5, 2)]
+            return sum(a != b for before, after in zip(frames, frames[1:])
+                       for a, b in zip(before, after))
+
+        drops = changed("sleep")
+        self.assertGreater(drops, 0)
+        self.assertLess(drops, changed("standing") // 4)
+
+    def test_head_build_contacts_and_quick(self):
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+        for body in ("house", "skater"):
+            for build in (0, 50, 100):
+                for head in MATERIALS:
+                    for backdrop in (.12, .94):
+                        for name in ("peek_over", "edge_pull_up", "edge_climb_down", "board", "kickturn", "tuck"):
+                            opt = dict(variant=0, facing=1, target=1, direction=1, quick=True)
+                            duration = beats.plan(name, (200, 140), (224, 714), 72, opt) if name in beats.DURATION else 1.
+                            times = {"tuck": (.07, duration-.23), "board": (.86, 3.2)}.get(name, (.38*duration, .73*duration))
+                            for t in times:
+                                pose = moves.pose("neutral")
+                                if name != "board":
+                                    pose["_beat"] = (name, t, dict(opt, reveal=t/duration))
+                                image = actor.render({}, 72, pose, facing=1 if backdrop < .5 else -1,
+                                                     renderer=renderer, look=(body, head, False, build),
+                                                     sample=("board" if name == "board" else "mapped", t, 0),
+                                                     backdrop=backdrop)
+                                self.assertTrue(renderer.handle)
+                                data, stride = bytes(image.get_data()), image.get_stride()
+                                self.assertFalse(any(data[3:stride:4]+data[3::stride]+data[stride-1::stride]),
+                                                 (body, build, head, backdrop, name, t))
+
+    def test_tile_png_preserves_premultiplied_edges(self):
+        import cairo
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+        renderer.open()
+        # Exercise every valid color/alpha pair and both transparent and solid pixels.
+        data = bytearray()
+        for a in range(256):
+            for c in range(256):
+                data.extend((min(c, a), a // 2, max(0, a-c), a))
+        tile = cairo.ImageSurface.create_for_data(data, cairo.FORMAT_ARGB32, 256, 256)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "tile.png"
+            renderer.save_tile(tile, path)
+            decoded = cairo.ImageSurface.create_from_png(str(path))
+            self.assertEqual(bytes(decoded.get_data()), bytes(data))
+
+    def test_bezel(self):
+        import cairo
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+        width, height = actor.bounds(72)
+
+        def column(scale, facing, reveal, inset):
+            pose = moves.pose("neutral")
+            pose["_beat"] = ("peek_around", reveal*.38,
+                             dict(inset=10/.75, reveal=reveal, look=(1, 0)))
+            image = actor.render({}, 72, pose, ceil(scale), facing=facing,
+                                 offset_x=facing*(inset-width/2), renderer=renderer,
+                                 look=("house", "fire", False), sample=("mapped", 0, 0))
+            self.assertTrue(renderer.handle)
+            # Match the Wayland client's resampling of the worker's PNG.
+            w, h = ceil(width*scale), ceil(height*scale)
+            buffer = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+            ctx = cairo.Context(buffer)
+            ctx.scale(w/image.get_width(), h/image.get_height())
+            ctx.set_source_surface(image)
+            ctx.paint()
+            x = round(inset*scale)
+            if facing < 0:
+                x = w-1-x
+            return bytes(buffer.get_data())[4*x+3::buffer.get_stride()]
+
+        for scale in (1, 1.25, 1.5):
+            for facing in (-1, 1):
+                for reveal in (.4, 1.):
+                    # Shift the same pose into the tile to find rows crossing the bezel.
+                    reference = column(scale, facing, reveal, 12)
+                    edge = column(scale, facing, reveal, 0)
+                    crossing = [a for a, b in zip(edge, reference) if b >= 250]
+                    self.assertTrue(crossing, (scale, facing, reveal))
+                    self.assertGreaterEqual(min(crossing), 245, (scale, facing, reveal))
+
+    def test_no_tile_cut(self):
+        renderer = Renderer()
+        frames = 0
+        for body, more in (("house", False), ("skater", False), ("skater", True)):
+            for head in MATERIALS:
+                for name in sorted(beats.DURATION.keys() | beats.edges.NAMES | {"board"}):
+                    opt = dict(variant=0, facing=1, target=1, direction=1)
+                    if name in beats.DURATION:
+                        duration = beats.plan(name, (200, 140), (224, 714), 72, opt)
+                    else:
+                        duration = 7.1 if name == "board" else 1.
+                    count = 43 if name in ("kickturn", "board") else 9
+                    for i in range(count):
+                        t = duration*i/(count-1)
+                        h = (64, 72, 80)[i%3]
+                        pose = moves.pose("neutral")
+                        if name != "board":
+                            pose["_beat"] = (name, t, dict(opt, reveal=i/(count-1)) if name in beats.edges.NAMES else opt)
+                        image = actor.render({}, h, pose, facing=1 if i%2 else -1,
+                                             renderer=renderer, look=(body, head, more),
+                                             sample=("board" if name == "board" else "mapped", t, 0),
+                                             backdrop=.12 if i%2 else .94)
+                        self.assertTrue(renderer.handle, "build the offscreen renderer for this check")
+                        data, stride = bytes(image.get_data()), image.get_stride()
+                        maximum = max(max(data[3:stride:4]), max(data[3::stride]), max(data[stride-1::stride]))
+                        self.assertEqual(maximum, 0, (body, more, head, name, h, t, maximum))
+                        frames += 1
+        print(f"{frames} native-size frames with transparent top and sides")
+        renderer.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

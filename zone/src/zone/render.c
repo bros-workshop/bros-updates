@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "../../../showoff/tools/film_frame.h"
 
 // synthetic desktop: deck-ish gradient wallpaper, a bar, three windows with "text"
 static uint8_t *synth_desktop(int W, int H) {
@@ -94,7 +95,7 @@ int zone_render_main(int argc, char **argv) {
         nt = (int)(sizeof def / sizeof *def);
         memcpy(times, def, sizeof def);
     }
-    mkdir(out, 0755);
+    if (strcmp(out, ":film:")) mkdir(out, 0755);
 
     struct bro_app app = {0};
     if (!bro_egl_init(&app, true)) {
@@ -142,6 +143,19 @@ int zone_render_main(int argc, char **argv) {
         fprintf(stderr, "render: view init failed\n");
         return 1;
     }
+    if (!strcmp(out, ":film:")) {
+        struct film_frame film = {0};
+        if (iw != W || ih != H || !film_open(&film, W, H)) return 1;
+        double t, prior = 0;
+        while (film_time(&t)) {
+            ops->draw(&c, &v, t, fmin(1./30, t-prior));
+            prior = t;
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo.fb);
+            film_publish(&film, desktop);
+        }
+        return 0;
+    }
+
     double tmax = 0;
     for (int i = 0; i < nt; i++)
         if (times[i] > tmax) tmax = times[i];

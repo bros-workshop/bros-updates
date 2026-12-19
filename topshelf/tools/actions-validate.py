@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""actions-validate.py RUNTIME LOG [STDOUT] - check the actions the Top Shelf panels would run against the real machine,
+"""actions-validate.py [--audio-only] RUNTIME LOG [STDOUT] - check the actions the Top Shelf panels would run against the real machine,
 without running any of them.
 
 Input: the test bed's Noctalia log after test/actions-check.sh pressed every control with the "real" probe (the
@@ -13,6 +13,10 @@ For each logged argv:
   setsid ...       the Wi-Fi Hop opens a terminal with the bound Roam request
   noctalia msg ...  the command exists in `noctalia msg --help` and the argument count fits its usage line
   playerctl / sh    the tool exists (Peace Out's sh -c launcher is the power button's own, checked elsewhere)
+  bro mixer ...     the Mixer panel and the bar's volume capsule: an allowed verb with its allowed flags, the app,
+                    device or temporary-move ID named in `bro mixer state --json` right now (read-only), the value in
+                    range (a level 0 to 150, on/off/toggle, a duration the mixer accepts); `--json` always
+--audio-only: only the audio actions were pressed (the Mixer bed), so the Wi-Fi password check is not required.
 The panel loads the test password from a fixture. Any trace of it in the logs fails the test before replay.
 Names and SSIDs are redacted in the output (privacy: the real networks around the machine).
 Read-only: every command this script runs is a query or nmcli --offline.
@@ -74,6 +78,77 @@ def noctalia_cmds():
     return cmds
 
 
+def mixer_state(bro):
+    r = run([bro, "mixer", "state", "--json"])
+    try:
+        st = json.loads(r.stdout)
+    except ValueError:
+        return None
+    return st if isinstance(st, dict) and "apps" in st else None
+
+
+MIXER_VERBS = {"app-volume": "level", "app-mute": "onoff", "volume": "level", "mute": "onoff", "default": "default",
+               "move": "move", "back": "back"}
+DURATION = re.compile(r"^for \d+ (minutes?|hours?)$")
+
+
+def check_mixer(a, cache):
+    """One `bro mixer ...` argv from the panel or the capsule. Returns (verdict, why)."""
+    words = list(a[2:])
+    if "--json" not in words:
+        return False, "the panel must ask for the verified --json reply"
+    words.remove("--json")
+    recording = "--recording" in words
+    if recording:
+        words.remove("--recording")
+    verb, rest = (words[0], words[1:]) if words else ("", [])
+    form = MIXER_VERBS.get(verb)
+    if form is None:
+        return False, f"bro mixer has no panel action '{verb}'"
+    if recording and verb not in ("app-volume", "app-mute", "move"):
+        return False, f"--recording does not apply to '{verb}'"
+    if "st" not in cache:
+        cache["st"] = mixer_state(a[0])
+    st = cache["st"]
+    if st is None:
+        return False, "bro mixer state --json did not answer"
+    apps = {x.get("app_key") for x in st.get("apps", [])}
+    devs = {d.get("name"): d.get("kind") for d in st.get("devices", [])}
+    ids = {o.get("id") for o in st.get("overrides", [])}
+    if form == "level":
+        if len(rest) != 2 or not (rest[1].isdigit() and 0 <= int(rest[1]) <= 150 or rest[1] in ("up", "down")):
+            if not (len(rest) == 3 and rest[1] in ("up", "down") and rest[2].isdigit() and 1 <= int(rest[2]) <= 150):
+                return False, "level must be 0 to 150, or up/down with a step"
+        target = rest[0]
+        ok = target in apps if verb == "app-volume" else (target == "default" or target in devs)
+        return ok, "" if ok else "no such app or device in the graph"
+    if form == "onoff":
+        if len(rest) != 2 or rest[1] not in ("on", "off", "toggle"):
+            return False, "mute takes on, off or toggle"
+        target = rest[0]
+        ok = target in apps if verb == "app-mute" else (target == "default" or target in devs)
+        return ok, "" if ok else "no such app or device in the graph"
+    if form == "default":
+        ok = len(rest) == 2 and rest[0] in ("output", "input") and devs.get(rest[1]) == rest[0]
+        return ok, "" if ok else "default needs output|input and a device of that kind"
+    if form == "move":
+        if len(rest) < 2 or rest[0] not in apps:
+            return False, "move needs a known app"
+        dest, tail = rest[1], " ".join(rest[2:])
+        want = "input" if recording else "output"
+        if dest == "default":
+            ok = tail == ""
+            return ok, "" if ok else "a timed move needs a device, not the default"
+        if devs.get(dest) != want:
+            return False, f"move needs an {want} device in the graph"
+        ok = tail == "" or bool(DURATION.match(tail))
+        return ok, "" if ok else "unexpected duration words"
+    if form == "back":
+        ok = len(rest) == 1 and rest[0] in ids
+        return ok, "" if ok else "no such temporary move"
+    return False, "unhandled"
+
+
 def check_logs(runtime, log_paths):
     fixture = Path(__file__).resolve().parents[1] / "plugin/assets/fixtures/wifi-test-password.json"
     secret = json.loads(fixture.read_text())
@@ -89,16 +164,21 @@ def check_logs(runtime, log_paths):
 
 
 def main():
-    runtime = Path(sys.argv[1])
-    lines = check_logs(runtime, sys.argv[2:])
+    argv = sys.argv[1:]
+    audio_only = argv[:1] == ["--audio-only"]
+    if audio_only:
+        argv = argv[1:]
+    runtime = Path(argv[0])
+    lines = check_logs(runtime, argv[1:])
     if lines is None:
         return 1
     if not lines:
         print("FAIL no logged actions (did the press-all run?)")
         return 1
     pcmds, sinks, sources, inputs = pactl_state()
-    names, uuids, ssids = nm_state()
+    names, uuids, ssids = (set(), set(), set()) if audio_only else nm_state()
     ncmds = noctalia_cmds()
+    mixer_cache = {}
     fake_uuid = re.compile(r"^0{8}-0{4}-4000-8000-0{11}[01]$")
     secured_join = False
     ok = bad = 0
@@ -183,6 +263,9 @@ def main():
                 req, opt, var = ncmds[cmd]
                 verdict = len(args) >= req and (var or len(args) <= req + opt)
                 why = "" if verdict else f"argument count {len(args)} vs usage {req}+{opt}"
+        elif len(a) > 1 and (a[0] == "bro" or a[0].endswith("/.local/bin/bro")) and a[1] == "mixer":
+            verdict, why = check_mixer(a, mixer_cache)
+            shown = " ".join(["bro"] + a[1:])
         elif a[0] in ("playerctl", "sh"):
             verdict = run(["sh", "-c", f"command -v {a[0]}"]).returncode == 0
             shown = a[0] + " ..."
@@ -191,7 +274,7 @@ def main():
         print(("ok   " if verdict else "FAIL ") + shown + (f"  [{why}]" if why and not verdict else ""))
         ok += verdict
         bad += not verdict
-    if not secured_join:
+    if not secured_join and not audio_only:
         print("FAIL the Wi-Fi password test never reached nmcli connection up with a private password file")
         bad += 1
     print(f"\nactions: {ok} valid, {bad} invalid ({len(lines)} logged, {len(seen)} distinct)")

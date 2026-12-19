@@ -7,8 +7,8 @@ PKGS     := wayland-client wayland-egl egl glesv2
 CFLAGS   ?= -O2 -g
 CFLAGS   += -Wall -Wextra -Wno-unused-parameter -std=gnu11 $(shell pkg-config --cflags $(PKGS)) -I$(O)proto
 LDLIBS   += $(shell pkg-config --libs $(PKGS)) -lm
-PROTO_C  := $(O)proto/wlr-layer-shell-unstable-v1-protocol.c $(O)proto/xdg-shell-protocol.c $(O)proto/viewporter-protocol.c
-PROTO_H  := $(O)proto/wlr-layer-shell-unstable-v1-client-protocol.h $(O)proto/xdg-shell-client-protocol.h $(O)proto/viewporter-client-protocol.h
+PROTO_C  := $(O)proto/wlr-layer-shell-unstable-v1-protocol.c $(O)proto/xdg-shell-protocol.c $(O)proto/viewporter-protocol.c $(O)proto/ext-idle-notify-v1-protocol.c
+PROTO_H  := $(O)proto/wlr-layer-shell-unstable-v1-client-protocol.h $(O)proto/xdg-shell-client-protocol.h $(O)proto/viewporter-client-protocol.h $(O)proto/ext-idle-notify-v1-client-protocol.h
 HYPRBRO_LIB ?= $(HOME)/.local/lib/hyprbro
 PREFIX   ?= $(HYPRBRO_LIB)/fluid
 TESTDIR  ?= $(or $(TMPDIR),/tmp)

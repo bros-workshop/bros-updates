@@ -103,10 +103,12 @@ doctor_session() {
     fi
     if bro_installed studio; then
         if [ -f "$HOME/.local/bin/bro" ] && [ -x "$HOME/.local/bin/bro" ] &&
-                [ -x "$HYPRBRO_ROOT/studio/bin/bro-studio" ] && [ -n "$qs" ]; then
-            add 0 shortcuts "The Studio launcher and Quickshell are available for Super+Shift+X."
+                [ -x "$HYPRBRO_ROOT/studio/bin/bro-studio" ] &&
+                [ -x "$HYPRBRO_ROOT/studio/bin/bro-toggles" ] &&
+                [ -x "$HYPRBRO_ROOT/studio/bin/bro-hardware" ] && [ -n "$qs" ]; then
+            add 0 shortcuts "Studio, Toggles and Hardware have their launchers and Quickshell."
         else
-            add 2 shortcuts "Super+Shift+X is missing a Studio launcher dependency. Run ~/.local/bin/bro install --only studio once bro is available."
+            add 2 shortcuts "A settings launcher or Quickshell is missing. Run ~/.local/bin/bro install --only studio once bro is available."
         fi
     fi
 }

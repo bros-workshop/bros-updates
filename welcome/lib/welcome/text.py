@@ -22,8 +22,10 @@ def main(st: dict) -> int:
     print("BrOS · Welcome (terminal). Enter = next, b = back, s = skip, u = put this chapter back, q = quit.\n")
     while 0 <= i < len(ids):
         cid = ids[i]
-        ch = model.resolve_chapter(cid, eng.st, data)
         eng.op_goto({"chapter": cid})
+        ch = eng.op_chapter({"chapter": cid})["chapter"]
+        if ch["hasMore"] and _ask(f"   {ch['title']} · More here? [y/N] ").lower() in ("y", "yes"):
+            ch = eng.op_chapter({"chapter": cid, "more": True})["chapter"]
         print(f"\n── {ch['kicker'] + ' · ' if ch['kicker'] else ''}{ch['title']}")
         print(f"   {ch['sub']}")
         opts = [o for o in ch["options"] if o["available"] and o["type"] != "action" and o["choices"]]
@@ -56,8 +58,16 @@ def main(st: dict) -> int:
         if ans == "b":
             i -= 1
             continue
-        state.mark(eng.st, cid, "skipped" if ans == "s" else "done")
-        state.save(eng.st)
-        i += 1
+        if cid == "done" and st["route"] == "quick" and eng.op_state({})["remainingFull"]:
+            if _ask("   Continue with the rest of Full? [y/N] ").lower() in ("y", "yes"):
+                eng.op_local({"key": "route", "value": "full"})
+                ids = state.route_ids(st, data)
+                i = ids.index(state.next_stop(st, data))
+                continue
+        eng.op_mark({"chapter": cid, "status": "skipped" if ans == "s" else "done"})
+        if cid == "done":
+            break
+        ids = state.route_ids(st, data)
+        i = ids.index(state.next_stop(st, data))
     print("\nYou're set. welcome home, bro.")
     return 0

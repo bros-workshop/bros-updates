@@ -1,0 +1,10 @@
+{
+    NAME "BrOS printer capabilities"
+    OPERATION Get-Printer-Attributes
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR language attributes-natural-language en
+    ATTR uri printer-uri $uri
+    ATTR keyword requested-attributes printer-uuid,printer-name,printer-make-and-model,printer-state,printer-state-reasons,printer-is-accepting-jobs,ipp-versions-supported,document-format-supported,operations-supported
+    STATUS successful-ok
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="432" viewBox="0 0 768 432">
+  <title>Quiet notifications for 25 minutes</title>
+  <defs>
+    <linearGradient id="pane" x2="1" y2="1">
+      <stop stop-color="#243851"/><stop offset=".6" stop-color="#142139"/><stop offset="1" stop-color="#101627"/>
+    </linearGradient>
+    <radialGradient id="shine">
+      <stop stop-color="#a89dff" stop-opacity=".22"/><stop offset="1" stop-color="#a89dff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x2="1" y2="1">
+      <stop stop-color="#dffaff"/><stop offset=".38" stop-color="#a89dff"/><stop offset="1" stop-color="#435984"/>
+    </linearGradient>
+  </defs>
+  <rect width="768" height="432" fill="url(#pane)"/>
+  <circle cx="167" cy="207" r="220" fill="url(#shine)"/>
+  <g transform="translate(167 206)" fill="none" stroke-linecap="round">
+    <circle r="100" stroke="#50658b" stroke-width="3"/>
+    <circle r="90" stroke="#e3f3ff" stroke-opacity=".5" stroke-dasharray="1 10.78" stroke-width="2"/>
+    <path d="M0 -100A100 100 0 1 1 -100 0" stroke="url(#edge)" stroke-width="6"/>
+    <circle cx="-100" cy="0" r="6" fill="#f2ffff"/>
+    <g stroke="#effbff" stroke-width="6" stroke-linejoin="round">
+      <path d="M-14 37q14 16 28 0M-38 21h76c-11-13-11-21-11-35a27 27 0 0 0-54 0c0 14 0 22-11 35ZM0-42v-6"/>
+      <path d="M-45-45l90 90" stroke="#26334e" stroke-width="17"/><path d="M-45-45l90 90"/>
+    </g>
+  </g>
+  <g font-family="DejaVu Sans, sans-serif">
+    <text x="316" y="135" fill="#a89dff" font-size="20" letter-spacing="2">DO NOT DISTURB</text>
+    <text x="314" y="202" fill="#f0f8ff" font-size="43" font-weight="600">25 minutes</text>
+    <text x="316" y="253" fill="#c5d7eb" font-size="24">Pause pop-ups and sounds.</text>
+    <text x="316" y="292" fill="#c5d7eb" font-size="24">Priority alerts still appear.</text>
+  </g>
+</svg>

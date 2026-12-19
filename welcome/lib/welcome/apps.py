@@ -219,3 +219,58 @@ def _stub_status() -> dict:
     return {"backend": backend_name(), "items": out, "total": total, "done": done,
             "progress": round(sum(v["progress"] for v in out.values() if v["state"] != "canceled") / total, 3) if total else 0,
             "steam": steam, "demo": backend_name() == "stub"}
+
+
+def _offer_wordcraft(message, *, install=False):
+    import gi
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import GLib, Gtk
+    loop = GLib.MainLoop()
+    dialog = Gtk.AlertDialog(message=message, buttons=["Open Pad", "Add WordCraft"] if install else ["Open Pad"],
+                             cancel_button=-1)
+    choice = None
+
+    def answered(source, result):
+        nonlocal choice
+        try:
+            choice = source.choose_finish(result)
+        except GLib.Error:
+            pass  # Dismissed without choosing.
+        loop.quit()
+
+    dialog.choose(None, None, answered)
+    loop.run()
+    return choice
+
+
+def open_wordcraft():
+    """Use Welcome's offline queue only after an explicit choice."""
+    import shutil
+    local = env.home() / ".local/bin/wordcraft"
+    executable = str(local) if local.is_file() and os.access(local, os.X_OK) else shutil.which("wordcraft")
+    if executable:
+        os.execl(executable, executable)
+    try:
+        available = backend_name() == "real" and _aq("catalog").get("wordcraft", {}).get("where") == "stick"
+    except (RuntimeError, ValueError):
+        available = False
+    if available:
+        choice = _offer_wordcraft("Add WordCraft from this computer and open it?", install=True)
+        if choice == 1:
+            try:
+                item = _aq("queue", "wordcraft")
+                deadline = time.monotonic() + 120
+                while time.monotonic() < deadline:
+                    state = item["items"]["wordcraft"]["state"]
+                    if state == "done":
+                        os.execl(local, str(local))
+                    if state not in ("queued", "installing"):
+                        break
+                    time.sleep(.5)
+                    item = _aq("status")
+            except (OSError, RuntimeError, ValueError, KeyError):
+                pass
+            choice = _offer_wordcraft("WordCraft didn’t open. Check the installation in Welcome.")
+        if choice != 0:
+            return 0
+    os.execlp("bro", "bro", "pad")

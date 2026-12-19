@@ -6,7 +6,7 @@ effects. Any key ends it.
 ![the reel](shots/01-reel-keyframes.webp)
 
 ```
-bro show off                     the whole reel, about 85 s
+bro show off                     the full film, 2 min 52 s
 bro show off --short             the quick cut (decks, effects, cube, Zalgo)
 bro show off --only decks,cube   just those acts (decks drip cube zone lock zalgo)
 bro show off --motion less       the calm cut for one show (--motion full: the opposite)
@@ -17,7 +17,20 @@ Sentences: `bro show off quick`, `bro flex my desktop`, `bro show me what you go
 `bro stop showing off`. Any other sentence that starts with "show" (`bro show me around`, `bro show off the plasma`)
 still goes to Lingo: `bro-show` hands it over.
 
-## The reel
+## The full film
+
+Bruddy introduces Super for the system, Alt for apps and Super+S for Studio. Big Bro wakes in his crystal.
+The music plays across the Decks, Arcade, Night Market and swipe unlock. Little Bro changes heads with
+each Deck, kicks a hacky sack and rides his longboard across the skate crew’s message window.
+
+The mixer draws at the display resolution. Each private desktop uses up to 1280 pixels across, and
+the offscreen previews use smaller surfaces to limit the amount of data read back from the GPU.
+A preview starts before its cue so the first frame can finish even with a cold shader cache.
+
+## The classic reel
+
+The quick cut, individual acts and less motion use the classic reel. It also plays if the full film’s
+media or mixer is unavailable.
 
 | act | what you see | made by |
 |---|---|---|
@@ -79,33 +92,22 @@ the effects it shows, for about a minute.
 | `lingo.toml` | catalog: commands, sentences, tips |
 | `test/` | `run.sh` (everything), `test_unit.py`, `stage_run.py` (one headless show + evidence), `host_run.py` (window path) |
 
-## The show's files: where they come from
+## Playing and releasing the film
 
-The new show's clips, score and light-bar data are too big for git. `assets.manifest` names every file with its
-size and sha256; `assets.release` pins ONE archive of exactly those files: its sha256, its size, and its URL, a
-release asset on the public update host (`https://github.com/bros-workshop/bros-updates/releases/download/<tag>/showoff-assets-<first 12 of sha256>.tar`).
-The tag there is the release the archive was first published with: a later release that does not change the show
-keeps the line, and nobody downloads it again.
+Installation and playback use the four files in `showoff/media/` directly. The manifest verifies their
+sizes and SHA-256 hashes. The original score, its light-bar spectrum and the wordmark stay intact. The only
+video is the silent eight-second boot sequence, which normally runs before a desktop exists. Bouncer, Zone,
+Arcade and Peace Out render offscreen on the film clock. Prism notifications and the characters run in the
+private Deck stages. No separate download is needed. Missing or damaged media selects the classic reel.
 
-`hooks/install` (user level) puts the files in `~/.local/share/hyprbro/showoff/`, first from an archive at hand
-(`HYPRBRO_SHOWOFF_ARCHIVE`, `showoff/showoff-assets.tar` on a stick checkout, `~/.local/share/hyprbro/showoff-assets.tar`),
-else, last of all, by `showoff-assets fetch` (`lib/showoff/fetch.py`): https to github.com and GitHub's release-download
-hosts only, no other redirect; a 90 s stall timeout and no total-time limit; a partial download resumes from
-`~/.cache/hyprbro/showoff/download/`; the archive's size and sha256 are checked against the pin, then every file
-against the manifest as it unpacks. It prints "Getting the show's clips (75 MB)…", and on any failure one line ("The
-show's clips will arrive with the next update; the classic reel plays until then.") and the update goes on. The next
-`bro update` tries again, and so does `bro show off` (in the background, while the classic reel plays). Why the last
-try failed is in `~/.cache/hyprbro/showoff/download/last.txt`. Never with `HYPRBRO_NO_LIVE=1`, `HYPRBRO_DRY_RUN=1` or
-`HYPRBRO_SHOWOFF_NO_FETCH=1`; the tests use a `file:` URL and a loopback stub server
-(`HYPRBRO_SHOWOFF_FETCH_TEST_URL`, which accepts nothing else) and never the network.
-
-**A release that changes the show's files:** rewrite the manifest and pack (`showoff-assets manifest DIR`, then
-`showoff-assets pack DIR showoff-assets.tar`), name the archive `showoff-assets-<first 12 of its sha256>.tar`, write
-its sha256, size and URL (with the new release's tag) into `assets.release`, commit both, and upload the archive
-before the tag is pushed (docs/UPDATES.md, "Cut and test a release"). The one live today:
-
-    6c666ba05cdb08aaccc9c0fb0cb9f24a26b650e841230815fc12403efedb185d  78602240 bytes (75 MB)
-    https://github.com/bros-workshop/bros-updates/releases/download/v2026.12.0/showoff-assets-6c666ba05cdb.tar
+Older update and factory readers still use the compatibility attachment. When the media changes, run
+`showoff/bin/showoff-assets manifest showoff/media` and verify with `showoff/bin/showoff-assets check`.
+At release cut, before signing, run `showoff/bin/showoff-assets release "$tag" "$assets_dir"` with the
+approved tag and an existing publisher attachment directory. This packs the tracked files and replaces
+the pending RELEASE_TAG URL in `showoff/assets.release`. Commit the pin and manifest before qualification.
+Pass the same directory to the release builder with `--assets` so it verifies and uploads the named tar
+with the release. The pending URL cannot pass release validation. Keep the published pin for later
+releases with unchanged media.
 
 ## Testing
 
@@ -122,10 +124,13 @@ canary, and a check that nothing appears outside `~/.cache/hyprbro/showoff`. Com
 The film's score is code (`film/score.py` and its `score_*.py` modules: composition, arrangement, sound) and needs
 numpy and scipy, which the system does not ship. Make a virtual environment once, anywhere outside the repo:
 `python3 -m venv VENV --system-site-packages && VENV/bin/pip install scipy`. Then
-`nice -n 10 VENV/bin/python -I showoff/film/score.py OUTDIR --cue main --hook 5 [--events FILE]` writes
+`nice -n 10 VENV/bin/python -I showoff/film/score.py OUTDIR --cue main --hook 5 --no pass [--events FILE]` writes
 `score.wav`, `spectrum.json` and `form.json`; `film/score_check.py OUTDIR --shape main` checks it. Without scipy
 the score prints one line saying so. The show and `showoff/test/run.sh` do not need scipy: they play the rendered
 files.
+The beat sheet is read through `film/sheet.py` with Little Bro's switches as `shots.json` sets them; `--no pass` and
+`--with pass` (any of his pieces, comma separated) override them, so the 86-bar show (no pass) and the 92-bar one
+(with Little Bro's Pass) render from the same sources; `--shots FILE` scores a resolved sheet instead.
 The score has no voice: the places held open for one (a phrase end's hole, the bright thread before a drop) are
 left for the live show to fill with the user's own recorded take at run time.
 The score renders at A = 432 Hz with notes a few milliseconds off the grid ("by hands") and Hellfire in its metal

@@ -57,12 +57,13 @@ Rectangle {
         }
         return best
     }
-    // the plate covers the screen (an exact size maps 1:1 in device pixels); every kit rectangle goes through this
-    readonly property real kk: kz ? Math.max(width / kz.w, height / kz.h) : 1
-    readonly property real kox: kz ? (width - kz.w * kk) / 2 : 0
-    readonly property real koy: kz ? (height - kz.h * kk) / 2 : 0
-    function mx(x) { return kox + x * kk }
-    function my(y) { return koy + y * kk }
+    // A boot display can be wider than the installed kit. Keep the full height
+    // of both bands and the password field. Only the plate stretches sideways.
+    readonly property real kk: kz ? height / kz.h : 1
+    readonly property real kx: kz ? Math.max(width / kz.w, kk) : 1
+    readonly property real kox: kz ? (width - kz.w * kx) / 2 : 0
+    function mx(x) { return kox + x * kx }
+    function my(y) { return y * kk }
     function ml(v) { return v * kk }
     readonly property real u: kz ? kz.unit * kk : ss / 720                 // Bouncer's UI unit, in logical px
     readonly property real labelPx: Math.max(13, u * 11)                // labels: never below 13 px
@@ -72,7 +73,7 @@ Rectangle {
     readonly property real formRingScale: avatarR / ringR
     readonly property real dialIn: avatarR * 1.20
     readonly property real dialOut: avatarR * 1.38
-    readonly property var field: kz ? [mx(kz.field[0]), my(kz.field[1]), ml(kz.field[2]), ml(kz.field[3])] : [width * 0.3, height * 0.88, width * 0.4, ss * 0.05]
+    readonly property var field: kz ? [mx(kz.field[0]), my(kz.field[1]), kz.field[2] * kx, ml(kz.field[3])] : [width * 0.3, height * 0.88, width * 0.4, ss * 0.05]
 
     // ---------------------------------------------------------------- state
     property string phase: "boot"            // boot -> form -> leaving (-> form on failure)
@@ -114,7 +115,7 @@ Rectangle {
     function poke() { root.awake = root.ambient; if (root.ambient) idle.restart() }
 
     // ---------------------------------------------------------------- password gem state (bouncer/src/gems.h)
-    readonly property real gemStep: kz ? ml(kz.gems.step) : ss * 0.026
+    readonly property real gemStep: kz ? kz.gems.step * kx : ss * 0.026
     readonly property real gemScale: kz ? ml(kz.gems.radius) / num("gem_r", 10) : assetScale
     property real now: 0
     property real animUntil: 0
@@ -225,8 +226,8 @@ Rectangle {
         id: plate
         source: root.kz ? root.kz.plate : ""
         visible: status === Image.Ready
-        x: root.kox; y: root.koy
-        width: root.kz ? root.ml(root.kz.w) : root.width; height: root.kz ? root.ml(root.kz.h) : root.height
+        x: root.kox
+        width: root.kz ? root.kz.w * root.kx : root.width; height: root.height
         smooth: true; asynchronous: false; cache: false
         opacity: 0
     }
@@ -321,6 +322,14 @@ Rectangle {
         }
     }
 
+    // "auto" follows the computer's region, like the lock screen. Qt needs AM/PM in the format to count to 12.
+    function clockText(d) {
+        var f = cfg("clock_format", "auto")
+        if (f !== "auto") return Qt.formatTime(d, f)
+        return /ap/i.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? Qt.formatTime(d, "h:mm ap").replace(/[^0-9:]/g, "")
+                                                                      : Qt.formatTime(d, "HH:mm")
+    }
+
     // ---------------------------------------------------------------- the page (primary screen only)
     Item {
         id: ui
@@ -332,7 +341,7 @@ Rectangle {
         Item {
             id: clock
             visible: root.kz !== null
-            property string t: Qt.formatTime(new Date(), cfg("clock_format", "HH:mm"))
+            property string t: root.clockText(new Date())
             readonly property var g: root.kz ? root.kz.glyphs : null
             function adv(c) { return g && g.chars[c] ? g.chars[c].adv : 0 }
             readonly property real total: { var s = 0; for (var i = 0; i < t.length; i++) s += adv(t.charAt(i)); return s }
@@ -347,7 +356,8 @@ Rectangle {
                     readonly property var m: clock.g.chars[ch] || clock.g.chars["0"]
                     source: root.kz ? root.kz.slots[Math.min(index, 4)] : ""
                     sourceClipRect: Qt.rect(m.x, 0, m.w, clock.g.cellH)
-                    x: root.mx(clock.gx(index) - clock.g.pad); y: root.my(clock.box[1] + clock.box[3] / 2 - clock.g.cellH / 2)
+                    x: root.kz ? root.width / 2 + root.ml(clock.gx(index) - clock.g.pad - root.kz.w / 2) : 0
+                    y: root.my(clock.box[1] + clock.box[3] / 2 - clock.g.cellH / 2)
                     width: root.ml(m.w); height: root.ml(clock.g.cellH)
                     smooth: true
                 }
@@ -367,7 +377,7 @@ Rectangle {
         }
         Timer {
             interval: 1000; repeat: true; running: root.phase !== "leaving"
-            onTriggered: { var d = new Date(); clock.t = Qt.formatTime(d, cfg("clock_format", "HH:mm")); date.text = Qt.formatDate(d, cfg("date_format", "dddd  ·  MMMM d")) }
+            onTriggered: { var d = new Date(); clock.t = root.clockText(d); date.text = Qt.formatDate(d, cfg("date_format", "dddd  ·  MMMM d")) }
         }
 
         // the nameplate under the dial; with several users, chevrons either side (Left/Right on the plate too)
@@ -673,6 +683,7 @@ Rectangle {
 
             Image {   // one session: just the name of the OS, quietly
                 id: osMark
+                objectName: "osMark"
                 visible: root.choices.length < 2
                 source: "assets/wordmark.png"
                 smooth: true
@@ -806,22 +817,42 @@ Rectangle {
         PauseAnimation { duration: 500 }
         NumberAnimation { target: dial; property: "alarm"; to: 0; duration: 1500; easing.type: Easing.InOutSine }
     }
+    Text {
+        visible: root.phase === "leaving"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: root.height * 0.82
+        color: root.fg
+        font.family: root.fontUi
+        font.pixelSize: Math.max(16, root.u * 16)
+        width: root.width * 0.9
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: "Signing in…"
+    }
     Timer {
         id: loginTimer; interval: 30
         onTriggered: { loginWatchdog.restart(); sddm.login(root.userName, pw.text, root.sessionIndex) }
     }
     Timer {   // never strand the user on the bare ring: no answer from SDDM brings the page back
         id: loginWatchdog; interval: num("login_timeout_ms", 12000)
-        onTriggered: if (root.phase === "leaving") root.recover(cfg("timeout_text", "no answer. try again, BrOS."))
+        onTriggered: if (root.phase === "leaving") root.recover(cfg("timeout_text", "Sign-in is taking too long. Starting over."))
     }
     Timer {   // hold the keyframe a beat after the first frame, so the greeter visibly starts from the splash's frame
         id: startTimer; interval: num("hold_ms", 260)
         onTriggered: { root.phase = "form"; toForm.start() }
     }
     property bool firstFrame: false
+    property bool reportedFrame: false
     Connections {
         target: root.Window.window
-        function onFrameSwapped() { if (!root.firstFrame) { root.firstFrame = true; startTimer.start() } }
+        function onFrameSwapped() {
+            // The animation timeout below is not evidence of a drawn frame.
+            if (!root.reportedFrame) {
+                root.reportedFrame = true
+                console.info("bros-greeter-frame")
+            }
+            if (!root.firstFrame) { root.firstFrame = true; startTimer.start() }
+        }
     }
     Timer { interval: 3000; running: true; onTriggered: if (!root.firstFrame) { root.firstFrame = true; startTimer.start() } }
 
@@ -867,7 +898,7 @@ Rectangle {
             var notices = root.pamMessages.slice(0, -1)
                 .map(function (line) { return line.replace(/^\((.*)\)$/, "$1") })
                 .join("\n").trim()
-            root.recover(root.lockedOut ? "" : (notices || cfg("error_text", "nope. try again, BrOS.")))
+            root.recover(root.lockedOut ? "" : (notices || cfg("error_text", "That password didn’t work. Try again.")))
         }
         function onLoginSucceeded() { loginWatchdog.stop() }
     }

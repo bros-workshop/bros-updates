@@ -137,9 +137,11 @@ look_modes() {
     done
 }
 check_frames rainbow-login 6 30
-# A per-deck value wins over LongBoard's every-deck layer. Studio's explicit
-# cursor choice should replace it, just as the look and stance choices do.
+# A saved deck choice remains above Studio's every-deck setting.
 off "$ROOT/bin/bro" deck set cursor.animation still --no-apply
+studio set fit animation '"full"'
+[[ "$(current animation)" = still ]]
+off "$ROOT/bin/bro" deck unset cursor.animation --no-apply
 look_modes rainbow
 for look in brimstone neon; do
     studio set fit look "\"$look\""

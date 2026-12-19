@@ -60,7 +60,7 @@ WantedBy=multi-user.target
 RUNTIME = {
     **{f"core/lib/{name}.py": 0o644 for name in (
         "fixed_release", "fixed_release_adopter", "fixed_release_alpm", "fixed_release_trust",
-        "fixed_release_apply", "fixed_release_recovery", "promotion_recovery", "roles")},
+        "fixed_release_apply", "fixed_release_recovery", "promotion_recovery", "roles", "boot_identity")},
     "core/libexec/bro-fixed-release-bootstrap.py": 0o755,
     "core/libexec/bro-fixed-release.py": 0o755,
     "core/libexec/bro-fixed-release-recover.py": 0o755,
@@ -835,6 +835,8 @@ def prepare_authenticated(work):
     from fixed_release_apply import admit_generation, atomic, digest, exclusive, mismatch_report, owned, record, sync_dir
     from fixed_release_recovery import boot_evidence, snapshot_tree, stock_boot_checkpoint
 
+    from boot_identity import bind
+    bind()
     manifest = load_json(signed_blob(private, commit, MANIFEST, 65536))
     check(manifest["format"] == PROFILE_FORMAT and type(manifest["sequence"]) is int
           and manifest["sequence"] > 0 and ("minimum_base" not in manifest or manifest.get("root_hooks") is True),

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Toggles
+GenericName=System Settings
+Comment=Connect devices and manage sound, privacy and updates
+Keywords=Wi-Fi;Bluetooth;Audio;Volume;Caps Lock;Shortcuts;Hardware;
+Icon=preferences-system
+Exec=bro toggles
+Terminal=false
+Categories=Settings;System;

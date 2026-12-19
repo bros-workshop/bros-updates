@@ -2,29 +2,30 @@
 # defaults and ranges; fluid/test/adhd.sh compares them (fxbook --params). Design: fluid/shots/sunset-cruise-sketches/.
 name = "adhd"
 title = "ADHD"
-blurb = "a sliced sunset sits behind your pointer like a presenter's highlight; move and it stretches into level bars of sunset that slide home when you stop, and it sets before it goes idle"
+blurb = "A sliced sunset stretches with your pointer. Its bars fold home when you stop, then the sun rises and sets."
 decks = ["vaporwave"]
-cost = "≈0.4 ms GPU per frame at 1920x1080 while it moves (p95 under 0.8 ms on a fast swipe); nothing at rest (a still frame) and nothing once the sun has set"
-preview = "mouse-adhd"           # fluid/previews/<preview>.webp (loop) and .jpg (still)
+cost = "The longer the wake, the more work per frame. At rest the sun holds one frame between the last glimmer and sunset."
+preview = "mouse-adhd"
 groups = ["Sun", "Stretch", "Top half", "Screen", "Timing", "Colors"]
 
 [[param]]
 name = "style"
 group = "Stretch"
 label = "Style"
-help = "how the sun's slices stretch behind you"
+help = "How the four slices stretch behind you."
 type = "choice"
 default = "ribbon"
 choices = [
-  ["ribbon", "Ribbon", "each slice becomes a level staircase of steps: one stretched sun at any length"],
-  ["slices", "Slices", "the four slices as four long level slabs, joined by thin lines of light into one staircase"],
+  ["ribbon", "Ribbon", "Each slice stretches into a staircase of overlapping steps."],
+  ["slices", "Slices", "Four long bars linked by lines of light."],
+  ["freeway", "Freeway", "The bars turn to smoked glass with neon rails and a grid that narrows in the distance."],
 ]
 
 [[param]]
 name = "sun_size"
 group = "Sun"
 label = "Sun size"
-help = "how wide the resting sun is behind your pointer"
+help = "Width of the sun behind your pointer. A larger sun takes more work to draw."
 type = "num"
 default = 170
 min = 60
@@ -38,7 +39,7 @@ less = ["smaller", "down"]
 name = "stretch"
 group = "Stretch"
 label = "Stretch"
-help = "the longest the sun stretches behind a fast move, in sun widths (0 = it never stretches)"
+help = "Longest wake in sun widths. Zero keeps the sun round."
 type = "num"
 default = 4
 min = 0
@@ -52,7 +53,7 @@ less = ["shorter", "less", "down"]
 name = "lag"
 group = "Stretch"
 label = "Trail"
-help = "how much of your recent path the stretched sun covers, in seconds of movement"
+help = "How much of your recent path the sun follows at speed, in seconds."
 type = "num"
 default = 0.34
 min = 0.05
@@ -66,7 +67,7 @@ less = ["shorter", "less", "down"]
 name = "step_size"
 group = "Stretch"
 label = "Step length"
-help = "ribbon: how long each step of the staircase is, in sun radii (short steps look smooth, long steps look bold)"
+help = "Length of each step in sun radii for Ribbon and Freeway. Short steps are smoother and take more work."
 type = "num"
 default = 0.55
 min = 0.2
@@ -79,7 +80,7 @@ less = ["shorter", "finer", "down"]
 name = "slab_height"
 group = "Stretch"
 label = "Bar height"
-help = "how tall the stretched bars are"
+help = "Height of the bars in the wake."
 type = "num"
 default = 1
 min = 0.5
@@ -93,7 +94,7 @@ less = ["thinner", "down"]
 name = "ghost"
 group = "Stretch"
 label = "Linking light"
-help = "slices: the thin lines of light that join the four slabs into one staircase (0 = none)"
+help = "Brightness of the lines between bars in Slices. Zero turns them off."
 type = "num"
 default = 0.6
 min = 0
@@ -106,20 +107,21 @@ less = ["less", "fainter", "down"]
 name = "cap"
 group = "Top half"
 label = "Top half"
-help = "what the solid top half of the sun does while it stretches"
+help = "What appears in the top half of the sun."
 type = "choice"
 default = "glint"
 choices = [
-  ["glint", "Chrome glint", "a glint slides across it as you move, with a bright rim on its edge"],
-  ["scanlines", "Scanlines", "fine scanlines inside it"],
-  ["plain", "Plain", "solid sunset color only"],
+  ["glint", "Chrome glint", "A band of light travels over a bright chrome rim."],
+  ["scanlines", "Scanlines", "Fine horizontal lines give the sun a CRT texture."],
+  ["plain", "Plain", "Only the sunset gradient."],
+  ["skyline", "Skyline", "Two ridges and a neon skyline slide past one another as you turn."],
 ]
 
 [[param]]
 name = "taper"
 group = "Top half"
 label = "Taper"
-help = "how much the stretched top half narrows toward its end (0 = full height all the way)"
+help = "How much the top half narrows toward the end of the wake."
 type = "num"
 default = 0.15
 min = 0
@@ -132,7 +134,7 @@ less = ["less", "fuller", "down"]
 name = "glint"
 group = "Top half"
 label = "Glint"
-help = "how bright the chrome glint is"
+help = "Brightness of the moving reflection in Chrome glint and Skyline."
 type = "num"
 default = 0.8
 min = 0
@@ -145,7 +147,7 @@ less = ["dimmer", "less", "down"]
 name = "shift"
 group = "Screen"
 label = "Screen slip"
-help = "how far the screen slips sideways in rows between the stretched bars (0 = off)"
+help = "How far the screen slips sideways between the bars. Zero keeps it still."
 type = "num"
 default = 6.5
 min = 0
@@ -159,9 +161,9 @@ less = ["less", "gentler", "down"]
 name = "shift_windows"
 group = "Screen"
 label = "Slip over windows"
-help = "how much of the slip also bends your windows and the bar (0 = only the desktop behind them); your cursor always stays crisp"
+help = "How much of the slip reaches windows and the bar. At zero, only the wallpaper moves."
 type = "num"
-default = 1
+default = 0
 min = 0
 max = 1
 step = 0.05
@@ -172,7 +174,7 @@ less = ["less", "down"]
 name = "halo"
 group = "Sun"
 label = "Halo"
-help = "the warm light around the resting sun"
+help = "Light around the sun."
 type = "num"
 default = 0.3
 min = 0
@@ -185,7 +187,7 @@ less = ["less", "dimmer", "down"]
 name = "glow"
 group = "Sun"
 label = "Glow"
-help = "the glow off the sun and its bars"
+help = "Light spilling from the sun and its bars."
 type = "num"
 default = 0.32
 min = 0
@@ -198,7 +200,7 @@ less = ["less", "dimmer", "down"]
 name = "sink"
 group = "Sun"
 label = "Sink"
-help = "how far the sun dips toward its horizon while you move fast, in sun radii (0 = it stays up)"
+help = "How deep the sun dips at speed, in sun radii."
 type = "num"
 default = 0.4
 min = 0
@@ -211,7 +213,7 @@ less = ["less", "down"]
 name = "fold_back"
 group = "Timing"
 label = "Fold back"
-help = "seconds each bar takes to slide home after you stop (the far end goes first)"
+help = "Seconds each bar takes to slide home. The far end goes first."
 type = "num"
 default = 0.3
 min = 0.05
@@ -225,7 +227,7 @@ less = ["faster", "quicker", "down"]
 name = "rise"
 group = "Timing"
 label = "Rise"
-help = "seconds the sun takes to rise back up once everything is home"
+help = "Seconds the sun takes to rise after the bars fold home."
 type = "num"
 default = 0.6
 min = 0.1
@@ -239,7 +241,7 @@ less = ["faster", "quicker", "down"]
 name = "sunset"
 group = "Timing"
 label = "Sunset"
-help = "seconds the sun takes to set before the effect goes idle (0 = it just goes)"
+help = "Seconds the sun takes to set at idle. Zero hides it immediately at idle."
 type = "num"
 default = 1
 min = 0
@@ -253,7 +255,7 @@ less = ["faster", "shorter", "down"]
 name = "front"
 group = "Sun"
 label = "Over windows"
-help = "how strongly the sun shows in front of a window while your pointer is over one (0 = never; your cursor stays on top)"
+help = "Over windows, only the rim shows up to 0.55. Turn it higher to bring the whole sun forward. Zero keeps it behind windows."
 type = "num"
 default = 0.42
 min = 0
@@ -266,12 +268,80 @@ less = ["less", "fainter", "down"]
 name = "palette"
 group = "Colors"
 label = "Colors"
-help = "the sun's colors"
+help = "Colors of the sun and its wake."
 type = "choice"
 default = "deck"
 choices = [
-  ["deck", "Sunset", "the Vaporwave sun: yellow at the top through orange and pink to violet"],
-  ["rainbow", "Deck rainbow", "the rainbow of the deck you ride"],
+  ["deck", "Sunset", "Yellow through orange and pink to Vaporwave violet."],
+  ["rainbow", "Deck rainbow", "Use the rainbow of your current deck."],
+  ["midnight", "Midnight", "A hot pink sun with a violet and electric blue wake."],
+  ["lagoon", "Lagoon", "Lemon and turquoise over deep ocean blue."],
+]
+
+[[param]]
+name = "rim"
+group = "Sun"
+label = "Edge light"
+help = "How much light catches the cut edges of the sun and its bars."
+type = "num"
+default = 0.7
+min = 0
+max = 1
+step = 0.05
+more = ["more", "brighter", "up"]
+less = ["less", "dimmer", "down"]
+
+[[param]]
+name = "spread"
+group = "Stretch"
+label = "Spread"
+help = "How far the bars open apart as you pick up speed."
+type = "num"
+default = 0.35
+min = 0
+max = 1
+step = 0.05
+more = ["more", "wider", "up"]
+less = ["less", "closer", "down"]
+
+[[param]]
+name = "ripples"
+group = "Timing"
+label = "Ripples"
+help = "When to send a ripple across the horizon. Clicks use Outline. Chill skips ripples."
+type = "choice"
+default = "landings"
+choices = [
+  ["landings", "Landings", "A fast swipe sends out a ripple as the wake folds back."],
+  ["clicks", "Clicks", "A click sends a ripple across the horizon."],
+  ["both", "Both", "Ripple on clicks and at the end of fast swipes."],
+  ["off", "Off", "Keep the horizon still."],
+]
+
+[[param]]
+name = "glimmer"
+group = "Timing"
+label = "Glimmer"
+help = "Seconds a star travels along the rim after you stop. Longer keeps drawing more frames. Zero or Chill turns it off."
+type = "num"
+default = 0
+min = 0
+max = 5
+step = 0.1
+unit = "s"
+more = ["more", "longer", "up"]
+less = ["less", "shorter", "down"]
+
+[[param]]
+name = "motion"
+group = "Sun"
+label = "Motion"
+help = "Keep a steady highlight or let the sun stretch and settle."
+type = "choice"
+default = "full"
+choices = [
+  ["full", "Full", "Use the wake, screen slip and reflections you picked."],
+  ["steady", "Steady", "Only the sun follows you. It fades at idle without a wake, shimmer, slip or flash."],
 ]
 
 [[param]]
@@ -286,29 +356,52 @@ help = "the sun's and the wake's colors (bro writes them from [palettes])"
 colors = ["ffec8c", "ffbc60", "ff8a76", "ff58b0", "b44ef0", "ffec8c", "ffaa5a", "ff60aa", "c454ec", "7846dc"]
 [palettes.rainbow]
 colors = "rainbow"
+[palettes.midnight]
+colors = ["fff9af", "ff9e60", "ff3f97", "b21cff", "42ccff", "ffc751", "ff4d9d", "e338fd", "5550fe", "28efff"]
+[palettes.lagoon]
+colors = ["fffda6", "8bffdc", "13dfec", "266fff", "4424ba", "fffcb2", "39ffe3", "01b6ec", "4164ff", "6721c8"]
 
 # Named presets for Studio and `bro set mouse preset NAME`. Cruise = the defaults.
 [[preset]]
 name = "cruise"
 label = "Cruise"
-help = "the BrOS pick: a big sunset that stretches into level steps, a chrome glint, a gentle screen slip"
+help = "A chrome glint, stepped ribbons and a ripple as you land."
 pick = true
 settings = {}
 
 [[preset]]
 name = "presenter"
 label = "Presenter"
-help = "a calm highlight: the sun barely stretches, no screen slip, no glint"
+help = "A calm highlight with a short wake, a plain top and no screen slip."
 settings = { stretch = 1.5, shift = 0, cap = "plain", sink = 0.2, glow = 0.24, halo = 0.36 }
 
 [[preset]]
 name = "slices"
 label = "Slices"
-help = "four long level slabs joined by lines of light instead of the stepped ribbon, with fine scanlines in the top half"
+help = "Four bars linked by light under a sun with fine scanlines."
 settings = { style = "slices", cap = "scanlines" }
 
 [[preset]]
 name = "afterglow"
-label = "Afterglow"
-help = "everything up: a bigger sun, a long stretch, bold steps, more slip"
+label = "High Noon"
+preview = "adhd-preset-high-noon"
+help = "A bigger sun with a long wake, bold steps and a stronger screen slip."
 settings = { sun_size = 220, stretch = 6.5, step_size = 1.0, shift = 11, glow = 0.45, halo = 0.4, fold_back = 0.45 }
+
+[[preset]]
+name = "nightdrive"
+label = "Night Drive"
+help = "Slide past a neon skyline with a glass freeway behind you. Clicks and landings ripple across the horizon."
+settings = { style = "freeway", cap = "skyline", palette = "midnight", spread = 0.75, glow = 0.4, glimmer = 2, ripples = "both", shift = 4 }
+
+[[preset]]
+name = "poolside"
+label = "Poolside"
+help = "Four turquoise reflections on the water. Click for a ripple and watch a star trace the rim."
+settings = { style = "slices", palette = "lagoon", cap = "glint", ghost = 0.85, glow = 0.26, shift = 0, glimmer = 2.5, ripples = "clicks", spread = 0.55, sink = 0.15 }
+
+[[preset]]
+name = "daybreak"
+label = "Daybreak"
+help = "A steady sun with a cool skyline. It follows the pointer without stretching or bending the screen."
+settings = { motion = "steady", palette = "lagoon", cap = "skyline", sun_size = 135, halo = 0.2, rim = 0.85, front = 0.28 }

@@ -22,6 +22,8 @@ import ringart as ra  # noqa: E402
 from dropin_common import ALL_ACTS, hex_rgb, load_deck, panel_size  # noqa: E402
 
 TEXTS = {
+    "txt_slow_start": "BrOS needs a little more time to start.",
+    "txt_slow_stop": "BrOS is still closing everything.",
     "txt_shutdown": "peace out, BrOS.",
     "txt_reboot": "see you in a minute, BrOS.",
     "txt_updates": "installing updates. hang tight, BrOS.",

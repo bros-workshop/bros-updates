@@ -390,8 +390,18 @@ def recover_boot(state=STATE):
     publish_login(state, marker, ready=False)
     require(request_matches(desktop, marker), "The interrupted BrOS desktop update does not match its checkpoint.")
     if installed_commit(journal) == trial:
-        require(recover(marker["snapshot"], marker["uid"], predecessor=before,
-                        transition=(trial, marker["tag"])), "BrOS could not restore the system generation.")
+        import boot_identity
+        from fixed_release_apply import atomic
+        try:
+            require(recover(marker["snapshot"], marker["uid"], predecessor=before,
+                            transition=(trial, marker["tag"])), "BrOS could not restore the system generation.")
+        except boot_identity.Unavailable as exc:
+            # Leave promotion.json armed for the next boot. ExecStopPost
+            # publishes the generic failure separately.
+            message = ("Run bro doctor to confirm the new startup drive, then restart. BrOS will try again."
+                       if isinstance(exc, boot_identity.Changed) else str(exc))
+            atomic(LOGIN_ROOT / str(marker["uid"]) / "startup", message.encode(), 0o644)
+            raise
     else:
         require(installed_commit(journal) == marker["system_before"] and journal["phase"] in {"active", "restored"},
                 "The interrupted system update does not match its checkpoint.")

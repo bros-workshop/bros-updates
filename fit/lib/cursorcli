@@ -23,41 +23,18 @@ usage() { sed -n '2,13p' "$self" | sed 's/^# \{0,1\}//'; }
 
 looks_py() { python3 "$FIT_DIR/cursors/looks.py" "$@"; }
 
-# per-deck overrides of KEY (a per-deck value beats the every-deck one on that deck)
-decks_overriding() {
-    python3 - "$HYPRBRO_CONFIG/deck-overrides.json" "$1" <<'EOF' 2>/dev/null || true
-import json, sys
-try:
-    ov = json.load(open(sys.argv[1]))
-except (OSError, ValueError):
-    sys.exit(0)
-for name, layer in (ov.get("decks") or {}).items():
-    cur = layer
-    for part in sys.argv[2].split("."):
-        cur = cur.get(part) if isinstance(cur, dict) else None
-    if cur is not None:
-        print(name)
-EOF
-}
-
-# save KEY VALUE(JSON): remembered for every deck (handedness, size and taste belong to the person, not the deck)
+# LongBoard owns the layers and explains when a deck's own choice still wins.
 save() {
     [ -x "$LB" ] || bro_die "cursor: LongBoard isn't installed here, there's no deck to remember this in"
-    "$LB" set "cursor.$1" "$2" --all --no-apply >/dev/null || bro_die "cursor: could not save cursor.$1"
-    local d
-    for d in $(decks_overriding "cursor.$1"); do
-        "$LB" unset "cursor.$1" --deck "$d" --no-apply >/dev/null 2>&1 || true
-    done
+    "$LB" set "cursor.$1" "$2" --all --no-apply || {
+        [ "$?" != 75 ] || exit 75
+        bro_die "cursor: could not save cursor.$1"
+    }
 }
 
-# unsave KEY: drop cursor.KEY from the every-deck layer and from every deck's own layer
 unsave() {
     [ -x "$LB" ] || return 0
-    "$LB" unset "cursor.$1" --all --no-apply >/dev/null 2>&1 || true
-    local d
-    for d in $(decks_overriding "cursor.$1"); do
-        "$LB" unset "cursor.$1" --deck "$d" --no-apply >/dev/null 2>&1 || true
-    done
+    "$LB" unset "cursor.$1" --all --no-apply || [ "$?" = 1 ]
 }
 
 # source: "yours|deck LOOK PAIRED DECKNAME DECKTITLE…" (fit/lib/pairing.py)
@@ -67,7 +44,9 @@ source_line() { fit_py "$FIT_DIR/lib/pairing.py" source 2>/dev/null || echo "dec
 whose() {
     local src look paired name title
     read -r src look paired name title < <(source_line)
-    if [ "$src" = yours ]; then
+    if [ "$src" = override ]; then
+        echo "your saved look for $title only"
+    elif [ "$src" = yours ]; then
         if [ "$paired" != "$look" ] && [ "$paired" != - ]; then
             echo "your pick (${title} pairs $(looks_py title "$paired"); bro cursor set deck-default)"
         else
@@ -96,7 +75,10 @@ apply_now() {
 report() {
     local theme size anim stance style look title note=""
     read -r theme size anim stance style look < <(fit_cursor_target6 "$HYPRBRO_SEND")
-    if [ "$look" = - ]; then bro_ok "cursor: $theme @ $size ($stance stance)"; return 0; fi
+    if [ "$look" = - ]; then
+        bro_ok "cursor: $theme @ $size ($stance stance) — your cursor theme takes priority over the look"
+        return 0
+    fi
     title=$(looks_py title "$look")
     case "${FIT_CURSOR_STATE:-shown}" in
     standin) note=" — on screen now in a first version; the finished set loads by itself" ;;
@@ -132,7 +114,7 @@ do_size() {
     save size "$want"
     apply_now
     local eff; eff=$(cursor_size_of)
-    [ "$eff" = "$want" ] || bro_warn "on this rig the cursor stays at $eff px (DisplayLink cursor plane; bro deck set cursor.displaylink_cap false lifts it)"
+    [ "$(configured_size)" != "$want" ] || [ "$eff" = "$want" ] || bro_warn "on this rig the cursor stays at $eff px (DisplayLink cursor plane; bro deck set cursor.displaylink_cap false lifts it)"
 }
 
 do_stance() {
@@ -150,14 +132,13 @@ do_set() {
     local want="${*:-}" look
     [ -n "$want" ] || bro_die "cursor set: which look? $(looks_py names)"
     case "$want" in
-    soft) save style '"soft"'; save look '"rainbow"'; unsave theme; apply_now; return ;;
+    soft) save style '"soft"'; apply_now; return ;;
     sharp) save style '"sharp"'; apply_now; return ;;
     deck-default | "deck default" | "the deck" | default-deck | pairing | deck-pick)
-        unsave look; unsave theme; apply_now; return ;;
+        unsave look; apply_now; return ;;
     esac
     look=$(looks_py norm "$want") || bro_die "cursor set: no look called '$want' (try: $(looks_py names), or deck-default)"
     save look "\"$look\""
-    unsave theme          # a cursor.theme you set earlier (bro deck set cursor.theme X) would hide the look
     apply_now
 }
 
@@ -234,12 +215,24 @@ case "$sub" in
 list)
     read -r theme size anim stance style look < <(fit_cursor_target6 "$HYPRBRO_SEND")
     read -r src _ paired _ _ < <(source_line)
+    if [ "$src" = override ]; then
+        bro_say "$(whose)"
+        src=yours
+    fi
     looks_py list --look "$look" --source "$src" --paired "$paired" --size "$size" --configured "$(configured_size)" --stance "$stance" --style "$style" \
         --theme "$theme" --anim "$anim" --icons "$FIT_ICONS"
     ;;
 set) do_set "$@" ;;
 size) do_size "${1:-}" ;;
 stance) do_stance "${1:-}" ;;
+pointer)
+    case "${1:-}" in
+        hand|arrow) save pointer "\"$1\"" ;;
+        reset) unsave pointer ;;
+        *) bro_die "cursor pointer: arrow, hand or reset" ;;
+    esac
+    apply_now
+    ;;
 animation) # Internal entry point for bro fit set cursor.animation.
     case "${1:-}" in
         full|chill|still) save animation "\"$1\""; apply_now ;;

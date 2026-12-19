@@ -29,14 +29,23 @@ def page():
     raw = path.read_text()
     data = json.loads(raw)
     effect = data["sections"][0]["options"][0]
-    names = [name for name, _ in EFFECTS]
-    effect["choices"] = [c for c in effect["choices"] if c["value"] not in names]
-    sections = [s for s in data["sections"] if not any(s.get("title", "").lower().replace(" ", "").startswith(n) for n in names)]
-    for name in names:
+    choices, sections = effect["choices"], data["sections"]
+    for name, _ in EFFECTS:
         snippet = json.loads((FLUID / "patches" / f"{name}-studio.json").read_text())
-        effect["choices"].insert(len(effect["choices"]) - 1, snippet["effect_choice"])
-        sections += snippet.get("sections") or [snippet["section"]]
-    data["sections"] = sections
+        # Preserve the position of every hand-maintained effect, including Sakura.
+        for i, choice in enumerate(choices):
+            if choice["value"] == name:
+                choices[i] = snippet["effect_choice"]
+                break
+        else:
+            choices.insert(len(choices) - 1, snippet["effect_choice"])
+
+        def belongs(section):
+            return any(o.get("key", "").startswith(name + ".") for o in section["options"])
+
+        slot = next((i for i, s in enumerate(sections) if belongs(s)), len(sections))
+        sections[:] = [s for s in sections if not belongs(s)]
+        sections[slot:slot] = snippet.get("sections") or [snippet["section"]]
     text = json.dumps(data, indent=2 if raw.startswith('{\n  "') else 1, ensure_ascii=False) + "\n"
     path.write_text(text.replace(" (needs `bro mouse set preset NAME`, see fluid/REQUESTS.md)", ""))
 
@@ -66,18 +75,42 @@ def catalog():
             else:
                 values = [c if isinstance(c, str) else c[0] if isinstance(c, list) else c.get("value", c.get("name")) for c in param.get("choices", [])]
                 row += f"values = {q(values)}\n"
+                row += f'schema = {{ type = "string", default = {q(param["default"])} }}\n'
                 for value in values:
-                    phrases.append(([f"set the {noun}'s {low} to {value}", f"{title.lower()} {low} {value}"], f"mouse set {key} {value}"))
+                    say = [f"set the {noun}'s {low} to {value}", f"{title.lower()} {low} {value}"]
+                    if name == "adhd" and param["name"] == "cap":
+                        say.append(f"adhd cap {value}")  # earlier name for Top half
+                    phrases.append((say, f"mouse set {key} {value}"))
             settings.append(row)
         presets = [p["name"] for p in manifest.get("preset", [])]
         if presets:
+            default = next((p["name"] for p in manifest["preset"] if p.get("pick")), presets[0])
+            args.append([f"{name}.preset", f"Choose a starting point for all {title} settings."])
             settings.append(f'[[setting]]\nkey = "mouse.{name}.preset"\ncommand = "mouse set {name}.preset"\n'
-                            f'summary = "{title}: a named starting point that sets every slider in one go"\nvalues = {q(presets)}\n')
-            for preset in presets:
-                phrases.append(([f"{title.lower()} preset {preset}", f"use the {preset} {noun}", f"give me the {preset} {noun}"], f"mouse set {name}.preset {preset}"))
-    extra = ", ".join(q(a) for a in args)
+                            f'summary = "{title}: a named starting point that sets every slider in one go"\nvalues = {q(presets)}\n'
+                            f'schema = {{ type = "string", default = {q(default)} }}\n')
+            for p in manifest["preset"]:
+                preset = p["name"]
+                say = [f"{title.lower()} preset {preset}", f"use the {preset} {noun}", f"give me the {preset} {noun}"]
+                label = p.get("label", preset).lower()
+                if label != preset:
+                    say = [f"{title.lower()} preset {label}", f"use the {label} {noun}", f"give me the {label} {noun}"] + say
+                phrases.append((say, f"mouse set {name}.preset {preset}"))
+    # Replace generated entries where they are, even if another effect follows Hackerman.
     names = "|".join(name for name, _ in EFFECTS)
-    text = re.sub(r'(\["hackerman\.glyphs", "Glyphs"\])(?:, \["(?:' + names + r')\.[^"]*", "(?:[^"\\]|\\.)*"\])*', lambda m: m.group(1) + ", " + extra, text)
+    generated = re.compile(r', \["(?:' + names + r')\.[^"]+", "(?:[^"\\]|\\.)*"\]')
+    fresh = "".join(", " + q(a) for a in args)
+
+    def replace_values(match):
+        old = match.group(0)
+        start = generated.search(old)
+        if not start:
+            raise ValueError("cannot find the generated mouse arguments")
+        return old[:start.start()] + fresh + generated.sub("", old[start.start():])
+
+    text, count = re.subn(r'^args = \[\{ name = "(?:WHAT|KEY)".*"hackerman\.glyphs".*$', replace_values, text, flags=re.M)
+    if count != 2:
+        raise ValueError("expected mouse get and set argument lists")
     block = MARK + " by fluid/tools/wire-effects.py from fluid/effects/*.toml; edit there)\n" + "\n".join(settings) + "\n"
     block += ('[[phrase]]\nsay = ["dry ice mode", "make the mouse smoke", "fog from the mouse", "make the mouse foggy"]\n'
               'run = "mouse set effect dryice"\ntheme = "the look"\n\n'
@@ -89,7 +122,7 @@ def catalog():
               'run = "mouse set effect zalgo"\ntheme = "the look"\n\n')
     for say, run in phrases:
         block += f'[[phrase]]\nsay = {q(say)}\nrun = "{run}"\ntheme = "the look"\n\n'
-    path.write_text(text.rstrip("\n") + "\n\n" + block)
+    path.write_text(text.rstrip("\n") + "\n\n" + block.rstrip("\n") + "\n")
     print(f"{len(settings)} settings, {len(phrases)} sentences")
 
 

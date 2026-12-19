@@ -587,6 +587,24 @@ static bool fx_step(struct output *o, double t, struct fx_result *r) {
         struct fx_front *f = fx_front_now;
         for (int strip = 1; f && strip < f->on; strip++) {
             void (*part)(void *, const struct fx_input *) = strip == 1 ? E->draw_front : strip == 2 ? E->draw_distort : E->draw_glitch;
+            if (E->direct_strips) {
+                // The initial transparent clear covered the front strip too. Only the
+                // offset map needs a different neutral color. Avoid two full-screen blits.
+                in.viewport_y = strip * o->bh;
+                glViewport(0, in.viewport_y, o->bw, o->bh);
+                glDisable(GL_BLEND);
+                if (strip >= 2) {
+                    glEnable(GL_SCISSOR_TEST);
+                    glScissor(0, in.viewport_y, o->bw, o->bh);
+                    glClearColor(128 / 255.0f, 128 / 255.0f, 0, 1);
+                    glClear(GL_COLOR_BUFFER_BIT);
+                    glDisable(GL_SCISSOR_TEST);
+                }
+                if (part) part(o->fx_state, &in);
+                in.viewport_y = 0;
+                glViewport(0, 0, o->bw, o->bh);
+                continue;
+            }
             fx_front_target(f, o->bw, o->bh);
             glBindFramebuffer(GL_FRAMEBUFFER, f->fbo);
             glViewport(0, 0, o->bw, o->bh);
@@ -647,12 +665,19 @@ static void fx_present(struct output *o, struct fx_front *f, const struct fx_res
         for (int i = 0; i < r->nrects && i < FX_MAX_RECTS; i++)
             fx_swap_rect(o, rects, &n, r->rects + 4 * i, 0);
         if (f && f->on >= 2 && f->extra_known && r->extra_known) {
+            const int visible = n;
             for (int strip = 1; strip < f->on; strip++) {
                 fx_swap_part(o, rects, &n, strip == 1 ? &f->front : &f->pass, strip);
                 fx_swap_part(o, rects, &n, strip == 1 ? &r->front : &r->pass, strip);
+                // Outline uses a nonempty front report to distinguish known footprints
+                // from legacy commits. Put a missing marker inside damage we already
+                // owe, so the top-left corner never wakes up just for bookkeeping.
+                if (strip == 1 && n == visible) {
+                    int x = visible ? rects[0] : 0;
+                    int y = visible ? o->bh - rects[1] - rects[3] : 0;
+                    fx_swap_rect(o, rects, &n, (int[4]){x, y, 1, 1}, 1);
+                }
             }
-            // A pixel in the cropped-out front strip distinguishes an exact empty report from a legacy commit.
-            fx_swap_rect(o, rects, &n, (int[4]){0, 0, 1, 1}, 1);
         }
         if (n == 0) {
             EGLint one[4] = {0, 0, 1, 1};

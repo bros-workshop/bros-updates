@@ -1,4 +1,4 @@
-"""Read and edit Peace Out's hover treatment."""
+"""Read and edit the power menu and sign-in choices."""
 import fcntl
 import json
 import os
@@ -6,6 +6,9 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import work
 
 ASSIGNMENT = re.compile(r"""^(\s*hover\s*=\s*)(["'])(dial|simple)\2(?=\s*(?:#|$))""")
 KEY = re.compile(r"^\s*hover\s*=")
@@ -25,12 +28,17 @@ def main(action, *args):
     def read():
         return path.read_text() if path.exists() else ""
 
+    if action == "set" and len(args) == 2 and args[0] == "reopen":
+        return work.choose(args[1])
+    if action == "get" and args == ("reopen",):
+        print(work.mode())
+        return
     if action == "get" and args in ((), ("hover",), ("--json",)):
         value = hover(read())
-        print(json.dumps({"peaceout.hover": value}) if args == ("--json",) else value)
+        print(json.dumps({"peaceout.hover": value, "peaceout.reopen": work.mode()}) if args == ("--json",) else value)
         return
     if action != "set" or len(args) != 2 or args[0] != "hover" or args[1] not in ("dial", "simple"):
-        raise ValueError("use bro peace get [hover|--json] or bro peace set hover dial|simple")
+        raise ValueError("use bro peace set hover dial|simple or bro peace set reopen always|ask|fresh")
     path.parent.mkdir(parents=True, exist_ok=True)
     directory = os.open(path.parent, os.O_DIRECTORY)
     try:

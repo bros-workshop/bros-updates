@@ -212,6 +212,24 @@ def checked_rules(value):
 
 def app_overrides(value):
     """Keep the deck's untouched rules inherited. Null removes an inherited field or rule."""
+    # Undo supplies just the old overrides. Re-diffing the visible map would
+    # drop explicit choices equal to the Deck and expand short rules. A bool
+    # cannot be a valid rule, so an app called _restore still works normally.
+    if isinstance(value, dict) and value.get("_restore") is True:
+        saved = value.get("overrides")
+        if set(value) != {"_restore", "overrides"} or not isinstance(saved, dict):
+            raise ValueError("Invalid saved app rules.")
+        # Validate every matcher and field, including deletion markers. Use
+        # neutral test values for deletions only during the normal owner check.
+        check = {}
+        for matcher, rule in saved.items():
+            if isinstance(rule, dict):
+                check[matcher] = {key: v if v is not None else "none" if key in EFFECTS else 0
+                                  for key, v in rule.items()}
+            else:
+                check[matcher] = "none" if rule is None else rule
+        checked_rules(check)
+        return saved
     rules = checked_rules(value)
     name = deck.load_json(env.deck_file())["name"]
     layers = deck.read_overrides()

@@ -127,7 +127,9 @@ def target(deck, anim="full"):
                 "foreign": True}
     if look != "rainbow":
         style = "sharp"          # the soft (round-1) set exists for the rainbow only
-    return {"theme": theme_name(look, stance, anim, style), "look": look, "stance": stance,
+    # Different names make clients invalidate the old pointer, including the still stand-in.
+    name = theme_name(look, stance, anim, style) + ("-Hand" if naming.hand_pointer(deck) else "")
+    return {"theme": name, "look": look, "stance": stance,
             "style": style, "lean": lean, "anim": anim, "foreign": False}
 
 
@@ -142,6 +144,8 @@ def _list(a):
         v = LOOKS[k]
         mark = ("\u25b6" if k == a.look else " ") + ("\u25c7" if k == a.paired and a.source == "yours" else " ")
         names = all_theme_names(k, a.stance, a.style if k == "rainbow" else "sharp")
+        if a.theme.endswith("-Hand"):
+            names = [name + "-Hand" for name in names]
         have = "ready" if all(built(n) for n in names) else ("partly built" if any(built(n) for n in names)
                                                               else "builds on first use")
         print(" %s %-9s %-9s %s  [%s]" % (mark, k, v["title"], v["blurb"], have))

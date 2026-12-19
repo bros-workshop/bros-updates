@@ -1,0 +1,229 @@
+{
+ "name": "camp_ponder",
+ "_doc": "Reviewed terrain-free camp idle. A toe check, an upward thought, a small shrug and a return to rest.",
+ "base": "neutral",
+ "stage": "air-dark",
+ "duration": 3.2,
+ "rest": 3.2,
+ "strip": [
+  0.0,
+  0.35,
+  0.65,
+  1.0,
+  1.35,
+  1.7,
+  2.0,
+  2.3,
+  2.6,
+  2.85,
+  3.0,
+  3.2
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 38.0,
+    "turn": 0.5,
+    "spine": -4,
+    "neck": 3,
+    "head": 0,
+    "arm_n": 16,
+    "elbow_n": 26,
+    "arm_f": -14,
+    "elbow_f": 22,
+    "leg_n": 10,
+    "knee_n": -15,
+    "leg_f": -4,
+    "knee_f": -10,
+    "foot_n": 0,
+    "foot_f": 0,
+    "plant_n": [
+     0,
+     0,
+     0
+    ],
+    "plant_f": [
+     0,
+     0,
+     0
+    ],
+    "grip_n": [
+     0,
+     0,
+     0
+    ],
+    "grip_f": [
+     0,
+     0,
+     0
+    ],
+    "torso_sq": 1.0,
+    "squash": 1.0,
+    "shoulder_lift": 0.0,
+    "head_tuck": 0.0,
+    "thigh_n": 1.0,
+    "thigh_f": 1.0,
+    "ik_hand_n_w": 0.0,
+    "ik_hand_f_w": 0.0,
+    "gaze_x": 0.12,
+    "gaze_y": 0,
+    "eyes": "open",
+    "lid": 0.0,
+    "fx_sleep": 0.0
+   }
+  },
+  {
+   "t": 0.28,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.2,
+    "gaze_y": 0,
+    "spine": -4,
+    "head": 0
+   }
+  },
+  {
+   "t": 0.58,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.72,
+    "gaze_y": -0.93,
+    "head": 13,
+    "neck": 6,
+    "spine": 5,
+    "leg_f": -8,
+    "knee_f": -12,
+    "foot_f": 32
+   }
+  },
+  {
+   "t": 0.86,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.72,
+    "gaze_y": -0.93,
+    "head": 13,
+    "neck": 6,
+    "spine": 5,
+    "leg_f": -6,
+    "knee_f": -10,
+    "foot_f": 36
+   }
+  },
+  {
+   "t": 1.2,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.82,
+    "gaze_y": 0.61,
+    "head": -10,
+    "neck": -2,
+    "spine": -4,
+    "arm_n": 4,
+    "arm_f": -5,
+    "elbow_n": 14,
+    "elbow_f": 14,
+    "leg_n": 8,
+    "knee_n": -14,
+    "leg_f": -6,
+    "knee_f": -10,
+    "foot_f": 8
+   }
+  },
+  {
+   "t": 1.68,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.82,
+    "gaze_y": 0.61,
+    "head": -10,
+    "neck": -2,
+    "spine": -4,
+    "arm_n": 4,
+    "arm_f": -5,
+    "elbow_n": 14,
+    "elbow_f": 14,
+    "leg_n": 8,
+    "knee_n": -14,
+    "leg_f": -6,
+    "knee_f": -10,
+    "foot_f": 8
+   }
+  },
+  {
+   "t": 1.94,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.5,
+    "gaze_y": 0.19,
+    "head": -2,
+    "shoulder_lift": 3.7,
+    "arm_n": 42,
+    "arm_f": -38,
+    "elbow_n": 44,
+    "elbow_f": 36
+   }
+  },
+  {
+   "t": 2.33,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.5,
+    "gaze_y": 0.19,
+    "head": -2,
+    "shoulder_lift": 3.7,
+    "arm_n": 42,
+    "arm_f": -38,
+    "elbow_n": 44,
+    "elbow_f": 36
+   }
+  },
+  {
+   "t": 2.7,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.12,
+    "gaze_y": 0,
+    "head": 0,
+    "neck": 3,
+    "arm_n": 9,
+    "arm_f": -10,
+    "shoulder_lift": 0,
+    "leg_f": -4,
+    "knee_f": -10,
+    "foot_f": 0
+   }
+  },
+  {
+   "t": 3.2,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.12,
+    "gaze_y": 0,
+    "head": 0
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.35,
+   "name": "look_down"
+  },
+  {
+   "t": 1.0,
+   "name": "toe_test_f"
+  },
+  {
+   "t": 2.45,
+   "name": "shrug"
+  },
+  {
+   "t": 3.2,
+   "name": "rest"
+  }
+ ]
+}

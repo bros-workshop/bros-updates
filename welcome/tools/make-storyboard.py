@@ -81,7 +81,7 @@ def still(f, name, w=1600):
     print(f"{OUT / name}.webp {(OUT / f'{name}.webp').stat().st_size // 1024} KB")
 
 
-CHAPTERS = [("hello", "00 · hello — the star on Ride it like Mike"), ("apps-steam-warming", "01 · apps first — Steam warming up"),
+CHAPTERS = [("hello", "00 · hello — the star on Use BrOS picks"), ("apps-steam-warming", "01 · apps first — Steam warming up"),
             ("deck-hellfire", "02 · deck — riding Hellfire, live"), ("wallpaper", "03 · wallpaper — one · infinite · variations"),
             ("glass-0.9", "04 · glass — active 90 %, live"), ("borders-4", "05 · borders — 4 px, live"),
             ("motion", "06 · motion — how bouncy"), ("effects", "07 · open and close effects"),
@@ -97,7 +97,7 @@ if __name__ == "__main__":
     board([("hello", "guide: Bruddy (default)"), ("hello-plain", "guide: just the facts"),
            ("deck-lilbro", "Bruddy: the ring with a visor + the bro line"), ("deck-plain", "just the facts: plain headline, no mascot")],
           2, 800, "The guide, on and off (one switch)", "lilbro-vs-plain", "Bruddy’s avatar stays inside Welcome; `bro welcome --guide plain` or \"just the facts\" on the hello screen")
-    board([("hello", "hello: \"don't show this again\" starts checked; the star on Ride it like Mike"),
+    board([("hello", "hello: \"don't show this again\" starts checked; the star on Use BrOS picks"),
            ("apps-steam-warming", "apps first: Steam installs first and updates itself in the background"),
            ("apps-steam-ready", "sign in to Steam now: Steam's own window takes username + password"),
            ("apps-steam-signed-in", "signed in (Welcome only reads yes/no from Steam's own file)"),

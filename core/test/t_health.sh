@@ -13,7 +13,9 @@ add() { printf '%s %s %s\n' "$@"; }
 # still-running compositor with isolated real process environments.
 mkdir -p "$HOME/.local/bin" "$R/studio/bin" "$W/minimal"
 ln -s "$R/bin/bro" "$HOME/.local/bin/bro"
-ln -s /usr/bin/true "$R/studio/bin/bro-studio"
+for app in studio toggles hardware; do
+    ln -s /usr/bin/true "$R/studio/bin/bro-$app"
+done
 for tool in cp date mkdir sleep; do ln -s "/usr/bin/$tool" "$W/minimal/$tool"; done
 ln -s /usr/bin/true "$W/minimal/uwsm"
 cat >"$W/stubs/qs" <<'STUB'
@@ -44,7 +46,7 @@ check "session: the shell can resolve bro" contains "$W/session" '^0 session-pat
 check "session: catches compositor PATH even after repair elsewhere" contains "$W/session" '^1 session-path Hyprland at startup cannot find'
 check "session: compares the manager" contains "$W/session" '^0 session-path The systemd user manager can find'
 check "session: compares the actual daemon process" contains "$W/session" '^0 session-path The UWSM app daemon can find'
-check "session: reports the Studio shortcut dependencies" contains "$W/session" '^0 shortcuts .*Super+Shift+X'
+check "session: reports all settings launchers" contains "$W/session" '^0 shortcuts .*Studio, Toggles and Hardware'
 check "Qt: reports both mismatched versions" contains "$W/session" '^1 qt .*Qt 6.12.0 and is loading Qt 6.12.1'
 sed -i 's/built against 6.12.0/built against 6.12.1/' "$W/stubs/qs"
 doctor_qt "$W/stubs/qs" >"$W/qt"

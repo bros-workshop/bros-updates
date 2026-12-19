@@ -1,0 +1,31 @@
+{
+  "contract": 1,
+  "id": "backpack",
+  "title": "Backpack",
+  "icon": "folder",
+  "order": 88,
+  "store": {"get": ["bro", "bigbro", "get"]},
+  "sections": [{
+    "title": "Personal files",
+    "options": [
+      {
+        "key": "backup",
+        "type": "action",
+        "label": "Back up my files",
+        "button": "Review backup",
+        "help": "Choose a USB drive, folders and space for older versions. See the size and time before copying.",
+        "argv": ["bro", "backpack"],
+        "preview": {"image": "{root}/bigbro/customize/backpack.svg"}
+      },
+      {
+        "key": "restore",
+        "type": "action",
+        "label": "Restore files",
+        "button": "Choose a date",
+        "help": "Put missing files back where they were. Keep existing files and recover other versions in a separate folder.",
+        "argv": ["bro", "backpack", "restore"],
+        "preview": {"image": "{root}/bigbro/customize/backpack.svg"}
+      }
+    ]
+  }]
+}

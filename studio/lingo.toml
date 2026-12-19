@@ -11,8 +11,44 @@ summary = "open BrOS Studio, optionally on a Customize page"
 safety = "read"
 body = "Browse the installed customization pages, inspect the preview and apply an option through its component. Open a particular area with its page ID, such as bro studio bouncer. Deck default removes an individual override."
 validate = {kind="source", files=["studio/bin/bro-studio", "studio/check.py"], subs="case:all", ignore=["--help", "--group", "--chimes", "--welcome-chimes", "--sounds"]}
-args = [{name="PAGE", optional=true, summary="installed Customize page ID"}]
+args = [{name="PAGE", optional=true, summary="installed Customize page ID"}, {name="KEY", optional=true, summary="setting on that page"}]
 examples = [["bro studio bouncer","browse lock screen scenes"]]
+
+[[command]]
+path = "toggles"
+validate = {kind="source", files=["studio/bin/bro-toggles","studio/system_controls.py"], ignore=["--json","--help"]}
+summary = "open Toggles for connections, sound and everyday settings"
+safety = "read"
+body = "Open Wi-Fi, Bluetooth or Mixer on Top Shelf. Find your hardware, keyboard shortcuts, night light and privacy choices in Toggles. Opening a page leaves your settings alone."
+args = [{name="PAGE", optional=true, summary="wifi, bluetooth, mixer, hardware, caps, shortcuts, afterglow or a system settings page"}, {name="KEY", optional=true, summary="setting on that page"}]
+examples = [["bro toggles mixer","adjust the volume of individual apps"], ["bro toggles caps","change what Caps Lock does"], ["bro toggles bluetooth","view paired devices"]]
+
+[[command]]
+path = "hardware"
+validate = {kind="source", files=["studio/bin/bro-hardware","studio/system_controls.py"], ignore=["--json","--help"]}
+summary = "open Hardware to see your connected devices"
+safety = "read"
+body = "See which devices BrOS can find and what you can do with each one. Opening Hardware leaves cameras, microphones and Bluetooth discovery alone."
+args = [{name="DEVICE", optional=true, summary="keyboard, mouse, display, audio, mic, wifi, bluetooth, ethernet, printer, dock or print for printing help"}]
+examples = [["bro hardware keyboard","find a keyboard and its controls"],["bro hardware printer","set up a printer or check what’s printing"]]
+
+[[command]]
+path = "studio notifications"
+summary = "open notification history and rules in Studio"
+safety = "read"
+body = "Choose how long notifications stay in history, where they appear, and which apps can pop up or make a sound."
+
+[[command]]
+path = "studio osd"
+summary = "choose where volume and brightness popups appear"
+safety = "read"
+body = "Pick which popups show when you change volume or brightness, and which screen and corner they use."
+
+[[command]]
+path = "studio launcher"
+summary = "choose how the launcher lists your apps"
+safety = "read"
+body = "Show apps as a grid or a list, and put the ones you use most first."
 
 [[command]]
 path = "studio check"
@@ -22,6 +58,21 @@ flags = [
     { name = "--json", summary = "print machine-readable findings" },
     { name = "--markdown", summary = "print the grouped gaps report" },
 ]
+
+[[phrase]]
+say = ["open notification settings", "change how long notifications stay in history", "change which apps can send notifications"]
+run = "studio notifications"
+theme = "system"
+
+[[phrase]]
+say = ["change where the volume popup appears", "move the brightness popup", "open popup settings"]
+run = "studio osd"
+theme = "system"
+
+[[phrase]]
+say = ["open launcher settings", "show the launcher as a grid", "put my most used apps first"]
+run = "studio launcher"
+theme = "system"
 
 [[phrase]]
 say = ["open the studio", "show me the customization studio"]
@@ -38,10 +89,54 @@ say = ["check customization coverage"]
 run = "studio check"
 theme = "the look"
 
+[[phrase]]
+say = ["open toggles", "show my system settings"]
+run = "toggles"
+theme = "system"
+
+[[phrase]]
+say = ["open hardware", "show my devices", "show my hardware"]
+run = "hardware"
+theme = "system"
+
+[[phrase]]
+say = ["show my keyboard settings", "change what caps lock does"]
+run = "toggles caps"
+theme = "system"
+
+[[phrase]]
+say = ["print this", "print this page", "how do I print"]
+run = "hardware print"
+theme = "system"
+
+[[phrase]]
+say = ["set up a printer", "add a printer", "show my printers", "show my print queues", "show what is printing", "show my printing", "get the official driver for my printer", "get my printer driver", "remove the official driver for my printer"]
+run = "hardware printer"
+theme = "system"
+
 [[key]]
 chord = "SUPER + SHIFT + X"
+action = "studio.open"
 title = "BrOS Studio"
 summary = "open the desktop customization showroom"
-body = "Release binding for BrOS Studio. Requires the Studio launcher binding in the shipped base keymap."
+body = "Preview a Deck, wallpaper, cursor or effect in Studio. You can also say `bro studio`."
 group = "look"
 see = ["bro studio"]
+
+[[key]]
+chord = "SUPER + T"
+action = "toggles.open"
+since = 2
+title = "Toggles"
+summary = "open Toggles for everyday settings"
+group = "system"
+see = ["bro toggles"]
+
+[[key]]
+chord = "SUPER + SHIFT + H"
+action = "hardware.open"
+since = 2
+title = "Hardware"
+summary = "find devices in Hardware"
+group = "system"
+see = ["bro hardware"]

@@ -4,9 +4,9 @@
 # profile=hud send=full-send deck=spirit
 
 [bar.default]
-start = [ "launcher", "clock", "ts_gap", "ts_sys_c" ]
+start = [ "launcher", "ts_chip", "clock", "ts_gap", "ts_sys_c" ]
 center = [ "ts_spaces" ]
-end = [ "ts_media", "tray", "notifications", "ts_network", "ts_gap", "ts_io_c", "ts_cell", "ts_gap", "ts_volume", "ts_update", "ts_chip", "ts_power" ]
+end = [ "ts_media", "tray", "notifications", "ts_network", "ts_bluetooth", "ts_gap", "ts_io_c", "ts_cell", "ts_gap", "ts_volcap", "ts_update", "ts_power" ]
 position = "top"
 thickness = 36
 margin_edge = 0
@@ -22,12 +22,16 @@ background_opacity = 0.72
 compositor_blur = true
 color = "on_surface"
 icon_color = "primary"
+tray_finish = "clear"
+tray_tint = "#38d9de"
 
 [widget.ts_sys_c]
 type = "hyprbro/topshelf:rack"
 meters = [ "cpu", "gpu", "ram", "temp", "disk", "swap" ]
-spark = [ "cpu" ]
-style = "stack"
+spark = [ "cpu", "gpu" ]
+history_style = "columns"
+style = "led"
+compact = true
 colors = "deck"
 segments = 8
 spark_style = "rainbow"
@@ -40,7 +44,9 @@ peak_hold = true
 type = "hyprbro/topshelf:rack"
 meters = [ "net", "watts" ]
 spark = [ "net" ]
-style = "stack"
+history_style = "columns"
+style = "led"
+compact = true
 colors = "deck"
 segments = 8
 spark_style = "rainbow"
@@ -59,14 +65,17 @@ type = "hyprbro/topshelf:update"
 [widget.ts_chip]
 type = "hyprbro/topshelf:chip"
 show_level = true
-show_swatch = true
+show_swatch = false
 show_send = false
 
 [widget.ts_cell]
 type = "hyprbro/topshelf:cell"
-skin = "segments"
+skin = "boost"
 colors = "deck"
 show_time = true
+hearts = "five"
+pixel = false
+pixel_scales = [  ]
 
 [widget.ts_power]
 type = "hyprbro/topshelf:power"
@@ -79,9 +88,12 @@ length = 6
 type = "network"
 show_label = false
 
-[widget.ts_volume]
-type = "volume"
+[widget.ts_bluetooth]
+type = "bluetooth"
 show_label = false
+
+[widget.ts_volcap]
+type = "hyprbro/topshelf:volcap"
 
 [widget.ts_media]
 type = "media"
@@ -91,12 +103,12 @@ hide_when_no_media = true
 [widget."tray"]
 colorize_icons = true
 
-[widget.ts_volume.actions]
-left = "panel-toggle hyprbro/topshelf:audio"
-middle = "panel-toggle hyprbro/topshelf:customize"
-
 [widget.ts_network.actions]
 left = "panel-toggle hyprbro/topshelf:wifi"
+middle = "panel-toggle hyprbro/topshelf:customize"
+
+[widget.ts_bluetooth.actions]
+left = "panel-toggle hyprbro/topshelf:bluetooth"
 middle = "panel-toggle hyprbro/topshelf:customize"
 
 [widget."clock".actions]
@@ -134,6 +146,7 @@ warn = "#9be7ff"
 bad = "#ff4fd8"
 accent_style = "rainbow"
 tint_app_icons = true
+glass_pills = true
 deck_name = "Spirit Fire"
 state_dir = "@STATE@"
 period_ms = 2000

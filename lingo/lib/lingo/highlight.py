@@ -4,6 +4,7 @@ import re
 import shlex
 
 from . import catalog, grammar, prefs, term, values
+from .env import products
 
 SETTINGS_VERBS = {"get", "list", "reset", "set", "try"}
 
@@ -115,6 +116,10 @@ def command_patterns(cat):
             forms.add(tail)
             if root.get("validate", {}).get("kind") == "argparse":
                 forms.add("".join(sep + re.escape(word) for word in words[1:]) + f"{sep}(-h|--help)")
+            if move == products.PET_COMMAND:
+                for spelling in products.PET_SPELLINGS:
+                    name, *more = spelling.split()
+                    patterns.setdefault(name, set()).add("".join(sep + word for word in more) + tail)
     return {move: "^(" + "|".join(sorted(forms)) + ")$" for move, forms in patterns.items()}
 
 

@@ -179,7 +179,7 @@ def shift(a, dx, dy):
 
 
 # --------------------------------------------------------------------------------------- shared parts
-def avatar(base, pal, assets, cx, cy, r, initial="O", name="Oz", name_dy=None, plate=True):
+def avatar(base, pal, assets, cx, cy, r, initial="O", name="Guest", name_dy=None, plate=True):
     """the ring as the avatar frame: dark glass disc, the initial in the wordmark's face, the lit ring"""
     k = r / (0.10 * S)
     disc = poly_mask([(cx + (r - S * 0.012) * math.cos(t), cy + (r - S * 0.012) * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 180)])
@@ -339,7 +339,7 @@ def dial(work, deck, pal, assets, state):
     base = base + lc * (blur(tl, 6)[..., None] * 1.2) + (lc * 0.4 + 0.6) * tl[..., None]
     base = avatar(base, pal, assets, cx, cy, R, name=None)
     # name under the dial, the capsule under the name
-    base = text(base, (cx, cy + R * 1.42), "Oz", font(S * 0.030, 12), hexrgb(pal["fg"]))
+    base = text(base, (cx, cy + R * 1.42), "Guest", font(S * 0.030, 12), hexrgb(pal["fg"]))
     cap = crop_layer(lay, (540, 870, 1380, 1060))
     dy = int(cy + R * 3.75 - 995)
     capm = shift(poly_mask(chamfer(578, 970, 1342, 1022, 22)), 0, dy)

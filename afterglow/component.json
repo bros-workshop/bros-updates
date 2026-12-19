@@ -1,0 +1,9 @@
+{
+  "name": "afterglow",
+  "title": "Afterglow",
+  "description": "Warms the screen and softens its light in the evening, on a schedule or from sunset at a place you pick. Works offline; the shell does the work, this is the bro afterglow command and its sentences.",
+  "order": 57,
+  "pacman": ["python"],
+  "aur": [],
+  "optional": false
+}

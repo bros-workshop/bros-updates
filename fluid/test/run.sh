@@ -13,6 +13,7 @@
 #   cli      bro plasma looks/get/set: values, validation, idempotence, your config untouched, classic removes the look
 #   live     SIGHUP to a build that reloads, try-restart for one that can't, nothing for one that predates looks
 #   hooks    deck re-colors a deck-following look, uninstall removes config.look, shellcheck
+#   presets  reset the named mouse presets without touching other effects, glass or Deck pairing
 #   effects  the mouse-effect slot + Hackerman: manifest == C params, renders, settling, chill/covered, GPU budget,
 #            config chain, bro mouse (deck pairing vs your pick, settings, validation), live preview, hooks, Studio page
 set -u
@@ -263,6 +264,26 @@ if want cli; then
     check "not a number refused" grep -q "swirl takes a number" "$W/word.txt"
     B set curl 70 >/dev/null 2>&1
     check "alias curl = swirl" test "$(B get swirl)" = 70
+    cp "$h/.config/cursor-fluid/config.look" "$W/adjusted"
+    B unset curl >/dev/null 2>&1
+    check "reset just swirl on Silk" test "$(B get swirl)" = 8
+    check "other adjustments stay on Silk" test "$(B get look) $(B get brush) $(B get brightness) $(B get linger)" = "silk 0.39 150 9.0"
+    check "swirl follows Silk again" sh -c "! grep -q '^# knob swirl' '$h/.config/cursor-fluid/config.look'"
+    m1=$(stat -c %y "$h/.config/cursor-fluid/config.look")
+    B unset swirl >/dev/null 2>&1
+    check "a second reset does not rewrite" test "$(stat -c %y "$h/.config/cursor-fluid/config.look")" = "$m1"
+    B unset something >"$W/invalid" 2>&1
+    check "unknown reset refused" test "$?" -ne 0
+    B unset look >/dev/null 2>&1
+    check "reset base only" test "$(B get look) $(B get brush) $(B get swirl)" = "classic 0.39 50"
+    B set look silk --knobs '{"swirl":70,"brush":0.39,"brightness":150,"linger":9}' >/dev/null 2>&1
+    check "restore a customized look byte for byte" cmp "$W/adjusted" "$h/.config/cursor-fluid/config.look"
+    for bad in 'null' '[]' 'bad' '{"brush":"more"}' '{"glow":85}' '{"swirl":true}' '{"brightness":301}' '{"linger":1,"brush":2}'; do
+        B set look storm --knobs "$bad" >"$W/invalid" 2>&1
+        check "reject invalid knob snapshot" test "$?" -ne 0
+    done
+    check "invalid restore changed nothing" cmp "$W/adjusted" "$h/.config/cursor-fluid/config.look"
+    check "mirror matches the owner" test "$(B get --json)" = "$(cat "$h/.local/state/hyprbro/fluid/plasma.json")"
     B set look storm >/dev/null 2>&1
     check "a new look resets the knobs" sh -c "! grep -q '^# knob' '$h/.config/cursor-fluid/config.look'"
     check "get: storm's swirl" test "$(B get swirl)" = 85
@@ -273,8 +294,12 @@ if want cli; then
     check "classic: your config untouched" test "$(sha256sum <"$h/.config/cursor-fluid/config")" = "$sha0"
     B set swirl 60 >/dev/null 2>&1
     check "a knob on classic writes only the knob" test "$(grep -cv '^#' "$h/.config/cursor-fluid/config.look")" = 1
-    B set look classic >/dev/null 2>&1
+    B unset swirl >/dev/null 2>&1
+    check "last reset drops the generated overlay" test ! -e "$h/.config/cursor-fluid/config.look"
+    check "resets never edit config" test "$(sha256sum <"$h/.config/cursor-fluid/config")" = "$sha0"
     rm -f "$h/.local/state/hyprbro/installed/fluid"
+    B unset swirl >"$W/notinst.txt" 2>&1
+    check "reset requires an installed owner" test "$?" -ne 0
     B set look silk >"$W/notinst.txt" 2>&1
     check "set refuses when fluid isn't installed" grep -q "isn't installed" "$W/notinst.txt"
     check "get works without an install" test "$(B get look)" = classic
@@ -374,6 +399,31 @@ fi
 # ---------------------------------------------------------------------------------------------------- effects
 # the mouse-effect slot (EFFECTS.md) and Hackerman: manifest == C params, headless renders, settling, Send/coverage,
 # config chain, bro mouse (pick vs deck pairing, settings, validation, no file for the plasma), live preview, hooks
+if want presets; then
+    suite presets
+    if python3 -IB "$here/test_mouse_preview.py"; then ok; else no "mouse preview settings"; fi
+    if python3 -IB "$here/test_effect_store.py"; then ok; else no "mouse recovery and undo"; fi
+    h=$(home_new presets)
+    preset_mouse() { J "$h" python3 -I "$fluid/lib/mouse.py" "$@"; }
+    preset_mouse set glass held >/dev/null
+    preset_mouse set hackerman.density 0.8 >/dev/null
+    baseline=$(preset_mouse get --json)
+    while read -r effect pick default; do
+        check "$effect: apply a different preset" preset_mouse set "$effect.preset" "$pick"
+        check "$effect: read the changed preset" test "$(preset_mouse get "$effect.preset")" = "$pick"
+        check "$effect: reset from Studio" preset_mouse reset "$effect.preset"
+        check "$effect: restore the named default" test "$(preset_mouse get "$effect.preset")" = "$default"
+        check "$effect: restore only that effect" test "$(preset_mouse get --json)" = "$baseline"
+    done <<'PRESETS'
+dryice whisper stage
+hellfire hearth hellfire
+adhd slices cruise
+zalgo steady zalgo
+PRESETS
+    if preset_mouse reset hackerman.preset >/dev/null 2>&1; then no "invented preset accepted"; else ok; fi
+    check "a refused reset keeps custom settings" test "$(preset_mouse get --json)" = "$baseline"
+fi
+
 if want effects; then
     suite effects
     build || no "build"

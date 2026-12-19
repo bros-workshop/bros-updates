@@ -25,14 +25,14 @@
   ],
   "quick": [
    "hello",
-   "apps",
    "deck",
    "sound",
    "wallpaper",
-   "effects",
+   "glass",
+   "motion",
    "cursor",
+   "bar",
    "lock",
-   "moves",
    "done"
   ],
   "mike": [
@@ -46,6 +46,17 @@
    "done"
   ]
  },
+ "quick_options": {
+  "deck": ["deck"],
+  "sound": ["pack", "volume"],
+  "wallpaper": ["mode", "picture"],
+  "glass": ["preset", "frost"],
+  "motion": ["preset", "wobble"],
+  "cursor": ["size", "look"],
+  "bar": ["profile", "workspaces"],
+  "lock": ["background", "try"],
+  "report": ["preview", "consent"]
+ },
  "chapters": [
   {
    "id": "hello",
@@ -55,7 +66,7 @@
     "bro": "welcome home, bro.",
     "plain": "Welcome to BrOS"
    },
-   "sub": "This is BrOS. Let's make it yours: the look, the feel, the apps and the moves. Everything you pick shows up on your desktop right away, and anything can be put back.",
+   "sub": "Make BrOS yours. You can switch tours anytime.",
    "lilbro": "yo. i'm Bruddy. i'll show you around. switch me off any time.",
    "options": [
     {
@@ -67,24 +78,24 @@
       "plain": "Route"
      },
      "local": "route",
-     "default": "full",
+     "default": "quick",
      "choices": [
       {
        "value": "full",
        "label": "Full tour",
-       "help": "everything, about 15 minutes",
+       "help": "all settings and moves",
        "glyph": "route"
       },
       {
        "value": "quick",
        "label": "Quick setup",
-       "help": "five picks, about 5 minutes",
+       "help": "the essentials",
        "glyph": "bolt"
       },
       {
        "value": "mike",
-       "label": "Ride it like Mike",
-       "help": "every BrOS pick in one tap, then the moves",
+       "label": "Use BrOS picks",
+       "help": "all picks, then the moves",
        "glyph": "star"
       },
       {
@@ -2158,7 +2169,7 @@
       {
        "value": "nightmarket",
        "label": "Night Market",
-       "help": "the lock screen's neon street; about twice Starfield's graphics work",
+       "help": "Neon signs and lanterns reflected in a rain-soaked street",
        "preview": {
         "image": "assets/saver-nightmarket.jpg"
        }
@@ -2551,7 +2562,7 @@
     "bro": "Learn the moves.",
     "plain": "Gestures and shortcuts"
    },
-   "sub": "Try the ten shortcuts below. To move a window between workspaces, use SUPER + SHIFT + Left/Right on one screen or hold the window at an outer edge.",
+   "sub": "Try the shortcuts below. To move a window between workspaces, use SUPER + SHIFT + Left/Right on one screen or hold the window at an outer edge.",
    "lilbro": "you're a local now.",
    "options": []
   },
@@ -2563,7 +2574,7 @@
     "bro": "You're set.",
     "plain": "All done"
    },
-   "sub": "Change anything later: middle-click the bar for HyprBro Customize, run `bro customize`, `bro welcome --chapter cube`, or just say it: `bro make wallpapers infinite`. Stuck? SUPER + CTRL + ALT + B.",
+   "sub": "Open settings to change your choices later. Reopen Welcome from the app launcher for another tour. If you get stuck, press SUPER + CTRL + ALT + B to turn off effects.",
    "lilbro": "welcome home, bro.",
    "options": [
     {
@@ -2604,7 +2615,7 @@
      "id": "customize",
      "type": "action",
      "label": {
-      "bro": "Open HyprBro Customize",
+      "bro": "Open settings",
       "plain": "Open settings"
      },
      "run": [

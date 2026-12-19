@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="org.hyprbro.bluetooth.service">
+    <description>Turn on the Bluetooth service</description>
+    <message>Turn on the Bluetooth service</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>no</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/hyprbro/bluetooth-service</annotate>
+  </action>
+</policyconfig>

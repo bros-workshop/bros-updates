@@ -1,5 +1,5 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "appearance",
   "title": "Fonts and icons",
   "subtitle": "Type, icons and app appearance",
@@ -55,7 +55,9 @@
             "image_field": "image",
             "current": "current",
             "badge": "pick"
-          }
+          },
+          "scope": "all-decks",
+          "unset_label": "Reset font"
         },
         {
           "key": "fit.font_ui_size",
@@ -83,7 +85,9 @@
             "unset",
             "fit.font_ui_size",
             "--all"
-          ]
+          ],
+          "scope": "all-decks",
+          "unset_label": "Reset size"
         },
         {
           "key": "browse_ui",
@@ -123,7 +127,9 @@
             "image_field": "image",
             "current": "current",
             "badge": "pick"
-          }
+          },
+          "scope": "all-decks",
+          "unset_label": "Reset font"
         },
         {
           "key": "fit.font_mono_size",
@@ -151,7 +157,9 @@
             "unset",
             "fit.font_mono_size",
             "--all"
-          ]
+          ],
+          "scope": "all-decks",
+          "unset_label": "Reset size"
         },
         {
           "key": "browse_mono",
@@ -191,7 +199,9 @@
             "image_field": "image",
             "current": "current",
             "badge": "pick"
-          }
+          },
+          "scope": "all-decks",
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "fit.icon_style",
@@ -216,7 +226,10 @@
                 "image": "{root}/fit/customize/previews/icons-candy.webp"
               }
             }
-          ]
+          ],
+          "scope": "all-decks",
+          "first_run": true,
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "fit.folder_glass",
@@ -248,7 +261,17 @@
             "set",
             "fit.folder_glass",
             "{value}"
-          ]
+          ],
+          "scope": "all-decks",
+          "first_run": true,
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "fit.folder_glass",
+            "--all"
+          ],
+          "unset_label": "Clear shared choice"
         }
       ]
     },
@@ -275,13 +298,15 @@
             "image_field": "image",
             "current": "current",
             "badge": "pick"
-          }
+          },
+          "scope": "all-decks",
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "fit.color_scheme",
           "label": "Color scheme",
           "help": "Follow the riding deck or use one scheme across decks.",
-          "default": "deck",
+          "default": "dark",
           "type": "choice",
           "layout": "tiles",
           "choices": [
@@ -325,7 +350,16 @@
             "set",
             "fit.color_scheme",
             "{value}"
-          ]
+          ],
+          "scope": "all-decks",
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "fit.color_scheme",
+            "--all"
+          ],
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "fit.colors",
@@ -350,7 +384,9 @@
                 "image": "{root}/fit/customize/previews/gtk-noctalia.webp"
               }
             }
-          ]
+          ],
+          "scope": "all-decks",
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "fit.gtk_glass",
@@ -375,7 +411,9 @@
                 "image": "{root}/fit/customize/previews/gtk-glass.webp"
               }
             }
-          ]
+          ],
+          "scope": "all-decks",
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "spin",
@@ -398,7 +436,7 @@
           "key": "cursor.theme",
           "label": "Cursor theme",
           "help": "Choose one of the cursor themes on this machine.",
-          "default": "",
+          "default": "HyprBro-Rainbow",
           "type": "choice",
           "layout": "tiles",
           "preview": {
@@ -415,7 +453,9 @@
             "current": "current",
             "badge": "pick"
           },
-          "try": false
+          "try": false,
+          "scope": "all-decks",
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "cursor.style",
@@ -447,7 +487,16 @@
             "set",
             "{value}"
           ],
-          "try": false
+          "try": false,
+          "scope": "all-decks",
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "cursor.style",
+            "--all"
+          ],
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "cursor.displaylink_cap",
@@ -473,7 +522,9 @@
               }
             }
           ],
-          "try": false
+          "try": false,
+          "scope": "all-decks",
+          "unset_label": "Clear shared choice"
         }
       ]
     }

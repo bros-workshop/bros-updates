@@ -1,4 +1,4 @@
-"""bro plasma set/get/looks: the plasma's looks and knobs.
+"""bro plasma set/unset/get/looks: the plasma's looks and knobs.
 
 Your own settings stay in ~/.config/cursor-fluid/config, untouched. A look (fluid/looks.toml) and any knob you turn
 on top of it go to config.look next to it; cursor-fluid reads config, then config.look, then Send's config.level
@@ -7,6 +7,7 @@ on top of it go to config.look next to it; cursor-fluid reads config, then confi
     plasma.py looks                       the looks, one line each (* = the one you ride)
     plasma.py get [look|KNOB]             everything, or one value (bare, for scripts: `get look` -> silk)
     plasma.py set look NAME               a look (resets the knobs to the look's own values)
+    plasma.py unset look|KNOB             reset the base or just one adjustment
     plasma.py set KNOB VALUE|more|less    brush, swirl, linger, brightness on top of the look
     plasma.py deck-sync                   (fluid/hooks/deck) re-color a deck-following look after a deck ride
 
@@ -26,6 +27,12 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import effect_store
+finally:
+    sys.path.pop(0)
 
 HERE = Path(__file__).resolve().parents[1]                 # the fluid component dir
 LOOKS_FILE = HERE / "looks.toml"
@@ -67,7 +74,7 @@ KNOBS = {
     "linger": {"key": "density_dissipation", "lo": 1.5, "hi": 15.0, "step": ("add", 1.5), "unit": " s",
                "to": linger_to_diss, "from": diss_to_linger, "fmt": "{:.1f}",
                "more": ("more", "longer", "up"), "less": ("less", "shorter", "down", "quicker"),
-               "about": "seconds a fresh color takes to fade out (classic 6.5)"},
+               "about": "seconds a fresh color takes to fade out (classic 6.6)"},
     "brightness": {"key": "color_intensity", "lo": 30.0, "hi": 300.0, "step": ("mul", 1.25), "unit": " %",
                    "to": lambda v: v / 100.0 * CLASSIC_INTENSITY, "from": lambda c: c / CLASSIC_INTENSITY * 100.0,
                    "fmt": "{:.0f}", "more": ("more", "brighter", "up"), "less": ("less", "dimmer", "down", "darker"),
@@ -242,8 +249,8 @@ def fmt_value(v) -> str:
     return str(v)
 
 
-def effective(looks: dict, st: State) -> dict[str, float]:
-    """The knob values in force: builtin <- your config <- the look <- your knobs (Send's level never touches them)."""
+def base_values(looks: dict, st: State) -> dict[str, float]:
+    """Values under the knobs, including the user's config under the selected look."""
     keys = {k: float(v) for k, v in BUILTIN.items()}
     for k, v in read_keys(conf_dir() / "config").items():
         if k in keys:
@@ -254,9 +261,11 @@ def effective(looks: dict, st: State) -> dict[str, float]:
     for k, v in (looks.get(st.look, {}).get("keys") or {}).items():
         if k in keys and isinstance(v, (int, float)):
             keys[k] = float(v)
-    out = {name: KNOBS[name]["from"](keys[kn["key"]]) for name, kn in KNOBS.items()}
-    out.update(st.tweaks)
-    return out
+    return {name: kn["from"](keys[kn["key"]]) for name, kn in KNOBS.items()}
+
+
+def effective(looks: dict, st: State) -> dict[str, float]:
+    return base_values(looks, st) | st.tweaks
 
 
 def env_ok_for_writes():
@@ -320,6 +329,10 @@ def live_allowed() -> bool:
 
 
 def apply_live() -> str:
+    return effect_store.reread(sys.modules[__name__], _apply_live)
+
+
+def _apply_live() -> str:
     """Make the running plasma use the files now. Returns a short sentence for the user."""
     if not live_allowed():
         return "saved (not applied live here: test sandbox)"
@@ -370,8 +383,12 @@ def cmd_looks(looks: dict, st: State, as_json: bool = False) -> int:
 
 
 def settings_snapshot(looks: dict, st: State) -> dict:
-    eff = effective(looks, st)
-    return {"look": st.look} | {key: json.loads(fmt_knob(key, eff[key])) for key in KNOBS}
+    # Distinguish a saved number (even one equal to the look) from inheritance.
+    # A hand-written config may have no decay. JSON cannot represent infinite linger.
+    base = {k: json.loads(fmt_knob(k, v)) if math.isfinite(v) else None
+            for k, v in base_values(looks, st).items()}
+    knobs = {k: json.loads(fmt_knob(k, v)) for k, v in st.tweaks.items()}
+    return {"look": st.look, "_base": base, "_knobs": knobs} | base | knobs
 
 
 def cmd_get(looks: dict, st: State, what: str | None) -> int:
@@ -395,13 +412,29 @@ def cmd_get(looks: dict, st: State, what: str | None) -> int:
     return 0
 
 
-def cmd_set(looks: dict, st: State, what: str, value: str) -> int:
+def saved_knobs(raw: str) -> dict[str, float]:
+    """Studio restores a previous look and just its explicit knobs in one write."""
+    try:
+        values = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise Problem("Expected the saved plasma knobs as a JSON object.") from None
+    if not isinstance(values, dict) or not values.keys() <= KNOBS.keys():
+        raise Problem("Expected only the saved plasma knobs.")
+    result = {}
+    for name, value in values.items():
+        if type(value) not in (int, float):
+            raise Problem(f"Expected a number for {name}.")
+        result[name] = float(fmt_knob(name, knob_value(name, str(value), 0)))
+    return result
+
+
+def cmd_set(looks: dict, st: State, what: str, value: str, *, knobs: dict | None = None) -> int:
     w = what.strip().lower()
     if w in ("look", "style"):
         name = value.strip().lower()
         if name not in looks:
             raise Problem(f"no look '{value}' (looks: {', '.join(looks)})")
-        changed = write(st, render(name, {}, looks))
+        changed = write(st, render(name, knobs or {}, looks))
         spec = looks[name]
         if not changed:
             print(f"plasma: already {name}")
@@ -419,7 +452,26 @@ def cmd_set(looks: dict, st: State, what: str, value: str) -> int:
             print(f"plasma: {kn} already {fmt_knob(kn, v)}{KNOBS[kn]['unit']}")
             return 0
         print(f"plasma: {kn} {fmt_knob(kn, cur)} -> {fmt_knob(kn, v)}{KNOBS[kn]['unit']} on {st.look}"
-              f"  (bro plasma set look {st.look} puts the look's own values back)")
+              f"  (bro reset plasma {kn} restores {st.look}'s value)")
+    return publish(looks)
+
+
+def cmd_unset(looks: dict, st: State, what: str) -> int:
+    if what.strip().lower() in ("look", "style"):
+        return cmd_set(looks, st, "look", "classic", knobs=st.tweaks)
+    kn = knob_name(what)
+    if kn not in st.tweaks:
+        print(f"plasma: {kn} already follows {st.look}")
+        return 0
+    remaining = dict(st.tweaks)
+    del remaining[kn]
+    write(st, render(st.look, remaining, looks))
+    value = fmt_knob(kn, base_values(looks, st)[kn])
+    print(f"plasma: {kn} now follows {st.look} ({value}{KNOBS[kn]['unit']})")
+    return publish(looks)
+
+
+def publish(looks: dict) -> int:
     mirror(looks)
     if build_has_looks() is False:
         print("  saved, but your plasma build predates looks (it ignores them): "
@@ -453,6 +505,14 @@ def cmd_deck_sync(looks: dict, st: State) -> int:
 
 
 def main(argv: list[str]) -> int:
+    # Serialize the read, per-key edit, snapshot and reload with other Fluid writes.
+    if argv and argv[0] in ("set", "unset", "deck-sync"):
+        with effect_store.locked(sys.modules[__name__]):
+            return dispatch(argv)
+    return dispatch(argv)
+
+
+def dispatch(argv: list[str]) -> int:
     looks = load_looks()
     st = State()
     if st.look not in looks:
@@ -465,10 +525,16 @@ def main(argv: list[str]) -> int:
             raise Problem("usage: bro plasma get [look|brush|swirl|linger|brightness]")
         return cmd_get(looks, st, argv[1] if len(argv) > 1 else None)
     if move == "set":
+        if len(argv) == 5 and argv[1] == "look" and argv[3] == "--knobs":
+            return cmd_set(looks, st, "look", argv[2], knobs=saved_knobs(argv[4]))
         if len(argv) != 3:
             raise Problem("usage: bro plasma set look NAME | bro plasma set KNOB VALUE|more|less "
                           f"(knobs: {', '.join(KNOBS)})")
         return cmd_set(looks, st, argv[1], argv[2])
+    if move == "unset":
+        if len(argv) != 2:
+            raise Problem("usage: bro plasma unset look|brush|swirl|linger|brightness")
+        return cmd_unset(looks, st, argv[1])
     if move == "deck-sync":
         return cmd_deck_sync(looks, st)
     raise Problem(f"unknown move '{move}'")

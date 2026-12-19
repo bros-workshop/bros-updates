@@ -23,7 +23,7 @@ DEFAULT_DROPIN = {
     "entrance": "iris",           # iris | crt-warmup | none
     "entrance_wordmark": True,    # "BrOS" inside the ring for the entrance's keyframe (the greeter ends on it)
     "greeter": True,              # install/use the HyprBro SDDM theme
-    "handover": "plain",          # plain | retain (no black flash plymouth → greeter; opt in after a good first boot)
+    "handover": "plain",          # plain | finish. Plymouth always quits before the display manager.
     "limine": {"style": "neon", "wallpaper": True, "wordmark": True, "branding": "BrOS", "timeout": None,
                "resolution": None},   # style: neon (composed scene + house font) | minimal (round 5 look)
 }
@@ -47,7 +47,15 @@ def read_json(path):
         return None
 
 
-def load_deck(path=None):
+def local_settings():
+    """Only the local Drop In layer. An explicit value may equal the inherited one."""
+    cfg_dir = os.environ.get("HYPRBRO_CONFIG") or os.path.join(
+        os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "hyprbro")
+    saved = read_json(os.environ.get("DROPIN_SETTINGS_FILE") or os.path.join(cfg_dir, "dropin.json"))
+    return saved if isinstance(saved, dict) else {}
+
+
+def load_deck(path=None, *, include_local=True):
     """Resolved deck with defaults for every key dropin reads."""
     path = path or os.environ.get("HYPRBRO_DECK")
     deck = read_json(path) if path else None
@@ -61,11 +69,12 @@ def load_deck(path=None):
             pal[k] = v
     dropin = _merge(DEFAULT_DROPIN, deck.get("dropin") if isinstance(deck.get("dropin"), dict) else {})
     # user override file wins over the deck (e.g. a hand-curated rotation)
-    cfg_dir = os.environ.get("HYPRBRO_CONFIG") or os.path.join(
-        os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "hyprbro")
-    user = read_json(os.environ.get("DROPIN_SETTINGS_FILE") or os.path.join(cfg_dir, "dropin.json"))
-    if isinstance(user, dict):
-        dropin = _merge(dropin, user)
+    if include_local:
+        dropin = _merge(dropin, local_settings())
+    # Older decks and local settings can request 'retain'. Starting X before
+    # Plymouth quit stranded real machines on the last frame of the splash.
+    if dropin.get("handover") != "finish":
+        dropin["handover"] = "plain"
     rot = [a for a in dropin.get("rotation") or [] if a in ALL_ACTS]
     dropin["rotation"] = rot or list(DEFAULT_ROTATION)
     if dropin.get("plymouth") not in (["shuffle", "off"] + ALL_ACTS):
@@ -233,11 +242,13 @@ def boot_hash(deck_path=None, rig_path=None):
     h = hashlib.sha256()
     h.update(json.dumps({"palette": d["palette"], "motif": d["motif"], "dropin": d["dropin"],
                          "name": d["name"], "title": d["title"], "font": d["font_family"], "mono": d["mono_family"], "panel": panel_size(rig_path)}, sort_keys=True).encode())
-    for rel in ("ringart.py", "dropin_common.py", "brandart.py", "../plymouth/gen_plymouth.py",
+    for rel in ("ringart.py", "dropin_common.py", "brandart.py", "bros-sign-in.service",
+                "signin_check.py", "recovery.py", "boot_target.py", "../plymouth/gen_plymouth.py",
                 "../plymouth/hyprbro.script.in", "../plymouth/boot-metrics",
                 "../plymouth/hyprbro-boot-metrics.service", "../limine/gen_limine.py", "../limine/limlayout.py",
                 "../limine/limfont.py", "../limine/limscene.py", "../greeter/gen_greeter.py",
-                "../greeter/theme/Main.qml", "../greeter/theme/PowerButton.qml"):
+                "../greeter/theme/Main.qml", "../greeter/theme/Glass.qml",
+                "../greeter/theme/HexButton.qml", "../greeter/theme/metadata.desktop"):
         p = os.path.join(here, rel)
         if os.path.isfile(p):
             h.update(rel.encode() + b"\0" + _normalized_source(p).encode("utf-8", "surrogateescape"))

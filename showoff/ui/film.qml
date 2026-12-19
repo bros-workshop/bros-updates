@@ -67,6 +67,8 @@ ShellRoot {
     SampleWin {
         kind: "tunes"; openFx: "none"; closeFx: "none"; deck: root.card
         track: root.scene.track || ""
+        glitchMix: !!root.scene.track_glitch
+        mixTick: glitchMix && !Theme.less ? Math.floor(Math.max(0, root.now) * 12) : 0
         specCols: root.cols; specRows: 10
         specLevels: root.levels(root.spec.frames)
         specPeaks: root.levels(root.spec.peaks)
@@ -98,14 +100,15 @@ ShellRoot {
     Loader {
         id: termLoader
         property bool ready: false
-        active: ready && !(root.burn !== null && root.now >= root.burn.close && root.now < root.burn.open)
+        active: ready && (root.act >= -2 || !(root.burn !== null && root.now >= root.burn.close && root.now < root.burn.open))
         Component.onCompleted: later.start()
         Timer { id: later; interval: 350; onTriggered: termLoader.ready = true }
         sourceComponent: SampleWin {
             kind: "term"; deck: root.card
             openFx: root.termBack ? "portal" : "none"
             closeFx: root.burn !== null && !root.termBack ? (root.burn.fx || "burn") : "none"
-            termHtml: (root.scene.pages && root.scene.pages.length ? root.scene.pages[root.typing ? root.typedPage : root.page] : "") + root.typedHtml
+            message: root.riding ? root.scene.message : null
+            termHtml: root.act >= -1 && root.scene.exchange ? root.scene.exchange : (root.scene.pages && root.scene.pages.length ? root.scene.pages[root.typing && root.act < -1 ? root.typedPage : root.page] : "") + (root.act < -1 ? root.typedHtml : "")
         }
     }
 
@@ -172,27 +175,77 @@ ShellRoot {
         }
     }
 
-    // The deck's name, small, lower left. It lives in the deck's own stage, so a wipe repaints it with everything else.
-    PanelWindow {
-        visible: (root.scene.title || "") !== ""
-        WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.namespace: "bro-showoff-film-name"
-        exclusionMode: ExclusionMode.Ignore
-        anchors { bottom: true; left: true }
-        margins { left: 64; bottom: 40 }
-        implicitWidth: nameRow.width + 8; implicitHeight: 36
-        color: "transparent"
-        mask: Region {}
-        Row {
-            id: nameRow
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 14
-            Rectangle { width: 10; height: 10; rotation: 45; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-            Text {
-                text: (root.scene.title || "").toUpperCase()
-                color: Theme.alpha(Theme.fg, 0.92)
-                font.family: Theme.fontHud; font.pixelSize: 17; font.letterSpacing: 5
-                style: Text.Raised; styleColor: Theme.alpha("black", 0.6)
+    // Bruddy introduces one shortcut per bar before Big Bro opens.
+    readonly property real guideTime: now - (scene.notices ?? 1e6) + 4
+    Loader {
+        active: root.guideTime >= -1 && root.guideTime < 7.7
+        sourceComponent: PanelWindow {
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "bro-showoff-guide"
+            exclusionMode: ExclusionMode.Ignore
+            anchors { right: true; bottom: true }
+            implicitWidth: 570; implicitHeight: 208
+            color: "transparent"
+            mask: Region {}
+            Item {
+                anchors.fill: parent
+                opacity: Math.max(0, Math.min(1, root.guideTime*4, (7.7-root.guideTime)*4))
+                Loader {
+                    x: 18; y: 74
+                    source: Theme.url(Theme.root + "/welcome/ui/components/LilBro.qml")
+                    onLoaded: { item.size = 88; item.lean = .75 }
+                    property bool cheering: root.guideTime >= 4
+                    onCheeringChanged: if (cheering && item) item.cheer()
+                }
+                Caption {
+                    x: 124; width: 396
+                    anchors.verticalCenter: parent.verticalCenter
+                    property int step: Math.max(0, Math.min(2, Math.floor(root.guideTime/2)))
+                    function teach() {
+                        show({kicker: ["System", "Apps", "Studio"][step], title: ["Super", "Alt", "Super+S"][step]})
+                    }
+                    Component.onCompleted: teach()
+                    onStepChanged: teach()
+                }
+            }
+        }
+    }
+
+    readonly property bool riding: act >= 6 && act < 11
+    readonly property real act: now - (scene.roulette ?? 1e6)
+    // Parked stages may have no frame callbacks. Wake the worker by wall clock
+    // so that a cold shader compile finishes before the first wipe.
+    Timer {
+        id: warmup
+        running: root.scene.roulette !== undefined && root.t0 > 0 && !actor.active && root.act < -20
+        interval: Math.max(1, root.t0 + (root.scene.roulette - 20)*1000 - Date.now())
+        onTriggered: actor.warmed = true
+    }
+    Loader {
+        id: actor
+        property bool warmed: false
+        active: root.scene.roulette !== undefined && (warmed || root.scene.warmActor || root.act >= -20) && root.act < 15.5
+        sourceComponent: PanelWindow {
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "bro-showoff-actor"
+            exclusionMode: ExclusionMode.Ignore
+            anchors { bottom: true; left: true; right: true }
+            implicitHeight: 300
+            color: "transparent"
+            mask: Region {}
+            FilmFrame {
+                width: 336; height: 300
+                x: root.act >= 13 ? parent.width - 150 :
+                    parent.width * (root.riding ? .58 + .34 * (root.act-6)/5 : .67) - 150
+                y: root.riding ? -41 : 23
+                opacity: root.act >= 0 ? 1 : 0
+                command: ["python3", "-IB", Theme.root + "/showoff/film/roulette.py", root.scene.deck.name]
+                property bool primed: false
+                onStatusChanged: if (!primed && status === Image.Ready) {
+                    primed = true
+                    console.log("FILM actor", root.card.name, (Date.now() - root.t0)/1000)
+                }
+                request: String(Math.max(0, root.act))
             }
         }
     }

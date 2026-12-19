@@ -1,0 +1,9 @@
+[[exemption]]
+key = "afterglow"
+surface = "customize"
+reason = "Studio is being redesigned; the Afterglow page will need: on/off, every evening with times, sunset from a place, warmth slider with a live preview that tints only the preview, softness matched or custom, warm end soft or ember, pause; see afterglow/STUDIO-NEEDS.md"
+
+[[exemption]]
+key = "afterglow"
+surface = "preview"
+reason = "The page does not exist yet; its warmth preview must tint only the preview image, never the real screen (afterglow/STUDIO-NEEDS.md)."

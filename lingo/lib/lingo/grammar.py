@@ -17,7 +17,9 @@ from .env import products
 # A product token is one literal even when the display name spans several words.
 # Only the current labels are spoken here. The legacy pet CLI stays in the dispatcher.
 PRODUCT_WORDS = {
-    "@desktop_pet": list(products.spellings(products.DESKTOP_PET)),
+    "@desktop_pet": list(products.PET_SPELLINGS),
+    "@desktop_pet's": [name + "'s" for name in products.PET_SPELLINGS],
+    "@investigator": list(products.spellings(products.NAMES["investigator"])),
     "@tutorial_guide": list(products.spellings(products.TUTORIAL_GUIDE)),
 }
 FILLER = {"the", "a", "an", "my", "please", "pls", "plz", "bro", "dude", "man", "now", "just", "can", "you",
@@ -140,6 +142,8 @@ KEYWORDS = {"super": "SUPER", "win": "SUPER", "windows": "SUPER", "mod": "SUPER"
 
 
 def slot_key(words):
+    if " ".join(words) in ("super slash", "super question mark", "super and question mark"):
+        return "super+?", True
     parts = []
     for w in words:
         for x in [y for y in re.split(r"[+\-]", w) if y] if w not in ("+", "-") else []:
@@ -651,12 +655,20 @@ def starters(cat=None) -> set[str]:
     return out
 
 
+def offered_phrases(cat=None):
+    """Keep explicit requests resolvable even when a suggestion is unavailable."""
+    from . import env
+    for ph in phrases(cat):
+        if ph.run != "peace windows" or env.windows_offered():
+            yield ph
+
+
 def continuations(typed: list[str], cur: str, cat=None) -> list[tuple[str, str]]:
     """Whole-sentence suggestions for what's typed so far (completions, palette): [(sentence, '= canonical')]."""
     pre = normalize(typed + ([cur] if cur else []))
     out = []
     seen = set()
-    for ph in phrases(cat):
+    for ph in offered_phrases(cat):
         for p in ph.patterns:
             ex = surface(p)
             ew = normalize(ex)
@@ -672,13 +684,15 @@ def continuations(typed: list[str], cur: str, cat=None) -> list[tuple[str, str]]
 
 
 # names as they're written when bro SHOWS a sentence (patterns are lower case; input is matched in any case)
-DISPLAY_CASE = {"bros": "BrOS", "hyprbro": "HyprBro", "hyprbro's": "HyprBro's", "hyprland": "Hyprland",
+DISPLAY_CASE = {products.DESKTOP_PET.lower(): products.DESKTOP_PET,
+                products.DESKTOP_PET.lower() + "'s": products.DESKTOP_PET + "’s",
+                "bros": "BrOS", "hyprbro": "HyprBro", "hyprbro's": "HyprBro's", "hyprland": "Hyprland",
                 "noctalia": "Noctalia", "noctalia's": "Noctalia's", "displaylink": "DisplayLink", "steam": "Steam"}
 
 
 def slot_label(name):
     return {"bruddysoundlevel": "level", "bruddysamplelevel": "level", "bruddysoundtoggle": "on or off",
-            "bruddy_toggle": "on or off"}.get(name, name.removeprefix("bruddy_"))
+            "bruddy_toggle": "on or off", "pet_bubble": "bubble style"}.get(name, name.removeprefix("bruddy_"))
 
 
 def display_run(run):
@@ -692,7 +706,10 @@ def surface(p: Pattern) -> str:
         if k == "lit":
             ws.append(DISPLAY_CASE.get(v[0], v[0]))
         else:
-            ws.append(f"<{slot_label(v)}>")
+            if v in ("pet_bubble", "bruddy_speech"):
+                ws.append(SAMPLES[v].replace("-", " "))
+            else:
+                ws.append(f"<{slot_label(v)}>")
     return " ".join(ws)
 
 
@@ -756,7 +773,7 @@ def next_words(typed: list[str], cur: str = "", cat=None, limit: int = 40) -> li
         words = words[1:]
     cur_n = cur.lower()
     found = {}
-    for ph in phrases(cat):
+    for ph in offered_phrases(cat):
         for pat in ph.patterns:
             if pat.toks and pat.toks[0][0] == "slot" and pat.toks[0][1] in ("app", "word", "rest", "thing", "task", "text", "number", "color"):
                 continue  # "{app} is frozen" would follow any word: don't steer completion with it
@@ -770,7 +787,7 @@ def next_words(typed: list[str], cur: str = "", cat=None, limit: int = 40) -> li
                     if not vals and w not in found and not cur_n:
                         found[f"<{slot_label(w)}>"] = f"type a {slot_label(w)}"
                 elif w.startswith(cur_n) and w not in found:
-                    if "@desktop_pet" in pat.text and w in PRODUCT_WORDS["@desktop_pet"][1:]:
+                    if "@desktop_pet" in pat.text and w.removesuffix("'s") in PRODUCT_WORDS["@desktop_pet"][1:]:
                         continue  # legacy aliases are accepted silently
                     found[w] = f"{surface(pat)} → {display_run(ph.run)}"
     return list(found.items())[:limit]
@@ -781,7 +798,7 @@ def sentence_items(text: str, cat=None, limit: int = 60) -> list[tuple[str, str]
     from .catalog import norm, score
     q = norm(text)
     out = []
-    for ph in phrases(cat):
+    for ph in offered_phrases(cat):
         best, bs = None, 0
         for pat in ph.patterns:
             sf = surface(pat)
@@ -795,14 +812,18 @@ def sentence_items(text: str, cat=None, limit: int = 60) -> list[tuple[str, str]
 
 
 _surf = None
+_surf_windows = None
 
 
 def all_surfaces(cat=None) -> list[tuple[str, str]]:
     """Every pattern as a readable sentence + '<summary>  = bro <canonical>' (palette), catalog order."""
-    global _surf
-    if _surf is None:
+    from . import env
+    global _surf, _surf_windows
+    windows = env.windows_offered()
+    if _surf is None or _surf_windows != windows:
+        _surf_windows = windows
         out, seen = [], set()
-        for ph in phrases(cat):
+        for ph in offered_phrases(cat):
             canon = "= " + display_run(ph.run)
             for pat in ph.patterns:
                 if pat.toks and pat.toks[0][0] == "slot":

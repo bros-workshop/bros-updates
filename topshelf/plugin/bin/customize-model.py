@@ -37,7 +37,7 @@ def load(path):
 
 
 def valid(p):
-    return isinstance(p, dict) and p.get("contract") == 1 and isinstance(p.get("sections"), list) \
+    return isinstance(p, dict) and p.get("contract") in (1, 2) and isinstance(p.get("sections"), list) \
         and isinstance(p.get("store"), dict) and isinstance(p.get("id"), str)
 
 
@@ -154,7 +154,7 @@ def cmd_section():
     except (OSError, ValueError) as e:
         return out({"error": f"couldn't read {os.path.basename(str(path))}: {e}"})
     if not valid(p):
-        return out({"error": f"{os.path.basename(path)} is not a contract-1 page"})
+        return out({"error": f"{os.path.basename(path)} has an unsupported Customize format"})
     secs = [s for s in p["sections"] if isinstance(s, dict)]
     if not secs:
         return out({"error": f"{p['id']} has no sections"})
@@ -244,6 +244,8 @@ def cmd_section():
 
 def bro_argv(argv):
     if argv and argv[0] == "bro":
+        if argv[1:2] == ["bruddy"]:  # the pet's page predates the guide's name (core/lib/product_names.py page_argv)
+            argv = ["bro", "desktop-pet", *argv[2:]]
         return ["sh", "-c", 'b=$(command -v bro || echo "$HOME/.local/bin/bro"); exec "$b" "$@"', "bro"] + list(argv[1:])
     return list(argv)
 
@@ -368,14 +370,18 @@ def cmd_choices():
         return out({"error": f"no choices_from for {key}: {e}"})
     try:
         r = subprocess.run(bro_argv(argv), capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
-        items = json.loads(r.stdout or "[]")
+        if r.returncode:
+            return out({"error": "Couldn’t load the choices. Try again."})
+        items = json.loads(r.stdout)
+        if not isinstance(items, list):
+            raise ValueError("expected a list")
     except subprocess.TimeoutExpired:
         return out({"error": f"{' '.join(argv[:3])} took too long"})
     except (OSError, ValueError) as e:
-        return out({"choices": [], "note": f"{' '.join(argv[:3])}: {e}"})
+        return out({"error": "Couldn’t read the choices. Try again."})
     vk, lk = cf.get("value") or "value", cf.get("label") or "label"
     choices, current = [], None
-    for it in items if isinstance(items, list) else []:
+    for it in items:
         if not isinstance(it, dict) or it.get(vk) is None or it.get("error"):
             continue
         d = os.path.dirname(str(it.get("path") or ""))
@@ -398,6 +404,8 @@ def cmd_choices():
         choices.append(c)
         if cf.get("current") and it.get(cf["current"]) is True:
             current = it[vk]
+    if not choices and p.get("id") == "longboard" and key == "name":
+        return out({"error": "Couldn’t find your Decks. Try again."})
     out({"choices": choices, "current": current})
 
 

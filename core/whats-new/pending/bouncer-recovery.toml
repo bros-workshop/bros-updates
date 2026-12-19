@@ -1,0 +1,2 @@
+type = "small"
+text = "If your lock screen stops, BrOS brings it back and keeps your session locked. Press Ctrl+Alt+L to try again if the password prompt doesn’t return."

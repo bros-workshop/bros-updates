@@ -8,7 +8,7 @@ blurb = "cold, milky fog radiates from your cursor, lit by your deck's colors; a
 decks = ["hyperborea"]
 cost = "≈0.4-0.6 ms GPU per frame at 1920x1080 while fog is on screen (normal GPU clock), half that on chill; nothing once it has thinned away"
 preview = "mouse-dryice"          # fluid/previews/<preview>.webp (loop) and .jpg (still)
-preview_frame = 160              # Studio stills: the showcase path's frame to show (2.7 s: the fog needs a moment to bloom)
+preview_frame = 93               # Show the trail just after the return stroke.
 
 [[param]]
 name = "amount"

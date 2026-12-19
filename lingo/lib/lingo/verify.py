@@ -10,6 +10,7 @@ import ast
 import glob
 import importlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -130,9 +131,23 @@ def _argparse_tree(spec: dict, where: str, probs: Problems):
     return walk(parser)
 
 
+def _check_one_home(probs):
+    """A component's cards live in one place: `<comp>/lingo.toml` once it exists. A second copy in
+    lingo/catalog/<comp>.toml is never read (the loader prefers the component's file) and only rots."""
+    cat = Path(os.environ["LINGO_CATALOG"]) if os.environ.get("LINGO_CATALOG") else env.LINGO / "catalog"
+    for p in sorted(cat.glob("*.toml")):
+        if p.stem in ("hyprbro", "known-drift") or p.stem.startswith("_"):
+            continue
+        own = env.ROOT / p.stem / "lingo.toml"
+        if own.is_file():
+            probs.add(env.tilde(p), f"component `{p.stem}` has catalog cards in two places: {env.tilde(p)} and {env.tilde(own)}; "
+                      f"the component's own file ({p.stem}/lingo.toml) wins and the other must be deleted")
+
+
 def check(cat=None) -> list[str]:
     cat = cat or catalog.load(use_cache=False)
     probs = Problems()
+    _check_one_home(probs)
     exes = catalog.executables()
     tops = {}
     for it in cat.of_kind("command"):
@@ -227,7 +242,7 @@ def check(cat=None) -> list[str]:
             if parent and parent not in cat.commands and not it.get("handler"):
                 probs.add(where, f"parent command `bro {parent}` is not documented")
             if len(it["path"].split()) == 1 and not it.get("hidden") and not it.get("body"):
-                probs.add(where, "top-level command without a body (Oz needs the long explanation)")
+                probs.add(where, "top-level command without a body (the reader needs the long explanation)")
         elif it["kind"] in ("concept", "component"):
             if not (it.get("body") or it.get("summary")):
                 probs.add(where, "no body or summary")
@@ -274,6 +289,9 @@ def check(cat=None) -> list[str]:
             probs.add(it["src"], f"duplicate id {it['id']} (also in {seen[it['id']]})")
         seen[it["id"]] = it["src"]
     check_scope(probs, phrases=cat.of_kind("phrase"))
+    from . import setting_catalog, setting_parity
+    if (env.ROOT / "lingo/catalog/setting-index.json").is_file():
+        setting_parity.check(probs, cat, setting_catalog.load())
     return list(probs)
 
 

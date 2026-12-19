@@ -22,8 +22,8 @@ openp() { "$T" msg plugin hyprbro/topshelf:pulse all island-clear >/dev/null 2>&
           "$T" msg panel-open "hyprbro/topshelf:$1" >/dev/null; sleep 1.6; }
 closep() { "$T" msg panel-close >/dev/null; sleep 0.8; }
 
-openp audio;  sleep 1; m audio press-all; sleep 2; m audio press "full mixer"; sleep 0.8
-for tab in Outputs Inputs Apps; do m audio press "$tab"; sleep 0.6; m audio press-all; sleep 2.5; done; closep
+openp audio;  sleep 1; m audio press-all; sleep 2; m audio press "Details"; sleep 0.8
+m audio press-all; sleep 2.5; m audio press "Patch bay"; sleep 0.6; m audio press-all; sleep 2.5; closep
 openp wifi;   sleep 1.5; m wifi press-all; sleep 4; closep
 # Open a secured network's prompt with the local fixture, then join (dry).
 openp wifi;   sleep 1.5; m wifi ask; sleep 0.5; m wifi press join; sleep 1.5; closep
@@ -32,6 +32,7 @@ openp shelf;  m shelf press-all; sleep 2.5; closep
 openp media;  m media press-all; sleep 0.5; closep
 openp notifications; m notifications press-all; sleep 0.5; closep
 openp calendar; m calendar press-all; sleep 0.5; closep
+openp bluetooth; m bluetooth press-all; sleep 1.5; closep
 
 python3 -I "$TS_ROOT/tools/actions-validate.py" "$runtime" \
     <(tail -n "+$((log_from + 1))" "$LOG") <(tail -n "+$((stdout_from + 1))" "$STDOUT")

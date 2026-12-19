@@ -1,8 +1,8 @@
 """The film's score, as code: a WAV and the spectrum the on-screen LED bars play out.
 
-    venv/bin/python -I showoff/film/score.py OUTDIR [--cue main|proof|riff|hook|build|drop|flips|valley|ending|intro|hold|arcade|pass]
+    venv/bin/python -I showoff/film/score.py OUTDIR [--cue main|proof|riff|hook|build|drop|flips|valley|ending|intro|hold|arcade|hellpass|vapor|pass]
                                              [--riff a|b] [--hook 3|4|5] [--a4 HZ] [--straight] [--hellfire metal|wall]
-                                             [--shots shots.json] [--stems DIR] [--events FILE]
+                                             [--shots FILE | --no pass | --with pass] [--stems DIR] [--events FILE]
 
 Needs numpy and scipy (a venv; see showoff/README.md, "Regenerating the score"). The show itself only plays the
 rendered files. Writes OUTDIR/score.wav (48 kHz stereo, 16 bit), OUTDIR/spectrum.json:
@@ -79,15 +79,29 @@ LOCK = {"knob_at": 1.2, "knob_dur": 0.7, "keys_at": 2.4, "keys_dur": 0.5}
 
 
 # ------------------------------------------------------------------------------------------------ the plans
-def plan_main(shots_path: Path = HERE / "shots.json") -> list[dict]:
+def load_sheet(path: Path | None = None, no: tuple = (), with_: tuple = ()) -> dict:
+    """The beat sheet, resolved: a plain file given with --shots, or film/shots.json through sheet.load() with
+    Little Bro's switches as the file sets them, overridden by `no` (switched off, e.g. ("pass",)) and `with_`
+    (switched on)."""
+    if path is not None:
+        return json.loads(Path(path).read_text())
+    import sheet
+    return sheet.load({**{k: True for k in with_}, **{k: False for k in no}})
+
+
+def plan_main(sheet: dict | Path | None = None) -> list[dict]:
     """Pieces to render from the beat sheet: one per section, one per bar in the roulette."""
-    sheet = json.loads(shots_path.read_text())
+    if not isinstance(sheet, dict):
+        sheet = load_sheet(sheet)
     shots = sheet["shots"]
     secs = sheet["sections"]
     lock_cues = [c for c in sheet.get("cues", []) if c.get("do") == "lock"]
     pieces = []
-    gshift = secs[0]["bars"] if secs and secs[0]["mix"] == COLD else 0
+    # INSERTED sections (the cold open; a section of Little Bro's that adds bars, like the pass) do not move the bar
+    # numbers the music after them was written with: every seed downstream stays what it was without them
+    inserted = lambda s: s["mix"] == COLD or bool(s.get("bruddy"))  # noqa: E731
     for si, s in enumerate(secs):
+        gshift = sum(q["bars"] for q in secs[:si] if inserted(q))
         bar0, nb = s["bar"], s["bars"]
         inner = [sh for sh in shots if bar0 <= sh["bar"] < bar0 + nb]
         accents = {}
@@ -99,8 +113,8 @@ def plan_main(shots_path: Path = HERE / "shots.json") -> list[dict]:
             if str(sh.get("clip", "")).endswith("-cuts"):          # a montage of hard cuts: one every two beats
                 for i in range(int(round(sh["bars"] * 2))):
                     accent(sh["bar"] + i / 2, "hard")
-            elif sh["bar"] > bar0 and sh.get("in") in ("cut", "prism"):
-                accent(sh["bar"], "cut")
+            elif sh["bar"] > bar0 and sh.get("in") in ("cut", "prism") and not sh.get("joins"):
+                accent(sh["bar"], "cut")            # (a shot that `joins` the one before is the same picture going on)
             if sh.get("locked") and not lock_cues:            # a lock screen without a cue: the default timing
                 accent(sh["bar"] + LOCK["knob_at"] / BAR, "knob")
                 n_keys = max(int(round(LOCK["keys_dur"] / 0.1)), 1)
@@ -117,7 +131,7 @@ def plan_main(shots_path: Path = HERE / "shots.json") -> list[dict]:
                 accent(t0 + i * (t1 - t0) / n_keys, "key")
             accent(t1, "key")                                 # enter
         last = si == len(secs) - 1
-        base = dict(section=s["id"], accents=accents, last=last, gshift=gshift if si else 0)
+        base = dict(section=s["id"], accents=accents, last=last, gshift=gshift)
         if s["mix"] == "roulette":
             decks = [sh["deck"] for sh in sorted(inner, key=lambda x: x["bar"]) if sh.get("deck") in MIXES]
             decks = decks if len(decks) >= nb else ROULETTE
@@ -160,20 +174,21 @@ def plan_flips_section(s: dict, base: dict, nb: int) -> dict:
     flips = sorted([(float(b), str(m)) for b, m in s["flips"]], key=lambda f: f[0])
     if not flips or flips[0][0] != 0 or any(m not in MIXES for _, m in flips):
         raise SystemExit(f"score: section {s['id']}: flips must start at beat 0 and name mixes ({sorted(MIXES)})")
-    parts = [P("full", c=k % 4) for k in range(nb)]
+    off = score_form.OFFSET.get(s["id"], 0)                 # where it enters the tune (score_form.OFFSET)
+    parts = [P("full", c=(k + off) % 4) for k in range(nb)]
     drop = s.get("drop")
     if drop is not None:
         k = int(round(drop / 4))
         if abs(drop - 4 * k) > 1e-6 or not 0 <= k < nb:
             raise SystemExit(f"score: section {s['id']}: the drop must be on a bar line inside the section")
-        parts[k] = P("drop", c=k % 4)
+        parts[k] = P("drop", c=(k + off) % 4)
         for j in range(max(k - 2, 1 if k > 2 else 0), k):     # up to two bars before it build and thin
-            parts[j] = P("build", c=j % 4)
+            parts[j] = P("build", c=(j + off) % 4)
     parts = ramp(parts)
     for k, q in enumerate(parts):
         q.setdefault("fill", q["part"] == "full" and k % 4 == 3 and k < nb - 1)
-    return dict(base, mix=flips[0][1], bar=s["bar"], bars=nb, parts=parts, flips=flips, miss=s.get("miss"),
-                drop=drop)
+    return dict(base, mix=flips[0][1], mix_out=flips[-1][1], bar=s["bar"], bars=nb, parts=parts, flips=flips,
+                miss=s.get("miss"), drop=drop)
 
 
 def render_flips(p: dict):
@@ -285,13 +300,26 @@ def plan_flips() -> list[dict]:
 
 
 # cues cut from the main cue: (first bar, bar after the last, seconds kept after it)
-SLICES = {"valley": (38, 58, 0.0), "ending": (72, 84, 0.0),
-          # the owner's notes of 02:05, each judged in under a minute
-          "intro": (1, 15, 0.0), "hold": (69, 77, 0.0), "arcade": (40, 48, 0.0)}   # (the 86-bar sheet: the cold
-                                                                                  # open, the boot, Golden Era)
+# cues cut from the main cue, anchored on a section so they follow the beat sheet whatever is switched on:
+# (section, bars from its first bar to the slice's first bar, bars long, seconds kept after it)
+SLICES = {"valley": ("hyperborea", -1, 20, 0.0), "ending": ("roulette", 0, 12, 0.0),
+          "intro": ("coldopen", 0, 14, 0.0), "hold": ("business", -4, 8, 0.0), "arcade": ("hyperborea", -3, 8, 0.0),
+          "hellpass": ("pass", -3, 12, 0.0), "vapor": ("vaporwave", -2, 6, 0.0)}
+
+
+def slice_bars(sheet: dict, cue: str) -> tuple[int, int, float]:
+    """(first bar, bar after the last, seconds kept after it) of a slice cue on this sheet."""
+    sec_id, off, n, keep = SLICES[cue]
+    sec = next((s for s in sheet["sections"] if s["id"] == sec_id), None)
+    if sec is None:
+        raise SystemExit(f"score: --cue {cue} needs the {sec_id} section in the beat sheet")
+    a = max(sec["bar"] + off, 1)
+    return a, a + n, keep
+
+
 CUES = {"main": plan_main, "proof": plan_proof, "riff": plan_riff, "hook": plan_hook, "build": plan_build,
         "drop": plan_drop, "flips": plan_flips, "pass": plan_main, "intro": plan_main,
-        "hold": plan_main, "arcade": plan_main,
+        "hold": plan_main, "arcade": plan_main, "hellpass": plan_main, "vapor": plan_main,
         "valley": plan_main, "ending": plan_main}
 
 
@@ -393,10 +421,11 @@ def assemble(pieces, rendered, gains, total: float, extra: list) -> np.ndarray:
     for i, (p, x) in enumerate(zip(pieces, rendered)):
         t = t_of(p)
         nxt = pieces[i + 1] if i + 1 < len(pieces) else None
-        hard = nxt is not None and (p["mix"] in HARD or nxt["mix"] in HARD)
+        out_mix = p.get("mix_out", p["mix"])                # a flips section ends in its last flip's mix
+        hard = nxt is not None and (out_mix in HARD or nxt["mix"] in HARD)
         body = n_of(p["bars"] * BAR)
         y = x * 10 ** (gains[i] / 20)
-        change = nxt is not None and nxt["mix"] != p["mix"] and not hard
+        change = nxt is not None and nxt["mix"] != out_mix and not hard
         if change and p["parts"][-1]["part"] not in ("stop", "thread"):
             y = break_out(y, body, nxt["mix"])
         tail = np.arange(len(y) - body) / SR
@@ -417,7 +446,8 @@ def assemble(pieces, rendered, gains, total: float, extra: list) -> np.ndarray:
         if not i:
             continue
         prev = pieces[i - 1]
-        if prev["mix"] == p["mix"] or p["mix"] in HARD or prev["mix"] in HARD:
+        prev_out = prev.get("mix_out", prev["mix"])
+        if prev_out == p["mix"] or p["mix"] in HARD or prev_out in HARD:
             continue
         t = t_of(p)
         small = p.get("roulette") and prev.get("roulette")
@@ -448,8 +478,11 @@ def master(x: np.ndarray, fade: float = 0.4) -> np.ndarray:
     return x * min(1.0, 10 ** (CEILING / 20) / true_peak(x))
 
 
-def render(cue: str = "main", shots: Path = HERE / "shots.json", verbose: bool = False):
-    """The cue: (audio, marks, the form's bars, note events, effect events)."""
+def render(cue: str = "main", shots: dict | Path | None = None, verbose: bool = False):
+    """The cue: (audio, marks, the form's bars, note events, effect events). `shots` is the resolved beat sheet (or a
+    path to one; None: shots.json through sheet.load())."""
+    if not isinstance(shots, dict):
+        shots = load_sheet(shots)
     pieces = plan_main(shots) if cue in ("main", "pass") or cue in SLICES else CUES[cue]()
     if cue == "pass":                                     # the first flips section and the next section's first bar
         i = next((k for k, p in enumerate(pieces) if p.get("flips")), None)
@@ -459,7 +492,7 @@ def render(cue: str = "main", shots: Path = HERE / "shots.json", verbose: bool =
         if not pieces:
             raise SystemExit("score: --cue pass needs a section with \"mix\": \"flips\" in the beat sheet (--shots)")
     if cue in SLICES:
-        a, b, _ = SLICES[cue]
+        a, b, _ = slice_bars(shots, cue)
         pieces = [p for p in pieces if p["bar"] < b and p["bar"] + p["bars"] > a]
     rendered, notes, fxs = [], [], []
     for p in pieces:
@@ -494,7 +527,7 @@ def render(cue: str = "main", shots: Path = HERE / "shots.json", verbose: bool =
                          "arrival": score_form.is_arrival(q),
                          **({"thin": list(q["thin"])} if q.get("thin") else {})})
     if cue in SLICES:
-        a, b, keep = SLICES[cue]
+        a, b, keep = slice_bars(shots, cue)
         t0 = (a - pieces[0]["bar"]) * BAR
         t1 = (b - pieces[0]["bar"]) * BAR + (TAIL if pieces[-1]["last"] else keep)
         x = x[n_of(t0):n_of(t1)].copy()
@@ -614,7 +647,7 @@ def write_events(path: Path, cue: str, notes: list[dict], fxs: list[dict]) -> li
     doc = {"cue": cue, "bpm": 120, "riff": score_tune.RIFF, "hook": score_tune.HOOK,
            "about": "the arrangement of the cue: every note and hit (t, dur in seconds; pitch in MIDI notes, as heard; "
                     "vel; voice names a score_voices.VOICES entry; role says what the note is in the music; bus and "
-                    "send are mix routing) and the effect events (fx: mute, glitch, warble, stop_tape, thread)",
+                    "send are mix routing) and the effect events (fx: mute, glitch, warble, stop_tape, overdub, thread)",
            "notes": sorted(notes, key=lambda e: (e["t"], e["voice"])), "fx": sorted(fxs, key=lambda e: e["t"])}
     path.write_text(json.dumps(doc, separators=(",", ":")))
     out = [path]
@@ -686,7 +719,10 @@ def main() -> int:
     ap.add_argument("--straight", action="store_true", help="play dead on the grid (no players' hands)")
     ap.add_argument("--hellfire", default="metal", choices=["metal", "wall"],
                     help="Hellfire's tone: metal (the second pass's, the owner's choice) or the third pass's wall of sound")
-    ap.add_argument("--shots", type=Path, default=HERE / "shots.json", help="the beat sheet the main cue is scored from")
+    ap.add_argument("--shots", type=Path, help="a resolved beat sheet to score from (default: film/shots.json "
+                                               "through sheet.load(), Little Bro's switches applied)")
+    ap.add_argument("--no", default="", help="Little Bro's pieces to switch off, as sheet.py takes them (pass,campfire)")
+    ap.add_argument("--with", dest="with_", default="", help="Little Bro's pieces to switch on, whatever the file says")
     ap.add_argument("--pre", type=float, default=3.0, help="seconds of picture before film time 0 (the take's run-up)")
     ap.add_argument("--stems", type=Path, help="also write one WAV per mix of the same four bars here")
     ap.add_argument("--events", type=Path, help="also write the cue's events here (JSON) and a MIDI file per mix")
@@ -701,7 +737,8 @@ def main() -> int:
         score_mixes.MIXES["hellfire"] = score_mixes.hellfire_wall
         SOUND["hellfire"] = score_voices.HELLFIRE_WALL_SOUND
     a.out.mkdir(parents=True, exist_ok=True)
-    x, marks, bars, notes, fxs = render(a.cue, a.shots, a.verbose)
+    sheet_ = load_sheet(a.shots, tuple(k for k in a.no.split(",") if k), tuple(k for k in a.with_.split(",") if k))
+    x, marks, bars, notes, fxs = render(a.cue, sheet_, a.verbose)
     write_wav(a.out / "score.wav", x)
     spec = spectrum(x, pre=a.pre if a.cue in ("main", "proof") else 0.0)
     spec["marks"] = marks

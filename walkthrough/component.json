@@ -13,6 +13,8 @@
   ],
   "optional_pacman": [
     "inter-font",
+    "qt6-multimedia",
+    "wireplumber",
     "ttf-jetbrains-mono"
   ],
   "aur": [],

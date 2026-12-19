@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=pad
+bro_env_sane || bro_die "pad: inconsistent home and XDG paths"
+applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+refresh_types() {
+    if [[ -d $applications ]] && command -v update-desktop-database >/dev/null; then
+        update-desktop-database "$applications"
+    fi
+}
+if [[ ${1:-} == --uninstall ]]; then
+    bro_unput_all
+    bro_remove_fragment pad
+    refresh_types
+    exit 0
+fi
+bro_put "$HYPRBRO_ROOT/pad/share/org.bros.Pad.desktop" "$applications/org.bros.Pad.desktop" 0644
+bro_fragment 73 pad <"$HYPRBRO_ROOT/pad/hyprland/pad.lua"
+refresh_types

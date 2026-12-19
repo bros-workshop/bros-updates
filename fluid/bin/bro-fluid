@@ -3,6 +3,7 @@
 # bro fluid looks               the plasma's looks, one line each (* = yours)
 # bro fluid set look NAME       classic | silk | storm | ink | neon (applies live, no restart)
 # bro fluid set KNOB VALUE      brush, swirl, linger (s), brightness (%) on top of the look; VALUE or more/less
+# bro fluid unset KNOB          follow the look again without changing the other knobs
 # bro fluid get [--json|look|KNOB]     everything, or one bare value (`get look` -> silk)
 # bro fluid status              which binary runs (HyprBro build or not), service state, look, level overlay
 # bro fluid rebuild [--restart] build + self-test + install the repo's cursor-fluid into $HYPRBRO_LIB/fluid
@@ -20,7 +21,7 @@ case "${1:-status}" in
         exec "$lib/lookbook" "$@" ;;
     looks | get)
         exec python3 -I "$here/lib/plasma.py" "$@" ;;
-    set)
+    set | unset)
         bro_installed fluid || bro_die "fluid isn't installed (bro install --only fluid)"
         exec python3 -I "$here/lib/plasma.py" "$@" ;;
     status)

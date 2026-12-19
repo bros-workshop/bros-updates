@@ -51,6 +51,16 @@ def authenticate_and_run():
         private = Path(work)
         try:
             authenticate_tag(private, inputs, pending)
+            # Older controllers do not understand a question on this pipe.
+            # Only an explicit opt-in enables a prompt before the snapshot.
+            if action in ("--apply-generation", "--authorize-desktop"):
+                try:
+                    os.stat("startup-review", dir_fd=inputs, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    from boot_identity import review_pipe
+                    review_pipe()
             if action == "--apply-generation":
                 # This input only removes permission to fetch repairs online.
                 with suppress(FileNotFoundError):

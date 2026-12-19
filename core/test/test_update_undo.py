@@ -193,6 +193,24 @@ class Undo(unittest.TestCase):
         self.assertEqual(update.read(self.paths["parked"], {})["overrides"],
                          [{"layer": "all", "path": "cursor.look", "value": "crosstalk"}])
 
+    def test_failed_undo_puts_both_shortcut_files_back(self):
+        import shortcut_migrate
+        keys = shortcut_migrate.Paths()
+        update.write(keys.overrides, "newer")
+        def legacy(paths):
+            update.write(paths.overrides, "older")
+            update.write(paths.return_map, "staged")
+        self.failure = "interrupt-before-root"
+        with patch.object(shortcut_migrate, "restore_legacy", side_effect=legacy):
+            with self.assertRaises(SystemExit):
+                update.apply(STABLE, "undo")
+            self.assertEqual(keys.overrides.read_text(), "older")
+            self.assertTrue(keys.return_map.is_file())
+        update.apply(STABLE, "undo")
+        self.verify_source()
+        self.assertEqual(keys.overrides.read_text(), "newer")
+        self.assertFalse(keys.return_map.exists())
+
     def test_failed_hook_restores_every_setting(self):
         self.failure = "hook"
         with self.assertRaises(update.UpdateError) as caught:

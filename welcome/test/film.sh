@@ -47,7 +47,7 @@ for s in $scenes; do
             ipc undo; sleep 2 ;;
         moves)
             ipc go moves; sleep 3
-            nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-a)$" })' >/dev/null; sleep 0.3
+            nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-lesson)$" })' >/dev/null; sleep 0.3
             rec_start 43-moves-flames
             nhc dispatch 'hl.dsp.window.close()' >/dev/null; sleep 3.5
             rec_stop; webp 43-moves-flames ;;

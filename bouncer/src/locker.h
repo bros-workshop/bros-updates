@@ -131,6 +131,7 @@ struct ui {
     float knob_max;                  // travel in logical px (set by layout)
     float knob_v;                    // spring velocity
     bool dragging, sliding_axis;
+    unsigned axis_steps;             // one wheel tick cannot authorize a swipe
     double drag_x0;
     float knob0;
     double axis_last;
@@ -185,6 +186,7 @@ struct locker {
     struct config cfg;
     struct rig rig;
     // `bouncer preview`: a window, never a lock (no session-lock manager bound, no PAM, no control socket)
+    bool swipe;                      // opt-in at lock time, verified again on each deliberate gesture
     bool preview;
     bool tour;                       // preview --tour: every hero scene in turn (arrows step)
     int tour_i;
@@ -295,7 +297,7 @@ bool wl_lock(struct locker *L);                  // ext_session_lock + surfaces 
 void wl_create_lock_surface(struct locker *L, struct output *o);
 void wl_create_overlay(struct locker *L, struct output *o);
 void wl_overlay_destroy(struct output *o);
-void wl_unlock(struct locker *L);
+bool wl_unlock(struct locker *L);
 void wl_request_frame(struct output *o);
 void wl_request_ov_frame(struct output *o);
 void wl_set_cursor(struct locker *L, uint32_t shape);

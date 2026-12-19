@@ -13,9 +13,10 @@ import subprocess
 MIB = 1024**2
 # Oldest release this one still updates from (core/update/route.json "minimum").
 ROUTE_FILE = "core/update/route.json"
-# Root helpers that ever shipped with a fixed cap, oldest first. The "next"
-# release is the first with its own ceilings and is not yet published.
-RELEASES = ("v2026.12.0", "v2026.12.1")
+# Each signed release keeps the reader it shipped with.
+LEGACY = ("v2026.12.0", "v2026.12.1")
+RELEASES = (*LEGACY, "v2026.12.2")
+LARGE_PACK = 4 * 1024**3 - 1
 NEXT = "next release"
 WARN_PERCENT = 75
 PACK_FAIL_PERCENT = 95
@@ -54,16 +55,17 @@ class Row:
 
 
 TABLE = (
-    Row("one-commit pack (online update, root helper)", {tag: 256 * MIB for tag in RELEASES},
+    Row("one-commit pack (online update, root helper)",
+        {tag: 256 * MIB for tag in LEGACY} | {"v2026.12.2": LARGE_PACK},
         fail_percent=PACK_FAIL_PERCENT),
-    Row("drive bundle (drive reader)", {NEXT: 4 * 1024**3 - 1}),
-    Row("per-release notes (skipped silently when over)", {"v2026.12.0": 32 * 1024}),
-    Row("route.json", {"v2026.12.0": 4096}),
-    Row("display-names.json", {"v2026.12.0": 16 * 1024}),
-    Row("system-packages.json", {"v2026.12.0": 128 * 1024}),
-    Row("release tag object", {"v2026.12.0": 128 * 1024}),
-    Row("Studio pages kept in the undo checkpoint (largest)", {"v2026.12.0": 128 * 1024}),
-    Row("update record, 8 MiB bound", {"v2026.12.0": 8 * MIB}),
+    Row("drive bundle (drive reader)", {"v2026.12.2": LARGE_PACK, NEXT: LARGE_PACK}),
+    Row("per-release notes (skipped silently when over)", {tag: 32 * 1024 for tag in RELEASES}),
+    Row("route.json", {tag: 4096 for tag in RELEASES}),
+    Row("display-names.json", {tag: 16 * 1024 for tag in RELEASES}),
+    Row("system-packages.json", {tag: 128 * 1024 for tag in RELEASES}),
+    Row("release tag object", {tag: 128 * 1024 for tag in RELEASES}),
+    Row("Studio pages kept in the undo checkpoint (largest)", {tag: 128 * 1024 for tag in RELEASES}),
+    Row("update record, 8 MiB bound", {tag: 8 * MIB for tag in RELEASES}),
 )
 # Rows with no measurement yet; they print as such so nobody reads silence as safe.
 UNMEASURED = {

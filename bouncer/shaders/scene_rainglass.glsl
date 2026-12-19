@@ -19,15 +19,15 @@ vec3 bokeh_layer(vec2 p, float scale, float depth, float t, float sharp, vec2 sh
     q.x += t * (0.02 + depth * 0.035) * (mod(floor(depth * 9.0), 2.0) < 1.0 ? 1.0 : -0.7);  // traffic drifting
     vec2 cell = floor(q);
     vec2 h = hash22(cell + depth * 17.3);
+    vec2 center = cell + 0.5 + (h - 0.5) * 0.5;
+    float r = (0.13 + 0.12 * hash12(cell + 3.7 + depth)) * mix(1.0, 0.35, sharp);
+    float d = length(q - center) / r;
+    if (d >= 1.0) return vec3(0.0);
     // the city's structure: dense along the street band, sparse above (decided per light, not per pixel)
     float py = (cell.y + 0.5 - shift.y) / scale;
     float street = smoothstep(0.55, -0.05, py) * smoothstep(-1.15, -0.6, py);
     float present = mix(0.16, 0.8, street) * (0.6 + 0.8 * vnoise(cell * 0.31 + depth * 3.0));
     if (h.y > present) return vec3(0.0);
-    vec2 center = cell + 0.5 + (h - 0.5) * 0.5;
-    float r = (0.13 + 0.12 * hash12(cell + 3.7 + depth)) * mix(1.0, 0.35, sharp);
-    float d = length(q - center) / r;
-    if (d > 1.05) return vec3(0.0);
     float edge = mix(0.08, 0.02, sharp);
     float disc = smoothstep(1.0, 1.0 - edge * 3.0, d);
     float rim = smoothstep(0.6, 0.97, d) * disc;
@@ -67,6 +67,8 @@ vec4 running_drops(vec2 p, float t, float size) {
     float wob = sin(tt * 3.0 + h * 20.0) * 0.12;
     vec2 local = vec2(fract(q.x / colw) - 0.5 - wob * 0.3, q.y - mod(y, 7.0) + 3.5);
     local.y = mod(local.y + 3.5, 7.0) - 3.5;
+    // The trail is narrower than the drop and centered on the same local x.
+    if (abs(local.x) > 0.16) return vec4(0.0);
     vec2 e = local * vec2(1.0, 0.8);
     float r = 0.11 + 0.05 * h;
     float d = length(e) / r;

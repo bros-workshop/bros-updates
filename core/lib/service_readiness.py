@@ -1,4 +1,5 @@
 """Check installed BrOS user units without changing their enablement."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -115,7 +116,7 @@ def paused(tree, state, config, component, session):
         rig = Path(os.environ.get("HYPRBRO_RIG") or config / "rig.json")
         deck = Path(os.environ.get("HYPRBRO_DECK") or state / "deck.json")
         if json_file(rig).get("tier") == "potato":
-            return "off on potato rigs"
+            return "off for a lighter desktop"
         if json_file(deck).get("plasma", {}).get("enabled") is False:
             return "off in this deck"
     elif component == "rain":
@@ -150,6 +151,21 @@ def active_problem(fields):
     result = fields.get("Result")
     return f"expected active, found {active}/{fields.get('SubState', 'unknown')}" + (
         f" ({result})" if result and result != "success" else "")
+
+
+def lock_in_use():
+    # On the first upgrade an older supervisor can still live inside either
+    # watcher's cgroup. Its flock covers startup and recovery too, even when
+    # there is no socket to answer a status query. Never trust a stale pid.
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    try:
+        with (runtime / "hyprbro/bouncer.lock").open("rb") as marker:
+            fcntl.flock(marker, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return False
 
 
 def check(tree, state, config, *, repair=False, restart=False):
@@ -218,6 +234,9 @@ def check(tree, state, config, *, repair=False, restart=False):
             if problem and fields.get("ActiveState") not in {"activating", "reloading"}:
                 action = "start"
             elif not problem and restart and name.endswith(".service"):
+                if name in {"hyprbro-bouncer-watch.service", "hyprbro-zone.service"} and lock_in_use():
+                    rows.append((0, name, "active, keeping the current lock screen"))
+                    continue
                 action = "try-restart"
         if action:
             if action == "start" and component == "boombox":

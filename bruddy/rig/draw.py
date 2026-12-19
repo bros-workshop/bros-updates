@@ -121,11 +121,12 @@ def _blob(ctx, c, rx, ry, ang, cols, o, which, light_off):
 
 
 def draw_bruddy(ctx, pose, deck, ox, oy, scale=1.0, facing=1, t=None, period=4.8,
-                head_opts=None, clip=None, clip_t=0.0, trail=None, bp=None, bounds=None, outfit=None):
+                head_opts=None, clip=None, clip_t=0.0, trail=None, bp=None, bounds=None, outfit=None,
+                figure=None, solved=None):
     """outfit: None or {"kind": "hoodie", "hood": "up" | "down", "trim": [rgba, ...]} (feasibility study)."""
     bp = bp or rig.body()
     C = rig.SKELETON["colors"]
-    B = rig.solve(pose, bp)
+    B = solved or rig.solve(pose, bp)
     pf = 1.0 if pose.get("facing", 1.0) >= 0 else -1.0
     F = Frame(ox, oy, scale, facing, pf, B.pelvis[0])
     facing = facing * pf
@@ -151,6 +152,10 @@ def draw_bruddy(ctx, pose, deck, ox, oy, scale=1.0, facing=1, t=None, period=4.8
         _trail(ctx, trail, pal)
 
     body_on = B.sprout > 0.05
+    projected = pose.get("body_turn") is not None
+    frontal = projected and pose["body_turn"] < .10
+    near_side, far_side = ("f", "n") if projected else ("n", "f")
+
 
     def arm_segs(side):
         s, e, h = F(getattr(B, "shoulder_" + side)), F(getattr(B, "elbow_" + side)), F(getattr(B, "hand_" + side))
@@ -172,6 +177,10 @@ def draw_bruddy(ctx, pose, deck, ox, oy, scale=1.0, facing=1, t=None, period=4.8
         ang = math.atan2(h[1] - e[1], h[0] - e[0])
         for which in ("outline", "shade", "light"):
             _limb_pass(ctx, segs, which, cols, pen.o, light_off)
+            if projected:
+                thumb = (h[0] + facing * (1 if side == "f" else -1) * pen.hand * .66,
+                         h[1] - pen.hand * .26)
+                _blob(ctx, thumb, pen.hand * .58, pen.hand * .48, ang, cols, pen.o, which, light_off)
             _blob(ctx, h, pen.hand, pen.hand * 0.92, ang, cols, pen.o, which, light_off)
 
     def draw_leg(side, cols, passes=("outline", "shade", "light")):
@@ -209,13 +218,44 @@ def draw_bruddy(ctx, pose, deck, ox, oy, scale=1.0, facing=1, t=None, period=4.8
             params = dict(pr.get("params", {}))
             for pk, keys in pr.get("params_keys", {}).items():
                 params[pk] = _keyed(keys, clip_t)
-            props.draw(ctx, pr["prop"], pos, ang, scale * min(1.0, max(B.sprout, 0.0)), facing, pal, t, params, pose)
+            # a held prop tucks away with his body; a prop standing on the ground stays its own size
+            k = 1.0 if slot == "ground" else min(1.0, max(B.sprout, 0.0))
+            props.draw(ctx, pr["prop"], pos, ang, scale * k, facing, pal, t, params, pose)
 
     props_for("ground", "back")
     r_px = B.head_r * scale
     H = F(B.head)
     head_args = (deck, H, r_px, B.head_rot, t, vel_px, facing, B.turn, pose)
     head_kw = dict(period=period, squash=pose.get("squash", 1.0), opts=head_opts or {})
+    def decorations(mic):
+        if clip:
+            for ev in clip.events:
+                age = clip_t - ev["t"]
+                if 0 <= age <= ev.get("len", 0.5):
+                    fx(ctx, ev, age / ev.get("len", 0.5), F, B, scale, pal)
+            for m in clip.marks:
+                age = clip_t - m["t"]
+                if 0 <= age <= m.get("len", 0.6):
+                    x, y = mark_pos(m, F, B, scale, facing)
+                    overlay.draw_mark(ctx, m, age / m.get("len", 0.6), x, y, r_px, facing, clip_t)
+            for sp in clip.speech:
+                age = clip_t - sp["t"]
+                if 0 <= age <= sp.get("len", 2.0):
+                    top = H[1] - r_px * 1.15
+                    # on a headset deck the bubble's tail comes from the mic
+                    overlay.draw_bubble(ctx, sp["text"], age / sp.get("len", 2.0), mic if mic is not None else H[0], top, r_px,
+                                        hexrgb(pal["accent"]), bounds)
+
+    if figure is not None:
+        for slot in ("hand_f", "hand_n"):
+            props_for(slot, "back")
+        ctx.set_source_surface(figure)
+        ctx.paint()
+        for slot in ("hand_f", "hand_n", "ground"):
+            props_for(slot, "front")
+        decorations(None)
+        return B
+
     # the effect behind everything (it streams behind him)
     heads.draw(ctx, *head_args, parts=("back",), **head_kw)
     ofit = outfit if (outfit and B.sprout > 0.6) else None
@@ -250,11 +290,12 @@ def draw_bruddy(ctx, pose, deck, ox, oy, scale=1.0, facing=1, t=None, period=4.8
                 OF.draw_tail(ctx, tp, r_px, pen.o)
         if kind == "hoodie" and not up:
             OF.hood_back(ctx, H, r_px, F(B.chest), False, pen.o, facing, trim)
-        draw_arm("f", farc)
+        if not frontal:
+            draw_arm(far_side, farc)
         if kind == "hoodie":
             sleeve("f")
         props_for("hand_f", "front")
-        draw_leg("f", farc)
+        draw_leg(far_side, near if frontal else farc)
         lo, hi, tw = torso_pts()
         # torso outline, near leg, then torso fill over the leg's root: a clean join
         ctx.set_line_cap(cairo.LINE_CAP_ROUND)
@@ -262,9 +303,16 @@ def draw_bruddy(ctx, pose, deck, ox, oy, scale=1.0, facing=1, t=None, period=4.8
         ctx.set_source_rgba(*near["outline"])
         _seg(ctx, lo, hi)
         ctx.stroke()
-        draw_leg("n", near)
+        draw_leg(near_side, near)
         _limb_pass(ctx, [(lo, hi, tw)], "shade", near, pen.o, light_off)
         _limb_pass(ctx, [(lo, hi, tw)], "light", near, pen.o, light_off)
+        if projected:
+            shoulders = [(F(B.shoulder_f), F(B.shoulder_n), tw * .73)]
+            for which in ("outline", "shade", "light"):
+                _limb_pass(ctx, shoulders, which, near, pen.o, light_off)
+            if frontal:
+                draw_arm(far_side, near)
+            draw_arm(near_side, near)
         if kind == "hoodie":
             OF.body(ctx, lo, hi, tw, pen.o, scale, trim, facing)
 
@@ -304,7 +352,8 @@ def draw_bruddy(ctx, pose, deck, ox, oy, scale=1.0, facing=1, t=None, period=4.8
                 ctx.paint()
                 ctx.restore()
     if body_on:
-        draw_arm("n", near)
+        if not projected:
+            draw_arm(near_side, near)
         if kind == "hoodie":
             sleeve("n")
         if st["style"] == "tie":
@@ -312,23 +361,7 @@ def draw_bruddy(ctx, pose, deck, ox, oy, scale=1.0, facing=1, t=None, period=4.8
             _necktie(ctx, lo, hi, tw, pen.o)
         props_for("hand_n", "front")
     props_for("ground", "front")
-    if clip:
-        for ev in clip.events:
-            age = clip_t - ev["t"]
-            if 0 <= age <= ev.get("len", 0.5):
-                fx(ctx, ev, age / ev.get("len", 0.5), F, B, scale, pal)
-        for m in clip.marks:
-            age = clip_t - m["t"]
-            if 0 <= age <= m.get("len", 0.6):
-                x, y = mark_pos(m, F, B, scale, facing)
-                overlay.draw_mark(ctx, m, age / m.get("len", 0.6), x, y, r_px, facing, clip_t)
-        for sp in clip.speech:
-            age = clip_t - sp["t"]
-            if 0 <= age <= sp.get("len", 2.0):
-                top = H[1] - r_px * 1.15
-                # on a headset deck the bubble's tail comes from the mic
-                overlay.draw_bubble(ctx, sp["text"], age / sp.get("len", 2.0), mic if mic is not None else H[0], top, r_px,
-                                    hexrgb(pal["accent"]), bounds)
+    decorations(mic)
     return B
 
 

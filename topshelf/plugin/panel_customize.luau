@@ -55,7 +55,10 @@ local function bro(argv)
   -- `bro` may not be on Noctalia's PATH: resolve it like the power button does
   if argv[1] ~= "bro" then return argv end
   local args = { "sh", "-c", 'b=$(command -v bro || echo "$HOME/.local/bin/bro"); exec "$b" "$@"', "bro" }
-  for i = 2, #argv do table.insert(args, argv[i]) end
+  for i = 2, #argv do
+    -- the pet's page says `bro bruddy ...`, from before that was the guide's name (core/lib/product_names.py page_argv)
+    table.insert(args, if i == 2 and argv[2] == "bruddy" then "desktop-pet" else argv[i])
+  end
   return args
 end
 
@@ -1381,9 +1384,12 @@ local function control(opt)
     }))
     return ui.column({ gap = 5 }, rows)
   end
-  -- a type this Top Shelf doesn't know yet (a page newer than the panel): say so calmly, with the command that sets it
-  local how = if m and type(m.store) == "table" and type(m.store.set) == "table" then table.concat(fill(m.store.set, opt.key, "VALUE", "VALUE"), " ") else nil
-  return H.label("needs a newer Top Shelf" .. (if how then " - meanwhile: " .. how else ""), 9, "on_surface_variant", "medium", OW)
+  -- A page can add an editor before the compact panel supports it.
+  return H.action("external-link", "Edit in Studio", function()
+    local started = noctalia.runAsync(bro({ "bro", "studio", pg.id, opt.key }))
+    if started then panel.close()
+    else st.note = "Couldn't start BrOS Studio"; render() end
+  end)
 end
 
 -- Color-list drafts share Studio's renderer and bounded image cache. Finish
@@ -1790,19 +1796,17 @@ local function footerRow(m, pg)
   local facts = pg and st.facts[pg.file]
   local opts = sectionOptions(m)
   local opt = opts[st.activeOption or 1]
-  local reason = opt and type(opt.preview) == "string" and opt.preview:match("^none:%s*(%S.*)$")
   local foot = if st.busy > 0 then "applying..." elseif st.note then st.note
     elseif facts and facts.error then facts.error
     elseif m and m.error then m.error
     elseif opt and opt.map_target == "output" then "Changes apply to the selected connector."
-    elseif reason then reason
-    elseif pg and pg.fallback then (tostring(pg.title) .. ": a page Top Shelf drew for " .. tostring(pg.id) .. " (its owner can ship its own)")
+    elseif pg and pg.id == "longboard" then "Pick a Deck to change your whole desktop."
     elseif pg and pg.id == "boot" then pg.subtitle or ""
-    else "changes apply at once: the desktop is the preview"
+    else ""
   local warn = st.note ~= nil or (m ~= nil and m.error ~= nil) or (facts and facts.error ~= nil)
   return ui.row({ gap = 8, align = "center" }, {
     ui.label({ text = foot, fontSize = 9.5, fontWeight = "medium", color = if warn then H.pal.warn else "on_surface_variant",
-      maxWidth = W - 230, maxLines = if foot == reason then 3 else 1 }),
+      maxWidth = W - 162, maxLines = 3 }),
     ui.spacer({ flexGrow = 1 }),
     H.action("restore", "machine defaults", function()
       if m == nil or st.preview or st.dialog or st.confirm then return end
@@ -2157,6 +2161,11 @@ local function ipc(event, payload)
   elseif event == "scroll-state" then
     local pg, m = curPage(), shownModel()
     local pinNav, viewH = layoutPlan(pg, m)
+    if pg and pg.id == "longboard" and m then
+      for _, opt in ipairs(sectionOptions(m)) do
+        if opt.key == "name" then noctalia.log("topshelf customize deck-count " .. tostring(#choicesOf(opt))) end
+      end
+    end
     noctalia.log(string.format("topshelf customize scroll-state page=%s section=%d sections=%d options=%d hidden=%s cursor=%d off=%s max=%s pinNav=%s viewEst=%d bodyEst=%d",
       tostring(pg and pg.id), st.section, #list(pg and pg.sections), #sectionOptions(m), tostring(sectionHidden(m) == true), st.cursor,
       tostring(st.off), tostring(st.maxOff), tostring(pinNav), math.floor(viewH), if m then math.floor(estBody(m, not pinNav)) else 0))

@@ -24,6 +24,10 @@ function M.FAKE()
   return M.TEST and M.probe() ~= "real"
 end
 
+-- probe "bluetooth-live": the bed's system bus is a private mock BlueZ (test/fake-bluez.py), so the Bluetooth panel
+-- reads and acts through the shell's real IPC verbs; nothing on this machine is touched
+function M.LIVE_BUS() return M.TEST and M.probe() == "bluetooth-live" end
+
 local fixture, fixtureName = nil, nil
 function M.fixture()
   local p = M.probe()
@@ -36,7 +40,7 @@ function M.fixture()
 end
 
 -- fakeStdout: what the command would print, for test-bed callbacks that parse it
-function M.act(argv, cb, fakeStdout)
+function M.act(argv, cb, fakeStdout, timeoutMs)
   if M.TEST then
     local encoded = noctalia.json.encode(argv)   -- JSON: names with spaces stay whole
     if M.wifiTestPassword and M.wifiTestPassword ~= "" and string.find(encoded, M.wifiTestPassword, 1, true) then
@@ -47,7 +51,7 @@ function M.act(argv, cb, fakeStdout)
     if cb then cb({ exitCode = 0, stdout = fakeStdout or "", stderr = "" }) end
     return true
   end
-  return noctalia.runAsync(argv, cb or function() end)
+  return noctalia.runAsync(argv, cb or function() end, timeoutMs)
 end
 
 -- read-only query; `fake` (a function returning the stdout) stands in for it in the test bed

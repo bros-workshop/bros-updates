@@ -67,6 +67,12 @@ Window {
     function findNamed(n) { var r = null; walk(loader.item, function (it) { if (!r && it.objectName === n) r = it }); return r }
     function shown(it) { for (var p = it; p; p = p.parent) { if (!p.visible || p.opacity <= 0.01) return false } return true }
     function facts() {
+        var page = loader.item, field = page.field
+        console.log("fixture: fact fieldBottom " + (field[1] + field[3]))
+        console.log("fixture: fact fieldFits " + (field[1] + field[3] + page.u * 4 < page.height))
+        var mark = win.findNamed("osMark")
+        console.log("fixture: fact markFits " + (mark && page.kz && mark.y > page.my(page.kz.h - page.kz.bottom_band.side)
+                                                  && mark.y + mark.height < page.height))
         var texts = []
         walk(loader.item, function (it) { if (it.text !== undefined && typeof it.text === "string" && it.text.length && it.echoMode === undefined && shown(it)) texts.push(it.text) })
         console.log("fixture: fact texts " + JSON.stringify(texts))

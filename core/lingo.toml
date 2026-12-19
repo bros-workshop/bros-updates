@@ -140,18 +140,19 @@ summary = "set an HTTPS update source or return to the signed source"
 usage = "bro set the update source to URL"
 safety = "changes"
 args = [{ name = "URL_OR_DEFAULT" }]
+flags = [{ name = "--restore", summary = "restore a previous installer choice" }, { name = "--preference", summary = "save only the address" }]
 
 [[command]]
 path = "update channel"
 legacy_aliases = ["update set-channel"]
 summary = "show or select stable or edge"
 safety = "careful"
-args = [{ name = "CHANNEL", values = ["stable", "edge"], optional = true }]
+args = [{ name = "CHANNEL", values = ["stable", "edge", "default"], optional = true }]
 
 [[command]]
 path = "update trust"
 no_sentence = "Accepting a signing key requires the public key file."
-summary = "trust Mike's independently obtained public signing key"
+summary = "trust the independently obtained public signing key"
 safety = "careful"
 args = [{ name = "PUBKEY" }]
 
@@ -159,7 +160,7 @@ args = [{ name = "PUBKEY" }]
 path = "update auto"
 summary = "switch daily update checks on or off"
 safety = "changes"
-args = [{ name = "SETTING", values = ["on", "off"] }]
+args = [{ name = "SETTING", values = ["on", "off", "default"] }]
 
 [[command]]
 path = "update daily"
@@ -328,6 +329,143 @@ theme = "system"
 say = ["reset (the) workspace count", "restore (the) default workspace count"]
 run = "workspaces unset count"
 theme = "system"
+
+# ----------------------------------------------------------------------------------------- shortcuts
+[[command]]
+path = "shortcuts"
+summary = "what happened to your shortcuts, and going back"
+safety = "read"
+usage = "bro shortcuts [old | new]"
+body = """
+The Studio update starts everyone on the same shortcuts once. It saves your old shortcuts and custom additions.
+Press Super + ? to see or edit the map you are using. Later edits stay with that map.
+Say `bro use my old shortcuts` to switch back or `bro use the new shortcuts` to return to the new map.
+If you edited binds.lua by hand, `bro shortcuts` shows where your original is saved and which lines need attention.
+"""
+examples = [["bro what happened to my shortcuts", "what moved and what was kept"], ["bro use my old shortcuts", "go back to the map you had"], ["bro use the new shortcuts", "switch to the new map again"]]
+default = "status"
+validate = { kind = "source", subs = "case", ignore = ["--to", "-h", "--help"] }
+flags = [{ name = "--json", summary = "the same as data, for the Shortcuts overlay" }]
+see = ["bro keys"]
+
+[[command]]
+path = "shortcuts status"
+summary = "which map you are on, what moved and what was kept"
+safety = "read"
+flags = [{ name = "--json", summary = "the same as data, for the Shortcuts overlay" }]
+
+[[command]]
+path = "shortcuts old"
+summary = "go back to your saved shortcuts and custom additions"
+safety = "changes"
+
+[[command]]
+path = "shortcuts new"
+summary = "use the new shortcuts again"
+safety = "changes"
+
+[[command]]
+path = "shortcuts notice"
+summary = "send the one shortcuts-moved notice (the desktop runs it)"
+safety = "read"
+hidden = true
+no_sentence = "sent once by the desktop after the first load on a new shortcut map"
+
+[[command]]
+path = "shortcuts upgrade"
+summary = "the install step that keeps your shortcuts across an update"
+safety = "careful"
+hidden = true
+no_sentence = "run by the install hook before base config is copied"
+
+[[phrase]]
+say = ["use my old shortcuts", "go back to my old shortcuts", "put my old shortcuts back", "undo the new shortcuts", "old shortcuts", "bring back my old shortcuts"]
+run = "shortcuts old"
+theme = "system"
+summary = "go back to the shortcut map you had"
+
+[[phrase]]
+say = ["use the new shortcuts", "new shortcuts", "switch to the new shortcuts", "go to the new shortcuts"]
+run = "shortcuts new"
+theme = "system"
+summary = "use the new shortcut map again"
+
+[[phrase]]
+say = ["what happened to my shortcuts", "where did my shortcuts go", "my shortcuts moved", "what changed in my shortcuts"]
+run = "shortcuts"
+theme = "system"
+summary = "what moved and what was kept"
+
+[[command]]
+path = "signin"
+summary = "open a hotel or café Wi-Fi sign-in page, checking once"
+headline = "Hotel Wi-Fi, sorted."
+safety = "read"
+body = """
+BrOS turns off NetworkManager's regular connectivity checks by default. For hotel or café Wi-Fi,
+say this or press **Check for sign-in** on a connected open network in the Wi-Fi panel. Each check sends
+one plain HTTP request to Arch Linux's check page. If the network answers instead, your browser opens
+its sign-in page. If the check succeeds normally, nothing opens.
+"""
+usage = "bro sign in to this network"
+examples = [["bro sign in to this network", "opens the sign-in page if the network has one"]]
+say = ["sign in to this network", "sign into this network", "open (the) wifi|wi_fi|network sign in page", "this wifi|wi_fi|network needs a sign in (page)", "hotel|cafe wifi|wi_fi sign in", "captive portal"]
+validate = { kind = "source", subs = "none" }
+flags = [{ name = "--help", summary = "what it does" }]
+
+[[command]]
+path = "privacy"
+summary = "see and choose what the desktop sends over the internet"
+headline = "See what the desktop sends and choose what to allow."
+safety = "read"
+body = """
+Choose whether the desktop can fetch web pictures, weather forecasts and currency rates.
+Pictures start on. Weather and currency rates start off. Change each choice here or in Studio → Privacy.
+Web search, the dictionary's online lookup, Apps, update checks, support tickets and BrOS Signal have
+separate controls. See docs/PRIVACY.md for details.
+"""
+usage = "bro privacy [status | set NAME VALUE | get NAME]"
+examples = [["bro privacy", "list every switch and what it sends"], ["bro privacy set weather on", "turn weather on"]]
+default = "status"
+validate = { kind = "source", files = ["core/lib/bro_privacy.py"], subs = "py:SUBS" }
+flags = [{ name = "--help", summary = "what it does" }]
+
+[[command]]
+path = "privacy status"
+summary = "list every switch, its state and what it sends"
+safety = "read"
+flags = [{ name = "--json", summary = "machine-readable, for Studio" }]
+
+[[command]]
+path = "privacy set"
+summary = "turn one switch on or off"
+safety = "changes"
+args = [{ name = "NAME", values = ["pictures", "weather", "currency"], summary = "which switch" }, { name = "VALUE", values = ["on", "off", "default"], summary = "on, off or default" }]
+
+[[command]]
+path = "privacy get"
+no_sentence = "A script reads one value; people say what does bro send, which lists every switch."
+summary = "print one switch's value"
+safety = "read"
+args = [{ name = "NAME", values = ["pictures", "weather", "currency"], summary = "which switch" }]
+
+[[setting]]
+key = "privacy.pictures"
+command = "privacy set pictures"
+values = ["on", "off"]
+summary = "load cover art and icons from the internet"
+
+[[setting]]
+key = "privacy.weather"
+command = "privacy set weather"
+values = ["on", "off"]
+summary = "show the weather (sends your rough place to a third party)"
+
+[[setting]]
+key = "privacy.currency"
+command = "privacy set currency"
+values = ["on", "off"]
+summary = "download exchange rates"
 
 [[command]]
 path = "spot"
@@ -784,6 +922,7 @@ see = ["bro crew hold", "bro crew release", "concept:bail"]
 # ------------------------------------------------------------------------------------------- keys
 [[key]]
 chord = "SUPER + CTRL + ALT + B"
+action = "safety.bail"
 title = "Bail"
 summary = "every HyprBro effect off, right now (panic key)"
 group = "safety"
@@ -793,6 +932,7 @@ see = ["concept:bail", "bro bail"]
 
 [[key]]
 chord = "SUPER + CTRL + ALT + SHIFT + B"
+action = "safety.unbail"
 title = "Unbail"
 summary = "bring the HyprBro effects back"
 group = "safety"
@@ -1075,7 +1215,7 @@ path = "about"
 summary = "what this machine is: BrOS, HyprBro, Hyprland, kernel, what's installed"
 headline = "Know your ride."
 safety = "read"
-body = "One screen: the BrOS version and codename, the HyprBro commit, Hyprland, the base distro (CachyOS underneath — ID and ID_LIKE stay as they are so pacman, dkms and friends see the base), the kernel, the host, the installed components, the deck and the power level. `--json` for scripts. Read-only."
+body = "One screen: the BrOS version and codename, the HyprBro commit, Hyprland, upstream credits, the kernel, the host, the installed components, the deck and the power level. `--json` for scripts. Read-only."
 usage = "bro about [--json]"
 flags = [{ name = "--json", summary = "machine-readable" }]
 see = ["bro rig", "bro version"]
@@ -1273,3 +1413,54 @@ usage = "bro whats new"
 safety = "read"
 say = ["what is new", "show (me) (the) release notes", "what changed in this release"]
 theme = "help"
+
+[[phrase]]
+say = ["what does bro send (out)", "what goes out", "privacy", "what does this desktop send"]
+run = "privacy status"
+theme = "system"
+summary = "see what the desktop sends and to whom"
+
+[[phrase]]
+say = ["load pictures from the internet", "fetch pictures from the internet", "show pictures from the internet"]
+run = "privacy set pictures on"
+theme = "system"
+summary = "cover art and icons from the internet"
+
+[[phrase]]
+say = ["stop loading pictures from the internet", "stop fetching pictures from the internet"]
+run = "privacy set pictures off"
+theme = "system"
+
+[[phrase]]
+say = ["turn weather on", "enable weather forecasts"]
+run = "privacy set weather on"
+theme = "system"
+summary = "show the weather (sends your rough place to Open-Meteo)"
+
+[[phrase]]
+say = ["turn weather off", "disable weather forecasts"]
+run = "privacy set weather off"
+theme = "system"
+
+[[phrase]]
+say = ["currency rates on", "turn currency rates on", "turn currency on"]
+run = "privacy set currency on"
+theme = "system"
+summary = "download exchange rates"
+
+[[phrase]]
+say = ["currency rates off", "turn currency rates off", "turn currency off"]
+run = "privacy set currency off"
+theme = "system"
+
+[[command]]
+path = "movein"
+summary = "choose folders and Steam games to move from Windows to BrOS"
+safety = "changes"
+body = """
+Open Move In to bring your folders and Steam games over from Windows on this PC. BrOS opens the Windows drive for you and shows the space and the estimated time, including the time to check each file, before anything moves. Cancel keeps everything where it is. Once you say yes, BrOS copies each checked file to your Home, checks the copy and then removes it from Windows. If Windows needs something first, like BitLocker turned off, Move In says what to do.
+"""
+usage = "bro move my things from Windows"
+examples = [["bro move my things from Windows", "review the folders, games and time before moving anything"]]
+say = ["move my things from Windows", "move my files from Windows", "bring my things from Windows", "bring my Windows files over", "move in from Windows"]
+validate = { kind = "source", subs = "none" }

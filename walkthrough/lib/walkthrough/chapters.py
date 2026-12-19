@@ -8,18 +8,19 @@ import tomllib
 import sys
 from pathlib import Path
 
-from . import anatomy, env, facts as factsmod
+from . import anatomy, env, facts as factsmod, house
 
 sys.path.insert(0, str(env.COMP.parent / "core/lib"))
 from product_names import TUTORIAL_GUIDE
 
-KINDS = {"card", "map", "live", "turn", "term", "quiet", "keys", "end"}
+KINDS = {"card", "map", "live", "turn", "term", "quiet", "keys", "end", "room"}
 WPS = 3.7            # reading speed, words per second (~220 wpm)
 MIN_LINGER = 3.5
 PACE = {"relaxed": 1.4, "normal": 1.0, "quick": 0.7}
 ALIASES = {
     "files": "files", "where": "files", "everything": "files", "folders": "files", "filesystem": "files",
     "terminal": "terminal", "commands": "terminal", "command": "terminal", "shell": "terminal",
+    "house": "house", "around": "house", "tour": "house",
     "fixing": "fixing", "fix": "fixing", "troubleshooting": "fixing", "diagnose": "fixing", "diagnostics": "fixing",
 }
 
@@ -77,6 +78,8 @@ def build(cid: str, f: dict | None = None, pace: str = "normal") -> dict:
     """One chapter, ready to play: {"chapter": {...}, "beats": [...]}."""
     raw = load_raw(cid)
     f = factsmod.collect() if f is None else f
+    if cid == env.TOUR and "ask_studio" not in f:
+        f = {**f, **house.facts()}
     ch = factsmod.fill(dict(raw["chapter"]), f)
     # The same byline reaches the title card and the terminal transcript.
     ch["kicker"] += f" · with {TUTORIAL_GUIDE}"

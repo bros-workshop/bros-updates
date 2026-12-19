@@ -1,0 +1,157 @@
+{
+  "contract": 1,
+  "id": "privacy",
+  "title": "Privacy",
+  "icon": "shield-lock",
+  "order": 84,
+  "store": {
+    "get": [
+      "bro",
+      "privacy",
+      "status",
+      "--json"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Saved choices",
+      "options": [
+        {
+          "key": "privacy.pictures",
+          "read_key": "saved.pictures",
+          "label": "Web pictures",
+          "type": "choice",
+          "default": "on",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "preview": {
+                "image": "{root}/core/customize/privacy/tiles/on.svg",
+                "idle": "{root}/core/customize/privacy/pictures-on.svg"
+              },
+              "help": "Image sites can see your IP."
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/core/customize/privacy/tiles/off.svg",
+                "idle": "{root}/core/customize/privacy/pictures-off.svg"
+              },
+              "help": "No image requests share your IP."
+            }
+          ],
+          "help": "Apps can choose any site for cover art or icons. These third-party sites can see your IP address.",
+          "set": [
+            "bro",
+            "privacy",
+            "set",
+            "pictures",
+            "{value}"
+          ],
+          "shell_key": "shell.remote_images",
+          "notice_from": "status_note",
+          "show_saved_choice": true,
+          "unset": [
+            "bro",
+            "privacy",
+            "set",
+            "pictures",
+            "default"
+          ]
+        },
+        {
+          "key": "privacy.weather",
+          "read_key": "saved.weather",
+          "label": "Weather",
+          "type": "choice",
+          "default": "off",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "preview": {
+                "image": "{root}/core/customize/privacy/tiles/on.svg",
+                "idle": "{root}/core/customize/privacy/weather-on.svg"
+              },
+              "help": "Open-Meteo gets your location."
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/core/customize/privacy/tiles/off.svg",
+                "idle": "{root}/core/customize/privacy/weather-off.svg"
+              },
+              "help": "No forecast requests."
+            }
+          ],
+          "help": "Open-Meteo, a third party, gets your rough location (about 1 km). The default interval is 30 minutes.",
+          "set": [
+            "bro",
+            "privacy",
+            "set",
+            "weather",
+            "{value}"
+          ],
+          "shell_key": "weather.enabled",
+          "notice_from": "status_note",
+          "show_saved_choice": true,
+          "unset": [
+            "bro",
+            "privacy",
+            "set",
+            "weather",
+            "default"
+          ]
+        },
+        {
+          "key": "privacy.currency",
+          "read_key": "saved.currency",
+          "label": "Currency rates",
+          "type": "choice",
+          "default": "off",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "preview": {
+                "image": "{root}/core/customize/privacy/tiles/on.svg",
+                "idle": "{root}/core/customize/privacy/currency-on.svg"
+              },
+              "help": "Three third parties supply rates."
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/core/customize/privacy/tiles/off.svg",
+                "idle": "{root}/core/customize/privacy/currency-off.svg"
+              },
+              "help": "No exchange rate downloads."
+            }
+          ],
+          "help": "Downloads rates from three third parties. The European Central Bank, Coinbase and jsDelivr see your IP.",
+          "set": [
+            "bro",
+            "privacy",
+            "set",
+            "currency",
+            "{value}"
+          ],
+          "shell_key": "shell.launcher.fetch_exchange_rates",
+          "notice_from": "status_note",
+          "show_saved_choice": true,
+          "unset": [
+            "bro",
+            "privacy",
+            "set",
+            "currency",
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}

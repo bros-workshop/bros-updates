@@ -134,7 +134,7 @@ class G:
 
 # ---------------------------------------------------------------- the face language
 
-EYE_SHAPES = ["open", "half", "suave", "focus", "wide", "happy", "closed", "sleep", "squint", "flat", "dizzy"]
+EYE_SHAPES = ["open", "half", "suave", "focus", "wide", "happy", "closed", "sleep", "squint", "flat", "dizzy", "dozing"]
 
 
 def eye_layout(r, turn, gx, gy):
@@ -215,6 +215,13 @@ def _eye(ctx, shape, x, y, w, h, lid, lw, col, block, side, pixel):
             ctx.restore()
         ctx.fill()
         ctx.restore()
+        return
+    if shape == "dozing":
+        # dozing: a soft downward lid arc about as wide as the open eye, where the open eye sits, so a
+        # sleeping face still reads at desktop size (the closed slivers vanish there)
+        ctx.set_line_width(lw * 1.15)
+        ctx.arc(x + side * w * 0.04, y - h * 0.12, w * 0.45, math.radians(20), math.radians(160))
+        ctx.stroke()
         return
     if shape in ("closed", "sleep"):
         # round 6: the lid is down: the eye covered from above, a sliver left, drooping at the outer corner

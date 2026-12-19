@@ -6,6 +6,7 @@
   "icon": "moon",
   "order": 32,
   "store": {
+    "reset_from_facts": true,
     "local": "~/.local/state/hyprbro/zone/timings.json",
     "deck_key": "zone",
     "set": [
@@ -45,7 +46,7 @@
         {
           "key": "saver",
           "label": "The saver",
-          "help": "plays before the lock (▶ tries it). Night Market: about 2× Starfield's graphics work",
+          "help": "Plays before the lock. Select ▶ to try it.",
           "type": "choice",
           "layout": "tiles",
           "default": "starfield",
@@ -80,10 +81,10 @@
             {
               "value": "nightmarket",
               "label": "Night Market",
-              "help": "the lock screen's wet neon street, scene only; about twice Starfield's graphics work",
+              "help": "Neon shop signs reflected in a wet, rainy street. Uses the lock screen’s Night Market settings.",
               "preview": {
                 "image": "{root}/zone/customize/previews/saver-nightmarket.jpg",
-                "loop": "{root}/zone/customize/previews/saver-nightmarket.webp"
+                "loop": "{root}/zone/customize/previews/saver-nightmarket.mp4"
               }
             },
             {
@@ -142,6 +143,13 @@
             "ac.idle",
             "{value}"
           ],
+          "unset": [
+            "bro",
+            "zone",
+            "set",
+            "ac.idle",
+            "300"
+          ],
           "preview": {
             "image": "{root}/zone/customize/decisions/ac-idle-default.png",
             "argv": [
@@ -172,6 +180,13 @@
             "set",
             "ac.saver",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "zone",
+            "set",
+            "ac.saver",
+            "60"
           ],
           "preview": {
             "image": "{root}/zone/customize/decisions/ac-saver-default.png",
@@ -204,6 +219,13 @@
             "ac.screen_off",
             "{value}"
           ],
+          "unset": [
+            "bro",
+            "zone",
+            "set",
+            "ac.screen_off",
+            "15"
+          ],
           "preview": {
             "image": "{root}/zone/customize/decisions/ac-screen_off-default.png",
             "argv": [
@@ -234,6 +256,13 @@
             "set",
             "ac.suspend",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "zone",
+            "set",
+            "ac.suspend",
+            "0"
           ],
           "preview": {
             "image": "{root}/zone/customize/decisions/ac-suspend-default.png",
@@ -271,6 +300,13 @@
             "battery.idle",
             "{value}"
           ],
+          "unset": [
+            "bro",
+            "zone",
+            "set",
+            "battery.idle",
+            "180"
+          ],
           "preview": {
             "image": "{root}/zone/customize/decisions/battery-idle-default.png",
             "argv": [
@@ -301,6 +337,13 @@
             "set",
             "battery.saver",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "zone",
+            "set",
+            "battery.saver",
+            "0"
           ],
           "preview": {
             "image": "{root}/zone/customize/decisions/battery-saver-default.png",
@@ -333,6 +376,13 @@
             "battery.screen_off",
             "{value}"
           ],
+          "unset": [
+            "bro",
+            "zone",
+            "set",
+            "battery.screen_off",
+            "10"
+          ],
           "preview": {
             "image": "{root}/zone/customize/decisions/battery-screen_off-default.png",
             "argv": [
@@ -364,6 +414,13 @@
             "battery.suspend",
             "{value}"
           ],
+          "unset": [
+            "bro",
+            "zone",
+            "set",
+            "battery.suspend",
+            "900"
+          ],
           "preview": {
             "image": "{root}/zone/customize/decisions/battery-suspend-default.png",
             "argv": [
@@ -393,6 +450,13 @@
             "behavior",
             "chill",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "zone",
+            "behavior",
+            "chill",
+            "half"
           ],
           "choices": [
             {
@@ -425,6 +489,13 @@
             "behavior",
             "power_key",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "zone",
+            "behavior",
+            "power_key",
+            "menu"
           ],
           "choices": [
             {

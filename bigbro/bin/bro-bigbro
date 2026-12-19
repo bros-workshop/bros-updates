@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# bro-help: [big bro] see live readings and ask about your computer
+set -euo pipefail
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+unset HYPRBRO_BIGBRO_T3 HYPRBRO_BIGBRO_SCENE HYPRBRO_BIGBRO_BACKUP HYPRBRO_BIGBRO_PAGE HYPRBRO_BIGBRO_ROUTINE
+case "${1:-}" in
+    --help|-h)
+        echo 'bro big bro | bro bigbro scene current|movie MINUTES | bro bigbro scene status|resume'
+        echo 'bro bigbro backup [status|documents|pictures|videos|music|desktop|downloads]'
+        echo 'bro turn on Check every file | bro turn off Check every file'
+        echo 'bro check screen brightness | bro set screen brightness to 50 percent for 20 minutes | bro put the brightness back'
+        echo 'bro where did my screenshot go'
+        echo 'bro find my windows | bro where did my browser window go'
+        echo 'bro remember this desk setup'
+        echo "bro read my latest T3 messages | bro catch me up on T3 | bro tell website try the blue header"
+        echo 'bro set up for a movie | bro start presentation mode | bro let me sleep | bro put the room back'
+        exit 0 ;;
+    t3)
+        case "${2:-}" in
+            read) [[ $# == 2 ]] || exit 2; export HYPRBRO_BIGBRO_T3='read my latest T3 messages' ;;
+            brief) [[ $# == 2 ]] || exit 2; export HYPRBRO_BIGBRO_T3='catch me up on T3' ;;
+            tell) [[ $# == 3 && -n $3 ]] || exit 2; export HYPRBRO_BIGBRO_T3="tell $3" ;;
+            *) exit 2 ;;
+        esac ;;
+    desk)
+        [[ $# == 1 ]] || exit 2
+        export HYPRBRO_BIGBRO_PAGE=desk ;;
+    windows)
+        if [[ $# == 1 ]]; then export HYPRBRO_BIGBRO_PAGE=windows
+        elif [[ $# == 2 && $2 == browser ]]; then export HYPRBRO_BIGBRO_PAGE=browser
+        else exit 2
+        fi ;;
+    screenshots)
+        [[ $# == 1 ]] || exit 2
+        export HYPRBRO_BIGBRO_PAGE=screenshots ;;
+    brightness)
+        if [[ $# == 1 ]]; then
+            export HYPRBRO_BIGBRO_PAGE=brightness
+        else
+            exec python3 -ISB "$HYPRBRO_ROOT/bigbro/session.py" "$@"
+        fi ;;
+    backup)
+        if [[ $# == 1 ]]; then
+            export HYPRBRO_BIGBRO_BACKUP=choose
+        elif [[ $# == 2 && $2 =~ ^(status|documents|pictures|videos|music|desktop|downloads)$ ]]; then
+            export HYPRBRO_BIGBRO_BACKUP=$2
+        else
+            echo 'Usage: bro bigbro backup [status|documents|pictures|videos|music|desktop|downloads]' >&2
+            exit 2
+        fi ;;
+    routine)
+        if [[ $# == 2 && $2 =~ ^(movie|present|bed|status|restore)$ ]]; then
+            export HYPRBRO_BIGBRO_ROUTINE=$2
+        elif [[ $# == 3 && $2 =~ ^(movie|present|bed)$ && $3 =~ ^[1-9][0-9]{0,3}m?$ && ${3%m} -le 1440 ]]; then
+            export HYPRBRO_BIGBRO_ROUTINE=$2:$3
+        else exit 2
+        fi ;;
+    scene)
+        if [[ $# == 2 && $2 =~ ^(status|resume)$ ]]; then
+            export HYPRBRO_BIGBRO_SCENE=$2
+        elif [[ $# == 3 && $2 =~ ^(current|movie)$ && $3 =~ ^[0-9]{1,5}m?$ ]]; then
+            export HYPRBRO_BIGBRO_SCENE=$2:$3
+        else
+            echo 'Usage: bro bigbro scene current|movie MINUTES | bro bigbro scene status|resume' >&2
+            exit 2
+        fi ;;
+    @storage) export HYPRBRO_BIGBRO_PAGE=storage ;;
+    get|set|unset) exec python3 -ISB "$HYPRBRO_ROOT/bigbro/voice_setting.py" "$@" ;;
+    ?*) echo 'Usage: bro big bro' >&2; exit 2 ;;
+esac
+# One instrument per desktop. The descriptor is released on exit.
+exec 9>"${XDG_RUNTIME_DIR:?}/bro-bigbro.lock"
+if ! flock -n 9; then
+    if [[ ${HYPRBRO_BIGBRO_PAGE:-} =~ ^(windows|browser)$ ]]; then
+        echo 'Big Bro is open. Choose Settings, then Find a window.'
+    fi
+    [[ ${HYPRBRO_BIGBRO_PAGE:-} != brightness ]] || echo "Big Bro is open. Choose Device checks, then Screen brightness."
+    [[ ${HYPRBRO_BIGBRO_PAGE:-} != screenshots ]] || echo "Big Bro is open. Choose Storage, then Screenshots."
+    [[ -z ${HYPRBRO_BIGBRO_T3:-} ]] || echo "Big Bro is open. Type your T3 request there."
+    [[ ${HYPRBRO_BIGBRO_PAGE:-} != desk ]] || echo "Big Bro is open. Choose Settings, Device checks, then Desk setup."
+    [[ -z ${HYPRBRO_BIGBRO_SCENE:-} ]] || echo "Big Bro is open. Choose the scene in Settings."
+    [[ -z ${HYPRBRO_BIGBRO_ROUTINE:-} ]] || echo "Big Bro is open. Choose Movie, presentation or bedtime in Settings."
+    [[ -z ${HYPRBRO_BIGBRO_BACKUP:-} ]] || echo "Big Bro is open. Choose Storage, then Back up a folder."
+    exit 0
+fi
+# These are small 2D traces. Leave the GPU asleep and respect an explicit Qt override.
+export QT_QUICK_BACKEND=${QT_QUICK_BACKEND:-software}
+exec qs -p "$HYPRBRO_ROOT/bigbro/ui/shell.qml"

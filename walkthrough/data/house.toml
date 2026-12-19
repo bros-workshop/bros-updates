@@ -1,0 +1,187 @@
+# Show Me Around — the optional house tour. It comes first in the list and stands apart from the three Linux parts:
+# it has its own sentence, keeps no place, and never moves the place you stopped in them. Format: data/FORMAT.md.
+#
+# Kickflip is the real thing (going to another workspace and back changes nothing). Every panel after it is a
+# practice copy drawn by the tour: it has no way to reach the real Studio, Toggles, Hardware or Mixer.
+# {key_*} and {ask_*} are this person's own shortcuts, read when the tour starts (lib/walkthrough/house.py).
+# `text` is what the text version says instead, where the panels are the real ones.
+[chapter]
+id = "house"
+title = "Show Me Around"
+kicker = "The house tour · about three minutes"
+say = "bro show me around"
+stage = "house"
+next = "files"
+blurb = "Where everything in BrOS lives, one room at a time."
+
+[[beat]]
+id = "intro"
+kind = "card"
+title = "Show Me Around"
+body = "I live here. I'll show you where things are. The panels are practice copies, so press whatever you like. Esc leaves any time."
+text = "I live here. I'll show you where things are. The panels you open along the way are the real ones, so press Cancel if you were only looking."
+
+# ---------------------------------------------------------------- Kickflip
+[[beat]]
+id = "kickflip"
+kind = "room"
+section = "Kickflip"
+panel = "sides"
+needs = { fact = "spaces" }
+title = "Kickflip"
+body = "Your desktop has {spaces} sides. Each one is a workspace with its own windows. Good for a game on one and everything else on another."
+
+[[beat]]
+id = "kick_go"
+kind = "turn"
+section = "Kickflip"
+panel = "sides"
+needs = { fact = "spaces" }
+press = "workspace.next"
+title = "Your turn: {ask_next}"
+body = "This one's real. Your windows stay where they are. Or wait a moment and I'll do it."
+text = "That turns the desktop to the next workspace. Your windows stay where they are."
+done = "There it goes. Different side, same house."
+
+[[beat]]
+id = "kick_back"
+kind = "turn"
+section = "Kickflip"
+panel = "sides"
+needs = { fact = "spaces" }
+press = "workspace.previous"
+title = "Your turn: {ask_previous}"
+body = "That's the way back."
+done = "And we're home. On a touchpad, three fingers side-to-side does the same thing."
+
+[[beat]]
+id = "kick_one"
+kind = "room"
+section = "Kickflip"
+panel = "sides"
+needs = { nofact = "spaces" }
+title = "Kickflip"
+body = "Your desktop can have more than one side. Each one is a workspace with its own windows. You have one open, so there's nowhere to turn yet."
+
+# ---------------------------------------------------------------- Studio
+[[beat]]
+id = "studio_open"
+kind = "turn"
+section = "Studio"
+press = "studio.open"
+opens = "studio"
+title = "Your turn: {ask_studio}"
+body = "The next room is Studio. It's where the look lives."
+done = "Decks, wallpaper, pointers, window effects. If you can see it, you can probably change it."
+
+[[beat]]
+id = "studio_try"
+kind = "turn"
+section = "Studio"
+panel = "studio"
+pick = "deck"
+title = "Your turn: try on a Deck"
+body = "Up and Down put one on. I change too. Press Enter when you're done looking."
+text = "A Deck is a whole look. Pick one to see it, then press Cancel."
+done = "Back to yours. In Studio, a Deck is only a preview until you press Keep. Look as long as you like."
+done_text = "In Studio, a Deck is only a preview until you press Keep. Look as long as you like."
+
+# ---------------------------------------------------------------- Toggles and Hardware
+[[beat]]
+id = "toggles_open"
+kind = "turn"
+section = "Toggles"
+press = "toggles.open"
+opens = "toggles"
+title = "Your turn: {ask_toggles}"
+body = "Across the hall is Toggles."
+done = "Studio is how it looks. Toggles is how it runs. Both have a search box for when you don't know where something lives."
+
+[[beat]]
+id = "headset"
+kind = "room"
+section = "Toggles"
+panel = "toggles"
+plugged = true
+title = "A headset turned up"
+body = "It's a practice one. It's plugged in, but the sound is still going to the speakers. Let's fix that."
+text = "Say you plug in a headset and the sound keeps coming out of the speakers. Here's the way to fix it."
+
+[[beat]]
+id = "hardware_open"
+kind = "turn"
+section = "Hardware"
+panel = "toggles"
+plugged = true
+press = "hardware.open"
+opens = "hardware"
+title = "Your turn: {ask_hardware}"
+body = "Hardware lists what's connected."
+
+[[beat]]
+id = "hardware_pick"
+kind = "turn"
+section = "Hardware"
+panel = "hardware"
+plugged = true
+pick = "headset"
+opens = "mixer"
+title = "Your turn: find the headset"
+body = "Up and Down move. Enter opens it in Mixer."
+text = "Pick it from the list, then choose Open Mixer."
+
+[[beat]]
+id = "output_move"
+kind = "turn"
+section = "Mixer"
+panel = "mixer"
+plugged = true
+pick = "output"
+title = "Your turn: send the sound to the headset"
+body = "Same keys. Pick the headset and press Enter."
+text = "Under Outputs, make the headset the default."
+done = "Much better. When you need it for real, it's the same trip: Hardware, your headset, Mixer."
+done_text = "That's the whole trip: Hardware, your headset, Mixer."
+
+# ---------------------------------------------------------------- Super and Alt
+[[beat]]
+id = "keys"
+kind = "room"
+section = "Super and Alt"
+panel = "keys"
+needs = { fact = "two_hands" }
+title = "Super is for BrOS. Alt is for apps."
+body = "Studio, Toggles and Hardware all start with Super. Your browser, Files, WordCraft and Calculator all start with Alt."
+
+[[beat]]
+id = "keys_files"
+kind = "turn"
+section = "Super and Alt"
+panel = "keys"
+needs = { fact = "two_hands" }
+press = "apps.files"
+lights = "apps.files"
+title = "Your turn: open Files"
+body = "Files is an app. You know the first half."
+text = "Files is an app, so it's {key_files}."
+miss = "Close. Super is for BrOS, and Files is an app."
+done = "That's the one. Outside the tour, Files would have opened. {key_overlay} shows every shortcut, and you can change any of them."
+done_text = "{key_overlay} shows every shortcut, and you can change any of them."
+
+[[beat]]
+id = "keys_own"
+kind = "room"
+section = "Shortcuts"
+panel = ""
+needs = { nofact = "two_hands" }
+title = "Shortcuts"
+body = "Yours are set up differently from the usual ones, so I'll leave them be.{overlay_line}"
+
+# Another room goes here: a `kind = "room"` beat to say what it is and a turn to try it. Its panel is one more
+# entry in ui/House.qml. Only add a room once the thing in it ships.
+
+[[beat]]
+id = "end"
+kind = "end"
+title = "That's the house"
+body = "You know where to find everything now. To walk it again, say bro show me around. I'll be around."

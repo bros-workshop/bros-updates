@@ -1,0 +1,63 @@
+BrOS 2026.12.3
+
+Your desktop shortcuts
+  Super+S opens Studio, Super+T opens Toggles and Super+Shift+H opens Hardware.
+  Alt+I opens your browser, Alt+E opens Files and Alt+C opens Calculator.
+  Alt+W opens WordCraft. If it is missing, BrOS offers it or opens Pad.
+  Alt+E and Alt+C may take over shortcuts inside other apps.
+  When BrOS switches your shortcuts, it saves your previous map and edits.
+  Press Super+/ to edit the new map. Use bro use my old shortcuts to switch back.
+  If you manage your own configuration, your shortcuts can stay as they are.
+
+Studio and Top Shelf
+  Studio opens on one page with every setting, brand names first. Pick a part
+  of the desktop map or search the full settings list. Search for meters to
+  change the layout on Top Shelf. Undo restores your last choice.
+  The tray icons on Top Shelf sit in glass: your wallpaper bends around the
+  edge of each icon.
+  Open Bluetooth beside Wi-Fi to pair devices. You can change controller
+  buttons for cartridges in Arcade.
+  Use Mixer to adjust a single app. Toggles puts sound and devices together.
+  When several parts of Top Shelf restart together, one notice lists them.
+  A successful Wi-Fi connection clears an earlier warning for that network.
+
+Printing
+  Plug in a USB printer and it is ready in every app. If it needs setup, a
+  notice opens the right page. Choose Yes, find my printer in Hardware to find
+  Wi-Fi printers at home. Network discovery runs only while you search.
+  Office printers that speak PostScript print over USB without extra drivers.
+  Open Hardware with Super+Shift+H to see what is printing.
+
+Move In
+  Move your folders and Steam games with their saves from Windows on this PC
+  into BrOS. BrOS shows the space and time first, checks every copy and only
+  then removes it from Windows. Open it in Studio under Big Bro, or say
+  bro move my things from Windows.
+
+Arcade
+  Press C in Arcade to find local cartridges or choose from six free games.
+  Each game shows its download size. Only your selection downloads.
+  The player is included. Once a game says Ready here, you can play offline.
+  Tap Right Alt alone to quick save and Right Ctrl alone to quick load.
+  F5 and F9 also work. Your regular in-game save stays separate.
+  Press Esc and open Settings to remap cartridge keys and controller buttons.
+  Cartridge volume goes up to full game sound at 5. Your system volume still
+  applies. Fast-forward is silent.
+  In Studio, Game sounds changes all games together. You can then set
+  Cartridges and Bruddy Survivors separately.
+
+More on your desktop
+  Press Super+B to ask Big Bro about power, busy apps or disk space. The
+  optional voice kit lets you speak to him. Typing works without the kit.
+  Little Bro can find a quiet place on your desktop and move out of the way
+  when a panel opens. All his settings are on one page in Studio.
+  The startup menu now runs BrOS's own build of Limine. If the power goes out
+  while the menu is being saved, your PC starts from the saved copy.
+
+Before you update
+  This is a desktop update for existing BrOS installations. Setup beside
+  Windows comes with the next installer USB.
+  Some older installations without Welcome lack the tools needed for new
+  desktop apps. This update leaves those apps off on those systems.
+  If you are on 12.0, use the online update. Sign out and back in after the
+  update to start the new desktop shell. Save your work before signing out.

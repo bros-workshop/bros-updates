@@ -1,0 +1,27 @@
+#!/usr/bin/bash
+# Also run by ALPM. Save the most recent vendor artwork on each package
+# replacement, so removal restores the current version, including on rollback.
+set -euo pipefail
+art=/usr/local/share/bros-lock
+backup=/var/lib/hyprbro/backup/bouncer
+for file in lockdead.png lockdead2.png; do
+    target=/usr/share/hypr/$file
+    [[ -f $target && ! -L $target ]] || continue
+    saved=$backup/$file
+    if [[ ${1:-} == remove ]]; then
+        [[ -f $saved && -f $art/$file ]] && cmp -s "$target" "$art/$file" || continue
+        src=$saved
+    else
+        cmp -s "$target" "$art/$file" && continue
+        if [[ ${1:-} != upgrade || ! -f $saved ]]; then
+            install -Dm644 "$target" "$saved.new"
+            mv -fT "$saved.new" "$saved"
+        fi
+        src=$art/$file
+    fi
+    tmp=$(mktemp -- "$target.XXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    install -m644 "$src" "$tmp"
+    mv -fT "$tmp" "$target"
+    trap - EXIT
+done

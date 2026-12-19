@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
+import "adaptive" as A
 
 Item {
     id: frame
     required property var studio
-    property string still: studio.still
+    readonly property bool speech: studio.page.id === "bruddy" && ["talk", "bubble_style", "speaker_name"].includes(studio.option.key)
+    property string still: speech ? "" : studio.still
     readonly property bool groupedSample: studio.option.can_render_candidate === true && ["multi", "order", "pool"].includes(studio.option.type)
     property string movie: groupedSample ? studio.localUrl(studio.preview.loop || studio.preview.anim || studio.preview.animation) : studio.loop
     readonly property string strip: studio.localUrl(studio.preview.strip)
@@ -54,8 +56,30 @@ Item {
         Qt.callLater(updateStill);
     }
     Component.onCompleted: updateStill()
+    Loader {
+        anchors.fill: parent
+        active: frame.visible && frame.speech
+        sourceComponent: LittleBroPreview {
+            controls: adapter
+            QtObject {
+                id: adapter
+                readonly property var app: frame.studio
+                readonly property var fields: {
+                    app.revision
+                    const result = {}
+                    for (const opt of app.options(app.page)) result[opt.key] = opt
+                    return result
+                }
+                function value(key) {
+                    return key === app.option.key ? app.shown.value ?? app.option.current
+                                                  : fields[key]?.current ?? fields[key]?.default
+                }
+            }
+        }
+    }
     Rectangle {
         id: borderBox
+        visible: !frame.speech
         anchors.centerIn: parent
         width: Math.min(parent.width, parent.height * 16 / 9)
         height: width * 9 / 16
@@ -140,7 +164,7 @@ Item {
                 width: parent.width * .85
                 studio: frame.studio
                 caption: frame.caption
-                visible: !frame.still && !frame.strip && !motion.ready
+                visible: !frame.speech && !frame.still && !frame.strip && !motion.ready
             }
             Label {
                 visible: !!studio.silentCaption && !!frame.still
@@ -165,7 +189,9 @@ Item {
                     running: frame.playingSound && !studio.calm
                 }
             }
-            RoundButton {
+            A.Chip {
+                objectName: "motionPreview"
+                picked: frame.playMotion
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 8
@@ -177,8 +203,8 @@ Item {
             RoundButton {
                 anchors.centerIn: parent
                 visible: frame.audition
-                text: "▶  Play"
-                Accessible.name: "Play sound"
+                text: frame.playingSound ? "■  Stop" : "▶  Play"
+                Accessible.name: frame.playingSound ? "Stop sound" : "Play sound"
                 onClicked: frame.play()
                 font.pixelSize: 17
             }

@@ -20,7 +20,7 @@ headline = "Peace out, bro."
 safety = "careful"
 body = """
 Bare `bro peace` opens the power menu (also `SUPER + ALT + C` and the power key): **L** lock, **S** sleep,
-**O** log out, **R** restart, **P** shut down, **F** firmware setup, **W** Windows, **B** boot menu, Esc to
+**O** log out, **R** restart, **T** Soft Reset, **P** shut down, **F** firmware setup, **W** Windows when detected, **B** boot menu, Esc to
 stay. Name an action to go straight there: apps are asked to close first (it stops if one holds out, unless
 `--force`), the send-off animation plays, then it happens. `--no-anim` skips the animation.
 """
@@ -28,6 +28,9 @@ usage = "bro peace [ACTION] [--force] [--no-anim] [--no-close]"
 examples = [["bro peace", "the menu"], ["bro peace reboot", "close apps, send-off, restart"], ["bro peace sleep --no-anim", "sleep right away"]]
 args = [{ name = "ACTION", optional = true, values = [["shutdown", "power off"], ["reboot", "restart"], ["logout", "end the session"], ["lock", "lock the screen"], ["sleep", "suspend"], ["firmware", "restart into firmware setup"], ["windows", "restart into Windows (dual boot)"], ["bootmenu", "restart into the boot menu"], ["actions", "what this machine offers (JSON)"]], summary = "skip the menu" }]
 flags = [
+    { name = "--check-windows", summary = "check the Windows entry without restarting", hidden = true },
+    { name = "--soft-preview", summary = "look up the Soft Reset menu state", hidden = true },
+    { name = "--soft-request", summary = "request Soft Reset approval from the desktop", hidden = true },
     { name = "--force", summary = "don't stop when an app refuses to close" },
     { name = "--no-anim", summary = "no send-off animation" },
     { name = "--no-close", summary = "don't ask apps to close first" },
@@ -36,10 +39,11 @@ flags = [
     { name = "--version", summary = "version" },
 ]
 see = ["component:peaceout", "key:super+alt+c"]
-validate = { kind = "source", files = ["peaceout/bin/bro-peace", "peaceout/src/main.c", "peaceout/lib/settings.py"], subs = "case", ignore = ["--out", "--size", "--desktop"] }  # render's own flags
+validate = { kind = "source", files = ["peaceout/bin/bro-peace", "peaceout/src/main.c", "peaceout/lib/settings.py"], subs = "case", ignore = ["--out", "--size", "--desktop"] }  # rendering flags
 
 [[key]]
 chord = "XF86PowerOff"
+action = "power.key"
 title = "Power key"
 summary = "opens Peace Out instead of switching off at once"
 group = "system"
@@ -73,6 +77,23 @@ run = "peace reboot"
 theme = "screens"
 summary = "close apps, send-off, restart"
 
+[[command]]
+path = "peace soft"
+headline = "Soft Reset"
+summary = "Soft Reset signs you out for a faster restart"
+safety = "careful"
+body = """
+Say `bro soft reset` for a faster restart. Your open apps will close. T3 Code agents stop.
+Wi-Fi drops for a few seconds. If the sign-in screen fails to appear, BrOS restarts fully.
+Choose Restart for kernel or driver updates.
+"""
+
+[[phrase]]
+say = ["soft reset", "restart softly", "reboot softly", "soft restart", "soft reboot"]
+run = "peace soft"
+theme = "screens"
+summary = "Soft Reset signs you out for a faster restart"
+
 [[phrase]]
 say = ["log out", "log me out", "sign out", "logout", "log off"]
 run = "peace logout"
@@ -93,21 +114,23 @@ summary = "restart into the firmware setup"
 
 [[setting]]
 key = "peaceout.hover"
+title = "Power menu animation"
 command = "peace set hover"
-values = ["dial", "simple"]
-summary = "the hover animation in Peace Out"
+example = "bro use a simpler power menu animation"
+values = [["dial", "the dial's own hover"], ["simple", "the older, simpler hover animation"]]
+summary = "The dial shines a beam of light on the option under your pointer. Choose a simpler highlight for less movement."
 
 [[command]]
 path = "peace get"
-summary = "read the power menu hover treatment"
+summary = "read the power menu and sign-in choices"
 safety = "read"
 flags = [{name = "--json", summary = "machine-readable hover treatment"}]
 
 [[command]]
 path = "peace set"
-summary = "change the power menu hover treatment"
+summary = "change the power menu and sign-in choices"
 safety = "changes"
-args = [{name = "KEY", values = ["hover"], summary = "menu setting"}, {name = "STYLE", values = ["dial", "simple"], summary = "hover treatment"}]
+args = [{name = "KEY", values = ["hover", "reopen"], summary = "menu setting"}, {name = "STYLE", values = ["dial", "simple", "always", "ask", "fresh"], summary = "menu or sign-in choice"}]
 
 [[phrase]]
 say = ["use the dial power menu hover"]
@@ -115,7 +138,7 @@ run = "peace set hover dial"
 theme = "screens"
 
 [[phrase]]
-say = ["use the simple power menu hover"]
+say = ["use the simple power menu hover", "use a simpler power menu animation"]
 run = "peace set hover simple"
 theme = "screens"
 
@@ -129,4 +152,27 @@ no_sentence = "The physical power key is the entry point."
 [[phrase]]
 say = ["show my power menu hover style"]
 run = "peace get"
+theme = "screens"
+
+[[setting]]
+key = "peaceout.reopen"
+title = "Reopen my work"
+command = "peace set reopen"
+example = "bro bring everything back"
+values = [["always", "Bring everything back"], ["ask", "Ask me"], ["fresh", "Start fresh"]]
+summary = "Reopen supported apps when you sign in. Each app handles its own unsaved work."
+
+[[phrase]]
+say = ["bring everything back", "reopen my work", "always reopen my work"]
+run = "peace set reopen always"
+theme = "screens"
+
+[[phrase]]
+say = ["ask me before reopening my work", "ask me when I sign in", "reset reopen my work"]
+run = "peace set reopen ask"
+theme = "screens"
+
+[[phrase]]
+say = ["start fresh", "start fresh when I sign in", "don't reopen my work"]
+run = "peace set reopen fresh"
 theme = "screens"

@@ -1,0 +1,33 @@
+{
+  "build_path": "/var/tmp/limine/build",
+  "builder_material": {
+    "kind": "rootfs-archive",
+    "name": "limine-arch-builder.tar.zst"
+  },
+  "builder_sha256": "0ad62ddb8aa0e14c7278173d49b75acf717d54df6e4252c1f6a9eaaf2e077c1d",
+  "fork_commit": "38f84ce6c7ec29c49241217a2bdd03c93ffb4c81",
+  "format": 2,
+  "packages": [
+    {
+      "name": "bros-limine-12.11.1-2-x86_64.pkg.tar.zst",
+      "sha256": "30671b48d244e64695eaf9ac01a11b7a033e21a2281d33a50b9e4fcf7374033e",
+      "ship": true,
+      "size": 1664866
+    }
+  ],
+  "reproduced": true,
+  "ship": "bros-limine-12.11.1-2-x86_64.pkg.tar.zst",
+  "source": {
+    "name": "limine-package-38f84ce6c7ec-source.tar.gz",
+    "sha256": "6b382464e48397fb509783b9c07df0ec911a9b1d412471f7709dcdd180c7957c",
+    "size": 2432377
+  },
+  "source_date_epoch": 1797536586,
+  "stock": {
+    "arch": "x86_64",
+    "name": "limine",
+    "origin": "cachyos",
+    "sha256": "837d7944cb8af2f65a4ac295f3e5e2d30ed949511377c4a04bfccf12ab0519bc",
+    "version": "12.11.1-1"
+  }
+}

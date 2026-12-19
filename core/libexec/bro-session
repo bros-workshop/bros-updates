@@ -8,16 +8,85 @@
 set -uo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 case "${1:-}" in
+    @shell) exec bash "$HYPRBRO_ROOT/core/session/shell.sh" ;;
+    @effects)
+        # One actionable notification per crash decision, even across a
+        # config reparse. Do not block the compositor while the shell starts.
+        bro_env_sane && bro_live_ok || exit 0
+        case ${2:-} in
+            effects) title='BrOS paused visual effects' action='Restore effects' ;;
+            pet) title='BrOS paused Little Bro' action='Bring back Little Bro' ;;
+            *) exit 64 ;;
+        esac
+        for _ in {1..16}; do
+            if response=$(timeout 90 notify-send -a BrOS -u critical -h boolean:suppress-sound:true \
+                    -A "restore=$action" "$title" "Your desktop stopped unexpectedly. You can keep working." 2>/dev/null); then
+                [[ $response == restore ]] && exec "$HYPRBRO_ROOT/bin/bro" unbail
+                exit 0
+            else
+                [[ $? == 124 ]] && exit 0
+            fi
+            sleep .5
+        done
+        hyprctl notify 1 12000 'rgb(ffdf44)' "$title after a desktop crash. Press Super + Ctrl + Alt + Shift + B to restore." >/dev/null 2>&1
+        exit 0 ;;
     start) ;;
     -h | --help | *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; [ "${1:-}" = start ] || exit 0 ;;
 esac
 bro_env_sane || exit 78
+# This action must still be available if the log volume has no space.
+python3 -IB "$HYPRBRO_ROOT/core/session/startup.py" &
+# Setup can offer the same review once. A journal means a move already approved.
+if [[ -f "$HYPRBRO_ROOT/installer/migrate/move_in_screen.py" &&
+      ( -f "$HOME/.local/state/hyprbro/move-in/plan" || -f "/run/bros/move-in/$UID/offer" ) ]]; then
+    if bro_live_ok && [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+        flock -n "$XDG_RUNTIME_DIR/bros-move-in.lock" python3 -IB \
+            "$HYPRBRO_ROOT/installer/migrate/move_in_screen.py" </dev/null >/dev/null 2>&1 &
+    fi
+fi
 mkdir -p "$HYPRBRO_STATE"
 log="$HYPRBRO_STATE/session.log"
 [ -f "$log" ] && [ "$(stat -c %s "$log")" -gt 262144 ] && mv -f "$log" "$log.1"
 exec >>"$log" 2>&1
 echo "== $(date -Is) session start"
+# A recovery can finish just before this user's session opens. Wait for the
+# session notice socket in the background, without delaying startup chores.
+if [[ -d /run/bros-sign-in && -r /proc/sys/kernel/random/boot_id ]]; then
+    (
+        for _ in {1..16}; do
+            [[ -r /run/bros-sign-in/result ]] && break
+            [[ -e /run/bros-sign-in/finished ]] && exit 0
+            sleep .5
+        done
+        [[ -r /run/bros-sign-in/result ]] || exit 0
+        read -r result </run/bros-sign-in/result || exit 0
+        case $result in
+            retried|manual) severity=info ;;
+            previous)
+                # The saved-copy action already explains this recovery.
+                if python3 -IB -c 'import sys; sys.path.insert(0, sys.argv[1]); import startup; sys.exit(0 if startup.current() else 1)' "$HYPRBRO_ROOT/core/session"; then exit 0; fi
+                severity=warning ;;
+            interrupted) severity=warning ;;
+            *) exit 0 ;;
+        esac
+        read -r boot </proc/sys/kernel/random/boot_id || exit 0
+        seen="$HYPRBRO_STATE/sign-in-notice"
+        exec 9<"$HYPRBRO_STATE"
+        flock -n 9 || exit 0
+        [[ -f "$seen" && $(cat "$seen") == "$boot" ]] && exit 0
+        for _ in {1..16}; do
+            if "$HYPRBRO_ROOT/core/libexec/bros-notice-send" sign-in "$severity" "$result"; then
+                tmp=$(mktemp "$HYPRBRO_STATE/.sign-in-notice.XXXXXX") || exit 0
+                printf '%s\n' "$boot" >"$tmp" && mv -fT -- "$tmp" "$seen"
+                exit 0
+            fi
+            sleep .5
+        done
+        echo "Sign-in notice receiver was unavailable."
+    ) &
+fi
 "$HYPRBRO_ROOT/bin/bro" spot --quiet || echo "spot failed ($?)"
+[ -s "$HYPRBRO_STATE/mixer/overrides.json" ] && { "$HYPRBRO_ROOT/bin/bro" mixer reconcile || echo "mixer reconcile: exit $?"; }
 if bro_installed longboard && [ -x "$HYPRBRO_ROOT/longboard/bin/bro-longboard" ]; then
     for _ in $(seq 1 40); do pgrep -u "$(id -u)" -x noctalia >/dev/null && break; sleep 0.5; done
     "$HYPRBRO_ROOT/bin/bro" longboard reapply --if-pending || echo "longboard reapply --if-pending: exit $?"

@@ -4,8 +4,8 @@
 #
 #   --dry-run          print the full plan (what is detected, every file and command), change nothing
 #   --uninstall        put everything back exactly as it was before the first install
-#   --only S1,S2       stages to run: limine, plymouth, greeter, handover (default: limine,plymouth,greeter,
-#                      plus handover when the deck says dropin.handover = "retain")
+#   --only S1,S2       stages to run: limine, plymouth, greeter, handover (default: all)
+#                      The retired sign-in override is cleaned up even on partial applies.
 #   --skip S1,S2       leave these stages alone
 #   --no-initramfs-copy  do not keep copies of the current initramfs images in the backup dir
 #
@@ -49,8 +49,10 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+[[ ${BROS_RESCUE_KEEP_BOOT:-0} != 1 ]] || ONLY=greeter
 ISROOT=0; [ "$(id -u)" = 0 ] && ISROOT=1
 if [ $ISROOT = 0 ] && [ $DRY = 0 ]; then echo "dropin install-root: must run as root (or use --dry-run)" >&2; exit 1; fi
+if [ "$DRY" = 0 ]; then /usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/root_guard.py" || exit 1; fi
 
 USER_NAME=${HYPRBRO_USER:-${SUDO_USER:-$(id -un)}}
 USER_HOME=${HYPRBRO_USER_HOME:-$(getent passwd "$USER_NAME" | cut -d: -f6)}
@@ -73,6 +75,7 @@ PLY_THEMES=/usr/share/plymouth/themes
 SDDM_THEMES=/usr/share/sddm/themes
 SDDM_CONF=/etc/sddm.conf.d/zz-hyprbro-dropin.conf
 SDDM_DROPIN_UNIT=/etc/systemd/system/sddm.service.d/zz-hyprbro-dropin.conf
+FINISH_UNIT=/etc/systemd/system/plymouth-quit.service.d/zz-hyprbro-dropin.conf
 METRICS_UNIT=hyprbro-boot-metrics.service
 METRICS_SERVICE=/etc/systemd/system/$METRICS_UNIT
 METRICS_WANT=/etc/systemd/system/sysinit.target.wants/$METRICS_UNIT
@@ -703,6 +706,15 @@ greeter_deferred() {
 stage_greeter() {
     step "SDDM greeter"
     if [ "$DM" != sddm ]; then info "display manager is '$DM', not SDDM: greeter skipped (supported: SDDM)"; STAGE_RESULT="skipped (display manager: $DM)"; return 0; fi
+    # Install the administrator operation independently of the Deck's greeter
+    # choice. Neither a theme change nor an update writes the login preference.
+    local helper=/usr/lib/hyprbro/bros-signin
+    if [ "$UNINSTALL" = 1 ]; then
+        run rm -f -- "$helper" || { fail "Could not remove the sign-in helper."; return 1; }
+    elif ! write_file "$helper" 0755 < "$DROPIN/lib/bros_signin.py"; then
+        fail "Could not install the sign-in helper."
+        return 1
+    fi
     local cur_theme; cur_theme=$(sddm_effective Current Theme exclude-ours)
     local auto_user auto_sess relog
     auto_user=$(sddm_effective User Autologin); auto_sess=$(sddm_effective Session Autologin); relog=$(sddm_effective Relogin Autologin)
@@ -769,18 +781,11 @@ stage_greeter() {
         greeter_deferred "Could not replace the sign-in theme."
         return 0
     fi
-    local extra=""
-    if [ "$HANDOVER" = retain ] && want handover; then
-        local ds args; ds=$(sddm_effective DisplayServer General); args=$(sddm_effective ServerArguments X11 exclude-ours)
-        if [ "${ds:-x11}" = x11 ]; then
-            [[ " ${args:-} " == *" -background none "* ]] || extra=$'\n[X11]\n'"ServerArguments=${args:--nolisten tcp} -background none"
-        fi
-    fi
     [ $DRY = 1 ] && STAGE_RESULT="planned"
     if ! write_file "$SDDM_CONF" 0644 <<EOF
 # HyprBro Drop In: SDDM theme (dropin/hooks/install-root writes this file, --uninstall removes it)
 [Theme]
-Current=hyprbro$extra
+Current=hyprbro
 EOF
     then
         greeter_deferred "Could not save the sign-in theme selection."
@@ -790,44 +795,121 @@ EOF
 }
 
 # ================================================================================================ HANDOVER
-stage_handover() {
-    step "Splash -> greeter handover (no black flash)"
-    if [ $UNINSTALL = 1 ]; then
-        if [ -e "$SDDM_DROPIN_UNIT" ] || [ $DRY = 1 ]; then run rm -f -- "$SDDM_DROPIN_UNIT"; run systemctl daemon-reload; fi
-        state_set stages.handover null
-        return 0
+# In 12.0 through 12.2 the optional SDDM override suppressed Plymouth's
+# normal quit. X could then block before a greeter existed. Remove only the
+# shipped bytes, even on a partial apply, before any slow image generation.
+retire_handover() {
+    local digest
+    if [ -e "$SDDM_DROPIN_UNIT" ] || [ -L "$SDDM_DROPIN_UNIT" ]; then
+        if [ -L "$SDDM_DROPIN_UNIT" ] || [ ! -f "$SDDM_DROPIN_UNIT" ] || ! digest=$(sha256sum <"$SDDM_DROPIN_UNIT") ||
+           [ "${digest%% *}" != e07fd05da19cbc1eb0cb2b959437f0502b694f9a1cb927a1f4dacd9fd1887af4 ]; then
+            fail "The sign-in override at $SDDM_DROPIN_UNIT has local changes. Left it alone. Check it before restarting."
+            return 1
+        fi
+        info "Retiring the old splash override so Plymouth releases the screen before sign-in."
+        save_run "$SDDM_DROPIN_UNIT" sddm-retired.conf && run rm -- "$SDDM_DROPIN_UNIT" || return 1
+        run systemctl daemon-reload || warn "The standard handoff takes effect on next boot."
+        state_set stages.handover null || return 1
     fi
-    if [ "$HANDOVER" != retain ]; then
-        info "dropin.handover = '$HANDOVER': plain handover (Plymouth quits, then the greeter starts on the same keyframe)."
-        info "Set dropin.handover to \"retain\" after the first reboot looks right to enable the flicker-free variant."
-        if [ -e "$SDDM_DROPIN_UNIT" ]; then run rm -f -- "$SDDM_DROPIN_UNIT"; run systemctl daemon-reload; fi
-        STAGE_RESULT="skipped (dropin.handover = $HANDOVER)"
-        return 0
-    fi
-    if [ "$DM" != sddm ] || [ $HAVE_PLYMOUTH = 0 ]; then info "needs SDDM + Plymouth: skipped"; STAGE_RESULT="skipped (needs SDDM + Plymouth)"; return 0; fi
-    write_file "$SDDM_DROPIN_UNIT" 0644 <<'EOF'
-# HyprBro Drop In: hand the Plymouth splash to the greeter without a black flash (the GDM approach).
-# Removed by dropin/hooks/install-root --uninstall. To disable by hand: delete this file, systemctl daemon-reload.
-[Unit]
-# sddm quits plymouth itself (below); if sddm fails, plymouth-quit still runs
-Conflicts=plymouth-quit.service
-After=plymouth-quit.service rc-local.service plymouth-start.service systemd-user-sessions.service
-OnFailure=plymouth-quit.service
-
-[Service]
-# let the splash glide into the shared keyframe, then release the display but keep the frame on screen
-ExecStartPre=-/usr/bin/plymouth display-message --text=hyprbro:handover
-ExecStartPre=-/usr/bin/sleep 0.4
-ExecStartPre=-/usr/bin/plymouth deactivate
-# quit plymouth (keeping its last frame) once the greeter is up; a transient unit, so an sddm restart can't lose it
-ExecStartPost=-/usr/bin/systemd-run --no-block --quiet --on-active=6 --unit=hyprbro-dropin-plymouth-quit /usr/bin/plymouth quit --retain-splash
+    # Older theme files also supplied an extra X11 argument. Match the
+    # generated form exactly so a partial apply never changes custom files.
+    if [ -f "$SDDM_CONF" ] && [ ! -L "$SDDM_CONF" ] &&
+       cmp -s -- "$SDDM_CONF" - <<'EOF'
+# HyprBro Drop In: SDDM theme (dropin/hooks/install-root writes this file, --uninstall removes it)
+[Theme]
+Current=hyprbro
+[X11]
+ServerArguments=-nolisten tcp -background none
 EOF
-    run systemctl daemon-reload
-    if [ $DRY = 0 ] && command -v systemd-analyze >/dev/null 2>&1; then
-        systemd-analyze verify sddm.service > "$WORK/verify.log" 2>&1 || true
-        grep -i -E 'hyprbro|zz-hyprbro|Unknown|Failed' "$WORK/verify.log" | head -5 | sed 's/^/      | /'
+    then
+        save_run "$SDDM_CONF" sddm-theme-retired.conf || return 1
+        head -n 3 -- "$SDDM_CONF" | write_file "$SDDM_CONF" 0644 || return 1
     fi
-    state_set stages.handover '"installed"'
+}
+
+# Install a finite startup check, without starting or restarting any services
+# in the current desktop. Executable files stay inside the signed Undo roots.
+configure_signin_check() {
+    local name=bros-sign-in.service base=/etc/systemd/system dir=/usr/lib/hyprbro/sign-in
+    local unit="$base/$name" link="$base/graphical.target.wants/$name" changed=0 file
+    if [ -L "$dir" ] || { [ -e "$dir" ] && { [ ! -d "$dir" ] || [ ! -f "$dir/.bros" ] ||
+        [ -L "$dir/.bros" ] || ! grep -Fxq 'BrOS sign-in check' "$dir/.bros"; }; }; then
+        warn "Leaving an unrecognized sign-in folder at $dir alone."
+        return 1
+    fi
+    if [ -L "$unit" ] || { [ -e "$unit" ] && { [ ! -f "$unit" ] ||
+        ! grep -Fxq '# BrOS startup sign-in check' "$unit"; }; }; then
+        warn "Leaving an unrecognized sign-in service at $unit alone."
+        return 1
+    fi
+    if { [ -L "$link" ] || [ -e "$link" ]; } && [ "$(readlink "$link")" != "../$name" ]; then
+        warn "Leaving an unrecognized link at $link alone."
+        return 1
+    fi
+    if [ "$UNINSTALL" = 1 ] || [ "$DM" != sddm ]; then
+        if [ -L "$link" ]; then run rm -- "$link" || return 1; changed=1; fi
+        if [ -f "$unit" ]; then run rm -- "$unit" || return 1; changed=1; fi
+        if [ -d "$dir" ]; then
+            run rm -f -- "$dir/signin_check.py" "$dir/recovery.py" "$dir/boot_target.py" "$dir/.bros" || return 1
+            run rmdir --ignore-fail-on-non-empty "$dir" || return 1
+        fi
+    else
+        run mkdir -p -- "$dir" "$(dirname "$link")" || return 1
+        if [ ! -f "$dir/.bros" ]; then
+            write_file "$dir/.bros" 0644 <<<"BrOS sign-in check" || return 1
+        fi
+        for file in boot_target.py recovery.py signin_check.py; do
+            if [ -L "$dir/$file" ]; then return 1; fi
+            if ! cmp -s "$DROPIN/lib/$file" "$dir/$file"; then
+                write_file "$dir/$file" 0644 < "$DROPIN/lib/$file" || return 1
+            fi
+        done
+        if ! cmp -s -- "$DROPIN/lib/$name" "$unit"; then
+            write_file "$unit" 0644 < "$DROPIN/lib/$name" || return 1
+            changed=1
+        fi
+        if [ ! -L "$link" ]; then
+            run ln -s -- "../$name" "$link" || return 1
+            changed=1
+        fi
+    fi
+    if [ "$changed" = 1 ]; then
+        run systemctl daemon-reload || warn "Sign-in checks change at the next boot."
+    fi
+    return 0
+}
+
+stage_handover() {
+    step "Splash to sign-in"
+    configure_signin_check || { fail "Could not update the sign-in check."; return 1; }
+    # Finish the animation on Plymouth's own time. Never delay or replace
+    # the vendor quit command after the display manager has started.
+    cat >"$WORK/finish.conf" <<'EOF'
+# BrOS Drop In: let the boot ring settle before Plymouth quits.
+[Service]
+ExecStartPre=-/usr/bin/timeout -k 0.2s 1s /usr/bin/sh -c '/usr/bin/plymouth display-message --text=hyprbro:handover && /usr/bin/sleep 0.4'
+EOF
+    if [ -e "$FINISH_UNIT" ] || [ -L "$FINISH_UNIT" ]; then
+        if [ -L "$FINISH_UNIT" ] || [ ! -f "$FINISH_UNIT" ] || ! cmp -s -- "$FINISH_UNIT" "$WORK/finish.conf"; then
+            fail "Local changes at $FINISH_UNIT were left alone."
+            return 1
+        fi
+    fi
+    if [ "$UNINSTALL" = 1 ] || [ "$HANDOVER" != finish ] || [ "$DM" != sddm ] || [ "$HAVE_PLYMOUTH" = 0 ]; then
+        if [ -e "$FINISH_UNIT" ]; then
+            run rm -- "$FINISH_UNIT" || { fail "Could not restore the standard transition."; return 1; }
+            run systemctl daemon-reload || warn "The standard transition takes effect on next boot."
+        fi
+        state_set stages.handover null || fail "Could not record the standard transition."
+        STAGE_RESULT="standard"
+        return
+    fi
+    if [ ! -e "$FINISH_UNIT" ]; then
+        write_file "$FINISH_UNIT" 0644 <"$WORK/finish.conf" || { fail "Could not install the sign-in transition."; return 1; }
+        run systemctl daemon-reload || warn "The new transition takes effect on next boot."
+    fi
+    info "The ring settles for 0.4 seconds before Plymouth quits. Sign-in starts after it quits."
+    state_set stages.handover '"finish"' || fail "Could not record the sign-in transition."
 }
 
 # ================================================================================================ main
@@ -852,6 +934,10 @@ say "  backups: originals in $ORIG (kept forever), this run in $RUNBAK"
 run_stage() { # NAME: run stage_NAME and record what happened
     local name=$1 before=$FAILS
     STAGE_RESULT=""
+    if [ "$DRY" = 0 ] && [[ $name = limine || $name = plymouth ]]; then
+        if [[ -n $ESP && $ESP != /boot ]]; then fail "BrOS needs its startup partition at /boot."; exit 1; fi
+        "$PY" -IB "$HYPRBRO_ROOT/core/lib/boot_identity.py" || exit 1
+    fi
     "stage_$name"
     if [ -n "$STAGE_RESULT" ]; then RESULT[$name]=$STAGE_RESULT
     elif [ $FAILS -gt $before ]; then RESULT[$name]="FAILED (nothing changed by this stage, see above)"
@@ -864,8 +950,13 @@ ORDER=(limine plymouth greeter handover)      # Limine first: the Plymouth rebui
 previous_hash=""
 if [ $DRY = 0 ]; then
     previous_hash=$(json_get "$STATE_JSON" boot_hash)
-    [ -z "$previous_hash" ] || state_set boot_hash null || exit 1
+    # A greeter-only replay never writes the installed ESP artwork. Keep
+    # its last known hash even when the machine loses power mid-replay.
+    if [[ ${BROS_RESCUE_KEEP_BOOT:-0} != 1 && -n $previous_hash ]]; then
+        state_set boot_hash null || exit 1
+    fi
 fi
+retire_handover || { warn "Sign-in cleanup needs attention. Stopping before image generation."; exit 1; }
 complete=1
 for st in "${ORDER[@]}"; do
     if want "$st"; then

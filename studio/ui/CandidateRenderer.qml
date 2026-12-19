@@ -7,9 +7,11 @@ Item {
     required property var option
     required property var candidate
     property bool requested: false
-    readonly property string subject: JSON.stringify([studio.page.id, option.key])
+    // A result can be highlighted in Search before its page is opened.
+    property var pageId: studio.page.id
+    readonly property string subject: JSON.stringify([pageId, option.key])
     readonly property string request: requested && option.can_render_candidate && candidate !== undefined
-        ? JSON.stringify([studio.page.id, option.key, candidate]) : ""
+        ? JSON.stringify([pageId, option.key, candidate]) : ""
     property string image: ""
     property string error: ""
     property string submitted: ""

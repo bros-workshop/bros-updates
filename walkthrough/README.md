@@ -7,6 +7,7 @@ black bars slide in and the screen goes dark around the one thing it's talking a
 
 ```
 bro tutorial                     the whole thing, about twenty minutes (picks up where you stopped)
+bro tutorial house               Show Me Around, three minutes  (bro show me around)
 bro tutorial files               where everything is            (bro where is everything)
 bro tutorial terminal            terminal commands              (bro explain linux terminal commands)
 bro tutorial fixing              how we fix things              (bro how do we fix things)
@@ -14,9 +15,10 @@ bro tutorial again               from the top
 bro tutorial --text [PART]       the same, as text in this terminal
 bro tutorial stop | status       end one that's playing | what you've watched, where you stopped
 bro tutorial set pace relaxed|normal|quick     bro tutorial set turns on|off     get | unset
+bro tutorial set voice on|off    whether the guide talks in the house tour
 bro tutorial check               every beat is safe to run and every command it teaches exists
 ```
-Sentences: `bro where is everything`, `bro explain linux terminal commands` (or `explain terminal commands`),
+Sentences: `bro show me around`, `bro where is everything`, `bro explain linux terminal commands` (or `explain terminal commands`),
 `bro how do we fix things`, `bro teach me linux`, `bro show me the folders`, `bro what were those commands`,
 `bro make the tutorial slower`, `bro skip my turns in the tutorial`, `bro stop the tutorial`. `bro what is /etc`
 (or `/var`, `/proc`, `sudo`, `the pipe`, `PATH`…) answers in a card and points back here.
@@ -24,6 +26,20 @@ Sentences: `bro where is everything`, `bro explain linux terminal commands` (or 
 In the film: **Space** pauses, **→** next, **←** back, **Esc** stops (or the four buttons in the bottom bar). Started
 from a terminal, the command finishes with the film and leaves the next part's sentence typed at your next prompt
 (fish and zsh; bash puts it under the up arrow): Enter plays it.
+
+## Show Me Around
+An optional three-minute tour of BrOS itself, first in the list. You go to another workspace and back with Kickflip, try
+on a Deck in Studio, find a headset that just turned up in Hardware and send the sound to it in Mixer, and learn that
+Super is for BrOS and Alt is for apps. You press your own shortcuts; wait, and it does the step for you.
+
+- **The workspace change is real**, and you finish on the workspace you started on, even if you leave half way.
+- **Every panel is a practice copy.** While one is up, the tour holds your shortcuts, so Super+S lands in the practice
+  Studio and the real one stays closed. Bail still works. If the shortcuts can't be held, it asks for Enter instead.
+- **Bruddy says it out loud**, shorter than the captions. The Voice button or V stops him mid-word and the choice is
+  remembered; it's the same one as `bro turn the tour voice off` and Studio's Tutorial page. Pausing pauses him, and the
+  tour waits for him to finish before it moves on by itself. With the sound muted it's the tour with captions only.
+- It teaches the keys you have now. If yours don't follow the Super and Alt split, it skips that room.
+- It stands apart from Linux 101: `bro tutorial` doesn't include it, and replaying it never moves your place there.
 
 ## The three parts
 1. **Where is everything** (~5 min). The filesystem drawn as a town: `/` at the top and seven neighborhoods
@@ -62,12 +78,14 @@ instead, by itself. Bail and a game starting end a film that's playing. An open 
 | piece | what |
 |---|---|
 | `data/files.toml`, `terminal.toml`, `fixing.toml` | the three parts: every beat's words, what Dolphin opens, what the terminal runs, what lights up ([format](data/FORMAT.md)) |
+| `data/house.toml`, `lib/walkthrough/house.py`, `ui/House.qml` | Show Me Around: the script, the practice rooms' state, the practice rooms |
+| `voice/`, `lib/walkthrough/voice.py`, `ui/Voice.qml` | what he says in it (`house.toml`) and the recordings, which one fits the moment, the player. `tools/voice.py` records them; [credits](LICENSES.md) |
 | `data/map.toml` | the town: neighborhoods, homes, glyphs, live facts |
 | `lib/walkthrough/` (Python, stdlib) | `chapters.py` (beats with this machine's facts filled in, beats that don't apply dropped, reading time), `facts.py`, `anatomy.py` (a small shell tokenizer), `safety.py` (what may run by itself), `hypr.py`, `dolphin.py`, `practice.py`, `director.py` (the clock, the apps, the keys), `text.py`, `state.py`, `cli.py` |
 | `ui/` (Quickshell) | one overlay layer: `Letterbox`, `Spotlight` (a shader: a feathered hole around the subject, corner vignette), `TownMap` + `Glyph`, `Anatomy`, `Peek`, `TitleCard`, the controls; clicks pass through except on its own buttons |
-| `customize/walkthrough.json` | the Tutorial page in Customize and Studio: play any part, pace, your turns, previews cut from real runs (`tools/make-previews.py`) |
-| `welcome.json` | Welcome's last card: "New to Linux? Learn the ropes" |
-| `lingo.toml` | the moves, the sentences, the two settings, `bro what` cards for every top-level folder and a few terminal ideas |
+| `customize/walkthrough.json` | the Tutorial page in Customize and Studio: play any part, pace, your turns, the house tour's voice, previews cut from real runs (`tools/make-previews.py`) |
+| `welcome.json` | Welcome's last card: "Show me around the house" and "New to Linux? Learn the ropes" |
+| `lingo.toml` | the moves, the sentences, the three settings, `bro what` cards for every top-level folder and a few terminal ideas |
 | `hypr/walkthrough.lua` | the fragment: no desktop animations for the overlay layer and the practice terminal |
 | `hooks/` | install (launcher entry "BrOS Tutorial", the Customize page, the fragment), bail and send (end a playing film), doctor |
 
@@ -123,5 +141,10 @@ walkthrough/test/nested.sh [PART] [SPEED]   the real thing in a HIDDEN nested Hy
                                     practice folder are gone, your Dolphin config untouched. WALK_KEYS=SECONDS
                                     sends Space, Space, →, →, Esc to the overlay. WALK_MODE / WALK_SCALE: the screen
                                     (e.g. 1920x1080 at 1.5, the owner's laptop panel); WALK_RECORD=FILE records it.
+walkthrough/test/house.sh OUT       Show Me Around by real key presses on a private, software-drawn Sway (run it
+                                    inside topshelf/test/sway-bed.sh): every turn, leaving half way, playing it
+                                    again, going on to a saved place in Linux 101, less motion at laptop size, and
+                                    his voice on a private sound server with no speakers: pause, off, next, back,
+                                    leaving, a kill, muted
 ```
 Design: [DESIGN.md](DESIGN.md).

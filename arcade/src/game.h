@@ -9,7 +9,8 @@ typedef struct {
     double t;          // seconds (wall clock of the shell)
     float detail;      // 1 = full-send, 0.5 = chill (fewer particles, cheaper glow)
     bool preview;      // drawn small on a launcher card
-    bool reduce_motion;
+    bool covered;      // a shell menu is on top
+    bool reduce_motion, numbers;
     float u;           // UI unit (px per logical unit at 1600x900)
 } DrawCtx;
 
@@ -37,7 +38,7 @@ typedef struct GameDef {
     bool two_player;                  // WASD = player 1, arrows = player 2 (in its 2-player mode, mode 0)
 } GameDef;
 
-extern const GameDef GAME_SKATE;
+extern const GameDef GAME_SKATE, GAME_SURVIVORS;
 
 extern const GameDef GAME_GRIND, GAME_NIGHT, GAME_SHATTER;
 

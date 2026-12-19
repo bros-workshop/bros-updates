@@ -10,14 +10,19 @@ practice terminal types the commands it explains, and the screen goes letterboxe
 explaining. Three parts: where everything is, terminal commands, and how we fix things (the commands we ask you to
 type when something's off). Space pauses, the arrows step, Esc stops; `bro tutorial` picks up where you stopped.
 
+New to BrOS? `bro show me around` is a separate three-minute walk through the house: Kickflip, Studio, Toggles,
+Hardware and which key opens what. Bruddy talks you through it (V turns his voice off), you press the keys yourself, and the panels
+are practice copies.
+
 - Everything it opens, it puts away: Dolphin, the practice terminal, the practice folder.
 - Only commands that read run by themselves; anything that would change your system is typed and explained, never run.
 - No desktop (a TTY, SSH), bailed, or a game running: you get the same tutorial as text.
 """
-names = ["tutorial", "walkthrough", "walk through", "linux 101", "linux tutorial", "the ropes"]
+names = ["tutorial", "walkthrough", "walk through", "linux 101", "linux tutorial", "the ropes", "house tour"]
 status = "live"
 see = ["bro welcome", "bro where"]
-tips = ["New to Linux? `bro tutorial` walks the whole thing in about twenty minutes.",
+tips = ["`bro show me around` walks you through BrOS in about three minutes. The panels are practice copies.",
+        "New to Linux? `bro tutorial` walks the whole thing in about twenty minutes.",
         "`bro where is everything` shows you every folder on the computer, live in Dolphin.",
         "`bro explain linux terminal commands`: ls, cd, grep, pipes and the rest, typed in front of you."]
 
@@ -28,15 +33,16 @@ headline = "Learn the ropes, bro."
 body = """
 Join Bruddy for the whole tutorial or one part of it: `files` (where everything is), `terminal` (terminal commands) or `fixing`
 (how we fix things). It plays on the monitor you're looking at with the real apps and picks up where you stopped;
-`again` starts over. `--text` gives you the same tutorial as text in this terminal.
+`again` starts over. `house` is the short tour of BrOS itself: it stands apart and leaves your place in the others alone. `--text` gives you the same tutorial as text in this terminal.
 """
 safety = "read"
 validate = { kind = "source", files = ["walkthrough/lib/walkthrough/cli.py"], subs = "py:SUBCOMMANDS" }
-usage = "bro tutorial [files|terminal|fixing|again] [--text] [--pace relaxed|normal|quick] [--no-turns]"
-examples = [["bro tutorial", "the whole thing, about twenty minutes"], ["bro tutorial files", "where everything is"],
+usage = "bro tutorial [house|files|terminal|fixing|again] [--text] [--pace relaxed|normal|quick] [--no-turns]"
+examples = [["bro tutorial house", "Show Me Around, about three minutes"], ["bro tutorial", "Linux 101, about twenty minutes"],
+            ["bro tutorial files", "where everything is"],
             ["bro tutorial terminal", "terminal commands"], ["bro tutorial fixing", "how we fix things"],
             ["bro tutorial --text", "as text, in this terminal"]]
-args = [{ name = "PART", values = ["files", "terminal", "fixing", "again"], optional = true }]
+args = [{ name = "PART", values = ["house", "files", "terminal", "fixing", "again"], optional = true }]
 flags = [
     { name = "--text", summary = "the same tutorial as text, in this terminal" },
     { name = "--pace", arg = "PACE", values = ["relaxed", "normal", "quick"], summary = "how long explanations stay, this time" },
@@ -57,20 +63,20 @@ safety = "read"
 
 [[command]]
 path = "tutorial set"
-summary = "the tutorial's pace, and whether it hands you a turn"
+summary = "the tutorial's pace, your turns in it, and the house tour's voice"
 safety = "changes"
-usage = "bro tutorial set pace relaxed|normal|quick · bro tutorial set turns on|off"
-args = [{ name = "KEY", values = ["pace", "turns"] }, { name = "VALUE", values = ["relaxed", "normal", "quick", "on", "off"] }]
+usage = "bro tutorial set pace relaxed|normal|quick · bro tutorial set turns on|off · bro tutorial set voice on|off"
+args = [{ name = "KEY", values = ["pace", "turns", "voice"] }, { name = "VALUE", values = ["relaxed", "normal", "quick", "on", "off"] }]
 
 [[command]]
 path = "tutorial get"
-summary = "the tutorial's pace and turns, as JSON"
+summary = "the tutorial's pace, turns and voice, as JSON"
 safety = "read"
 no_sentence = "a reader for Studio and scripts; `bro tutorial status` is the spoken one."
 
 [[command]]
 path = "tutorial unset"
-summary = "the tutorial's pace and turns back to normal"
+summary = "the tutorial's pace, turns and voice back to normal"
 safety = "changes"
 
 [[command]]
@@ -97,13 +103,25 @@ values = ["on", "off"]
 summary = "the tutorial hands you a few small steps to try (it does them itself if you wait)"
 command = "tutorial set turns"
 
+[[setting]]
+key = "walkthrough.voice"
+values = ["on", "off"]
+summary = "Bruddy talks you through the house tour, or leaves it to the captions"
+command = "tutorial set voice"
+
 # ---------------------------------------------------------------- sentences
 [[phrase]]
-say = ["tutorial with @tutorial_guide", "learn linux with @tutorial_guide", "(the) linux tutorial", "teach me linux", "linux 101", "walk me through linux", "explain linux (to me)",
+say = ["@tutorial_guide", "tutorial with @tutorial_guide", "learn linux with @tutorial_guide", "(the) linux tutorial", "teach me linux", "linux 101", "walk me through linux", "explain linux (to me)",
        "(play|start) the tutorial", "how does linux work", "show me how linux works", "learn the ropes", "learn linux"]
 run = "tutorial"
 theme = "help"
 summary = "Linux 101: where everything is, terminal commands, how we fix things"
+
+[[phrase]]
+say = ["show me around", "show me around the house", "(give me|take) (a|the) house tour", "take a|the house tour", "give me a|the house tour", "tour the house", "walk me through bros", "how does bros work"]
+run = "tutorial house"
+theme = "help"
+summary = "Show Me Around: Kickflip, Studio, Toggles, Hardware and the keys that open them"
 
 [[phrase]]
 say = ["where is everything", "where is all the|my stuff", "where does everything live", "show me the|all_the folders",
@@ -174,6 +192,20 @@ say = ["skip my turns in the tutorial", "tutorial without my turns", "don't make
        "just watch the tutorial"]
 run = "tutorial set turns off"
 theme = "help"
+
+[[phrase]]
+say = ["turn the (house) tour voice off", "turn off the (house) tour voice", "(house) tour without the voice", "make the house tour quiet",
+       "mute the house tour", "stop talking in the house tour"]
+run = "tutorial set voice off"
+theme = "help"
+summary = "the house tour keeps its captions and drops the voice"
+
+[[phrase]]
+say = ["turn the (house) tour voice on", "turn on the (house) tour voice", "(house) tour with the voice", "read me the house tour",
+       "unmute the house tour", "talk me through the house tour"]
+run = "tutorial set voice on"
+theme = "help"
+summary = "Bruddy says it out loud while he shows you around"
 
 [[phrase]]
 say = ["reset the tutorial settings", "tutorial settings back to normal"]

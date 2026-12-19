@@ -185,8 +185,10 @@ def detail(store, path, ticket_id):
                     if not choice or choice.get("action") == "back":
                         break
                     if choice.get("action") == "queue":
-                        queue(store, ticket_id, ticket, images)
+                        armed = queue(store, ticket_id, ticket, images)
                         notice = deliver(store, ticket_id)
+                        if not armed and store.read(ticket_id)["state"] == "queued":
+                            notice += " Automatic retries are unavailable. Retry from My tickets."
                         break
                     index = choice.get("value")
                     if choice.get("action") == "view" and type(index) is int and 0 <= index < len(images):
@@ -248,13 +250,6 @@ def connect(store):
         token = getpass.getpass("Ticket credential: ").strip()
     if token:
         enroll(store, repo, token)
-        if os.environ.get("HYPRBRO_NO_SYSTEMCTL") != "1":
-            try:
-                subprocess.run(["systemctl", "--user", "enable", "--now", "hyprbro-tickets-retry.timer"],
-                               check=True, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except (OSError, subprocess.SubprocessError):
-                print("Ticket delivery connected. Automatic retries are unavailable; use My tickets to retry.")
-                return
         print("Ticket delivery connected.")
 
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import signal
 import subprocess
@@ -153,3 +154,20 @@ def which(name: str) -> str | None:
         if p.is_file() and os.access(p, os.X_OK):
             return str(p)
     return None
+
+def launcher_key() -> str:
+    """Never teach a disabled binding or guess when the session is unavailable."""
+    if not env.live_allowed():
+        return ""
+    sig = env.hypr_sig()
+    cmd = [os.environ.get("HYPRBRO_HYPRCTL", "hyprctl")] + (["-i", sig] if sig else [])
+    result = run(cmd + ["repl", "return HyprShortcuts and HyprShortcuts.dump() or ''"], timeout=3, quiet=True)
+    if result.ok:
+        try:
+            for row in json.loads(result.out)["binds"]:
+                if (row["slot"] == "launcher.open" and row.get("live") and not row.get("disabled")
+                        and isinstance(row.get("effective"), str)):
+                    return row["effective"]
+        except (ValueError, KeyError, TypeError):
+            pass
+    return ""

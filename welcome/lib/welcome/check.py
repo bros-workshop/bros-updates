@@ -82,6 +82,17 @@ def find(words: list[str]):
 
 
 def cli_has(words: list[str]) -> bool:
+    # Both Hello links need this one command. Read its owner's declaration
+    # before paying to parse every component on the desktop's first frame.
+    if _CAT is None and words == ["tutorial"]:
+        owner = env.ROOT / "walkthrough"
+        try:
+            commands = tomllib.loads((owner / "lingo.toml").read_text()).get("command", [])
+        except (OSError, tomllib.TOMLDecodeError):
+            commands = []
+        for command in commands:
+            if command.get("path") == "tutorial" and (owner / "bin/bro-tutorial").is_file():
+                return not command.get("planned")
     path, rest = find(words)
     if not path or path.split()[0] != normalize(words)[0]:
         return False

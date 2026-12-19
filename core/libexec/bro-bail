@@ -227,6 +227,12 @@ if [ -f "$state/sessions" ]; then
     mv -f "$tmp" "$state/sessions"
 fi
 rm -f "$state/armed"
+# An adopted loader can still remember its own skip. Clear only the
+# current session's refusal, never a live marker belonging to another one.
+pacer_marker="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-pacer/session"
+if [[ -n $sig && -f $pacer_marker && ! -L $pacer_marker && $(<"$pacer_marker") == "skipped $sig" ]]; then
+    rm -f -- "$pacer_marker"
+fi
 say "Component unbail hooks:"
 run_hooks unbail
 if [ -s "$stopped" ] && has systemctl && [ -z "${no_live:-}" ]; then

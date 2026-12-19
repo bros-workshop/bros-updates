@@ -54,7 +54,9 @@ FORMS = {
 # music *must* land on the response", "Hyperborea also has to land on the response"). score_check verifies it.
 # The arcade (four bars, a game a bar) answers Hackerman's call and states a whole call of its own, which
 # Hyperborea's valley then answers.
-OFFSET = {"arcade": 2, "hyperborea": 2, "business": 2}
+# Bruddy's pass (an inserted section after Hellfire) answers Hellfire's call too: its drop (beat 20) lands on bar 4
+# of the tune, the hook's leap and bend up into the top A, and Hackerman after it starts a fresh call.
+OFFSET = {"pass": 2, "arcade": 2, "hyperborea": 2, "business": 2}
 RESPONSE_ENTRY = tuple(OFFSET)
 
 BUILD_PARTS = ("build", "stop", "thread")

@@ -34,6 +34,7 @@ prefixes = ["boombox"]
 aliases = ["boombox"]
 backend = "sound"
 profile = "get-set"
+keys = { bruddy-level = ["pet sounds"], bruddy-moves = ["pet moves"], bruddy-props = ["pet props"], bruddy-magic = ["pet magic"] }
 
 [areas.saver]
 prefixes = ["zone"]
@@ -46,7 +47,7 @@ prefixes = ["cursor"]
 prefixes = ["plasma"]
 aliases = ["fluid"]
 backend = "plasma"
-profile = "get-set"
+profile = "get-set-unset"
 
 [areas.mouse]
 prefixes = ["mouse"]
@@ -65,6 +66,7 @@ prefixes = ["wallpapers", "wallpaper", "live"]
 [areas.boot]
 prefixes = ["dropin"]
 aliases = ["dropin"]
+keys = { plymouth = ["plymouth", "splash"] }
 
 [areas.terminal]
 prefixes = ["lingo"]
@@ -105,6 +107,11 @@ prefixes = ["welcome"]
 backend = "welcome"
 profile = "get-set-unset"
 
+[areas.copies]
+prefixes = ["copies"]
+backend = "bigbro"
+profile = "get-set-unset"
+
 [areas.notices]
 prefixes = ["notices"]
 backend = "notices"
@@ -114,8 +121,19 @@ profile = "get-set-unset"
 prefixes = ["password"]
 keys = { tries = ["tries", "attempts"], lockout = ["lockout", "timeout"] }
 
-[areas.bruddy]
+[areas.desktop-pet]
 prefixes = ["bruddy"]
-backend = "bruddy"
+backend = "desktop-pet"
 profile = "get-set"
 keys = { enabled = ["enabled", "present"], idle_moments = ["idle moments"] }
+
+[areas.signal]
+prefixes = ["report"]
+
+[areas.privacy]
+prefixes = ["privacy"]
+
+[areas.bigbro]
+prefixes = ["bigbro"]
+backend = "bigbro"
+profile = "get-set-unset"

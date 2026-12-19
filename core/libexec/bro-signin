@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Say "bro sign in to this network" to check for a hotel or café Wi-Fi sign-in page.
+
+BrOS turns off NetworkManager's periodic connectivity check by default.
+Each check makes one plain HTTP request to Arch Linux's server at http://ping.archlinux.org/nm-check.txt.
+If the network responds with a sign-in page, your browser opens it and may make more requests.
+If the check succeeds normally or the server is unreachable, nothing opens.
+
+The Wi-Fi panel's "Check for sign-in" button runs this. BROS_SIGNIN_PROBE overrides the address for tests.
+HYPRBRO_NO_LIVE=1 prints what it would open instead of opening it.
+"""
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+PROBE = os.environ.get("BROS_SIGNIN_PROBE", "http://ping.archlinux.org/nm-check.txt")
+ONLINE = b"NetworkManager is online"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None   # a captive network redirects; we want to see where to, not follow it
+
+
+def open_page(url):
+    if os.environ.get("HYPRBRO_NO_LIVE") == "1":
+        print(f"(would open {url})")
+        return True
+    try:
+        subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        return True
+    except OSError:
+        print(f"Could not start a browser. Open {url} yourself.")
+        return False
+
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    if argv:
+        print("bro signin takes no options: say \"bro sign in to this network\".", file=sys.stderr)
+        return 64
+    opener = urllib.request.build_opener(NoRedirect)
+    request = urllib.request.Request(PROBE, headers={"User-Agent": "BrOS-signin", "Cache-Control": "no-cache"})
+    try:
+        with opener.open(request, timeout=5) as response:
+            body = response.read(256)
+        if body.startswith(ONLINE):
+            print("This network is already online; no sign-in page needed.")
+            return 0
+        target = PROBE
+    except urllib.error.HTTPError as answer:   # 3xx (not followed) or an error page served by the network
+        target = answer.headers.get("Location") or PROBE
+    except (urllib.error.URLError, OSError, ValueError):
+        print("Couldn't reach Arch Linux's server. Reconnect to Wi-Fi or try another network.")
+        return 1
+    if not target.startswith(("http://", "https://")):
+        target = PROBE
+    print("This network wants you to sign in. Opening its sign-in page in your browser.")
+    return 0 if open_page(target) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

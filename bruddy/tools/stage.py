@@ -1,0 +1,552 @@
+"""Act out one Little Bro setting at a time for the Studio stage.
+
+Studio draws the desktop. This worker draws him with the desktop worker's own
+renderer, seats, trips, hobbies and speech plates, and answers one request at a
+time. It owns no clock: a frame is drawn only when Studio asks for one, so a
+hidden window costs nothing.
+
+Requests are JSON lines. {"act": key, ...} starts an act and {"dt": seconds}
+asks for the next frame. Positions are logical desktop pixels.
+"""
+import base64
+from collections import OrderedDict
+import io
+import json
+import math
+import os
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+import actor
+import bubble
+import edges
+import moves
+import terrain
+import wander
+from bruddy_settings import DESKTOP_PET, paths, read
+from desktop import BREATH_FRAMES, BREATH_SECONDS
+from figure import Renderer, camp
+from figure.beats import DURATION, idle_pose, ramp
+from figure.heads import DECK_HEADS, resolve
+from speech import Bank, DEFAULT_DELIVERY, LEVELS, arrival
+
+ACT = 1/24          # the desktop's own frame rate for movement
+STILL = 1/12        # and for gestures in place
+TILES = 160         # finished frames kept for loops that repeat exactly
+
+# Authored lines that suit any hour. Nothing here counts against his quota.
+LINES = {"chatty": ("window_open/06", "idle/13", "doze_wake/08"),
+         "quippy": ("idle/18", "idle/08"), "stoic": ("kindness/13",)}
+HOBBIES = (("sack", "play", "Kicks a sack around"), ("handheld", "play", "Plays a little game"),
+           ("hover", "play", "Floats for a moment"), ("snack", "play", "Has a snack"),
+           ("read", "play", "Reads a page"), ("phone", "play", "Checks his phone"),
+           ("tune", "play", "Plays a tune"), ("stretch_out", "play", "Stretches out"),
+           ("ponder", "play", "Thinks it over"))
+
+
+def png(surface):
+    """Encode quickly. These frames live for a few milliseconds."""
+    from PIL import Image
+    surface.flush()
+    image = Image.frombuffer("RGBa", (surface.get_width(), surface.get_height()), bytes(surface.get_data()),
+                             "raw", "BGRa", surface.get_stride(), 1).convert("RGBA")
+    data = io.BytesIO()
+    image.save(data, "PNG", compress_level=1)
+    return "data:image/png;base64," + base64.b64encode(data.getvalue()).decode()
+
+
+def named(label):
+    entry = actor.POSES[label]
+    return actor.rig.full_pose({**actor.rig.POSES["stand"], **actor.POSES["standing"], **entry})
+
+
+class Picture(SimpleNamespace):
+    """One frame: who he is, where his feet are, and what else is on the desktop."""
+
+
+def picture(body, point, facing=1, sample=("mapped", .65, 0), wait=ACT, key=None, **extra):
+    return Picture(body=body, point=point, facing=facing, sample=sample, wait=wait, key=key, extra=extra)
+
+
+def gone(**extra):
+    return Picture(body=None, point=(0, 0), facing=1, sample=None, wait=None, key=None, extra=extra)
+
+
+class Stage:
+    def __init__(self):
+        self.renderer = Renderer()
+        self.tiles = OrderedDict()
+        self.deck = {}
+        self.lines = {}
+        try:
+            self.lines = {row.name: row.bubbles[0] for row in Bank.find().rows if not row.opt_in}
+        except (OSError, ValueError, TypeError, KeyError, IndexError):
+            pass
+
+    # The scene, as Studio laid it out.
+    def begin(self, request):
+        cfg = self.cfg = request["cfg"]
+        self.act, self.value = request.get("act", "rest"), request.get("value")
+        self.height = int(cfg["height"])
+        self.density = max(1, min(request["density"], 1000/(self.height*1.5)))
+        self.size = request["desk"]
+        self.still = bool(request.get("still"))
+        self.reduced = cfg.get("motion") == "reduced"
+        self.rail, self.shelf, self.home = request["rail"], request["shelf"], request["home"]
+        self.t = 0
+        name = request.get("deck")
+        deck = read(Path(os.getenv("HYPRBRO_DECK", paths()[1]/"deck.json")))
+        if not deck or (name and deck.get("name") != name):
+            deck = {"name": name, "palette": actor.heads.palette(name if name in DECK_HEADS else "golden-era")}
+        if deck != self.deck:
+            self.tiles.clear()
+        self.deck = deck
+        self.look = (cfg.get("body", "house"), resolve(cfg.get("head", "fire"), deck),
+                     cfg.get("more_skater") in (True, "on"), cfg.get("build", 50), self.reduced)
+        self.play = getattr(self, "act_"+self.act.replace("-", "_"), self.act_rest)()
+        self.speech = self.plates = None
+
+    def spot(self, x, home="rail", y=None, **extra):
+        left, right, level = self.rail
+        return terrain.Contact(1, max(left, min(right, x)), level if y is None else y, "overlay",
+                               camp=True, home=home, span=(left, right), **extra)
+
+    def seat(self, contact, t, *, idle=False, breathe=True):
+        """His resting loop, on the desktop's own breath."""
+        body, point, facing = wander.seat(contact, self.height)
+        if self.reduced or not breathe or self.still:
+            return picture(body, point, facing, ("mapped", 0, 1+body["_drop"]), None, ("seat", contact.x, facing))
+        cycle = t/BREATH_SECONDS[0]
+        step = int(cycle*BREATH_FRAMES) % BREATH_FRAMES
+        turn = int(cycle) % 4
+        move = {1: "lookout", 3: "stretch"}.get(turn) if idle else None
+        if step:
+            phase = step/BREATH_FRAMES
+            body["_breath"] = phase, False
+            if move:
+                body["_idle"] = idle_pose(move, phase*12)
+        return picture(body, point, facing, ("mapped", 0, 1+body["_drop"]), BREATH_SECONDS[0]/BREATH_FRAMES,
+                       ("seat", contact.x, facing, step, move if step else None))
+
+    def stand(self, x, t, facing=1, wait=STILL):
+        if self.reduced:
+            return picture(moves.pose("neutral"), (x, self.rail[2]), facing, ("idle", 0, 0), None)
+        # The idle clip closes on itself after four seconds, so a loop needs no new frames.
+        step = int(t/wait) % round(4/wait)
+        return picture(moves.pose("neutral"), (x, self.rail[2]), facing, ("idle", step*wait, 0), wait,
+                       ("stand", x, facing, step))
+
+    def trip(self, name, a, b):
+        passage = wander.Trip(a, b, self.height, name)
+        motion = SimpleNamespace(start=a, end=b)
+
+        def frame(t):
+            body, point, facing = passage.frame(motion, t)
+            # A seat reaches its lowest point at the end of the trip. Keep one pose for both.
+            return picture(body, point, facing, ("mapped", 0, 1+body.get("_drop", 0)))
+        return passage.duration, frame
+
+    def journey(self, legs, rest, *, lead=1.35):
+        """Trips with a seat between them. The first one starts with him already getting up."""
+        chain = []
+        for move, a, b in legs:
+            chain.append(("trip", *self.trip(move, a, b), b))
+        total = [duration+rest for _, duration, _, _ in chain]
+        cycle = sum(total)
+
+        def frame(t):
+            t = (t+lead) % cycle
+            for (_, duration, show, end), span in zip(chain, total):
+                if t < span:
+                    return show(t) if t < duration else self.seat(end, t-duration)
+                t -= span
+            return self.seat(chain[-1][3], 0)
+        return frame
+
+    def spoken(self, names, *, style=None, name=None, hold=2.6):
+        """Real lines, arriving the way they do on the desktop."""
+        cfg = self.cfg
+        style = style or cfg.get("bubble_style", bubble.STYLES[0])
+        label = DESKTOP_PET if (cfg.get("speaker_name") is not False if name is None else name) else None
+        level = LEVELS.get(cfg.get("talk"), 2) or 2
+        shows, total = [], 0
+        for line in names:
+            text = self.lines.get(line)
+            plate = text and bubble.plan(text, label, style=style, max_width=min(bubble.DESKTOP_WIDTH, self.size[0]-24))
+            if plate:
+                times = arrival(text, DEFAULT_DELIVERY[level], self.reduced or self.still)
+                shows.append((plate, times, text, total))
+                total += times[-1][0]+hold+.35
+        return shows, total, label
+
+    def say(self, point, t, shows, total, label, *, repeat=True):
+        if not shows:
+            return None
+        t = t % total if repeat else t
+        plate, times, text, began = next((s for s in reversed(shows) if t >= s[3]), shows[0])
+        at = max(0, t-began)
+        ending = next((s[3] for s in shows if s[3] > began), total)
+        if t > ending-.25:
+            return {"text": ""}
+        stamp, visible = next((entry for entry in reversed(times) if at+1e-6 >= entry[0]), times[0])
+        pad = bubble.CANVAS_PAD
+        y = pad+(plate.tab[1]//2+1 if plate.tab else 0)
+        w, h = plate.width+2*pad, y+plate.height+pad+plate.tail
+        x = max(6, min(self.size[0]-w-6, point[0]-w/2))
+        key = ("say", text, label, plate.style, stamp, visible, round(point[0]-x), self.density)
+        if key not in self.tiles:
+            place = bubble.Placement("above", (0, 0, w, h), ((pad, y),), (point[0]-x, h))
+            self.keep(key, png(bubble.entry(place, [plate], 0, stamp, visible, min(3, math.ceil(self.density)), label,
+                                            self.deck.get("palette"), self.reduced or self.still)))
+        upcoming = next((entry[0] for entry in times if entry[0] > at+1e-6), None)
+        top = point[1]-self.height*1.16
+        return {"img": self.tiles[key], "x": x, "y": top-h, "w": w, "h": h, "text": text,
+                "wait": max(.02, upcoming-at) if upcoming is not None else max(.05, ending-.25-t+.01)}
+
+    def keep(self, key, value):
+        self.tiles[key] = value
+        while len(self.tiles) > TILES:
+            self.tiles.popitem(last=False)
+
+    # The acts. Each returns a function of seconds since it began.
+    def act_rest(self):
+        home = self.spot(self.home)
+        idle = self.cfg.get("idle_moments") != "off"
+        return lambda t: self.seat(home, t, idle=idle, breathe=idle)
+
+    def act_enabled(self):
+        return self.leave() if self.value == "off" else self.arrive()
+
+    act_hide = leave = lambda self: self.vanish()
+
+    def vanish(self):
+        x, y, _ = self.home, self.rail[2], 0
+        length = moves.TRACKS["magic_exit"][-1][0]
+
+        def frame(t):
+            t -= .35
+            if t >= length:
+                return gone()
+            if t < 0:
+                return self.stand(x, 0)
+            body, point = moves.travel("magic_exit", t, (x, y), (x, y), self.height)
+            return picture(body, point)
+        return frame
+
+    def arrive(self):
+        home, length = self.spot(self.home), moves.TRACKS["arrive"][-1][0]
+
+        def frame(t):
+            t -= .3
+            if t < 0:
+                return gone(wait=.06)
+            if t < length:
+                return picture(*moves.travel("arrive", t, home.point, home.point, self.height))
+            t -= length
+            if t < 1.1:
+                return self.stand(home.x, t)
+            t -= 1.1
+            if t < 1.84:
+                return picture(*wander.seat(home, self.height, t))
+            return self.seat(home, t-1.84)
+        return frame
+
+    act_return = arrive
+
+    def act_pick(self):
+        x, y = self.home, self.rail[2]
+
+        def frame(t):
+            t = t % 5.2
+            lift = ramp(t, 1.05, 1.5)-ramp(t, 3.3, 3.75)
+            hand = [x+90*(1-ramp(t, .1, .9))+120*ramp(t, 4, 4.8), y-self.height*(.92+.8*(1-ramp(t, .1, .9))), 1 < t < 3.8]
+            if lift <= 0:
+                still = self.stand(x, t)
+                still.wait = ACT
+                still.extra.update(cursor=hand)
+                return still
+            sway = 5*math.sin(t*4.1)*lift
+            hand[0] += sway
+            hand[1] -= 52*lift
+            return picture("held", (x+sway, y-52*lift), cursor=hand)
+        return frame
+
+    def portrait(self):
+        return lambda t: self.stand(self.home, t)
+
+    act_head = act_body = act_more_skater = act_build = act_height = portrait
+
+    def spread(self, heights):
+        """Two resting places this many body heights apart, inside the page."""
+        left, right, _ = self.rail
+        reach = min(self.height*heights, right-left)
+        start = max(left, min(right-reach, self.home-reach/2))
+        return self.spot(start), self.spot(start+reach)
+
+    def act_interactivity(self):
+        if self.value == "edges":
+            return self.lean()
+        if self.value == "camp":
+            home = self.spot(self.home)
+            return lambda t: self.seat(home, t, idle=True)
+        # The compositor limits a visit to 1.6 or 2.8 of his heights.
+        a, b = self.spread(1.6 if self.value == "wander" else 2.8)
+        if self.value == "wander":
+            return self.journey([("stroll", a, b), ("stroll", b, a)], 3.2)
+        return self.journey(self.tour(a, b), .9)
+
+    def tour(self, a, b):
+        """The surfaces he would find on this page: its lower rule and the picture on it."""
+        x0, x1, top = self.shelf
+        wide = b.x-a.x > self.height*2.9
+        legs = [("longboard" if wide else "stroll", a, b)]
+        if x1 > x0 and self.rail[2]-top >= self.height:
+            near = self.spot(self.rail[1])
+            above = terrain.Contact(1, (x0+x1)/2, top, "overlay", camp=True, home="rail",
+                                    span=self.rail[:2], route="climb_box", feature=x0)
+            down = self.spot(near.x, route="slide", feature=x0)
+            legs += [("balance", b, near), ("climb_box", near, above), ("slide", above, down), ("stroll", down, a)]
+        else:
+            legs += [("balance", b, a)]
+        return [leg for leg in legs if leg[1].point != leg[2].point]
+
+    def lean(self):
+        width, height = self.size
+        cw, ch = actor.bounds(self.height)
+        inset = 10
+
+        def frame(t):
+            side = 1 if t % 11 < 5.5 else -1
+            t = t % 5.5
+            u = 1 if self.still else ramp(t, .15, .6)-ramp(t, 4.6, 4.95)
+            look = (.9*math.sin(t*1.5), .5*math.sin(t*.9))
+            point = (width if side > 0 else 0, height*.56+ch//2-3)
+            body = moves.pose("neutral")
+            offset = inset*96/self.height
+            body.update(root_x=-42+(offset+66)*u, root_y=18, head=-20, gaze_x=look[0], gaze_y=look[1],
+                        _margin=math.floor(inset+self.height*2/3),
+                        _beat=("peek_around", u*.38, dict(reveal=u, look=look, inset=offset)))
+            if u <= 0:
+                return gone(wait=.06)
+            return picture(body, point, -side, ("mapped", 0, 0), bounds=True)
+        return frame
+
+    def act_wandering(self):
+        if self.value == "off":
+            return self.act_rest()
+        left, right, _ = self.rail
+        if self.value == "little":
+            a, b = self.spread(3)
+            return self.journey([("stroll", a, b), ("stroll", b, a)], 5)
+        return self.journey(self.tour(self.spot(left), self.spot(min(right, left+self.height*6))), .7)
+
+    def act_getting_around(self):
+        a, b = self.spread(4)
+        if self.value != "quick":
+            return self.journey([("stroll", a, b), ("balance", b, a)], 1.2)
+        length = moves.TRACKS["magic"][-1][0]
+
+        def frame(t):
+            here, there = (a, b) if t % 4.4 < 2.2 else (b, a)
+            t = t % 2.2-.8
+            if t < 0 or t >= length:
+                x = (here if t < 0 else there).x
+                return self.stand(x, max(0, t), 1 if x == a.x else -1)
+            body, point = moves.travel("magic", t, here.point, there.point, self.height)
+            return picture(body, point, 1 if here is a else -1)
+        return frame
+
+    def act_idle_moments(self):
+        if self.value == "off":
+            return lambda t: self.seat(self.spot(self.home), 0, breathe=False)
+        seat = moves.pose("camp_sit")
+        point, tick = (self.home, self.rail[2]), .085
+        shots = []
+        for i, (name, phrase, label) in enumerate(HOBBIES):
+            before, after = HOBBIES[i-1][0], HOBBIES[(i+1) % len(HOBBIES)][0]
+            origin, leave = camp.CONTACTS[before][1], camp.CONTACTS[after][0]
+            for phase, steps in (("take", range(1, 18)), (phrase, range(1, 37)), ("away", range(9, 37))):
+                for step in steps:
+                    try:
+                        key = camp.frame(name, phase, step, origin, leave)
+                    except (KeyError, IndexError):
+                        continue
+                    # Nobody needs to see him hold still between two stories.
+                    if phase != phrase and shots and shots[-1][0] == key:
+                        continue
+                    shots.append((key, label))
+
+        def frame(t):
+            key, label = shots[int(t/tick) % len(shots)]
+            return picture(camp.perform(seat, key) if key else seat, point, 1, ("mapped", .65, 0), tick,
+                           ("hobby", key, point), note=label)
+        return frame
+
+    def act_motion(self):
+        x, y = self.home, self.rail[2]
+        ease, calm = named("standing"), self.value == "reduced"
+        sides = {-1: named("eye_left" if calm else "left"), 1: named("eye_right" if calm else "right")}
+
+        def frame(t):
+            swing = math.sin(t*1.15)
+            look = math.copysign(min(1, abs(swing)*1.35), swing)
+            body = actor.rig.blend(ease, sides[1 if look > 0 else -1], abs(look))
+            return picture(body, (x, y), 1, ("mapped", .65 if calm else .65+.2*math.sin(t*1.6), 0),
+                           STILL, cursor=[x+170*swing, y-self.height*1.5, False])
+        return frame
+
+    def act_games(self):
+        corner = self.size[0]-self.height*.9, self.size[1]-8
+        if self.value == "yield":
+            length = moves.TRACKS["magic_exit"][-1][0]
+
+            def leave(t):
+                if t-.45 >= length:
+                    return gone()
+                body, point = moves.travel("magic_exit", max(0, t-.45), corner, corner, self.height)
+                return picture(body, point)
+            return leave
+        return lambda t: picture(named("left"), corner, 1, wait=None, key=("game",))
+
+    def talker(self, names, **options):
+        home = self.spot(self.home)
+        shows = self.spoken(names, **options)
+        if not shows[0]:
+            return lambda t: self.seat(home, t)
+
+        def frame(t):
+            # He stops what he is doing while he talks. Only the plate changes.
+            still = self.seat(home, 0, breathe=False)
+            words = self.say((still.point[0], still.point[1]), t, *shows)
+            still.extra["say"] = words
+            still.wait = None if self.still else words.pop("wait", .3)
+            return still
+        return frame
+
+    def act_talk(self):
+        if self.value == "off":
+            return self.act_rest()
+        return self.talker(LINES.get(self.value, LINES["quippy"]), hold=2.6)
+
+    def act_bubble_style(self):
+        return self.talker(LINES["quippy"], style=self.value, hold=3)
+
+    def act_speaker_name(self):
+        return self.talker(LINES["quippy"][:1], name=bool(self.value), hold=3.4)
+
+    def act_screen_awareness(self):
+        home = self.spot(self.home)
+        if not self.value:
+            return lambda t: self.seat(home, t)
+
+        def frame(t):
+            if not .25 <= t < .25+DURATION["notice"]:
+                return self.seat(home, max(0, t-1.35))
+            body = moves.pose("neutral")
+            body["_beat"] = "notice", t-.25, {"side": -1, "size": "small"}
+            return picture(body, home.point)
+        return frame
+
+    def act_sound_level(self):
+        a, b = self.spread(1.5)
+        return self.hops(a, b)
+
+    def hops(self, a, b):
+        _, over = self.trip("line_hop", a, b)
+        _, back = self.trip("line_hop", b, a)
+        crossing = wander.Trip(a, b, self.height, "line_hop")
+        rise, span = crossing.rise, crossing.cross
+
+        def frame(t):
+            leg = t % (2*span+1.2)
+            show, end = (over, b) if leg < span+.6 else (back, a)
+            leg %= span+.6
+            return show(rise+leg) if leg < span else self.stand(end.x, 0, 1 if end is a else -1, .3)
+        return frame
+
+    def act_sound_moves(self):
+        return self.hops(*self.spread(2))
+
+    def act_sound_props(self):
+        seat, point = moves.pose("camp_sit"), (self.home, self.rail[2])
+
+        def frame(t):
+            step = int(t/.08) % 36+1
+            key = camp.frame("sack", "play", step, "feet", "feet")
+            return picture(camp.perform(seat, key), point, 1, wait=.08, key=("sack", key))
+        return frame
+
+    def act_sound_magic(self):
+        value, self.value = self.value, "quick"
+        show = self.act_getting_around()
+        self.value = value
+        return show
+
+    def frame(self, dt):
+        self.t += max(0, dt)
+        # One representative moment for people who have asked for less motion.
+        show = self.play(STILLS.get(self.act, 0) if self.still else self.t)
+        reply = {key: value for key, value in show.extra.items() if key not in ("wait", "bounds")}
+        wait = show.extra.get("wait", show.wait)
+        reply["wait"] = -1 if self.still or wait is None else round(wait*1000)
+        reply["t"] = round(self.t, 3)
+        if show.body is None:
+            return reply
+        height = self.height
+        w, h = actor.bounds(height)
+        x, y, _, _ = terrain.box(show.point, math.ceil(w), math.ceil(h),
+                                 (0, 0, *self.size) if show.extra.get("bounds") else None)
+        offset = show.point[0]-(x+math.ceil(w)/2) if show.extra.get("bounds") else 0
+        key = show.key and (show.key, self.look, height, self.density, show.facing)
+        if key not in self.tiles or not key:
+            surface = actor.render(self.deck, height, show.body, self.density, facing=show.facing, offset_x=offset,
+                                   renderer=self.renderer, sample=show.sample, look=self.look)
+            if self.renderer.failed:
+                raise RuntimeError("graphics unavailable")
+            body = show.body if isinstance(show.body, dict) else {}
+            origin, masks = (x, y), list(body.get("_behind", ()))
+            if "_margin" in body:
+                safe = body["_margin"]
+                masks.append((x+(safe if show.facing > 0 else 0), y, math.ceil(w)-safe, math.ceil(h)))
+            if masks:
+                edges.behind(surface, origin, self.density, masks)
+            image = png(surface)
+            if key:
+                self.keep(key, image)
+        else:
+            self.tiles.move_to_end(key)
+            image = self.tiles[key]
+        reply.update(img=image, x=round(x, 2), y=round(y, 2), w=math.ceil(w), h=math.ceil(h),
+                     foot=[round(show.point[0], 2), round(show.point[1], 2)])
+        return reply
+
+
+STILLS = {"interactivity": 1.2, "wandering": 2.6, "getting_around": 2.4, "idle_moments": 2.2, "motion": 1.1,
+          "enabled": 9, "return": 9, "hide": 9, "games": 9, "pick": 2.4, "talk": 1.6, "bubble_style": 1.6,
+          "speaker_name": 1.6, "sound-moves": .9, "sound-level": .9, "sound-props": 1, "sound-magic": 2.5}
+
+
+def serve(source, sink):
+    stage = Stage()
+    try:
+        for line in source:
+            request = json.loads(line)
+            try:
+                if "cfg" in request:
+                    stage.begin(request)
+                reply = stage.frame(request.get("dt", 0))
+            except Exception as error:  # Studio keeps its controls when one act cannot be drawn.
+                if os.getenv("HYPRBRO_BRUDDY_DEBUG") == "1":
+                    raise
+                reply = {"error": str(error)[:160], "wait": -1}
+            reply["id"] = request.get("id", 0)
+            print(json.dumps(reply, separators=(",", ":")), file=sink, flush=True)
+    finally:
+        stage.renderer.close()
+
+
+if __name__ == "__main__":
+    serve(sys.stdin, sys.stdout)

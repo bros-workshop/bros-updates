@@ -1,33 +1,78 @@
 about
+afterglow
+afterglow all the way
+afterglow always
+afterglow at sunset in lisbon
+afterglow every
+afterglow for 2 hours
+afterglow from 9pm to 7am
+afterglow off
+afterglow on
+afterglow pause
+afterglow place
+afterglow resume
+afterglow status
+afterglow warmth less
+afterglow warmth max
+afterglow warmth more
+afterglow why
 apps
 arcade
+arcade cartridges
 arcade get
+arcade get cartridges.sound
+arcade get cartridges.volume
 arcade get colors
 arcade get crt
 arcade get fullscreen
 arcade get grind.mode
+arcade get music
+arcade get numbers
 arcade get shake
 arcade get sound
+arcade get survivors.sound
 arcade get volume
 arcade grind
 arcade grind --mode infinite
 arcade list
 arcade night
 arcade play
+arcade play cartridges
 arcade play grind
 arcade play night
 arcade play shatter
 arcade play skate
+arcade play survivors
 arcade scores
 arcade scores grind
 arcade scores night
 arcade scores shatter
 arcade scores skate
+arcade scores survivors
 arcade set crt full
 arcade set sound on
 arcade shatter
 arcade skate
 arcade snake
+arcade survivors
+arcade unset cartridges.sound
+arcade unset cartridges.volume
+arcade unset colors
+arcade unset crt
+arcade unset fullscreen
+arcade unset grind.mode
+arcade unset music
+arcade unset numbers
+arcade unset shake
+arcade unset sound
+arcade unset survivors.sound
+arcade unset volume
+back up my files
+backpack
+backpack backup
+backpack offer
+backpack restore
+backpack status
 bail
 bail --status
 bar
@@ -98,9 +143,13 @@ bar get prism_text_bed
 bar get prism_text_energy
 bar get prism_text_ghost
 bar get prism_title
+bar hearts five
+bar hearts three
+bar profile arcade
 bar profile cockpit
 bar profile hud
 bar profile island
+bar profile neon
 bar send-panel
 bar set accent_style accent
 bar set accent_style rainbow
@@ -110,20 +159,55 @@ bar set battery_colors accent
 bar set battery_colors deck
 bar set battery_colors heat
 bar set battery_colors null
+bar set battery_hearts five
+bar set battery_hearts three
+bar set battery_pixel false
+bar set battery_pixel true
+bar set battery_skin ammo
+bar set battery_skin boost
+bar set battery_skin coins
 bar set battery_skin hearts
 bar set battery_skin potion
+bar set battery_skin reactor
 bar set battery_skin segments
+bar set battery_skin slashes
 bar set charger_sound auto
 bar set charger_sound boombox
 bar set charger_sound noctalia
+bar set clock_date hide
+bar set clock_date show
+bar set clock_format 12h
+bar set clock_format 24h
+bar set clock_position center
+bar set clock_position layout
+bar set clock_position left
+bar set clock_size large
+bar set clock_size normal
+bar set clock_size small
+bar set corners cut
+bar set corners round
+bar set corners square
+bar set history_style classic
+bar set history_style columns
+bar set history_style dials
+bar set history_style range
+bar set history_style signs
 bar set island false
 bar set island true
 bar set meter_colors accent
 bar set meter_colors deck
 bar set meter_colors heat
+bar set meter_layout four-questions
+bar set meter_layout headline
+bar set meter_layout horizon
+bar set meter_layout labels-right
+bar set meter_layout spine
+bar set meter_layout twin-dials
+bar set meter_layout wings
 bar set meter_style bar
 bar set meter_style led
 bar set meter_style ring
+bar set meter_style slashes
 bar set net_spark accent
 bar set net_spark mirror
 bar set net_spark split
@@ -139,6 +223,12 @@ bar set pause_fullscreen null
 bar set pause_fullscreen true
 bar set peace false
 bar set peace true
+bar set pill_finish clear
+bar set pill_finish crystal
+bar set pill_finish matte
+bar set pill_finish prism
+bar set placement attached
+bar set placement floating
 bar set power_button false
 bar set power_button true
 bar set prism_body auto
@@ -178,13 +268,17 @@ bar set prism_title focus
 bar set prism_title loom
 bar set prism_title off
 bar set prism_title weave
+bar set profile arcade
 bar set profile cockpit
 bar set profile hud
 bar set profile island
+bar set profile neon
 bar set rack_split false
 bar set rack_split true
 bar set replace_panels false
 bar set replace_panels true
+bar set show_battery false
+bar set show_battery true
 bar set spark_style accent
 bar set spark_style rainbow
 bar set spark_style time
@@ -192,6 +286,9 @@ bar set sparklines false
 bar set sparklines true
 bar set toasts keep
 bar set toasts top_center
+bar set trim line
+bar set trim neon
+bar set trim none
 bar set values false
 bar set values true
 bar set viz false
@@ -201,18 +298,90 @@ bar set weather null
 bar set weather true
 bar set workspaces classic
 bar set workspaces cube
+bar set workspaces dots
 bar set workspaces gems
+bar set workspaces numbers
 bar show
+bar skin ammo
+bar skin boost
+bar skin coins
 bar skin hearts
 bar skin potion
+bar skin reactor
 bar skin segments
+bar skin slashes
 bar timer 25m pizza
 bar try notification
 bar viz off
 bar viz on
 battery
+big bro
+bigbro
+bigbro backup
+bigbro backup desktop
+bigbro backup documents
+bigbro backup downloads
+bigbro backup music
+bigbro backup pictures
+bigbro backup status
+bigbro backup videos
+bigbro brightness
+bigbro desk
+bigbro get
+bigbro get check_every_file
+bigbro get hey_bro
+bigbro get t3_aloud
+bigbro get voice
+bigbro routine bed
+bigbro routine movie
+bigbro routine present
+bigbro routine restore
+bigbro routine status
+bigbro scene current
+bigbro scene movie
+bigbro scene resume
+bigbro scene status
+bigbro screenshots
+bigbro set check_every_file false
+bigbro set check_every_file off
+bigbro set check_every_file on
+bigbro set check_every_file true
+bigbro set hey_bro false
+bigbro set hey_bro off
+bigbro set hey_bro on
+bigbro set hey_bro true
+bigbro set t3_aloud false
+bigbro set t3_aloud off
+bigbro set t3_aloud on
+bigbro set t3_aloud true
+bigbro set voice false
+bigbro set voice off
+bigbro set voice on
+bigbro set voice true
+bigbro t3 brief
+bigbro t3 read
+bigbro t3 tell
+bigbro unset
+bigbro unset check_every_file
+bigbro unset hey_bro
+bigbro unset t3_aloud
+bigbro unset voice
+bigbro windows
+bluetooth
+bluetooth off
+bluetooth on
+bluetooth open
+bluetooth scan
+bluetooth scan stop
+bluetooth service
+bluetooth service on
+bluetooth status
 boombox
 boombox get
+boombox get bruddy-level
+boombox get bruddy-magic
+boombox get bruddy-moves
+boombox get bruddy-props
 boombox get charger-in
 boombox get charger-out
 boombox get custom-charger-in
@@ -294,6 +463,18 @@ boombox get window-close
 boombox get window-open
 boombox get workspace
 boombox list
+boombox set bruddy-level default
+boombox set bruddy-level off
+boombox set bruddy-level on
+boombox set bruddy-magic default
+boombox set bruddy-magic off
+boombox set bruddy-magic on
+boombox set bruddy-moves default
+boombox set bruddy-moves off
+boombox set bruddy-moves on
+boombox set bruddy-props default
+boombox set bruddy-props off
+boombox set bruddy-props on
 boombox set charger-in default
 boombox set charger-in off
 boombox set charger-in on
@@ -435,6 +616,21 @@ boot entrance
 boot entrance crt-warmup
 boot entrance iris
 boot get
+boot get entrance
+boot get entrance_duration
+boot get entrance_wordmark
+boot get greeter
+boot get handover
+boot get limine.branding
+boot get limine.resolution
+boot get limine.style
+boot get limine.timeout
+boot get limine.wallpaper
+boot get limine.wordmark
+boot get min_layers
+boot get ready_timeout
+boot get rotation
+boot get splash
 boot preview
 boot preview orbit
 boot preview ripple
@@ -444,6 +640,17 @@ boot preview verbose
 boot preview verbose-ledger
 boot preview verbose-phosphor
 boot preview warp
+boot set entrance crt-warmup
+boot set entrance iris
+boot set entrance none
+boot set splash orbit
+boot set splash ripple
+boot set splash spectrum
+boot set splash torus
+boot set splash verbose
+boot set splash verbose-ledger
+boot set splash verbose-phosphor
+boot set splash warp
 boot shuffle orbit
 boot shuffle ripple
 boot shuffle spectrum
@@ -453,6 +660,21 @@ boot shuffle verbose-ledger
 boot shuffle verbose-phosphor
 boot shuffle warp
 boot status
+boot unset entrance
+boot unset entrance_duration
+boot unset entrance_wordmark
+boot unset greeter
+boot unset handover
+boot unset limine.branding
+boot unset limine.resolution
+boot unset limine.style
+boot unset limine.timeout
+boot unset limine.wallpaper
+boot unset limine.wordmark
+boot unset min_layers
+boot unset ready_timeout
+boot unset rotation
+boot unset splash
 border
 border get
 border set covered_cull auto
@@ -464,16 +686,13 @@ border set frame_cap true
 border status
 border use hyprbro
 border use legacy
-bruddy
-bruddy get
-bruddy get enabled
-bruddy get height
-bruddy get idle_moments
-bruddy get motion
-bruddy hide
-bruddy pick
-bruddy return
+catch me up on T3
 changes
+check my backup drive
+connect my headphones
+controller
+controller layout swap ab
+controller undo
 crew
 crew hold drip --reason flicker
 crew log
@@ -492,6 +711,9 @@ cursor get style
 cursor get theme
 cursor goofy
 cursor list
+cursor pointer arrow
+cursor pointer hand
+cursor pointer reset
 cursor regular
 cursor set accent
 cursor set accents
@@ -604,6 +826,7 @@ deck get bouncer.style
 deck get cursor.animation
 deck get cursor.lean
 deck get cursor.look
+deck get cursor.pointer
 deck get cursor.size
 deck get cursor.stance
 deck get cursor.theme
@@ -779,6 +1002,8 @@ deck set cursor.look neon
 deck set cursor.look phosphor
 deck set cursor.look pink
 deck set cursor.look rainbow
+deck set cursor.pointer arrow
+deck set cursor.pointer hand
 deck set cursor.size 48
 deck set cursor.stance goofy
 deck set cursor.stance regular
@@ -929,6 +1154,7 @@ deck unset bouncer.style
 deck unset cursor.animation
 deck unset cursor.lean
 deck unset cursor.look
+deck unset cursor.pointer
 deck unset cursor.size
 deck unset cursor.stance
 deck unset cursor.theme
@@ -1049,6 +1275,42 @@ deck unset window.wobble_damping
 deck unset window.wobble_intensity
 deck unset window.wobble_stiffness
 deck unset zone.saver
+desktop-pet
+desktop-pet camp
+desktop-pet get
+desktop-pet get body
+desktop-pet get bubble_style
+desktop-pet get build
+desktop-pet get enabled
+desktop-pet get games
+desktop-pet get getting_around
+desktop-pet get head
+desktop-pet get height
+desktop-pet get idle_moments
+desktop-pet get interactivity
+desktop-pet get more_skater
+desktop-pet get motion
+desktop-pet get screen_awareness
+desktop-pet get speaker_name
+desktop-pet get talk
+desktop-pet get wandering
+desktop-pet hide
+desktop-pet pick
+desktop-pet return
+desktop-pet unset body
+desktop-pet unset bubble_style
+desktop-pet unset build
+desktop-pet unset enabled
+desktop-pet unset games
+desktop-pet unset getting_around
+desktop-pet unset head
+desktop-pet unset height
+desktop-pet unset idle_moments
+desktop-pet unset more_skater
+desktop-pet unset motion
+desktop-pet unset speaker_name
+desktop-pet unset talk
+desktop-pet unset wandering
 dictionary
 doctor
 doctor --json
@@ -1226,6 +1488,21 @@ dropin entrance
 dropin entrance crt-warmup
 dropin entrance iris
 dropin get
+dropin get entrance
+dropin get entrance_duration
+dropin get entrance_wordmark
+dropin get greeter
+dropin get handover
+dropin get limine.branding
+dropin get limine.resolution
+dropin get limine.style
+dropin get limine.timeout
+dropin get limine.wallpaper
+dropin get limine.wordmark
+dropin get min_layers
+dropin get ready_timeout
+dropin get rotation
+dropin get splash
 dropin preview
 dropin preview orbit
 dropin preview ripple
@@ -1235,6 +1512,17 @@ dropin preview verbose
 dropin preview verbose-ledger
 dropin preview verbose-phosphor
 dropin preview warp
+dropin set entrance crt-warmup
+dropin set entrance iris
+dropin set entrance none
+dropin set splash orbit
+dropin set splash ripple
+dropin set splash spectrum
+dropin set splash torus
+dropin set splash verbose
+dropin set splash verbose-ledger
+dropin set splash verbose-phosphor
+dropin set splash warp
 dropin shuffle orbit
 dropin shuffle ripple
 dropin shuffle spectrum
@@ -1244,6 +1532,23 @@ dropin shuffle verbose-ledger
 dropin shuffle verbose-phosphor
 dropin shuffle warp
 dropin status
+dropin unset entrance
+dropin unset entrance_duration
+dropin unset entrance_wordmark
+dropin unset greeter
+dropin unset handover
+dropin unset limine.branding
+dropin unset limine.resolution
+dropin unset limine.style
+dropin unset limine.timeout
+dropin unset limine.wallpaper
+dropin unset limine.wordmark
+dropin unset min_layers
+dropin unset ready_timeout
+dropin unset rotation
+dropin unset splash
+find my windows
+find nearby devices
 fit
 fit apply
 fit cursors
@@ -1271,6 +1576,11 @@ fluid set look neon
 fluid set look silk
 fluid set swirl more
 fluid status
+fluid unset brightness
+fluid unset brush
+fluid unset linger
+fluid unset look
+fluid unset swirl
 fx
 fx add close burn
 fx add close glitch-out
@@ -1436,11 +1746,16 @@ fx unset sound_volume
 fx unset weighted_close
 fx unset weighted_open
 get
+get back a file I deleted
 get discord
 go back to v2026.12.0
+hardware
+hardware keyboard
+hardware printer
 heat
 help
 hogs
+hold this scene for 25 minutes
 hooks
 hooks hold drip --reason flicker
 hooks log
@@ -1453,6 +1768,7 @@ icons
 install
 install --adopt
 install --dry-run
+is Check every file on
 keys
 keys --all
 keys bail
@@ -1833,6 +2149,7 @@ longboard get bouncer.style
 longboard get cursor.animation
 longboard get cursor.lean
 longboard get cursor.look
+longboard get cursor.pointer
 longboard get cursor.size
 longboard get cursor.stance
 longboard get cursor.theme
@@ -2008,6 +2325,8 @@ longboard set cursor.look neon
 longboard set cursor.look phosphor
 longboard set cursor.look pink
 longboard set cursor.look rainbow
+longboard set cursor.pointer arrow
+longboard set cursor.pointer hand
 longboard set cursor.size 48
 longboard set cursor.stance goofy
 longboard set cursor.stance regular
@@ -2158,6 +2477,7 @@ longboard unset bouncer.style
 longboard unset cursor.animation
 longboard unset cursor.lean
 longboard unset cursor.look
+longboard unset cursor.pointer
 longboard unset cursor.size
 longboard unset cursor.stance
 longboard unset cursor.theme
@@ -2278,6 +2598,14 @@ longboard unset window.wobble_damping
 longboard unset window.wobble_intensity
 longboard unset window.wobble_stiffness
 longboard unset zone.saver
+make a backup
+mixer
+mixer back
+mixer move discord headset for an hour
+mixer move discord to my headset
+mixer overrides
+mixer state
+more afterglow
 mouse
 mouse colors
 mouse effects
@@ -2286,16 +2614,22 @@ mouse get adhd.cap
 mouse get adhd.fold_back
 mouse get adhd.front
 mouse get adhd.ghost
+mouse get adhd.glimmer
 mouse get adhd.glint
 mouse get adhd.glow
 mouse get adhd.halo
 mouse get adhd.lag
+mouse get adhd.motion
 mouse get adhd.palette
+mouse get adhd.preset
+mouse get adhd.rim
+mouse get adhd.ripples
 mouse get adhd.rise
 mouse get adhd.shift
 mouse get adhd.shift_windows
 mouse get adhd.sink
 mouse get adhd.slab_height
+mouse get adhd.spread
 mouse get adhd.step_size
 mouse get adhd.stretch
 mouse get adhd.style
@@ -2309,6 +2643,7 @@ mouse get dryice.density
 mouse get dryice.drift
 mouse get dryice.glow
 mouse get dryice.linger
+mouse get dryice.preset
 mouse get dryice.reach
 mouse get dryice.spill
 mouse get dryice.strength
@@ -2347,6 +2682,7 @@ mouse get hellfire.lag
 mouse get hellfire.pilot
 mouse get hellfire.plume
 mouse get hellfire.pointer_size
+mouse get hellfire.preset
 mouse get hellfire.ruffle
 mouse get hellfire.scorch
 mouse get hellfire.smoke
@@ -2372,6 +2708,7 @@ mouse get zalgo.glitch_cursor
 mouse get zalgo.idle
 mouse get zalgo.orbit
 mouse get zalgo.planes
+mouse get zalgo.preset
 mouse get zalgo.reduce_flashing
 mouse get zalgo.rim
 mouse get zalgo.ring
@@ -2390,6 +2727,8 @@ mouse reset
 mouse set effect hackerman
 mouse set hackerman.palette amber
 mouse set hackerman.speed faster
+move my things from Windows
+movein
 notices
 notices get
 notices get click
@@ -2398,8 +2737,10 @@ notices get enabled
 notices get position
 notices get swipe
 notices log
+notices resume
 notices set duration 125
 notices set position bottom-right
+notices status
 notices unset
 notices unset click
 notices unset duration
@@ -2407,6 +2748,7 @@ notices unset enabled
 notices unset position
 notices unset swipe
 oops
+open cartridges
 pacer
 pacer get
 pacer set covered_cull auto
@@ -2418,10 +2760,23 @@ pacer set frame_cap true
 pacer status
 pacer use hyprbro
 pacer use legacy
+pad
+pad fresh
+pad next
+pad open
+pad pads
+pad page
+pad previous
+pad restore
+pad save
+pad tear
+pad torn
 palette
 palette --query deck
 password
+password get lock
 password get lockout
+password get login
 password get tries
 password status
 peace
@@ -2432,11 +2787,20 @@ peace get
 peace lock
 peace logout
 peace reboot
+peace set hover always
+peace set hover ask
 peace set hover dial
+peace set hover fresh
 peace set hover simple
+peace set reopen always
+peace set reopen ask
+peace set reopen dial
+peace set reopen fresh
+peace set reopen simple
 peace shutdown
 peace sleep
 peace sleep --no-anim
+peace soft
 peace windows
 pin
 pin hold
@@ -2461,15 +2825,35 @@ plasma set look neon
 plasma set look silk
 plasma set swirl more
 plasma status
+plasma unset brightness
+plasma unset brush
+plasma unset linger
+plasma unset look
+plasma unset swirl
+privacy
+privacy get currency
+privacy get pictures
+privacy get weather
+privacy set currency off
+privacy set currency on
+privacy set pictures off
+privacy set pictures on
+privacy set weather off
+privacy set weather on
+privacy status
+put the room back
+quiet notifications for 25 minutes
 rain
 rain auto
 rain blossoms
 rain status
 rain still
+read my latest T3 messages
 release
 release make
 release rollback
 release status
+remember this desk setup
 report
 report connect
 report list
@@ -2483,6 +2867,9 @@ report show
 report status
 report status --field enabled
 reset
+reset plasma look
+reset plasma swirl
+reset windows shape preset
 ride gamer girl
 ride golden era
 rig
@@ -2507,6 +2894,7 @@ send hypr full-send
 send hypr locked-in
 send locked-in
 send predict
+send resume
 send set auto.on_battery full-send
 send set thermal.hot_c 85
 send settings
@@ -2525,8 +2913,11 @@ send thermal on --step full-send
 send thermal on --step locked-in
 send why
 set
+set afterglow to 40 percent
 set mouse effect default
 set mouse effect hackerman
+set screen brightness to 50 percent for 20 minutes
+set up for a movie
 shelf
 shelf close
 shelf colors accent
@@ -2595,9 +2986,13 @@ shelf get prism_text_bed
 shelf get prism_text_energy
 shelf get prism_text_ghost
 shelf get prism_title
+shelf hearts five
+shelf hearts three
+shelf profile arcade
 shelf profile cockpit
 shelf profile hud
 shelf profile island
+shelf profile neon
 shelf send-panel
 shelf set accent_style accent
 shelf set accent_style rainbow
@@ -2607,20 +3002,55 @@ shelf set battery_colors accent
 shelf set battery_colors deck
 shelf set battery_colors heat
 shelf set battery_colors null
+shelf set battery_hearts five
+shelf set battery_hearts three
+shelf set battery_pixel false
+shelf set battery_pixel true
+shelf set battery_skin ammo
+shelf set battery_skin boost
+shelf set battery_skin coins
 shelf set battery_skin hearts
 shelf set battery_skin potion
+shelf set battery_skin reactor
 shelf set battery_skin segments
+shelf set battery_skin slashes
 shelf set charger_sound auto
 shelf set charger_sound boombox
 shelf set charger_sound noctalia
+shelf set clock_date hide
+shelf set clock_date show
+shelf set clock_format 12h
+shelf set clock_format 24h
+shelf set clock_position center
+shelf set clock_position layout
+shelf set clock_position left
+shelf set clock_size large
+shelf set clock_size normal
+shelf set clock_size small
+shelf set corners cut
+shelf set corners round
+shelf set corners square
+shelf set history_style classic
+shelf set history_style columns
+shelf set history_style dials
+shelf set history_style range
+shelf set history_style signs
 shelf set island false
 shelf set island true
 shelf set meter_colors accent
 shelf set meter_colors deck
 shelf set meter_colors heat
+shelf set meter_layout four-questions
+shelf set meter_layout headline
+shelf set meter_layout horizon
+shelf set meter_layout labels-right
+shelf set meter_layout spine
+shelf set meter_layout twin-dials
+shelf set meter_layout wings
 shelf set meter_style bar
 shelf set meter_style led
 shelf set meter_style ring
+shelf set meter_style slashes
 shelf set net_spark accent
 shelf set net_spark mirror
 shelf set net_spark split
@@ -2636,6 +3066,12 @@ shelf set pause_fullscreen null
 shelf set pause_fullscreen true
 shelf set peace false
 shelf set peace true
+shelf set pill_finish clear
+shelf set pill_finish crystal
+shelf set pill_finish matte
+shelf set pill_finish prism
+shelf set placement attached
+shelf set placement floating
 shelf set power_button false
 shelf set power_button true
 shelf set prism_body auto
@@ -2675,13 +3111,17 @@ shelf set prism_title focus
 shelf set prism_title loom
 shelf set prism_title off
 shelf set prism_title weave
+shelf set profile arcade
 shelf set profile cockpit
 shelf set profile hud
 shelf set profile island
+shelf set profile neon
 shelf set rack_split false
 shelf set rack_split true
 shelf set replace_panels false
 shelf set replace_panels true
+shelf set show_battery false
+shelf set show_battery true
 shelf set spark_style accent
 shelf set spark_style rainbow
 shelf set spark_style time
@@ -2689,6 +3129,9 @@ shelf set sparklines false
 shelf set sparklines true
 shelf set toasts keep
 shelf set toasts top_center
+shelf set trim line
+shelf set trim neon
+shelf set trim none
 shelf set values false
 shelf set values true
 shelf set viz false
@@ -2698,16 +3141,27 @@ shelf set weather null
 shelf set weather true
 shelf set workspaces classic
 shelf set workspaces cube
+shelf set workspaces dots
 shelf set workspaces gems
+shelf set workspaces numbers
 shelf show
+shelf skin ammo
+shelf skin boost
+shelf skin coins
 shelf skin hearts
 shelf skin potion
+shelf skin reactor
 shelf skin segments
+shelf skin slashes
 shelf timer 25m pizza
 shelf try notification
 shelf viz off
 shelf viz on
 ship
+shortcuts
+shortcuts new
+shortcuts old
+shortcuts status
 show
 show off
 show off --motion full
@@ -2731,6 +3185,7 @@ show off check --only zalgo
 show off check --only zone
 show status
 show stop
+sign in to this network
 signal
 signal connect
 signal list
@@ -2743,8 +3198,13 @@ signal preview
 signal show
 signal status
 signal status --field enabled
+signin
 sound
 sound get
+sound get bruddy-level
+sound get bruddy-magic
+sound get bruddy-moves
+sound get bruddy-props
 sound get charger-in
 sound get charger-out
 sound get custom-charger-in
@@ -2828,6 +3288,18 @@ sound get workspace
 sound list
 sound preview sound-lock jazz
 sound preview welcome_chime console
+sound set bruddy-level default
+sound set bruddy-level off
+sound set bruddy-level on
+sound set bruddy-magic default
+sound set bruddy-magic off
+sound set bruddy-magic on
+sound set bruddy-moves default
+sound set bruddy-moves off
+sound set bruddy-moves on
+sound set bruddy-props default
+sound set bruddy-props off
+sound set bruddy-props on
 sound set charger-in default
 sound set charger-in off
 sound set charger-in on
@@ -2966,6 +3438,9 @@ spot --print
 studio
 studio bouncer
 studio check
+studio launcher
+studio notifications
+studio osd
 style
 style apply
 style cursors
@@ -2978,6 +3453,7 @@ style spin
 style status
 sup
 sup --line
+tell website try the blue header
 term
 term --palette
 term art
@@ -3011,8 +3487,14 @@ ticket connect
 ticket list
 ticket service
 ticket update
+toggles
+toggles bluetooth
+toggles caps
+toggles mixer
 try
 turn Little Bro on
+turn off Check every file
+turn on Check every file
 tutorial
 tutorial --text
 tutorial again
@@ -3020,6 +3502,7 @@ tutorial check
 tutorial files
 tutorial fixing
 tutorial get
+tutorial house
 tutorial set pace normal
 tutorial set pace off
 tutorial set pace on
@@ -3030,6 +3513,11 @@ tutorial set turns off
 tutorial set turns on
 tutorial set turns quick
 tutorial set turns relaxed
+tutorial set voice normal
+tutorial set voice off
+tutorial set voice on
+tutorial set voice quick
+tutorial set voice relaxed
 tutorial status
 tutorial stop
 tutorial terminal
@@ -3039,15 +3527,20 @@ undo
 uninstall
 uninstall --dry-run
 update
+update auto default
 update auto off
 update auto on
 update channel
+update channel default
 update channel edge
 update channel stable
 update check
 update my apps
 update status
 update undo
+use chill for 30 minutes
+use my old shortcuts
+use the new shortcuts
 version
 wallpaper
 wallpaper colors builtin
@@ -3056,6 +3549,7 @@ wallpaper colors default
 wallpaper colors keep
 wallpaper colors picture
 wallpaper folders
+wallpaper follow-deck default
 wallpaper follow-deck off
 wallpaper follow-deck on
 wallpaper keep
@@ -3118,14 +3612,18 @@ welcome unset guide
 welcome unset motion
 welcome unset route
 welcome unset text_size
+welcome wordcraft
 what
 what --list keys
 what apps do I have
 what bail
 what deck ride
+what happened to my shortcuts
 whats new
+when was my last backup
 where
 where --path local
+where did my screenshot go
 where send.toml
 why
 window

@@ -1,9 +1,64 @@
 #!/usr/bin/env bash
-# peaceout hooks/install-root [--uninstall] - OPTIONAL root bit: the "Restart into Windows" helper + its polkit
+# peaceout hooks/install-root [--uninstall] - soft restart, safe sleep and optionally the "Restart into Windows" helper + its polkit
 # action, installed only when the firmware has a "Windows Boot Manager" entry. (When the boot loader itself
 # lists a Windows entry, Peace Out uses logind instead and never calls the helper.) New files only.
 set -euo pipefail
 here="${HYPRBRO_ROOT:?}/peaceout/root"
+# Only inert files, under fixed-release Undo's protected roots. No rule
+# granting passwordless access. The Windows helper has a separate policy.
+dir=/usr/lib/hyprbro/soft-restart
+units=/etc/systemd/system
+files=(soft_restart.py bros-soft-guard.service)
+[[ ! -L $dir && ( ! -e $dir || -f $dir/.bros ) ]] || { echo "Peace Out found an unfamiliar $dir."; exit 1; }
+for file in "${files[@]}"; do
+    dest=$dir/$file
+    if [[ $file == *.service ]]; then
+        dest=$units/$file
+        [[ ! -L $dest && ( ! -e $dest || $(head -1 "$dest") == '# BrOS soft restart' ) ]] || exit 1
+    fi
+    if [[ ${1:-} == --uninstall ]]; then
+        rm -f -- "$dest"
+    else
+        install -d -m755 "$dir"
+        touch "$dir/.bros"
+        install -m755 -o root -g root "$here/$file" "$dest.new"
+        if [[ $file == *.service ]]; then chmod 644 "$dest.new"; fi
+        mv -fT "$dest.new" "$dest"
+    fi
+done
+if [[ ${1:-} == --uninstall && -d $dir ]]; then
+    rm -f -- "$dir/.bros"
+    rmdir --ignore-fail-on-non-empty "$dir"
+fi
+# Sleep must never strand the session half frozen.
+for kind in suspend hibernate hybrid-sleep suspend-then-hibernate; do
+    dest=$units/systemd-$kind.service.d/10-bros-sleep.conf
+    if [[ ${1:-} == --uninstall ]]; then
+        rm -f -- "$dest"
+        rmdir --ignore-fail-on-non-empty "${dest%/*}" 2>/dev/null || true
+    else
+        install -d -m755 "${dest%/*}"
+        install -m644 -o root -g root "$here/bros-sleep.conf" "$dest.new"
+        mv -fT "$dest.new" "$dest"
+    fi
+done
+# A reload preserves the running session. Offline installs pick this up at boot.
+dest=/etc/systemd/logind.conf.d/60-bros-lid.conf
+[[ ! -L $dest && ( ! -e $dest || $(head -1 "$dest") == '# BrOS laptop lid' ) ]] || exit 1
+if [[ ${1:-} == --uninstall ]]; then
+    rm -f -- "$dest"
+    rmdir --ignore-fail-on-non-empty "${dest%/*}" 2>/dev/null || true
+else
+    install -d -m755 "${dest%/*}"
+    install -m644 -o root -g root "$here/bros-lid.conf" "$dest.new"
+    mv -fT "$dest.new" "$dest"
+fi
+if [[ -d /run/systemd/system ]]; then
+    systemctl daemon-reload
+    if systemctl is-active --quiet systemd-logind; then
+        systemctl reload systemd-logind
+    fi
+fi
 helper=/usr/local/lib/hyprbro/peaceout-bootnext
 policy=/usr/share/polkit-1/actions/dev.hyprbro.peaceout.bootnext.policy
 if [ "${1:-}" = --uninstall ]; then

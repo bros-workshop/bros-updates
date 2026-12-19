@@ -127,7 +127,8 @@ def shipped_stills(lock_only: bool) -> None:
     for name in ("folders-aero", "folders-smoked", "icons-glass", "icons-candy"):
         with Image.open(ROOT / "fit" / "customize" / "previews" / f"{name}.webp") as image:
             save(fit169(image), name)
-    for saver in ("starfield", "plasma", "burnout", "nightmarket"):
+    shutil.copyfile(ROOT / "zone/customize/previews/saver-nightmarket.jpg", OUT / "saver-nightmarket.jpg")
+    for saver in ("starfield", "plasma", "burnout"):
         with Image.open(ROOT / "zone" / "customize" / "previews" / f"saver-{saver}.webp") as image:
             image.seek(image.n_frames // 2)
             save(fit169(image), f"saver-{saver}")
@@ -156,9 +157,7 @@ def main() -> int:
         im = Image.open(z / f"{name}-strip.webp")
         n = max(1, round(im.width / (im.height * 0.8 * 16 / 9)))
         save(fit169(strip_frame(z / f"{name}-strip.webp", n, max(0, n // 2 - 1), 0.80)), f"saver-{name}")
-    with Image.open(ROOT / "zone" / "customize" / "previews" / "saver-nightmarket.webp") as image:
-        image.seek(image.n_frames // 2)
-        save(fit169(image), "saver-nightmarket")
+    shutil.copyfile(ROOT / "zone/customize/previews/saver-nightmarket.jpg", OUT / "saver-nightmarket.jpg")
     b = ROOT / "bouncer" / "shots"
     s15 = Image.open(b / "15-scenes-monolith-plasma-rainglass.webp")
     cw, ch = s15.width // 3, s15.height // 3

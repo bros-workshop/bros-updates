@@ -55,7 +55,7 @@ def real_managed(directory):
 
 
 def stand_in(count):
-    return [f"/home/oz/.local/share/hyprbro/component-{index // 40:02d}/{index:04d}-".ljust(80, "x")
+    return [f"/home/qa/.local/share/hyprbro/component-{index // 40:02d}/{index:04d}-".ljust(80, "x")
             for index in range(count)], [f"component-{index:02d}" for index in range(count // 40 + 1)]
 
 

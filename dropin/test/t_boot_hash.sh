@@ -10,8 +10,10 @@ W=${1:-${TMPDIR:-/var/tmp}/dropin-t-boot-hash}
 mkdir -p "$W"; W=$(readlink -f "$W")
 rm -rf "${W:?}/src" "$W/home"; mkdir -p "$W/src" "$W/home"/{.config,.cache,.local/share,.local/state}
 (cd "$dropin" && cp --parents lib/ringart.py lib/dropin_common.py lib/brandart.py plymouth/gen_plymouth.py \
-    plymouth/hyprbro.script.in limine/gen_limine.py greeter/gen_greeter.py greeter/theme/Main.qml \
-    greeter/theme/PowerButton.qml "$W/src/")
+    plymouth/hyprbro.script.in plymouth/boot-metrics plymouth/hyprbro-boot-metrics.service \
+    limine/gen_limine.py limine/limlayout.py limine/limfont.py limine/limscene.py greeter/gen_greeter.py \
+    greeter/theme/Main.qml greeter/theme/Glass.qml greeter/theme/HexButton.qml greeter/theme/metadata.desktop \
+    "$W/src/") || exit 1
 printf '{"name":"t","palette":{"bg":"#0b0d12"}}\n' > "$W/deck.json"
 printf '{"monitors":[{"name":"eDP-1","width":1920,"height":1080}]}\n' > "$W/rig.json"
 H=$W/home
@@ -44,6 +46,9 @@ expect same "python docstring reworded"
 sedit plymouth/hyprbro.script.in 's/^\(\s*\)# \(.*\)$/\1# \2 (respelled)/';              expect same "script comments edited"
 sedit greeter/gen_greeter.py '0,/^import/s//\n\nimport/';                             expect same "blank lines added"
 sedit greeter/theme/Main.qml '$a // trailing note';                                    expect same "QML comment appended"
+sedit greeter/theme/Glass.qml 's/edgeWidth: 1.5/edgeWidth: 1.7/';                    expect diff "greeter panel edge width"
+sedit greeter/theme/HexButton.qml 's/height: r \* 1.732/height: r * 1.8/';             expect diff "greeter power button height"
+sedit greeter/theme/metadata.desktop 's/MainScript=Main.qml/MainScript=Other.qml/';     expect diff "greeter startup script"
 sedit lib/ringart.py 's/^KEY_BLOOM = 0.35/KEY_BLOOM = 0.36/';                         expect diff "code change (KEY_BLOOM)"
 sedit plymouth/gen_plymouth.py 's/"peace out, BrOS."/"peace out."/';                   expect diff "string literal change"
 printf '{"name":"t","palette":{"bg":"#101010"}}\n' > "$W/deck2.json"

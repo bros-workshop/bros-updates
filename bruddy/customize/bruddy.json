@@ -1,19 +1,54 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "bruddy",
   "title": "Little Bro",
   "subtitle": "a small companion for your desktop",
   "icon": "sparkles",
   "order": 49,
+  "main_controls": ["enabled", "head", "height", "build", "wandering", "talk", "bubble_style", "speaker_name"],
+  "one_page": {
+    "stage": "LittleBro",
+    "poster": "bruddy/customize/previews/stage/showroom.png",
+    "groups": [
+      {"title": "Little Bro", "controls": ["enabled", ["pick", "return", "hide"]]},
+      {"title": "Looks", "controls": ["head", "body", "more_skater", "build", "height"]},
+      {"title": "Out and about", "controls": ["interactivity", "wandering", "getting_around"]},
+      {"title": "Habits", "controls": ["idle_moments", "motion", "games", "screen_awareness"]},
+      {"title": "Speech", "controls": ["talk", "bubble_style", "speaker_name"]},
+      {"title": "Sounds", "controls": ["boombox.bruddy-level", ["boombox.bruddy-moves", "boombox.bruddy-props", "boombox.bruddy-magic"]]}
+    ],
+    "needs": {
+      "more_skater": [{"key": "body", "is": ["skater"], "why": "Skater body only", "go": "Use Skater", "set": "skater"}],
+      "wandering": [
+        {"key": "interactivity", "not": ["edges"], "why": "Edges only keeps him in place"},
+        {"key": "getting_around", "not": ["quick"], "why": "Needs On foot"},
+        {"key": "idle_moments", "not": ["off"], "why": "Needs Idle moments"},
+        {"key": "motion", "not": ["reduced"], "why": "Motion is reduced"}
+      ],
+      "getting_around": [{"key": "motion", "not": ["reduced"], "why": "Motion is reduced"}],
+      "idle_moments": [{"key": "motion", "not": ["reduced"], "why": "Motion is reduced"}],
+      "screen_awareness": [{"key": "interactivity", "not": ["edges"], "why": "Only while he camps in a window"}],
+      "bubble_style": [{"key": "talk", "not": ["off"], "why": "Speech is off"}],
+      "speaker_name": [{"key": "talk", "not": ["off"], "why": "Speech is off"}],
+      "boombox.bruddy-level": [{"key": "boombox.enabled", "is": [true], "why": "Desktop sounds are off", "go": "Turn on", "set": true}],
+      "boombox.bruddy-moves": [{"key": "boombox.enabled", "is": [true], "why": "Desktop sounds are off"}, {"key": "boombox.bruddy-level", "not": ["off"], "why": "Sounds are off"}],
+      "boombox.bruddy-props": [{"key": "boombox.enabled", "is": [true], "why": "Desktop sounds are off"}, {"key": "boombox.bruddy-level", "not": ["off"], "why": "Sounds are off"}],
+      "boombox.bruddy-magic": [{"key": "boombox.enabled", "is": [true], "why": "Desktop sounds are off"}, {"key": "boombox.bruddy-level", "not": ["off"], "why": "Sounds are off"}]
+    }
+  },
   "store": {
+    "setting_prefix": "bruddy",
+    "get_key": ["bro", "desktop-pet", "get", "{key}"],
+    "current": [["json", "~/.config/hyprbro/bruddy.json", "{key}"]],
+    "unset": ["bro", "desktop-pet", "unset", "{key}"],
     "get": [
       "bro",
-      "bruddy",
+      "desktop-pet",
       "get"
     ],
     "set": [
       "bro",
-      "bruddy",
+      "desktop-pet",
       "set",
       "{key}",
       "{value}"
@@ -26,7 +61,7 @@
         {
           "key": "enabled",
           "label": "Little Bro",
-          "help": "Your desktop pet finds a clear edge to stand on.",
+          "help": "Little Bro finds a quiet spot inside your window and reacts to what is around him.",
           "type": "choice",
           "layout": "tiles",
           "default": "off",
@@ -35,15 +70,169 @@
               "value": "off",
               "label": "Off",
               "preview": {
-                "image": "{root}/bruddy/customize/previews/off.webp"
+                "tile": "{root}/bruddy/customize/previews/stage/enabled-off.png",
+                "image": "{root}/bruddy/customize/previews/off.png"
               }
             },
             {
               "value": "on",
               "label": "On",
               "preview": {
-                "image": "{root}/bruddy/customize/previews/on.png",
-                "loop": "{root}/bruddy/customize/previews/on.webp"
+                "tile": "{root}/bruddy/customize/previews/stage/enabled-on.png",
+                "image": "{root}/bruddy/customize/previews/world-camp.png"
+              }
+            }
+          ]
+        },
+        {
+          "key": "body",
+          "label": "Body",
+          "help": "House is the recommended round shape. Skater has wider shoulders.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "house",
+          "choices": [
+            {
+              "value": "house",
+              "label": "House",
+              "preview": {
+                "tile": "{root}/bruddy/customize/previews/stage/body-house.png",
+                "image": "{root}/bruddy/customize/previews/house.png",
+                "loop": "{root}/bruddy/customize/previews/house.gif"
+              }
+            },
+            {
+              "value": "skater",
+              "label": "Skater",
+              "preview": {
+                "tile": "{root}/bruddy/customize/previews/stage/body-skater.png",
+                "image": "{root}/bruddy/customize/previews/skater.png",
+                "loop": "{root}/bruddy/customize/previews/skater.gif"
+              }
+            }
+          ]
+        },
+        {
+          "key": "more_skater",
+          "label": "More skater",
+          "help": "Give Skater a sharper taper and more defined hips.",
+          "type": "toggle",
+          "default": false,
+          "visible_when": {
+            "key": "body",
+            "value": "skater"
+          },
+          "preview": {
+            "image": "{root}/bruddy/customize/previews/more-skater.png",
+            "loop": "{root}/bruddy/customize/previews/more-skater.gif"
+          }
+        },
+        {
+          "key": "build",
+          "label": "Build",
+          "help": "Slide from Lean (0) through House (50) to Chunky (100). Applies to both bodies.",
+          "type": "slider",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "default": 50,
+          "value_aliases": {"lean": "0", "house": "50", "chunky": "100"},
+          "preview": {
+            "image": "{root}/bruddy/customize/previews/72.png",
+            "argv": ["python3", "-IB", "{root}/bruddy/tools/figure-previews.py", "--build", "{value}", "{output}"],
+            "timeout": 3
+          }
+        },
+        {
+          "key": "head",
+          "label": "Head",
+          "help": "Choose a head for Little Bro or let it change with your Deck.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "fire",
+          "choices": [
+            {
+              "value": "fire",
+              "label": "House fire",
+              "aliases": ["house fire"],
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/fire.png",
+                "loop": "{root}/bruddy/customize/previews/fire.gif"
+              }
+            },
+            {
+              "value": "aurora",
+              "label": "Layered Aurora",
+              "aliases": ["layered aurora"],
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/aurora.png",
+                "loop": "{root}/bruddy/customize/previews/aurora.gif"
+              }
+            },
+            {
+              "value": "golden-era",
+              "label": "Golden Era",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/golden-era.png",
+                "loop": "{root}/bruddy/customize/previews/golden-era.gif"
+              }
+            },
+            {
+              "value": "hellfire",
+              "label": "Hellfire",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/hellfire.png",
+                "loop": "{root}/bruddy/customize/previews/hellfire.gif"
+              }
+            },
+            {
+              "value": "hackerman",
+              "label": "Hackerman",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/hackerman.png",
+                "loop": "{root}/bruddy/customize/previews/hackerman.gif"
+              }
+            },
+            {
+              "value": "vaporwave",
+              "label": "Vaporwave",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/vaporwave.png",
+                "loop": "{root}/bruddy/customize/previews/vaporwave.gif"
+              }
+            },
+            {
+              "value": "zalgo",
+              "label": "Zalgo",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/zalgo.png",
+                "loop": "{root}/bruddy/customize/previews/zalgo.gif"
+              }
+            },
+            {
+              "value": "gamergirl",
+              "label": "Gamer Girl",
+              "aliases": ["gamer girl"],
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/gamergirl.png",
+                "loop": "{root}/bruddy/customize/previews/gamergirl.gif"
+              }
+            },
+            {
+              "value": "business",
+              "label": "Business",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/business.png",
+                "loop": "{root}/bruddy/customize/previews/business.gif"
+              }
+            },
+            {
+              "value": "match",
+              "label": "Match my Deck",
+              "aliases": ["match my deck"],
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/match.png",
+                "loop": "{root}/bruddy/customize/previews/match.gif"
               }
             }
           ]
@@ -51,33 +240,15 @@
         {
           "key": "height",
           "label": "Height",
+          "aliases": ["size", "64 px", "72 px", "80 px"],
           "help": "A taller Little Bro needs more clear space.",
-          "type": "choice",
-          "layout": "tiles",
-          "default": "72",
-          "choices": [
-            {
-              "value": "64",
-              "label": "64 px",
-              "preview": {
-                "image": "{root}/bruddy/customize/previews/64.webp"
-              }
-            },
-            {
-              "value": "72",
-              "label": "72 px",
-              "preview": {
-                "image": "{root}/bruddy/customize/previews/72.webp"
-              }
-            },
-            {
-              "value": "80",
-              "label": "80 px",
-              "preview": {
-                "image": "{root}/bruddy/customize/previews/80.webp"
-              }
-            }
-          ]
+          "type": "slider",
+          "min": 48,
+          "max": 96,
+          "step": 1,
+          "unit": "px",
+          "default": 72,
+          "preview": {"image": "{root}/bruddy/customize/previews/72.png"}
         },
         {
           "key": "idle_moments",
@@ -91,17 +262,61 @@
               "value": "on",
               "label": "On",
               "preview": {
+                "tile": "{root}/bruddy/customize/previews/stage/idle-on.png",
                 "image": "{root}/bruddy/customize/previews/idle.png",
-                "loop": "{root}/bruddy/customize/previews/idle.webp"
+                "loop": "{root}/bruddy/customize/previews/idle.gif"
               }
             },
             {
               "value": "off",
               "label": "Off",
               "preview": {
-                "image": "{root}/bruddy/customize/previews/still.webp"
+                "tile": "{root}/bruddy/customize/previews/stage/idle-off.png",
+                "image": "{root}/bruddy/customize/previews/still.png"
               }
             }
+          ]
+        },
+        {
+          "key": "getting_around",
+          "label": "How he travels",
+          "help": "On foot, he walks, climbs and rides. Quick folds him up and opens him somewhere else.",
+          "aliases": ["getting around", "travel", "traveling"],
+          "type": "choice",
+          "layout": "tiles",
+          "default": "on-foot",
+          "choices": [
+            {
+              "value": "on-foot",
+              "label": "On foot",
+              "preview": {
+                "tile": "{root}/bruddy/customize/previews/stage/travel-on-foot.png",
+                "image": "{root}/bruddy/customize/previews/on-foot.png",
+                "loop": "{root}/bruddy/customize/previews/on-foot.gif"
+              }
+            },
+            {
+              "value": "quick",
+              "label": "Quick",
+              "preview": {
+                "tile": "{root}/bruddy/customize/previews/stage/travel-quick.png",
+                "image": "{root}/bruddy/customize/previews/quick.png",
+                "loop": "{root}/bruddy/customize/previews/quick.gif"
+              }
+            }
+          ]
+        },
+        {
+          "key": "wandering",
+          "label": "How often he sets off",
+          "help": "Trips he takes on his own when things are quiet.",
+          "aliases": ["wandering", "wander", "trips"],
+          "type": "choice",
+          "default": "little",
+          "choices": [
+            { "value": "off", "label": "Off", "preview": {"image": "{root}/bruddy/customize/previews/stage/wander-off.png"}},
+            { "value": "little", "label": "A little", "preview": {"image": "{root}/bruddy/customize/previews/stage/wander-little.png"}},
+            { "value": "lot", "label": "A lot", "preview": {"image": "{root}/bruddy/customize/previews/stage/wander-lot.png"}}
           ]
         },
         {
@@ -116,19 +331,148 @@
               "value": "normal",
               "label": "Normal",
               "preview": {
+                "tile": "{root}/bruddy/customize/previews/stage/motion-normal.png",
                 "image": "{root}/bruddy/customize/previews/motion.png",
-                "loop": "{root}/bruddy/customize/previews/motion.webp"
+                "loop": "{root}/bruddy/customize/previews/motion.gif"
               }
             },
             {
               "value": "reduced",
               "label": "Reduced",
               "preview": {
+                "tile": "{root}/bruddy/customize/previews/stage/motion-reduced.png",
                 "image": "{root}/bruddy/customize/previews/reduced.png",
-                "loop": "{root}/bruddy/customize/previews/reduced.webp"
+                "loop": "{root}/bruddy/customize/previews/reduced.gif"
               }
             }
           ]
+        },
+        {
+          "key": "games",
+          "label": "During games",
+          "help": "What he does when a game fills the screen.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "yield",
+          "choices": [
+            {
+              "value": "yield",
+              "label": "Step aside",
+              "help": "The game has the screen to itself.",
+              "preview": {
+                "tile": "{root}/bruddy/customize/previews/stage/games-yield.png",
+                "image": "{root}/bruddy/customize/previews/games-yield.png"
+              }
+            },
+            {
+              "value": "show",
+              "label": "Stay visible",
+              "help": "He rests in the corner. This can add a little input lag.",
+              "preview": {
+                "tile": "{root}/bruddy/customize/previews/stage/games-show.png",
+                "image": "{root}/bruddy/customize/previews/games-show.png"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Activity",
+      "options": [
+        {
+          "key": "interactivity",
+          "label": "Where he may go",
+          "help": "The edges of your windows, one quiet spot, or the whole page.",
+          "aliases": ["where little bro goes", "interactivity", "where he goes"],
+          "type": "choice",
+          "default": "camp",
+          "choices": [
+            {
+              "value": "edges",
+              "label": "Edges only",
+              "help": "Stay on the bar and window edges.",
+              "preview": {"tile": "{root}/bruddy/customize/previews/stage/goes-edges.png", "image": "{root}/bruddy/customize/previews/on.png"}
+            },
+            {
+              "value": "camp",
+              "label": "Camp quietly",
+              "help": "Rest in a quiet spot inside the window.",
+              "preview": {"tile": "{root}/bruddy/customize/previews/stage/goes-camp.png", "image": "{root}/bruddy/customize/previews/world-camp.png"}
+            },
+            {
+              "value": "wander",
+              "label": "Wander a little",
+              "help": "Visit spots close by.",
+              "preview": {"tile": "{root}/bruddy/customize/previews/stage/goes-wander.png", "image": "{root}/bruddy/customize/previews/on-foot.png",
+                          "loop": "{root}/bruddy/customize/previews/on-foot.gif"}
+            },
+            {
+              "value": "live",
+              "label": "Explore often",
+              "help": "Go farther, with shorter breaks between visits.",
+              "preview": {"tile": "{root}/bruddy/customize/previews/stage/goes-live.png", "image": "{root}/bruddy/customize/previews/quick.png",
+                          "loop": "{root}/bruddy/customize/previews/quick.gif"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Speech",
+      "options": [
+        {
+          "key": "talk",
+          "label": "How much Little Bro talks",
+          "help": "How many text bubbles he shows in an hour.",
+          "aliases": ["verbosity", "speech", "talking"],
+          "type": "choice",
+          "default": "quippy",
+          "choices": [
+            {"value": "chatty", "label": "Chatty", "help": "More little remarks as he goes about his day. Up to 6 an hour.", "preview": {"tile": "{root}/bruddy/customize/previews/stage/talk-chatty.png", "image": "{root}/bruddy/customize/previews/talk-chatty.png"}},
+            {"value": "quippy", "label": "Quippy", "help": "An occasional one-liner when something catches his eye. Up to 3 an hour.", "preview": {"tile": "{root}/bruddy/customize/previews/stage/talk-quippy.png", "image": "{root}/bruddy/customize/previews/talk-quippy.png"}},
+            {"value": "stoic", "label": "Stoic", "help": "Rare, short remarks when something changes. Up to 1 an hour.", "preview": {"tile": "{root}/bruddy/customize/previews/stage/talk-stoic.png", "image": "{root}/bruddy/customize/previews/talk-stoic.png"}},
+            {"value": "off", "label": "Off", "help": "He stays quiet.", "preview": {"tile": "{root}/bruddy/customize/previews/stage/talk-off.png", "image": "{root}/bruddy/customize/previews/talk-off.png"}}
+          ]
+        },
+        {
+          "key": "bubble_style",
+          "label": "Speech bubble style",
+          "help": "The shape and lettering of his bubbles.",
+          "aliases": ["bubble", "bubble style", "speech bubble", "text box"],
+          "type": "choice",
+          "default": "pocket-prism",
+          "choices": [
+            {"value": "pocket-prism", "label": "Pocket Prism", "help": "A dark plate with a thin rainbow edge.", "aliases": ["prism", "pocket prism", "pocketprism"], "preview": {"tile": "{root}/bruddy/customize/previews/stage/bubble-pocket-prism.png", "image": "{root}/bruddy/customize/previews/pocket-prism.png"}},
+            {"value": "glass", "label": "Glass", "help": "Smoked glass with his name on a tab.", "preview": {"tile": "{root}/bruddy/customize/previews/stage/bubble-glass.png", "image": "{root}/bruddy/customize/previews/glass.png"}},
+            {"value": "cartridge", "label": "Cartridge", "help": "Pixel letters in a square teal frame.", "aliases": ["pixel", "pixel art"], "preview": {"tile": "{root}/bruddy/customize/previews/stage/bubble-cartridge.png", "image": "{root}/bruddy/customize/previews/cartridge.png"}},
+            {"value": "glass-cartridge", "label": "Glass cartridge", "help": "Pixel letters on a screen set in glass.", "aliases": ["glass cartridge", "glasscartridge", "hybrid"], "preview": {"tile": "{root}/bruddy/customize/previews/stage/bubble-glass-cartridge.png", "image": "{root}/bruddy/customize/previews/glass-cartridge.png"}}
+          ]
+        },
+        {
+          "key": "speaker_name",
+          "label": "Show his name",
+          "help": "Show Little Bro’s name above his words.",
+          "aliases": ["name", "nameplate", "speaker name", "show speaker name"],
+          "type": "toggle",
+          "default": true,
+          "choices": [
+            {"value": false, "label": "Off", "preview": {"tile": "{root}/bruddy/customize/previews/stage/name-off.png", "image": "{root}/bruddy/customize/previews/without-name.png"}},
+            {"value": true, "label": "On", "preview": {"tile": "{root}/bruddy/customize/previews/stage/name-on.png", "image": "{root}/bruddy/customize/previews/pocket-prism.png"}}
+          ]
+        },
+        {
+          "key": "screen_awareness",
+          "label": "Screen awareness",
+          "help": "While he camps, he can notice the app, its title and the type of content.",
+          "aliases": ["activity"],
+          "type": "toggle",
+          "default": true,
+          "choices": [
+            {"value": false, "label": "Off", "help": "Keep the app, window title and content type private."},
+            {"value": true, "label": "On", "help": "Share the active app, window title and content type locally while he camps.", "preview": {"tile": "{root}/bruddy/customize/previews/stage/aware-on.png"}}
+          ],
+          "preview": "none: This controls access to window information. The sample describes what each choice shares."
         }
       ]
     },
@@ -143,12 +487,12 @@
           "type": "action",
           "argv": [
             "bro",
-            "bruddy",
+            "desktop-pet",
             "pick"
           ],
           "preview": {
             "image": "{root}/bruddy/customize/previews/held.png",
-            "loop": "{root}/bruddy/customize/previews/held.webp"
+            "loop": "{root}/bruddy/customize/previews/held.gif"
           }
         },
         {
@@ -159,11 +503,11 @@
           "type": "action",
           "argv": [
             "bro",
-            "bruddy",
+            "desktop-pet",
             "hide"
           ],
           "preview": {
-            "image": "{root}/bruddy/customize/previews/off.webp"
+            "image": "{root}/bruddy/customize/previews/off.png"
           }
         },
         {
@@ -174,12 +518,12 @@
           "type": "action",
           "argv": [
             "bro",
-            "bruddy",
+            "desktop-pet",
             "return"
           ],
           "preview": {
             "image": "{root}/bruddy/customize/previews/on.png",
-            "loop": "{root}/bruddy/customize/previews/on.webp"
+            "loop": "{root}/bruddy/customize/previews/on.gif"
           }
         }
       ]

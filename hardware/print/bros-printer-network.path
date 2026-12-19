@@ -1,0 +1,7 @@
+[Unit]
+Description=Notice network changes and screen unlock
+PartOf=graphical-session.target
+
+[Path]
+PathChanged=/run/bros-print/network
+PathChanged=%t/hyprbro/bouncer.sock

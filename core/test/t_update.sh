@@ -68,11 +68,16 @@ case "$1 $2" in
              else exit 1; fi ;;
 esac
 STUB
+cat >"$W/stubs/pacman-conf" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == DBPath ]] || exit 1
+echo "$HYPRBRO_PACMAN_ROOT/var/lib/pacman"
+STUB
 cat >"$W/stubs/nmcli" <<'STUB'
 #!/usr/bin/env bash
 cat "$HOME/metered"
 STUB
-chmod +x "$W/stubs"/{sudo,pacman,nmcli}
+chmod +x "$W/stubs"/{sudo,pacman,pacman-conf,nmcli}
 # The compositor is read through core/lib/roles.py from a fixture pacman database, not through pacman.
 pacman_entry() { # root name version [provides...]
     local d="$1/var/lib/pacman/local/$2-$3"; mkdir -p "$d"
@@ -103,7 +108,7 @@ g init -q -b main
 # The installed updater imports core/lib/roles.py. Give the synthetic
 # checkout the release's own ignore rules for Python bytecode.
 cp "$REPO/.gitignore" "$R/"
-g add .gitignore bin core hypr pacer fluid alpha VERSION
+g add .gitignore bin core hypr hardware pacer fluid alpha VERSION
 g commit -qm baseline
 base=$(g rev-parse HEAD)
 g clone --quiet --bare "$R" "$host"
@@ -171,7 +176,7 @@ HOOK
     elif [ "$key" = lightweight ]; then
         p tag "v$version"
     else
-        p -c gpg.format=ssh -c "user.signingkey=$HOME/.ssh/$key" tag -s -m "A fix for Oz in $version" "v$version"
+        p -c gpg.format=ssh -c "user.signingkey=$HOME/.ssh/$key" tag -s -m "A desktop fix in $version" "v$version"
     fi
     p push -q --atomic origin main "refs/tags/v$version"
 }
@@ -183,17 +188,18 @@ g update-ref refs/heads/private "$private"
 GIT_TRACE_PACKET="$W/update-packets.log" u check >"$W/check.log"
 check 'the fetch advertises the signed, public installed base' contains "$W/update-packets.log" "fetch> have $base"
 check_not 'the fetch does not advertise private branches' contains "$W/update-packets.log" "fetch> have $private"
-check 'notes are displayed from the verified tag' contains "$W/check.log" 'A fix for Oz'
+check 'notes are displayed from the verified tag' contains "$W/check.log" 'A desktop fix'
+check 'the check records a measured download estimate' jq -e '.download_bytes > 0' "$status"
 check 'availability cache is ready for a badge' jq -e '.available and .tag == "v2026.11.1"' "$status"
 check 'Updates page shows the checked tag and its release summary' jq -e \
-    '.update.result == "Update available (v2026.11.1)" and .update.summary == "A fix for Oz in 2026.11.1"' < <(u status --json)
+    '.update.result == "Update available (v2026.11.1)" and .update.summary == "A desktop fix in 2026.11.1"' < <(u status --json)
 check 'check does not change HEAD' test "$(g rev-parse HEAD)" = "$base"
 touch "$HOME/snapshot-fails"
 check_not 'snapshot failure prevents install' u
 check 'snapshot failure retains checkout and link' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$base:${base:0:12}"
 rm "$HOME/snapshot-fails"
 u >"$W/apply.log" 2>&1 || { cat "$W/apply.log"; exit 1; }
-check 'successful apply shows the signed tag notes' contains "$W/apply.log" 'A fix for Oz in 2026.11.1'
+check 'successful apply shows the signed tag notes' contains "$W/apply.log" 'A desktop fix in 2026.11.1'
 check 'apply selects signed commit and flips stable link' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
 check 'installed files came from the new release' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^fixed$'
 check 'record contains old commit and new release' jq -e --arg old "$base" '.current.tag == "v2026.11.1" and .previous.commit == $old' "${status%/*}/releases.json"
@@ -213,7 +219,7 @@ import json, sys
 path = sys.argv[1]
 record = json.load(open(path))
 def level(seed, **extra):
-    managed = [f"/home/oz/.local/share/hyprbro/{seed}/{index:04d}-".ljust(76, "x") for index in range(1200)]
+    managed = [f"/home/qa/.local/share/hyprbro/{seed}/{index:04d}-".ljust(76, "x") for index in range(1200)]
     return {"id": f"{seed:02x}" * 6, "commit": f"{seed:02x}" * 20, "tag": f"v2026.12.{seed}", "managed": managed} | extra
 record["previous"]["restore_previous"] = level(3, restore_previous=level(2, restore_previous=level(1)))
 json.dump(record, open(path, "w"), separators=(",", ":"))
@@ -225,7 +231,7 @@ fatten
 check 'the fattened record is past what old readers accept once copied into a pending entry' test "$(( $(size_of) * 2 ))" -gt 524288
 cut_release 2026.11.2 release broken
 u >"$W/broken.log" 2>&1 && no 'failed install must be reported'
-check_not 'failed install prints no release notes' contains "$W/broken.log" 'A fix for Oz in 2026.11.2'
+check_not 'failed install prints no release notes' contains "$W/broken.log" 'A desktop fix in 2026.11.2'
 check 'failed install flips back and restores checkout' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
 check 'failed install removes newly managed files' test ! -e "$XDG_CONFIG_HOME/hyprbro/new-in-failed-update"
 check 'failed install reinstalled previous files' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^fixed$'
@@ -258,7 +264,7 @@ check 'undo leaves nothing to go back to and says it went back' jq -e '(has("pre
 u undo >"$W/undo-twice.log" 2>&1 && no 'a second undo in a row must refuse'
 check 'second undo says BrOS keeps one release and how to move forward' contains "$W/undo-twice.log" \
     "BrOS keeps one release to go back to, and you've already gone back to it. To move forward again, run bro update."
-check_not 'undo prints no release notes' contains "$W/undo.log" 'A fix for Oz'
+check_not 'undo prints no release notes' contains "$W/undo.log" 'A desktop fix'
 check 'undo reinstalls the previous checkout' test "$(g rev-parse HEAD)" = "$base"
 check 'undo reapplies the previous installed files' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^baseline$'
 u --to v2026.11.1 >"$W/explicit.log" 2>&1 || { cat "$W/explicit.log"; exit 1; }
@@ -358,7 +364,7 @@ cut_release 2026.11.12 release packaged
 packaged=$(p rev-parse HEAD)
 GIT_TRACE_PACKET="$W/packaged-packets.log" u check >"$W/packaged-check.log"
 check 'notes fetch only the offered release' test "$(grep -c 'fetch> want ' "$W/packaged-packets.log")" -eq 1
-printf 'Skipped two [31mwith controls\n\nSkipped ten\n\nA fix for Oz in 2026.11.12\n' >"$W/expected-notes"
+printf 'Skipped two [31mwith controls\n\nSkipped ten\n\nA desktop fix in 2026.11.12\n' >"$W/expected-notes"
 sed -n '/^Skipped two /,/^System package:/{ /^System package:/!p; }' "$W/packaged-check.log" >"$W/check-notes"
 check 'check shows the signed range in numeric order with sanitized text' cmp "$W/expected-notes" "$W/check-notes"
 check_not 'check skips invalid, installed, and future notes and the offered tree copy' contains \
@@ -367,7 +373,7 @@ cache="${status%/*}/verified.json"
 check 'verified cache holds only the historical and signed offered notes' jq -e \
     '.candidate.release_notes | keys == ["v2026.11.1", "v2026.11.10", "v2026.11.12", "v2026.11.2"]' "$cache"
 check 'a pre-upgrade updater can still display the signed note from this cache' jq -e \
-    '.candidate.notes == "A fix for Oz in 2026.11.12"' "$cache"
+    '.candidate.notes == "A desktop fix in 2026.11.12"' "$cache"
 GIT_TRACE_PACKET="$W/cached-packets.log" u check >"$W/packaged-cached.log"
 check 'cached check shows the same notes' cmp "$W/packaged-check.log" "$W/packaged-cached.log"
 check_not 'cached check fetches no objects' contains "$W/cached-packets.log" 'fetch> want '
@@ -423,13 +429,13 @@ check 'package update repeat is idempotent' contains "$W/packaged-repeat.log" 'u
 rm "$HOME/package-version"
 u check >"$W/packaged-same-release-check.log"
 check 'package-only check still explains the available package' contains "$W/packaged-same-release-check.log" 'System package:'
-check_not 'package-only check does not replay notes' contains "$W/packaged-same-release-check.log" 'Skipped two\|A fix for Oz'
+check_not 'package-only check does not replay notes' contains "$W/packaged-same-release-check.log" 'Skipped two\|A desktop fix'
 u >"$W/packaged-same-release.log" 2>&1 || { cat "$W/packaged-same-release.log"; exit 1; }
 check 'an installed desktop tag can complete package delivery later' contains "$HOME/package-version" '1.0-1'
-check_not 'package-only apply does not replay notes' contains "$W/packaged-same-release.log" 'Skipped two\|A fix for Oz'
+check_not 'package-only apply does not replay notes' contains "$W/packaged-same-release.log" 'Skipped two\|A desktop fix'
 check 'package-only retry preserves the previous desktop' jq -e --arg prior "$good" '.previous.commit == $prior' "${status%/*}/releases.json"
 u undo >"$W/packaged-undo.log" 2>&1 || { cat "$W/packaged-undo.log"; exit 1; }
-check_not 'package release undo does not replay notes' contains "$W/packaged-undo.log" 'Skipped two\|A fix for Oz'
+check_not 'package release undo does not replay notes' contains "$W/packaged-undo.log" 'Skipped two\|A desktop fix'
 check 'undo restores the previous desktop' test "$(g rev-parse HEAD)" = "$good"
 check 'desktop undo leaves system packages installed' contains "$HOME/package-version" '1.0-1'
 rm "$HOME/package-version"

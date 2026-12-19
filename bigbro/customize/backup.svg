@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="0 0 480 270" role="img" aria-label="A folder copied to a USB drive and checked">
+  <defs>
+    <linearGradient id="night" x2=".9" y2="1">
+      <stop stop-color="#213748"/><stop offset="1" stop-color="#0e121f"/>
+    </linearGradient>
+    <linearGradient id="folder" x2=".35" y2="1">
+      <stop stop-color="#ffde97"/><stop offset="1" stop-color="#d78947"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".18" y2="1">
+      <stop stop-color="#7d9bae"/><stop offset=".08" stop-color="#52697d"/><stop offset="1" stop-color="#1a2432"/>
+    </linearGradient>
+    <radialGradient id="shine">
+      <stop stop-color="#52e8dc" stop-opacity=".22"/><stop offset="1" stop-color="#52e8dc" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="480" height="270" rx="22" fill="url(#night)"/>
+  <ellipse cx="348" cy="147" rx="129" ry="117" fill="url(#shine)"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M65 158V91Q65 81 75 81H115L133 97H187Q195 97 195 105V158Z" fill="#af682e" stroke="#ffd484" stroke-width="2"/>
+    <rect x="81" y="102" width="99" height="57" rx="6" fill="#f6efe2"/>
+    <path d="M62 123Q61 116 69 116H191Q199 116 198 123L193 179Q192 189 181 189H78Q68 189 67 179Z" fill="url(#folder)" stroke="#ffdda1" stroke-width="2"/>
+    <path d="M218 141H274M260 127L274 141 260 155" fill="none" stroke="#72eee0" stroke-width="5"/>
+    <rect x="301" y="79" width="99" height="115" rx="17" fill="#0a111b" stroke="#89a9c4" stroke-width="2"/>
+    <rect x="301" y="73" width="99" height="110" rx="17" fill="url(#metal)" stroke="#adc8d8" stroke-width="2"/>
+    <path d="M319 168H339" stroke="#81eee1" stroke-width="4"/>
+    <circle cx="393" cy="178" r="28" fill="#143835" stroke="#74e5cc" stroke-width="2.5"/>
+    <path d="M380 178L389 187 406 168" fill="none" stroke="#8df5d6" stroke-width="5"/>
+  </g>
+</svg>

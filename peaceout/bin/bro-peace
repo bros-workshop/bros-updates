@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
-# bro-help: Peace Out, the power menu: bro peace [shutdown|reboot|logout|lock|sleep|firmware|windows|bootmenu] [--force]
+# bro-help: Peace Out, the power menu: bro peace [shutdown|reboot|soft|logout|lock|sleep|firmware|windows|bootmenu] [--force]
 set -uo pipefail
 case "${1:-}" in
+    --soft-preview)
+        comp=$(dirname "$(dirname "$(readlink -f "$0")")")
+        exec python3 -IB "$comp/lib/soft.py" menu ;;
+    soft)
+        [ "$#" -eq 1 ] || { echo "Use bro soft reset." >&2; exit 64; } ;;
+    --soft-request)
+        [ "$#" -eq 1 ] || { echo "Use bro soft reset." >&2; exit 64; }
+        comp=$(dirname "$(dirname "$(readlink -f "$0")")")
+        exec python3 -IB "$comp/lib/soft.py" ;;
     get | set)
         comp=$(dirname "$(dirname "$(readlink -f "$0")")")
         exec python3 -I "$comp/lib/settings.py" "$@" ;;
@@ -14,13 +23,30 @@ esac
 bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/peaceout/hyprbro-peace"
 [ -x "$bin" ] || bin="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(readlink -f "$0")")")/..}/peaceout/build/hyprbro-peace"
 if [ ! -x "$bin" ]; then
+    # Keep the same stop gate even if the graphical menu needs repair.
+    finish_session() {
+        local marker="" rc
+        if [[ -n ${XDG_RUNTIME_DIR:-} && ${HYPRLAND_INSTANCE_SIGNATURE:-} =~ ^[a-zA-Z0-9_-]+$ ]]; then
+            marker="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.bros-frozen"
+            (umask 077; touch -- "$marker") || marker=""
+        fi
+        "$@"
+        rc=$?
+        if [[ $rc != 0 && -n $marker ]]; then unlink -- "$marker" || :; fi
+        exit "$rc"
+    }
     # never leave someone without a way out: plain fallbacks
     case "${1:-}" in
-        shutdown | poweroff) exec systemctl poweroff ;;
-        reboot | restart) exec systemctl reboot ;;
+        soft | windows | --check-windows | firmware | bootmenu)
+            message="The BrOS power menu is missing. Repair BrOS before trying again."
+            echo "$message" >&2
+            if [[ ! -t 2 ]]; then notify-send -- "Peace Out" "$message" || :; fi
+            exit 1 ;;
+        shutdown | poweroff) finish_session systemctl poweroff ;;
+        reboot | restart) finish_session systemctl reboot ;;
         sleep | suspend) exec systemctl suspend ;;
         lock) exec loginctl lock-session ;;
-        logout) exec loginctl terminate-session "${XDG_SESSION_ID:-self}" ;;
+        logout) finish_session loginctl terminate-session "${XDG_SESSION_ID:-self}" ;;
         *) exec noctalia msg panel-toggle session ;;
     esac
 fi

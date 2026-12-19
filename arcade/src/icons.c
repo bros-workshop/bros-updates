@@ -1,6 +1,8 @@
 // BrOS Arcade: app glyphs (transparent neon art; Fit puts them on its tiles). SPDX-License-Identifier: MIT
 #include "gfx.h"
+#include "shelf.h"
 #include "core.h"
+#include "survivors_art.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -46,6 +48,11 @@ bool icon_render(Gfx *g, const char *which, int size, const char *out) {
         r.p1 = 168 * k; r.ew = 34 * k; r.edge = col(1, 1, 1, 1.05f); r.glow = 14 * k; r.extra[0] = 0.25f;
         gfx_push(g, &r);
         kite(g, 268, 256, 104, 0, k);
+    } else if (!strcmp(which, "cartridges")) {
+        shelf_glyph(g, size / 2.f, size / 2.f, size);
+    } else if (!strcmp(which, "survivors")) {
+        gfx_set_pet_style(g, 2);  // The launcher always wears Golden Era.
+        sv_face(g, 256*k, 256*k, 137*k, (SvPose){.dx=.5f, .cast=.8f});
     } else if (!strcmp(which, "grind")) {
         const float p[][2] = {{96, 420}, {96, 288}, {256, 288}, {256, 150}, {380, 150}};
         ribbon(g, p, 5, 30 * k, k);

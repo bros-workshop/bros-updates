@@ -28,8 +28,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import fitdeck  # noqa: E402
 import shapes as S  # noqa: E402
 
-from naming import (GENERATOR_VERSION, STANCES, VARIANTS, deck_border_fps, deck_cursor_opts, theme_name,  # noqa: E402,F401
-                    timing)
+from naming import (GENERATOR_VERSION, STANCES, VARIANTS, deck_border_fps, deck_cursor_opts,  # noqa: E402,F401
+                    hand_pointer, theme_name, timing)
 SIZES = [24, 32, 48, 64, 72, 96, 128]   # hyprcursor: 48 @1.5x = 72 and 48 @2x = 96, native, never resampled
 # XCursor files carry no compression and every frame of every size; apps that draw XCursor themselves (GTK3)
 # ask for size x ceil(scale), so 72/128 never get used there. Keeping them out halves the theme on disk.
@@ -438,6 +438,17 @@ def render_all(names, sizes, variant, deck_path, workdir, jobs=3, lean=S.DEFAULT
 
 
 # ---------------------------------------------------------------------------------------- outputs
+def use_open_hand(rendered, workdir, shapes):
+    """Reuse grab's artwork. Aim just inside the index fingertip beside the thumb."""
+    default = S.by_name(shapes)["default"]
+    # The rounded Rainbow cap extends higher than the flat, chamfered one.
+    # Both packers mirror this point with the artwork in goofy stance.
+    default.hotspot = (18.5, 8.5) if default.style == "soft" else (18.1, 11.0)
+    os.symlink("grab", os.path.join(workdir, "default"))
+    rendered["default"] = [(size, *hotspot_px(default, size), fn, delay)
+                           for size, _, _, fn, delay in rendered["grab"]]
+
+
 def write_xcursor(theme_dir, rendered, workdir, shapes):
     cdir = os.path.join(theme_dir, "cursors")
     os.makedirs(cdir, exist_ok=True)
@@ -521,7 +532,7 @@ def stamp_for(deck, variant, sizes, lean, goofy, style="sharp", border_fps=15):
         with open(p, "rb") as f:
             h.update(f.read())
     h.update(json.dumps([pal.key, variant, sizes, GENERATOR_VERSION, round(lean, 2), bool(goofy), style,
-                         timing(variant, border_fps), XCURSOR_SIZES]).encode())
+                         timing(variant, border_fps), XCURSOR_SIZES, hand_pointer(deck)]).encode())
     return h.hexdigest()[:16]
 
 
@@ -538,8 +549,10 @@ def build_theme(out_dir, theme_name, variant, sizes, deck_path, jobs=3, force=Fa
     work = tempfile.mkdtemp(prefix="fit-cursors-", dir=tmp_root)
     try:
         shape_list = S.make_set(style, lean, goofy)
-        names = [s.name for s in shape_list]
+        names = [s.name for s in shape_list if not (hand_pointer(deck) and s.name == "default")]
         rendered = render_all(names, sizes, variant, deck_path, work, jobs, lean, goofy, style, border_fps)
+        if hand_pointer(deck):
+            use_open_hand(rendered, work, shape_list)
         stage = out_dir.rstrip("/") + ".hyprbro-new"
         if os.path.exists(stage):
             shutil.rmtree(stage)

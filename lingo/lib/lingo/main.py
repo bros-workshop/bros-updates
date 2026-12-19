@@ -21,6 +21,10 @@ def cli_lingo(argv) -> int:
         # hidden component-name aliases resolved (`bro help drip set` = `bro help fx set`); 1 = not a documented move
         from .env import products
         words = products.pet_args([w for w in rest if not w.startswith("-")])
+        if " ".join(words).casefold() in products.spellings(products.TUTORIAL_GUIDE):
+            from .what import explain
+            term.out(explain(cat, words, term.Paint())[0])
+            return 0
         if words and words[0] in ("set", "get", "list", "try", "reset"):
             from .settings import help_lines
             term.out(help_lines(words))

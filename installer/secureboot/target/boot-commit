@@ -1,0 +1,851 @@
+#!/usr/bin/python3 -IB
+"""BrOS Boot Lineup: keep the startup menu and the loader that trusts it in step.
+
+The loader shim starts (EFI/BrOS/grubx64.efi, with a copy under EFI/BOOT) carries
+the BLAKE2b checksum of /boot/limine.conf. Limine refuses to start when the two
+disagree. The boot partition is FAT, which has no journal, so this tool never
+relies on one write being atomic with another. It keeps three promises:
+
+1. A file a loader reads is replaced only by a complete, flushed, read-back copy.
+   The old name is switched over to the new data by one directory-entry write,
+   and the old data is released only after that write is on the disk.
+2. While the menu and a loader disagree, a copy of the menu that loader trusts
+   sits beside the menu as limine.conf.good. The BrOS loader falls back to it.
+3. Every run starts by settling whatever an interrupted run left behind.
+
+Commands:
+  settle   Make menu, loaders and kept copy agree. This is the pre and post hook
+           of every boot-partition change, and what refresh-secure-boot runs.
+           Exit 1 means publication finished with warnings.
+  check    Read-only report. Exit 0 when each loader offers a working normal entry.
+  repair   For a machine that cannot start: pick the newest usable menu, put it
+           in place, and settle. Use --root when run from a BrOS USB stick.
+"""
+import argparse
+from dataclasses import dataclass, field
+import errno
+import fcntl
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import mmap
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+MARKER = b"++CONFIG_B2SUM_SIGNATURE++"
+HEX = re.compile(rb"[0-9a-f]{128}")
+REFERENCE = re.compile(rb"boot\(\):/([^#\s]+)#([0-9a-fA-F]{128})")
+SLOTS = (("EFI/BrOS", "shimx64.efi"), ("EFI/BOOT", "BOOTX64.EFI"))
+FIBMAP = 1
+QA_VENDOR = "BrOS QA"
+
+
+class Refused(Exception):
+    """Stop without publishing any more files."""
+
+
+class BadReferences(Refused):
+    """Repair can try rebuilding the startup files before signing."""
+
+
+class NotOurs(Exception):
+    """This machine does not use the BrOS signed startup chain."""
+
+
+def say(text):
+    print(f"boot-commit: {text}", flush=True)
+
+
+def b2(data):
+    return hashlib.blake2b(data).hexdigest()
+
+
+def enrolled(loader):
+    """The checksum a Limine binary trusts, or None when it has none or is not Limine."""
+    if loader is None or loader.count(MARKER) != 1:
+        return None
+    start = loader.index(MARKER) + len(MARKER)
+    field = loader[start:start + 128]
+    if not HEX.fullmatch(field) or set(field) == {ord("0")}:
+        return None
+    return field.decode()
+
+
+def supports_kept_copy(loader):
+    """Recognize the BrOS fallback suffix and its failure message in this EFI file.
+
+    A package swap can leave either slot running the previous loader. Both builds
+    get the same BrOS SBAT record when signed, so that cannot identify the fork.
+    """
+    return b".good\0" in loader and b"BL-1, startup menu checksum mismatch." in loader
+
+
+def enroll(loader, checksum):
+    if loader.count(MARKER) != 1:
+        raise Refused("The packaged Limine binary has no single checksum field.")
+    start = loader.index(MARKER) + len(MARKER)
+    return loader[:start] + checksum.encode() + loader[start + 128:]
+
+
+def read(path):
+    try:
+        return Path(path).read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def read_from_disk(path):
+    """Read a file's bytes from the device, not from memory the kernel is still holding."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+        size = os.fstat(fd).st_size
+    finally:
+        os.close(fd)
+    if size == 0:
+        return b""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECT)
+    except OSError as error:
+        if error.errno != errno.EINVAL:
+            raise
+        fd = os.open(path, os.O_RDONLY)
+        os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+    try:
+        length = -(-size // 4096) * 4096
+        buffer = mmap.mmap(-1, length)
+        got = 0
+        while got < size:
+            count = os.preadv(fd, [memoryview(buffer)[got:]], got)
+            if count <= 0:
+                break
+            got += count
+        return bytes(buffer[:min(got, size)])
+    finally:
+        os.close(fd)
+
+
+def sync_dir(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def first_block(path):
+    """Where a file's data starts on the device. Two names with the same answer share data."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        if os.fstat(fd).st_size == 0:
+            return 0
+        return struct.unpack("i", fcntl.ioctl(fd, FIBMAP, struct.pack("i", 0)))[0]
+    finally:
+        os.close(fd)
+
+
+class Stops:
+    """Qualification only: stop at a named step so a guest can be killed exactly there.
+
+    Armed by a file that names the step, optionally followed by :N for its Nth visit.
+    Honored only in the disposable QA guest, which announces itself in its firmware tables.
+    """
+    ARM = Path("/run/bros-boot-commit.stop-at")
+    HIT = Path("/run/bros-boot-commit.stopped")
+
+    def __init__(self):
+        self.name, self.count = "", 0
+        try:
+            if Path("/sys/class/dmi/id/sys_vendor").read_text().strip() != QA_VENDOR:
+                return
+            name, _, count = self.ARM.read_text().strip().partition("#")
+            self.name, self.count = name, int(count or 1)
+        except (OSError, ValueError):
+            pass
+
+    def at(self, name):
+        if self.name == "list":
+            print(f"BOOT-COMMIT-STEP {name}", flush=True)
+        elif self.name == name:
+            try:
+                with open(self.ARM, "r+") as arm:
+                    fcntl.flock(arm, fcntl.LOCK_EX)
+                    name_now, _, count = arm.read().strip().partition("#")
+                    left = int(count or 1) - 1
+                    if left > 0:
+                        arm.seek(0)
+                        arm.truncate()
+                        arm.write(f"{name_now}#{left}")
+                        return
+            except (OSError, ValueError):
+                return
+            self.HIT.write_text(name)
+            while True:
+                time.sleep(3600)
+
+
+stops = Stops()
+
+
+def staging_name(target):
+    """A plain 8.3 name beside the target: one directory slot, never a long-name chain."""
+    stem = re.sub(r"[^A-Za-z0-9]", "", target.name).upper()
+    if target.name.lower().endswith(".good"):
+        stem = "KEPT" + stem
+    return target.with_name(stem[:8] + ".NEW")
+
+
+def clear_staging(target):
+    staging = staging_name(target)
+    if staging.exists():
+        block = first_block(staging) if target.exists() else 0
+        if block and block == first_block(target):
+            raise Refused(f"{staging} shares its data with {target}. "
+                          "Run `fsck.fat -n` on the boot partition and ask for help before deleting anything.")
+        staging.unlink()
+        sync_dir(target.parent)
+
+
+def check_space(esp, changes):
+    """Peak allocation in publication order. The old file stays allocated through its switch."""
+    space = os.statvfs(esp)
+    unit = space.f_frsize
+    used = peak = 0
+    for target, data, _ in changes:
+        old = read(target)
+        if old == data:
+            continue
+        used += (len(data) + unit - 1) // unit
+        peak = max(peak, used)
+        if old is not None:
+            used -= (len(old) + unit - 1) // unit
+    if peak > space.f_bavail:
+        raise Refused(f"Not enough space on {esp}. Staging needs {peak * unit} bytes, "
+                      f"but only {space.f_bavail * unit} are free. Nothing was copied.")
+
+
+def replace(target, data, label):
+    """Put complete, verified bytes under a name a loader reads. Returns True if the disk changed.
+
+    Interruption outcomes: the name holds the old bytes or the new bytes, never a mixture and
+    never nothing. The order below is what makes that true on FAT:
+      new data under a staging name, flushed and read back from the device;
+      the old file held open, so its data cannot be released early;
+      rename; flush the directory (staging name gone, target still old or already new);
+      flush the file (target's one directory entry now points at the new data);
+      only then release the old data.
+    """
+    target = Path(target)
+    current = read(target)
+    if current == data:
+        if read_from_disk(target) == data:
+            return False
+    staging = staging_name(target)
+    stops.at(f"{label}:before-write")
+    held = None
+    fd = os.open(staging, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        try:
+            view = memoryview(data)
+            while view:
+                count = os.write(fd, view)
+                if not count:
+                    raise OSError(errno.EIO, "staging write made no progress")
+                view = view[count:]
+            stops.at(f"{label}:written-unflushed")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        sync_dir(target.parent)
+        if read_from_disk(staging) != data:
+            raise Refused(f"{staging} did not read back as written")
+        stops.at(f"{label}:staged")
+        held = os.open(target, os.O_RDONLY) if current is not None else None
+        os.rename(staging, target)
+    except (OSError, Refused) as error:
+        if held is not None:
+            os.close(held)
+        staging.unlink()
+        sync_dir(target.parent)
+        raise Refused(f"Could not stage {target}: {error}. The original was left alone.") from error
+    # Once renamed, never unlink or roll back on a flush error. The caller must stop
+    # here, leaving the kept menu in place for any loader that still trusts it.
+    try:
+        stops.at(f"{label}:renamed-unflushed")
+        sync_dir(target.parent)
+        stops.at(f"{label}:directory-flushed")
+        fd = os.open(target, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        stops.at(f"{label}:switched")
+    except OSError as error:
+        raise Refused(f"Could not flush {target} after renaming it: {error}. "
+                      "The drive may be failing, so the rest was not written.") from error
+    finally:
+        if held is not None:
+            os.close(held)
+    sync_dir(target.parent)
+    if read_from_disk(target) != data:
+        raise Refused(f"{target} does not read back as written.")
+    stops.at(f"{label}:done")
+    return True
+
+
+def reference(value):
+    match = REFERENCE.fullmatch(value)
+    if match and not match[1].startswith(b"/") and b".." not in match[1].split(b"/"):
+        return match[1], match[2].lower()
+    return None
+
+
+def file_digest(file, flush):
+    if not file.is_file():
+        return None
+    try:
+        stream = file.open("rb")
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+        return None  # A snapshot may have been removed since the file check.
+    with stream:
+        if flush:
+            os.fsync(stream.fileno())
+        return hashlib.file_digest(stream, "blake2b").hexdigest()
+
+
+def valid_menu(menu, entries=None):
+    """Reject a torn menu. Preserve unfamiliar entries and isolate damage to earlier entries."""
+    if menu is None:
+        return "it is missing"
+    if not menu or b"\0" in menu:
+        return "it is empty or holds zero bytes where text should be"
+    if not menu.endswith(b"\n"):
+        return "its last line is cut short"
+    titles, fields = (), {}
+    sections = [(titles, fields)]
+    for raw in menu.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(b"#"):
+            continue
+        if line.startswith(b"/"):
+            title = line.lstrip(b"/")
+            depth = len(line) - len(title)
+            title = title.lstrip(b"+").strip()
+            if depth > len(titles) + 1 or not title:
+                return "an entry heading is incomplete"
+            titles = titles[:depth - 1] + (title,)
+            fields = {}
+            sections.append((titles, fields))
+            continue
+        key, sep, value = line.partition(b":")
+        if not sep:
+            return "a menu line is incomplete"
+        key = key.strip().lower()
+        fields.setdefault(key, []).append(value.strip())
+
+    if len(sections) == 1:
+        return "it has no entries"
+    linux_count = sum(b"linux" in fields.get(b"protocol", []) for _, fields in sections[1:])
+    for index, (titles, fields) in enumerate(sections):
+        protocol = fields.get(b"protocol", [b""])[0]
+        last = index == len(sections) - 1
+        problem = None
+        if not titles:
+            files = fields.get(b"wallpaper", []) + fields.get(b"term_font", []) + fields.get(b"global_dtb", [])
+        elif not last and len(sections[index + 1][0]) > len(titles):
+            continue  # Group headings, including individual snapshot dates.
+        elif not protocol:
+            if last:
+                return "its last entry is incomplete"
+            files = []
+            problem = "missing boot protocol"
+        elif protocol == b"linux":
+            kernels = fields.get(b"path", []) + fields.get(b"kernel_path", [])
+            modules = fields.get(b"module_path", [])
+            commands = fields.get(b"cmdline", []) + fields.get(b"kernel_cmdline", [])
+            files = kernels + modules + fields.get(b"dtb_path", [])
+            if len(fields[b"protocol"]) != 1 or len(kernels) != 1 or not modules or not any(commands):
+                problem = "a Linux entry is missing its kernel, initramfs or command line"
+            elif not all(reference(value) for value in files):
+                problem = "a Linux entry needs boot partition paths with complete checksums"
+            if problem and (last or linux_count == 1):
+                return problem
+        elif protocol in (b"efi", b"uefi", b"efi_chainload"):
+            files = fields.get(b"path", []) + fields.get(b"image_path", [])
+        elif protocol in (b"limine", b"multiboot", b"multiboot1", b"multiboot2"):
+            files = fields.get(b"path", []) + fields.get(b"kernel_path", [])
+            if files:
+                files += fields.get(b"module_path", [])
+        else:
+            continue  # Unknown protocols are preserved, but cannot prove this PC will start.
+        if entries is not None:
+            entries.append((titles, protocol, files, problem))
+    return None
+
+
+@dataclass
+class MenuStatus:
+    problem: str | None = None
+    normal: bool = False
+    usable: bool = False
+    warnings: list[str] = field(default_factory=list)
+
+    def normal_problem(self):
+        if self.problem or self.normal:
+            return self.problem
+        return "The normal Linux entry needs repair."
+
+
+class Machine:
+    def __init__(self, root="/"):
+        self.root = Path(root)
+        self.esp = self.root / "boot"
+        self.state = self.root / "var/lib/bros-secureboot"
+        self.menu = self.esp / "limine.conf"
+        self.kept = self.esp / "limine.conf.good"
+        self.package = self.root / "usr/share/limine/BOOTX64.EFI"
+        self.stamp = self.state / "published.json"
+
+    def inside(self, path):
+        return "/" + str(Path(path).relative_to(self.root))
+
+    def run(self, *command, **options):
+        """Run a tool from the installed system, also when started from a USB stick."""
+        if self.root != Path("/"):
+            command = ("chroot", str(self.root), *command)
+        return subprocess.run(command, check=True, **options)
+
+    def require(self):
+        if os.geteuid() != 0:
+            raise Refused("This needs administrator rights.")
+        for name in ("machine.key", "machine.pem", "vendor/shimx64.efi.signed", "vendor/mmx64.efi.signed"):
+            if not (self.state / name).is_file():
+                raise NotOurs(f"not a BrOS signed installation ({self.state / name} is missing); nothing to do")
+        # On USB use the verifier from the trusted live image, never the target.
+        here = Path(__file__).resolve().parent
+        guard = next((p for p in (here / "boot_identity.py", here.parent / "boot_identity.py",
+                                 here / "../../../core/lib/boot_identity.py",
+                                 Path("/usr/local/lib/hyprbro/boot_identity.py")) if p.is_file()), None)
+        if guard is None or subprocess.run(["/usr/bin/python3", "-IB", guard, self.root]).returncode:
+            raise Refused("Cannot confirm the BrOS startup partition.")
+        kind = subprocess.run(["findmnt", "-nro", "FSTYPE", "-M", str(self.esp)], capture_output=True, text=True).stdout.strip()
+        if kind != "vfat":
+            raise Refused(f"{self.esp} is not a mounted FAT boot partition.")
+
+    def loaders(self):
+        return {slot: read(self.esp / slot / "grubx64.efi") for slot, _ in SLOTS}
+
+    def loader_version(self):
+        """The Limine release the installed loader package provides, for the loader's SBAT record.
+
+        Asked of the role helper, which reads the installed system's package database, because the
+        loader may come from the stock `limine` package or from the house `bros-limine`. Without
+        an answer nothing is signed: a loader with a malformed SBAT record must never be published.
+        """
+        here = Path(__file__).resolve().parent
+        helper = next((path for path in (here / "roles.py", here.parents[2] / "core/lib/roles.py")
+                       if path.is_file()), None)
+        if helper is None:
+            raise Refused(f"The BrOS role helper (roles.py) is missing beside {here}. Nothing was signed.")
+        loader = importlib.machinery.SourceFileLoader("bros_roles", str(helper))
+        roles = importlib.util.module_from_spec(importlib.util.spec_from_loader("bros_roles", loader))
+        loader.exec_module(roles)
+        provider = roles.provider("bootloader", root=self.root)
+        version = "" if provider is None else str(provider.provided).strip()
+        if not re.fullmatch(r"[0-9][0-9A-Za-z.:+~_-]*", version):
+            found = "no installed package provides it" if provider is None else f"{provider.name} gives {version!r}"
+            raise Refused(f"The installed Limine loader's version could not be read ({found}). Nothing was signed.")
+        return version
+
+    def build_loader(self, checksum):
+        """Enroll the menu checksum into the packaged Limine and sign it with this machine's key."""
+        return self.assemble(checksum, self.loader_version())
+
+    def assemble(self, checksum, version):
+        work_parent = self.root / ("run" if self.root == Path("/") else "var/tmp")
+        work = Path(tempfile.mkdtemp(prefix="bros-sign.", dir=work_parent))
+        try:
+            os.chmod(work, 0o700)
+            raw = work / "limine.efi"
+            shutil.copyfile(self.package, raw)
+            headers = self.run("objdump", "-h", self.inside(raw), capture_output=True, text=True).stdout
+            if not re.search(r"\s\.sbat\s", headers):
+                (work / "sbat.csv").write_text(
+                    "sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\n"
+                    f"limine,1,Limine,limine,{version},https://github.com/Limine-Bootloader/Limine\n"
+                    f"limine.bros,1,BrOS,limine,{version},BrOS installer\n")
+                private = self.run("objdump", "-p", self.inside(raw), capture_output=True, text=True).stdout
+                base = int(re.search(r"^ImageBase\s+(\S+)", private, re.M)[1], 16)
+                size = int(re.search(r"^SizeOfImage\s+(\S+)", private, re.M)[1], 16)
+                self.run("objcopy", "--add-section", f".sbat={self.inside(work / 'sbat.csv')}",
+                         "--change-section-vma", f".sbat={base + size:#x}",
+                         "--set-section-flags", ".sbat=contents,alloc,load,readonly,data",
+                         self.inside(raw), self.inside(work / "limine-sbat.efi"))
+                os.replace(work / "limine-sbat.efi", raw)
+            raw.write_bytes(enroll(raw.read_bytes(), checksum))
+            signed = work / "grubx64.efi"
+            self.run("/usr/lib/systemd/systemd-sbsign", "sign",
+                     f"--certificate={self.inside(self.state / 'machine.pem')}",
+                     f"--private-key={self.inside(self.state / 'machine.key')}",
+                     f"--output={self.inside(signed)}", self.inside(raw),
+                     stdout=subprocess.DEVNULL)
+            data = signed.read_bytes()
+            if enrolled(data) != checksum:
+                raise Refused("The signed loader does not carry the menu checksum.")
+            return data
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    def inspect_menu(self, menu, flush=False):
+        entries = []
+        status = MenuStatus(valid_menu(menu, entries))
+        if status.problem:
+            return status
+        # Snapshot entries often share images. Hash each path once per inspection,
+        # never trusting FAT timestamps across inspections.
+        digests = {}
+        for titles, protocol, files, problem in entries:
+            label = " / ".join(map(os.fsdecode, titles)) or "menu artwork"
+            if problem:
+                status.warnings.append(f"{label}: {problem}")
+                continue
+            good = bool(files)
+            for value in files:
+                ref = reference(value)
+                if not ref:
+                    status.warnings.append(f"{label}: cannot verify {os.fsdecode(value)}")
+                    good = False
+                    continue
+                path, digest = ref
+                file = self.esp / os.fsdecode(path)
+                if path not in digests:
+                    digests[path] = file_digest(file, flush)
+                if digests[path] != digest.decode():
+                    reason = "is missing" if digests[path] is None else "does not match its checksum"
+                    status.warnings.append(f"{label}: {file} {reason}")
+                    good = False
+            if good and titles:
+                status.usable = True
+                if protocol == b"linux" and all(title.lower() != b"snapshots" for title in titles[:-1]):
+                    status.normal = True
+        return status
+
+    def report(self):
+        menu, kept = read(self.menu), read(self.kept)
+        live = self.inspect_menu(menu)
+        fallback = None
+        result = {"menu": None if menu is None else b2(menu)[:16],
+                  "menu_problem": live.normal_problem(), "warnings": live.warnings.copy(),
+                  "kept": None if kept is None else b2(kept)[:16], "slots": {}, "starts": True}
+        for slot, loader in self.loaders().items():
+            want = enrolled(loader)
+            if loader is None:
+                verdict = "no loader"
+            elif want is None:
+                verdict = "loader trusts no menu"
+            elif menu is not None and b2(menu) == want:
+                verdict = "starts from the menu" if live.normal else live.normal_problem()
+            elif kept is not None and b2(kept) == want:
+                if supports_kept_copy(loader):
+                    if fallback is None:
+                        fallback = self.inspect_menu(kept)
+                        result["warnings"].extend("kept copy: " + warning for warning in fallback.warnings)
+                    verdict = "starts from the kept copy" if fallback.normal else fallback.normal_problem()
+                else:
+                    verdict = ("The PC will not start by itself from this loader. The menu does not match "
+                               "and this loader cannot use the kept copy.")
+            else:
+                verdict = "cannot start: no menu on the disk matches this loader"
+            result["slots"][slot] = {"trusts": None if want is None else want[:16], "verdict": verdict}
+            result["starts"] &= verdict.startswith("starts")
+        result["settled"] = (live.normal and kept == menu
+                             and all(row["verdict"] == "starts from the menu" for row in result["slots"].values()))
+        return result
+
+    def settle(self):
+        self.require()
+        with open(self.root / "run/bros-secureboot.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return self._settle()
+
+    def usable_menu(self, trusted):
+        """Prefer a normal start. Keep the live menu as a last resort if it offers recovery."""
+        kept = read(self.kept)
+        kept_name = "the kept copy" + (", which a loader still trusts" if kept and b2(kept) in trusted else "")
+        choices = [(self.menu, "the startup menu"), (self.kept, kept_name),
+                   (self.esp / "limine.conf.old", "the snapshot tool's backup"),
+                   (self.esp / "hyprbro/limine.conf.before-dropin", "the menu from before theming")]
+        failure = Refused
+        recovery = None
+        for path, name in choices:
+            data = kept if path == self.kept else read(path)
+            status = self.inspect_menu(data, flush=True)
+            if status.normal:
+                return path, name, data, status
+            if status.problem is None:
+                failure = BadReferences
+            if path == self.menu:
+                if status.usable:
+                    recovery = path, name, data, status
+                else:
+                    say(f"the startup menu cannot be used: {status.normal_problem()}")
+                    for warning in status.warnings:
+                        say(f"warning: {warning}")
+        if recovery:
+            return recovery
+        raise failure("No usable startup menu was found.")
+
+    def _settle(self):
+        status, _ = self._settle_result()
+        return status
+
+    def _settle_result(self):
+        """Return the exit status and whether repair should rebuild the normal entry."""
+        # A previous run may have stopped before a rename, even on a now-current slot.
+        self.stamp.with_suffix(".new").unlink(missing_ok=True)
+        for target in (self.menu, self.kept, self.esp / "BROS-PC.CER"):
+            clear_staging(target)
+        for slot, first in SLOTS:
+            for filename in ("mmx64.efi", first, "grubx64.efi"):
+                clear_staging(self.esp / slot / filename)
+        for _ in range(3):
+            result = self._publish()
+            if result is not None:
+                changed, status, restored = result
+                say("startup menu and loaders agree" + ("" if changed else " (nothing to do)"))
+                for warning in status.warnings:
+                    say(f"warning: {warning}")
+                if not status.normal:
+                    say("The normal Linux entry needs repair. Another entry is available in the startup menu.")
+                exit_status = 1 if status.warnings or not status.normal else 0
+                return exit_status, restored or not status.normal
+        raise Refused("Something else kept changing the startup menu while it was being saved.")
+
+    def _publish(self):
+        """Publish once. Return None if another writer changed the menu."""
+        loaders = self.loaders()
+        trusted = {enrolled(loader) for loader in loaders.values()} - {None}
+        original = read(self.menu)
+        path, name, menu, status = self.usable_menu(trusted)
+        kept = read(self.kept)
+        want = b2(menu)
+        stops.at("settle:menu-read")
+        package = hashlib.sha256(read(self.package) or b"").hexdigest()
+        try:
+            stamp = json.loads(self.stamp.read_text())
+        except (OSError, ValueError):
+            stamp = {}
+        loader = next((data for data in loaders.values()
+                       if enrolled(data) == want and stamp.get("package") == package
+                       and hashlib.sha256(data).hexdigest() == stamp.get("loader")), None)
+        current = loader is not None and stamp.get("menu") == want and all(d == loader for d in loaders.values())
+        changes = []
+        if not current:
+            stale = trusted - {want}
+            if stale and (kept is None or b2(kept) not in stale):
+                say("no kept copy of the previous menu exists for this change; later changes keep one")
+            if loader is None:
+                loader = self.build_loader(want)
+            mok = (self.state / "vendor/mmx64.efi.signed").read_bytes()
+            shim = (self.state / "vendor/shimx64.efi.signed").read_bytes()
+            for slot, first in SLOTS:
+                directory = self.esp / slot
+                changes.extend([(directory / "mmx64.efi", mok, f"{slot}:mok"),
+                                (directory / first, shim, f"{slot}:shim"),
+                                (directory / "grubx64.efi", loader, f"{slot}:loader")])
+            der = read(self.state / "machine.der")
+            if der is not None:
+                changes.append((self.esp / "BROS-PC.CER", der, "certificate"))
+        check_space(self.esp, [(self.menu, menu, "menu-restore"), *changes, (self.kept, menu, "kept")])
+        changed = False
+        if path != self.menu:
+            if read(self.menu) != original:
+                return None
+            say(f"putting back {name}")
+            changed = replace(self.menu, menu, "menu-restore")
+        # The menu itself must be on the disk before any loader is told to trust it.
+        if read_from_disk(self.menu) != menu or read(self.menu) != menu:
+            return None
+        if not current:
+            stops.at("settle:loader-built")
+            for target, data, label in changes:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                changed |= replace(target, data, label)
+        stops.at("settle:loaders-published")
+        # Even if the live menu changed again, keep the bytes both loaders now trust
+        # before starting another pass. Never retire the previous copy on a split pair.
+        if any(data != loader for data in self.loaders().values()):
+            raise Refused("A loader changed during publication. The kept copy was left alone.")
+        changed |= replace(self.kept, menu, "kept")
+        if not current:
+            temporary = self.stamp.with_suffix(".new")
+            try:
+                temporary.write_text(json.dumps({"package": package, "menu": want,
+                                                 "loader": hashlib.sha256(loader).hexdigest()}))
+                os.replace(temporary, self.stamp)
+            finally:
+                temporary.unlink(missing_ok=True)
+        if read(self.kept) != menu or any(data != loader for data in self.loaders().values()):
+            raise Refused("The saved menu or a loader changed while it was being checked.")
+        return (changed, status, path != self.menu) if read(self.menu) == menu else None
+
+    def repair(self):
+        self.require()
+        with open(self.root / "run/bros-secureboot.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                status, rebuild = self._settle_result()
+                if not rebuild:
+                    return status
+            except BadReferences:
+                pass
+        # Rebuild the startup files the way a kernel update does, then settle again.
+        say("rebuilding the startup files so the main entry matches them (about a minute)")
+        binds = []
+        try:
+            if self.root != Path("/"):
+                for name in ("proc", "sys", "dev", "run"):
+                    target = self.root / name
+                    if not os.path.ismount(target):
+                        subprocess.run(["mount", "--rbind", "--make-rslave", f"/{name}", str(target)], check=True)
+                        binds.append(target)
+            self.run("limine-mkinitcpio")
+        finally:
+            for target in reversed(binds):
+                subprocess.run(["umount", "-R", str(target)], check=False)
+        with open(self.root / "run/bros-secureboot.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return self._settle()
+
+
+def find_installation():
+    """From a USB stick: find the installed BrOS on this computer's disks and mount it.
+
+    Returns the mount point and a function that unmounts everything again. An encrypted
+    disk asks for its password through cryptsetup, on the terminal.
+    """
+    if os.geteuid() != 0:
+        raise Refused("This needs administrator rights. Put `sudo` in front of the command.")
+    own = subprocess.run(["findmnt", "-nro", "SOURCE", "/"], capture_output=True, text=True).stdout.strip().split("[")[0]
+    undo = []
+
+    def cleanup():
+        for command in reversed(undo):
+            subprocess.run(command, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def devices(kind):
+        listing = subprocess.run(["lsblk", "-rnpo", "NAME,FSTYPE"], capture_output=True, text=True, check=True).stdout
+        return [line.split()[0] for line in listing.splitlines() if line.split()[1:] == [kind]]
+
+    for number, device in enumerate(devices("crypto_LUKS")):
+        name = f"bros-repair-{number}"
+        if not Path("/dev/mapper", name).exists():
+            say(f"{device} is encrypted. Type the disk password you use when this computer starts.")
+            if subprocess.run(["cryptsetup", "open", device, name]).returncode == 0:
+                undo.append(["cryptsetup", "close", name])
+    mount = Path(tempfile.mkdtemp(prefix="bros-repair."))
+    found = []
+    for device in devices("btrfs"):
+        if device == own:
+            continue
+        if subprocess.run(["mount", "-o", "subvol=@", device, str(mount)], capture_output=True).returncode != 0:
+            continue
+        if (mount / "var/lib/bros-secureboot/machine.key").is_file() and (mount / "etc/fstab").is_file():
+            found.append(device)
+        subprocess.run(["umount", str(mount)], check=True)
+    if len(found) != 1:
+        cleanup()
+        raise Refused("No installed BrOS was found on this computer's disks." if not found else
+                      "More than one installed BrOS was found: " + ", ".join(found) + ". Use --root on the one you mean.")
+    subprocess.run(["mount", "-o", "subvol=@", found[0], str(mount)], check=True)
+    undo.append(["umount", str(mount)])
+    boot = None
+    for line in (mount / "etc/fstab").read_text().splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and not line.lstrip().startswith("#") and fields[1] == "/boot" and fields[2] == "vfat":
+            boot = fields[0]
+    if boot is None:
+        cleanup()
+        raise Refused("The installed BrOS does not say where its boot partition is.")
+    if subprocess.run(["mount", boot, str(mount / "boot")]).returncode != 0:
+        cleanup()
+        raise Refused(f"The boot partition ({boot}) could not be mounted.")
+    undo.append(["umount", str(mount / "boot")])
+    say(f"found BrOS on {found[0]}")
+    return mount, cleanup
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("settle", "check", "repair"))
+    parser.add_argument("--root", default="/", help="the installed system, when run from other media")
+    parser.add_argument("--find", action="store_true",
+                        help="with repair, from a USB stick: find and mount the installed BrOS first")
+    parser.add_argument("--json", action="store_true")
+    arguments = parser.parse_args()
+    cleanup = None
+    try:
+        if arguments.find:
+            if arguments.command != "repair" or arguments.root != "/":
+                raise Refused("--find goes with repair, without --root.")
+            arguments.root, cleanup = find_installation()
+    except Refused as refusal:
+        print(f"boot-commit: {refusal}", file=sys.stderr)
+        return 100
+    try:
+        return run(arguments)
+    finally:
+        if cleanup is not None:
+            os.sync()
+            cleanup()
+
+
+def run(arguments):
+    machine = Machine(arguments.root)
+    try:
+        if arguments.command == "check":
+            report = machine.report()
+            if arguments.json:
+                print(json.dumps(report, indent=1))
+            else:
+                for slot, row in report["slots"].items():
+                    say(f"{slot}: {row['verdict']}")
+                if report["menu_problem"]:
+                    say(f"startup menu: {report['menu_problem']}")
+                for warning in report["warnings"]:
+                    say(f"warning: {warning}")
+                if report["starts"] and not report["settled"]:
+                    say("an earlier change was interrupted; the next change finishes it")
+            return 0 if report["starts"] else 2
+        if arguments.command == "repair":
+            status = machine.repair()
+            report = machine.report()
+            if report["starts"]:
+                say("BrOS can start again. Take out the USB stick and restart the computer.")
+            return status if report["starts"] else 100
+        return machine.settle()
+    except NotOurs as reason:
+        say(str(reason))
+        return 0
+    except Refused as refusal:
+        print(f"boot-commit: {refusal}", file=sys.stderr)
+        return 100
+    except OSError as error:
+        print(f"boot-commit: {error}. No startup file was left half-written.", file=sys.stderr)
+        return 100
+    except subprocess.CalledProcessError as error:
+        print(f"boot-commit: {error.cmd[0]} failed ({error.returncode}). The boot partition files a loader reads "
+              "were not left half-written.", file=sys.stderr)
+        return 100
+
+
+if __name__ == "__main__":
+    sys.exit(main())

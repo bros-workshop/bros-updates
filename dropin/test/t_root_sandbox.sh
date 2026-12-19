@@ -16,7 +16,7 @@ here=$(dirname "$(readlink -f "$0")")
 dropin=$(dirname "$here")
 W=${1:-${TMPDIR:-/var/tmp}/dropin-root-sandbox}
 mkdir -p "$W"; W=$(readlink -f "$W")
-rm -rf "$W/root"; mkdir -p "$W/root"/{boot,etc_plymouth,plythemes,sddmthemes,sddmconf,systemd,varlib,tmp,vartmp,shim,home}
+rm -rf "$W/root"; mkdir -p "$W/root"/{boot,etc_plymouth,plythemes,sddmthemes,sddmconf,systemd,lib,varlib,tmp,vartmp,shim,home}
 R=$W/root
 mid=0123456789abcdef0123456789abcdef
 printf '%s\n' "$mid" > "$R/machine-id"
@@ -84,7 +84,7 @@ box() {
         --ro-bind / / --dev /dev --proc /proc --tmpfs /run --ro-bind "$R/machine-id" /etc/machine-id \
         --bind "$R/boot" /boot --bind "$R/etc_plymouth" /etc/plymouth \
         --bind "$R/plythemes" /usr/share/plymouth/themes --bind "$R/sddmthemes" /usr/share/sddm/themes \
-        --bind "$R/sddmconf" /etc/sddm.conf.d --bind "$R/systemd" /etc/systemd/system \
+        --bind "$R/sddmconf" /etc/sddm.conf.d --bind "$R/systemd" /etc/systemd/system --bind "$R/lib" /usr/lib/hyprbro \
         --ro-bind "$R/shim/mount.nfs" /usr/bin/mount.nfs --ro-bind "$R/shim/cp-wrapper" /usr/bin/cp \
         --bind "$R/tmp" /tmp --bind "$R/vartmp" /var/tmp --bind "$W" "$W" \
         --setenv DROPIN_VARLIB "$R/varlib/hyprbro/dropin" --setenv DROPIN_BACKUP "$R/varlib/hyprbro/backup/dropin" \
@@ -114,6 +114,8 @@ grep -q '^term_background: ff' "$R/boot/limine.conf" && ok "terminal background 
 python3 "$dropin/lib/limineconf.py" check "$R/boot/limine.conf" > "$W/check.json" && ok "limine.conf parses" || bad "limine.conf check"
 grep -c '"/' "$W/check.json" | xargs -I{} echo "     entries now: {}"
 [ -f "$R/sddmconf/zz-hyprbro-dropin.conf" ] && ok "sddm conf written" || bad "sddm conf"
+[ -x "$R/lib/bros-signin" ] && cmp -s "$R/lib/bros-signin" "$dropin/lib/bros_signin.py" &&
+    ok "sign-in helper installed" || bad "sign-in helper"
 [ -d "$R/sddmthemes/hyprbro" ] && ok "sddm theme installed" || bad "sddm theme"
 [ -f "$R/varlib/hyprbro/backup/dropin/original/plymouthd.conf" ] && ok "original plymouthd.conf saved" || bad "original plymouthd.conf"
 [ -f "$R/varlib/hyprbro/backup/dropin/original/limine.conf" ] && ok "original limine.conf saved" || bad "original limine.conf"

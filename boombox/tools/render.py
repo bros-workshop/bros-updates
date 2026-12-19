@@ -14,25 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from events import CHIMES, EVENTS, MEDLEY, PACKS, RECORDED_PACKS, WELCOME_CHIMES
 from tools.art import cover
-from tools.scores import SCORES
-from tools.voices import RATE, fade, instrument, noise, sine
+from tools.desktop_synth import synth as desktop_synth
+from tools.voices import RATE, fade, instrument, noise
 
-# Seconds, starting pitch, ending pitch, and number of accents.
-ARCADE = {
-    "lock": (.24, 540, 120, 1), "unlock": (.33, 200, 720, 2),
-    "login": (.49, 270, 690, 3), "power-menu": (.16, 260, 430, 1),
-    "shutdown": (.45, 410, 75, 3), "reboot": (.39, 200, 590, 3),
-    "sleep": (.30, 350, 125, 2), "deck": (.35, 390, 660, 2),
-    "kickflip": (.23, 180, 490, 2), "window-open": (.11, 400, 620, 1),
-    "window-close": (.12, 510, 230, 1), "notification": (.22, 600, 840, 2),
-    "volume-tick": (.085, 490, 490, 1), "screenshot": (.14, 700, 420, 2),
-    "charger-in": (.23, 360, 690, 2), "charger-out": (.19, 610, 340, 2),
-    "low-battery": (.34, 360, 295, 3), "send-level": (.20, 330, 510, 2),
-    "usb-in": (.15, 440, 690, 2), "usb-out": (.15, 670, 380, 2),
-    "denied": (.21, 245, 181, 2),
-    "logout": (.64, 620, 173, 4), "workspace": (.109, 255, 384, 1),
-    "update-available": (.45, 525, 785, 4),
-}
 COLORS = {
     "glass": "#45f9f0", "arcade": "#fb6de5", "crt": "#b3ff66", "skate": "#ffa760",
     "lofi": "#ffbb74", "jazz": "#e5c86c", "kalimba": "#65ffa9", "club": "#f35383",
@@ -86,55 +70,7 @@ def arrangement(pack, event, score):
 
 
 def synth(pack, event):
-    if pack == "arcade":
-        return arcade(event)
-    return arrangement(pack, event, parse_score(SCORES[pack])[event])
-
-
-def arcade(event):
-    if event == "welcome":
-        return arcade_welcome()
-    length, start, end, accents = ARCADE[event]
-    t = np.arange(round(length * RATE)) / RATE
-    ramp = t / length
-    beat = length / (accents + .65)
-    age = t - np.minimum(np.floor(t / beat), accents - 1) * beat
-    tap = (1 - np.exp(-age / .004)) * np.exp(-age / (beat * .35))
-    step = np.minimum(np.floor(ramp * (4 + accents)) / (3 + accents), 1)
-    phase = np.cumsum(start * (end / start) ** step) / RATE
-    out = tap * (sine(phase) + .27 * sine(phase * 3)
-                 + .10 * sine(phase * 5) + .16 * sine(phase * 2))
-    out *= np.minimum(t / .003, 1) * np.minimum((t[-1] - t) / .014, 1)
-    return standardize(out, -31 if event in QUIET else -22)
-
-
-def arcade_welcome():
-    """A warm-up, a syncopated lift, and a chord that settles into the hum."""
-    length = 4.2
-    t = np.arange(round(RATE * length)) / RATE
-    rng = np.random.default_rng(1886)
-    hz = np.fft.rfftfreq(len(t), 1 / RATE)
-    noise = np.fft.irfft(np.fft.rfft(rng.standard_normal(len(t))) *
-                         (hz / 920) / (1 + (hz / 920) ** 2) / (1 + (hz / 3800) ** 4), n=len(t))
-    out = .018 * noise * (1 - np.exp(-t / .22)) * np.exp(-t / .85)
-    sweep = np.cumsum(68 + 80 * (1 - np.exp(-t / .56))) / RATE
-    out += (.18 * sine(sweep) + .08 * sine(2 * sweep)) * (1 - np.exp(-t / .32)) * np.exp(-t / 1.65)
-    notes = [
-        (.34, 254, .50, .34), (.82, 339, .47, .42),
-        (1.10, 452, .44, .39), (1.57, 507, .61, .50), (1.88, 402, .53, .38),
-        (2.21, 169.5, .94, .49), (2.24, 254, .88, .31), (2.29, 339, .79, .35),
-        (2.36, 507, .66, .30), (2.64, 678, .62, .14),
-    ]
-    for i, (start, pitch, decay, gain) in enumerate(notes):
-        age = np.maximum(t - start, 0)
-        attack = .050 if i == 0 else .027
-        env = (1 - np.exp(-age / attack)) ** 2 * np.exp(-age / decay)
-        phi = age * pitch
-        phi += (1 - np.exp(-age / .044)) * .48
-        voice = .94 * sine(phi) + .26 * sine(3 * phi) + .12 * sine(5 * phi)
-        out += gain * env * voice
-    fade = np.minimum(t / .18, 1) * np.minimum((t[-1] - t) / .48, 1)
-    return standardize(out * fade, target=-20)
+    return desktop_synth(pack, event, gated_loudness, true_peak)
 
 
 def gated_loudness(out):

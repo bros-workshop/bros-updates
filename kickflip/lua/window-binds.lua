@@ -1,30 +1,14 @@
--- Adopted configs may have the original monitor-only actions. Replace them
--- explicitly before the user's local overlay loads.
+-- Kickflip's versions of the base config's carry keys. Each bind names the same action as the base bind
+-- (window.carry.left, window.carry_workspace.right, window.to_monitor.1 ...), so the shortcut registry replaces that
+-- entry: one row in the Shortcuts overlay, one live bind, and a remap or "turn off" made there carries over to these.
+-- No registry poking: binding the action again is the whole take-over. The one exception is an adopted
+-- configuration: it keeps its own, older registry (core/hooks/install does not replace config/ then), which cannot
+-- replace by slot, so there the key is unbound first, as before. (A config adopted from elsewhere also has its own
+-- binds on these keys with no action names; a current registry gives Kickflip's keys the win over those.)
 do
-    local registry = HyprShortcuts
-    local raw = hl.__shortcuts_raw
-
-    local function replace(entry, dispatcher, description)
-        if entry.kb then entry.kb:remove() end
-        entry.opts.description = entry.opts.description or entry.opts.desc or description
-        entry.dispatcher, entry.is_function, entry.action = dispatcher, true, nil
-        entry.kb = not entry.disabled and raw.bind(entry.effective, dispatcher, entry.opts) or nil
-    end
-
-    local function install(chord, dispatcher, description)
-        hl.unbind(chord)
-        local entry = registry and raw and registry.by_id and registry.by_id[chord:lower()]
-        if entry then
-            local previous = entry.dispatcher
-            replace(entry, dispatcher, description)
-            for _, alias in ipairs(registry.binds) do
-                if alias.added and alias.target == entry.id and alias.dispatcher == previous then
-                    replace(alias, dispatcher, description)
-                end
-            end
-        else
-            hl.bind(chord, dispatcher, { description = description })
-        end
+    local function install(action, chord, dispatcher, description)
+        if not (rawget(_G, "HyprShortcuts") and HyprShortcuts.replaces_slots) then hl.unbind(chord) end
+        hl.bind(chord, dispatcher, { description = description, action = action })
     end
 
     for _, direction in ipairs({ { "Left", "l", "m-1" }, { "Right", "r", "m+1" } }) do
@@ -33,6 +17,7 @@ do
         local toWorkspace = hl.dsp.window.move({ workspace = workspace, follow = true })
         for _, workspaceOnly in ipairs({ false, true }) do
             local chord = "SUPER + " .. (workspaceOnly and "CONTROL + " or "") .. "SHIFT + " .. key
+            local action = (workspaceOnly and "window.carry_workspace." or "window.carry.") .. key:lower()
             local description = workspaceOnly and "Carry window to the adjacent workspace" or
                 "Carry window " .. key:lower() .. " to monitor or workspace"
             local dispatcher = function()
@@ -42,7 +27,7 @@ do
                 return hl.dispatch(toWorkspace)
             end
 
-            install(chord, dispatcher, description)
+            install(action, chord, dispatcher, description)
         end
     end
 
@@ -51,7 +36,7 @@ do
     for n = 1, 3 do
         local chord = "SUPER + SHIFT + code:" .. (9 + n)
         local toWorkspace = hl.dsp.window.move({ workspace = "m~" .. n, follow = true })
-        install(chord, function()
+        install("window.to_monitor." .. n, chord, function()
             local name = _G["MONITOR" .. n]
             if type(name) == "string" and name ~= "" and hl.get_monitor(name) then
                 return hl.dispatch(hl.dsp.window.move({ monitor = name }))

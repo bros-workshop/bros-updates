@@ -2,7 +2,7 @@
 . "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # t_keyframe_stages.sh [WORKDIR]: every stage hands over on the same picture, the shared keyframe (ring +
 # bloom + "BrOS", tools/keyframe.py). Compares, at 1920x1080 in the house palette:
-#   splash   the frame Plymouth retains for the greeter (plyshot, real engine, `hyprbro:handover` message)
+#   splash   the final ring before Plymouth quits (plyshot, real engine, `hyprbro:handover` message)
 #   entrance its first frame (offscreen self-test with the wordmark PGM hooks/deck would write)
 #   greeter  its first frame (NESTED=1: sddm-greeter-qt6 --test-mode in nested Hyprland, the keyframe held,
 #            the idle pointer hidden)
@@ -25,7 +25,7 @@ bad() { echo "FAIL $*"; fails=$((fails + 1)); }
 
 run python3 "$dropin/tools/keyframe.py" 1920x1080 "$W/ref.png" >/dev/null || { bad "reference"; exit 1; }
 
-# splash: the real engine, the handover message, the last frame = what --retain-splash leaves on screen
+# splash: the real engine, the handover message, the final frame before the normal quit
 make -s -C "$dropin/tools/plyshot" >/dev/null
 rm -rf "$W/theme" "$W/ply"
 run python3 "$dropin/plymouth/gen_plymouth.py" "$W/theme" --deck "$W/deck.json" --size 1920x1080 \

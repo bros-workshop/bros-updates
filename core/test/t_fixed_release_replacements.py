@@ -152,6 +152,135 @@ class CompatibleReplacements(unittest.TestCase):
         self.assertEqual(tree(self.root), before)
         self.assertFalse((self.state / "journal.json").exists())
 
+    def test_toolkit_requires_exact_rollback_and_qt_pins(self):
+        version = "6.12.1-1"
+        modules = ["qt6-base", "qt6-declarative", "qt6-svg", "qt6-wayland"]
+        abi = dict.fromkeys(modules + ["qt6-shadertools"], version)
+        lock = self.lock()
+        for module in abi:
+            row = locked_row(module, version)
+            group = "welcome" if module == "qt6-wayland" else "base"
+            lock["groups"][group][module] = row["sha256"]
+            lock["packages"][row["sha256"]] = row
+        lock["groups"]["welcome"]["quickshell"] = "a" * 64
+        receipt = {"stock": {"sha256": "a" * 64}, "abi": abi}
+        fields = {"depend": [f"{m}={version}" for m in modules], "replaces": ["quickshell"],
+                  "makedepend": [f"qt6-shadertools={version}"]}
+        check = partial(TOOLS["check_toolkit"], lock, "bros-quickshell")
+        check(receipt, fields)
+        with self.assertRaisesRegex(ValueError, "rollback"):
+            check(receipt | {"stock": {}}, fields)
+        with self.assertRaisesRegex(ValueError, "replace"):
+            check(receipt, fields | {"replaces": []})
+        with self.assertRaisesRegex(ValueError, "qt6-base"):
+            check(receipt | {"abi": abi | {"qt6-base": "6.12.0-2"}}, fields)
+        with self.assertRaisesRegex(ValueError, "qt6-wayland"):
+            check(receipt, fields | {"depend": fields["depend"][:-1]})
+
+    def test_welcome_quickshell_swap_and_offline_undo(self):
+        version = "0.3.2-1"
+        name = "bros-quickshell"
+        self.install(STOCK, LOCKED)
+        binary = self.install("quickshell", version, path="usr/bin/quickshell")
+        alias = binary.with_name("qs")
+        alias.symlink_to("/usr/bin/quickshell")
+        (self.local / f"quickshell-{version}/files").write_bytes(
+            desc({"FILES": ["usr/bin/qs", "usr/bin/quickshell"]}))
+        shutil.copytree(self.root, self.snapshot, symlinks=True)
+        before = tree(self.local)
+        manifest = self.generation(f"quickshell={version}")
+        lock = self.lock()
+        stock = locked_row("quickshell", version)
+        lock["groups"]["welcome"]["quickshell"] = stock["sha256"]
+        lock["packages"][stock["sha256"]] = stock
+        record(self.stage / "lock.json", lock)
+        manifest["lock"] = TOOLS["pin"](self.stage / "lock.json")
+        manifest["selected"] = self.authorized["selected"] = ["welcome"]
+        record(self.state / "pending.json", self.authorized)
+
+        archive = self.world / f"{name}-{version}-x86_64.pkg.tar.zst"
+        info = (f"pkgname = {name}\npkgver = {version}\narch = x86_64\n"
+                f"provides = quickshell={version}\nconflict = quickshell\nreplaces = quickshell\n")
+        with tarfile.open(archive, "w:zst") as package:
+            for path, contents in ((".PKGINFO", info), ("usr/bin/quickshell", name)):
+                entry = tarfile.TarInfo(path)
+                entry.size = len(contents)
+                package.addfile(entry, io.BytesIO(contents.encode()))
+            link = tarfile.TarInfo("usr/bin/qs")
+            link.type = tarfile.SYMTYPE
+            link.linkname = "/usr/bin/quickshell"
+            package.addfile(link)
+        row = dict(name=name, version=version, arch="x86_64", origin="bros",
+                   filename=archive.name, **TOOLS["pin"](archive))
+        manifest["house_packages"] = {"quickshell": {
+            "package": row, "source": dict(name="source.tar.gz", sha256="b"*64, size=1),
+            "fork_commit": "c"*40, "builder_sha256": "d"*64, "source_date_epoch": 1}}
+        db = self.stage / "bros.db"
+        with tarfile.open(db) as records:
+            rows = {m.name.split("/")[-2]: records.extractfile(m).read() for m in records if m.isfile()}
+        rows[f"{name}-{version}"] = TOOLS["package_desc"](row, TOOLS["payload_metadata"](archive, house=True))
+        db.unlink()
+        TOOLS["write_db"](db, rows)
+        manifest["databases"]["bros"] = TOOLS["pin"](db) | {"cache": []}
+        with patch("fixed_release_apply.write_blob", return_value=archive):
+            journal = self.update(manifest)
+        self.assertEqual(journal["house_packages"], {name: row["sha256"]})
+        self.assertNotIn("quickshell", inventory(journal["after"]))
+        self.assertEqual(binary.read_text(), name)
+        self.assertTrue(recover("12", 1000, root=self.root, state=self.state,
+                                snapshot=lambda *_: self.snapshot, check_processes=lambda: None))
+        self.assertEqual(tree(self.local), before)
+        self.assertEqual(binary.read_text(), "quickshell")
+        self.assertEqual(str(alias.readlink()), "/usr/bin/quickshell")
+
+    def test_loader_swap_to_house_limine_and_offline_undo(self):
+        stock_version, version, name = "12.11.1-1", "12.11.1-2", "bros-limine"
+        self.install(STOCK, LOCKED)
+        loader = self.install("limine", stock_version, path="usr/share/limine/BOOTX64.EFI")
+        shutil.copytree(self.root, self.snapshot, symlinks=True)
+        before = tree(self.local)
+        manifest = self.generation(STOCK)
+        lock = self.lock()
+        stock = locked_row("limine", stock_version)
+        lock["groups"]["base"]["limine"] = stock["sha256"]
+        lock["packages"][stock["sha256"]] = stock
+        record(self.stage / "lock.json", lock)
+        manifest["lock"] = TOOLS["pin"](self.stage / "lock.json")
+
+        archive = self.world / f"{name}-{version}-x86_64.pkg.tar.zst"
+        info = (f"pkgname = {name}\npkgver = {version}\narch = x86_64\n"
+                f"provides = limine={stock_version}\nconflict = limine\nreplaces = limine\n")
+        with tarfile.open(archive, "w:zst") as package:
+            for path, contents in ((".PKGINFO", info), ("usr/share/limine/BOOTX64.EFI", name)):
+                entry = tarfile.TarInfo(path)
+                entry.size = len(contents)
+                package.addfile(entry, io.BytesIO(contents.encode()))
+        row = dict(name=name, version=version, arch="x86_64", origin="bros",
+                   filename=archive.name, **TOOLS["pin"](archive))
+        declaration = {"package": row, "source": dict(name="source.tar.gz", sha256="b"*64, size=1),
+                       "fork_commit": "c"*40, "builder_sha256": "d"*64, "source_date_epoch": 1}
+        db = self.stage / "bros.db"
+        with tarfile.open(db) as records:
+            rows = {m.name.split("/")[-2]: records.extractfile(m).read() for m in records if m.isfile()}
+        rows[f"{name}-{version}"] = TOOLS["package_desc"](row, TOOLS["payload_metadata"](archive, house=True))
+        db.unlink()
+        TOOLS["write_db"](db, rows)
+        manifest["databases"]["bros"] = TOOLS["pin"](db) | {"cache": []}
+        # Only the BrOS loader build may stand in for stock Limine.
+        manifest["house_packages"] = {"limine": declaration | {"package": row | {"name": "bros-loader"}}}
+        self.assert_refused(manifest, ValueError, "house package identity")
+        manifest["house_packages"] = {"limine": declaration}
+        with patch("fixed_release_apply.write_blob", return_value=archive):
+            journal = self.update(manifest)
+        self.assertEqual(journal["house_packages"], {name: row["sha256"]})
+        self.assertIn("limine", journal["removals"])
+        self.assertNotIn("limine", inventory(journal["after"]))
+        self.assertEqual(loader.read_text(), name)
+        self.assertTrue(recover("12", 1000, root=self.root, state=self.state,
+                                snapshot=lambda *_: self.snapshot, check_processes=lambda: None))
+        self.assertEqual(tree(self.local), before)
+        self.assertEqual(loader.read_text(), "limine")
+
     def test_retained_replacement_and_conflicting_extra_through_undo(self):
         provider = self.install(PROVIDER, PROVIDES=[f"{STOCK}={PROVIDED}", "libfixture.so=1-64"],
                                 REPLACES=[f"{STOCK}<2:1.6"])

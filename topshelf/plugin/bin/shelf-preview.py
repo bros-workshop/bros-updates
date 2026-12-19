@@ -16,15 +16,15 @@ MINT, VIOLET, SKY, GOLD = "#74ebcf", "#c09aff", "#8ecbff", "#f6c976"
 RAINBOW = ["#f77083", "#ffac68", "#f2d46f", "#a0da88", "#5bdcca", "#60b6fb", "#a998fa", "#d594eb"]
 HEAT = ["#72e7b1", "#93da8d", "#d0d879", "#ffcf60", "#ffa357", "#fa6c66"]
 METERS = {
-    "cpu": ("CPU", 0.42, "42%"),
-    "gpu": ("GPU", 0.26, "26%"),
-    "ram": ("RAM", 0.63, "4.0 G"),
-    "swap": ("SWP", 0.12, "240 M"),
-    "temp": ("TMP", 0.57, "56°"),
-    "gputemp": ("GTP", 0.41, "42°"),
-    "disk": ("SSD", 0.73, "73%"),
-    "net": ("NET", 0.38, "550K↓"),
-    "watts": ("PWR", 0.32, "10 W"),
+    "cpu": (0.42, "42%"),
+    "gpu": (0.26, "26%"),
+    "ram": (0.63, "4.0 G"),
+    "swap": (0.12, "240 M"),
+    "temp": (0.57, "56°"),
+    "gputemp": (0.41, "42°"),
+    "disk": (0.73, "73%"),
+    "net": (0.38, "550K↓"),
+    "watts": (0.32, "10 W"),
 }
 EVENTS = {
     "volume": "volume",
@@ -43,6 +43,8 @@ OPTIONS = {
     for o in section["options"]
 }
 LAYOUT = {
+    "neon": ('Deck and dots', 'Meters', 'Clock'),
+    "arcade": ('Deck and HP', 'Clock and dots', 'CPU and memory'),
     "cockpit": ("Navigation", "Island", "Meters"),
     "hud": ("System meters", "Workspaces", "I/O meters"),
     "island": ("Workspaces", "Active window", "Clock + meters"),
@@ -66,6 +68,9 @@ def atlas():
 
 
 def native(name):
+    strip = ASSETS / "examples" / (name + "-strip.png")
+    if strip.is_file():
+        return Image.open(strip).convert("RGB")
     sheet, coords = atlas()
     return sheet.crop(coords[name])
 
@@ -218,6 +223,95 @@ class Scene:
                 anchor="mm",
             )
 
+    def clock(self, key, value):
+        self.header(OPTIONS[key]["label"], value_label(key, value))
+        size = {"small": 17, "normal": 22, "large": 27}.get(value, 22)
+        x = {"left": 80, "center": 384, "layout": 688}.get(value, 384)
+        anchor = {80: "lm", 384: "mm", 688: "rm"}[x]
+        self.box((32, 156, 736, 248), "#121729", EDGE, 18)
+        time = "09:42 PM" if value == "12h" else "21:42"
+        text = time if value == "hide" else "Wed 16 Dec  " + time
+        self.text(x, 202, text, size, INK, True, anchor)
+        self.text(384, 321, "Neon glass" if key == "clock_position" else OPTIONS[key]["help"],
+                  17, MUTED, anchor="mm")
+
+    def markers(self, value):
+        self.header("Workspace indicator", value_label("workspaces", value))
+        self.box((32, 138, 736, 292), "#16182a")
+        for i in range(5):
+            x, selected = 188 + i*98, i == 2
+            if value == "numbers":
+                if selected:
+                    self.box((x-39, 177, x+39, 253), "#234149", None, 14)
+                self.text(x, 215, i+1, 36, MINT if selected else MUTED, True, "mm")
+            else:
+                w = 38 if selected else 18
+                self.box((x-w, 205, x+w, 225), MINT if selected else EDGE, None, 10)
+        self.text(384, 348, "Workspace 3 is active", 18, MUTED, anchor="mm")
+
+    def slashes(self, key):
+        self.header(OPTIONS[key]["label"], "Slashes")
+        rows = [("Processor", 42), ("Memory", 78)] if key == "meter_style" else [("Battery", 84)]
+        for i, (name, percent) in enumerate(rows):
+            y = (150 + 142*i) if len(rows) == 2 else 218
+            self.box((32, y-59, 736, y+59), "#16182a")
+            self.text(62, y, name, 20, bold=True)
+            self.text(700, y, f"{percent}%", 24, anchor="rm")
+            width, height = 75, 48
+            lean = round(width*.29)
+            for j, color in enumerate(RAINBOW[::2] + [RAINBOW[-1]]):
+                x = 208 + width*j
+                vertices = [(x+lean, y-height//2), (x+width, y-height//2),
+                            (x+width-lean, y+height//2), (x, y+height//2)]
+                self.d.polygon(vertices, fill=color if j < round(percent/20) else None, outline=color, width=4)
+        self.text(384, 388, "Each step represents 20%.", 17, MUTED, anchor="mm")
+
+    def pills(self, key, value):
+        self.header(OPTIONS[key]["label"], value_label(key, value))
+        strip = native(f"pill_finish-{value}")
+        self.image(strip.crop((105, 0, 299, 53)), (132, 97, 636, 211))
+        self.image(strip.crop((0, 0, 105, 53)), (48, 230, 266, 340))
+        self.image(strip.crop((299, 0, strip.width, 53)), (278, 230, 720, 340))
+        caption = {
+            "clear": "A fine glass rim with a glimpse of your wallpaper.",
+            "prism": "A brighter rim with warm and cool reflections.",
+            "crystal": "Thick glass with the strongest shine and color.",
+            "matte": "Flat pills without reflections or shine.",
+        }
+        self.text(32, 390, caption[value], 17, MUTED)
+
+    def shape(self, key, value):
+        option = OPTIONS[key]
+        self.header(option["label"], value_label(key, value) + option.get("unit", ""))
+        sample = dict(placement="floating", side_margin=14, top_margin=12, corners="round",
+                      opacity=72, trim="line")
+        sample[key] = value
+        floating = sample["placement"] == "floating"
+        left = 32 + sample["side_margin"] * 2
+        top = 88 + (sample["top_margin"] * 2 if floating else 0)
+        right, bottom = 768 - left, top + 76
+        self.d.rectangle((32, 88, 736, 356), fill="#475b85")
+        for i, color in enumerate(("#7567a0", "#55508a", "#3d3869", "#262f56")):
+            self.d.polygon([(32, 310 + i*14), (405, 89 + i*56), (736, 205 + i*42),
+                            (736, 356), (32, 356)], fill=color)
+        overlay = Image.new("RGBA", SIZE)
+        pen = ImageDraw.Draw(overlay)
+        edge = {"line": MUTED, "neon": MINT, "none": None}[sample["trim"]]
+        ink = dict(fill=(12, 15, 37, round(sample["opacity"] * 2.55)), outline=edge,
+                   width=3 if sample["trim"] == "neon" else 1)
+        if sample["corners"] == "cut":
+            a = 20 if floating else 0
+            pen.polygon([(left+a, top), (right-a, top), (right, top+a), (right, bottom-20),
+                         (right-20, bottom), (left+20, bottom), (left, bottom-20), (left, top+a)], **ink)
+        else:
+            pen.rounded_rectangle((left, top, right, bottom), radius=28 if sample["corners"] == "round" else 0,
+                                  corners=(floating, floating, True, True), **ink)
+        self.im.paste(overlay, mask=overlay)
+        self.text(left+28, top+38, "SHELF", 20, MINT, True)
+        self.text(384, top+38, "10:42", 30, bold=True, anchor="mm")
+        self.led(right-144, top+27, 112, .7, h=22)
+        self.text(32, 390, option["help"], 17, MUTED)
+
     def layout(self, key, value):
         profile = value if key == "profile" else "hud" if value else "cockpit"
         self.header(OPTIONS[key]["label"], value_label(key, value))
@@ -242,7 +336,7 @@ class Scene:
             area = ((0, 350), (620, 980), (1250, 1600))[i]
             if key == "rack_split" and value and i == 0:
                 area = (150, 445)
-            self.image(bar.crop((area[0], 0, area[1], 40)), (x + 9, 256, x + 219, 326))
+            self.image(bar.crop((area[0], 0, area[1], bar.height)), (x + 9, 256, x + 219, 326))
             self.d.line((x + 15, 360, x + 213, 360), fill=(SKY, VIOLET, MINT)[i], width=3)
             self.text(x + 112, 382, ("Start", "Center", "End")[i], 15, MUTED, anchor="mm")
 
@@ -289,12 +383,14 @@ class Scene:
             return
         cols = 3 if len(order) > 3 else 1
         for i, meter in enumerate(order):
-            label, level, readout = METERS[meter]
+            label = value_label("meters", meter)
+            level, readout = METERS[meter]
             x = 40 + (i % cols) * 230
             y = 98 + (i // cols) * 92
             width = 220 if cols > 1 else 688
             self.box((x, y, x + width, y + 76), "#191c2e")
-            self.text(x + 13, y + 22, label, 16, bold=True)
+            size = 12 if cols > 1 and len(label) > 16 else 16
+            self.text(x + 13, y + 22, label, size, bold=True)
             self.text(
                 x + width - 14,
                 y + 22,
@@ -456,7 +552,7 @@ class Scene:
             self.text(
                 384,
                 412,
-                "Volume widget opens Top Shelf" if value else "Volume widget opens Noctalia",
+                "Volume widget opens Top Shelf" if value else "Volume widget opens the desktop panel",
                 14,
                 MUTED,
                 anchor="mm",
@@ -523,7 +619,7 @@ class Scene:
         else:
             start, end = (
                 "Charger",
-                {"auto": "Shell settings", "boombox": "Boombox", "noctalia": "Noctalia"}[value],
+                {"auto": "Shell settings", "boombox": "Boombox", "noctalia": "Built-in sounds"}[value],
             )
             icon, endicon = ("⚡", "♫")
         for x, label, glyph, color in ((60, start, icon, SKY), (449, end, endicon, VIOLET)):
@@ -541,7 +637,7 @@ class Scene:
         elif key == "charger_sound" and value == "auto":
             note = "Uses the shell’s current charger sound setting"
         elif key == "charger_sound":
-            note = "Uses Noctalia’s power sounds"
+            note = "Uses the desktop’s built-in charger sounds"
         else:
             note = (
                 "Power actions pass through Peace Out when available"
@@ -560,7 +656,17 @@ def render(key, value, phase=1):
             raise ValueError(f"Invalid numeric candidate for {key}")
         value = round(value)
     s = Scene()
-    if key == "app_icon_style":
+    if key.startswith("clock_"):
+        s.clock(key, value)
+    elif key == "workspaces" and value in ("dots", "numbers"):
+        s.markers(value)
+    elif key in ("meter_style", "battery_skin") and value == "slashes":
+        s.slashes(key)
+    elif key in ("placement", "side_margin", "top_margin", "corners", "opacity", "trim"):
+        s.shape(key, value)
+    elif key == "pill_finish":
+        s.pills(key, value)
+    elif key == "app_icon_style":
         s.app_icons(value)
     elif key in ("profile", "rack_split"):
         s.layout(key, value)

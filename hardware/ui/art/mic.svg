@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="384" viewBox="0 0 256 192">
+<defs>
+ <linearGradient id="metal"><stop stop-color="#516683"/><stop offset=".11" stop-color="#a8bdd5"/><stop offset=".25" stop-color="#eff8ff"/><stop offset=".49" stop-color="#b0c7df"/><stop offset=".67" stop-color="#7891b3"/><stop offset=".96" stop-color="#3f5878"/><stop offset="1" stop-color="#96afc7"/></linearGradient>
+ <linearGradient id="mesh"><stop stop-color="#16253e"/><stop offset=".22" stop-color="#536880"/><stop offset=".58" stop-color="#394e68"/><stop offset=".94" stop-color="#17253b"/></linearGradient>
+ <linearGradient id="glint"><stop stop-color="#394780"/><stop offset=".3" stop-color="#94deff"/><stop offset="1" stop-color="#7078fa"/></linearGradient>
+ <radialGradient id="shadow"><stop stop-color="#040816"/><stop offset="1" stop-color="#040816" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="128" cy="168" rx="86" ry="17" fill="url(#shadow)"/>
+<path d="M117 127H139V161Q160 161 169 168V174H87V168Q93 161 117 161Z" fill="#12203b" stroke="#061127" stroke-width="2"/>
+<path d="M120 132H136V158Q162 159 168 168H88Q95 159 120 158Z" fill="url(#metal)"/>
+<path d="M89 169H167" stroke="url(#glint)" stroke-width="2"/>
+<path d="M79 73V89C79 153 177 153 177 89V73" fill="none" stroke="#08162d" stroke-width="16" stroke-linecap="round"/>
+<path d="M79 72V89C79 153 177 153 177 89V72" fill="none" stroke="url(#metal)" stroke-width="10" stroke-linecap="round"/>
+<path d="M79 73V89C79 153 177 153 177 89V73" fill="none" stroke="#d2e1f1" stroke-opacity=".56" stroke-width="1.4"/>
+<rect x="93" y="13" width="70" height="109" rx="34" fill="url(#metal)" stroke="#627f9c" stroke-width="1.8"/>
+<rect x="98" y="18" width="60" height="98" rx="29" fill="url(#mesh)" stroke="#293c57" stroke-width="2"/>
+<g fill="none" stroke="#0d192c" stroke-width="4.5" stroke-linecap="round">
+<path d="M116 27H140M109 34H147M106 41H150M105 48H151M105 55H151M105 62H151M105 69H151M105 76H151M105 83H151M106 90H150M109 97H147M115 104H141"/>
+</g>
+<path d="M125 19Q130 14 133 19V114H125Z" fill="url(#metal)"/>
+<path d="M105 85Q128 88 151 85" stroke="url(#glint)" fill="none" stroke-width="2"/>
+<path d="M94 93V45Q94 26 112 17" stroke="#e6f5ff" stroke-width="1.5" fill="none"/>
+</svg>

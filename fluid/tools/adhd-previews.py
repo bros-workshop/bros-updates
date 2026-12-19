@@ -5,17 +5,19 @@
                                                           mp4 (h264) + a still and a six-frame strip each
     adhd-previews.py taper OUTDIR                         one mid-swipe frame at three tapers (0.30, 0.15, 0) side by side
     adhd-previews.py presets                              fluid/previews/adhd-preset-NAME.jpg for every [[preset]]
-    adhd-previews.py studio                               fluid/previews/mouse-adhd.jpg/.webp (Studio's tile, away from the wallpaper's sun)
+    adhd-previews.py studio                               main JPG and GIF plus the presets and choice tiles
     adhd-previews.py snippet                              fluid/patches/adhd-studio.json from fluid/effects/adhd.toml
 
-Each frame is composited like the compositor shows it (fluid/EFFECTS.md): wallpaper + draw() -> the row shift's
+Studio and preset tiles use fxbook --pass directly, with the normal cursor feed and resolved palette.
+The older review clips composite the three layers with a stand-in window (fluid/EFFECTS.md): wallpaper + draw() -> the row shift's
 "under the windows" share -> a stand-in window (80% opaque, blurred behind, deck border) -> the share over
-everything but the cursor -> the cursor (fluid/tools/hellfire-arrow.png) -> draw_front(). Three fxbook runs per
+everything but the cursor -> the cursor (fluid/test/hellfire-cursors/arrow.png) -> draw_front(). Three fxbook runs per
 scenario: the back (--bg), the front (--front --rgba) and the offset buffer (ADHD_DISTORT_VIEW=1 --front --rgba).
 The window doubles as fxbook's over_window (fxbook --window X,Y,W,H, logical px).
 Work happens in a temp dir under $TMPDIR; frames are deleted as they are used.
 """
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -29,8 +31,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FLUID = os.path.dirname(HERE)
 ROOT = os.path.dirname(FLUID)
 FXBOOK = os.path.join(HERE, "fxbook")
-ARROW = os.path.join(HERE, "hellfire-arrow.png")   # 72x72 at scale 1.5, hotspot 7, 1
-HOT = (7, 1)
+ARROW = os.path.join(FLUID, "test", "hellfire-cursors", "arrow.png")   # 72x72 at scale 1.5
+HOT = (9, 4)
 LW, LH, SC = 1280, 720, 1.5
 BW, BH = int(LW * SC), int(LH * SC)
 DMAX = 24.0
@@ -52,31 +54,85 @@ def wallpaper(tmp):
     return out
 
 
-def studio(tmp):
-    """Studio's tile: mouse-adhd.jpg (960x540 still) and mouse-adhd.webp (480x270, 4 s loop at 20 fps) on the showcase
-    path, over the deck wallpaper's left side (mountains, horizon and grid), away from its own big sun, which would
-    read as the effect."""
-    im = deck_wallpaper()
-    w, h = im.size
-    crop = im.crop((0, int(h * 0.46), int(w * 0.375), int(h * 0.46) + int(w * 0.375) * 9 // 16))
-    out = os.path.join(FLUID, "previews")
-    for name, size, scale, frames, first, every in (("still", "960x540", 1, 28, 27, 1000), ("loop", "960x540", 0.5, 240, 0, 3)):
-        bw, bh = int(960 * scale), int(540 * scale)
-        bg = os.path.join(tmp, "studio-%s.png" % name)
-        crop.resize((bw, bh), Image.LANCZOS).save(bg)
-        d = os.path.join(tmp, "studio-" + name)
-        os.makedirs(d)
-        env = {"PATH": "/usr/bin:/bin", "HOME": os.environ["ADHD_HOME"], "XDG_CONFIG_HOME": os.environ["ADHD_HOME"] + "/.config"}
-        subprocess.run(["nice", "-n", "10", FXBOOK, "adhd", d, "--size", size, "--scale", str(scale), "--path", "showcase",
-                        "--frames", str(frames), "--from", str(first), "--every", str(every), "--bg", bg], env=env, check=True,
-                       capture_output=True)
-        fr = sorted(f for f in os.listdir(d) if f.endswith(".png"))
-        if name == "still":
-            Image.open(os.path.join(d, fr[0])).convert("RGB").save(os.path.join(out, "mouse-adhd.jpg"), quality=88)
-        else:
-            ims = [Image.open(os.path.join(d, f)).convert("RGB") for f in fr]
-            ims[0].save(os.path.join(out, "mouse-adhd.webp"), save_all=True, append_images=ims[1:], duration=50, loop=0, quality=80, method=4)
-    print("adhd-previews: studio tile -> previews/mouse-adhd.jpg, .webp")
+def studio(tmp, presets_only=False):
+    """Render the real pass over the left side of Vaporwave, away from the wallpaper's own sun."""
+    sys.path.insert(0, os.path.join(FLUID, "lib"))
+    import mouse
+    cat = mouse.catalog()
+    adhd = cat["adhd"]
+    deck = mouse.named_deck(adhd["decks"][0])
+    tmp = Path(tmp)
+    out = Path(FLUID) / "previews"
+    wall = deck_wallpaper()
+    w, h = wall.size
+    top = int(h * 0.46)
+    crop = wall.crop((0, top, int(w * 0.375), top + int(w * 0.375) * 9 // 16))
+    os.environ["XDG_CACHE_HOME"] = os.path.join(os.environ["ADHD_HOME"], ".cache")
+    cursor = mouse.preview_cursor()
+    if not cursor:
+        raise SystemExit("ADHD previews need the arrow cursor record")
+    env = dict(os.environ, HOME=os.environ["ADHD_HOME"], XDG_CONFIG_HOME=os.environ["ADHD_HOME"] + "/.config",
+               CF_CURSOR_SHAPE=str(cursor))
+    pts = [(0, 125, 335)]
+    for offset, reverse in [(0.35, False), (1.90, True)]:
+        for k in range(31):
+            u = k / 30
+            t = 3 * u ** 2 - 2 * u ** 3
+            if reverse:
+                t = 1 - t
+            pts.append((offset + k / 60, 125 + 650 * t, 335 - 135 * t + 30 * np.sin(np.pi * t)))
+    path = path_file(tmp, "studio", pts)
+
+    def render(settings, first, last, step=1, click=False):
+        scale = 0.5 if step == 3 else 1
+        bg = tmp / f"wall-{scale}.png"
+        if not bg.exists():
+            crop.resize((int(960 * scale), int(540 * scale)), Image.Resampling.LANCZOS).save(bg)
+        local = env.copy()
+        if click:
+            pulse = tmp / "pulse.txt"
+            pulse.write_text("1.55 0 0\n")
+            local["CF_PULSE"] = str(pulse)
+        with tempfile.TemporaryDirectory(dir=tmp) as work:
+            cmd = [FXBOOK, "adhd", work, "--size", "960x540", "--scale", str(scale), "--path", path,
+                   "--frames", str(last + 1), "--from", str(first), "--every", str(step),
+                   "--pass", "--bg", bg, *mouse.fx_args(cat, {}, deck, "adhd", settings)]
+            subprocess.run(cmd, env=local, check=True, stdout=subprocess.DEVNULL)
+            return [Image.open(f).convert("RGB") for f in sorted(Path(work).glob("f*.png"))]
+
+    def still(tag, settings, frame=45, click=False):
+        image, = render(settings, frame, frame, click=click)
+        if tag != "mouse-adhd":
+            image = image.resize((512, 288), Image.Resampling.LANCZOS)
+        image.save(out / f"{tag}.jpg", quality=91, subsampling=0)
+
+    for preset in adhd["preset"]:
+        still(preset.get("preview", "adhd-preset-" + preset["name"]), preset["settings"])
+    if presets_only:
+        return
+    for param in adhd["params"]:
+        key = param["name"]
+        for value, _, _ in param.get("choices", []):
+            # Show a real click after the fold, a landing during the fold, or both moments side by side.
+            tag = f"adhd-{key}-{value}"
+            if key == "ripples":
+                left, right = render({key: value}, 66, 105, 39, click=True)
+                tile = Image.new("RGB", (512, 288))
+                for n, shot in enumerate((left, right)):
+                    tile.paste(shot.crop((560, 18, 960, 468)).resize((256, 288), Image.Resampling.LANCZOS), (n * 256, 0))
+                tile.save(out / f"{tag}.jpg", quality=91, subsampling=0)
+            else:
+                still(tag, {key: value})
+    still("mouse-adhd", {})
+    # Use one palette for the loop so the stationary sky doesn't sparkle from frame to frame.
+    frames = render({}, 18, 225, 3)
+    stack = Image.new("RGB", (480, 270 * len(frames[::5])))
+    for i, image in enumerate(frames[::5]):
+        stack.paste(image, (0, 270 * i))
+    palette = stack.quantize(colors=256)
+    indexed = [im.quantize(palette=palette, dither=Image.Dither.NONE) for im in frames]
+    indexed[0].save(out / "mouse-adhd.gif", save_all=True, append_images=indexed[1:], duration=50, loop=0)
+    print("adhd-previews: wrote Studio tiles and the loop")
 
 
 def mj(u):
@@ -221,8 +277,8 @@ def snippet():
     still = pv("mouse-adhd.jpg")
     sections = [{"title": "ADHD", "subtitle": "used when ADHD follows the mouse", "options": [{
         "key": "adhd.preset", "label": "Presets", "type": "choice", "layout": "tiles", "default": "cruise",
-        "help": "a starting point: sets the sliders below in one go",
-        "choices": [dict({"value": p["name"], "label": p["label"], "help": p["help"], "preview": {"image": pv("adhd-preset-%s.jpg" % p["name"])}},
+        "help": "Choose a starting point for all ADHD settings.",
+        "choices": [dict({"value": p["name"], "label": p["label"], "help": p["help"], "preview": {"image": pv(p.get("preview", "adhd-preset-" + p["name"]) + ".jpg")}},
                          **({"pick": True} if p.get("pick") else {})) for p in man["preset"]]}]}]
     for g in man["groups"]:
         opts = []
@@ -247,7 +303,7 @@ def snippet():
                         "(before Nothing) and `sections` after the other effects. Generated from fluid/effects/adhd.toml by "
                         "fluid/tools/adhd-previews.py snippet.",
             "effect_choice": {"value": "adhd", "label": man["title"], "help": man["blurb"],
-                              "preview": {"image": still, "loop": pv("mouse-adhd.webp")}},
+                              "preview": {"image": still, "loop": pv("mouse-adhd.gif")}},
             "sections": sections}
     out = os.path.join(FLUID, "patches", "adhd-studio.json")
     open(out, "w").write(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
@@ -269,8 +325,9 @@ def main():
     home = os.path.join(tmp, "home")
     os.makedirs(home + "/.config")
     os.environ["ADHD_HOME"] = home
-    os.environ["ADHD_WALL"] = wallpaper(tmp)
     try:
+        if cmd in ("clips", "taper"):
+            os.environ["ADHD_WALL"] = wallpaper(tmp)
         if cmd == "clips":
             out = os.path.abspath(a[1])
             os.makedirs(out, exist_ok=True)
@@ -318,22 +375,7 @@ def main():
         elif cmd == "studio":
             studio(tmp)
         elif cmd == "presets":
-            man = tomllib.load(open(os.path.join(FLUID, "effects", "adhd.toml"), "rb"))
-            for pr in man["preset"]:
-                ex = []
-                for k, v in pr["settings"].items():
-                    ex += ["--set", "adhd.%s=%s" % (k, v)]
-                pts, first, last, win = SCENES["swipe"]
-                p = path_file(tmp, "preset", pts)
-                f = 60 * 0.6 + 30
-                base = os.path.join(tmp, "preset-" + pr["name"])
-                fx(base + "-b", p, ex, {}, f, f, 1)
-                fx(base + "-f", p, ex, {}, f, f, 1, front=True)
-                fx(base + "-d", p, ex, {"ADHD_DISTORT_VIEW": "1"}, f, f, 1, front=True)
-                composite(pts, base + "-b", base + "-f", base + "-d", [int(f)], False, base + "-c")
-                Image.open(base + "-c/c0000.png").resize((512, 288), Image.LANCZOS).convert("RGB").save(
-                    os.path.join(FLUID, "previews", "adhd-preset-%s.jpg" % pr["name"]), quality=88)
-                print("adhd-previews: preset", pr["name"])
+            studio(tmp, presets_only=True)
         else:
             raise SystemExit(__doc__)
     finally:

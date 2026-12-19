@@ -25,6 +25,7 @@ import update_routes
 import release_names
 import update_packages
 import fixed_desktop_outputs
+import fixed_release_trust
 
 DOCS = ROOT / "docs/UPDATES.md"
 PACK, DRIVE = limits.TABLE[0].artifact, limits.TABLE[1].artifact
@@ -153,10 +154,18 @@ class ReleaseGate(unittest.TestCase):
         self.assertEqual(row["update record, 8 MiB bound"].limits["v2026.12.0"], fixed_desktop_outputs.RECORD_LIMIT)
         self.assertEqual(row[DRIVE].limits[limits.NEXT], media.DRIVE_BUNDLE_CEILING)
         self.assertEqual(row[PACK].limits["v2026.12.0"], 256 * 1024**2)
+        self.assertEqual(row[PACK].limits["v2026.12.2"], fixed_release_trust.STAGED_PACK_CEILING)
+        self.assertEqual(row[DRIVE].limits["v2026.12.2"], media.DRIVE_BUNDLE_CEILING)
 
     def test_supported_releases_are_the_ones_the_table_knows(self):
         # A lower floor than the table covers would leave an unlisted frozen reader unchecked.
         self.assertIn(self.minimum, limits.RELEASES)
+        for tag in limits.RELEASES:
+            with self.subTest(tag=tag):
+                rows = limits.evaluate({}, tag)
+                self.assertEqual(len(rows), len(limits.TABLE))
+                self.assertEqual(rows[0][2], (4 * 1024**3 - 1 if tag == "v2026.12.2" else 256 * 1024**2))
+                self.assertEqual(rows[1][2], media.DRIVE_BUNDLE_CEILING)
 
     def test_documented_per_base_claims_match_the_code(self):
         section = DOCS.read_text().split("### Update from a drive", 1)[1].split("\n### ", 1)[0]
@@ -175,11 +184,14 @@ class ReleaseGate(unittest.TestCase):
 
     def test_gate_with_synthetic_sizes(self):
         measured = dict(self.measured)
-        measured[PACK] = 255_013_683
+        threshold = limits.TABLE[0].enforcing(self.minimum)[0] * limits.PACK_FAIL_PERCENT // 100
+        self.assertEqual(limits.TABLE[0].enforcing("v2026.12.0")[0] * limits.PACK_FAIL_PERCENT // 100,
+                         255_013_683)
+        measured[PACK] = threshold
         measured[DRIVE] = 10
         statuses = {row[0]: row[5] for row in limits.evaluate(measured, self.minimum)}
         self.assertEqual(statuses[PACK], "FAIL")
-        measured[PACK] = 255_013_682
+        measured[PACK] = threshold - 1
         self.assertEqual({r[0]: r[5] for r in limits.evaluate(measured, self.minimum)}[PACK], "WARN")
         notes = "per-release notes (skipped silently when over)"
         measured[notes] = 32 * 1024

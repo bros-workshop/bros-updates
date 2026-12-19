@@ -32,6 +32,16 @@ static void usage(void) {
 // `bouncer config [--template | --init | --check [FILE]]`: the effective options and every problem found.
 static int config_main(int argc, char **argv) {
     const char *mode = argc > 2 ? argv[2] : "";
+    if (!strcmp(mode, "--lock-password")) {
+        if (argc == 3) puts(swipe_enabled() ? "off" : "on");
+        else if (argc != 4 || (strcmp(argv[3], "on") && strcmp(argv[3], "off"))) return EXIT_USAGE;
+        else if (!set_swipe(!strcmp(argv[3], "off"))) {
+            fprintf(stderr, "Couldn’t save the lock choice. Check permissions on your BrOS settings and try again.\n");
+            return 1;
+        } else puts(!strcmp(argv[3], "on") ? "Your next lock will ask for your password."
+                                            : "Anyone can slide to unlock your laptop.");
+        return 0;
+    }
     if (!strcmp(mode, "--check-scene") && argc == 4) return config_check_scene(argv[3]);
     if (!strcmp(mode, "--scene-facts")) {
         struct config c;
@@ -315,6 +325,10 @@ int main(int argc, char **argv) {
         char reply[64];
         if (ctl_request("status", reply, sizeof reply, 500) == 0) {
             printf("%s\n", reply);
+            return 0;
+        }
+        if (session_locked()) {
+            puts("locked");
             return 0;
         }
         printf("unlocked\n");

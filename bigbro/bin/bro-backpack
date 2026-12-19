@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# bro-help: back up personal files and restore earlier versions
+set -euo pipefail
+. "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
+bro_env_sane || exit 3
+[[ $# -le 1 ]] || exit 2
+case ${1:-backup} in
+    -h|--help) echo 'bro back up my files | bro get back a file I deleted | bro when was my last backup'; exit ;;
+    backup|restore|status|offer) ;;
+    *) exit 2 ;;
+esac
+if [[ ${HYPRBRO_NO_LIVE:-0} == 1 ]]; then
+    echo "Backpack would open ${1:-backup}."
+    exit
+fi
+screen="$HYPRBRO_ROOT/bigbro/backpack_screen.py"
+if [[ ${1:-} == offer ]]; then
+    exec python3 -IB "$screen" offer
+fi
+if [[ ${1:-} == status ]]; then
+    exec python3 -IB "$screen" status
+fi
+exec 9>"${XDG_RUNTIME_DIR:?}/bros-backpack.lock"
+flock -n 9 || { echo 'Backpack is already open.'; exit 0; }
+python3 -IB "$screen" "${1:-backup}" </dev/null >/dev/null 2>&1 &

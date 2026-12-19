@@ -1,0 +1,60 @@
+{
+ "adapter": {
+  "address": "00:1B:DC:0F:AA:01",
+  "name": "hci0",
+  "alias": "A Very Long Adapter Name That Should Never Be Shown In Rows",
+  "powered": true
+ },
+ "devices": [
+  {
+   "address": "00:1B:DC:0F:00:30",
+   "name": "The Longest Plausible Name A Bluetooth Gaming Headset Could Ship With - Wireless Edition (Gen 2)",
+   "kind": "headset",
+   "state": "connected",
+   "battery": 7,
+   "appear_ms": 600,
+   "pairing": "just-works",
+   "rssi": -60
+  },
+  {
+   "address": "00:1B:DC:0F:00:31",
+   "name": "Sennheiser MOMENTUM True Wireless 4 Adaptive Noise Canceling Earbuds",
+   "kind": "earbuds",
+   "state": "connected",
+   "battery": 7,
+   "appear_ms": 600,
+   "pairing": "just-works",
+   "rssi": -60
+  },
+  {
+   "address": "00:1B:DC:0F:00:32",
+   "name": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+   "kind": "speaker",
+   "state": "remembered",
+   "battery": null,
+   "appear_ms": 600,
+   "pairing": "just-works",
+   "rssi": -60
+  },
+  {
+   "address": "00:1B:DC:0F:00:33",
+   "name": "Logitech MX Master 3S Performance Wireless Mouse for Mac",
+   "kind": "mouse",
+   "state": "remembered",
+   "battery": null,
+   "appear_ms": 600,
+   "pairing": "just-works",
+   "rssi": -60
+  },
+  {
+   "address": "00:1B:DC:0F:00:34",
+   "name": "Xbox Wireless Controller Elite Series 2 Core Special Edition",
+   "kind": "gamepad",
+   "state": "nearby",
+   "battery": null,
+   "appear_ms": 600,
+   "pairing": "just-works",
+   "rssi": -60
+  }
+ ]
+}

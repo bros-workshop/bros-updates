@@ -5,6 +5,7 @@
   "icon": "battery",
   "order": 82,
   "store": {
+    "reset_from_facts": true,
     "get": [
       "bro",
       "send",
@@ -27,6 +28,12 @@
             "set",
             "auto.on_ac",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "send",
+            "unset",
+            "auto.on_ac"
           ],
           "choices": [
             {
@@ -68,6 +75,12 @@
             "auto.on_battery",
             "{value}"
           ],
+          "unset": [
+            "bro",
+            "send",
+            "unset",
+            "auto.on_battery"
+          ],
           "choices": [
             {
               "value": "full-send",
@@ -107,6 +120,12 @@
             "set",
             "auto.gaming",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "send",
+            "unset",
+            "auto.gaming"
           ],
           "choices": [
             {
@@ -148,6 +167,12 @@
             "thermal.enabled",
             "{json}"
           ],
+          "unset": [
+            "bro",
+            "send",
+            "unset",
+            "thermal.enabled"
+          ],
           "preview": {
             "image": "{root}/send/customize/decisions/thermal.svg"
           }
@@ -169,6 +194,12 @@
             "set",
             "chill.keep",
             "{json}"
+          ],
+          "unset": [
+            "bro",
+            "send",
+            "unset",
+            "chill.keep"
           ],
           "choices": [
             {
@@ -283,6 +314,12 @@
             "set",
             "locked-in.keep",
             "{json}"
+          ],
+          "unset": [
+            "bro",
+            "send",
+            "unset",
+            "locked-in.keep"
           ],
           "choices": [
             {
@@ -403,6 +440,13 @@
             "chill",
             "{value}"
           ],
+          "unset": [
+            "bro",
+            "zone",
+            "behavior",
+            "chill",
+            "half"
+          ],
           "choices": [
             {
               "value": "half",
@@ -432,6 +476,13 @@
             "behavior",
             "power_key",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "zone",
+            "behavior",
+            "power_key",
+            "menu"
           ],
           "choices": [
             {
@@ -467,6 +518,13 @@
             "set",
             "frame_cap",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "border",
+            "set",
+            "frame_cap",
+            "auto"
           ],
           "choices": [
             {
@@ -504,6 +562,13 @@
             "set",
             "covered_cull",
             "{json}"
+          ],
+          "unset": [
+            "bro",
+            "border",
+            "set",
+            "covered_cull",
+            "false"
           ],
           "preview": {
             "image": "{root}/send/customize/decisions/cull.svg"

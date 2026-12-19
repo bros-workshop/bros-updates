@@ -617,7 +617,7 @@ class DriveLimits(unittest.TestCase):
 
 
 class ShowOffMedia(unittest.TestCase):
-    def test_install_hook_uses_only_the_media_staging_path(self):
+    def test_install_hook_checks_the_tracked_media_and_unpacks_nothing(self):
         with tempfile.TemporaryDirectory(prefix="showoff-hook-test-") as tmp:
             scratch = Path(tmp)
             hook_lib = scratch / "core/lib"
@@ -642,11 +642,12 @@ class ShowOffMedia(unittest.TestCase):
             hook = ROOT / "showoff/hooks/install"
             result = subprocess.run(["bash", hook], env=env, check=True, text=True, capture_output=True)
             self.assertIn("plays the classic reel", result.stdout)
-            self.assertEqual(calls.read_text().splitlines(), ["check"])
+            checked = f"check {scratch}/showoff/media"
+            self.assertEqual(calls.read_text().splitlines(), [checked])
             calls.unlink()
             subprocess.run(["bash", hook], env=env | {"HYPRBRO_SHOWOFF_ARCHIVE": str(staged)},
                            check=True, text=True, capture_output=True)
-            self.assertEqual(calls.read_text().splitlines(), ["check", f"unpack-media {staged}"])
+            self.assertEqual(calls.read_text().splitlines(), [checked])
 
     def test_failed_archive_and_new_manifest_leave_previous_reel_in_place(self):
         with tempfile.TemporaryDirectory(prefix="showoff-media-test-") as tmp:

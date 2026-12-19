@@ -1,0 +1,159 @@
+"""Send's manual choice and optional session timer.
+
+The ordinary pin stays put during a hold. The running daemon reports the
+choice it actually applied, after arming the deadline and running the hooks.
+"""
+from dataclasses import dataclass
+import fcntl
+import json
+import os
+import secrets
+import signal
+import time
+
+from . import env, levels, state
+
+MAX_MINUTES = 24 * 60
+
+
+class Changed(Exception):
+    """A newer choice or a different session wins."""
+
+
+class Unconfirmed(Exception):
+    def __init__(self, restored):
+        self.restored = restored
+
+
+@dataclass(frozen=True)
+class Choice:
+    pin: str | None
+    revision: str
+    held: str | None = None
+    until: int = 0
+
+    def decide(self, cfg, inputs):
+        result = levels.decide(cfg, inputs, self.held or self.pin)
+        if self.held:
+            result["until"] = self.until
+            result["reasons"][0] = f"held until {time.strftime('%H:%M', time.localtime(self.until))} (bro send resume to end early)"
+        return result
+
+
+def _file(suffix):
+    from .daemon import pid_file
+    return pid_file().with_suffix(suffix)  # includes the state-directory key in a sandbox
+
+
+def _read(path):
+    try:
+        value = json.loads(path.read_text())
+        return value if isinstance(value, dict) else {}
+    except (ValueError, OSError):
+        return {}
+
+
+def _stamp():
+    try:
+        stat = state.pin_file().stat()
+        return f"{stat.st_ino}-{stat.st_ctime_ns}"
+    except FileNotFoundError:
+        return "auto"
+
+
+def current():
+    raw = _read(_file(".choice"))
+    stamp = _stamp()
+    pin = state.read_pin()
+    revision = stamp + ":" + str(raw.get("ticket", ""))
+    level, until = raw.get("level"), raw.get("until")
+    now = time.time()
+    if (raw.get("base") == stamp and level in env.LEVELS and type(until) is int
+            and now < until <= now + MAX_MINUTES * 60 + 1):
+        return Choice(pin, revision, level, until)
+    return Choice(pin, revision)
+
+
+def save(pin, *, held=None, until=0, expected=None):
+    """Ordinary pin commands and checked changes invalidate the same ticket."""
+    now = time.time()
+    if type(until) is not int or pin is not None and pin not in env.LEVELS:
+        raise ValueError("invalid power choice")
+    if held is None:
+        if until != 0:
+            raise ValueError("deadline without a power level")
+    elif held not in env.LEVELS or not now < until <= now + MAX_MINUTES * 60 + 1:
+        raise ValueError("invalid power timer")
+    path = _file(".choice")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_suffix(".choice-lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if expected is not None and expected != current():
+            raise Changed
+        # Save the session ticket first. A full runtime directory must never
+        # leave a new permanent pin behind without a receipt.
+        ticket = secrets.token_hex(12)
+        data = dict(ticket=ticket, base=_stamp(), level=held, until=until)
+        previous = _read(path)
+        env.atomic_write(path, json.dumps(data) + "\n", mode=0o600)
+        if expected is None or pin != expected.pin:
+            try:
+                state.store_pin(pin)
+            except OSError:
+                env.atomic_write(path, json.dumps(previous) + "\n", mode=0o600)
+                raise
+        return Choice(pin, _stamp() + ":" + ticket, held, until)
+
+
+def acknowledge(choice, applied):
+    """Only sendd can confirm that the timer is armed and all hooks finished."""
+    data = dict(pid=os.getpid(), revision=choice.revision, until=choice.until, level=applied["level"],
+                ok=not applied.get("hook_failures") and not env.bailed())
+    path = _file(".applied")
+    if _read(path) != data:
+        env.atomic_write(path, json.dumps(data) + "\n", mode=0o600)
+
+
+def ready(choice):
+    from .daemon import running_pid
+    done = _read(_file(".applied"))
+    applied = state.read_json()
+    return (done.get("revision") == choice.revision and done.get("until") == choice.until
+            and done.get("ok") is True and bool(done.get("pid")) and done["pid"] == running_pid()
+            and done.get("level") == applied.get("level") and not applied.get("hook_failures")
+            and applied.get("until", 0) == choice.until and choice == current() and not env.bailed())
+
+
+def _apply(before, pin, held, until):
+    from .daemon import running_pid
+    pid = running_pid()
+    written = save(pin, held=held, until=until, expected=before)
+    if not pid:
+        return written, False
+    try:
+        os.kill(pid, signal.SIGHUP)
+        end = time.monotonic() + 8
+        while time.monotonic() < end:
+            if current() != written:
+                raise Changed
+            done = _read(_file(".applied"))
+            if done.get("revision") == written.revision and done.get("until") == written.until:
+                break
+            time.sleep(0.05)
+        return written, ready(written)
+    except OSError:
+        return written, False
+
+
+def change(before, pin, *, held=None, until=0):
+    """Apply once and check the owner's receipt. Roll back only our own write."""
+    if env.env_problems() or not ready(before):
+        raise Changed
+    written, ok = _apply(before, pin, held, until)
+    if ok:
+        return written
+    try:
+        _, restored = _apply(written, before.pin, before.held, before.until)
+    except (Changed, OSError, ValueError):
+        restored = False
+    raise Unconfirmed(restored)

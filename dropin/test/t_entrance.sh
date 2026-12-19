@@ -17,6 +17,67 @@ make -s -C "$dropin/entrance" >/dev/null || { bad "build"; exit 1; }
 bin="$dropin/entrance/build/hyprbro-entrance"
 grep -q 'hb_scanline' "$dropin/entrance/build/scanlines-glsl.h" && ok "scanlines compiled from bouncer/shaders/scanlines.glsl" || bad "scanlines header"
 
+# Exercise the installed start callback using the loader's own session reader.
+# An established account without a Welcome file must not wait for the tour.
+(
+    set -eu
+    export HYPRBRO_ROOT="$dropin/.." HYPRBRO_NO_LIVE=1 HYPRBRO_NO_AUTORUN=1
+    export HYPRBRO_STATE="$HOME/test-first-state" HYPRBRO_HYPR="$HOME/test-first-hypr"
+    export HYPRBRO_CONFIG="$HOME/test-first-config" HYPRBRO_LIB="$HOME/test-first-lib"
+    mkdir -p "$HYPRBRO_CONFIG" "$HYPRBRO_LIB/dropin" "$HYPRBRO_STATE/installed" "$HYPRBRO_STATE/welcome"
+    touch "$HYPRBRO_LIB/dropin/hyprbro-entrance" "$HYPRBRO_STATE/installed/welcome"
+    "$dropin/hooks/deck" "$HYPRBRO_ROOT/longboard/decks/golden-era/deck.json"
+    test "$(stat -c %s "$HYPRBRO_STATE/dropin/first.xrgb")" = 1048576
+    lua - "$HYPRBRO_ROOT/hypr/hyprbro.lua" "$HYPRBRO_HYPR/hyprbro/80-dropin.lua" "$HYPRBRO_ROOT/welcome/hypr/welcome.lua" <<'LUA'
+local loader = dofile(arg[1])
+local state = os.getenv("HYPRBRO_STATE")
+local guard = { decision = "ok", first_parse = true }
+loader.status = { guard = guard }
+loader.paths_used = loader.paths()
+local start, cmd
+hl = {
+    config = function() end,
+    on = function(event, cb) assert(event == "hyprland.start"); start = cb end,
+    exec_cmd = function(command) cmd = command end
+}
+dofile(arg[2])
+local function write(path, text)
+    local f = assert(io.open(path, "w"))
+    f:write(text)
+    f:close()
+end
+local function check(expected)
+    cmd = nil
+    start()
+    local actual = not cmd and "skip" or cmd:find("%-%-wait%-welcome$") and "first" or "normal"
+    assert(expected == actual, "expected " .. expected .. ", got " .. actual)
+end
+local session = "boot 42 101 202 sig ok\n"
+write(state .. "/sessions", session)
+check("first")
+guard.decision = "bench"
+check("skip")
+guard.decision = "ok"
+write(os.getenv("HYPRBRO_CONFIG") .. "/welcome.off", "")
+check("normal")
+os.remove(os.getenv("HYPRBRO_CONFIG") .. "/welcome.off")
+write(state .. "/sessions", session .. session)
+check("normal")
+write(state .. "/sessions", session)
+write(state .. "/welcome/state.json", "{}")
+check("normal")
+hl.layer_rule = function() end
+hl.window_rule = function() end
+dofile(arg[3])
+guard.decision = "bench"
+check("skip")
+guard.decision = "ok"
+check("normal")
+assert(cmd:find("welcome %-%-first%-login$"))
+LUA
+)
+if [[ $? == 0 ]]; then ok "first session only, recovery and returning users bypass it"; else bad "first session"; fi
+
 for m in iris crt-warmup; do
     rm -rf "${W:?}/${m:?}"; "$bin" --selftest "$W/$m" --size 960x540 --fps 20 --mode "$m" --send full-send >/dev/null &&
         [ "$(find "$W/$m" -name '*.ppm' | wc -l)" -gt 20 ] && ok "$m self-test renders" || bad "$m self-test"

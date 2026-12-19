@@ -6,17 +6,58 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 LIB = Path(__file__).resolve().parents[1] / "lib"
 sys.path.insert(0, str(LIB))
 
-from send import config as configmod, dbus, detect, hyprfx, levels  # noqa: E402
+from send import choice, config as configmod, dbus, detect, env, hyprfx, levels, state  # noqa: E402
 
 
 def cfg(**over):
     c = configmod._merge(configmod.DEFAULTS, over)
     return c
+
+
+class PowerTimer(unittest.TestCase):
+    def setUp(self):
+        place = tempfile.TemporaryDirectory()
+        self.addCleanup(place.cleanup)
+        paths = patch.dict(os.environ, XDG_RUNTIME_DIR=place.name, HYPRBRO_STATE=place.name)
+        paths.start()
+        self.addCleanup(paths.stop)
+
+    def test_a_failed_save_leaves_the_selection_alone(self):
+        state.write_pin("full-send")
+        before = choice.current()
+        with patch.object(env, "atomic_write", side_effect=OSError):
+            self.assertRaises(OSError, choice.save, "chill", expected=before)
+        self.assertEqual(choice.current(), before)
+        with patch.object(state, "store_pin", side_effect=OSError):
+            self.assertRaises(OSError, choice.save, "chill", expected=before)
+        self.assertEqual(choice.current(), before)
+
+    def test_sleeping_past_the_deadline_picks_up_the_new_power_source(self):
+        with patch.object(choice.time, "time", return_value=500):
+            held = choice.save(None, held="locked-in", until=600)
+            self.assertEqual(choice.current(), held)
+            self.assertEqual(held.decide(cfg(), {"on_ac": True})["level"], "locked-in")
+        with patch.object(choice.time, "time", return_value=601):
+            after = choice.current()
+            self.assertIsNone(after.held)
+            self.assertEqual(after.decide(cfg(), {"on_ac": False})["level"], "chill")
+            self.assertRaises(choice.Changed, choice.save, "full-send", expected=held)
+
+    def test_repeating_auto_invalidates_a_proposal_even_without_a_pin_file(self):
+        state.write_pin(None)
+        before = choice.current()
+        state.write_pin(None)
+        self.assertRaises(choice.Changed, choice.save, "chill", expected=before)
+        self.assertFalse(state.pin_file().exists())
+        with patch.object(choice.time, "time", return_value=10):
+            for level, until in [("unknown", 20), ("chill", 0), ("chill", True), ("chill", 90000)]:
+                self.assertRaises(ValueError, choice.save, None, held=level, until=until)
 
 
 class Decide(unittest.TestCase):
@@ -118,6 +159,19 @@ class Config(unittest.TestCase):
         c, problems = configmod.load()
         self.assertEqual(problems, [])
         self.assertEqual(c["auto"]["on_battery"], "chill")
+
+    def test_saved_policy_distinguishes_an_explicit_default(self):
+        saved = {"auto": {"on_battery": "chill"}, "chill": {"keep": []}, "thermal": {"enabled": False}}
+        self.write(json.dumps(saved), "send.json")
+        self.assertEqual(configmod.load_with_overrides()[2], saved)
+        self.write('[auto]\non_battery = "chill"\n[chill]\nkeep = []\n[thermal]\nenabled = false\n')
+        cfg, problems, raw = configmod.load_with_overrides()
+        self.assertEqual(problems, [])
+        self.assertEqual(raw, saved)
+        self.assertEqual(cfg["auto"]["on_ac"], "full-send")
+        self.assertNotIn("on_ac", raw["auto"])
+        cfg["chill"]["keep"].append("drip")
+        self.assertEqual(raw["chill"]["keep"], [])
 
     def test_toml_keep_and_knobs(self):
         self.write('[chill]\nkeep = ["drip"]\n[chill.hypr]\nblur_passes = 3\nmotion_blur = "keep"\n')

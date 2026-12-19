@@ -1,8 +1,9 @@
 -- The loader's pin and crash gates select the matching bridge build.
 local paths = HyprBro.paths_used
 local status = HyprBro.status
-if not paths or not status or status.bailed or status.benched or status.pin_blocked then return end
-HyprBro.load_plugin("notices")
+if not paths or not status or status.bailed or status.pin_blocked then return end
+-- The standalone receiver can reopen work while crash recovery keeps plugins off.
+if not status.benched then HyprBro.load_plugin("notices") end
 
 local function quote(value)
     return "'" .. value:gsub("'", "'\\''") .. "'"

@@ -8,6 +8,12 @@ share="${XDG_DATA_HOME:-$HOME/.local/share}"
 v=$(timeout 5 "$bin" --version 2>/dev/null) || { echo "arcade: the binary does not start (missing libraries? try: ldd $bin)"; exit 2; }
 [ -r "$share/applications/hyprbro-arcade.desktop" ] || { echo "arcade: $v, but the launcher entry is missing (bro install --only arcade)"; exit 1; }
 [ -r "$HYPRBRO_LIB/arcade/fonts/chakra-petch/ChakraPetch-Medium.ttf" ] || { echo "arcade: $v, display font missing (titles fall back to Inter)"; exit 1; }
+if [ ! -r "$share/applications/hyprbro-arcade-cartridges.desktop" ] ||
+   ! timeout 5 "$bin" --help 2>/dev/null | grep -q -- '--cartridges' ||
+   ! timeout 5 /usr/bin/python3 -IB "$HYPRBRO_LIB/arcade/cartridges/session.py" --check >/dev/null 2>&1; then
+    echo "arcade: $v, Cartridges is incomplete. Run bro install --only arcade."
+    exit 1
+fi
 games=$(timeout 5 "$bin" --list 2>/dev/null | cut -f2 | paste -sd, - | sed 's/,/, /g')
-echo "arcade: ok - $v; games: $games"
+echo "arcade: ok - $v; games: $games. Cartridges is ready."
 exit 0

@@ -280,9 +280,26 @@ class AppsTest(unittest.TestCase):
         self.assertEqual(edited.read_text(), "My edited launcher")
         self.assertFalse(backup.exists())
         self.assertFalse((desktop / "octopi-repoeditor.desktop").exists())
+        for name in ("cachyos-hello", "org.cachyos.KernelManager"):
+            self.assertEqual((desktop / (name + ".desktop")).read_bytes(), mask.read_bytes())
         self.assertIn("Exec=bros-install", usb.read_text())
         self.run_cmd([hook, "--uninstall"])
         self.assertTrue(old.exists())
+        self.assertFalse((desktop / "cachyos-hello.desktop").exists())
+        self.assertEqual(edited.read_text(), "My edited launcher")
+
+    def test_stock_welcome_is_reversible_and_absent_on_fresh_install(self):
+        hook = ROOT / "apps/hooks/install"
+        welcome = self.home / "config/autostart/cachyos-hello.desktop"
+        self.run_cmd([hook])
+        self.assertFalse(welcome.exists())
+        welcome.parent.mkdir(parents=True, exist_ok=True)
+        stock = "[Desktop Entry]\nExec=/usr/bin/cachyos-hello\n"
+        welcome.write_text(stock)
+        self.run_cmd([hook])
+        self.assertIn("Hidden=true", welcome.read_text())
+        self.run_cmd([hook, "--uninstall"])
+        self.assertEqual(welcome.read_text(), stock)
 
     def test_existing_system_flathub_does_not_satisfy_user_remote(self):
         (self.home / "system-flathub").touch()
@@ -292,11 +309,56 @@ class AppsTest(unittest.TestCase):
         self.assertEqual([call for call in self.calls() if call[1] == "remote-add"][0][2], "--user")
 
     def test_missing_flatpak(self):
-        empty = self.home / "limited"
-        empty.mkdir()
-        self.env["PATH"] = str(empty)
-        output = self.run_cmd([sys.executable, "-IB", ROOT / "apps/lib/manager.py", "list"], 1)
-        self.assertEqual(output, "Flatpak is missing on this BrOS installation.\n")
+        (self.home / "bin/flatpak").unlink()
+        event = json.loads(self.bro("apps", "browse", "--json"))
+        self.assertTrue(event["flatpak_missing"])
+        self.assertFalse(event["offline"] or event["error"])
+        self.assertEqual(len(event["rows"]), 9)
+        self.assertTrue(all(row["installed"] is None and not row["ref"] for row in event["rows"]))
+        self.assertIn("OBS Studio", self.bro("apps", "search", "record"))
+        self.assertEqual(json.loads(self.bro("apps", "search", "--json", "nothinglikeit"))["rows"], [])
+        owned = json.loads(self.bro("apps", "list", "--json"))
+        self.assertEqual(owned["rows"], [])
+        self.assertTrue(owned["flatpak_missing"])
+        self.assertIn("use portable apps in Your apps", owned["message"])
+        for action in ("details", "open", "add", "remove", "refresh"):
+            self.assertIn("Flatpak is missing", self.bro("apps", action, "discord", status=1))
+        self.assertIn("Flatpak is missing", self.bro("apps", "refresh", status=1))
+        self.assertFalse((self.home / "calls.jsonl").exists())
+
+    def test_missing_flatpak_saved_search_and_return(self):
+        (self.home / "installed").write_text(VLC)
+        self.bro("apps", "browse")
+        previous = self.calls()
+        tool = self.home / "bin/flatpak"
+        tool.unlink()
+        event = json.loads(self.bro("apps", "search", "--reload-catalog", "--json", "markdown"))
+        row, = event["rows"]
+        self.assertEqual(row["name"], "Obsidian")
+        self.assertIsNone(row["installed"])
+        self.assertFalse(row["ref"])
+        (self.home / "cache/hyprbro/apps/catalog-flathub.json").write_text("{")
+        self.assertIn("Discord", self.bro("apps", "search", "discord"))
+        self.assertEqual(self.calls(), previous)
+        tool.symlink_to(HERE / "stub-tool.py")
+        event = json.loads(self.bro("apps", "browse", "--json").splitlines()[-1])
+        self.assertFalse(event.get("flatpak_missing"))
+        self.assertTrue(next(row for row in event["rows"] if row["ref"] == VLC)["installed"])
+
+    def test_missing_flatpak_portables(self):
+        (self.home / "bin/flatpak").unlink()
+        selected = self.home / "Local Game.AppImage"
+        selected.write_bytes(b"\x7fELF" + bytes(4) + b"AI\x02")
+        self.run_cmd([ROOT / "apps/bin/bro-apps", "import", "--portable-kind", "appimage", selected])
+        owned = json.loads(self.bro("apps", "list", "--json"))
+        row, = owned["rows"]
+        self.assertTrue(owned["flatpak_missing"] and row["installed"])
+        self.assertEqual(row["scope"], "portable")
+        self.assertEqual(json.loads(self.bro("apps", "search", "--json", "local"))["rows"], [row])
+        self.assertIn("Local Game", self.bro("apps", "details", "Local Game"))
+        self.assertIn("was removed", self.bro("apps", "remove", "--scope", "portable", row["ref"]))
+        self.assertTrue(selected.exists())
+        self.assertFalse((self.home / "calls.jsonl").exists())
 
     def test_flatpak_refresh(self):
         (self.home / "installed").write_text(f"{DISCORD}\n{VLC}\n")

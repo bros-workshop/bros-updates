@@ -1,0 +1,624 @@
+appearance.browse_mono	all and appearance browse browse_mono fit font fonts icons installed machine monospace on other this typefaces
+appearance.browse_ui	all and appearance browse browse_ui fit font fonts icons installed interface machine on other this typefaces
+appearance.cursor.displaylink_cap	64 and appearance at below cap cursor displaylink displaylink_cap false fit fonts full icons keep limit on or px rigs size the theme true use
+appearance.cursor.style	and appearance cursor faceted fit fonts icons rainbow rounded sharp soft style the theme uses
+appearance.cursor.theme	and appearance choose cursor fit fonts icons machine of on one the theme themes this
+appearance.fit.color_scheme	across and app appearance color color_scheme dark deck decks fit follow fonts icons light one or riding scheme the use
+appearance.fit.colors	and app appearance colors deck fit fonts icons leave noctalia or palette the to use
+appearance.fit.folder_glass	aero and appearance applies bros fit folder folder_glass folders fonts glass hyprbro icon icons in smoked the theme to
+appearance.fit.font_mono	and appearance at bros compare current fit font font_mono fonts icons monospace picks point size the typefaces
+appearance.fit.font_mono_size	and appearance fit font font_mono_size fonts icons in monospace picker samples size the updates
+appearance.fit.font_ui	and appearance at bros compare current fit font font_ui fonts icons interface picks point size the typefaces
+appearance.fit.font_ui_size	and appearance fit font font_ui_size fonts icons in interface picker samples size the updates
+appearance.fit.gtk	3 and app appearance apps base changes fit fonts gtk icons in the theme
+appearance.fit.gtk_glass	and app appearance apps background changes false fit fonts glass gtk gtk_glass icons in solid translucency true
+appearance.fit.icon_style	and appearance applies bros candy fit folders fonts glass hyprbro icon icon_style icons style the theme using when
+appearance.fit.icons	and appearance apps each eight fit folder folders fonts icon icons in same the theme
+appearance.spin	a and app appearance both close current finish fit fonts for gtk icons it of open qt samples settings spin take the to windows
+apps.open	and app apps find have install manage manager open or remove see update what you your
+arcade.arcade.colors	arcade bros classic colors current deck display follow game games hellfire keep or preview rainbow shows the your
+arcade.arcade.crt	and arcade at caps chill choose crt display filter full games glow medium off scanlines subtle the
+arcade.arcade.fullscreen	a arcade display f11 fill fullscreen games in off on or play playing press size switch the to while window windowed
+arcade.arcade.grind.mode	an arcade arena back brings crossing edge games grind in infinite mode on opposite play side the walls you
+arcade.arcade.music	arcade audio bruddy games in level music off set soundtrack survivors the turns zero
+arcade.arcade.numbers	above arcade bruddy damage enemies games in numbers play show survivors
+arcade.arcade.shake	arcade board both briefly compare games hit impact in jolts off on play previews same screen shake steady the
+arcade.arcade.sound	arcade audio changing during effects every for game games including play sets sound sounds survivors this
+arcade.arcade.survivors.sound	a arcade audio bruddy does during games just m mute run same sound survivors the
+arcade.arcade.volume	1 5 all arcade audio effect effects for from game games level loudest off quietest set sound the to turns volume zero
+bigbro.backup	a and back backup before big bro checks choose destination drive folder home in review size starts the up usb
+bigbro.bigbro.voice	answers big bigbro bro checks during him i interrupt longer quick quiet speak speaks stay to type voice wait while
+bigbro.copies.check_every_file	and applies back backpack backups check check_every_file checks copies damaged drive each every file from in longer move off only parts read repair sizes takes the this to
+boombox.bruddy-level	2 5 a announcing as boombox boombox's bro bruddy-level clear db easy for gentle good headphones hear how hushed is itself keep laptop little loud off on or other pet play quiet quietly room s set silent sounds speakers that there to under very without
+boombox.bruddy-magic	and boombox bro bruddy-magic cursor effects floats folds groups hear little magic reactions sound sounds to
+boombox.bruddy-moves	and body boombox bro bruddy-moves groups hear landings little movements moves other sound sounds steps
+boombox.bruddy-props	and away boombox bro bruddy-props groups hear little objects out props puts sound sounds takes uses
+boombox.charger-in	boombox charger charger-in connected devices sounds
+boombox.charger-out	boombox charger charger-out devices disconnected sounds
+boombox.custom-charger-in	a boombox charger cue custom-charger-in devices enter for in it path pcm16 sounds this to use wav
+boombox.custom-charger-out	a boombox charger cue custom-charger-out devices enter for it out path pcm16 sounds this to use wav
+boombox.custom-deck	a boombox change cue custom-deck deck desktop enter for it path pcm16 sounds this to use wav
+boombox.custom-denied	a alerts authentication boombox cue custom-denied denied enter for it path pcm16 sounds this to use wav
+boombox.custom-kickflip	a boombox cube cue custom-kickflip desktop enter for it path pcm16 sounds this to use wav workspace
+boombox.custom-lock	a boombox cue custom-lock enter for it lock path pcm16 session sounds this to use wav
+boombox.custom-login	a boombox cue custom-login enter for it login path pcm16 session sounds this to use wav
+boombox.custom-logout	a boombox cue custom-logout enter for it log out path pcm16 session sounds this to use wav
+boombox.custom-low-battery	a battery boombox cue custom-low-battery devices enter for it low path pcm16 sounds this to use wav
+boombox.custom-notification	a alerts boombox cue custom-notification enter for it notification path pcm16 sounds this to use wav
+boombox.custom-power-menu	a boombox cue custom-power-menu enter for it menu path pcm16 power sounds this to use wav
+boombox.custom-reboot	a boombox cue custom-reboot enter for it path pcm16 power reboot sounds this to use wav
+boombox.custom-screenshot	a alerts boombox cue custom-screenshot enter for it path pcm16 screenshot sounds this to use wav
+boombox.custom-send-level	a boombox cue custom-send-level enter for it path pcm16 power profile sounds this to use wav
+boombox.custom-shutdown	a boombox cue custom-shutdown enter for it path pcm16 power shutdown sounds this to use wav
+boombox.custom-sleep	a boombox cue custom-sleep enter for it path pcm16 power sleep sounds this to use wav
+boombox.custom-unlock	a boombox cue custom-unlock enter for it path pcm16 session sounds this to unlock use wav
+boombox.custom-update-available	a alerts available boombox cue custom-update-available enter for it path pcm16 sounds this to update use wav
+boombox.custom-usb-in	a boombox connected cue custom-usb-in devices enter for it path pcm16 sounds this to usb use wav
+boombox.custom-usb-out	a boombox cue custom-usb-out devices disconnected enter for it path pcm16 sounds this to usb use wav
+boombox.custom-volume-tick	a alerts boombox cue custom-volume-tick enter for it path pcm16 sounds this tick to use volume wav
+boombox.custom-welcome	a boombox boot cue custom-welcome enter first for it path pcm16 session sounds this to use wav welcome
+boombox.custom-window-close	a boombox close cue custom-window-close desktop enter for it path pcm16 sounds this to use wav window
+boombox.custom-window-open	a boombox cue custom-window-open desktop enter for it open path pcm16 sounds this to use wav window
+boombox.custom-workspace	a boombox cue custom-workspace desktop enter for it path pcm16 sounds switch this to use wav workspace
+boombox.deck	boombox deck desktop ride sounds
+boombox.denied	alerts audition available boombox denied locked quiet screen sounds stays the
+boombox.enabled	boombox desktop enabled packs sounds
+boombox.import-directory	a add and before boombox choose containing cue cues folder import import-directory one own pack preview shows sounds the toml wav your
+boombox.kickflip	boombox cube desktop flip kickflip sounds
+boombox.lock	boombox lock session sounds
+boombox.login	boombox login session sounds
+boombox.login_chime	boombox chime chimes choose for later login login_chime sign-ins sound sounds the
+boombox.logout	boombox log logout out session sounds
+boombox.low-battery	battery boombox devices low low-battery sounds
+boombox.notification	alerts audition automatic available boombox callback needs notification shell sound sounds the
+boombox.pack	boombox pack packs sound sounds
+boombox.power-menu	boombox menu power power-menu sounds
+boombox.reboot	boombox power reboot sounds
+boombox.screenshot	alerts are boombox default-named noctalia off png saved saves screenshot sounds when
+boombox.send-level	boombox level power send send-level sounds
+boombox.shutdown	boombox power shutdown sounds
+boombox.sleep	boombox power sleep sounds
+boombox.sound-charger-in	boombox charger devices in sound sound-charger-in sounds
+boombox.sound-charger-out	boombox charger devices out sound sound-charger-out sounds
+boombox.sound-deck	boombox change deck desktop sound sound-deck sounds
+boombox.sound-denied	alerts authentication boombox denied sound sound-denied sounds
+boombox.sound-kickflip	boombox cube desktop sound sound-kickflip sounds workspace
+boombox.sound-lock	boombox lock session sound sound-lock sounds
+boombox.sound-login	applies boombox chimes corresponding default in is login pack session setting sound sound-login sounds the when
+boombox.sound-logout	boombox log out session sound sound-logout sounds
+boombox.sound-low-battery	battery boombox devices low sound sound-low-battery sounds
+boombox.sound-notification	alerts boombox notification sound sound-notification sounds
+boombox.sound-power-menu	boombox menu power sound sound-power-menu sounds
+boombox.sound-reboot	boombox power reboot sound sound-reboot sounds
+boombox.sound-screenshot	alerts boombox screenshot sound sound-screenshot sounds
+boombox.sound-send-level	boombox power profile sound sound-send-level sounds
+boombox.sound-shutdown	boombox power shutdown sound sound-shutdown sounds
+boombox.sound-sleep	boombox power sleep sound sound-sleep sounds
+boombox.sound-unlock	boombox session sound sound-unlock sounds unlock
+boombox.sound-update-available	alerts available boombox sound sound-update-available sounds update
+boombox.sound-usb-in	boombox connected devices sound sound-usb-in sounds usb
+boombox.sound-usb-out	boombox devices disconnected sound sound-usb-out sounds usb
+boombox.sound-volume-tick	alerts boombox sound sound-volume-tick sounds tick volume
+boombox.sound-welcome	applies boombox boot chimes corresponding default first in is pack session setting sound sound-welcome sounds the welcome when
+boombox.sound-window-close	boombox close desktop sound sound-window-close sounds window
+boombox.sound-window-open	boombox desktop open sound sound-window-open sounds window
+boombox.sound-workspace	boombox desktop sound sound-workspace sounds switch workspace
+boombox.unlock	boombox session sounds unlock
+boombox.update-available	alerts available boombox sounds update update-available
+boombox.usb-in	boombox connected devices sounds usb usb-in
+boombox.usb-out	boombox devices disconnected sounds usb usb-out
+boombox.volume	boombox packs sounds volume
+boombox.volume-tick	alerts are boombox noctalia off output plays sounds tick volume volume-tick when
+boombox.welcome	a boombox boot bros first fresh install on once session sounds welcome
+boombox.welcome_chime	a boombox boot bros chimes choose first fresh install on sound sounds the welcome welcome_chime
+boombox.window-close	boombox closed desktop sounds window window-close
+boombox.window-open	boombox desktop opened sounds window window-open
+boombox.workspace	boombox desktop sounds switch workspace
+boot.dropin.entrance	after appears boot bros crt crt-warmup desktop drop dropin entrance how in iris none pick reveals sign-in style the warmup
+boot.dropin.entrance_duration	boot choose desktop drop dropin duration entrance entrance_duration how in lasts long reveal the
+boot.dropin.entrance_wordmark	at boot bros desktop drop dropin entrance entrance_wordmark in of reveal show start the wordmark
+boot.dropin.greeter	at boot bros drop dropin fine greeter in screen sign-in the theme tuning use
+boot.dropin.handover	0 4 animation boot drop dropin final fine finish first frame gives goes handover in keep plain retain ring seconds settle sign-in splash standard starts straight the to transition tuning until visible
+boot.dropin.limine.branding	boot branding choose drop dropin fine in limine menu short the title tuning
+boot.dropin.limine.resolution	a and auto boot display drop dropin enter fine for height in limine menu or resolution tuning use width your
+boot.dropin.limine.style	administrator and applies asks at boot drop dropin for in limine menu minimal neon next password style your
+boot.dropin.limine.timeout	before boot bootloader bros default drop dropin enter for in limine menu or seconds starts system the timeout use
+boot.dropin.limine.wallpaper	artwork background behind boot bros drop dropin entries fine in limine menu show the tuning wallpaper
+boot.dropin.limine.wordmark	boot bros drop dropin fine in limine menu minimal show the tuning wordmark
+boot.dropin.min_layers	appear before boot desktop drop dropin fine how in many min_layers must of parts readiness reveal set the tuning
+boot.dropin.plymouth	act animation at boot bros displays drop dropin in ledger log off or orbit phosphor pick plymouth ripple shuffle spectrum splash startup terminal that the torus verbose verbose-ledger verbose-phosphor warp
+boot.dropin.ready_timeout	boot desktop drop dropin entrance fine for in limit longest ready_timeout set the tuning wait waits
+boot.dropin.rotation	above act acts always boot drop dropin from get in is it its ledger one only orbit phosphor pick picks pool ripple rotation shuffle spectrum splash terminal the tile to torus used verbose verbose-ledger verbose-phosphor warp when
+bouncer.ambient	a again ambient and auto backdrop background blobs bokeh bouncer by companion dark displays fluid frame god lamp lava lavalamp lights lock look main match merging mirror monitors motion neon no off on one other out-of-focus pierced plain rays scene scene's screen secondary shadows smoke splitting static still swirling text the twinkling unlock with
+bouncer.artwork	album alongside artwork bouncer false image lock look now off on playing screen show text the track true unlock
+bouncer.background	a and as at auto backdrop background blur bokeh boot bouncer call can can't city crystal current dark deck deck's dim display's drifting floor fluid focus follows for glass in it lamp lava lavalamp layers light lights liquid live lock look main mark market mirror monolith motif neon neon-glass night nightmarket of oil oilslick on out over palette plasma pointer pools prism rain rain-soaked rainbows rainglass rainy rays reflected rig rig's ring rising s scene scenes screen settings shadows shopping signs slick smoke soft spectrum street take text that the thin-film through tube turning unlock wallpaper wet when window with your
+bouncer.background_blur	backdrop background_blur behind blur bouncer how image lock look looks screen soft text the unlock wallpaper
+bouncer.background_dim	backdrop background_dim bouncer brightness dim image lock look lower screen text the this to unlock
+bouncer.background_fps	a backdrop background_fps bouncer can cap draw each frame frames lock look most scene screen second text the unlock
+bouncer.background_quality	a and at auto automatic backdrop background_quality balance bouncer bros choose draw for frame gpu high highest let level live lock look low lower medium motion of one power quality render resolution rig s scene scenes screen sharpness static still stop text the unlock use your
+bouncer.bands	6 a and around bands bars bouncer classic clock dark edge era frame framing glass glossy golden ios lock look neon-blue none nothing of rainbow scanlines screen slider smoked text the unlock with
+bouncer.battery	a battery bouncer choose corner for hide in indicator left lock look off right screen show status text the top top-left top-right unlock
+bouncer.clock_format	00 12-hour 12h 23 24-hour 24h a am auto bouncer clock clock_format follow format from hours locale lock look or pick pm screen show system text to unlock your
+bouncer.clock_position	bouncer bring center clock clock_position down edge in into keep lock look lower near or place position scene screen text the time top unlock
+bouncer.clock_style	6 and bouncer classic clock clock_style colors deck's drawn every glitch glowing glyphs how in ios is live lock look neon on opt-in screen seconds style text that the thin tick time unlock white
+bouncer.colors	a accent accent2 and bg bouncer colors eight enter frame hex json list lock look object of or rainbow screen slider text to two unlock with
+bouncer.copy	bouncer bro character copy home how in let lock look nothing password plain screen talks text the to unlock voice welcome wrong you yourself
+bouncer.crt	a and around bar bouncer clean color crt curved default draw edges flat flicker fringe fringes full glass glow hint hum it level lock look mask medium notice off on panel phosphor presets rare rolling scanlines screen second show subtle text the tube unlock you
+bouncer.crt_aberration	bouncer channels color crt_aberration edges fine fringing lock look near screen separate text the tube tuning unlock
+bouncer.crt_bloom	areas bloom bouncer bright crt_bloom far fine glow how lock look screen text tube tuning unlock
+bouncer.crt_curvature	a bouncer bow crt_curvature curvature fine glass image like lock look screen text the tube tuning unlock
+bouncer.crt_flicker	bouncer brightness crt_flicker dip fine flicker lock look occasional of screen strength text the tube tuning unlock
+bouncer.crt_humbar	band bar bouncer crt_humbar fine hum lock look of over rolls screen soft strength text that the tube tuning unlock
+bouncer.crt_kicks	a after and bouncer color crt_kicks false input key kicks lock look of off on password presses pulse screen text true tube unlock wrong
+bouncer.crt_mask	bouncer crt_mask fine lock look mask of pattern phosphor rgb screen strength text the tube tuning unlock
+bouncer.crt_scanlines	bouncer crt_scanlines fine horizontal lock look of pattern scan scanlines screen strength text the tube tuning unlock
+bouncer.crt_vignette	bouncer corners crt_vignette darken fine lock look of screen text the tube tuning unlock vignette
+bouncer.date	below bouncer clock date false lock look off on screen show text the time true unlock
+bouncer.emblem	a above and badge bone bouncer clock emblem frame holographic key lock look neon neon-glass no none padlock pointer screen shifts slider text that the unlock with
+bouncer.fetch_art	album allow artwork bouncer false fetch fetch_art from load lock look now off on player playing remote s screen text the to true unlock url
+bouncer.font_clock	and bouncer clock family font font_clock for lock look numerals screen status text the unlock
+bouncer.font_ui	and bouncer family font font_ui for interface labels lock look password prompts screen slider text the unlock
+bouncer.fonts	and bouncer chakra chakra-petch chamfered choose clock default extended font fonts geometric hud interface like lock look matching michroma mono monospace orbitron pair petch screen share share-tech-mono tech terminal text the unlock wide
+bouncer.gems	a and are bouncer character characters diamond-cut diamonds dots every faceted for frame gem gems glyphs how in lock look masked password plain screen slider springs text typed unlock
+bouncer.label_case	and applies as as-written bouncer capitals caps case date in label label_case labels line's lines lock look lowercase password screen slider spaced stays text the to unlock upper words written
+bouncer.main_output	a as bouncer clear connector display edp-1 enter focused it lock look main main_output monitors name other screen such text the to unlock use
+bouncer.media	above and artist bottom bouncer center current hide in just lock look media middle music now off placement playing plays screen set show slider text the track unlock while
+bouncer.media_controls	allow and bouncer controls false lock locked look media_controls now off on pause play playing screen skip text transport true unlock while
+bouncer.nightmarket_props	and bouncer crates delivery details false lock look market night nightmarket_props off on props scenes screen street text true unlock
+bouncer.nightmarket_walk	a alley bouncer camera down false lock look market move night nightmarket_walk off on scenes screen slow text the true unlock
+bouncer.notifications	below bouncer center clock corner count hide in left lock look notification notifications number of off place screen show status text the top top-left under unlock
+bouncer.notify_glint	a also approximate arrival arrives as beside bouncer brief contents count critical disturb do facet for glint holds it light lock locked look never new not nothing notification notify_glint off one ones red screen sees status text the unlock until up urgent when while you
+bouncer.others	and blank bouncer choose clock companion complete dark date display displays every full how keep lock look monitors much on only other others put scene screen screens secondary show text the time to unlock
+bouncer.outputs	a add ambient auto background bokeh bouncer can clear connector deck display exact field inherit lavalamp lock look mirror monitor monitors monolith motif name nightmarket off oilslick on other outputs override per per-display plasma prism rainglass scene scenes screen secondary setting shadows static text the to unlock wallpaper
+bouncer.password_seconds	bouncer field how input lock long look open password password_seconds screen stays text the timeout timeouts unlock without
+bouncer.preset	6 a adjust and bands bars behind bouncer can classic clock controls crt era full glass glossy golden golden-era homage ios it just knob live lock look minimal monospace neon on other over phosphor preset scanline scene screen slider smoke start tabs terminal text the thin tube unlock vibe wallpaper whole with your
+bouncer.prism_shape	a an beam bouncer catches crystal cut d20 d6 d8 double edges engraved glass icosahedron in inlaid lock look numbered octahedral original prism prism_shape scenes screen shape square text that the unlock with
+bouncer.seconds	and at bouncer classic clock clocks false full lock look neon off on screen seconds send show text the true unlock
+bouncer.shimmer_seconds	after bouncer how input lock long look screen shimmer shimmer_seconds shimmers slider text the timeout timeouts unlock
+bouncer.slide_effect	an animation bouncer for glitch glitches lock look none off on opt-in purpose screen slide_effect slider text the unlock usual words zalgo
+bouncer.slide_text	a bouncer classic eye get label lock look message or own pick preset screen slide slide_text slider swipe text the third third-eye to unlock warrant words write your
+bouncer.slider	6 and bouncer chamfered classic drag frame handle ios knob lock look neon screen slider text the to unlock you
+bouncer.style	a animation bouncer closes crt desktop down fades glass instant line lock locks look none or screen smoked style text the through to transition tube tv unlock unlocks vibe when without
+bouncer.text.success	appears as back bouncer comes desktop line lock look screen success text that the unlock
+bouncer.text_caps	bouncer caps field in is lock look on password screen shown text text_caps the unlock warning when
+bouncer.text_checking	being bouncer checked checking is lock look password screen shown text text_checking unlock while your
+bouncer.text_cooldown	bouncer cooldown for lock look remaining screen text text_cooldown the time unlock use wait
+bouncer.text_empty	bouncer empty field lock look password screen shown submit text text_empty the unlock when you
+bouncer.text_prompt	bouncer field in line lock look main password prompt screen text text_prompt the unlock
+bouncer.text_subtext	below bouncer field hint lock look password screen text text_subtext the unlock
+bouncer.text_tries	attempts bouncer for left lock look number of remaining screen text text_tries the tries unlock use
+bouncer.text_wrong	a after bouncer lock look password screen shown text text_wrong unlock wrong
+bouncer.wallpaper	an backdrop bouncer choose image in it lock look own scenes screen select show text then to unlock wallpaper your
+bruddy.body	body bro bruddy desktop has house is little pet recommended round shape shoulders skater the wider
+bruddy.build	0 100 50 applies bodies both bro bruddy build chunky desktop from house lean little pet slide through to
+bruddy.enabled	a and appears around bro bruddy clear desktop edge enabled finds he him inside is little off on pet quiet reacts spot there to what where window your
+bruddy.games	and aside bro bruddy by clear desktop direct during edge games him keeps lets little may pet prevent rest scanout screen show stay step the visible yield
+bruddy.getting_around	and around behind bro bruddy climbs desktop edges fold foot getting getting_around him lets little on on-foot pet quick reappear slips up walks
+bruddy.head	a aurora bro bruddy business change choose deck desktop era fire for gamer gamergirl girl golden golden-era hackerman head hellfire house it layered let little match my or pet vaporwave with your zalgo
+bruddy.height	64 72 80 a bro bruddy clear desktop height little more needs pet px space taller
+bruddy.hide	bro bruddy company desktop for give hide him little now of off pet rest session the this
+bruddy.idle_moments	a bit bro bruddy desktop his idle idle_moments like little moments nonexistent of off on own pet quiet shoe tying
+bruddy.interactivity	a activity and bar between breaks bro bruddy camp desktop during edges explore goes him idle in inside interactivity keep let little live moments often on only or other pet quiet quietly rest shorter spot spots stay take the visit visits wander where window windows
+bruddy.more_skater	a and bro bruddy defined desktop give hips little more more_skater pet sharper skater taper
+bruddy.motion	acts and as bro bruddy desktop eyes focus glance head his keeps level little longer motion normal pet reduced skips toward turns
+bruddy.pick	a and back briefly bro bruddy company desktop he held him in into little pet pick place pose relaxes settles up
+bruddy.return	a back bring bro bruddy clear company desktop edge him is let little pet return there when
+bruddy.screen_awareness	active activity and app awareness bro bruddy camping camps can content desktop false he keep little locally notice of off on pet private screen screen_awareness share the title true type while window
+drip.blur	a area background behind beneath blur closing compositing controls drip effects existing false frost glass how illustrates it keep of off on opening part policy remaining sample samples the translucent true window windows
+drip.blur_xray	0 1 2 alone blur_xray cached close-effect closing drip effects for frost live opening tiled tuning when window windows
+drip.close_duration	0 15 at close_duration closing default drip duration each effect effects in opening per-app playback positive precedence s seconds start takes timing uses values window zero
+drip.close_pool	a all along and animation ash away become breaks burn clear close_pool closing crt cuts drip effect effects embers every faceted flying for front glass glitch glitch-out glowing grains hyprland into it jelly light one opening opt-in or out power-off prism roaring s scatter select sends several shatter shuffle slime spiral stars strikes sweeps the them three time to turns use window windows
+drip.combo	1 2 3 before closing combo cuts drip effects falls how it many one opening set slime split the three two window windows
+drip.enabled	animation closing drip effects enabled false hyprland opening true tuning window
+drip.exclude_class	class classes closing disables drip ecmascript effects eligibility empty exclude_class excluded filter matches opening regex skip the this whose window windows
+drip.exclude_title	closing disables drip ecmascript effects eligibility empty exclude_title excluded filter matches opening regex skip the this title titles whose window windows
+drip.fire	below blackbody blending blue choose classic closing cold color colors current custom cycles deck drip effects ember every fire flames front green hellfire inferno more on opening orange palette rainbow rim s same spirit stops takes the them through toxic white-hot window windows work your
+drip.fire_colors	2 4 closing colors core drip edge effects ember fire_colors flame from hot keeping opening pick selects them to window windows your
+drip.glitch_opt_in	allow allows and closing closings drip effects false glitch glitch_opt_in in include opening openings positively random selection selections skip true weighted window
+drip.keep_popin	and animation closing compositing drip during effects fade false hyprland its keep keep_popin less motion opening position reveal s short size true uses window with
+drip.max_concurrent	additional and animation closing closings direction drip each effects eligibility have hyprland limit max_concurrent opening openings own per s simultaneous their use window windows
+drip.max_fps	0 cap closing drip effects follows frame max_fps monitor opening rate refresh the tuning window
+drip.min_size	an and both closing drip effect effects eligibility height logical many min_size minimum must opening pixels reach receive side the this to width window
+drip.neighbor_delay	burn by closing down drip duration effects exits hyprland into left movement neighbor neighbor_delay neighbors normal opening s scale seconds shorter slide space take the tiled to tuning uses window zero
+drip.open_duration	0 15 at closing default drip duration each effect effects in open_duration opening per-app playback positive precedence s seconds start takes timing uses values window zero
+drip.open_fullscreen	allow animation checks closing drip effects eligibility false fullscreen hyprland include on open_fullscreen opening openings other pass that the true use window windows
+drip.open_pool	a all and animation appears as be beads breakage clear closing curl deck-colored drip effect effects energy every flow for glass glitch hyprland in into it land layers like liquid looks of on one open open_pool opening opt-in or outward portal purpose reveal ring s select several shuffle smoke spiral stardust stars swirl tears the them time to together upward use where will window windows
+drip.per_app	0 1 10 15 2 25 3 5 75 a app apps are bare both burn class close close_duration closing directional drip duration durations effect effects enter first glitch glitch-out liquid match matches none one open open_duration opening or overrides own per per_app portal random regex s scatter seconds shared shatter shuffle slime smoke spiral stardust the their timing title use uses window wins with
+drip.quality	closing drip effects opening particle quality tuning window
+drip.random_close	an closing drip effect effects excludes opening pairs random_close selection separate spaces weight weighted weights window with zero
+drip.random_open	an closing drip effect effects excludes opening pairs random_open selection separate spaces weight weighted weights window with zero
+drip.refraction	an and background behind bend can closing compositing drip effects false liquid monitor off on opening refract refraction spiral supported the transforms true window
+drip.scanlines	closing crt drip effects false off on opening scanlines true tuning window
+drip.shatter_force	0 1 5 a and away bro calm closes closing custom drip effects fall farther faster flies for force from fx gently glass hard how is opening outward plates punchy sends set shatter shatter_force spins strike the thrown to toward use value violent when window windows you
+drip.sound	burn closing cue drip effects false opening play silent sound true window
+drip.sound_file	a absolute audio burn clear closing drip effects file for fwoosh it opening or path plays readable saved sound sound_file spin supplied take the to use wav window your
+drip.sound_volume	0 2 amplitude be bundled burn closing cue double drip effects enabled from gain level must opening playback sample silence sound sound_volume the to uses window
+drip.weighted_close	chips closing drip effects equal false off on opening pool saved selecting selection selects shuffle stock switches switching the to true use uses weighted weighted_close weights window
+drip.weighted_open	chips closing drip effects equal false off on opening pool saved selecting selection selects shuffle stock switches switching the to true use uses weighted weighted_open weights window
+fit.animation	and animation can chill clock comparison cursor deck fit follows frame full halves holds it limit lower one pointer rate send size stance still stock the uses
+fit.buttons	and button buttons choose cursor fit left left-handed lefty mouse opens physical pointer primary right right-handed righty selects size stance that the
+fit.lean	32 and arrow arrows cursor degrees fit house lean off point pointer size stance the vertical
+fit.look	a accents across afterglow and any app at aurora black breathing brimstone bring bubble-gum choice chrome cold colors crosstalk crt cursor cyan deck deck's deck-default each edge embers every faceted facets fit flow follow for frost glass glint golden-era good green growing hackerman has hellfire highlight hot house ice in inside is its let look made magenta molten neon no of off on once out own pairing passing phosphor pick pink pixel-sharp pointer pulled pulse rainbow register remembered rolling s saved scanline sheen shows slightly slow smoked spark specular spinning the this tip traveling tubes two until use wherever white with you your zalgo
+fit.size	16-128 32 48 64 72 96 a and any big bro cursor fit for house huge is isn't it mouse n pointer px size small stance the us works
+fit.stance	and arrow cursor every fit goofy in left-handed look mirrored pointer points regular right-handed set size stance the up-left up-right
+fluid.brightness	bright brightness classic color each fluid how is knobs new of percent plasma
+fluid.brush	0 1 a around brush classic cursor fluid how knobs look paints picking plasma resets size the wide
+fluid.enabled	business deck enabled every false fluid has it look off on other plasma this true turns
+fluid.linger	6 a after classic color costs fade fluid frames fresh knobs linger longer more out plasma seconds stop takes to you
+fluid.look	a adjustments along and applies as base big brush burn burns candy-bright catching changes classic colors config cores dark deck's dense drift electric-blue exactly fast flash flow fluid folds in ink is it its keeps light live long look mouse move neon on original out own picking piles plasma rainbow replaces reset ribbons see silk slow smoke soft spread storm stroke strokes swirls swirly that the thin to under up walking was where white white-hot with your
+fluid.swirl	50 and classic curls eddies fluid hard how it knobs plasma swirl
+kickflip.backdrop	a and around as aurora away backdrop background behind blurred color cube curtains deck's deep dimmed drift else embers faces far fire glow glyph grid infinite it kickflip light look northern nothing of on over phosphor rain rising shows slow solid space sparks star starfield stay striped sun switching synthwave the turns under wallpaper wallpapers with workspace your
+kickflip.bar	a bar cube desktop's does during face fixed its kickflip look on put ride rides screen stays switching the top turn turns what while with workspace
+kickflip.edge_flip	a across an at cube drag edge edge_flip false fills flip glow hold kickflip moving on outer screen stay switching the this true until window windows workspace workspaces
+kickflip.edge_flip_delay	a at before cube dragged edge edge_flip_delay hold how kickflip long moving switching the time to turns window windows workspace
+kickflip.edge_glow	0 along cube cube's edge edge_glow edges glow kickflip off rainbow shine switching the workspace
+kickflip.enabled	cube enabled false hyprland's kickflip off plain slide switching the true turn turning workspace
+kickflip.flick	a across adjacent can carry cube face feel flick harder kickflip momentum moves one quick several switching the to workspace workspaces
+kickflip.fov	cube dramatic field fov kickflip look more of perspective switching view wider workspace
+kickflip.hold_fingers	0 a back cube feel fingers hold hold_fingers it keeps kickflip many off pulled spin swipe switching the this while with workspace you
+kickflip.holo	cube foil holo holographic kickflip shine switching workspace
+kickflip.prism	2-6 all and cube desktop desktops face faces false kickflip one per prism round switching the true turning way with workspace wrap
+kickflip.rays	cube kickflip light rays shine switching workspace
+kickflip.rays_ambient	ambient cube kickflip motion ray rays_ambient shine switching workspace
+kickflip.rays_mix	bloom cube kickflip rays_mix shafts shine switching to workspace
+kickflip.reflection	cube floor kickflip reflection shine switching workspace
+kickflip.settle	a and at cube eases feel hair in kickflip landing most of overshoot pop settle snaps soft springy stops switching the tight windows' workspace
+kickflip.shine	0 across and cube faces glass highlight kickflip off shine specular sweep switching the workspace
+kickflip.spin_speed	0 1 6 a compiz-style cube fast feel how keyboard kickflip own slower speed spin spin_speed spring switching the turn turns windows' workspace
+kickflip.swipe_distance	0 cube distance face feel hyprland's kickflip per swipe swipe_distance switching touchpad travel workspace
+kickflip.walls	controls cube desktop drawing faces false infinite kickflip look native on per-workspace ride shell still switching the true wallpaper wallpapers walls workspace
+kickflip.wrap	around back cube desktop false first it kickflip last on past rewind rolls switching the to true turn turning workspace wrap
+kickflip.zoom	0 all at back cube far how kickflip look not pull pulls switching the turning view while workspace zoom
+lift.deep	1 about and costs deep effect effects for hour individual lift measure more mouse performance precise readings time variants
+lift.report	a costs effect example including latest lift measure measurements paused performance preview readings report results run see shows view your
+lift.resume	costs effect from last lift measure measurement performance pick resume saved up your
+lift.start	4 a and border check costs effect effects glass lift measure min mouse of performance short start the window
+lingo.motion	art band bro down false full-send light lingo motion of off on one shimmers terminal the true typed welcome
+lingo.pink_bias	far how leans lingo pink pink_bias rainbow terminal text the to
+lingo.text	blue bro candy cards color colors cyan deck deck's every first gold headings ice lingo orange own pastels pink prompt rainbow riding segment sunset synthwave terminal text the violet welcome white
+lingo.welcome	a all art bros can't comes cube daily day deck's default different drawn each flame for gets glowing grid hyprbro in is it just kickflip's last line lingo mark most motif neon o off on one opens or over picture piece prompt rainbow random return ring rotate same show star starfield striped sun sunset super terminal the time up welcome what where window word wordmark
+longboard.motif	background blossom cherry choose deck decks flame for grid lock longboard look motif ring s screen shape shared star the theme themes whole
+longboard.name	a at deck decks desktop everything is longboard look name once preview ride switches the theme themes whole
+longboard.noctalia.builtin	appearance are bar built-in builtin colors deck decks longboard look name noctalia palette set shell theme themes to used when whole
+longboard.noctalia.mode	appearance auto automatic choose current dark deck decks keep light longboard look mode noctalia or shell the theme themes treatment whole
+longboard.noctalia.nightlight	afterglow appearance current deck decks follow force hold it keep light longboard look night nightlight noctalia off on or ride riding schedule screen setting shell the theme themes this warming while whole you your
+longboard.noctalia.palette	bar built-in builtin colors current deck decks from keep longboard look noctalia palette picture the theme themes wallpaper wallpapers whole
+longboard.noctalia.wallpaper_scheme	appearance bar color colors come content deck decks dysfunctional faithful from fruit longboard look m3-content m3-fruit-salad m3-monochrome m3-rainbow m3-tonal-spot monochrome muted noctalia picture rainbow salad shell soft style the theme themes tonal used vibrant wallpaper wallpaper_scheme when whole
+longboard.palette.accent	accent and color colors deck decks highlights items longboard look main palette selected theme themes whole
+longboard.palette.accent2	accent accent2 color colors deck decks highlights longboard look palette second secondary theme themes whole
+longboard.palette.bad	and bad color colors danger deck decks error errors indicators longboard look palette theme themes whole
+longboard.palette.bg	background base behind bg color colors controls deck decks desktop longboard look palette the theme themes whole
+longboard.palette.fg	color colors deck decks fg longboard look main palette set text the theme themes whole
+longboard.palette.good	and color colors deck decks good indicators longboard look palette ready success theme themes whole
+longboard.palette.muted	and color colors deck decks icons longboard look muted palette quiet secondary text theme themes whole
+longboard.palette.rainbow	and borders colors comma-separated deck decks eight enter for glow longboard look palette rainbow theme themes to up whole
+longboard.palette.surface	and cards color colors deck decks longboard look menus palette panels surface theme themes whole
+longboard.palette.terminal.bright	ansi bright by colors deck decks derived keep longboard look name names omitted palette s set terminal the theme themes whole
+longboard.palette.terminal.normal	ansi by colors deck decks derived keep longboard look name names normal omitted palette s set standard terminal the theme themes whole
+longboard.palette.warn	and attention color colors deck decks indicators longboard look palette theme themes warn warning warnings whole
+longboard.wallpaper.follow_deck	another deck decks follow_deck longboard look ride theme themes wallpaper wallpapers when whole you
+longboard.wallpapers.mode	across continuation deck decks desktops infinite longboard look mode on one page pick picture pictures single the theme themes themselves variants variations wallpapers whole your
+longboard.wallpapers.rule	1 again cycle deck decks desktop desktops extra first go k k-1 longboard look mod more n picture pictures repeat round rule show shows than the theme themes wallpapers whole
+mouse.adhd.cap	a across adhd and another appears as band bright cap chrome color crt does edge effects fine fluid give glint gradient half horizontal in inside it its light lines mouse move neon of on one only over past plain pointer ridges rim scanlines skyline slide slides solid stretches sun sunset texture the top trails travels turn two what while with you
+mouse.adhd.fold_back	adhd after back bar each effects end far first fluid fold fold_back goes home mouse pointer seconds slide stop takes the timing to trails you
+mouse.adhd.front	0 55 a adhd behind bring cursor effects fluid forward front higher how in is it keeps mouse never of on one only over pointer rim shows stays strongly sun the to top trails turn up while whole window windows your zero
+mouse.adhd.ghost	0 adhd bars between brightness effects fluid four ghost in into join light lines linking mouse none of off one pointer slabs slices staircase stretch that the them thin trails turns zero
+mouse.adhd.glimmer	a adhd after along chill drawing effects fluid frames glimmer it keeps longer more mouse off or pointer rim seconds star stop the timing trails travels turns you zero
+mouse.adhd.glint	adhd and bright brightness chrome effects fluid glint half how in is mouse moving of pointer reflection skyline the top trails
+mouse.adhd.glow	adhd and bars effects fluid from glow its light mouse off pointer spilling sun the trails
+mouse.adhd.halo	adhd around effects fluid halo light mouse pointer resting sun the trails warm
+mouse.adhd.lag	adhd at covers effects fluid follows how in lag mouse movement much of path pointer recent seconds speed stretch stretched sun the trail trails your
+mouse.adhd.motion	a adhd and at effects fades flash fluid follows full highlight idle it keep let motion mouse only or picked pointer reflections screen settle shimmer slip steady stretch sun the trails use wake without you
+mouse.adhd.palette	a adhd and at blue colors current deck deep effects electric fluid hot its lagoon lemon midnight mouse ocean of orange over palette pink pointer rainbow ride sun sun's sunset the through to top trails turquoise use vaporwave violet wake with yellow you your
+mouse.adhd.preset	a across adhd afterglow all and as barely bars behind below bending big bigger bold bros by calm choose chrome click clicks cool cruise daybreak drive effects everything fine fluid follows for four freeway gentle glass glint go half high highlight horizon in instead into it joined land landings level light lines linked long more mouse neon night nightdrive no noon of on one or past pick plain point pointer poolside presenter preset presets reflections ribbon ribbons rim ripple scanlines screen sets settings short skyline slabs slices slide sliders slip star starting steady stepped steps stretch stretches stretching stronger sun sunset that the top trace trails turquoise under up wake watch water with without you
+mouse.adhd.rim	adhd and bars catches cut edge edges effects fluid how its light mouse much of pointer rim sun the trails
+mouse.adhd.ripples	a across adhd and as at back both chill click clicks effects end fast fluid folds horizon keep landings mouse of off on out outline pointer ripple ripples send sends skips still swipe swipes the timing to trails use wake when
+mouse.adhd.rise	adhd after back bars effects everything fluid fold home is mouse once pointer rise seconds sun takes the timing to trails up
+mouse.adhd.shift	0 adhd bars between effects far fluid how in it keeps mouse off pointer rows screen shift sideways slip slips still stretched the trails zero
+mouse.adhd.shift_windows	0 adhd also always and at bar behind bends crisp cursor desktop effects fluid how mouse moves much of only over pointer reaches screen shift_windows slip stays the them trails wallpaper windows your zero
+mouse.adhd.sink	0 adhd at deep dips effects far fast fluid horizon how in it its mouse move pointer radii sink speed stays sun the toward trails up while you
+mouse.adhd.slab_height	adhd are bar bars effects fluid height how in mouse of pointer slab_height stretch stretched tall the trails wake
+mouse.adhd.spread	adhd apart as bars effects far fluid how mouse open pick pointer speed spread stretch the trails up you
+mouse.adhd.step_size	adhd and are bold each effects fluid for freeway how in is length long look more mouse of pointer radii ribbon short smooth smoother staircase step step_size steps stretch sun take the trails work
+mouse.adhd.stretch	0 a adhd behind effects fast fluid in it keeps longest mouse move never pointer round stretch stretches sun the trails wake widths zero
+mouse.adhd.style	a adhd and any as at bars becomes behind by distance each effects fluid four freeway glass grid how in into joined length level light lines linked long mouse narrows neon of one overlapping pointer rails ribbon slabs slice slices smoked staircase steps stretch stretched stretches style sun sun's that the thin to trails turn with you
+mouse.adhd.sun_size	a adhd behind draw effects fluid how is larger more mouse of pointer resting size sun sun_size takes the to trails wide width work your
+mouse.adhd.sunset	0 adhd at before effect effects fluid goes hides idle immediately it just mouse pointer seconds set sun sunset takes the timing to trails zero
+mouse.adhd.taper	0 adhd all effects end fluid full half height how its mouse much narrows of pointer stretched taper the top toward trails wake way
+mouse.dryice.amount	amount comes cursor dry dryice effects fluid fog how ice mouse much off pointer the trails
+mouse.dryice.color	a accent and aurora blue by color colors cool curtains deck deck's drifting dry dry-ice dryice effects fluid fog green hyperborea ice in into it lights like lit mouse of palette plain pointer rainbow ring shadows shining sky slowly soft swirling teal the through trails violet white your
+mouse.dryice.curl	and as curl curls dry dryice effects fluid fog how ice it mouse much pointer rolls spreads the trails
+mouse.dryice.density	always density dry dryice effects fluid fog how ice is mouse opaque pointer shows the through trails wallpaper
+mouse.dryice.drift	and color colors drift dry dryice effects fast fluid fog how ice mouse pointer the through trails turn
+mouse.dryice.glow	colored dry dryice effects fluid fog glow glowing ice inside light mouse pointer the trails
+mouse.dryice.linger	air away before dry dryice effects fluid fog hangs how ice in it linger long mouse pointer the thins trails
+mouse.dryice.preset	a along and aurora banks below bottom breath cauldron clears curtains drifting dry dryice effects fluid fog go halo hanging heavy house ice in look mouse northern-lights of one point pointer preset presets quickly rainbow screen sets sinks sliders slow soft stage starting that the thin through trails wake whisper
+mouse.dryice.reach	away before cursor dry dryice effects far fluid fog from how ice it mouse out pointer radiates reach the thins trails
+mouse.dryice.spill	0 a around at breathing cursor dry dryice effects fluid fog halo ice mouse move none only pointer rest resting spill the trails while you
+mouse.dryice.strength	0 color colored dry dryice effects fluid fog how ice light mouse plain pointer strength strongly the tints trails white
+mouse.dryice.weight	0 1 along and banks bottom dry dryice effects floats fluid fog heavy how ice is mouse pointer sinks the trails weight
+mouse.effect	0 a adhd along and applies around arrow as ash away back bars before behind blaze blows border breaks burning bursts by chars cherry clear code cold colors cursor cyan deck deck's digital drags drizzle dry dryice each effect effects fall falls fast fire fluid fog fold follows for from glitch glowing goes hackerman haze hellfire highlight hold home ice idle in into is it its leaves level like lit live looks lose magenta milky moment more mouse move moving none nothing of off on out own page path petals pick pixels plasma pointer presenter's purpose quiet radiates rain reset rest rises rising sakura scorch see sets sits sliced slide smear smolders soft split stale steps stop streams stretches sun sunset swipe that the then they to trails turning w wake warm what when while with work wraps you your zalgo
+mouse.glass	a always an and anything bar behind blur can catch catches costs effect effects enough every fewer fluid follows for frame from front frosted frozen glass graphics half hard held holds how i in is it keeps least less looks most mouse move moving never of often one or paced pause pointer redrawing redraws second see setting smooth smoothest so soft still stop tell than that the third thirty through times to trails under until up waits what when while windows with work you your
+mouse.hackerman.brightness	brightness effects fluid hackerman mouse of overall pointer rain strength the trails
+mouse.hackerman.density	a columns density drag drips effects fluid hackerman how many mouse only pointer rain slow sweep trails when you
+mouse.hackerman.drizzle	0 a cursor drips drizzle effects fluid from hackerman how it mouse none often pointer resting rests stream the thin trails when
+mouse.hackerman.glow	around bloom each effects fluid glow glyph hackerman heads mouse on phosphor pointer strongest the trails
+mouse.hackerman.glyphs	0-9 a-f and binary bottom bro check digits effects fluid gains glyphs hack hackerman half-width hex it katakana like mouse ones planet pointer rain root send spell streams sudo the to top trails wallpaper words zeros
+mouse.hackerman.length	behind each effects falling fluid glyphs hackerman head how length many mouse pointer stream trail trails
+mouse.hackerman.palette	amber an classic colors deck deck's effects every fluid green greens hackerman heads mouse of old on one own palette phosphor-green pointer rain's rainbow stream tails takes terminal the trails wallpaper white-hot your
+mouse.hackerman.size	always crisp drawn effects fluid for glyph hackerman height in logical mouse pixel pixels pointer size trails
+mouse.hackerman.smoke	0 a behind busy code dark each effects fluid glass hackerman mouse none over pointer reads smoke smoked so stream strip the trails wallpapers
+mouse.hackerman.speed	each effects fall falls fluid glyphs hackerman mouse per pointer second speed stream trails
+mouse.hellfire.char_darkness	black burn char char_darkness darkness effects fluid hellfire how is mark mouse pointer scorch the trails
+mouse.hellfire.char_width	at blaze burn char_width effects fastest fluid full hellfire mark mouse of on pointer scorch stretch the trails wider width
+mouse.hellfire.cracks	crack cracks crust detail effects finely fluid glowing hellfire how into mouse plates pointer scorch the trails
+mouse.hellfire.embers	and as drifting effects embers fire fluid from hellfire mouse move pointer sparks the thrown torch trails up you
+mouse.hellfire.feathers	along are barbs effects feather feathers feathery fine fineness flame fluid hellfire how mouse moving plume pointer the trails
+mouse.hellfire.fire	acid amber and as blue bros classic color colors cores deck deck's effects elsewhere fire fluid green hellfire inferno match mouse of on orange palette per pick pointer rainbow same spirit the trails warm white-hot whole window window-close with your
+mouse.hellfire.flame_height	effects flame flame_height flames fluid height hellfire how mouse pointer reach scorch tall the trail trails
+mouse.hellfire.flame_intensity	and behind cursor effects flame flame_intensity flames fluid front hard hellfire how intensity is long mouse pointer roar scorch the trail trails white-hot
+mouse.hellfire.flicker	a air and candle effects fast flame flicker fluid hellfire how in is low mouse much pointer still the torch trails wavers
+mouse.hellfire.front	0 always behind cursor effects engulfing fire flames fluid front hellfire how in it mouse much of only passes pointer readable stays the torch trails your
+mouse.hellfire.glow	effects flame fluid glow hellfire light mouse on pointer pools the torch trails wallpaper warm your
+mouse.hellfire.glow_radius	effects falls far fluid glow glow_radius hellfire how light mouse off pointer reach that torch trails
+mouse.hellfire.heal	as ash away blow crust effects fluid heal hellfire mouse pointer scorch seconds takes the time to trails
+mouse.hellfire.heat	0 1 air around bends deliberately effects fire fluid haze heat hellfire hot how is mouse much needs off outline plugin pointer strongly the too trails what
+mouse.hellfire.heat_radius	0 above air around column direction effects every far fire fluid heat heat_radius hellfire hot how in mouse of only pointer radius reaches shimmer the trails your
+mouse.hellfire.heat_redraw	0 1000 a around by changed cursor effects faint far fire flicker fluid heat heat_redraw hellfire how if is it most mouse only pointer raise redraw redrawn screen see shows the trails what while whole work you your
+mouse.hellfire.heat_windows	0 1 also always and bar behind bends crisp cursor desktop effects equally everything fire fluid heat heat_windows hellfire how mouse much of only over pointer stays the them trails windows your
+mouse.hellfire.intensity	at effects everything fire fluid hellfire intensity mouse once pointer trails
+mouse.hellfire.lag	a and back behind effects far fire fluid hellfire how lag lean leans mouse moving plume pointer streams the trails
+mouse.hellfire.pilot	0 a about and at before effects ember fire fluid for glowing goes hellfire is it less light mouse never nothing of off on out pilot pointer rest resting seconds sinks stillness than the third to torch trails turn work
+mouse.hellfire.plume	along and as body burns effects fire fluid full hellfire how is it left long mouse move of path plume pointer the trail trails you your
+mouse.hellfire.pointer_size	48 bros cursor default effects fire fluid hellfire is mouse pointer pointer_size size so the torch trails whole wraps your
+mouse.hellfire.preset	a and below big bigger bros burn cozy effects ember everything fast flame flames fluid glow go hearth hellfire in inferno long low more mouse no on one only pick point pointer powerful preset presets scorch sets sliders slow smolder smolders soft sparks starting swipes tall that the thin threshold time tiny torch trails up warm
+mouse.hellfire.ruffle	and as effects feathers flare fluid hellfire how mouse move much plume pointer ruffle the trails turn when you
+mouse.hellfire.scorch	a and burning charring chars drag effects fast fluid heals hellfire leave line mouse moves never off on only pointer scorch smolders that the torch trail trails
+mouse.hellfire.smoke	effects fire fluid hellfire mouse off pointer smoke smoldering the thin trail trails
+mouse.hellfire.smolder	cooling cracks dull effects fluid from glow hellfire mouse orange pointer red scorch seconds smolder the time to trails
+mouse.hellfire.spark_life	a effects fluid glows hellfire life mouse pointer scorch seconds spark spark_life trails
+mouse.hellfire.sparks	100 blazing effects fluid hellfire mouse of per pointer px scorch sparks thrown trail trails
+mouse.hellfire.threshold	effects fast fluid have hellfire how light mouse move pointer scorch speed the threshold to trail trails you
+mouse.hellfire.torch	a and arrow as at back burning burns cost cursor effects fast fire flame fluid hellfire it keeps mouse move moves no nothing off on only pay pointer rest rides scorch small steady streams the to torch trails while wraps you your
+mouse.hellfire.torch_size	around at burns effects fire fluid hellfire how mouse pointer rest size tall the torch torch_size trails your
+mouse.hellfire.wake	as effects fire flame fluid hellfire mouse move of off peel plume pointer small soft that the trails tufts wake wisps you
+mouse.hellfire.warmth	candle deep effects ember fluid gold hellfire high low mouse orange pale pointer to torch trails warmth
+mouse.sakura.amount	amount effects fluid how leave many mouse moving petal petals pointer sakura the trails
+mouse.zalgo.bend	around bend bends digital effects fluid glitch haze heat is mouse pointer that the trails what your zalgo
+mouse.zalgo.blocks	blocks broken bursts effects fluid in mouse pointer riding rotten the trails video zalgo
+mouse.zalgo.burst_size	a burst burst_size bursts effects fluid hard how mouse picture pointer shoves sideways strength the trails zalgo
+mouse.zalgo.bursts	0 a and at bursts clicks effects fluid for hold how landings loses moment mouse never new now often on picture pointer rest the then trails window zalgo
+mouse.zalgo.cursor_size	48 around bros can comfort cursor cursor_size default effects fits fluid is it mouse pointer real ring see size so the trails used when your zalgo
+mouse.zalgo.drag	0 a along behind block by drag drags effects fast fluid glitch heal mouse move none pixels pointer smear stale then they trails your zalgo
+mouse.zalgo.dust	0 as by dust effects fluid glitch it mouse moves none particles pixels pointer shed stuck trails your zalgo
+mouse.zalgo.ghosts	0 and clicks copies cursor cursors effects fade fast flicker fluid ghost ghosts hang mouse moves none of off on particles peel pointer stale that trails your zalgo
+mouse.zalgo.glitch	a all at back could day effects elegant everything fluid glitch glitchy holds how is max mouse nothing once pointer shimmer trails with work you zalgo
+mouse.zalgo.glitch_cursor	and around bends comfort crisp cursor effects everything fluid glitch glitch_cursor glitches it itself keeps mouse off on pointer splits stays the too trails with zalgo
+mouse.zalgo.idle	a after alive and around barely bend bigger breathing bros clearly easy effects faint field fluid glitch how idle more mouse now pick pointer read rest resting restless shimmer slips small split stays stops tear text the then there tiny to trails turning your zalgo
+mouse.zalgo.orbit	around colors' effects every fluid fringe fringes it mouse off on orbit orbits pointer put rest slowly so split stay the trails turns while you zalgo
+mouse.zalgo.planes	an and blue classic colors cyan deck deck's effects fluid glitch green into like magenta monitor mouse old own planes pointer red rgb separates split the trails two your zalgo
+mouse.zalgo.preset	a all and back below blooms bros bursts color could crisp cursor cyan day easy effects elegant flashing flicker fluid follow ghosts glitch glitched go held hold holds in living lost magenta max mouse multiplying nothing obviously one pick planes point pointer preset presets pure quiet rare reduced rest resting ring sets shearing shimmer slabs sliders smear starting steady still that the tiny to trails turning while with without work you your zalgo
+mouse.zalgo.reduce_flashing	accessibility and back blinking bursts comfort dissolves effects fade fades flashing flicker flickering fluid full glitch hold holds instead mouse no of off on one particles pattern pointer reduce reduce_flashing smear snapping tears the trails zalgo
+mouse.zalgo.rim	a as bends colors edge effects fluid glitch it its lens-like mouse no of off on pointer rest rim round swapping the trails turning turns while you zalgo
+mouse.zalgo.ring	a and around cursor cyan effects fluid magenta mouse no off on pointer rest ring the trails turning turns while you your zalgo
+mouse.zalgo.shards	0 and away break corrupted drift effects fluid little mouse none of off particles pieces pointer screen shards that the trails zalgo
+mouse.zalgo.shimmer	1 15 2 5 before bros costs effects everything fifteen five fluid glitch goes how keeps lasts lock locks long minute minutes mouse nothing once one pick pointer redrawing rest resting screen shimmer still the then trails two until zalgo
+mouse.zalgo.spin	after border effects fluid for glitch how is it keeps less long mouse pointer redrawing rest shorter so spin stop the trails turning turns while work you zalgo
+mouse.zalgo.split	aberration apart around chromatic color colors effects far fluid glitch how mouse pointer split the trails your zalgo
+mouse.zalgo.steps	breaks effects fluid glitch hard haze how into mouse move pointer readily steps the trails when you zalgo
+mouse.zalgo.tears	0 effects flicking fluid glitch mouse none pointer tears the thin through trails zalgo
+mouse.zalgo.turn	and effects fluid for full mouse of one orbit pointer rest rim ring seconds the time trails turn zalgo
+mouse.zalgo.wake_heal	effects fluid glitch heal heals how in long mouse pointer smear takes the to trails wake_heal zalgo
+mouse.zalgo.wind_down	a down effects fluid how long mouse over pointer rest slow stop takes the to trails turning wind_down winds zalgo
+notices.doctor	a alerts appear as bros check desktop details doctor health next notice notices notifications problems run step system with
+notices.log	alerts details device log messages notice notices notifications on open original read recorded system the this
+notices.notices.duration	10 100 6 alerts and at cards duration for heads-up how info long notice notices notifications problem seconds stay stays system
+notices.notices.enabled	a alerts bros cards choose desktop enabled false keep messages next notice notices notifications or original plain-language s step style system the true with
+notices.notices.position	alerts appear bottom bottom-left bottom-right cards corner left new notice notices notifications pick position right screen system the top top-left top-right where
+notices.notifications.click	a alerts always and app button card click close details dismiss gestures i its middle-click notice notices notification notifications open or system the when
+notices.notifications.swipe	a alerts away card dismiss false fingers gestures history in keep left notices notification notifications or over place right shelf swipe system the to toast top true two with
+notices.quiet	25 alerts and can come disturb do for minutes not notices notifications ordinary pause pop-ups priority quiet sounds still system their through
+notices.resume	a again alerts allow disturb do early end for manual new not notices notifications open quiet resume shelf super switch system the timer top with x
+notices.scene	alerts and big both bro choose colors current disturb do for hold in keep movie night not notices notifications or quiet review scene screen system timers together true your
+password.password.lock	a always ask at automatic bouncer can ctrl enter field for in just lock lockout login mode off on or password passwords press restart right screen sign slide start still swipe the to type typing unlock when works you your
+password.password.lockout	1 10 5 a administrator again and applies automatic back before bouncer can changing fastest five further gets gives guessers guesses guessing in is it keeps lets limit lock lockout login longer longest minute minutes most one password passwords pause permission reached repeat requires restart retry screen seconds short sign slows sooner swipe ten the time try wait waiting when you
+password.password.login	a account administrator after anyone approval ask automatic automatically bouncer can changing disk enter for in laptop lock lockout login off on password passwords requires restart screen sign sign-in starts swipe the to unlocks when who with your
+password.password.tries	10 3 6 administrator allows always and anyone at automatic before bouncer by can changing even for gives guesses guessing in is it keyboard less lock lockout login more never out password passwords permission repeated requires restart retry room screen shared sign sign-in so sooner stops sudo swipe the this tries typos wrong you
+power.peaceout.hover	action an appearance choose dial hover how it lights menu out peace peaceout point power simple style to up when you
+privacy.privacy.currency	and bank central choices coinbase currency data downloads european exchange from ip jsdelivr network no off on parties permissions privacy rate rates saved see sharing supply the third three your
+privacy.privacy.pictures	address any apps art can choices choose cover data for icons image ip network no off on or permissions pictures privacy requests saved see share sharing site sites these third-party web your
+privacy.privacy.weather	1 30 a about choices data default forecast gets interval is km location minutes network no off on open-meteo party permissions privacy requests rough saved sharing the third weather your
+report.connect	a bro connect delivery device fine-grained github in is issues keyring private report repository restricted s signal stored support the this to token using your
+report.connection	bro connection delivery report signal support
+report.list	bro bros-workshop cli devices github in inbox list maintainer private report reporting repositories sign-in signal support to uses your
+report.now	a and bro connection delivery immediately now of permission report request requires send signal support working
+report.preview	a and bro checks command components crash device hardware health id installed local machine misses preview privacy random read report reports review s settings signal summaries support the use version
+report.report.enabled	a about allow and at bro bros-workshop connected crash day device enabled github issues keep most off on once one per permission plus privacy private report reports repository s settings signal support this to week
+report.report.include_name	allow alongside and bro id in include include_name leave local machine my name off on out privacy random report reports settings signal support the username your
+report.repository	bro delivery private report repository signal support
+report.result	bro delivery latest report result signal support
+report.show	a bro cli enter from github id inbox machine maintainer read report show sign-in signal summary support the uses your
+report.ticket	a and bro can choose describe export happened it offline or problem report review save screenshots signal support ticket tickets what you your
+report.ticket_connect	bro connect credential delivery developer gave own private report repository signal support the ticket ticket_connect tickets with you your
+report.tickets	a and bro check delivery drive export my or replies report saved signal support them tickets to usb your
+roam.roam.bands	across all among band bands choose clear frequency handoff higher how margin of points prefer preference radio radios ranks roam roaming rules signal strongest that the three wi-fi with within
+roam.roam.cooldown	a after again attempt attempts before between cooldown handoff roam roaming rules seconds time to trying wait wi-fi
+roam.roam.margin	17 42 59 a at candidate current gain handoff how it least many margin must needs of over points radio roam roaming rules signal the wi-fi with
+saving.pacer.covered_cull	by covered_cull display drawing full-screen graphics hidden opaque overlays pacer power save saving send skip skipping under windows work
+saving.pacer.frame_cap	auto automatic cap display displaylink false frame frame_cap limit off on pacer power rate redraws refresh saving send the to true w work
+saving.send.auto.gaming	and animations auto automatic background blur by chill cuts desktop effects enabled for free full full-send games gaming graphics in keeps levels limits locked locked-in passes power reducing saving send shortens the three to up visual w window
+saving.send.auto.on_ac	and animations auto automatic background blur can chill choose cuts effects enabled free full full-send graphics how in keeps levels limits locked locked-in much on_ac passes plugged power saving send shortens the three to up use visual w while window
+saving.send.auto.on_battery	and animations auto automatic background battery blur chill choose cuts effects enabled free full full-send graphics in keeps levels life lighter limits locked locked-in on on_battery passes power saving send shortens stretch the three to up visual w window
+saving.send.keep.battery	all at bar battery boombox borders bouncer can chill cube cursor deck desktop drip effects fluid full hypr in keep kickflip life live lock longboard menu pacer peaceout plasma power rain rules saving screen screensaver selected send shorten sounds top topshelf wallpaper which window workspace zone
+saving.send.keep.gaming	all bar boombox borders bouncer cube cursor deck desktop drip effects fluid game gaming graphics hypr in keep kickflip let live lock locked longboard menu pacer peaceout plasma power rain rules saving screen screensaver selected send share sounds the top topshelf wallpaper window with workspace zone
+saving.send.thermal	automatic down graphics hot levels power processor reduce saving send stays step the thermal when work
+saving.zone.chill	a and away chill half idle in it key less lighter lock locks power right saver saving screensaver send skip skipping to uses zone
+saving.zone.power_key	and default handle idle key let logind menu open or physical power power_key saving send system the your zone
+topshelf.accent_style	accent accent_style active and bar color colors edge one panel rainbow selected shelf status top topshelf
+topshelf.app_icon_style	active and app app's app_icon_style applies as bar by can color colors deck each icon island it its keeps layout matches notifications original panel shape shelf so spot status the tint to top topshelf tray well window you
+topshelf.bar_height	0 bar bar_height follow for height island noctalia's panel set shelf status the thickness to top topshelf
+topshelf.battery_colors	accent bar battery battery_colors colors deck heat like meters panel rainbow shelf status the top topshelf
+topshelf.battery_hearts	battery count five heart hearts three
+topshelf.battery_pixel	art battery pixel smooth
+topshelf.battery_skin	ammo bar battery battery_skin boost coins hearts panel potion reactor segments shelf skin status top topshelf
+topshelf.bluetooth_panel	and bar bluetooth bluetooth_panel check connections controller controllers devices layout layouts or pair panel preview shelf status supported top topshelf
+topshelf.charger_sound	auto bar behavior boombox charger charger_sound cues follow its noctalia own pack panel s settings shelf shell sound sounds status top topshelf uses
+topshelf.chill_factor	bar behavior by chill chill_factor factor in interval meter multiply panel regular shelf status the this top topshelf update
+topshelf.extra_center	active_window add again bar battery center clock extra extra_center media network notifications now panel playing remove select shelf status system them title to top topshelf tray volume weather widgets window workspaces
+topshelf.extra_end	active_window add again bar battery clock end extra extra_end media network notifications now panel playing remove select shelf status system them title to top topshelf tray volume weather widgets window workspaces
+topshelf.extra_start	active_window add again bar battery clock extra extra_start media network notifications now panel playing remove select shelf start status system them title to top topshelf tray volume weather widgets window workspaces
+topshelf.idle_seconds	after bar behavior down idle idle_seconds panel shelf slow status top topshelf when
+topshelf.island	and bar center cockpit false for in island morphs notifications of off on panel shelf show status that the top topshelf tracks true volume
+topshelf.island_events	bar brightness charger charging deck in island island_events it level media notifications panel recording send shelf shows status timer timers top topshelf tracks up volume what
+topshelf.island_hold_ms	a after an bar card event hold how island island_hold_ms long open panel shelf status stays time top topshelf
+topshelf.island_width	bar island island_width maximum panel shelf status top topshelf width
+topshelf.meter_color_overrides	a accent and bar click colors cpu cycle default disk gpu gputemp graphics gtp heat individual memory meter meter_color_overrides net network panel per-meter power processor pwr rainbow ram shelf ssd status storage swap swp temp temperature the through tmp to top topshelf watts
+topshelf.meter_colors	accent bar colors deck heat leds meter meter_colors panel rainbow shelf status top topshelf
+topshelf.history_style	bandwidth classic columns cpu dials download gpu graph graphics history internet network peak processor range signs spike traffic trend upload
+topshelf.meter_style	bar bars led leds meter meter_style meters panel ring rings shelf status style top topshelf
+topshelf.meters	a add and arrows bar cockpit cpu disk for gpu gputemp graphics gtp it memory meter meters move net network one or order panel power processor pwr rack ram remove reorder shelf ssd status storage swap swp tap temp temperature the their then tmp to top topshelf use watts
+topshelf.net_spark	accent bar colors cool down graph mirror mirrored net_spark network panel shelf split status top topshelf two up warm
+topshelf.notify_style	a actions app at bar classic deck deck's disturb do forms glass ignores in island light lit mirrors no noctalia's not notifications notify_style one owner panel plain prism prism_deck rainbow same shelf shows sound status the them then time toast top topshelf white who words
+topshelf.panels	bar behavior house keep noctalia's own panel panels restyle shelf status stock style top topshelf
+topshelf.pause_fullscreen	bar behavior behind fullscreen meters panel pause pause_fullscreen shelf status top topshelf windows
+topshelf.peace	actions available bar behavior for is it out panel peace power route session-menu shelf status to top topshelf use when
+topshelf.period_ms	bar between interval intervals less longer meter meters panel period_ms power readings refresh shelf status time top topshelf use
+topshelf.power_button	bar behavior button false off on panel power power_button send-colored shelf status top topshelf true
+topshelf.prism_body	auto bar body default dust fade filament focus forms how instant loom message off panel prism_body shelf status technique text the top topshelf typeset weave
+topshelf.prism_exit_glint	as bar brightness dissolution dissolves final glass glint of panel prism prism_exit_glint relative shelf status the top topshelf
+topshelf.prism_fan	bar cast corner during exit fan formation from light of panel prism prism_fan relative shelf spectral status strength the top topshelf
+topshelf.prism_fuse	along bar countdown edge expiry false hide indicator native panel prism prism_fuse shelf show status the top topshelf true
+topshelf.prism_glass	active bar blur body compositor glass keeps minimum opacity panel prism prism_glass shelf status the top topshelf
+topshelf.prism_icon_flash	bar crossing flash icon light of panel prism prism_icon_flash relative shelf status strength the top topshelf well
+topshelf.prism_keyline	around bar dark glass of opacity outline panel prism prism_keyline shelf status the top topshelf
+topshelf.prism_meta	and app auto bar default dust fade filament focus form how instant label loom name off panel prism_meta shelf status technique the time top topshelf typeset weave
+topshelf.prism_motion	and bar calm can formation full further it limits lower motion panel prism prism_motion reduced send shelf status still tier top topshelf
+topshelf.prism_primary_cut	and bar bottom-right chamfers cuts entry exit nominal of panel prism prism_primary_cut shelf size status the top top-left topshelf
+topshelf.prism_replacement	a an app auto bar changed default dust fade filament focus how instant loom off panel prism_replacement replacement resolves shelf status technique text toast top topshelf typeset updates weave when
+topshelf.prism_restrike	bar changes content edge highlight light of panel prism prism_restrike relative replacement shelf status strength the top topshelf when
+topshelf.prism_ripple	bar forming glass in of panel prism prism_ripple relative ripples shelf status strength the top topshelf wake
+topshelf.prism_scan	bar forming in light of panel prism prism_scan relative scanlines shelf status strength the top topshelf
+topshelf.prism_secondary_cut	bar chamfers corner cuts nominal of other panel prism prism_secondary_cut secondary shelf size status the top topshelf two
+topshelf.prism_seed	bar bloom brightness entry formation light of panel prism prism_seed relative shelf starts status that the top topshelf
+topshelf.prism_spectrum	bar blank colors comma-separated current custom deck eight for panel prism prism_spectrum rainbow rrggbb shelf spectrum status the to top topshelf up uses
+topshelf.prism_speed	and animation bar can faster form notifications of original panel percent prism prism_speed shelf short-lived speed status the top topshelf typeset urgent
+topshelf.prism_text_bed	and backdrop bar behind extra letters message opacity panel prism prism_text_bed shelf status text the top topshelf
+topshelf.prism_text_energy	bar illuminated light of panel prism_text_energy relative shelf status strength strokes text top topshelf typeset
+topshelf.prism_text_ghost	bar beneath early forming of panel prism_text_ghost relative shelf status strokes text the top topshelf typeset visibility
+topshelf.prism_title	auto bar default dust fade filament focus forms how instant loom main off panel prism_title shelf status technique the title top topshelf typeset weave
+topshelf.profile	bar center cockpit display every everything heads-up hud in island layout meter meters minimal no panel profile right shelf status the top topshelf
+topshelf.rack_split	adds bar both cockpit costs fixed groups in into meters more on one panel per rack_split repaint shelf sides split status the this tick top topshelf two
+topshelf.replace_panels	and bar behavior for house panel panels replace_panels shelf status top topshelf volume wi-fi
+topshelf.segments	bar each how led many meter meters panel segments shelf shows status steps top topshelf
+topshelf.send_panel	a bar battery click controls cycle level middle-click or panel pick scroll send send_panel shelf status the to top topshelf
+topshelf.show_battery	alerts and bar battery charge false hide indicator keep menu on or own panel power settings shelf show show_battery status the their top topshelf true
+topshelf.spark_style	accent along bar by color colors one panel rainbow shelf spark_style sparklines status time top topshelf value
+topshelf.sparklines	bar colors panel shelf show sparklines status top topshelf
+topshelf.test_prism_notification	a bar notification panel prism saved send settings shelf status test test_prism_notification top topshelf transient with your
+topshelf.test_typeset_notification	a bar notification panel saved send settings shelf status test test_typeset_notification top topshelf transient typeset with your
+topshelf.toasts	bar center island keep noctalia's own panel shelf status they toasts top top_center topshelf were where
+topshelf.values	bar beside false meter meters numbers off on panel shelf show status the top topshelf true values
+topshelf.viz	audio bar false full-send island off on only panel shelf silent spectrum status still the top topshelf true viz when
+topshelf.weather	a bar behavior configured false follow hide it its location needs or panel shelf shell show status the top topshelf true weather widget
+topshelf.workspaces	a around back bar classic cube follows gems indicator layout light miniature noctalia's on own panel pills prism real shelf status that the top topshelf turns with workspace workspaces wrap
+updates.check	bros check details now release updates
+updates.undo	bros details installed last previously release restore the undo update updates
+updates.update.auto	a and auto automatic bros check checks configured connection daily for is off on releases settings signed source stable the unmetered update updates when
+updates.update.channel	and bros channel commit edge installs latest local packages releases settings signed skips stable system update updates your
+updates.update.result	bros check details last release result update updates
+updates.update.source	address are bros https public published releases settings source the update updates use where
+updates.update.summary	bros details release summary update updates
+updates.update.trust	bros details fingerprint release signer trust trusted update updates
+updates.update.version	bros current details release update updates version
+walkthrough.all	101 about all it linux minutes of parts picks play stopped the thing three through tutorial twenty up walk walkthrough where whole you
+walkthrough.files	computer dolphin every everything files folder in is it live on play the through tutorial walk walked walkthrough where
+walkthrough.fixing	and ask commands each fix fixing how it off play something's tells the things through to tutorial type us walk walkthrough we what when you
+walkthrough.house	about and around bros everything hardware house in is it keys kickflip me minutes open play practice show studio that the them three through toggles tutorial walk walkthrough
+walkthrough.pace	0 1 4 7 about any as by each explanation explanations faster go how it long longer normal of on pace pauses plays quick reading relaxed screen space stay stays takes them through tutorial walk walkthrough
+walkthrough.terminal	a and cd commands grep in it ls pipes play practice rest terminal the through tutorial typed walk walkthrough
+walkthrough.turns	a and does every false few for how if it itself lets off on part per plays small step steps stops them through to true try turns tutorial twice wait walk walkthrough you your yourself
+walkthrough.voice	and around bruddy captions false he house how it just loud me off on or out plays says show stay talks the through tour true turns tutorial up v voice walk walkthrough while you
+wallpapers.live.wallpaper	a across and any auto background blossoms cherry deck deck's drift every follow hold less let live longboard modes more motion moves moving on petals picture pink power-saving reduced still takes the wallpaper wallpapers while work
+wallpapers.noctalia.set_wallpaper	alone background current deck false is its keep leave let longboard noctalia off picture playback s set set_wallpaper the this true wallpaper wallpapers when
+wallpapers.noctalia.wallpaper_fill	background center choose crop current fit fits how keep longboard noctalia output picture playback repeat span stretch the to wallpaper wallpaper_fill wallpapers
+wallpapers.noctalia.wallpaper_transition	a background can choose crt diamond disc effects fade golden honeycomb longboard melt noctalia panels per-workspace pixel playback single-picture stripes the transitions tube tv use vortex wallpaper wallpaper_transition wallpapers wipe zoom
+wallpapers.wallpaper.add_folder	a add add_folder are background folder its longboard made now of once one or picture pictures thumbnails wallpaper wallpapers your yours
+wallpapers.wallpaper.collection	a and are art background bros collection deck's every here longboard pick sets shipped too wallpaper wallpapers with
+wallpapers.wallpaper.deck	a and art as background corner cube deck deck's its longboard of own panels picture sets shown the this wallpaper wallpapers
+wallpapers.wallpaper.folders	a also background be can choose folder folders from it library longboard missing registered remove removed this to wallpaper wallpapers yours
+wallpapers.wallpaper.yours	add and background folders longboard pictures the wallpaper wallpapers you your yours
+wallpapers.wallpapers.continuation	background change continuation desktop infinite longboard move order panel panels their to wallpaper wallpapers
+wallpapers.wallpapers.mode	a across background continuation continues desktops different each everywhere how infinite longboard many mode on one or picture pictures scene single that variants variations wallpaper wallpapers your
+wallpapers.wallpapers.transition_ms	animation background between fade has instantly its kickflip longboard own panels playback switches time transition_ms wallpaper wallpapers workspace zero
+wallpapers.wallpapers.variants	background change desktop longboard move order panel panels their to variants variation wallpaper wallpapers
+welcome.guide	and bro bruddy choose facts first for guide just lil lilbro mascot plain preferences setup the tour voice welcome
+welcome.motion	also and animations controls drip effects entrance first follow full guide in installed less motion preference preferences ring setup the this tour welcome window
+welcome.route	bros chapters choose continue first full it mike picks preferences quick route setup skip to tour use visit welcome when which you
+welcome.text_size	big bigger first inside normal of preferences setup size text text_size the tour welcome
+windows-files.effective	access active effective
+windows-files.preferred	access and any at bros can change changing choose copy edit files folder how in let none only open originals preferred read ro rw shared should the this time use windows without write you your
+windows._resolved.looks.glass	_resolved clear frosted gaps glass layout longboard looks presets smoked solid style window windows
+windows._resolved.looks.glow	_resolved gaps glass glow halo layout longboard looks neon off presets style window windows
+windows._resolved.looks.shape	_resolved gaps glass layout longboard looks pill presets shape sharp soft style window windows
+windows._resolved.looks.wobble	_resolved gaps glass jelly layout longboard looks off presets style subtle window windows wobble
+windows.animations.preset	and animation animations calm choose close gaps glass golden how layout longboard motion move open preset silk slam snappy style window windows
+windows.animations.speed	animation animations gaps glass layout length longboard lower make motion quicker speed style transitions values window windows
+windows.window.blur	blur false frost gaps glass layout longboard off on shows style the through true what window windows
+windows.window.blur_brightness	blur_brightness brighten brightness darken fine gaps glass layout longboard or shows style through tuning what window windows
+windows.window.blur_contrast	and behind between blur_contrast change contrast dark difference fine gaps glass layout light longboard style the tuning window windows
+windows.window.blur_noise	add blur_noise frosted gaps glass grain layout longboard style texture to window windows
+windows.window.blur_passes	add blur blur_passes frost gaps glass layers layout longboard of soften style the to window windows
+windows.window.blur_popups	and app behind blur blur_popups false fine frost gaps glass layout longboard menus off on pop-ups shows style through true tuning what window windows
+windows.window.blur_size	blur blur_size far frost gaps glass how layout longboard set spread spreads style the window windows
+windows.window.blur_special	behind blur blur_special desktop false fine frost gaps glass is layout longboard off on open scratchpad style the true tuning when window windows
+windows.window.blur_tuning	a advanced as blur_tuning custom enter fine for frost gaps glass json layout longboard style tuning values window windows
+windows.window.blur_variant	acrylic aurora bends blur_variant change drops fine fluid_jar frost frosted gaps glass haze heat heat_shimmer how kawase layout light liquid longboard prism raindrops ripple shimmer soft style the tuning water window windows
+windows.window.blur_vibrancy	behind blur_vibrancy bring color colors gaps glass layout longboard out style the through window windows
+windows.window.border	border gaps glass layout longboard of outline set shape style the thickness width window windows
+windows.window.border_angle	angle around border_angle borders color gaps glass gradient layout longboard style the turn window windows
+windows.window.border_colors	blank border border_colors borders colors comma-separated deck enter for gaps glass layout leave longboard or rainbow style the window windows
+windows.window.border_fps	are border_fps borders colors gaps glass how layout longboard often rainbow redrawn rotating set smoothness style the window windows
+windows.window.border_inactive	background border_inactive borders color gaps glass in layout longboard of other outline set style the window windows
+windows.window.border_period	border_period borders colors for gaps glass keep layout longboard one rainbow set still style the time to turn window windows zero
+windows.window.dim_inactive	aren darken dim dim_inactive false focus gaps glass layout longboard off on other style t true using window windows you
+windows.window.dim_special	behind darken desktop dim dim_special focus gaps glass is layout longboard open scratchpad style the when window windows
+windows.window.dim_strength	become dark dim dim_strength focus gaps glass how layout longboard much other set style the to window windows
+windows.window.gaps_in	between gaps gaps_in glass layout longboard separate shape space style tiled window windows
+windows.window.gaps_out	around at edges gaps gaps_out glass layout leave longboard room screen shape space style tiled window windows
+windows.window.glow	edge false gaps glass glow inside layout light longboard of off on style the true window windows
+windows.window.glow_colors	blank border colors comma-separated enter gaps glass glow glow_colors layout leave longboard match or style the to window windows
+windows.window.glow_inactive	background color gaps glass glow glow_inactive in layout longboard of other set style the window windows
+windows.window.glow_power	closer edge fade gaps glass glow glow_power higher keep layout light longboard style the to values window windows
+windows.window.glow_range	far gaps glass glow glow_range how into layout light longboard reaches set spread style the window windows
+windows.window.groupbar.active	active color for gaps glass groupbar layout longboard re selected style tab tabs the using window windows you
+windows.window.groupbar.inactive	behind color gaps glass groupbar inactive layout longboard other selected style tabs the window windows
+windows.window.groupbar.locked_active	a color gaps glass group groupbar in is its layout locked locked_active longboard selected style tab tabs the when window windows
+windows.window.groupbar.locked_inactive	a color gaps glass group groupbar in is layout locked locked_inactive longboard other style tabs the their when window windows
+windows.window.motion_blur	blur false gaps glass layout longboard motion motion_blur move off on soften style they true while window windows
+windows.window.motion_blur_samples	add blur detail gaps glass layout longboard more motion motion_blur_samples smooth steps style the to window windows
+windows.window.opacity_active	behind gaps glass in layout longboard lower more opacity_active see-through show style the use values window windows
+windows.window.opacity_fullscreen	behind fine fullscreen gaps glass in layout longboard lower more opacity_fullscreen see-through show style tuning values window windows
+windows.window.opacity_inactive	background behind for gaps glass layout longboard lower more opacity_inactive other see-through show style values window windows
+windows.window.rounding	corners gaps glass layout longboard off round rounding roundness shape style the window windows
+windows.window.rounding_power	corner corners curve gaps glass layout longboard of rounded rounding_power shape style the window windows
+windows.window.shadow	a behind cast false gaps glass layout longboard off on shadow style true window windows
+windows.window.shadow_color	and color gaps glass layout longboard of set shadow shadow_color style the transparency window windows
+windows.window.shadow_power	closer edge fade gaps glass higher keep layout longboard shadow shadow_power style the to values window windows
+windows.window.shadow_range	far gaps glass how layout longboard reaches set shadow shadow_range spread style the window windows
+windows.window.wobble	bend false gaps glass layout let longboard move off on style they true when window windows wobble
+windows.window.wobble_damping	fine gaps glass higher layout longboard settling sooner speed stop style the tuning values window windows wobble wobble_damping
+windows.window.wobble_intensity	amount bend far gaps glass how layout longboard of set style window windows wobble wobble_intensity
+windows.window.wobble_stiffness	a back bent fine gaps glass harder higher layout longboard pull spring style tension tuning values window windows wobble wobble_stiffness
+workspaces.count	contain count desktop extra layout open stay they while windows workspace workspaces
+zone.ac.idle	0 ac after at before idle in input is off plugged saver screen screensaver seconds starts the this trigger without zone
+zone.ac.saver	0 ac after before in lock of plugged saver screen screensaver seconds straight the to zone
+zone.ac.screen_off	0 ac after at before dark go in input is locked off plugged saver screen screen_off screens screensaver seconds the this timer while without zone
+zone.ac.suspend	0 ac after and before in input lock never plugged saver screen screensaver seconds sleep suspend without zone
+zone.battery.idle	0 after at battery before idle input is off on saver screen screensaver seconds starts the this trigger without zone
+zone.battery.saver	0 after battery before lock of on saver screen screensaver seconds straight the to zone
+zone.battery.screen_off	0 after at battery before dark go input is locked off on saver screen screen_off screens screensaver seconds the this timer while without zone
+zone.battery.suspend	0 after and battery before input lock never on saver screen screensaver seconds sleep suspend without zone
+zone.saver	a at before breaks broken burnout cursor desktop drifting embers end flying fuse gathers glitch glitches hint in into is it its lights lock market neon night nightmarket none nothing of on onto or plasma plays purpose rainbow random ring saver screen screensaver shuffle smolders spark spiral starfield stars static straight street the they through to waves wet with zone
+zone.zone.chill	a and away chill half idle in it key less lighter lock locks power right saver screen screensaver skip skipping to uses zone
+zone.zone.lock	after and asks bouncer choose default idle key lock locker locks power saver screen screensaver session system the then to tries what zone
+zone.zone.power_key	and default handle idle key let logind menu open or physical power power_key saver screen screensaver system the your zone

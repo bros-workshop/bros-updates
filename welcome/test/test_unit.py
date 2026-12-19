@@ -1,7 +1,7 @@
 """Welcome unit tests. Run by test/run.sh inside an `env -i` sandbox (HOME and all XDG dirs in a temp dir, HYPRBRO_ROOT
 = a test root, WELCOME_BRO = test/fakebro.py, which runs the real LongBoard for deck/wallpaper commands).
 
-    python3 -I welcome/test/test_unit.py
+    tools/testguard run python3 -I welcome/test/test_unit.py
 """
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
@@ -9,16 +9,30 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
+import tempfile
+import runpy
 from pathlib import Path
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
+# The direct guarded entry point needs the same installed pages, ride, and
+# recording owners as run.sh. Never run setter tests against the real owners.
+if __name__ == "__main__" and not os.environ.get("WELCOME_BRO"):
+    with tempfile.TemporaryDirectory(dir=os.environ["HYPRBRO_TEST_SANDBOX"]) as world:
+        script = """
+            set -e
+            source "$1/world.sh"
+            world_setup "$2"
+            shift 2
+            wenv HYPRBRO_NO_LIVE=1 python3 -IB "$TR/welcome/test/test_unit.py" "$@"
+        """
+        sys.exit(subprocess.call(["bash", "-c", script, "unit", str(HERE), world, *sys.argv[1:]]))
+
 sys.path.insert(0, str(HERE.parent / "lib"))
 
-from welcome import apps, check, env, journal, model, owned, picks, runner, serve, state  # noqa: E402
+from welcome import apps, check, customize, env, journal, model, owned, picks, runner, serve, state  # noqa: E402
 
 HOME = Path(os.environ["HOME"])
 
@@ -44,6 +58,18 @@ def reset_world():
     assert r.ok, r.err
 
 
+class Launcher(unittest.TestCase):
+    def test_teach_only_live_launcher(self):
+        row = dict(slot="launcher.open", effective="ALT + F3", live=True)
+        with patch.object(env, "live_allowed", return_value=True), patch.object(runner, "run") as run:
+            for disabled, expected in ((False, "ALT + F3"), (True, "")):
+                row["disabled"] = disabled
+                run.return_value = runner.Result(0, json.dumps({"binds": [row]}), "")
+                self.assertEqual(runner.launcher_key(), expected)
+            run.return_value = runner.Result(0, "unavailable", "")
+            self.assertEqual(runner.launcher_key(), "")
+
+
 class Drift(unittest.TestCase):
     """Every option maps to a real command, page choice, deck key, LongBoard mapping and pick (bro welcome check)."""
 
@@ -57,6 +83,12 @@ class Drift(unittest.TestCase):
                 problems = check.validate_model()
                 self.assertEqual(problems, [], "\n".join(problems))
                 self.assertEqual(model.pages()["fit"][1], env.ROOT / "fit/customize/fit.json")
+                page, source = model.pages()["welcome"]
+                for section in page["sections"]:
+                    for option in section["options"]:
+                        for choice in option["choices"]:
+                            image = choice["preview"]["image"]
+                            self.assertTrue(customize.resolve_image(image, source.parent, "welcome"), image)
             installed = env.data_home() / "hyprbro/customize/fit.json"
             self.assertEqual(model.pages(reload=True)["fit"][1], installed)
 
@@ -292,7 +324,7 @@ class Resume(unittest.TestCase):
                 self.assertEqual([c["value"] for c in hello[key]["choices"]], list(values))
                 for choice in choices:
                     for media in choice["preview"].values():
-                        self.assertTrue(Path(media).is_file(), media)
+                        self.assertTrue(customize.expand_path(media).is_file(), media)
 
     def test_external_preferences_preserve_live_progress(self):
         owner = str(env.WELCOME_DIR / "bin" / "bro-welcome")
@@ -303,7 +335,7 @@ class Resume(unittest.TestCase):
         env.write_json(prefs, {"text_size": "big", "motion": "less"})
         self.addCleanup(prefs.unlink)
         with patch.dict(os.environ, WELCOME_INSTALLER_PREFS=str(prefs)):
-            self.assertEqual(json.loads(command("get")), {"guide": "lilbro", "route": "full",
+            self.assertEqual(json.loads(command("get")), {"guide": "lilbro", "route": "quick",
                                                           "text_size": "big", "motion": "less"})
             engine = serve.Engine()
             command("set", "guide", "plain")
@@ -326,7 +358,7 @@ class Resume(unittest.TestCase):
             engine.op_local({"key": "route", "value": "skip"})
             self.assertEqual(command("get", "route"), "skip")
             command("unset", "route")
-            self.assertEqual(command("get", "route"), "full")
+            self.assertEqual(command("get", "route"), "quick")
             command("unset")
             resumed = serve.Engine().st
             self.assertEqual({k: resumed[k] for k in state.PREFERENCES}, json.loads(command("get")))
@@ -378,9 +410,75 @@ class Resume(unittest.TestCase):
             self.assertIn("less_motion = false", fragment.read_text())
             self.assertEqual(env.deck_file().read_bytes(), before_deck)
 
+    def test_switch_and_continue(self):
+        e = serve.Engine()
+        self.assertEqual(e.st["route"], "quick")
+        route = e.op_chapter({"chapter": "hello"})["chapter"]["options"][0]
+        for name in ("quick", "full"):
+            self.assertEqual(route["paths"][name], e.data["routes"][name][1:-1])
+        for cid in e.data["routes"]["quick"][:-1]:
+            e.op_goto({"chapter": cid})
+            e.op_mark({"chapter": cid, "status": "done"})
+        e.op_goto({"chapter": "done"})
+        e.op_local({"key": "route", "value": "full"})
+        extra = [c for c in e.data["routes"]["full"][1:-1]
+                 if c not in e.data["routes"]["quick"] or c in e.st["quick_covered"]]
+        self.assertIn("sound", extra)
+        self.assertNotIn("deck", extra)
+        for cid in extra:
+            self.assertEqual(state.next_stop(e.st, e.data), cid)
+            e.op_goto({"chapter": cid})
+            e.op_mark({"chapter": cid, "status": "done"})
+        self.assertEqual(state.next_stop(e.st, e.data), "done")
+
+    def test_quick_limits_and_more_here(self):
+        e = serve.Engine()
+        route = e.op_chapter({"chapter": "hello"})["chapter"]["options"][0]
+        quick = route["paths"]["quick"]
+        self.assertTrue(6 <= len(quick) <= 9)
+        self.assertNotIn("moves", quick)
+        self.assertTrue({"deck", "wallpaper", "motion", "cursor", "lock"} <= set(quick))
+        for cid in quick:
+            ids = state.quick_options(e.data, cid)
+            self.assertTrue(1 <= len(ids) <= 2, cid)
+            self.assertEqual(set(ids), set(e.data["quick_options"][cid]))
+        self.assertLessEqual(2 + len(quick) + route["counts"]["quick"], 30)
+        e.op_goto({"chapter": "glass"})
+        def options(more=False):
+            return [o["id"] for o in e.op_chapter({"chapter": "glass", "more": more})["chapter"]["options"]]
+        self.assertEqual(options(), ["preset", "frost"])
+        all_options = ["preset", "opacity_active", "opacity_inactive", "frost"]
+        self.assertEqual(options(True), all_options)
+        e.do_set({"chapter": "glass", "option": "opacity_active", "value": 0.85})
+        e.op_mark({"chapter": "glass", "status": "done"})
+        e.op_goto({"chapter": "done"})
+        e.op_local({"key": "route", "value": "full"})
+        e = serve.Engine()
+        self.assertEqual(options(), ["opacity_inactive"])
+        self.assertEqual(state.progress(e.st, e.data)["status"]["glass"], "todo")
+        e.op_mark({"chapter": "glass", "status": "done"})
+        self.assertEqual(options(), all_options)
+
+    def test_old_full_save_and_switch_in_place(self):
+        for saved in ({"route": "full"}, {}):
+            state.save(dict(state.fresh(), chapter="borders", chapters={"borders": "seen"}) | saved)
+            if not saved:
+                st = state.load()
+                del st["route"]
+                state.save(st)
+            e = serve.Engine()
+            self.assertEqual(e.st["route"], "full")
+            self.assertEqual(state.resume_at(e.st, e.data), "borders")
+        e.op_local({"key": "route", "value": "quick"})
+        self.assertEqual(state.resume_at(state.load(), e.data), "borders")
+        self.assertEqual(state.next_stop(e.st, e.data), "motion")
+        e.op_local({"key": "route", "value": "full"})
+        self.assertEqual(state.next_stop(e.st, e.data), "motion")
+
     def test_resume_route_and_marks(self):
         data = model.chapters()
         st = state.fresh()
+        st["route"] = "full"
         self.assertEqual(state.resume_at(st, data), "hello")
         for c in ("hello", "apps", "deck", "sound", "wallpaper"):
             state.mark(st, c, "done")
@@ -391,8 +489,8 @@ class Resume(unittest.TestCase):
         state.mark(st, "deck", "skipped")                 # done stays done
         self.assertEqual(st["chapters"]["deck"], "done")
         st["route"] = "quick"
-        self.assertEqual(state.route_ids(st, data)[:5], ["hello", "apps", "deck", "sound", "wallpaper"])
-        self.assertEqual(state.resume_at(st, data), "effects")
+        self.assertEqual(state.route_ids(st, data)[:5], ["hello", "deck", "sound", "wallpaper", "glass"])
+        self.assertEqual(state.resume_at(st, data), "motion")
 
     def test_state_survives_a_restart_of_the_engine(self):
         e = serve.Engine()
@@ -468,6 +566,35 @@ class Resume(unittest.TestCase):
         self._open("--chapter", "moves")
         self.assertEqual(state.load()["moves"].get("panic"), "done")
         self.assertFalse((env.wstate() / "lesson-panic-done").exists())
+
+
+class WordCraft(unittest.TestCase):
+    def test_shortcut(self):
+        self.enterContext(patch.object(shutil, "which", return_value=None))
+        self.enterContext(patch.object(apps, "backend_name", return_value="real"))
+        queue = self.enterContext(patch.object(apps, "_aq"))
+        offer = self.enterContext(patch.object(apps, "_offer_wordcraft"))
+        pad = self.enterContext(patch.object(os, "execlp"))
+        launch = self.enterContext(patch.object(os, "execl", side_effect=SystemExit))
+        queue.return_value = {}
+        apps.open_wordcraft()
+        pad.assert_called_once_with("bro", "bro", "pad")
+        offer.assert_not_called()
+        available = {"wordcraft": {"where": "stick"}}
+        queue.return_value = available
+        offer.return_value = None
+        apps.open_wordcraft()
+        queue.assert_called_with("catalog")
+        self.assertEqual(pad.call_count, 1)
+        offer.return_value = 1
+        queue.side_effect = [available, {"items": {"wordcraft": {"state": "done"}}}]
+        with self.assertRaises(SystemExit):
+            apps.open_wordcraft()
+        queue.assert_called_with("queue", "wordcraft")
+        self.assertEqual(launch.call_args.args[0], HOME / ".local/bin/wordcraft")
+        with patch.object(shutil, "which", return_value="/bin/wordcraft"), self.assertRaises(SystemExit):
+            apps.open_wordcraft()
+        launch.assert_called_with("/bin/wordcraft", "/bin/wordcraft")
 
 
 class Apps(unittest.TestCase):
@@ -578,9 +705,24 @@ class RealBackend(unittest.TestCase):
 
 
 class Flow(unittest.TestCase):
+    def test_hello_can_open_each_optional_tour_without_finishing(self):
+        engine = serve.Engine()
+        data = engine.data
+        owner = json.loads((HERE.parents[1] / "walkthrough/welcome.json").read_text())
+        model.merge_contribution(data, "walkthrough", owner)
+        before = dict(engine.st)
+        with patch.object(model, "command_exists", return_value=True), patch.object(runner, "spawn", return_value=21) as launch:
+            tours = engine.op_chapter({"chapter": "hello"})["chapter"]["tours"]
+            self.assertEqual(tours, ["house", "tutorial"])
+            for name in tours:
+                self.assertEqual(engine.do_action({"chapter": "done", "option": name}), {"pid": 21})
+                launch.assert_called_with(["bro", "tutorial"] + (["house"] if name == "house" else []))
+        self.assertEqual(before, engine.st)
+
     def test_apps_come_before_the_look(self):
         r = model.chapters()["routes"]
-        for name in ("full", "quick", "mike"):
+        self.assertNotIn("apps", r["quick"])
+        for name in ("full", "mike"):
             self.assertEqual(r[name][1], "apps", name)
         self.assertEqual(len(json.loads((env.DATA / "chapters.json").read_text())["routes"]["full"]), 19)
 
@@ -841,7 +983,8 @@ class Sound(unittest.TestCase):
     def test_tiles_cues_and_commands(self):
         ch = model.resolve_chapter("sound", state.fresh())
         pack = next(o for o in ch["options"] if o["id"] == "pack")
-        self.assertEqual([c["value"] for c in pack["choices"]], ["glass", "arcade", "crt", "skate", "off"])
+        shipped = runpy.run_path(str(env.ROOT / "boombox/events.py"))["PACKS"]
+        self.assertEqual([c["value"] for c in pack["choices"]], [*shipped, "off"])
         self.assertEqual([c["value"] for c in pack["choices"] if c.get("pick")], ["glass"])
         self.assertEqual(pack["current"], "off", "an untouched machine stays silent")
         self.assertEqual(pack["try_kind"], "sound")

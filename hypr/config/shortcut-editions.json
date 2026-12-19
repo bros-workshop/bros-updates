@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "note": "Default shortcut keys by edition. Edition 1 (classic) is the map as first shipped; it is frozen in shortcut-classic.json. A later edition lists changes to it. An edition with no changes is inert: no profile advances to it and no notice is shown. See hypr/config/shortcut_migrate.lua.",
+  "editions": [
+    { "edition": 1, "name": "classic", "changes": [] },
+    { "edition": 2, "name": "studio", "auto": true, "reset_personal": true, "release": "next", "changes": [
+      {"slot": "scratchpad.toggle", "from": "SUPER + S", "to": null, "family": "workspaces", "label": "Scratchpad"},
+      {"slot": "scratchpad.send", "from": "SUPER + SHIFT + S", "to": null, "family": "workspaces", "label": "Send to scratchpad"},
+      {"slot": "shell.settings", "from": "SUPER + Z", "to": null, "family": "system", "label": "Old shell settings"},
+      {"slot": "window.close#w", "from": "SUPER + W", "to": null, "family": "windows", "label": "Close window"},
+      {"slot": "studio.open", "from": "SUPER + SHIFT + X", "to": "SUPER + S", "fallback": "SUPER + SHIFT + X", "family": "studio", "label": "Studio"},
+      {"slot": "apps.editor", "from": "SUPER + T", "to": null, "family": "apps", "label": "Editor"},
+      {"slot": "apps.wordcraft", "from": null, "to": "ALT + W", "family": "apps", "label": "WordCraft"},
+      {"slot": "toggles.open", "from": null, "to": "SUPER + T", "family": "studio", "label": "Toggles"},
+      {"slot": "hardware.open", "from": null, "to": "SUPER + SHIFT + H", "family": "studio", "label": "Hardware"},
+      {"slot": "bigbro.open", "from": null, "to": "SUPER + B", "family": "system", "label": "Big Bro"},
+      {"slot": "pad.open", "from": null, "to": "ALT + N", "family": "apps", "label": "Pad"},
+      {"slot": "apps.browser", "from": null, "to": "ALT + I", "family": "apps", "label": "Browser"},
+      {"slot": "apps.files", "from": "SUPER + E", "to": "ALT + E", "fallback": "SUPER + E", "family": "apps", "label": "Files"},
+      {"slot": "apps.calculator", "from": "SUPER + C", "to": "ALT + C", "fallback": "SUPER + C", "family": "apps", "label": "Calculator"}
+    ] }
+  ]
+}

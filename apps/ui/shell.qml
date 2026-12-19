@@ -23,6 +23,7 @@ ShellRoot {
     property string submitted: Quickshell.env("HYPRBRO_APPS_QUERY")
     property var selected: null
     property bool offline: false
+    property bool flatpakMissing: false
     readonly property int lineSpacing: 6
     property bool confirmingRemoval: false
     property bool cancelPending: false
@@ -121,7 +122,7 @@ ShellRoot {
         yours = owned;
         reloadRows(false);
         if (!yours)
-            field.forceActiveFocus();
+            Qt.callLater(() => { if (!app.yours && !app.selected) field.forceActiveFocus(Qt.TabFocusReason); });
     }
 
     function search() {
@@ -188,6 +189,7 @@ ShellRoot {
                                 app.selected = Object.assign({}, app.selected ?? {}, entry);
                             }
                         } else {
+                            app.flatpakMissing = !!event.flatpak_missing;
                             app.rows = event.rows;
                         }
                     }
@@ -196,7 +198,7 @@ ShellRoot {
                         app.percent = event.percent ?? -1;
                     } else if (event.error) {
                         app.error = event.message;
-                    } else if (!app.preserveStatus && event.message) {
+                    } else if (!app.preserveStatus && !event.flatpak_missing && event.message) {
                         app.status = event.message;
                     }
                 } catch (e) {
@@ -398,21 +400,60 @@ ShellRoot {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
+                    visible: app.flatpakMissing && !app.selected
+                    spacing: 12
+                    Rectangle {
+                        Layout.preferredWidth: 3
+                        Layout.fillHeight: true
+                        color: app.caution
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Text {
+                            color: app.caution
+                            font.family: app.face
+                            font.pixelSize: 15
+                            font.weight: Font.DemiBold
+                            text: "Flatpak is missing"
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: app.ink
+                            font.family: app.face
+                            font.pixelSize: 14
+                            text: "This page can’t check or manage Flatpak apps. You can still browse and use portable apps."
+                        }
+                    }
+                    AppButton {
+                        text: "Check again"; accent: app.accent; ink: app.ink
+                        enabled: !worker.running
+                        onClicked: app.reloadRows(false)
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
                     visible: app.yours && !app.selected
                     Text {
                         Layout.fillWidth: true
                         color: app.muted
                         font.family: app.face
                         font.pixelSize: 14
-                        text: app.rows.length === 1 ? "1 installed app" : app.rows.length + " installed apps"
+                        text: app.flatpakMissing ? (app.rows.some(row => row.scope === "native") ? "Steam and portable apps" : "Portable apps")
+                            : app.rows.length === 1 ? "1 installed app" : app.rows.length + " installed apps"
                     }
                     AppButton {
                         text: "Add portable app"; accent: app.accent; ink: app.ink
+                        prominent: app.flatpakMissing
                         selected: portablePicker.opened
                         enabled: !worker.running
                         onClicked: portablePicker.open()
                     }
                     AppButton {
+                        visible: !app.flatpakMissing
                         text: "Check and update Flatpak apps"; accent: app.accent; ink: app.ink
                         prominent: true; enabled: !worker.running && app.rows.some(row => row.scope === "user")
                         onClicked: app.dispatch("refresh", "", "", false)
@@ -726,7 +767,7 @@ ShellRoot {
                                     font.pixelSize: 13
                                     elide: Text.ElideRight
                                     text: tile.entry.id.endsWith("Canary") ? "Test version · Preview changes before Discord gets them"
-                                        : tile.entry.description || "Installed Flatpak app"
+                                        : tile.entry.description || (app.flatpakMissing ? "Saved result" : "Installed Flatpak app")
                                     textFormat: Text.PlainText
                                 }
                                 Text {
@@ -746,6 +787,13 @@ ShellRoot {
                                            tile.entry.verified ? "Flathub verified" : ""].filter(Boolean).join(" · ")
                                 }
                             }
+                            Text {
+                                visible: app.flatpakMissing && !tile.entry.installed
+                                color: app.muted
+                                font.family: app.face
+                                font.pixelSize: 13
+                                text: "Needs Flatpak"
+                            }
                             AppButton {
                                 visible: app.yours && ["user", "system", "portable"].includes(tile.entry.scope)
                                 text: "Manage"; accent: app.accent; ink: app.ink
@@ -756,7 +804,7 @@ ShellRoot {
                                 text: tile.openingNative ? "Opening…" : tile.entry.installed ? "Open" : "Details"
                                 accent: app.accent; ink: app.ink
                                 prominent: true
-                                visible: tile.entry.installed || !app.offline
+                                visible: tile.entry.installed || (!app.flatpakMissing && !app.offline)
                                 enabled: !worker.running
                                 onClicked: {
                                     if (tile.entry.installed)
@@ -792,6 +840,7 @@ ShellRoot {
                             font.weight: Font.DemiBold
                             color: app.ink
                             text: app.error ? "Couldn’t show apps"
+                                : app.flatpakMissing ? (app.yours ? "No portable apps yet" : "No matches")
                                 : app.yours ? "No apps installed yet" : "Nothing found"
                         }
                         Text {
@@ -801,12 +850,14 @@ ShellRoot {
                             color: app.muted
                             font.family: app.face
                             font.pixelSize: 14
-                            text: app.error || (app.yours ? "Find something you like in Discover."
-                                : "Check the spelling or try part of the name.")
+                            text: app.error || (app.yours && app.flatpakMissing ? "Choose Add portable app to use an AppImage or app folder."
+                                : app.yours ? "Find something you like in Discover."
+                                : "Check the spelling or try another word.")
                         }
                         AppButton {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: app.error ? "Try again" : "Browse Discover"
+                            visible: !!app.error || !(app.flatpakMissing && app.yours)
+                            text: app.error ? "Try again" : !app.yours && app.submitted ? "Clear search" : "Browse Discover"
                             accent: app.accent; ink: app.ink
                             onClicked: {
                                 if (app.error)

@@ -55,7 +55,7 @@ for d, installed in ((sys.argv[1], False), (sys.argv[2], True)):
             p = json.load(open(os.path.join(d, n)))
         except ValueError:
             continue
-        if p.get("contract") != 1 or not isinstance(p.get("sections"), list) or not isinstance(p.get("store"), dict):
+        if p.get("contract") not in (1, 2) or not isinstance(p.get("sections"), list) or not isinstance(p.get("store"), dict):
             continue
         if installed and p["id"] == "topshelf":
             continue

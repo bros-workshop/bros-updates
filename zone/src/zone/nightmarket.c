@@ -11,8 +11,8 @@
 #include <stdlib.h>
 
 // the scene's own render scales (the shader's header), as surface scales: the compositor upscales
-#define SCALE_FULL 0.52f
-#define SCALE_CHILL 0.38f
+#define SCALE_FULL 0.82f
+#define SCALE_CHILL 0.50f
 
 struct nm {
     struct bouncer_show *show;

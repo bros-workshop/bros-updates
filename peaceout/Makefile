@@ -43,6 +43,8 @@ $(BUILD)/proto/%.o: $(BUILD)/proto/%-protocol.c $(PROTO_H)
 $(BUILD)/common/%.o: $(ZONE)/src/common/%.c $(HDR)
 	@mkdir -p $(BUILD)/common
 	$(CC) $(CFLAGS) $(BASE) -c -o $@ $<
+$(BUILD)/peace/ui.o: ../showoff/tools/film_frame.h
+
 $(BUILD)/peace/%.o: src/%.c $(HDR)
 	@mkdir -p $(BUILD)/peace
 	$(CC) $(CFLAGS) $(BASE) -c -o $@ $<

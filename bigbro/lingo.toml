@@ -1,0 +1,341 @@
+format = 1
+component = "bigbro"
+title = "Big Bro"
+group = "system"
+summary = "see live readings and check which apps are busy"
+status = "live"
+
+[[command]]
+path = "bigbro"
+summary = "open Big Bro to see live readings and ask about your computer"
+body = "Choose a point on the graph or a process to see what happened. Ask a question, or check where an app plays and review a timed move. Esc closes the instrument and stops sampling."
+safety = "read"
+validate = {kind="source", files=["bigbro/bin/bro-bigbro"], subs="case", ignore=["--help"]}
+examples = [["bro big bro", "open the instrument"]]
+
+[[phrase]]
+say = ["@investigator", "open @investigator", "bring up @investigator", "show me @investigator"]
+run = "bigbro"
+theme = "the machine"
+summary = "open Big Bro"
+
+[[command]]
+path = "bigbro desk"
+summary = "choose workspaces and speakers for next time you dock"
+safety = "read"
+examples = [["bro remember this desk setup", "review the choices for this desk"]]
+
+[[phrase]]
+say = ["remember this desk setup", "remember this desk setup for the next time i dock", "remember this setup", "remember this desk", "save this desk setup", "show me my desk setup", "check my desk setup"]
+run = "bigbro desk"
+
+[[command]]
+path = "bigbro windows"
+summary = "find an open window and see which workspace it is on"
+safety = "read"
+args = [{name = "BROWSER", optional = true, summary = "browser windows only"}]
+examples = [["bro find my windows", "see the open windows and go to one"]]
+
+[[phrase]]
+say = ["find my windows", "where did my window go", "i lost my window", "what windows are open", "show my open windows"]
+run = "bigbro windows"
+
+[[phrase]]
+say = ["where did my browser window go", "find my browser window", "where is my browser window"]
+run = "bigbro windows browser"
+
+[[command]]
+path = "bigbro screenshots"
+summary = "see your latest saved screenshot and where screenshots go"
+safety = "read"
+examples = [["bro where did my screenshot go", "find the picture or check which shortcut copies it"]]
+
+[[phrase]]
+say = ["where did my screenshot go", "where are my screenshots", "show my last screenshot", "find my screenshots", "where are screenshots saved"]
+run = "bigbro screenshots"
+
+[[command]]
+path = "bigbro brightness"
+summary = "check or change the built-in screen’s light, with an optional timer"
+safety = "changes"
+args = [{name = "PERCENT", optional = true, summary = "brightness or restore"}, {name = "MINUTES", optional = true}]
+examples = [["bro set screen brightness to 50 percent for 20 minutes", "dim only the built-in screen, then put it back"]]
+
+[[phrase]]
+say = ["check screen brightness", "check the backlight", "how bright is my screen"]
+run = "bigbro brightness"
+
+[[phrase]]
+say = ["set (the) screen brightness to {number} percent for {duration}", "set (the) screen brightness to {number} for {duration}", "set brightness to {number} for {duration}", "set the backlight to {number} for {duration}"]
+run = "bigbro brightness {number} {duration}"
+
+[[phrase]]
+say = ["set (the) screen brightness to {number} percent", "set (the) screen brightness to {number}", "set brightness to {number}", "set the backlight to {number}"]
+run = "bigbro brightness {number}"
+
+[[phrase]]
+say = ["put the brightness back", "restore screen brightness", "put the backlight back"]
+run = "bigbro brightness restore"
+
+[[command]]
+path = "bigbro scene"
+summary = "check a scene or review quiet notifications and steady colors"
+safety = "read"
+args = [{name = "ACTION", values = ["current", "movie", "status", "resume"]}, {name = "MINUTES", optional = true}]
+examples = [["bro hold this scene for 25 minutes", "review notifications and the current colors together"]]
+
+[[phrase]]
+say = ["hold this scene for {duration}", "hold the current scene for {duration}", "hold my scene for {duration}"]
+run = "bigbro scene current {duration}"
+
+[[phrase]]
+say = ["check my scene", "check the scene"]
+run = "bigbro scene status"
+
+[[phrase]]
+say = ["end my scene", "end the scene", "end movie night"]
+run = "bigbro scene resume"
+
+[[command]]
+path = "bigbro routine"
+summary = "open a checklist for a movie, a presentation or bedtime"
+safety = "read"
+args = [{name = "ACTION", values = ["movie", "present", "bed", "status", "restore"]}, {name = "MINUTES", optional = true}]
+examples = [["bro set up for a movie", "choose the sound output or the running time"], ["bro put the room back", "return the choices still in effect"]]
+
+[[phrase]]
+say = ["set up for a movie", "movie night", "we are watching a movie", "we're watching a movie"]
+run = "bigbro routine movie"
+
+[[phrase]]
+say = ["movie night for {duration}", "start movie night for {duration}"]
+run = "bigbro routine movie {duration}"
+
+[[phrase]]
+say = ["i am presenting", "start presentation mode", "presentation mode"]
+run = "bigbro routine present"
+
+[[phrase]]
+say = ["start presentation mode for {duration}", "i am presenting for {duration}"]
+run = "bigbro routine present {duration}"
+
+[[phrase]]
+say = ["let me sleep", "start bedtime mode", "i am going to bed"]
+run = "bigbro routine bed"
+
+[[phrase]]
+say = ["let me sleep for {duration}", "start bedtime mode for {duration}"]
+run = "bigbro routine bed {duration}"
+
+[[phrase]]
+say = ["check my routine", "show my checklist"]
+run = "bigbro routine status"
+
+[[phrase]]
+say = ["put the room back", "end presentation mode", "end bedtime mode"]
+run = "bigbro routine restore"
+
+[[command]]
+path = "bigbro backup"
+summary = "check a USB drive or review a folder to copy"
+body = "Choose one folder in Home. Big Bro checks the drive and shows how much will be copied before you decide. Check every file reads each copy back from the drive."
+safety = "read"
+args = [{name = "FOLDER", optional = true, values = ["status", "documents", "pictures", "videos", "music", "desktop", "downloads"]}]
+examples = [["bro make a backup", "choose a folder and review the drive"], ["bro check my backup drive", "check available room and write access"]]
+
+[[phrase]]
+say = ["make a backup", "run a backup", "start a backup"]
+run = "bigbro backup"
+
+[[phrase]]
+say = ["check my backup drive", "is my backup drive ready"]
+run = "bigbro backup status"
+
+[[phrase]]
+say = ["back up my documents", "put my documents on a USB drive"]
+run = "bigbro backup documents"
+
+[[phrase]]
+say = ["back up my pictures", "back up my photos"]
+run = "bigbro backup pictures"
+
+[[phrase]]
+say = ["back up my videos"]
+run = "bigbro backup videos"
+
+[[phrase]]
+say = ["back up my music"]
+run = "bigbro backup music"
+
+[[phrase]]
+say = ["back up my desktop"]
+run = "bigbro backup desktop"
+
+[[phrase]]
+say = ["back up my downloads"]
+run = "bigbro backup downloads"
+
+[[command]]
+path = "bigbro get"
+summary = "read Big Bro’s voice and file checking preferences"
+safety = "read"
+args = [{name = "KEY", optional = true, values = ["voice", "hey_bro", "t3_aloud", "check_every_file"]}]
+examples = [["bro is Check every file on", "see the current choice"]]
+
+[[command]]
+path = "bigbro set"
+summary = "choose voice and file checking preferences"
+safety = "changes"
+args = [{name = "KEY", values = ["voice", "hey_bro", "t3_aloud", "check_every_file"]}, {name = "VALUE", values = ["true", "false", "on", "off"]}]
+examples = [["bro turn on Check every file", "read each file back and repair damage"], ["bro turn off Check every file", "check file sizes only on future copies"]]
+
+[[command]]
+path = "bigbro unset"
+summary = "restore Big Bro’s voice or file checking defaults"
+safety = "changes"
+args = [{name = "KEY", optional = true, values = ["voice", "hey_bro", "t3_aloud", "check_every_file"]}]
+
+[[setting]]
+key = "copies.check_every_file"
+summary = "read each file back and repair damaged blocks"
+command = "bigbro set check_every_file"
+values = ["true", "false"]
+schema = {type = "boolean", default = true}
+
+[[phrase]]
+say = ["is check every file on", "do you check every file", "are file checks on"]
+run = "bigbro get check_every_file"
+
+[[phrase]]
+say = ["turn on check every file", "turn check every file on", "check every file when copying"]
+run = "bigbro set check_every_file true"
+
+[[phrase]]
+say = ["turn off check every file", "turn check every file off", "only check file sizes when copying"]
+run = "bigbro set check_every_file false"
+
+[[phrase]]
+say = ["reset check every file"]
+run = "bigbro unset check_every_file"
+
+[[setting]]
+key = "bigbro.voice"
+summary = "let Big Bro speak while you wait"
+command = "bigbro set voice"
+values = ["on", "off"]
+schema = {type = "boolean", default = false}
+
+[[phrase]]
+say = ["let @investigator speak while I wait", "turn on speak while I wait", "speak while I wait"]
+run = "bigbro set voice on"
+
+[[phrase]]
+say = ["keep @investigator quiet while I wait", "turn off speak while I wait", "stop speaking while I wait"]
+run = "bigbro set voice off"
+
+[[phrase]]
+say = ["does @investigator speak while I wait"]
+run = "bigbro get voice"
+
+[[phrase]]
+say = ["reset @investigator voice"]
+run = "bigbro unset voice"
+
+[[command]]
+path = "bigbro t3"
+summary = "read T3 replies across projects or review a message before sending"
+safety = "read"
+args = [{name="ACTION", values=["read", "brief", "tell"]}, {name="MESSAGE", optional=true}]
+examples = [["bro read my latest T3 messages", "read new agent replies"], ["bro catch me up on T3", "see the first lines"], ["bro tell website try the blue header", "review before sending"]]
+
+[[phrase]]
+say = ["read my latest t3 messages", "show my t3 messages", "read my t3 replies", "read my t3 messages"]
+run = "bigbro t3 read"
+
+[[phrase]]
+say = ["catch me up on t3"]
+run = "bigbro t3 brief"
+
+[[phrase]]
+say = ["tell {text}"]
+run = "bigbro t3 tell {text}"
+
+[[setting]]
+key = "bigbro.hey_bro"
+summary = "listen locally for Hey Bro"
+command = "bigbro set hey_bro"
+values = ["on", "off"]
+schema = {type = "boolean", default = false}
+
+[[phrase]]
+say = ["turn on Hey Bro"]
+run = "bigbro set hey_bro on"
+
+[[phrase]]
+say = ["turn off Hey Bro"]
+run = "bigbro set hey_bro off"
+
+[[phrase]]
+say = ["is Hey Bro on"]
+run = "bigbro get hey_bro"
+
+[[phrase]]
+say = ["reset Hey Bro"]
+run = "bigbro unset hey_bro"
+
+[[setting]]
+key = "bigbro.t3_aloud"
+summary = "read new T3 messages aloud"
+command = "bigbro set t3_aloud"
+values = ["on", "off"]
+schema = {type = "boolean", default = false}
+
+[[phrase]]
+say = [
+  "read my new T3 messages aloud",
+  "read (my) (new|incoming) T3|T_three|tee_three|T-3 messages|replies aloud|out_loud|allowed",
+  "read out (my) (new|incoming) T3|T_three|tee_three|T-3 messages|replies",
+  "start|keep reading (my) (new|incoming) T3|T_three|tee_three|T-3 messages|replies (aloud|out_loud|allowed)",
+  "turn_on|enable reading (my) (new|incoming) T3|T_three|tee_three|T-3 (messages|replies) (aloud|out_loud|allowed)",
+  "turn_on|enable T3|T_three|tee_three|T-3 (message) reading",
+  "turn_on|enable read (my) (new) T3|T_three|tee_three|T-3 messages aloud|out_loud|allowed",
+]
+run = "bigbro set t3_aloud on"
+
+[[phrase]]
+say = [
+  "stop reading my T3 messages aloud",
+  "stop_reading|turn_off_reading|disable_reading (my) (new|incoming) T3|T_three|tee_three|T-3 (messages|replies) (aloud|out_loud|allowed)",
+  "turn_off|disable T3|T_three|tee_three|T-3 (message) reading",
+  "turn_off|disable read (my) (new) T3|T_three|tee_three|T-3 messages aloud|out_loud|allowed",
+]
+run = "bigbro set t3_aloud off"
+
+[[phrase]]
+say = ["do you read new T3 messages aloud"]
+run = "bigbro get t3_aloud"
+
+[[phrase]]
+say = ["reset reading T3 messages aloud"]
+run = "bigbro unset t3_aloud"
+
+[[command]]
+path = "backpack"
+summary = "back up personal files or restore an earlier version"
+body = "Choose a mounted USB drive in Backpack. Review your folders, checks and space for older versions. Restore files by date. Existing files stay in place."
+safety = "read"
+validate = {kind="source", files=["bigbro/bin/bro-backpack"], subs="none"}
+args = [{name = "ACTION", optional = true, values = ["backup", "restore", "status", "offer"]}]
+examples = [["bro back up my files", "review the next backup"], ["bro get back a file I deleted", "restore a copy by date"], ["bro when was my last backup", "see the last verified backup"]]
+
+[[phrase]]
+say = ["back up my files", "backup my files", "back up my personal files", "open my backpack", "change my backup folders", "change my backup space limit"]
+run = "backpack"
+
+[[phrase]]
+say = ["get back a file I deleted", "restore my files", "restore a file", "recover a deleted file", "get my files back"]
+run = "backpack restore"
+
+[[phrase]]
+say = ["when was my last backup", "show my last backup", "when did I last back up my files"]
+run = "backpack status"

@@ -7,6 +7,7 @@ the bar, which grows into a rounded card, so no browser needed:
   * plain query  -> a short overview of the top web results (DuckDuckGo results,
                     summarized by Claude Haiku if the `claude` CLI is signed in,
                     otherwise the best matching result shown as the answer)
+  * ddg <query>  -> DuckDuckGo inline (older g and google aliases still work)
   * def <word>   -> an offline definition
   * etym <word>  -> a word origin, with Wiktionary fallback
   * wiki <query> -> the Wikipedia article, a paragraph at a time (↑↓ to read on;
@@ -87,7 +88,7 @@ overview = "auto"
 
 [engines.google]
 name = "Google"
-prefixes = ["g", "google"]
+prefixes = ["ddg", "g", "google"]
 answer = "overview"
 open = "https://www.google.com/search?q={q}"
 badge = "google"
@@ -167,6 +168,11 @@ class Engine:
     badge: str = ""
     color: str = "#888888"
 
+    @property
+    def inline_name(self):
+        # The overview always uses web_results(). The configured engine opens in the browser.
+        return "DuckDuckGo" if self.answer == "overview" else self.name
+
     def url(self, q):
         return self.open.replace("{q}", urllib.parse.quote_plus(q))
 
@@ -194,6 +200,12 @@ def load_config():
     if not engines:
         return load_config_defaults("search.toml defines no engines, using the built-in ones")
     default = engines.get(cfg.get("default")) or next(iter(engines.values()))
+    # Give the old built-in aliases a clear primary spelling. Leave custom
+    # prefixes alone and never take a word another engine already owns.
+    legacy = engines.get("google")
+    if (legacy and legacy.answer == "overview" and legacy.prefixes == ["g", "google"]
+            and not any("ddg" in e.prefixes for e in engines.values())):
+        legacy.prefixes.insert(0, "ddg")
     return engines, default, str(cfg.get("overview", "auto")), problem
 
 
@@ -640,7 +652,8 @@ window.hypr-search { background-color: alpha(@window_bg_color, 0.80); backdrop-f
                padding: 3px 11px 3px 4px; font-weight: 700; }
 .badge { border-radius: 999px; font-weight: 800; font-size: 0.82em; }
 .badge.serif { font-family: serif; font-size: 1.05em; font-weight: 600; }
-.go-hint { opacity: 0.45; font-size: 0.9em; }
+.go-hint { opacity: 0.80; font-size: 0.9em; }
+.badge.web-results { background: #bb431f; color: #ffffff; }
 .divider { background: alpha(@window_fg_color, 0.09); min-height: 1px; margin: 0 18px; }
 .answer { padding: 14px 22px 6px 22px; }
 .answer-head { color: @accent_color; font-weight: 700; font-size: 0.86em; }
@@ -667,7 +680,7 @@ window.hypr-search { background-color: alpha(@window_bg_color, 0.80); backdrop-f
 .problem { color: @warning_color; font-size: 0.85em; }
 .video-title { font-weight: 750; font-size: 1.1em; }
 .video-meta { opacity: 0.68; font-size: 0.93em; }
-.help-row { padding: 6px 12px; }
+.help-row { padding: 4px 12px; }
 """
 
 
@@ -697,6 +710,13 @@ class GoogleMark(Gtk.DrawingArea):
 
 
 def badge_widget(engine: Engine, size=26):
+    if engine.answer == "overview":
+        label = Gtk.Label(label="D", width_request=size, height_request=size,
+                          valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+        label.add_css_class("badge")
+        label.add_css_class("web-results")
+        label.set_tooltip_text(engine.inline_name)
+        return label
     if engine.badge == "google":
         return GoogleMark(size)
     lbl = Gtk.Label(label=engine.badge, width_request=size, height_request=size, valign=Gtk.Align.CENTER,
@@ -929,6 +949,8 @@ class SearchBar(Adw.ApplicationWindow):
         pill.append(self.spinner)
         self.go = Gtk.Label(label="↵", valign=Gtk.Align.CENTER)
         self.go.add_css_class("go-hint")
+        self.go.set_max_width_chars(26)
+        self.go.set_ellipsize(Pango.EllipsizeMode.END)
         pill.append(self.go)
         root.append(pill)
 
@@ -1040,18 +1062,36 @@ class SearchBar(Adw.ApplicationWindow):
         clear(self.chip)
         if self.chip_engine:
             self.chip.append(badge_widget(self.chip_engine, 22))
-            self.chip.append(Gtk.Label(label=self.chip_engine.name))
+            self.chip.append(Gtk.Label(label=self.chip_engine.inline_name))
         self.chip.set_visible(self.chip_engine is not None)
         if self.chip_engine:
-            hint = f"Search {self.chip_engine.name}"
+            hint = "Type a question" if self.engine.answer == "overview" else f"Search {self.chip_engine.inline_name}"
         else:
             others = [e for e in self.engines.values() if e is not self.default and e.prefixes]
             wiki = next((e for e in others if e.answer == "wiki"), None)
-            hint = f"Search {self.default.name}"
-            if wiki:
+            hint = f"Search {self.default.inline_name}"
+            if wiki and self.default.answer != "overview":
                 hint += f"   ·   {wiki.prefixes[0]} … for {wiki.name}"
             hint += "   ·   ? for more"
         self.entry.set_placeholder_text(hint)
+        self.entry.set_tooltip_text(self.overview_disclosure() if self.engine.answer == "overview" else None)
+        self.update_key_hint()
+
+    def overview_disclosure(self):
+        detail = "If DuckDuckGo has no results, BrOS also asks Wikipedia."
+        if self.overview_mode in ("auto", "claude") and _claude_ok is not False and shutil.which("claude"):
+            detail += " Claude may receive your query and results to write a summary."
+        return detail
+
+    def update_key_hint(self):
+        if self.entry.get_text().startswith("?"):
+            hint = "↵ Choose"
+        elif self.engine.answer == "overview":
+            hint = f"Ctrl+Enter opens {self.engine.name}"
+        else:
+            hint = "↵"
+        self.go.set_label(hint)
+        self.go.set_tooltip_text(hint)
 
     def prefix_engine(self, word):
         word = word.lower()
@@ -1061,6 +1101,7 @@ class SearchBar(Adw.ApplicationWindow):
         return None
 
     def on_changed(self, *_):
+        self.update_key_hint()
         text = self.entry.get_text()
         if not self.chip_engine:
             m = re.match(r"^(\S+)\s", text)
@@ -1163,7 +1204,7 @@ class SearchBar(Adw.ApplicationWindow):
         self.foot_box.set_visible(False)
         clear(self.answer)
         self.spinner.set_visible(True)
-        self.go.set_visible(False)
+        self.go.set_visible(e.answer == "overview")
         self.show_loading(e)
         self.expand(PILL_H + 1 + (190 if e.answer == "overview" else 150))
         worker = {"overview": self.run_overview, "define": self.run_define,
@@ -1174,7 +1215,7 @@ class SearchBar(Adw.ApplicationWindow):
         return gen == self.generation
 
     def show_loading(self, e):
-        head = Gtk.Label(xalign=0, label="Searching the web…" if e.answer == "overview"
+        head = Gtk.Label(xalign=0, label="Searching DuckDuckGo…" if e.answer == "overview"
                          else "Looking it up…" if e.answer in ("define", "etym") else f"Looking it up on {e.name}…")
         head.add_css_class("answer-head")
         self.answer.append(head)
@@ -1187,6 +1228,10 @@ class SearchBar(Adw.ApplicationWindow):
             self.skeleton.append(bar)
         self.answer.append(self.skeleton)
         self.loading_head = head
+        if e.answer == "overview":
+            disclosure = Gtk.Label(xalign=0, label=self.overview_disclosure(), wrap=True)
+            disclosure.add_css_class("go-hint")
+            self.answer.append(disclosure)
 
     def finish(self, gen, footer):
         if not self.alive(gen):
@@ -1573,7 +1618,7 @@ class SearchBar(Adw.ApplicationWindow):
         """The list of prefixes. Whatever follows the ? narrows it down; ↑↓ and Enter (or a click) pick one."""
         f = filt.lower()
         engines = [e for e in self.engines.values()
-                   if not f or f in e.name.lower() or any(x.startswith(f) for x in e.prefixes)]
+                   if not f or f in e.name.lower() or f in e.inline_name.lower() or any(x.startswith(f) for x in e.prefixes)]
         keep = None
         if self.view == "help" and self.help_engines and self.sel < len(self.help_engines):
             keep = self.help_engines[self.sel]
@@ -1598,13 +1643,13 @@ class SearchBar(Adw.ApplicationWindow):
             word.add_css_class("prefix-word")
             words.add_widget(word)
             row.append(word)
-            what = {"overview": "an answer right here", "wiki": "the article right here, ↑↓ to keep reading",
+            what = {"overview": f"results here · Ctrl+Enter opens {e.name}", "wiki": "the article right here, ↑↓ to keep reading",
                     "videos": "thumbnails right here, ←→ to flip, ↵ to watch",
                     "define": "offline definitions and word origins, ↑↓ for more",
                     "etym": "word origins, offline first, ↑↓ for more",
                     "none": "opens in your browser"}.get(e.answer, "opens in your browser")
             name = Gtk.Label(xalign=0, use_markup=True, hexpand=True, ellipsize=Pango.EllipsizeMode.END,
-                             label=f"<b>{GLib.markup_escape_text(e.name)}</b>  ·  {GLib.markup_escape_text(what)}"
+                             label=f"<b>{GLib.markup_escape_text(e.inline_name)}</b>  ·  {GLib.markup_escape_text(what)}"
                                    + ("  (default)" if e is self.default else ""))
             row.append(name)
             click = Gtk.GestureClick()
@@ -1627,7 +1672,9 @@ class SearchBar(Adw.ApplicationWindow):
         self.sel = 0
         self.select(engines.index(keep) if keep in engines else 0)
         if first:
-            self.expand(PILL_H + 260)
+            self.divider.set_visible(True)
+            self.scroller.set_visible(True)
+            self.fit()
         self.fit_soon(20)
 
     def use_engine(self, e):

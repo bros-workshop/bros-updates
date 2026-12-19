@@ -97,10 +97,12 @@ def schedule(enabled):
             check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         if not enabled:
-            subprocess.run(
+            stop = subprocess.run(
                 ["systemctl", "--user", "--quiet", "stop", "hyprbro-report-retry.timer"],
                 timeout=12, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
+            if stop.returncode:
+                return False
         return result.returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
@@ -314,44 +316,74 @@ class Reports:
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
 
-    def preferences(self):
-        data = read_json(self.consent)
+    def preferences(self, *, strict=False):
+        if strict:
+            try:
+                data = json.loads(self.consent.read_text())
+            except FileNotFoundError:
+                return default_state()
+            except (OSError, ValueError):
+                data = None
+            if (not isinstance(data, dict) or type(data.get("enabled")) is not bool
+                    or type(data.get("include_name", False)) is not bool):
+                raise ValueError("Could not read report permission. Turn reporting off to reset it.")
+        else:
+            data = read_json(self.consent)
         if data.get("enabled") is not True:
             return default_state()
         return {**data, "include_name": data.get("include_name") is True}
 
-    def configure(self, *, enabled=None, include_name=None):
+    def configure(self, *, enabled=None, include_name=None, sync=False):
         with self.locked():
-            preferences = self.preferences()
+            preferences = self.preferences(strict=enabled is not False)
             if include_name is not None and not preferences["enabled"]:
                 raise ValueError("Turn on reporting before changing name sharing.")
             if enabled is False:
                 # Revoke first so a failure while cleaning up cannot reauthorize delivery.
                 private_write(self.consent, default_state())
                 self.queue.unlink(missing_ok=True)
+                if sync and not schedule(False):
+                    raise ValueError("Reporting is off. The schedule could not stop. Check your user services.")
                 return
+            granting = enabled is True and not preferences["enabled"]
             if enabled is True:
                 if not preferences["enabled"]:
+                    # A previous revocation may have been interrupted after saving
+                    # consent but before clearing a report that included a name.
+                    self.queue.unlink(missing_ok=True)
                     preferences["enabled_since"] = self.clock()
+                if sync and not schedule(True):
+                    current = "off" if granting else "still on"
+                    raise ValueError(f"Reporting is {current}. The schedule could not start. Check your user services.")
                 preferences["enabled"] = True
             if include_name is not None and preferences["include_name"] != include_name:
                 self.queue.unlink(missing_ok=True)
                 preferences["include_name"] = include_name
-            private_write(self.consent, preferences)
+            try:
+                if sync and enabled is True:
+                    self._machine_id()
+                private_write(self.consent, preferences)
+            except OSError:
+                if granting and sync:
+                    schedule(False)
+                raise
 
     def machine_id(self):
         with self.locked():
-            value = read_json(self.identity).get("machine_id")
-            if isinstance(value, str):
-                try:
-                    identifier = uuid.UUID(value)
-                    if identifier.version == 4:
-                        return str(identifier)
-                except ValueError:
-                    pass
-            value = str(uuid.uuid4())
-            private_write(self.identity, {"machine_id": value})
-            return value
+            return self._machine_id()
+
+    def _machine_id(self):
+        value = read_json(self.identity).get("machine_id")
+        if isinstance(value, str):
+            try:
+                identifier = uuid.UUID(value)
+                if identifier.version == 4:
+                    return str(identifier)
+            except ValueError:
+                pass
+        value = str(uuid.uuid4())
+        private_write(self.identity, {"machine_id": value})
+        return value
 
     def detect_crash(self, *, coredump=False):
         if not self.preferences()["enabled"]:
@@ -407,7 +439,7 @@ class Reports:
             return render(build(machine, include_name=preferences["include_name"]))
 
     def status(self):
-        preferences = self.preferences()
+        preferences = self.preferences(strict=True)
         pending = self._pending(int(self.clock())) if preferences["enabled"] else {}
         machine = read_json(self.identity).get("machine_id")
         repo = repository_for(machine) if REPOSITORY_NAME.fullmatch(f"signal-{machine}") else None

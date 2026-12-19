@@ -1,5 +1,6 @@
 """An event-driven Boombox service, scoped to a Hyprland session."""
 
+import fcntl
 import os
 import signal
 import socket
@@ -8,6 +9,8 @@ import time
 import wave
 
 from gi.repository import GLibUnix
+
+import bruddy_foley as foley
 
 from desktop import (DEVICE, DISPLAY, LOGIN, MANAGER, PROPERTIES, SESSION, UP, Gio, GLib,
                      compositor, connect_system, dnd_clear, drip_has_sound, layers, properties,
@@ -38,6 +41,14 @@ class Watcher:
         self.player = None
         self.watchdog = None
         self.cooldown = 0.0
+        self.foley_cooldown = 0.0
+        self.foley_cue = None
+        self.takes = foley.Takes()
+        self.wheel = None
+        self.wheel_fd = None
+        self.wheel_due = 0.0
+        self.wheel_writer = None
+        self.foley_policy = None
         self.locked = None
         self.level = send_level()
         self.deck = deck_name()
@@ -132,6 +143,7 @@ class Watcher:
             self.play("usb-in" if action == "add" else "usb-out")
 
     def cancel(self):
+        self.clear_foley()
         if self.player is not None:
             self.player.force_exit()
             self.player = None
@@ -142,6 +154,7 @@ class Watcher:
     def player_done(self, player, result):
         player.wait_finish(result)
         if self.player is player:
+            self.clear_foley()
             self.player = None
             if self.watchdog is not None:
                 GLib.source_remove(self.watchdog)
@@ -159,7 +172,8 @@ class Watcher:
                 or inhibited()):
             return
         now = time.monotonic()
-        if not priority and (self.player is not None or now < self.cooldown):
+        if not priority and ((self.player is not None and self.foley_cue is None)
+                             or now < self.cooldown):
             return
         try:
             data = self.settings.data
@@ -182,7 +196,7 @@ class Watcher:
             self.cooldown = now + .30
             if dnd is not True:
                 return
-            if priority:
+            if priority or self.foley_cue is not None:
                 self.cancel()
             timeout = playback_timeout(path)
             self.player = Gio.Subprocess.new(play_args(path, volume), Gio.SubprocessFlags.NONE)
@@ -190,6 +204,145 @@ class Watcher:
             self.watchdog = GLib.timeout_add(round(timeout * 1000), self.player_timeout, self.player)
         except (OSError, ValueError, EOFError, wave.Error, GLib.Error) as error:
             print(f"boombox: {error}", file=sys.stderr)
+
+    def clear_foley(self):
+        if self.foley_policy is not None:
+            GLib.source_remove(self.foley_policy)
+            self.foley_policy = None
+        if self.wheel_writer is not None:
+            GLib.source_remove(self.wheel_writer)
+            self.wheel_writer = None
+        if self.wheel_fd is not None:
+            os.close(self.wheel_fd)
+            self.wheel_fd = None
+        self.wheel = None
+        self.foley_cue = None
+
+    def foley_gain(self, cue):
+        if self.locked is not False or self.settings.data is None or inhibited():
+            return 0
+        gain = foley.gain(self.settings.data, cue)
+        if not gain or foley.game_active(STATE) or dnd_clear(self.directory) is not True:
+            return 0
+        return gain
+
+    def check_foley(self):
+        expired = self.wheel is not None and time.monotonic() > self.wheel_due
+        if expired and isinstance(self.wheel, foley.Drift) and self.foley_gain(self.foley_cue):
+            # A float that was never told to stop fades out by itself.
+            self.wheel.mark("stop")
+        elif expired or not self.foley_gain(self.foley_cue):
+            self.foley_policy = None
+            self.cancel()
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def fill_wheel(self, _fd, _condition):
+        # At most one bounded chunk per notification. The PipeWire stream and
+        # kernel pipe provide backpressure even if the graph stops draining.
+        try:
+            os.write(self.wheel_fd, self.wheel.render(480))
+            if self.wheel.done:
+                # The faded bed ends the stream and the player drains and exits.
+                # A player that lingers is stopped, so it can never block the next cue.
+                os.close(self.wheel_fd)
+                self.wheel_fd = self.wheel_writer = None
+                self.watchdog = GLib.timeout_add(1500, self.player_timeout, self.player)
+                return GLib.SOURCE_REMOVE
+        except OSError:
+            self.wheel_writer = None
+            self.cancel()
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def start_foley(self, cue, gain, speed=None, *, beat=None):
+        path, variation = self.takes.sample(cue)
+        try:
+            if speed is None and beat is None:
+                timeout = playback_timeout(path)
+                self.player = Gio.Subprocess.new(play_args(path, gain * variation, precision=4),
+                                                 Gio.SubprocessFlags.NONE)
+                self.watchdog = GLib.timeout_add(round(timeout * 1000), self.player_timeout, self.player)
+            else:
+                self.wheel = foley.Wheel(path, speed) if beat is None else foley.Drift(path, beat)
+                read_fd, self.wheel_fd = os.pipe()
+                os.set_blocking(self.wheel_fd, False)
+                # The pipe is the only queue between the writer and the ear. The
+                # default 64 KiB holds 1.4 s, which delays a release by that much.
+                # One page is about 85 ms of 24 kHz s16.
+                try:
+                    fcntl.fcntl(self.wheel_fd, fcntl.F_SETPIPE_SZ, foley.PIPE_BYTES)
+                except OSError:
+                    pass
+                launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
+                launcher.take_stdin_fd(read_fd)
+                args = play_args("-", gain * variation, precision=4)
+                args[-1:-1] = ["--raw", "--rate=24000", "--channels=1", "--format=s16"]
+                self.player = launcher.spawnv(args)
+                self.wheel_due = time.monotonic() + (.35 if beat is None else foley.DRIFT_LEASE)
+                self.wheel_writer = GLibUnix.fd_add_full(
+                    GLib.PRIORITY_DEFAULT_IDLE, self.wheel_fd, GLib.IOCondition.OUT | GLib.IOCondition.ERR,
+                    self.fill_wheel)
+            self.foley_cue = cue
+            self.player.wait_async(None, self.player_done)
+            self.foley_policy = GLib.timeout_add(100, self.check_foley)
+        except (OSError, ValueError, EOFError, wave.Error, GLib.Error) as error:
+            self.cancel()
+            print(f"boombox: {foley.DESKTOP_PET} cue: {error}", file=sys.stderr)
+
+    def bruddy_event(self, stamp, event, parameter):
+        now = time.monotonic()
+        # A stop must cut even if the desktop disappeared while Boombox was busy.
+        if event == "stop":
+            if self.foley_cue is not None:
+                self.cancel()
+            return
+        try:
+            if not 0 <= now - float(stamp) <= .10:
+                return
+        except ValueError:
+            return
+        speed = None
+        beat = foley.DRIFT_EVENTS.get(event)
+        floating = isinstance(self.wheel, foley.Drift)
+        if beat and (floating or beat in ("swell", "stop")):
+            # The bed already playing follows the beat. A swell or a stop
+            # with no bed under it has nothing to shape.
+            if floating:
+                self.wheel.mark(beat)
+                if beat != "stop":
+                    self.wheel_due = now + foley.DRIFT_LEASE
+            return
+        if event in ("roll_start", "roll_update"):
+            speed = foley.speed_value(parameter)
+            if speed is None:
+                return
+            if isinstance(self.wheel, foley.Wheel):
+                self.wheel.target = speed
+                self.wheel_due = now + .35
+                return
+            if event == "roll_update":
+                return
+            cue = "board-roll"
+        elif event == "roll_stop":
+            if not isinstance(self.wheel, foley.Wheel):
+                return
+            self.cancel()
+            cue = "board-stop"
+        else:
+            cue = foley.event_cue(event, parameter)
+        # These consecutive poses have only a small gap between authored contacts.
+        # Hand the single player over instead of stacking an impact and a rustle.
+        handoff = (self.foley_cue, cue) in foley.HANDOFFS
+        if cue is None or (not handoff and (self.player is not None
+                or (event != "roll_stop" and now < self.foley_cooldown))):
+            return
+        gain = self.foley_gain(cue)
+        if gain:
+            if handoff:
+                self.cancel()
+            self.foley_cooldown = now + foley.CONTACT_COOLDOWN.get(cue, .22)
+            self.start_foley(cue, gain, speed, beat=beat)
 
     def retry_login(self, retries):
         self.play("login", priority=True, login_retry=retries)
@@ -249,6 +402,8 @@ class Watcher:
                         self.cancel()
                     else:
                         self.play("send-level")
+            case ["bruddy", stamp, event, *param] if len(param) <= 1:
+                self.bruddy_event(stamp, event, param[0] if param else "")
             case ["emit", "logout"]:
                 if not self.logout_seen and not self.powering_off:
                     self.logout_seen = True
@@ -317,6 +472,7 @@ class Watcher:
             return
         if str(CONFIG_FILE) not in (file.get_path(), other_file.get_path() if other_file else None):
             return
+        previous = self.settings.data
         data = self.settings.reload()
         if data is None:
             return
@@ -324,6 +480,9 @@ class Watcher:
         if data["pack"] == "off":
             self.loop.quit()
         elif data["volume"] == 0:
+            self.cancel()
+        elif self.foley_cue is not None and (previous is None or
+                foley.gain(data, self.foley_cue) != foley.gain(previous, self.foley_cue)):
             self.cancel()
 
     def release_changed(self, *_args):
@@ -350,8 +509,6 @@ class Watcher:
             ipc.connect(str(self.directory / ".socket2.sock"))
             ipc.setblocking(False)
             control.setblocking(False)
-            SOCKET.unlink(missing_ok=True)
-            control.bind(str(SOCKET))
             volume = Volume(self.play)
             screenshots = Screenshots(self.directory, self.play)
             updates = Updates(STATE, self.play)
@@ -365,6 +522,8 @@ class Watcher:
                 self.watch_fd(control, self.control)
                 for sig in (signal.SIGTERM, signal.SIGINT):
                     GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, sig, self.loop.quit)
+                SOCKET.unlink(missing_ok=True)
+                control.bind(str(SOCKET))
                 self.loop.run()
                 return 75 if self.restart else 0
             finally:

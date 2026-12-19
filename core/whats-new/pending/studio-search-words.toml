@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Find your settings in Studio"
+lines = ["Pick a page in Look, Desktop, Away or This PC, or click the desktop picture.", "New in this update opens the featured controls. Changed lately lets you undo your edits.", "Try searching for “meters”, “bigger text” or “see-through bar”."]
+reach = "Press Super+S or say bro studio."

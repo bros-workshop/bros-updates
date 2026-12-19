@@ -1,0 +1,8 @@
+[Unit]
+Description=Notice USB printers and deferred setup after screen unlock
+PartOf=graphical-session.target
+
+[Path]
+PathChanged=/dev/bros-printers
+PathChanged=/var/ipp-usb/dev
+PathChanged=%t/hyprbro/bouncer.sock

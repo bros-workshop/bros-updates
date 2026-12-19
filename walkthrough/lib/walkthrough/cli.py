@@ -2,11 +2,13 @@
 
     bro tutorial                     the whole thing: where everything is, terminal commands, how we fix things
                                      (picks up where you stopped)
+    bro tutorial house               Show Me Around, the short house tour (bro show me around)
     bro tutorial files               one chapter: files (where is everything), terminal, fixing
     bro tutorial again               from the top
     bro tutorial --text [CHAPTER]    the same, as text in this terminal
     bro tutorial stop | status [--json]
     bro tutorial set pace relaxed|normal|quick      bro tutorial set turns on|off      get | unset [KEY]
+    bro tutorial set voice on|off    whether the guide talks in the house tour
     bro tutorial check               every beat is safe to run and every command it teaches exists
     bro tutorial plan CHAPTER [--json]   the beats this machine would play
 """
@@ -21,14 +23,14 @@ import time
 
 from . import chapters, env, safety, state, text
 
-SAY = {cid: chapters.load_raw(cid)["chapter"]["say"] for cid in env.CHAPTERS}
+SAY = {cid: chapters.load_raw(cid)["chapter"]["say"] for cid in env.ALL}
 SUBCOMMANDS = ["stop", "status", "set", "get", "unset", "check", "plan"]   # lingo checks its catalog against this
 
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="bro tutorial", description=f"Linux 101 with {chapters.TUTORIAL_GUIDE} on your desktop.",
                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
-    p.add_argument("words", nargs="*", help="files | terminal | fixing | all | again, or stop / status / set / get / "
+    p.add_argument("words", nargs="*", help="house | files | terminal | fixing | all | again, or stop / status / set / get / "
                                             "unset / check / plan")
     p.add_argument("--text", action="store_true", help="the same tutorial as text, in this terminal")
     p.add_argument("--pace", choices=chapters.PACE, help="relaxed, normal or quick (this time only)")
@@ -63,14 +65,17 @@ def cmd_status(as_json: bool) -> int:
     if as_json:
         print(json.dumps(st))
         return 0
-    if pid:
+    if pid and state.now() == env.TOUR:
+        print(f"Playing now: {chapters.load_raw(env.TOUR)['chapter']['title']}. bro tutorial stop ends it.")
+    elif pid:
         print(f"Playing now: {pos.get('chapter', '?')} (at {pos.get('beat', '?')}). bro tutorial stop ends it.")
     elif pos.get("chapter"):
         print(f"Stopped in {chapters.load_raw(pos['chapter'])['chapter']['title']}; bro tutorial picks it up there.")
-    done = [chapters.load_raw(c)["chapter"]["title"] for c in st["done"] if c in env.CHAPTERS]
+    done = [chapters.load_raw(c)["chapter"]["title"] for c in st["done"] if c in env.ALL]
     print("Watched: " + (", ".join(done) if done else "nothing yet"))
     s = st["settings"]
-    print(f"Pace: {s['pace']}   Your turns: {'on' if s['turns'] else 'off'}")
+    print(f"Pace: {s['pace']}   Your turns: {'on' if s['turns'] else 'off'}   "
+          f"House tour voice: {'on' if s['voice'] else 'off'}")
     return 0
 
 
@@ -92,7 +97,7 @@ def cmd_check(quiet: bool = False) -> int:
     from . import facts
     bad = []
     f = facts.collect()
-    for cid in env.CHAPTERS:
+    for cid in env.ALL:
         try:
             ch = chapters.build(cid, f)
         except Exception as e:  # noqa: BLE001
@@ -131,15 +136,16 @@ def cmd_settings(words: list[str]) -> int:
         state.unset(words[1] if len(words) > 1 else None)
         return 0
     if len(words) < 3:
-        print("bro tutorial set pace relaxed|normal|quick   ·   bro tutorial set turns on|off", file=sys.stderr)
+        print("bro tutorial set pace relaxed|normal|quick   ·   bro tutorial set turns on|off   ·   "
+              "bro tutorial set voice on|off", file=sys.stderr)
         return 64
     key, raw = words[1], " ".join(words[2:]).strip().lower()
     try:
         val = json.loads(raw) if raw in ("true", "false") or raw.startswith('"') else raw
     except ValueError:
         val = raw
-    if key == "turns":
-        val = val in (True, "on", "yes", "true")
+    if key in ("turns", "voice") and val in ("on", "yes", "true", "off", "no", "false"):
+        val = val in ("on", "yes", "true")
     try:
         state.put(key, val)
     except (KeyError, ValueError, PermissionError) as e:
@@ -196,7 +202,8 @@ def play(cids: list[str], args, everything: bool) -> int:
         print(f"The tutorial stopped: {d.result.removeprefix('error: ')}. The text version: bro tutorial --text")
         return rc
     if d.result == "stopped":
-        print("Stopped. bro tutorial picks up where you left off.")
+        print(f"Stopped. {SAY[env.TOUR]} starts the tour again." if d.playing == env.TOUR
+              else "Stopped. bro tutorial picks up where you left off.")
         return 0
     if d.next_say:
         print(f"Next up: {d.next_say}")
@@ -228,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{b['id']:<14} {b['kind']:<6} {b.get('seconds', 0):>5}s  {b.get('title', '')}")
         return 0
     cids, again, everything = _chapters_from(words)
-    if again:
+    if again and cids != [env.TOUR]:        # replaying the house tour leaves your place in Linux 101 alone
         state.forget()
     if everything:
         pos = state.position()

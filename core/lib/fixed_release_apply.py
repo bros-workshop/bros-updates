@@ -18,9 +18,11 @@ import subprocess
 import tarfile
 import tempfile
 
+import boot_identity
 import roles
-from fixed_release import (ANCHOR, HOUSE_DIRECTORY, LEXAR, PROFILE_FORMAT, PUBLIC_PREDECESSORS, REVISION, ahead_inventory,
-                           authenticate, check_desktop_candidate, closure, compatible_replacements, desktop_projection,
+from fixed_release import (ANCHOR, BOOT_SIGNER_FILES, HOUSE_DIRECTORY, LEXAR, PROFILE_FORMAT, PUBLIC_PREDECESSORS, REVISION,
+                           ahead_inventory, authenticate, check_boot_signer_files, check_desktop_candidate, closure,
+                           compatible_replacements, desktop_projection,
                            digest, directory, generation_delta, house_rows, inspect_payload, make_generation, profile_db_path,
                            profile_differences,
                            profile_name, read_manifest, require, restore_catalog, retirement_names,
@@ -498,6 +500,7 @@ def authorize_desktop(stage, tag, commit, previous, *, state=Path("/var/lib/bros
           tempfile.TemporaryDirectory(dir=state) as temporary):
         journal = load_json(owned(state / "journal.json", private=True, file=True).read_bytes())
         check_desktop_candidate(Path(temporary), inputs, {"tag": tag, "commit": commit}, journal, anchor)
+        boot_identity.bind()
         return desktop_snapshot(tag, previous)
 
 
@@ -541,6 +544,7 @@ def signed_app_routes(private, commit):
 def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/lib/bros-fixed-release"),
                       anchor=ANCHOR):
     """Prepare the same transition format from an independently verified later tag."""
+    boot_identity.bind()
     require(uid > 0 and re.fullmatch(r"[0-9a-f]{40}", predecessor), "Invalid BrOS update request.")
     state = owned(owned_tree(state), private=True)
     previous = load_json(owned(state / "journal.json", private=True, file=True).read_bytes())
@@ -554,6 +558,11 @@ def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/
                        pacman_conf_sha256=digest(Path("/etc/pacman.conf")), predecessor=predecessor)
         validate_successor(previous, pending, manifest)
         require(manifest.get("root_hooks") is True, "The signed update lacks a complete system generation.")
+        # Catch an incomplete public export before installing recovery
+        # services or taking the snapshot (which itself rewrites the menu).
+        entries = git(work, "ls-tree", "-z", commit, "--", *BOOT_SIGNER_FILES)
+        check_boot_signer_files({row.split(b"\t", 1)[1].decode(): row.split()[0].decode()
+                                 for row in entries.split(b"\0") if row})
         variant = select_manifest(manifest, pending["selected"], pending.get("factory"))
         prepared = work / "stage"
         prepared.mkdir(mode=0o700)
@@ -591,8 +600,62 @@ def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/
         return number
 
 
-def install_signed_root(private, commit, uid, *, repair_enrollment=False):
+SIGNER_DIR = "usr/lib/bros-install"
+SIGNER_HOOKS = ("etc/boot/hooks/pre.d/05-bros-boot-settle", "etc/boot/hooks/post.d/95-bros-sign")
+SIGNER_STATE = "var/lib/bros-secureboot"
+
+
+def signer_payload(signed):
+    files = {}
+    for path, (name, mode) in BOOT_SIGNER_FILES.items():
+        source = signed / path
+        require(not source.is_symlink() and source.is_file() and source.stat().st_size > 0
+                and bool(source.stat().st_mode & 0o100) == bool(mode & 0o100),
+                f"The BrOS release lacks a usable {path}. Rebuild it with the Secure Boot files included.")
+        files[name] = (source.read_bytes(), mode)
+    return files
+
+
+def install_boot_signer(signed, root=Path("/")):
+    # The installed signer identifies a signed setup even if the owner
+    # temporarily turned off enforcement in firmware. Never provision keys.
+    directory = root / SIGNER_DIR
+    refresh = directory / "refresh-secure-boot"
+    if not refresh.is_file():
+        return
+    payload = signer_payload(signed)
+    for name in ("machine.key", "machine.pem", "vendor/shimx64.efi.signed", "vendor/mmx64.efi.signed"):
+        require((root / SIGNER_STATE / name).is_file(),
+                f"BrOS could not update Secure Boot because {name} is missing. "
+                "No Secure Boot files were installed.")
+    # Publish the dependencies first. All existing callers, including Drop
+    # In and the label hook, switch together when refresh is replaced.
+    for name, (data, mode) in payload.items():
+        atomic(directory / name, data, mode)
+    for path in SIGNER_HOOKS:
+        hook = root / path
+        if hook.is_symlink() and os.readlink(hook) == str(refresh):
+            continue
+        hook.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        subprocess.run(["/usr/bin/ln", "-sfnT", refresh, hook], check=True)
+    # The 12.0 and 12.2 override already invokes refresh, but only names
+    # stock packages. Leave unrelated or locally replaced hooks alone.
+    deploy = root / "etc/pacman.d/hooks/80-limine-efi-deploy.hook"
+    if deploy.is_file() and not deploy.is_symlink():
+        data = deploy.read_bytes()
+        lines = data.splitlines()
+        if (b"Exec = /usr/lib/bros-install/refresh-secure-boot" in lines
+                and lines.count(b"Target = limine") == 1 and b"Target = bros-limine" not in lines):
+            updated = re.sub(rb"^Target = limine$", b"Target = limine\nTarget = bros-limine", data, flags=re.M)
+            atomic(deploy, updated, stat.S_IMODE(deploy.stat().st_mode))
+    # Seed the kept copy even when the menu and artwork haven't changed.
+    # The shared refresh entry converts a saved-with-warnings result to 0.
+    subprocess.run([refresh], check=True)
+
+
+def install_signed_root(private, commit, uid, *, repair_enrollment=False, keep_boot=False):
     """Run the selected root hooks against the private tree authenticated by apply()."""
+    boot_identity.bind()
     account = pwd.getpwuid(uid)
     home = Path(account.pw_dir)
     signed = private / "root-hooks"
@@ -607,6 +670,8 @@ def install_signed_root(private, commit, uid, *, repair_enrollment=False):
         with tarfile.open(fileobj=archive) as stream:
             stream.extractall(signed, filter="data")
 
+    if not keep_boot:
+        signer_payload(signed)  # Check the extracted files before dispatching even the first hook.
     registered = home / ".local/state/hyprbro/installed"
     selected = {path.name for path in registered.iterdir() if path.is_file() and not path.is_symlink()
                 and re.fullmatch(r"[a-z0-9][a-z0-9-]*", path.name)}
@@ -618,6 +683,10 @@ def install_signed_root(private, commit, uid, *, repair_enrollment=False):
                      "HYPRBRO_LIB": str(home / ".local/lib/hyprbro"),
                      "HYPRBRO_BOOT_ENTRY": "keep", "PYTHONDONTWRITEBYTECODE": "1",
                      "HYPRBRO_LIFT_RAPL": "1" if Path("/etc/udev/rules.d/99-hyprbro-rapl.rules").is_file() else "0"}
+    if keep_boot:
+        # A USB repair keeps the previous loader and kernel until sign-in.
+        # The trial service separately makes /boot read-only.
+        context["BROS_RESCUE_KEEP_BOOT"] = "1"
     defaults = subprocess.check_output(
         ["/usr/bin/bash", "-c", '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_install_components'],
         env=context | {"HYPRBRO_SEND": "full-send"}, text=True)
@@ -644,7 +713,7 @@ def install_signed_runtime(signed):
         replacement = Path(swap) / "runtime"
         replacement.mkdir(mode=0o755)
         for name in ("fixed_release", "fixed_release_adopter", "fixed_release_alpm", "fixed_release_trust",
-                     "fixed_release_apply", "fixed_release_recovery", "promotion_recovery", "roles"):
+                     "fixed_release_apply", "fixed_release_recovery", "promotion_recovery", "roles", "boot_identity"):
             shutil.copy2(signed / "core/lib" / (name + ".py"), replacement / (name + ".py"), follow_symlinks=False)
         for name in ("bro-fixed-release.py", "bro-fixed-release-bootstrap.py", "bro-fixed-release-recover.py"):
             shutil.copy2(signed / "core/libexec" / name, replacement / name, follow_symlinks=False)
@@ -821,6 +890,8 @@ def verify_arch_package(work, signature, archive, *, distro="archlinux"):
 def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
           repos=Path("/var/lib/bros-fixed-repos"), anchor=ANCHOR, protect=None, successor=None, app_routes=None):
     """Production CLI supplies only stage. Other parameters isolate test worlds."""
+    if root == Path("/"):
+        boot_identity.bind(root)
     require(os.geteuid() == 0 and platform.machine() == "x86_64", "Run as root on x86_64.")
     state = owned(owned_tree(state), private=True)
     repos = owned_tree(repos)
@@ -829,7 +900,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
     config = owned_tree(root / "etc") / "pacman.conf"
     journal = state / "journal.json"
     if protect is not None:
-        from fixed_release_recovery import active_evidence, verify_boot
+        from fixed_release_recovery import active_evidence, loader_package_changed, verify_boot
     with exclusive(state):
         previous = load_json(owned(journal, private=True, file=True).read_bytes()) if journal.exists() else None
         if successor is None:
@@ -847,7 +918,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                             require(boot_evidence_matches(boot_evidence(root), previous["post_boot"]),
                                     "Boot files changed after BrOS installed the system generation.")
                         else:
-                            verify_boot(root, state)
+                            verify_boot(root, state,
+                                        loader_changed=loader_package_changed(previous.get("additions", ())))
                     verify_generation(repos / previous["generation"], previous["files"], config, sync)
                 return "Your BrOS system packages are already locked in."
         else:
@@ -1119,7 +1191,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                                                      repair_enrollment=enrollment["stale_raw"])
                         verify_root_hook_boot(root, saved["boot"],
                                               verifier=owned(Path("/usr/bin/sbverify"), file=True),
-                                              loader_enrollment=enrollment)
+                                              loader_enrollment=enrollment,
+                                              loader_changed=loader_package_changed(concrete))
                         data["post_boot"] = boot_evidence(root)
                         # The package barrier preceded the signed hooks. Their
                         # boot and system changes must also precede the journal.
@@ -1127,7 +1200,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                                         root / "etc", root / "var/lib"], env={"PATH": "/usr/bin", "LC_ALL": "C"},
                                        check=True)
                     else:
-                        verify_boot(root, recovery_state)
+                        verify_boot(root, recovery_state, loader_changed=loader_package_changed(concrete))
                     data["active_evidence"] = active_evidence(root)
                 if data.get("root_hooks"):
                     install_signed_runtime(signed)

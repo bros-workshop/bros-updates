@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
+  <title>Web pictures</title>
+  <defs><linearGradient id="glass" x2="1" y2="1"><stop stop-color="#111e38"/><stop offset="1" stop-color="#080d1c"/></linearGradient></defs>
+  <path d="M0 0H800V450H0Z" fill="url(#glass)"/>
+  <path d="M0 70H54L68 56H750L766 40H800M0 411H34L53 392H747L766 373H800" fill="none" stroke="#293c59"/>
+  <g font-family="DejaVu Sans,sans-serif">
+    <text x="400" y="114" fill="#eaf5ff" text-anchor="middle" font-size="32" font-weight="700">Web pictures</text>
+    <path d="M60 170V158l20-20H720l20 20V327l-20 20H80l-20-20Z" fill="#ffbd72" fill-opacity=".065" stroke="#ffbd72" stroke-opacity=".48"/>
+    <g transform="translate(400 172)" fill="none" stroke="#ffbd72" stroke-width="3" stroke-linecap="round">
+      <circle r="25"/><ellipse rx="10" ry="25"/><path d="M-25 0H25M-21-13H21M-21 13H21"/>
+    </g>
+    <text x="400" y="242" fill="#eaf5ff" text-anchor="middle" font-size="29" font-weight="500">Apps can choose any site for</text>
+    <text x="400" y="278" fill="#eaf5ff" text-anchor="middle" font-size="29" font-weight="500">cover art or icons. These third-party</text>
+    <text x="400" y="314" fill="#eaf5ff" text-anchor="middle" font-size="29" font-weight="500">sites can see your IP address.</text>
+    <text x="400" y="385" fill="#b7cbe0" text-anchor="middle" font-size="23" font-weight="500">On (default)</text>
+  </g>
+</svg>

@@ -9,6 +9,7 @@ Item {
     property point from: Qt.point(0, 0)
     property point to: Qt.point(100, 100)
     property color tint: Theme.accent
+    property real pulseSize: 28
     property real reveal: 1
     anchors.fill: parent
 
@@ -36,8 +37,8 @@ Item {
     }
     Rectangle {
         id: pulse
-        width: 28; height: 28; radius: 14
-        x: bm.to.x - 14; y: bm.to.y - 14
+        width: bm.pulseSize; height: width; radius: width / 2
+        x: bm.to.x - radius; y: bm.to.y - radius
         color: "transparent"
         border.color: bm.tint
         border.width: 2

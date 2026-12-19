@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pad
+Comment=Write on a lined legal pad and save pages as text
+Keywords=Notes;Scratchpad;Notepad;Paper;
+Icon=accessories-text-editor
+Exec=bro pad %f
+MimeType=text/plain;
+Terminal=false
+Categories=Utility;TextTools;

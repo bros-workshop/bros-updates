@@ -6,7 +6,7 @@
 -- unchanged tree is a no-op for Noctalia, so values are quantized (LED segments, watts in 0.5 W steps, net in two
 -- significant digits) and sparklines advance every 2nd tick only; while nobody is looking (idle) the tick slows to
 -- 15 s and sparklines/peaks freeze; it stops while a fullscreen window covers this bar or Send is locked-in.
--- GPU %: a cheap counter (amdgpu gpu_busy_percent, i915 RC6 residency, xe idle residency: one sysfs read per tick);
+-- GPU %: a cheap counter (amdgpu gpu_busy_percent, i915 RC6 residency, xe idle residency: one guarded counter read per tick);
 -- only without one does it fall back to Noctalia's probe, which walks every fd of every process (~11 ms CPU/s at a
 -- 2 s poll), and then only in full-send, at the user's gpu_poll_seconds.
 local core = require("./lib/core.luau")
@@ -17,9 +17,19 @@ local TESTBED = noctalia.getenv("TOPSHELF_TESTBED") == "1"
 
 local METERS = noctalia.getConfig("meters") or { "cpu" }
 local SPARK = noctalia.getConfig("spark") or {}
+local history = require("./lib/history.luau")
+local layout = require("./meter_layout.luau").selected(noctalia.getConfig("paired_cell") == true)
+local HISTORY = if layout then "layout" else noctalia.getConfig("history_style") or "columns"
+local windows = { cpu = {}, gpu = {}, net = {} }
+local function useHistory(id, value)
+  return HISTORY ~= "classic" and windows[id] ~= nil and (id ~= "gpu" or value ~= nil or HISTORY == "columns" or layout ~= nil)
+end
 local STYLE = noctalia.getConfig("style") or "led"
+-- Older generated bars used stack as a style. Keep those bars compact until the next apply.
+local COMPACT = STYLE == "stack" or noctalia.getConfig("compact") == true
 local MODE = noctalia.getConfig("colors") or "deck"
 local NSEG = math.clamp(core.num(noctalia.getConfig("segments"), 8), 4, 16)
+local HEADLINE = noctalia.getConfig("headline") == true
 local LABELS = noctalia.getConfig("labels") ~= false
 local VALUES = noctalia.getConfig("values") ~= false
 local PEAK = noctalia.getConfig("peak_hold") ~= false
@@ -42,7 +52,7 @@ local heatColors = core.segmentColors(pal, NSEG, "heat")
 local PER = noctalia.getConfig("meter_colors") or {}
 local perCache = {}
 local function colorsFor(id, fallback)
-  local m = PER[id]
+  local m = PER[id] or (if #METERS == 1 then MODE else nil)
   if m ~= "deck" and m ~= "heat" and m ~= "accent" then return fallback end
   if perCache[m] == nil then perCache[m] = core.segmentColors(pal, NSEG, m) end
   return perCache[m]
@@ -93,10 +103,12 @@ local function findGpu()
       { "xe", base .. "/device/tile0/gt0/gtidle/idle_residency_ms" },
     }
     for _, cand in ipairs(candidates) do
-      local v = noctalia.readFile(cand[2])
-      if v and tonumber(noctalia.string.trim(v)) then
+      local status = base .. "/device/power/runtime_status"
+      local v = counters.gpuCounter(noctalia.readFile, status, cand[2])
+      if v then
+        gpu.status = status
         gpu.kind, gpu.path = cand[1], cand[2]
-        if cand[1] ~= "amd" then counters.step(gpu.st, tonumber(noctalia.string.trim(v)), noctalia.nowMs(), GPU_OPTS) end
+        if cand[1] ~= "amd" then counters.step(gpu.st, v, noctalia.nowMs(), GPU_OPTS) end
         return
       end
     end
@@ -114,7 +126,11 @@ end
 
 local function readGpu()
   if not gpu.path then return end
-  local v = tonumber(noctalia.string.trim(noctalia.readFile(gpu.path) or ""))
+  local v = counters.gpuCounter(noctalia.readFile, gpu.status, gpu.path)
+  if v == nil then
+    gpu.st, gpu.busy = {}, nil -- never average an idle counter across sleep
+    return
+  end
   local t = noctalia.nowMs()
   if gpu.kind == "amd" then
     gpu.busy = counters.gauge(v, 0, 100)
@@ -213,14 +229,15 @@ local function readSources()
 end
 
 -- --------------------------------------------------------------------------------------------- meters
--- each returns: value (0..1 or nil), text, label, colors, series2 (optional)
+-- each returns: value (0..1, raw B/s for directional history, or nil), text, label, colors, series2 (optional)
 local function meterCpu(s)
   local v = counters.gauge(s and s.cpu and s.cpu.usagePercent, 0, 101)
   if v then v = math.min(v, 100) end
+  if useHistory("cpu") then return v and v / 100, nil, "CPU", deckColors end
   return v and v / 100, v and string.format("%d%%", math.round(v)), "CPU", deckColors
 end
 local function meterGpu(s)
-  local v = if gpu.kind then (gpu.busy and gpu.busy * 100) else (s and s.gpu and s.gpu.usagePercent)
+  local v = if gpu.kind then (gpu.busy and gpu.busy * 100) else counters.gauge(s and s.gpu and s.gpu.usagePercent, 0, 100)
   return v and v / 100, v and string.format("%d%%", math.round(v)) or "—", "GPU", deckColors
 end
 local function meterRam(s)
@@ -256,6 +273,7 @@ local function meterNet(s)
   local rx = counters.gauge(s and s.net and s.net.rxBytesPerSec, 0, 12.5e9)
   local tx = counters.gauge(s and s.net and s.net.txBytesPerSec, 0, 12.5e9)
   if rx == nil or tx == nil then return nil, "—", "NET", deckColors end
+  if useHistory("net") then return rx, nil, "NET", deckColors, tx end
   return core.netScale(rx), "↓" .. core.bytes(rx) .. " ↑" .. core.bytes(tx), "NET", deckColors, core.netScale(tx)
 end
 local function meterWatts(_s)
@@ -345,13 +363,13 @@ end
 
 -- sparkline: rainbow by value = N clipped bands each showing the same graph in one deck color (bottom = cool,
 -- top = hot); by time = N side-by-side slices of the series; mirror = the second series flipped below a baseline
-local function graphNode(vals, color, w, h, opts)
-  return ui.graph({ values = vals, color = color, lineWidth = opts.lw or 1.2, fillOpacity = opts.fill or 0.22,
-    width = w, height = h, translateY = opts.ty, scaleY = opts.sy })
-end
--- cols ordered low -> high; row k from the top shows band k of the graph. Unflipped, the top band holds the highest
--- values; flipped (scaleY -1 around the graph's center: a mirror below a baseline) the top band holds the lowest
 local function bands(vals, cols, w, h, flip)
+  -- Qoopa accepts only positive scales. Reverse time before rotating so newest stays on the right.
+  if flip then
+    local reversed = table.create(#vals)
+    for i = 1, #vals do reversed[i] = vals[#vals + 1 - i] end
+    vals = reversed
+  end
   local n = #cols
   local bh = h / n
   local rows = {}
@@ -359,7 +377,8 @@ local function bands(vals, cols, w, h, flip)
     -- the graph keeps its full height inside the band (minHeight: the band row would otherwise squash it to bh)
     rows[k] = ui.row({ height = bh, width = w, clip = true, gap = 0, align = "start" }, {
       ui.column({ width = w, height = h, minHeight = h, gap = 0, translateY = -(k - 1) * bh }, {
-        graphNode(vals, if flip then cols[k] else cols[n + 1 - k], w, h, { sy = if flip then -1 else nil }),
+        ui.graph({ values = vals, color = if flip then cols[k] else cols[n + 1 - k], lineWidth = 1.2,
+          fillOpacity = 0.22, width = w, height = h, rotation = if flip then 180 else nil }),
       }),
     })
   end
@@ -370,7 +389,7 @@ local function sparkNode(id, w, h)
   if v1 == nil then return nil end
   local rb = pal.rainbow
   local node
-  if SPARK_STYLE == "accent" or (id == "net" and NET_SPARK == "accent") then
+  if (id ~= "net" and SPARK_STYLE == "accent") or (id == "net" and NET_SPARK == "accent") then
     local cols = lastSample[id] and lastSample[id].cols or deckColors
     node = ui.graph({ values = v1, values2 = v2, color = cols[math.max(1, math.floor(#cols * 0.75))],
       color2 = core.alpha(pal.accent2, 0.9), lineWidth = 1.2, fillOpacity = 0.25, width = w, height = h })
@@ -412,6 +431,87 @@ local function sparkNode(id, w, h)
   return ui.row({ gap = 0, tooltip = explainSpark(id) }, { node })
 end
 
+-- Compact columns share a 64-unit row: label, ring and a fixed right edge for the value.
+local tight = COMPACT and HISTORY == "columns"
+local labelWidth = if tight then 19 else 21
+local function historyNode(id, s)
+  local a, cols = s.picture, s.cols
+  local track = core.alpha(cols[1], 0.26)
+  local function tint(n)
+    return cols[math.clamp(math.round(n * #cols / 10), 1, #cols)]
+  end
+  local function box(w, h, color)
+    return ui.box({ width = w, height = h, radius = 1, fill = color })
+  end
+  local function line(n, width, color)
+    return ui.progress({ progress = n / 32, width = width, height = 4, radius = 2, fill = color, track = track })
+  end
+  local function ring(n, color)
+    return ui.ring({ progress = math.max(n, 0) / 10, thickness = 2.5, width = 12, height = 12, fill = color, track = track })
+  end
+  local kids = {}
+  local tip = if id == "net" then "Click for current rates. Each arrow uses its own recent high." else s.label .. " sample unavailable."
+  if HISTORY == "columns" and id ~= "net" then
+    if a then tip = "12-second peaks, oldest first. The separate last bar is current load. Click for " .. s.label .. " percent." end
+    for i = 1, 11 do
+      local n = if a then a[i] else -1
+      kids[i] = box(if i == 11 then 6 else 4.5, math.max(1.5, n * 1.2),
+        if n < 0 then "on_surface_variant/0.35" elseif i == 11 then "on_surface" elseif n == 0 then track else tint(n))
+    end
+  elseif not a then
+    kids[1] = ui.label({ text = "—", color = muted })
+  elseif id == "net" then
+    for j, n in ipairs(a) do
+      local color = if j == 1 then cols[math.ceil(#cols * 0.7)] else cols[2]
+      local arrow = ui.label({ text = if j == 1 then "↓" else "↑", fontSize = if tight then 8.5 else 10,
+        fontWeight = "bold", color = if n == 0 then muted else color })
+      local flow = { arrow }
+      if HISTORY == "range" then
+        -- Stagger the arrows so their tips stay separate even at 1×.
+        flow[1] = ui.row({ width = 17, justify = if j == 1 then "start" else "end" }, { arrow })
+        flow[2] = line(n, 48, color)
+      elseif HISTORY == "dials" then
+        flow[2] = ring(n, color)
+      else
+        local dots = HISTORY == "signs"
+        for i = 1, if dots then 3 else 5 do
+          flow[i + 1] = ui.box({ width = if dots then 5 elseif tight then 2 else 3, height = if dots then 5 else i * 2,
+            radius = if dots then 2.5 else 1, fill = if i <= n then color else track })
+        end
+      end
+      kids[j] = ui.row({ gap = if tight then 0.8 else 1.5, align = if HISTORY == "columns" then "end" else "center", height = if HISTORY == "range" then 7 else 12 }, flow)
+    end
+  elseif HISTORY == "range" then
+    tip = s.label .. " now above the recent average. Tick marks the peak. Click for percent."
+    kids[1] = ui.column({ gap = 2 }, { line(a[1], 64, tint(7)), line(a[2], 64, tint(4)) })
+    kids[2] = ui.box({ width = 1.5, height = 12, translateX = a[3] * 2 - 65, fill = "on_surface" })
+  elseif HISTORY == "signs" then
+    tip = s.label .. " load and trend. Lightning means a spike, equals means sustained load. Click for percent."
+    local v = a[1] / 10
+    if STYLE == "ring" then kids[1] = ring(a[1], tint(a[1]))
+    elseif STYLE == "bar" then kids[1] = line(v * 32, 42, tint(a[1]))
+    elseif STYLE == "slashes" then kids[1] = core.slashes(v, cols, 40, 6)
+    else kids[1] = core.led(v, nil, cols, { w = math.min(4, 40 / #cols - 1), h = 6, gap = 1 }) end
+    kids[2] = ui.label({ text = a[2], fontSize = 11, fontWeight = "bold", color = "on_surface" })
+  else
+    tip = "Four 24-second " .. s.label .. " averages, then current load. Click for percent."
+    for i, n in ipairs(a) do kids[i] = ring(n, if i == 5 then "on_surface" else tint(6)) end
+  end
+  local graph
+  if id == "net" and HISTORY == "range" then
+    graph = ui.column({ gap = 0 }, kids)
+  else
+    graph = ui.row({ gap = if id == "net" or HISTORY == "signs" then 4 else 1.5,
+      height = 12, align = if HISTORY == "columns" then "end" else "center" }, kids)
+  end
+  local row = { graph }
+  if LABELS then
+    local label = ui.row({ width = labelWidth }, { ui.label({ text = s.label, fontSize = 7.5, fontWeight = "bold", color = muted }) })
+    table.insert(row, if id == "net" then 1 else 2, label)
+  end
+  return ui.row({ gap = if id == "net" then 3 else 5, align = "center", tooltip = tip }, row)
+end
+
 local function meterNode(id, v, txt, label, cols, v2, dimmed)
   local kids = {}
   local top = {}
@@ -419,31 +519,36 @@ local function meterNode(id, v, txt, label, cols, v2, dimmed)
     table.insert(top, ui.label({ text = label, fontSize = 8.5, fontWeight = "bold", color = muted }))
   end
   if VALUES and txt then
-    table.insert(top, ui.label({ text = txt, fontSize = 9.5, fontWeight = "medium",
+    table.insert(top, ui.label({ text = txt, fontSize = if HEADLINE then 14 else 9.5, fontWeight = "medium",
       color = if dimmed then muted else "on_surface" }))
   end
   local gauge
   if STYLE == "ring" then
     gauge = ui.ring({ progress = v or 0, fill = cols[math.clamp(math.round((v or 0) * #cols), 1, #cols)],
       track = core.alpha(cols[1], 0.18), thickness = 2.5, width = 16, height = 16 })
-    return ui.row({ gap = 4, align = "center" }, { gauge, ui.column({ gap = 0, justify = "center" }, top) })
+    local ring = ui.row({ gap = 4, align = "center", tooltip = explain(id) },
+      { gauge, ui.column({ gap = 0, justify = "center" }, top) })
+    if not core.has(SPARK, id) or hist[id] == nil then return ring end
+    return ui.row({ gap = 5, align = "center" }, { ring, sparkNode(id, 38, 18) })
+  elseif STYLE == "slashes" then
+    gauge = core.slashes(v, cols, if HEADLINE then 76 else 60, 8)
   elseif STYLE == "bar" then
-    gauge = ui.progress({ progress = v or 0, width = NSEG * 5.5, height = 5, radius = 2.5,
+    gauge = ui.progress({ progress = v or 0, width = if HEADLINE then 76 else NSEG * 5.5, height = 5, radius = 2.5,
       fill = cols[math.clamp(math.round((v or 0) * #cols), 1, #cols)], track = core.alpha(cols[1], 0.16) })
   else
     local pk = peaks[id]
     gauge = core.led(v, if PEAK and pk and not dimmed then pk.v else nil, cols, { w = 5, h = 8, gap = 1.5 })
   end
-  if #top > 0 then table.insert(kids, ui.row({ gap = 4, align = "center" }, top)) end
+  if HEADLINE then
+    for _, node in ipairs(top) do table.insert(kids, node) end
+  elseif #top > 0 then table.insert(kids, ui.row({ gap = 4, align = "center" }, top)) end
   table.insert(kids, gauge)
-  local col = ui.column({ gap = 2, justify = "center", align = "start", tooltip = explain(id) }, kids)
+  local col = ui.column({ gap = if HEADLINE then 0 else 2, justify = "center", align = "start", tooltip = explain(id) }, kids)
   if not core.has(SPARK, id) or hist[id] == nil then return col end
   return ui.row({ gap = 5, align = "center" }, { col, sparkNode(id, 38, 18) })
 end
 
--- compact "stack" style: meters two to a column, one thin LED row each, a short value only where a number
--- says more than the bar (temperature, watts, battery, network). ~60 % of the inline width.
-local STACK_VALUE = { temp = true, gputemp = true, watts = true, battery = true, net = true }
+-- Two rows share a column and a history trace. Keep both within a 36-unit bar.
 local function shortText(id, s)
   if id == "battery" and bat.cap then return string.format("%d%%", bat.cap) end
   if id == "net" and s.txt and s.txt ~= "—" then
@@ -459,34 +564,49 @@ local function shortText(id, s)
 end
 
 local function stackRow(id, s, dimmed)
-  local pk = peaks[id]
-  local kids = {
-    ui.row({ width = 21 }, { ui.label({ text = s.label, fontSize = 7.5, fontWeight = "bold", color = muted }) }),
-    core.led(s.v, if PEAK and pk and not dimmed then pk.v else nil, s.cols, { w = 4, h = 5, gap = 1, r = 1 }),
-  }
-  if VALUES and STACK_VALUE[id] then
-    table.insert(kids, ui.row({ width = 30 }, { ui.label({ text = shortText(id, s) or "—", fontSize = 8, fontWeight = "medium",
+  local kids = {}
+  if LABELS then
+    table.insert(kids, ui.row({ width = labelWidth }, { ui.label({ text = s.label, fontSize = 7.5, fontWeight = "bold", color = muted }) }))
+  end
+  local level = s.v or 0
+  local fill = s.cols[math.clamp(math.round(level * #s.cols), 1, #s.cols)]
+  local track = core.alpha(s.cols[1], 0.23)
+  if STYLE == "ring" then
+    table.insert(kids, ui.ring({ progress = level, fill = fill, track = track, thickness = 2, width = 12, height = 12 }))
+  elseif STYLE == "slashes" then
+    table.insert(kids, core.slashes(s.v, s.cols, 40, 6))
+  elseif STYLE == "bar" then
+    table.insert(kids, ui.progress({ progress = level, fill = fill, track = track, width = 39, height = 5, radius = 2.5 }))
+  else
+    local pk = peaks[id]
+    table.insert(kids, core.led(s.v, if PEAK and pk and not dimmed then pk.v else nil, s.cols,
+      { w = math.min(4, 40 / NSEG - 1), h = 5, gap = 1, r = 1 }))
+  end
+  if VALUES then
+    table.insert(kids, ui.row({ width = if tight then 27 else 30, justify = "end" }, { ui.label({ text = shortText(id, s) or "—", fontSize = 8, fontWeight = "medium",
       color = if dimmed then muted else "on_surface" }) }))
   end
   return ui.row({ gap = 3, align = "center", tooltip = explain(id) }, kids)
 end
 
 local function stackNodes(dimmed)
-  local nodes, col, spark = {}, {}, nil
+  local nodes, col, traces = {}, {}, {}
   local function flush()
     if #col == 0 then return end
     table.insert(nodes, ui.column({ gap = 2, justify = "center" }, col))
-    if spark then
-      local g = sparkNode(spark, 30, 14)
-      if g then table.insert(nodes, g) end
+    -- Two Classic traces share the same width as one, in meter order.
+    if #traces > 0 then
+      table.insert(nodes, ui.column({ gap = 2 }, traces))
     end
-    col, spark = {}, nil
+    col, traces = {}, {}
   end
   for _, id in ipairs(METERS) do
     local s = lastSample[id]
     if s then
-      table.insert(col, stackRow(id, s, dimmed))
-      if spark == nil and core.has(SPARK, id) and hist[id] then spark = id end
+      table.insert(col, if useHistory(id, s.v) then historyNode(id, s) else stackRow(id, s, dimmed))
+      if not useHistory(id, s.v) and core.has(SPARK, id) and hist[id] then
+        table.insert(traces, sparkNode(id, 30, 12))
+      end
       if #col == 2 then flush() end
     end
   end
@@ -501,10 +621,15 @@ end
 local lastSig = nil
 local function renderSig(dimmed)
   local parts = { tostring(dimmed), tostring(frozen), tostring(histVer), tostring(wattsSrc), tostring(gpu and gpu.kind), STYLE }
+  if layout then return layout.signature(lastSample, parts, bat) end
   for _, id in ipairs(METERS) do
     local s = lastSample[id]
     if s then
-      local n = math.max(1, #(s.cols or {}))
+      if useHistory(id, s.v) then
+        parts[#parts + 1] = if s.picture then table.concat(s.picture, ",") else "—"
+        continue
+      end
+      local n = if STYLE == "slashes" then 5 else math.max(1, #(s.cols or {}))
       local lit = if s.v == nil then -1 else math.clamp(math.round(s.v * n), 0, n)
       local pk = peaks[id]
       parts[#parts + 1] = string.format("%s:%d:%d:%s:%s", id, lit, if pk and pk.v then math.round(pk.v * n) else -1, tostring(s.txt),
@@ -515,6 +640,7 @@ local function renderSig(dimmed)
 end
 
 local function render(dimmed, force)
+  if output and covered[output] then return end
   local sig = renderSig(dimmed)
   if sig == lastSig and not force then return end
   lastSig = sig
@@ -523,12 +649,16 @@ local function render(dimmed, force)
   for _, id in ipairs(METERS) do
     local s = lastSample[id]
     if s then
-      if STYLE ~= "stack" then table.insert(nodes, meterNode(id, s.v, s.txt, s.label, s.cols, s.v2, dimmed)) end
+      if not COMPACT then
+        table.insert(nodes, if useHistory(id, s.v) then historyNode(id, s)
+          else meterNode(id, s.v, s.txt, s.label, s.cols, s.v2, dimmed))
+      end
     end
   end
-  if STYLE == "stack" then nodes = stackNodes(dimmed) end
+  if layout then nodes = { layout.draw(lastSample, explain) }
+  elseif COMPACT then nodes = stackNodes(dimmed) end
   local container = if vertical then ui.column else ui.row
-  barWidget.render(container({ gap = if STYLE == "stack" then 6 else 10, align = "center", opacity = if dimmed then 0.45 else 1 }, nodes))
+  barWidget.render(container({ gap = if tight then 12 elseif COMPACT then 6 else 10, align = "center", opacity = if dimmed then 0.45 else 1 }, nodes))
   -- per-meter hover texts carry the explanations; the widget-level tooltip only says when the rack is frozen
   if frozen then table.insert(tips, { "Top Shelf", if send == "locked-in" then "locked-in: frozen" else "paused" }) end
   barWidget.setTooltip(if #tips > 0 then tips else nil)
@@ -538,6 +668,7 @@ local tickN = 0
 local function sample()
   local s = noctalia.systemStats()
   tickN += 1
+  local now = noctalia.nowMs()
   local pushSpark = (tickN % 2 == 1) and not idle
   for _, id in ipairs(METERS) do
     local reader = READERS[id]
@@ -545,6 +676,26 @@ local function sample()
       local v, txt, label, cols, v2 = reader(s)
       cols = colorsFor(id, cols)
       lastSample[id] = { v = v, txt = txt, label = label, cols = cols, v2 = v2 }
+      if id == "gpu" then
+        -- The panel consumes this same reading, including on RC6-only machines.
+        local pct = if v then math.round(v * 100) else -1
+        if pct ~= gpu.published then
+          gpu.published = pct
+          noctalia.state.set("rack.gpu", pct)
+        end
+        if v == nil then
+          windows.gpu, hist.gpu, peaks.gpu = {}, nil, nil
+        end
+      end
+      if useHistory(id, v) then
+        if v ~= nil then
+          local window = windows[id]
+          history.record(window, now, v, v2)
+          lastSample[id].picture = if id == "net" then history.net(window, HISTORY, v, v2)
+            else history.load(window, HISTORY, v)
+        end
+        continue
+      end
       if v ~= nil and core.has(SPARK, id) and (pushSpark or hist[id] == nil) then
         push(hist, id, v, NSPARK)
         if v2 ~= nil then push(hist2, id, v2, NSPARK) end
@@ -630,14 +781,14 @@ function onIpc(event, payload)
   if event == "seed" and TESTBED then
     -- shots: two minutes of plausible history at once (sparklines otherwise take 2 min to fill)
     for _, id in ipairs(METERS) do
-      if core.has(SPARK, id) then
+      if core.has(SPARK, id) and (id ~= "gpu" or (lastSample.gpu and lastSample.gpu.v)) then
         local a, b = {}, {}
         for i = 1, NSPARK do
           local t = i / NSPARK
           a[i] = math.clamp(0.18 + 0.55 * math.sin(t * 9.0) ^ 2 * t + 0.08 * math.sin(i * 1.7), 0, 1)
           b[i] = math.clamp(0.12 + 0.35 * math.sin(t * 5.0 + 1) ^ 2 + 0.05 * math.sin(i * 2.3), 0, 1)
         end
-        hist[id] = a
+        hist[id] = if id == "gpu" then b else a
         if id == "net" then hist2[id] = b end
       end
     end
@@ -650,14 +801,17 @@ function onClick() noctalia.togglePanel("hyprbro/topshelf:shelf") end
 function onMiddleClick() noctalia.togglePanel("hyprbro/topshelf:customize") end
 
 function onExit()
+  if gpu.published then noctalia.state.set("rack.gpu", -1) end
   setGpu(false)
 end
 
 discover()
 findGpu()
 setGpu(active())
-readSources()
-sample()
-render(false)
+if active() then
+  readSources()
+  sample()
+  render(false)
+end
 applyMode()
 noctalia.setUpdateInterval(30000)

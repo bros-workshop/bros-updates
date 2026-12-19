@@ -6,7 +6,7 @@ import qs.components
 import "../Glyphs.js" as G
 
 // Apps: bundles of Fit-style squircle tiles (deck-tinted glass, gloss, rim light), size and where it comes from
-// on each, the BrOS pick star on Mike's. Picks queue in the background; the rail shows progress afterwards.
+// on each, the BrOS pick star on recommended apps. Picks queue in the background; the rail shows progress afterwards.
 Item {
     id: apps
     property var catalog: ({ bundles: [] })

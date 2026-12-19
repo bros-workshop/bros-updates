@@ -81,7 +81,7 @@ def installer_prefs() -> dict:
 
 def fresh() -> dict:
     prefs = installer_prefs()
-    return {"version": 1, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "route": "full", "guide": "lilbro",
+    return {"version": 1, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "route": "quick", "guide": "lilbro",
             "text_size": "big" if prefs.get("text_size") == "big" else "normal",
             "motion": "less" if prefs.get("motion") == "less" else "full",
             "chapter": "hello", "chapters": {}, "moves": {}, "local": {}, "finished": None, "launches": 0,
@@ -100,9 +100,14 @@ def load() -> dict:
     st = env.read_json(path(), None)
     base = fresh()
     if isinstance(st, dict):
+        # Early saves without a preference were on the original Full route.
+        if "route" not in st and (st.get("chapters") or st.get("chapter", "hello") != "hello"):
+            base["route"] = "full"
         base.update(st)
     prefs = env.read_json(env.wstate() / "preferences.json", {})
     if isinstance(prefs, dict):
+        if prefs.get("route") in PREFERENCES["route"] and prefs["route"] != base["route"]:
+            base["follow_remaining"] = base["chapter"] != "hello"
         base.update({k: v for k, v in prefs.items() if k in PREFERENCES and v in PREFERENCES[k]})
     return base
 
@@ -114,7 +119,38 @@ def save(st: dict) -> None:
 
 def route_ids(st: dict, chapters: dict) -> list[str]:
     routes = chapters["routes"]
-    return list(routes.get(st.get("route") or "full", routes["full"]))
+    ids = list(routes.get(st.get("route") or "quick", routes["quick"]))
+    # Keep a Full-only chapter open until the person leaves it, even across a restart.
+    here = st.get("chapter")
+    if st.get("route") == "quick" and here in routes["full"] and here not in ids:
+        later = routes["full"][routes["full"].index(here) + 1:]
+        ids.insert(next(i for i, cid in enumerate(ids) if cid in later), here)
+    return ids
+
+
+def quick_options(data: dict, cid: str) -> list[str]:
+    ids = [o["id"] for o in next(c for c in data["chapters"] if c["id"] == cid).get("options", [])]
+    picks = data["quick_options"].get(cid, ids[:2])
+    return [oid for oid in ids if oid in picks]
+
+
+def status(st: dict, cid: str, route: str) -> str:
+    if route == "full" and cid in st.get("quick_covered", {}):
+        return "todo"
+    return st["chapters"].get(cid, "todo")
+
+
+def next_stop(st: dict, data: dict) -> str:
+    ids = route_ids(st, data)
+    here = st["chapter"]
+    pos = ids.index(here) if here in ids else 0
+    if not st.get("follow_remaining"):
+        return ids[min(pos + 1, len(ids) - 1)]
+    # Switching can add stops behind us. Finish ahead first, then collect those.
+    for cid in ids[pos + 1:] + ids[:pos]:
+        if cid not in ("hello", "done") and status(st, cid, st["route"]) not in ("done", "skipped"):
+            return cid
+    return "done"
 
 
 def mark(st: dict, cid: str, status: str) -> None:
@@ -130,18 +166,19 @@ def mark(st: dict, cid: str, status: str) -> None:
 def resume_at(st: dict, chapters: dict) -> str:
     """The chapter to open: the saved one if it is on the route, else the first not done/skipped."""
     ids = route_ids(st, chapters)
-    if st.get("chapter") in ids and st["chapters"].get(st["chapter"]) not in ("done",):
+    if st.get("chapter") in ids and status(st, st["chapter"], st["route"]) != "done":
         return st["chapter"]
     for cid in ids:
-        if st["chapters"].get(cid, "todo") in ("todo", "seen"):
+        if status(st, cid, st["route"]) in ("todo", "seen"):
             return cid
     return ids[-1]
 
 
 def progress(st: dict, chapters: dict) -> dict:
     ids = route_ids(st, chapters)
-    done = sum(1 for c in ids if st["chapters"].get(c) == "done")
-    skipped = sum(1 for c in ids if st["chapters"].get(c) == "skipped")
+    marks = {c: status(st, c, st["route"]) for c in ids}
+    done = sum(v == "done" for v in marks.values())
+    skipped = sum(v == "skipped" for v in marks.values())
     return {"route": st.get("route"), "chapters": ids, "done": done, "skipped": skipped, "total": len(ids),
-            "status": {c: st["chapters"].get(c, "todo") for c in ids}, "at": st.get("chapter"),
+            "status": marks, "at": st.get("chapter"),
             "finished": st.get("finished")}

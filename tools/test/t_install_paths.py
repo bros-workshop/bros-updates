@@ -45,6 +45,7 @@ bro_installed_components() { echo "$HYPRBRO_ROOT/outline"; }
 """)
         put("core/pin/versions.lock", "allow 0.57")
         put("outline/component.json", '{"plugin":true}')
+        put("core/lib/notices/Makefile", "all:")  # The notice window builds before the plugin installs.
         put("pacer/lib/config.sh")
         put("pacer/install/tested-minors", "0.57")
         put("drip/tools/embed_shaders.py", 'print("source-id")')

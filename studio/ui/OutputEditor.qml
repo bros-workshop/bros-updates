@@ -10,8 +10,11 @@ ColumnLayout {
     readonly property var option: studio.option
     readonly property var entries: option.current || ({})
     readonly property bool ready: option.source === "now" && !studio.page.facts_pending && !studio.page.fact_error && !studio.pending[studio.token]
-    readonly property var connectors: Array.from(new Set(Object.keys(entries).concat(
-        Array.from(Quickshell.screens, screen => screen.name).filter(Boolean), added ? [added] : [])))
+    // Keep the same buttons through owner readback. A new array on every
+    // field change rebuilds the Repeater before Flow has positioned the items.
+    readonly property string connectorNames: JSON.stringify(Array.from(new Set(Object.keys(entries).concat(
+        Array.from(Quickshell.screens, screen => screen.name).filter(Boolean), added ? [added] : []))))
+    readonly property var connectors: JSON.parse(connectorNames)
     property string added: ""
     property string selected: ""
     readonly property string connector: connectors.includes(selected) ? selected : connectors[0] || ""
@@ -123,10 +126,18 @@ ColumnLayout {
         Chip { text: "Select"; enabled: !!nameInput.text.trim(); onClicked: addConnector() }
     }
     Flow {
+        id: connectorRow
         Layout.fillWidth: true
         spacing: 5
+        // A real connector change can put all new chips at the origin for a
+        // layout pass. A press must never land on a different display.
+        property bool positioned: false
+        enabled: positioned
+        onPositioningComplete: positioned = true
         Repeater {
             model: editor.connectors
+            onItemAdded: connectorRow.positioned = false
+            onItemRemoved: connectorRow.positioned = false
             Chip {
                 id: connectorChip
                 required property string modelData

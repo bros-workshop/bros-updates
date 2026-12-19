@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Cartridges"
+lines = ["Press C in Arcade to find local games or choose from six free games. Each download shows its size before you start.", "Tap Right Alt to save or Right Ctrl to load. Press Esc and open Settings to adjust cartridge volume and remap controls."]
+reach = "bro open cartridges"

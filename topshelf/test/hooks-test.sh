@@ -11,7 +11,7 @@ SB="${TS_HOOKTEST:-$REAL_HOME/.cache/hyprbro/tmp/topshelf/hooktest}"
 export TMPDIR="$REAL_HOME/.cache/hyprbro/tmp/topshelf"
 mkdir -p "$TMPDIR"
 rm -rf "$SB"; mkdir -p "$SB/.config/noctalia" "$SB/.local/state/noctalia"
-cp "$REAL_HOME/.config/noctalia/config.toml" "$SB/.config/noctalia/" 2>/dev/null || : > "$SB/.config/noctalia/config.toml"
+cp "$ROOT/core/base/noctalia/config.toml" "$SB/.config/noctalia/config.toml"   # the BrOS default, never the owner's
 printf '[plugins]\nenabled = [ "fixture/other" ]\n' > "$SB/.local/state/noctalia/settings.toml"
 cfg_sha=$(sha256sum "$SB/.config/noctalia/config.toml" | cut -c1-64)
 
@@ -33,12 +33,15 @@ S="$SB/.local/state/hyprbro"
 
 echo "install"
 run install >/dev/null 2>&1; check "install exits 0" '[ $? -eq 0 ]'
+check "Bluetooth panel and controller controls" '[ -f "$P/panel_bluetooth.luau" ] && [ -f "$P/lib/controller.luau" ]'
 check "plugin files" '[ -f "$P/plugin.toml" ] && [ -f "$P/lib/core.luau" ] && [ -f "$P/translations/en.json" ]'
 check "launcher entry for HyprBro Customize" '[ -f "$SB/.local/share/applications/hyprbro-customize.desktop" ]'
 check "skin images + customize page installed" '[ -f "$P/assets/skins/hearts/full.png" ] && [ -f "$P/assets/skins/potion/L8.png" ] && [ -f "$P/assets/customize/topshelf.json" ]'
+check "meter layout, poster and motion preview installed" '[ -f "$P/horizon.luau" ] && [ -f "$P/assets/customize/examples/meter-layout-horizon.png" ] && [ -f "$P/assets/customize/examples/meter-layout-horizon.gif" ]'
+check "hollow slash mask installed" '[ -f "$P/assets/skins/slash-empty.svg" ]'
 check "topshelf.toml written" 'grep -q "hyprbro/topshelf:rack" "$T"'
 check "fragment written" '[ -f "$SB/.config/hypr/hyprbro/60-topshelf.lua" ]'
-check "fragment takes over SUPER+X (shelf)" 'grep -q "take_over(\"SUPER + X\"" "$SB/.config/hypr/hyprbro/60-topshelf.lua" && grep -q "topshelf:shelf" "$SB/.config/hypr/hyprbro/60-topshelf.lua"'
+check "fragment takes over SUPER+X (shelf)" 'grep -q "hl.bind(\"SUPER + X\"" "$SB/.config/hypr/hyprbro/60-topshelf.lua" && grep -q "action = \"quick_controls.open\"" "$SB/.config/hypr/hyprbro/60-topshelf.lua" && grep -q "topshelf:shelf" "$SB/.config/hypr/hyprbro/60-topshelf.lua"'
 check "plugin enabled in settings.toml" 'grep -q "\"hyprbro/topshelf\"" "$SB/.local/state/noctalia/settings.toml"'
 check "backup of config.toml" '[ -f "$S/topshelf/backup/config.toml.pre-topshelf" ]'
 check "merged config validates" 'validate'
@@ -65,21 +68,54 @@ out=$(shelf set profile cockpitx 2>&1); rc=$?
 check "shelf rejects an invalid profile without creating settings" '[ "$rc" -ne 0 ] && [[ "$out" == *cockpit*island*hud* ]] && [ ! -e "$SB/.config/hyprbro/topshelf.json" ]'
 shelf set profile cockpit >/dev/null
 saved=$(sha256sum "$SB/.config/hyprbro/topshelf.json" "$T")
+shelf profile arcade >/dev/null
+check "Arcade uses the charge and processor readings" 'grep -q "hp = true" "$T" && grep -q "headline = true" "$T"'
+shelf set profile cockpit >/dev/null
+check "switching back restores the same settings and bar" '[ "$saved" = "$(sha256sum "$SB/.config/hyprbro/topshelf.json" "$T")" ]'
+shelf set pill_finish crystal >/dev/null
+run deck "$deck" >/dev/null
+check "a local tray finish survives a Deck change" 'grep -Fxq "tray_finish = \"crystal\"" "$T"'
+shelf unset pill_finish >/dev/null
+check "resetting Pill finish restores Clear" 'grep -Fxq "tray_finish = \"clear\"" "$T"'
 out=$(shelf set made_up true 2>&1); rc=$?
 check "shelf rejects an unknown key and lists valid keys" '[ "$rc" -ne 0 ] && [[ "$out" == *made_up*Choose:*profile* ]]'
 out=$(shelf set battery_skin wrong 2>&1); rc=$?
-check "shelf rejects an invalid enum without changing generated or saved settings" '[ "$rc" -ne 0 ] && [[ "$out" == *segments*hearts*potion* ]] && [ "$saved" = "$(sha256sum "$SB/.config/hyprbro/topshelf.json" "$T")" ]'
+check "shelf rejects an invalid enum without changing generated or saved settings" '[ "$rc" -ne 0 ] && [[ "$out" == *hearts*segments*potion* ]] && [ "$saved" = "$(sha256sum "$SB/.config/hyprbro/topshelf.json" "$T")" ]'
 out=$(shelf set meters '["cpu","wrong"]' 2>&1); rc=$?
 check "shelf rejects an invalid meter list before writing" '[ "$rc" -ne 0 ] && [[ "$out" == *cpu*gpu* ]] && [ "$saved" = "$(sha256sum "$SB/.config/hyprbro/topshelf.json" "$T")" ]'
 out=$(shelf colors heat absent 2>&1); rc=$?
 check "shelf rejects an invalid meter in a color override before writing" '[ "$rc" -ne 0 ] && [[ "$out" == *cpu*gpu* ]] && [ "$saved" = "$(sha256sum "$SB/.config/hyprbro/topshelf.json" "$T")" ]'
 shelf unset profile >/dev/null
 shelf skin hearts >/dev/null; check "shelf skin hearts -> cell skin" 'grep -q "skin = \"hearts\"" "$T"'
+shelf hearts three >/dev/null
+shelf set battery_pixel true >/dev/null
+shelf skin potion >/dev/null
+shelf skin hearts >/dev/null
+check "restoring hearts keeps count and pixel art" 'grep -Fxq "hearts = \"three\"" "$T" && grep -Fxq "pixel = true" "$T" && validate'
+shelf unset battery_hearts >/dev/null
+shelf unset battery_pixel >/dev/null
+shelf set show_battery false >/dev/null
+check "hiding the battery removes only the cell" '! grep -q "ts_cell" "$T" && grep -q "hyprbro/topshelf:rack" "$T" && validate'
+shelf unset show_battery >/dev/null
+check "restoring battery visibility preserves the skin" 'grep -q "ts_cell" "$T" && grep -q "skin = \"hearts\"" "$T"'
+expected=$(python3 -IB -c 'import hashlib,json,sys; print(json.dumps(["show_battery",[],hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()]))' "$deck")
+reviewed() {
+    env -i PATH="/usr/bin:/bin" HOME="$SB" TMPDIR="$TMPDIR" HYPRBRO_NO_LIVE=1 HYPRBRO_ROOT="$ROOT" \
+        HYPRBRO_DECK="$deck" HYPRBRO_SHELF_EXPECTED="$expected" "$ROOT/topshelf/bin/bro-shelf" "$@"
+}
+reviewed set show_battery false >/dev/null
+check "a matching reviewed change reaches the owner" '[ $? -eq 0 ] && ! grep -q "ts_cell" "$T"'
+reviewed set show_battery true >/dev/null 2>&1
+check "a stale reviewed choice cannot overwrite the saved value" '[ $? -ne 0 ] && ! grep -q "ts_cell" "$T"'
+shelf unset show_battery >/dev/null
+printf '\n' >>"$deck"
+reviewed set show_battery false >/dev/null 2>&1
+check "a changed Deck also invalidates a reviewed choice" '[ $? -ne 0 ] && grep -q "ts_cell" "$T"'
 shelf colors heat temp >/dev/null; check "shelf colors heat temp -> per-meter map" 'grep -q "meter_colors = { \"temp\" = \"heat\" }" "$T"'
 shelf viz on >/dev/null; check "shelf viz on -> spectrum placed (full-send)" 'grep -q "hyprbro/topshelf:viz" "$T"'
 check "options validate" 'validate'
 shelf unset viz >/dev/null; shelf unset battery_skin >/dev/null; shelf unset meter_color_overrides >/dev/null
-check "shelf unset restores" '! grep -q "hyprbro/topshelf:viz" "$T" && grep -q "skin = \"segments\"" "$T"'
+check "shelf unset restores" '! grep -q "hyprbro/topshelf:viz" "$T" && grep -q "skin = \"boost\"" "$T"'
 
 echo "bail / unbail"
 mkdir -p "$S"; : >"$S/bailed"

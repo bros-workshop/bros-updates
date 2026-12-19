@@ -93,7 +93,7 @@ if okl then
     local so, why = nil, nil
     if HyprBro and HyprBro.plugin_path and HyprBro.paths_used then so, why = HyprBro.plugin_path(HyprBro.paths_used, "pacer") end
     if so then
-        pacer.setup({ prefix = lib, so = so, enabled = $enabled, border_fps = $fps, border_period = $period, frame_cap = $cap,
+        pacer.setup({ prefix = lib, so = so, managed = true, enabled = $enabled, border_fps = $fps, border_period = $period, frame_cap = $cap,
                       idle_pause_seconds = $idle, covered_cull = $cull, ${extra:+$extra} })
     elseif HyprBro and HyprBro.status then
         HyprBro.status.plugins[#HyprBro.status.plugins + 1] = { comp = "pacer", loaded = false, why = why }
@@ -114,6 +114,8 @@ elif [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then
     cur=$(head -n1 "$lib/current")
     if [ -n "$commit" ] && awk -F'\t' -v f="$cur" -v c="$commit" '$1 == f && $2 == c { found = 1 } END { exit !found }' "$lib/builds"; then
         need_build=0
+        # Lua can change independently of the ABI-compatible binary.
+        bro_put "$here/install/pacer-loader.lua" "$lib/loader.lua" 0644
         bro_say "  pacer: $cur already fits the installed Hyprland"
     fi
 fi

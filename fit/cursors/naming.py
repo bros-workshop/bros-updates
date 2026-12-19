@@ -52,6 +52,11 @@ def theme_name(base, stance="regular", variant="full", style="sharp"):
     return base + STYLES.get(style, "") + STANCES.get(stance, "") + VARIANTS[variant]["suffix"]
 
 
+def hand_pointer(deck):
+    cur = deck.get("cursor")
+    return isinstance(cur, dict) and cur.get("pointer") == "hand"
+
+
 def deck_cursor_opts(deck):
     """-> (stance, lean, style). cursor.style = sharp | soft; a cursor.theme of HyprBro-Rainbow-Soft also
     selects soft."""

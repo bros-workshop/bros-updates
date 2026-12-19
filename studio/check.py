@@ -17,6 +17,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "lingo/lib"), str(ROOT / "welcome/lib")]
 from lingo import catalog, coverage
+from lingo.env import products
 from welcome import model
 
 KINDS = ("catalog", "setter", "sentence", "customize", "preview", "welcome", "retired")
@@ -101,7 +102,7 @@ def source_pages():
     for layer in layers:
         for path in layer:
             page = read(path)
-            if page.get("contract") != 1 or not isinstance(page.get("id"), str):
+            if page.get("contract") not in (1, 2) or not isinstance(page.get("id"), str):
                 raise ValueError(f"{path.relative_to(ROOT)} has an invalid Customize contract")
             if not isinstance(page.get("store"), dict) or not isinstance(page.get("sections"), list):
                 raise ValueError(f"{path.relative_to(ROOT)} must define a store and sections")
@@ -491,11 +492,13 @@ def audit(previews=None):
             if opt.get("type") == "action":
                 continue
             key = opt["key"]
+            if page.get("contract") == 2 and str(opt.get("control", "")).startswith("none: "):
+                continue
             if (page_id, key) in page_options:
                 add(key, "customize", f"duplicate option on {page_id}", path.relative_to(ROOT).parts[0])
             page_options[page_id, key] = opt
             identity = f"{page_id}.{key}"
-            prefix = page["store"].get("deck_key")
+            prefix = page["store"].get("setting_prefix") or page["store"].get("deck_key")
             setting = policy.get("page_key", {}).get(identity, f"{prefix}.{key}" if prefix else key)
             if opt.get("type") == "readonly" and setting not in settings and setting not in declared and setting not in uncataloged:
                 continue
@@ -586,7 +589,7 @@ def audit(previews=None):
             setter = opt.get("set", page["store"].get("set"))
             commands = []
             if argv(setter):
-                commands = [[word.replace("{key}", opt["key"]) for word in setter[1:]]]
+                commands = [[word.replace("{key}", opt["key"]) for word in products.page_argv(setter)[1:]]]
                 if len(setter) == 3 and setter[2] == "{value}":
                     commands = [[setter[1], str(choice["value"])] for choice in opt.get("choices", [])]
             if action and setter != ["bro", *action.split(), "{value}"]:

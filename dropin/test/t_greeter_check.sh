@@ -5,9 +5,10 @@ set -eu
 dropin=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/dropin-greeter.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work"/{bin,etc,home/.local/state/hyprbro,home/.config/hyprbro,themes}
+mkdir -p "$work"/{bin,helpers,etc,home/.local/state/hyprbro,home/.config/hyprbro,themes}
 echo 'root:x:0:0:root:/root:/bin/bash' >"$work/etc/passwd"
 echo 'root:x:0:' >"$work/etc/group"
+printf 'rider:x:1001:1001:Rider:/home/rider:/bin/bash\nother:x:1002:1002:Other:/home/other:/bin/bash\n' >>"$work/etc/passwd"
 echo quiet >"$work/cmdline"
 cat >"$work/home/.config/hyprbro/rig.json" <<'JSON'
 {"boot":{"loader":"grub","initramfs":"none"},"session":{"display_manager":"sddm"}}
@@ -39,7 +40,7 @@ apply() {
     local status=${1:-124}
     bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --clearenv \
         --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
-        --tmpfs /usr/share --bind "$work/themes" /usr/share/sddm/themes \
+        --bind "$work/helpers" /usr/lib/hyprbro --tmpfs /usr/share --bind "$work/themes" /usr/share/sddm/themes \
         --bind "$work/etc" /etc --dir /boot --dir /var/tmp --proc /proc --dev /dev \
         --ro-bind "$work/cmdline" /proc/cmdline --new-session \
         --ro-bind "$dropin" /src/dropin --bind "$work" /fixture \
@@ -70,6 +71,24 @@ grep -q '^Current=hyprbro$' "$conf"
 grep -q '^fixture theme$' "$theme"
 jq -e '.boot_hash | type == "string"' "$work/varlib/installed.json" >/dev/null
 echo 'PASS warning-only theme installed (binding loop and location, deprecation, missing face)'
+# The real installed helper runs against only the fixture account database and /etc.
+signin() {
+    bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --clearenv \
+        --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
+        --tmpfs /usr/lib/sddm/sddm.conf.d --bind "$work/etc" /etc --proc /proc --dev /dev \
+        --ro-bind "$work/helpers" /usr/lib/hyprbro --setenv "$1" "$2" \
+        /usr/lib/hyprbro/bros-signin set "$3"
+}
+auto="$work/etc/sddm.conf.d/90-bros-autologin.conf"
+printf '[Autologin]\nUser=rider\nSession=hyprland-uwsm.desktop\nRelogin=false\n' >"$work/expected"
+cmp "$work/helpers/bros-signin" "$dropin/lib/bros_signin.py"
+test ! -e "$auto"
+if signin USER rider off; then exit 1; fi
+signin PKEXEC_UID 1001 off
+cmp "$auto" "$work/expected"
+test "$(stat -c %a "$auto")" = 644
+if signin SUDO_UID 1002 off || signin PKEXEC_UID 1002 on; then exit 1; fi
+cmp "$auto" "$work/expected"
 echo 'previous theme' >"$theme"
 
 reject() {
@@ -107,3 +126,24 @@ for _ in 1 2; do
     jq -e '.stages.greeter == null' "$work/varlib/installed.json" >/dev/null
 done
 echo 'PASS greeter:false survived both staged hook runs and skipped the probe'
+cmp "$auto" "$work/expected"
+echo '{"name":"hellfire","dropin":{"greeter":true}}' >"$work/home/.local/state/hyprbro/deck.json"
+apply
+cmp "$auto" "$work/expected"
+conflict="$work/etc/sddm.conf.d/05-local.conf"
+printf '[Autologin]\nUser=other\n' >"$conflict"
+if signin SUDO_UID 1001 on; then exit 1; fi
+cmp "$auto" "$work/expected"
+rm "$conflict"
+echo '# Local policy' >>"$auto"
+if signin PKEXEC_UID 1001 on; then exit 1; fi
+grep -qx '# Local policy' "$auto"
+cp "$work/expected" "$auto"
+signin SUDO_UID 1001 on
+test ! -e "$auto"
+apply
+test ! -e "$auto"
+printf '[Autologin]\nUser=other\n' >"$work/etc/sddm.conf"
+if signin PKEXEC_UID 1001 off; then exit 1; fi
+test ! -e "$auto"
+echo 'PASS automatic sign-in survived deck and staged updates, reversed, and respected other accounts.'

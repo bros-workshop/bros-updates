@@ -93,7 +93,7 @@
           "choices":[
             {
               "value":"crt",
-              "label":"CRT",
+              "label":"Tube TV (CRT)",
               "help":"The lock screen closes down to a line.",
               "preview":{
                 "image":"{root}/bouncer/customize/previews/style-crt.jpg",
@@ -311,7 +311,7 @@
         {
           "key":"nightmarket_walk",
           "label":"Night Market dolly",
-          "help":"A slow camera move down the alley during the first 46 seconds.",
+          "help":"Move the camera slowly down the alley, past shops and cross streets, on a ten-minute circuit.",
           "type":"choice",
           "default":false,
           "choices":[
@@ -338,7 +338,7 @@
         {
           "key":"nightmarket_props",
           "label":"Night Market props",
-          "help":"Delivery crates, lanterns and street details.",
+          "help":"Add delivery crates, bollards and other street details.",
           "type":"choice",
           "default":false,
           "choices":[

@@ -2,11 +2,12 @@
 
 ```toml
 [chapter]
-id = "files"                       # files | terminal | fixing
+id = "files"                       # house | files | terminal | fixing
 title = "Where is everything"
 kicker = "Linux 101 · 1 of 3"
 say = "bro where is everything"    # the sentence that plays it (plain words: no hyphens, no flags)
-stage = "files"                    # files = the town + Dolphin; terminal = the practice terminal + the anatomy card
+stage = "files"                    # files = the town + Dolphin; terminal = the practice terminal + the anatomy card;
+                                   # house = the practice rooms (ui/House.qml), nothing opened
 cwd = "~"                          # terminal stage only: start here instead of the practice folder
 next = "terminal"                  # the part the end card offers
 
@@ -36,7 +37,18 @@ explanation; `"wait"` pauses), `mark = "regex"` (lights up matches in the termin
 "password" | "shown"`, `bro = "bro about"` (the bro command that does the same job), `settle = 1.2` (wait this
 long instead of watching for the prompt: inside bash, after `exit`).
 
-Kinds: `card` (a title card), `map` (the town only), `live` (Dolphin acts, then it explains), `term` (the terminal
+House stage (Show Me Around): `panel = "studio"` (which room is up: `sides`, `studio`, `toggles`, `hardware`, `mixer`,
+`keys`, or none for a door you haven't opened), `press = "studio.open"` (a turn that asks for that action's shortcut,
+by its name in the shortcut registry), `pick = "deck" | "headset" | "output"` (a turn with Up, Down and Enter),
+`opens` (the room after the turn), `lights` (the row that lights up after it), `plugged = true` (the practice headset
+is there), `miss` (said once someone tries Super on an app). `{key_studio}` is the person's own key and `{ask_studio}`
+what to press; the names are in `lib/walkthrough/house.py`. `text` and `done_text` replace `body` and `done` in the
+text version, where the panels are the real ones. The only thing that really happens is `workspace.next` and
+`workspace.previous`, and the tour ends on the workspace it started on. To add a room: its beats here, its panel in
+`ui/House.qml`, and its spoken lines in `../voice/house.toml` (the rules are at the top of that file; the unit tests
+fail for a beat nobody recorded).
+
+Kinds: `room` (house stage: a room explained), `card` (a title card), `map` (the town only), `live` (Dolphin acts, then it explains), `term` (the terminal
 acts, then it explains), `turn` (your turn: `turn = "~/Downloads"` or `turn = "ls"`, `done = "…"` explains after),
 `quiet` (acts with no words, e.g. hiding hidden files again), `keys`, `end` (the end card with what's next).
 

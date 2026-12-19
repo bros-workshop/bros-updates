@@ -46,7 +46,9 @@ if r.returncode != 0 or not (build / "hypr-showoff-mixer.so").is_file():
     skip(f"the mixer could not be built here (log: {out / 'build.log'})")
 
 # ---- stand-in files for the bars this test plays, and their own file list
-shots = json.loads((COMP / "film" / "shots.json").read_text())
+sys.path.insert(0, str(COMP / "film"))
+import sheet  # noqa: E402
+shots = sheet.load()
 a0, a1 = (int(x) for x in BARS.split("-"))
 src = out / "files"
 (src / "clips").mkdir(parents=True, exist_ok=True)
@@ -60,9 +62,9 @@ for s in shots["shots"]:
                         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(f)], check=True, timeout=120)
 secs = a1 * 2.0
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo:d={secs}", "-c:a", "libopus", "-b:a", "24k",
-                str(src / "score.opus")], check=True, timeout=60)
+                str(src / (sheet.score_name(shots) + ".opus"))], check=True, timeout=60)
 n = int((secs + 4) * 60)
-(src / "spectrum.json").write_text(json.dumps({"fps": 60, "bands": 24, "pre": 3.0, "seconds": secs, "marks": [],
+(src / ("spectrum" + sheet.score_name(shots)[5:] + ".json")).write_text(json.dumps({"fps": 60, "bands": 24, "pre": 3.0, "seconds": secs, "marks": [],
                                                "frames": [[0.2] * 24] * n, "peaks": [[0.3] * 24] * n}))
 manifest = out / "files.manifest"
 assets.write_manifest(src, manifest)

@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import update
+import boot_identity
 
 
 OLD = "a" * 40
@@ -45,6 +46,9 @@ def log(message):
 def prepare(work, selected_tag, candidate, predecessor, caller):
     assert (work, selected_tag, candidate, predecessor, caller) == (
         Path(private), tag, commit, previous, int(uid))
+    if outcome == "changed":
+        print('BROS_STARTUP ["Use /dev/vda5?", "' + 'a' * 64 + '"]', flush=True)
+        assert sys.stdin.readline(80) == "a" * 64 + "\\n"
     if outcome == "refused":
         raise ValueError("Fixture release refused")
     log("system-prepared")
@@ -128,6 +132,7 @@ class GenerationProtocol(unittest.TestCase):
                 self.assertEqual(command[:5], ("/usr/bin/sudo", "-k", "-n", install_helper, "--apply-generation"))
                 self.assertEqual(command[6:], (TAG, NEW, OLD))
                 self.assertEqual((Path(command[5]) / "release.bundle").read_bytes(), b"simulated verified bundle input")
+                self.assertTrue((Path(command[5]) / "startup-review").is_file())
                 log("start-helper")
                 process = real_popen([sys.executable, "-IB", "-c", HELPER, entry, runtime.parent,
                                       TAG, NEW, OLD, str(UID), receipt, outcome], **kwargs)
@@ -192,7 +197,8 @@ class GenerationProtocol(unittest.TestCase):
                 patches.enter_context(patch.object(update.sys, "stdin", StringIO()))
                 patches.enter_context(patch.dict(update.os.environ, {"HYPRBRO_NO_LIVE": "1", "SUDO_ASKPASS": ""}))
                 output = patches.enter_context(redirect_stdout(StringIO()))
-                if outcome == "ok":
+                if outcome in ("ok", "changed"):
+                    patches.enter_context(patch.object(boot_identity, "confirm", return_value=True))
                     update.apply({"channel": "stable"}, TAG)
                     self.assertLess(output.getvalue().index("BrOS is now on"), output.getvalue().index(NOTES))
                 elif outcome == "service-fails":
@@ -217,6 +223,13 @@ class GenerationProtocol(unittest.TestCase):
                                   "desktop-install", "desktop-flip", "desktop-refresh", "seal", "desktop-durable", "verdict:commit"])
         self.assertEqual(record["current"]["commit"], NEW)
         self.assertNotIn("pending", record)
+
+    def test_repin_and_commit_use_the_same_authorization(self):
+        events, record = self.run_update("changed")
+        self.assertEqual(events.count("start-helper"), 1)
+        self.assertIn("verdict:" + "a" * 64, events)
+        self.assertEqual(events[-1], "verdict:commit")
+        self.assertEqual(record["current"]["commit"], NEW)
 
     def test_service_failure_leaves_a_committed_generation(self):
         events, record = self.run_update("service-fails")

@@ -4,12 +4,14 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from walkthrough import anatomy, chapters, director, env, facts, safety, state, text  # noqa: E402
+from walkthrough import anatomy, chapters, director, env, facts, house, safety, state, text, voice  # noqa: E402
 
 FACTS = {"user": "tester", "home": "/home/tester", "hostname": "testbox", "usr_bin": "3,100", "proc_count": "280",
          "pkg_count": "1,200", "tmp_kind": "", "disk": "nvme0n1", "parts": "nvme0n1p1, nvme0n1p2",
@@ -181,14 +183,14 @@ class Text(unittest.TestCase):
 
 class State(unittest.TestCase):
     def test_settings_roundtrip(self):
-        self.assertEqual(state.settings(), {"pace": "normal", "turns": True})
+        self.assertEqual(state.settings(), {"pace": "normal", "turns": True, "voice": True})
         state.put("pace", "relaxed")
         state.put("turns", False)
-        self.assertEqual(state.settings(), {"pace": "relaxed", "turns": False})
+        self.assertEqual(state.settings(), {"pace": "relaxed", "turns": False, "voice": True})
         with self.assertRaises(ValueError):
             state.put("pace", "ludicrous")
         state.unset(None)
-        self.assertEqual(state.settings(), {"pace": "normal", "turns": True})
+        self.assertEqual(state.settings(), {"pace": "normal", "turns": True, "voice": True})
 
     def test_position(self):
         state.save_position("terminal", "pipe")
@@ -196,6 +198,189 @@ class State(unittest.TestCase):
         state.mark_done("terminal")
         self.assertEqual(state.position()["done"], ["terminal"])
         self.assertEqual(state.position()["chapter"], "")
+
+
+class HouseTour(unittest.TestCase):
+    """Show Me Around: the practice rooms, the keys it teaches, and Linux 101 left alone."""
+    def tour(self, table=None, sides=3):
+        t = house.shipped_keys() if table is None else table
+        t = {n: t.get(s, "") for n, s in house.ACTIONS.items()}
+        return chapters.build("house", dict(FACTS, **house.facts(t, sides))), house.House(t)
+
+    def test_shipped_keys_are_taught(self):
+        ch, _ = self.tour()
+        titles = " ".join(b.get("title", "") for b in ch["beats"])
+        for key in ("Super+Ctrl+Right", "Super+S", "Super+T", "Super+Shift+H"):
+            self.assertIn(key, titles)
+        self.assertNotRegex(json.dumps(ch), r"\{\w+\}|Big Bro")
+
+    def test_other_maps(self):
+        own = dict(house.shipped_keys(), **{"apps.files": "SUPER + E", "studio.open": "", "toggles.open": "SUPER + F9"})
+        ch, _ = self.tour(own)
+        ids = [b["id"] for b in ch["beats"]]
+        self.assertIn("keys_own", ids)          # the Super and Alt rule isn't true here, so it isn't taught
+        self.assertNotIn("keys", ids)
+        titles = {b["id"]: b.get("title", "") for b in ch["beats"]}
+        self.assertIn("press Enter", titles["studio_open"])
+        self.assertIn("press Super+F9", titles["toggles_open"])
+        self.assertIn("kick_one", [b["id"] for b in self.tour(sides=1)[0]["beats"]])
+
+    def test_turns(self):
+        ch, h = self.tour()
+        beats = {b["id"]: b for b in ch["beats"]}
+        h.set(beats["studio_open"])
+        self.assertTrue(h.heard("SUPER + S"))
+        self.assertFalse(h.heard("SUPER + SHIFT + S"))
+        h.set(beats["studio_try"])
+        self.assertFalse(h.accepts())
+        h.move(1)
+        self.assertTrue(h.accepts() and h.view()["palette"])
+        h.finish(beats["studio_try"])
+        self.assertIsNone(h.view()["palette"])  # your own Deck goes back on
+        h.set(beats["output_move"])
+        self.assertEqual(h.view()["out"], "speakers")
+        h.point(1)
+        h.finish(beats["output_move"])
+        self.assertEqual(h.view()["out"], "headset")
+
+    def test_linux_place_is_left_alone(self):
+        state.save_position("terminal", "pipe")
+        state.save_position("house", "keys")
+        state.mark_done("house")
+        self.assertEqual((state.position()["chapter"], state.position()["beat"]), ("terminal", "pipe"))
+        state.forget()
+
+    def test_text(self):
+        s = text.render(["house"], width=90, color=False)
+        self.assertIn("Super is for BrOS. Alt is for apps.", s)
+        self.assertNotIn("practice", s.lower())  # the text version points at the real panels
+        self.assertNotIn("house", env.CHAPTERS)  # `bro tutorial` is still the three Linux parts
+
+
+class Spoken(unittest.TestCase):
+    """Bruddy out loud: every moment has its recording, the right one is picked, and the clock follows him."""
+    def setUp(self):
+        self.sent = []
+        self.shipped = {n: house.shipped_keys().get(s, "") for n, s in house.ACTIONS.items()}
+        p = mock.patch.object(voice, "audible", lambda: True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def voice(self, keys=None, sides=3, on=True):
+        return voice.Voice(lambda **m: self.sent.append(m), on, dict(self.shipped, **(keys or {})), self.shipped,
+                           {"spaces": sides > 1})
+
+    def test_every_moment_is_recorded(self):
+        v = self.voice()
+        names = [x["id"] for x in v.lines]
+        self.assertIn(chapters.TUTORIAL_GUIDE, v.pick("intro", "room")["words"])
+        self.assertEqual(sorted(names), sorted(p.stem for p in voice.CLIPS.glob("*.opus")))
+        self.assertEqual(len(names), len(set(names)))
+        self.assertLess(sum(p.stat().st_size for p in voice.CLIPS.glob("*.opus")), 1_500_000)
+        for x in v.lines:
+            self.assertTrue(0.5 < voice.seconds(voice.CLIPS / f"{x['id']}.opus") < 14, x["id"])
+            self.assertLessEqual(set(x.get("usual", [])), set(house.ACTIONS), x["id"])
+            if x["part"] not in ("help",):      # a line that names a key says whose: the rest never do
+                said = any(k in x["words"] for k in ("Hold Super", "Super and", "arrow"))
+                self.assertEqual(said, bool(x.get("usual")), x["id"])
+        for keys, sides in ({}, 3), ({}, 1), ({"files": "SUPER + E", "next": "SUPER + N", "studio": ""}, 3):
+            v = self.voice(keys, sides)
+            beats = chapters.build("house", dict(FACTS, **house.facts(dict(self.shipped, **keys), sides)))["beats"]
+            for b in beats:
+                for part in (["turn"] + ["done"] * bool(b.get("done")) + ["miss"] * bool(b.get("miss"))
+                             if b["kind"] == "turn" else ["room"]):
+                    self.assertIsNotNone(v.pick(b["id"], part), (b["id"], part))
+
+    def test_it_only_names_keys_you_have(self):
+        v = self.voice()
+        self.assertEqual(v.pick("studio_open", "turn")["id"], "studio_open_usual")
+        self.assertEqual(v.pick("studio_open", "turn", enter_only=True)["id"], "studio_open")
+        self.assertEqual(self.voice({"studio": "SUPER + F2"}).pick("studio_open", "turn")["id"], "studio_open")
+        self.assertEqual(self.voice(sides=1).pick("studio_open", "turn")["id"], "studio_open_first")
+        self.assertEqual(self.voice({"overlay": "SUPER + F1"}).pick("keys_files", "done")["id"], "keys_files_done")
+
+    def test_one_at_a_time_and_the_clock(self):
+        v = self.voice()
+        long = v.say("intro", "room")
+        self.assertTrue(long > 5 and v.talking() and v.left() > long)
+        v.pause(True)
+        left = v.left()
+        time.sleep(0.05)
+        self.assertEqual(v.left(), left)                # pausing stops his clock too
+        v.pause(False)
+        v.say("kickflip", "room")
+        v.said({"id": 1, "ok": True})                   # late news about the first clip changes nothing
+        self.assertGreater(v.left(), 5)
+        v.said({"id": 2, "ok": True})
+        self.assertLessEqual(v.left(), voice.BREATH)
+        self.assertEqual([m["ev"] for m in self.sent], ["say", "hush", "say"])
+        self.assertGreater(self.sent[-1]["delay"], 0)
+        self.assertLessEqual(self.sent[-1]["delay"], voice.CUT * 1000)
+
+    def test_reply_respects_natural_end(self):
+        v = self.voice()
+        with mock.patch.object(voice.time, "monotonic", return_value=10):
+            v.say("intro", "room")
+            v.said({"id": v.serial, "ok": True})
+            length = v.say("kickflip", "room")
+            self.assertEqual(self.sent[-1]["delay"], round(voice.BREATH * 1000))
+            self.assertAlmostEqual(length, voice.seconds(voice.CLIPS / "kickflip.opus") + voice.BREATH)
+            self.assertGreaterEqual(director.Director.turn_time(length), length + director.TRY_WAIT)
+
+    def test_wait_for_cube_after_the_normal_beat(self):
+        d = mock.Mock()
+        with mock.patch.object(director.hypr, "query", side_effect=[{"spinning": True}, {"spinning": False}]):
+            director.Director.land_cube(d)
+        self.assertEqual(d.wait.call_args_list, [mock.call(.8), mock.call(.1), mock.call(.15)])
+
+    def test_delayed_turn_still_leaves_time_to_try(self):
+        d = mock.Mock(turns=True, held=True, paused=False, switched=False)
+        d.house.enter_only = False
+        d.house.pick = ""
+        d.look_at_spaces.return_value = 1
+        d.say.return_value = 10
+        d.turn_time = director.Director.turn_time
+        d._keys.return_value = ""
+        d.beat_msg.return_value = {}
+        d.voice.serial = 1
+        d.voice.talking.return_value = False
+        clock = [0]
+
+        def poll(timeout):
+            clock[0] += 1
+            return [{"ev": "said", "ok": True, "id": 1}] if clock[0] == 13 else []
+
+        d._poll.side_effect = poll
+        beat = dict(id="kick_go", press="workspace.next", title="Your turn: turn it")
+        with mock.patch.object(director, "SPEED", 1), mock.patch.object(director.hypr, "dispatch"), \
+                mock.patch.object(director.time, "monotonic", side_effect=lambda: clock[0]):
+            director.Director.house_turn(d, beat, 0, 1)
+        self.assertEqual(clock[0], 13 + director.TRY_WAIT)
+        d.say.assert_called_once_with(beat, "turn")
+        d.land_cube.assert_called_once()
+
+    def test_off_on_and_no_sound(self):
+        v = self.voice()
+        v.say("intro", "room")
+        v.switch()
+        self.assertFalse(v.talking())
+        self.assertEqual([m["ev"] for m in self.sent], ["say", "voice", "hush"])
+        self.assertEqual(v.say("kickflip", "room"), 0)
+        v.switch()                                      # on again: the line for this moment, from its start
+        self.assertTrue(v.talking() and self.sent[-1]["file"].endswith("kickflip.opus"))
+        v.said({"id": v.serial, "ok": False})           # no player here: the tour goes on at its usual pace
+        self.assertFalse(v.talking())
+        self.assertEqual(v.say("end", "room"), 0)
+        with mock.patch.object(voice, "audible", lambda: False):
+            self.assertEqual(self.voice().say("intro", "room"), 0)      # muted
+
+    def test_muted(self):
+        mock.patch.stopall()
+        for out, rc, want in ("Volume: 0.40", 0, True), ("Volume: 0.40 [MUTED]", 0, False), ("Volume: 0.00", 0, False), ("", 1, False):
+            with mock.patch.object(voice.subprocess, "run", return_value=mock.Mock(stdout=out, returncode=rc)):
+                self.assertEqual(voice.audible(), want)
+        with mock.patch.object(voice.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertFalse(voice.audible())
 
 
 if __name__ == "__main__":

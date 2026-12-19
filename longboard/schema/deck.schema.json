@@ -217,6 +217,8 @@
                   "description": "The deck's cursor look (fit). A look you pick with `bro cursor set` wins on every deck until `bro cursor set deck-default`." },
         "size": { "type": "integer", "minimum": 16, "maximum": 128, "default": 48,
                   "description": "House style: big cursor. HyprBro-Rainbow has exact 48 px frames." },
+        "pointer": { "type": "string", "enum": ["arrow", "hand"], "default": "arrow",
+                     "description": "Main pointer for every built-in cursor look. Links keep the pointing finger." },
         "stance": { "type": "string", "enum": ["regular", "goofy"], "default": "regular",
                     "description": "goofy = left-handed mirrored set (fit: theme HyprBro-Rainbow-Goofy)." },
         "lean": { "type": "number", "minimum": 0, "maximum": 50, "default": 32,
@@ -296,7 +298,7 @@
         "wallpaper_transition": { "anyOf": [ { "type": "array", "items": { "type": "string" } }, { "type": "null" } ], "default": null,
                                   "description": "Noctalia transition names (fade, wipe, disc, stripes, zoom, honeycomb, vortex, pixel, diamond, golden, melt, crt); null = keep." },
         "nightlight": { "type": "string", "enum": ["keep", "on", "off"], "default": "keep",
-                        "description": "off = force Noctalia's night light off while this deck rides (color-true work); restored when a 'keep' deck rides next." }
+                        "description": "Hold Afterglow on or off while riding this Deck. Keep follows your own settings." }
       }
     },
     "bouncer": { "type": "object", "additionalProperties": true,

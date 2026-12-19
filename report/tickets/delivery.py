@@ -189,6 +189,30 @@ def fingerprint(ticket, images):
                                                    for image in images)).hexdigest()
 
 
+def retry_timer(enable):
+    if os.environ.get("HYPRBRO_NO_SYSTEMCTL") == "1" or os.environ.get("HYPRBRO_NO_LIVE") == "1":
+        return False
+    try:
+        subprocess.run(["systemctl", "--user", "enable" if enable else "disable", "--now",
+                        "hyprbro-tickets-retry.timer"], check=True, timeout=10,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def pending(store):
+    # Hold the outbox lock through disarming so a concurrent queue cannot lose its timer.
+    for ticket_id in store.ids():
+        try:
+            if store.read(ticket_id)["state"] == "queued":
+                return True
+        except (OSError, ValueError, KeyError):
+            continue
+    retry_timer(False)
+    return False
+
+
 def queue(store, ticket_id, reviewed, reviewed_images):
     with store.locked():
         record = store.read(ticket_id)
@@ -200,6 +224,7 @@ def queue(store, ticket_id, reviewed, reviewed_images):
         record.update(state="queued", destination=repository(store), retry=0,
                       approved=fingerprint(ticket, images))
         store.write(record)
+        return retry_timer(True)
 
 
 def deliver(store, ticket_id, *, metered=False, connect=adapter, unmetered=network_is_safe, force=False):
@@ -218,6 +243,7 @@ def deliver(store, ticket_id, *, metered=False, connect=adapter, unmetered=netwo
         if fingerprint(ticket, images) != record.get("approved"):
             record.update(state="saved", notice="The saved copy changed. Review it again before delivery.")
             store.write(record)
+            pending(store)
             return record["notice"]
 
         def attempt():
@@ -239,6 +265,8 @@ def deliver(store, ticket_id, *, metered=False, connect=adapter, unmetered=netwo
         else:
             record.update(state="sent", issue=number, notice="Received")
         store.write(record)
+        if record["state"] == "sent":
+            pending(store)
         return record["notice"]
 
 

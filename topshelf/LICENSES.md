@@ -1,6 +1,14 @@
 # Top Shelf — licenses
 
-All code in `topshelf/` is HyprBro's own (MIT). No third-party code or assets are copied in.
+Top Shelf uses the project's MIT license except where a file carries its own notice.
+
+The [controller loader](controller/hid-layout.c), [HID header](controller/bpf/hid_bpf_min.h),
+[USB program](controller/bpf/1d6b-0bb0-usb.bpf.c) and
+[Bluetooth program](controller/bpf/1d6b-0bb0-bt.bpf.c) carry the `GPL-2.0` identifier.
+The same [GNU General Public License, version 2](controller/COPYING) covers their
+compiled files in `controller/prebuilt/` and `controller/bpf/prebuilt/`.
+The [controller build rules](controller/Makefile) and [BPF build rules](controller/bpf/Makefile)
+are included with the sources.
 
 | Thing | Use | License |
 |---|---|---|

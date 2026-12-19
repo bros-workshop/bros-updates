@@ -35,8 +35,26 @@ services() { # the user units of installed components that run from the release
         jq -r '.services[]? // empty' "$d/component.json" 2>/dev/null || true
     done < <(bro_components)
 }
+refresh_voice() {
+    # These listeners are opt-in. Declaring them as required desktop services
+    # would start them on repair. The staging hook cannot refresh them before
+    # release/current points at the new code.
+    local unit
+    local -a active=()
+    bro_live_ok && ! bro_dry_run && [[ ${HYPRBRO_NO_SYSTEMCTL:-0} != 1 ]] || return 0
+    bro_installed bigbro && ! bro_held bigbro || return 0
+    for unit in bros-hey-bro.service bros-t3-aloud.service; do
+        if systemctl --user is-active --quiet "$unit"; then active+=("$unit"); fi
+    done
+    (( ${#active[@]} )) || return 0
+    # try-restart also respects someone turning the service off after the check.
+    if ! systemctl --user daemon-reload || ! systemctl --user try-restart "${active[@]}"; then
+        bro_warn "Big Bro could not refresh voice services. Sign out and back in to update them."
+    fi
+}
 restart_services() {
     local u=()
+    refresh_voice
     mapfile -t u < <(services)
     [ ${#u[@]} -gt 0 ] || return 0
     if [ "${HYPRBRO_NO_SYSTEMCTL:-0}" = 1 ] || [ "${HYPRBRO_NO_LIVE:-0}" = 1 ]; then say "  (would restart: ${u[*]})"; return 0; fi
@@ -148,6 +166,7 @@ case "$cmd" in
                         /usr/bin/python3 -IB "$rel/$id/core/lib/update.py" activate-legacy-components --resume-only ||
                         printf '%s\n' 'BrOS updated. Setup for the returning desktop components will retry during the next update.'
                 fi
+                refresh_voice
                 if [ "${HYPRBRO_UPDATE_COMPONENT_CONTROLLER:-}" != 1 ]; then
                     # A legacy controller still owns the transaction. Report runtime
                     # problems while letting it save the release and finish the root handoff.

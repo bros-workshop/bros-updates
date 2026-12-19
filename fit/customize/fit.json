@@ -1,5 +1,5 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "fit",
   "title": "Cursor",
   "subtitle": "Pointer look, size and primary mouse button",
@@ -31,7 +31,7 @@
         {
           "key": "look",
           "label": "Cursor look",
-          "help": "shows at once in every app and is remembered for every deck (until you pick Each deck's own)",
+          "help": "Use this look wherever a Deck has no saved cursor choice.",
           "type": "choice",
           "layout": "tiles",
           "default": "rainbow",
@@ -54,7 +54,7 @@
             },
             {
               "value": "deck",
-              "label": "Deck",
+              "label": "Deck colors",
               "help": "your deck's two accents flow across the facets",
               "preview": {
                 "image": "{root}/fit/customize/previews/cursor-deck.jpg",
@@ -126,19 +126,55 @@
             },
             {
               "value": "deck-default",
-              "label": "Each deck's own",
+              "label": "Follow Deck",
               "help": "let every deck bring its pairing (golden-era rainbow, hackerman phosphor, hellfire brimstone…)",
               "preview": {
                 "image": "{root}/fit/customize/previews/cursor-pairings.webp"
               }
             }
-          ]
+          ],
+          "scope": "all-decks",
+          "unset": [
+            "bro",
+            "cursor",
+            "set",
+            "deck-default"
+          ],
+          "unset_label": "Clear shared choice"
         }
       ]
     },
     {
       "title": "Size and stance",
       "options": [
+        {
+          "key": "pointer",
+          "label": "Main pointer",
+          "help": "Click with the arrow tip or the tip of the index finger next to the thumb. Your cursor look and mouse effect stay the same.",
+          "type": "choice",
+          "default": "arrow",
+          "set": ["bro", "cursor", "pointer", "{value}"],
+          "unset": ["bro", "cursor", "pointer", "reset"],
+          "scope": "all-decks",
+          "choices": [
+            {
+              "value": "arrow",
+              "label": "Arrow",
+              "help": "Click with the arrow tip.",
+              "preview": {
+                "image": "{root}/fit/customize/previews/pointer-arrow.png"
+              }
+            },
+            {
+              "value": "hand",
+              "label": "Open hand",
+              "help": "Links still show a pointing finger.",
+              "preview": {
+                "image": "{root}/fit/customize/previews/pointer-hand.png"
+              }
+            }
+          ]
+        },
         {
           "key": "size",
           "label": "Size",
@@ -188,7 +224,16 @@
                 "image": "{root}/fit/customize/previews/size-96.webp"
               }
             }
-          ]
+          ],
+          "scope": "all-decks",
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "cursor.size",
+            "--all"
+          ],
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "stance",
@@ -220,7 +265,16 @@
                 "image": "{root}/fit/customize/previews/stance-goofy.jpg"
               }
             }
-          ]
+          ],
+          "scope": "all-decks",
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "cursor.stance",
+            "--all"
+          ],
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "buttons",
@@ -260,7 +314,10 @@
             "unset",
             "cursor.buttons",
             "--all"
-          ]
+          ],
+          "scope": "all-decks",
+          "first_run": true,
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "animation",
@@ -271,7 +328,7 @@
           "welcome_pick": false,
           "set": [
             "bro",
-            "fit",
+            "style",
             "set",
             "cursor.animation",
             "{value}"
@@ -301,7 +358,16 @@
                 "loop": "{root}/fit/customize/previews/motion-still.webp"
               }
             }
-          ]
+          ],
+          "scope": "all-decks",
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "cursor.animation",
+            "--all"
+          ],
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "lean",
@@ -327,7 +393,9 @@
               "{output}"
             ],
             "stage": "cursor"
-          }
+          },
+          "scope": "all-decks",
+          "unset_label": "Clear shared choice"
         }
       ]
     }

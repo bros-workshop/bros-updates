@@ -4,13 +4,15 @@
   "title": "Updates",
   "icon": "refresh",
   "order": 83,
+  "main_controls": ["update.auto"],
   "store": {
     "get": [
       "bro",
       "update",
       "status",
       "--json"
-    ]
+    ],
+    "reset_from_facts": true
   },
   "sections": [
     {
@@ -19,6 +21,7 @@
         {
           "key": "update.auto",
           "label": "Automatic checks",
+          "brief": "Check daily for signed Stable releases on unmetered connections.",
           "type": "choice",
           "default": "off",
           "choices": [
@@ -43,6 +46,12 @@
             "update",
             "auto",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "update",
+            "auto",
+            "default"
           ]
         },
         {
@@ -56,11 +65,18 @@
             "bro",
             "update",
             "source",
+            "--preference",
             "{value}"
           ],
           "preview": {
             "image": "{root}/core/customize/decisions/source.svg"
-          }
+          },
+          "unset": [
+            "bro",
+            "update",
+            "source",
+            "inherit"
+          ]
         },
         {
           "key": "update.channel",
@@ -90,6 +106,12 @@
                 "image": "{root}/core/customize/decisions/edge.svg"
               }
             }
+          ],
+          "unset": [
+            "bro",
+            "update",
+            "channel",
+            "default"
           ]
         }
       ]

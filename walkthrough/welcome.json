@@ -4,6 +4,15 @@
     "done": {
       "options": [
         {
+          "id": "house",
+          "type": "action",
+          "label": {"bro": "Show me around the house", "plain": "BrOS tour"},
+          "help": "The workspaces, Studio, Toggles, Hardware and which key opens what. About three minutes with practice panels; Esc leaves any time.",
+          "run": ["bro", "tutorial", "house"],
+          "detach": true,
+          "needs": {"command": "tutorial"}
+        },
+        {
           "id": "tutorial",
           "type": "action",
           "label": {"bro": "New to Linux? Learn the ropes", "plain": "Linux tutorial"},

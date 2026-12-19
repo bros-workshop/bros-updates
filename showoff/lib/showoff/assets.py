@@ -1,9 +1,5 @@
-"""Show Off's run-time assets: the files too big for git (clips, the score, its spectrum data).
-
-showoff/assets.manifest is tracked and names every one of them with its size and sha256. The files themselves live
-in ~/.local/share/hyprbro/showoff/ (HYPRBRO_SHOWOFF_ASSETS, an absolute path, overrides). The show checks what it
-is about to use and refuses in one plain line if something is missing or wrong. `pack` writes one reproducible
-archive of exactly the manifest's files for a release; `unpack` verifies it as it installs. Standard library only.
+"""Show Off reads its verified score, spectrum, wordmark and boot film from media/.
+Archive tools remain for compatibility with older release and factory readers.
 
 Manifest format, one file per line, sorted by name; blank lines and lines starting with # are skipped:
 
@@ -463,13 +459,35 @@ def unpack_media(archive) -> None:
                 raise
 
 
+def release(tag: str, directory: str) -> Path:
+    """Prepare the publisher's --assets directory. The release tool uploads at cut time."""
+    if not re.fullmatch(r"v20[0-9]{2}\.(1[0-2]|[1-9])\.(0|[1-9][0-9]{0,5})", tag):
+        raise Bad("expected a release tag such as v2026.12.0")
+    pin = env.COMP_DIR / "assets.release"
+    with tempfile.TemporaryDirectory(dir=directory) as work:
+        archive = Path(work) / "showoff.tar"
+        digest = pack(env.COMP_DIR / "media", archive)
+        target = Path(directory) / f"showoff-assets-{digest[:12]}.tar"
+        url = f"https://github.com/bros-workshop/bros-updates/releases/download/{tag}/{target.name}"
+        line = f"{digest}  {archive.stat().st_size}  {url}\n"
+        archive.replace(target)
+    fd, temp = _temp_beside(pin)
+    try:
+        with os.fdopen(fd, "w") as out:
+            os.fchmod(out.fileno(), 0o644)
+            out.write("# Compatibility attachment for older update readers.\n# sha256  bytes  URL\n" + line)
+        temp.replace(pin)
+    finally:
+        temp.unlink(missing_ok=True)
+    return target
+
+
 USAGE = """\
 usage: showoff-assets manifest SRC_DIR       rewrite showoff/assets.manifest from the files in SRC_DIR
        showoff-assets pack SRC_DIR ARCHIVE   one reproducible archive of exactly the manifest's files
        showoff-assets unpack ARCHIVE [DEST]  verify an archive and install it
        showoff-assets check [DEST]           say "ok", or what is missing or wrong
-       showoff-assets fetch [quiet]          if the files are missing or wrong, download the archive pinned in
-                                             showoff/assets.release and install it (one line if it cannot)"""
+       showoff-assets release TAG DIR        pack and pin the compatibility attachment before signing"""
 
 
 def main(argv: list[str]) -> int:
@@ -477,18 +495,17 @@ def main(argv: list[str]) -> int:
         print(USAGE)
         return 0
     verb, rest = (argv[0], argv[1:]) if argv else ("", [])
-    counts = {"manifest": (1,), "pack": (2,), "unpack": (1, 2), "unpack-media": (1,), "check": (0, 1), "fetch": (0, 1)}
-    if verb not in counts or len(rest) not in counts[verb] or not all(rest) or (verb == "fetch" and rest not in ([], ["quiet"])):
+    counts = {"manifest": (1,), "pack": (2,), "unpack": (1, 2), "unpack-media": (1,), "check": (0, 1), "release": (2,)}
+    if verb not in counts or len(rest) not in counts[verb] or not all(rest):
         print(USAGE, file=sys.stderr)
         return 64
-    if verb == "fetch":
-        from . import fetch
-        return 1 if fetch.ensure(quiet=bool(rest)) == "later" else 0
     try:
         if verb == "manifest":
             write_manifest(rest[0], MANIFEST)
             listed = manifest()
             print(f"{MANIFEST}: {len(listed)} files, {sum(s for s, _ in listed.values())} bytes")
+        elif verb == "release":
+            print(release(*rest))
         elif verb == "pack":
             digest = pack(rest[0], rest[1])
             print(f"{digest}  {os.path.getsize(rest[1])}  {rest[1]}")
@@ -499,7 +516,8 @@ def main(argv: list[str]) -> int:
             unpack(rest[0], dest)
             print(f"installed {len(manifest())} files into {dest}")
         else:
-            problems = check(base=rest[0] if rest else None)
+            from .live import assets_root
+            problems = check(base=rest[0] if rest else assets_root())
             if problems:
                 print("\n".join(problems))
                 return 1

@@ -2,7 +2,7 @@
 Description=Retry reviewed BrOS support tickets on unmetered connections
 
 [Timer]
-OnStartupSec=2min
+OnActiveSec=2min
 OnUnitInactiveSec=5min
 
 [Install]

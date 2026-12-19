@@ -22,7 +22,7 @@ _local_cache = {}
 _local_pending = {}
 
 
-def local_values(name, read):
+def local_values(name, read, *, timeout=0.035):
     """Bound local filesystem discovery and reuse the result throughout one lookup."""
     from time import monotonic
     old = _local_cache.get(name)
@@ -43,7 +43,7 @@ def local_values(name, read):
         reply = _local_pending[name] = Queue(maxsize=1)
         Thread(target=collect, daemon=True).start()
     try:
-        result, error = reply.get(timeout=0.035 if started else 0)
+        result, error = reply.get(timeout=timeout if started else 0)
         del _local_pending[name]
     except Empty:
         result, error = [], TimeoutError()
@@ -228,7 +228,7 @@ def things():
             if it.get("hidden"):
                 continue
             if len(it["path"].split()) == 1:
-                name = env.products.DESKTOP_PET.lower() if it["path"] == "bruddy" else it["path"]
+                name = env.products.DESKTOP_PET.lower() if it["path"] == env.products.PET_COMMAND else it["path"]
                 out.append((name, it.get("summary", "")))
         elif it["kind"] in ("concept", "component"):
             name = it["title"].lower() if it["id"] in ("component:bruddy", "concept:lil-bro") else it["id"].split(":", 1)[1]

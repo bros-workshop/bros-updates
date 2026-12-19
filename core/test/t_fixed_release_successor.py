@@ -79,6 +79,11 @@ class Successor(unittest.TestCase):
         pending = self.commit({"sequence": 6, "minimum_base": 4}, "v2026.12.3")
         self.authorize(pending)
 
+    def test_welcome_can_skip_from_december_zero_to_toolkit_generation(self):
+        self.active["authorization"] = self.commit({"sequence": 1}, "v2026.12.0")
+        pending = self.commit({"sequence": 5, "minimum_base": 1}, "v2026.12.3")
+        self.authorize(pending)
+
     def test_refuses_if_installed_base_is_older_than_signed_minimum(self):
         pending = self.commit({"sequence": 6, "minimum_base": 5}, "v2026.12.3")
         with self.assertRaises(ValueError):
@@ -279,7 +284,7 @@ class GenerationDelta(unittest.TestCase):
         self.assertEqual(generation_delta(after, after), ({}, []))
 
     def test_refuses_changes_to_foundation_packages(self):
-        for package in ("linux-cachyos", "linux-cachyos-headers", "limine", "limine-mkinitcpio", "bros-limine",
+        for package in ("linux-cachyos", "linux-cachyos-headers", "limine", "limine-mkinitcpio",
                         "shim-signed", "sbctl", "nvidia-utils", "hyprland", "pacman", "glibc"):
             old, new = {package: ("1-1", "x86_64")}, {package: ("2-1", "x86_64")}
             for action, before, after in (("add", {}, new), ("remove", old, {}), ("upgrade", old, new)):
@@ -287,11 +292,27 @@ class GenerationDelta(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "foundation"):
                         generation_delta(before, after)
 
-    def test_house_compositor_and_loader_swaps_stay_refused_while_gated(self):
+    def test_house_loader_swap_is_the_only_foundation_change(self):
+        stock, house, newer = ("12.11.3-1", "x86_64"), ("12.11.1-2", "x86_64"), ("12.11.1-3", "x86_64")
+        hook = {"limine-snapper-sync": ("1.32.1-1", "x86_64")}
+        self.assertEqual(generation_delta({"limine": stock} | hook, {"bros-limine": house} | hook),
+                         ({"bros-limine": house}, ["limine"]))
+        self.assertEqual(generation_delta({"bros-limine": house}, {"bros-limine": newer}),
+                         ({"bros-limine": newer}, []))
+        for before, after in (({"bros-limine": newer}, {"bros-limine": house}), ({}, {"bros-limine": house}),
+                              ({"bros-limine": house}, {}),
+                              ({"limine": stock}, {"limine": stock, "bros-limine": house}),
+                              ({"bros-limine": house}, {"limine": stock}),
+                              ({"limine": stock, "linux-cachyos": stock}, {"bros-limine": house}),
+                              ({"limine": stock} | hook, {"bros-limine": house, "limine-snapper-sync": newer})):
+            with self.subTest(before=sorted(before), after=sorted(after)):
+                with self.assertRaisesRegex(ValueError, "foundation|downgrade"):
+                    generation_delta(before, after)
+
+    def test_house_compositor_swaps_stay_refused_while_gated(self):
         stock, house = ("0.57.2-2", "x86_64"), ("0.57.2-2.1", "x86_64")
         for before, after in (({"hyprland": stock}, {"bros-halfpipe": house}),
-                              ({}, {"bros-halfpipe": house}), ({"bros-halfpipe": house}, {}),
-                              ({"limine": stock}, {"bros-limine": house})):
+                              ({}, {"bros-halfpipe": house}), ({"bros-halfpipe": house}, {})):
             with self.subTest(before=sorted(before), after=sorted(after)):
                 with self.assertRaisesRegex(ValueError, "foundation"):
                     generation_delta(before, after)

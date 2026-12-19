@@ -75,8 +75,22 @@ def watch(state, config):
         if not pending and any(str(p) in paths or any(str(d) in paths for d in p.parents) for p in files):
             pending = GLib.timeout_add(75, refresh)
 
+    # The same GLib loop can sleep on Linux mount events. No polling,
+    # drive access or backup process until the person has paired a volume.
+    def offer(*_):
+        if (state / "backpack.json").is_file() and env.get("HYPRBRO_NO_LIVE") != "1":
+            try:
+                Gio.Subprocess.new([bro, "backpack", "offer"], Gio.SubprocessFlags.STDOUT_SILENCE |
+                                   Gio.SubprocessFlags.STDERR_SILENCE)
+            except GLib.Error:
+                pass
+        return GLib.SOURCE_CONTINUE
+
     refresh()
-    GLib.MainLoop().run()
+    with open("/proc/self/mountinfo", "rb") as mounts:
+        GLib.io_add_watch(mounts, GLib.PRIORITY_DEFAULT, GLib.IO_PRI, offer)
+        offer()
+        GLib.MainLoop().run()
 
 
 if __name__ == "__main__":

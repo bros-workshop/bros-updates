@@ -75,7 +75,7 @@ def say(words: list[str], yes: bool = False, dry: bool = False) -> int:
     try:
         cat = catalog.load()
         native = env.products.pet_args(words)
-        if native != words and len(native) > 1 and (native[1] in ("-h", "--help") or cat.command("bruddy " + native[1])):
+        if native != words and len(native) > 1 and (native[1] in ("-h", "--help") or cat.command(f"{native[0]} {native[1]}")):
             if dry:
                 import shlex
                 print(shlex.join(["bro", *native]))
@@ -117,6 +117,12 @@ def say(words: list[str], yes: bool = False, dry: bool = False) -> int:
         return rescue.offer(words, sentence=True, preferred=(top.argv, desc))
     p = term.Paint()
     if risk == "careful" and not yes:
+        # Verify a typed request before asking to approve it, even on the
+        # first invocation of the session when completion has no hint yet.
+        if top.argv == ["peace", "windows"]:
+            rc = run_argv(["peace", "--check-windows"])
+            if rc:
+                return rc
         from .stats import ask
         why = top.phrase.summary or ""
         q = f"  {p.accent(canon)}" + (p.dim(f" — {why}") if why else "") + "\n  Run it?"
@@ -135,7 +141,7 @@ def phrasebook(p, theme: str | None = None) -> list[str]:
     out = ["", "  " + p.gradient("the phrasebook", bold=True) + p.dim("  — say it like you'd say it to a friend; "
                                                                    "filler words like “the”, “my”, “please” are fine")]
     by = {}
-    for ph in grammar.phrases(cat):
+    for ph in grammar.offered_phrases(cat):
         by.setdefault(ph.theme, []).append(ph)
     order = [t for t, _i in THEMES] + sorted(set(by) - {t for t, _i in THEMES})
     for th in order:
@@ -192,6 +198,10 @@ def cli_say(argv) -> int:
     if argv[:1] in (["-h"], ["--help"]):
         from .what import _help
         return _help(catalog.load(), "say", term.Paint())
+    # A message can contain punctuation, long sentences and literal CLI flags.
+    # Do not normalize the payload or interpret any part of it as a second command.
+    if len(argv) > 2 and argv[0].lower() == "tell" and argv[1].lower() != "me" and "--dry-run" not in argv:
+        return run_argv(["bigbro", "t3", "tell", " ".join(argv[1:])])
     yes = "--yes" in argv or os.environ.get("BRO_YES") == "1"
     dry = "--dry-run" in argv
     theme = None

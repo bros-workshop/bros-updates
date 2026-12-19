@@ -1,0 +1,250 @@
+format = 1
+component = "mixer"
+title = "Mixer"
+group = "system"
+summary = "how loud each app is, and where it plays"
+headline = "Every app, its own volume."
+body = """The mixer lists every app that makes sound, with its own volume that no other app and not the master volume can change. You can move an app to a different speaker or headset, and it keeps using it next time. Add "for an hour" to a move and it puts itself back when the time is up.
+
+Say `bro mixer` to see everything, or just say what you want: `bro set firefox to 80 percent`, `bro move discord to my headset`, `bro put my sound back`."""
+names = ["audio", "volume mixer", "sound mixer", "volume", "headset", "speakers"]
+tips = ["`bro move discord to my headset for an hour` puts Discord back by itself when the hour is up.", "Apps remember their volume and where they play, even after they close."]
+status = "live"
+
+[[command]]
+path = "mixer"
+summary = "see every app's volume and where it plays"
+body = "Shows your outputs and microphones, the apps that are playing (or remembered), and any temporary moves. Add a sentence to change something: `bro mixer move discord to my headset`."
+default = "state"
+safety = "read"
+validate = { kind = "argparse", lib = "mixer", module = "mixer" }
+
+[[command]]
+path = "mixer state"
+summary = "show devices, apps, defaults and temporary moves"
+flags = [{ name = "--json", summary = "machine-readable, for panels" }]
+safety = "read"
+
+[[command]]
+path = "mixer route"
+summary = "where one app plays now and will play next"
+args = [{ name = "APP", summary = "the app, such as discord" }]
+flags = [{ name = "--json", summary = "machine-readable" }, { name = "--recording", summary = "the app's microphone side" }]
+safety = "read"
+
+[[command]]
+path = "mixer level"
+summary = "how loud one app is"
+args = [{ name = "APP", summary = "the app, such as firefox" }]
+flags = [{ name = "--json", summary = "machine-readable" }, { name = "--recording", summary = "the app's microphone side" }]
+safety = "read"
+
+[[command]]
+path = "mixer default"
+summary = "make a device the default output or microphone"
+usage = "bro mixer default output|input DEVICE"
+args = [{ name = "WORDS", repeat = true, summary = "output or input, then the device: headset, speakers, hdmi or part of a name" }]
+flags = [{ name = "--json", summary = "machine-readable" }]
+safety = "changes"
+
+[[command]]
+path = "mixer volume"
+summary = "set a device's volume (0 to 150, or up or down)"
+usage = "bro mixer volume DEVICE LEVEL"
+args = [{ name = "WORDS", repeat = true, summary = "the device (headset, speakers, mic, or default), then 0 to 150, or up or down (10 points)" }]
+flags = [{ name = "--json", summary = "machine-readable" }]
+safety = "changes"
+
+[[command]]
+path = "mixer microphone"
+summary = "turn the microphone on or off for every app"
+args = [{ name = "STATE", summary = "on, off or sync" }]
+flags = [{ name = "--json", summary = "machine-readable" }, { name = "--previous", summary = "previous input state and serial", value = "SERIAL" }]
+safety = "changes"
+
+[[command]]
+path = "mixer mute"
+summary = "mute or unmute a device"
+usage = "bro mixer mute DEVICE on|off|toggle"
+args = [{ name = "WORDS", repeat = true, summary = "the device (headset, speakers, microphone, or default), then on, off or toggle" }]
+flags = [{ name = "--json", summary = "machine-readable" }]
+safety = "changes"
+
+[[command]]
+path = "mixer app-volume"
+summary = "set one app's volume"
+usage = "bro mixer app-volume APP LEVEL"
+args = [{ name = "WORDS", repeat = true, summary = "the app (such as firefox), then 0 to 150, or up or down (10 points)" }]
+flags = [{ name = "--json", summary = "machine-readable" }, { name = "--recording", summary = "the app's microphone side" }]
+safety = "changes"
+hidden = true
+
+[[command]]
+path = "mixer app-mute"
+summary = "mute or unmute one app"
+usage = "bro mixer app-mute APP on|off|toggle"
+args = [{ name = "WORDS", repeat = true, summary = "the app (such as discord), then on, off or toggle" }]
+flags = [{ name = "--json", summary = "machine-readable" }, { name = "--recording", summary = "the app's microphone side" }]
+safety = "changes"
+hidden = true
+
+[[command]]
+path = "mixer move"
+summary = "move an app to a device, or let it follow the default"
+usage = "bro mixer move APP DEVICE [for DURATION]"
+args = [{ name = "WORDS", repeat = true, summary = "the app, then the device (headset, speakers, hdmi, part of a name, or default), then optionally: for 2 hours" }]
+flags = [{ name = "--json", summary = "machine-readable" }, { name = "--recording", summary = "move the app's microphone instead" }]
+examples = [["bro mixer move discord to my headset", "Discord plays on the headset, and keeps using it"], ["bro mixer move discord headset for an hour", "and goes back by itself in an hour"]]
+safety = "changes"
+
+[[command]]
+path = "mixer back"
+summary = "end temporary moves now"
+args = [{ name = "WHICH", optional = true, summary = "an app, a move's id, or all" }]
+flags = [{ name = "--json", summary = "machine-readable" }]
+safety = "changes"
+
+[[command]]
+path = "mixer overrides"
+summary = "list temporary moves and when they end"
+flags = [{ name = "--json", summary = "machine-readable" }]
+safety = "read"
+
+[[command]]
+path = "mixer expire"
+summary = "the timer's way of ending one temporary move"
+args = [{ name = "ID", summary = "the move's id" }]
+flags = [{ name = "--json", summary = "machine-readable" }]
+safety = "changes"
+hidden = true
+
+[[command]]
+path = "mixer reconcile"
+summary = "at login, re-arm or finish temporary moves"
+flags = [{ name = "--json", summary = "machine-readable" }]
+safety = "changes"
+hidden = true
+
+[[concept]]
+id = "mixer-moves"
+title = "Moving an app"
+names = ["temporary move", "audio override", "route an app"]
+summary = "send one app's sound somewhere else, for good or for a while"
+headline = "One app, one speaker."
+body = """Moving an app changes only that app: other apps and the default stay as they are. The app keeps using the new device next time, even after it closes.
+
+Add a time ("for an hour", "for 90 minutes") and it goes back by itself. If you move it again yourself in the meantime, your newer choice wins and nothing gets undone behind your back. If you restart your computer, the timer is picked up again at login."""
+try = [["bro move discord to my headset for an hour", "put Discord on the headset for an hour"], ["bro put my sound back", "end it now"]]
+see = ["bro mixer move", "bro mixer back"]
+
+# ---- sentences
+
+[[phrase]]
+say = ["move {app} to {text}", "put {app} on {text}", "play {app} through {text}", "switch {app} to {text}"]
+run = "mixer move {app} {text}"
+theme = "the machine"
+summary = "play one app on a different device, and keep doing so"
+
+[[phrase]]
+say = ["move {app} to {text} for {duration}", "put {app} on {text} for {duration}", "use {text} for {app} for {duration}"]
+run = "mixer move {app} {text} for {duration}"
+theme = "the machine"
+summary = "the same, until the time is up"
+
+[[phrase]]
+say = ["put my sound back", "end the audio override", "undo the timed move", "move my sound back"]
+run = "mixer back"
+theme = "the machine"
+summary = "end temporary moves now"
+
+[[phrase]]
+say = ["let {app} follow the default", "make {app} follow the default", "put {app} back on the default"]
+run = "mixer move {app} default"
+theme = "the machine"
+summary = "an app follows the system default again"
+
+[[phrase]]
+say = ["turn my microphone off", "mute my mic|microphone"]
+run = "mixer microphone off"
+theme = "the machine"
+
+[[phrase]]
+say = ["turn my microphone on", "unmute my mic|microphone"]
+run = "mixer microphone on"
+theme = "the machine"
+
+[[phrase]]
+say = ["mute {app}"]
+run = "mixer app-mute {app} on"
+theme = "the machine"
+summary = "silence one app"
+
+[[phrase]]
+say = ["unmute {app}"]
+run = "mixer app-mute {app} off"
+theme = "the machine"
+
+[[phrase]]
+say = ["set {app} to {number} percent", "put {app} at {number} percent", "set {app} to {number}", "{app} to {number}"]
+run = "mixer app-volume {app} {number}"
+theme = "the machine"
+summary = "one app's own volume"
+
+[[phrase]]
+say = ["turn {app} down", "{app} down (a bit)", "quieter {app}", "lower {app}"]
+run = "mixer app-volume {app} down"
+theme = "the machine"
+summary = "one app, 10 points quieter"
+
+[[phrase]]
+say = ["turn {app} up", "{app} up (a bit)", "louder {app}", "raise {app}"]
+run = "mixer app-volume {app} up"
+theme = "the machine"
+summary = "one app, 10 points louder"
+
+[[phrase]]
+say = ["how loud is {app}", "what volume is {app} at"]
+run = "mixer level {app}"
+theme = "the machine"
+
+[[phrase]]
+say = ["make {text} the default output", "use {text} for everything"]
+run = "mixer default output {text}"
+theme = "the machine"
+summary = "everything that follows the default plays here"
+
+[[phrase]]
+say = ["use {text} as my microphone", "make {text} the default microphone"]
+run = "mixer default input {text}"
+theme = "the machine"
+
+[[phrase]]
+say = ["where is {app} playing"]
+run = "mixer route {app}"
+theme = "the machine"
+
+[[phrase]]
+say = ["what is my audio doing", "show the mixer"]
+run = "mixer state"
+theme = "the machine"
+
+[[phrase]]
+say = ["what moves are active", "show my temporary moves"]
+run = "mixer overrides"
+theme = "the machine"
+
+[[phrase]]
+say = ["set the volume to {number}"]
+run = "mixer volume default {number}"
+theme = "the machine"
+summary = "the master volume of the default output"
+
+[[phrase]]
+say = ["mute the sound"]
+run = "mixer mute default on"
+theme = "the machine"
+
+[[phrase]]
+say = ["unmute the sound"]
+run = "mixer mute default off"
+theme = "the machine"

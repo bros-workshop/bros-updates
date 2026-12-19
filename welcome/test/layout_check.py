@@ -60,6 +60,31 @@ def problems(d: dict, avoid: list[dict] | None = None) -> list[str]:
     return out
 
 
+def tour_pixels(d, frame):
+    """The first-login marker must agree with a capture of the actual output.
+
+    A delegate with an entrance delay can report both rectangles even when
+    the user's frame contains only the glass card. Check each title's ink.
+    """
+    from PIL import Image, ImageStat
+
+    titles = [label for label in d["labels"] if label["kind"] == "tour"]
+    if d["chapter"] != "hello" or sorted(label["text"] for label in titles) != ["Full", "Quick"]:
+        return ["expected both first-login routes on the Welcome card"]
+    failures = []
+    with Image.open(frame) as photo:
+        sx, sy = photo.width / d["screen"]["w"], photo.height / d["screen"]["h"]
+        for label in titles:
+            r = label["rect"]
+            region = photo.crop((round(r["x"] * sx), round(r["y"] * sy),
+                                 round((r["x"] + r["w"]) * sx), round((r["y"] + r["h"]) * sy)))
+            # Golden Era's empty glass varies by under 5 gray levels here.
+            # Both lit and unselected route labels vary by more than 60.
+            if not region.width or not region.height or ImageStat.Stat(region.convert("L")).stddev[0] < 24:
+                failures.append(f"{frame}: {label['text']} has a layout box but no legible title")
+    return failures
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("snapshot", nargs="?", default="-")
@@ -68,6 +93,7 @@ def main() -> int:
     ap.add_argument("--expect-chapter")
     ap.add_argument("--expect-page", type=int)
     ap.add_argument("--expect-pages", type=int)
+    ap.add_argument("--tour-frame", help="verify the Quick and Full titles in this matching Golden Era screenshot")
     a = ap.parse_args()
     d = json.load(sys.stdin if a.snapshot == "-" else open(a.snapshot))
     if a.ready_pages is not None:
@@ -82,6 +108,8 @@ def main() -> int:
         x, y, w, h = (float(v) for v in s.split(","))
         avoid.append({"x": x, "y": y, "w": w, "h": h})
     probs = problems(d, avoid)
+    if a.tour_frame:
+        probs.extend(tour_pixels(d, a.tour_frame))
     if a.expect_chapter is not None:
         if (d["chapter"], d["page"], d["pages"]) != (a.expect_chapter, a.expect_page, a.expect_pages):
             probs.append(f"expected {a.expect_chapter} page index {a.expect_page} of {a.expect_pages} pages, "

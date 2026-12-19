@@ -1,0 +1,119 @@
+format = 1
+component = "pad"
+title = "Pad"
+group = "system"
+summary = "write on lined paper and keep your notes on this computer"
+body = "Flip between pages, get torn pages back from Torn or save a page as plain text. A new pad keeps your old ones under the pad number."
+names = ["notes", "scratchpad", "notepad"]
+status = "live"
+
+[[command]]
+path = "pad"
+summary = "open the pad where you left off"
+body = "Type right away. Your notes stay on this computer as you write. Open Torn to restore a page or Save text to choose where to put a plain text copy."
+safety = "read"
+validate = { kind="source", files=["pad/app.py"], subs="py:ACTIONS" }
+
+[[command]]
+path = "pad open"
+summary = "open a plain text file on a separate sheet"
+body = "Choose a local text file up to 1 MiB. Save or Ctrl+S writes changes back to the file. Save a copy keeps the original."
+args = [{ name = "FILE", optional = true, summary = "local text file" }]
+safety = "read"
+say = ["open a text file", "open a file in the pad"]
+theme = "apps"
+
+[[command]]
+path = "pad page"
+summary = "add a blank page"
+safety = "changes"
+
+[[command]]
+path = "pad fresh"
+summary = "start another pad and keep the old one"
+safety = "changes"
+
+[[command]]
+path = "pad previous"
+summary = "flip back a page"
+safety = "changes"
+
+[[command]]
+path = "pad next"
+summary = "flip forward a page"
+safety = "changes"
+
+[[command]]
+path = "pad tear"
+summary = "move this page to Torn"
+safety = "changes"
+
+[[command]]
+path = "pad torn"
+summary = "see torn pages from this pad"
+safety = "read"
+
+[[command]]
+path = "pad restore"
+summary = "put the last torn page back"
+safety = "changes"
+
+[[command]]
+path = "pad pads"
+summary = "choose a pad to reopen"
+safety = "read"
+
+[[command]]
+path = "pad save"
+summary = "choose where to save a text copy of this page"
+safety = "changes"
+
+[[phrase]]
+say = ["open the pad", "open scratchpad", "open the scratch pad", "open notepad", "show my pad"]
+run = "pad"
+theme = "apps"
+
+[[phrase]]
+say = ["new pad page", "new page", "add a page to my pad"]
+run = "pad page"
+theme = "apps"
+
+[[phrase]]
+say = ["new pad", "start a new pad", "start fresh on my pad"]
+run = "pad fresh"
+theme = "apps"
+
+[[phrase]]
+say = ["previous pad page", "flip back a page", "previous page"]
+run = "pad previous"
+theme = "apps"
+
+[[phrase]]
+say = ["next pad page", "flip forward a page", "next page"]
+run = "pad next"
+theme = "apps"
+
+[[phrase]]
+say = ["tear off this page", "tear off a pad page", "tear this page off", "tear off page"]
+run = "pad tear"
+theme = "apps"
+
+[[phrase]]
+say = ["show torn pages", "show torn pad pages"]
+run = "pad torn"
+theme = "apps"
+
+[[phrase]]
+say = ["restore last page", "undo tear", "restore torn page"]
+run = "pad restore"
+theme = "apps"
+
+[[phrase]]
+say = ["show my pads", "choose a pad", "switch pads"]
+run = "pad pads"
+theme = "apps"
+
+[[phrase]]
+say = ["save pad page", "save this page as text", "save my pad page as text"]
+run = "pad save"
+theme = "apps"

@@ -207,6 +207,8 @@ class PolicyTests(unittest.TestCase):
         watch.locked = False
         watch.player = None
         watch.watchdog = None
+        watch.foley_policy = watch.wheel_fd = watch.wheel_writer = None
+        watch.foley_cue = watch.wheel = None
         watch.ac = False
         watch.battery = {"Type": 2, "IsPresent": True, "Percentage": 16}
         with patch.object(watch, "play") as play:
@@ -230,6 +232,8 @@ class PolicyTests(unittest.TestCase):
         watch = Watcher.__new__(Watcher)
         watch.player = None
         watch.watchdog = None
+        watch.foley_policy = watch.wheel_fd = watch.wheel_writer = None
+        watch.foley_cue = watch.wheel = None
         watch.cooldown = 0
         set_value("pack", "glass")
         watch.settings = PlaybackSettings()
@@ -288,6 +292,8 @@ class AuditionTests(unittest.TestCase):
                 preview(load(), "lock", None)
             self.assertNotIn("\n", str(caught.exception))
 
+        reason("could not check output")
+        self.stub("wpctl", "echo 'Volume: 0.40'")
         reason("pw-play is missing")
         self.stub("pw-play", "echo 'noise' >&2; echo 'error: host is down' >&2; exit 1")
         reason("the sample could not play: error: host is down")
@@ -295,6 +301,12 @@ class AuditionTests(unittest.TestCase):
         reason("sound output is muted")
         self.stub("wpctl", "echo 'Volume: 0.00'")
         reason("system volume is at zero")
+        for level in ("0", "0.0", "0.000"):
+            self.stub("wpctl", f"echo 'Volume: {level}'")
+            reason("system volume is at zero")
+        for level in ("", "NaN", "-1", "0.5 unknown"):
+            self.stub("wpctl", f"echo 'Volume: {level}'")
+            reason("could not read output")
         self.stub("wpctl", "exit 3")
         reason("no sound output")
         set_value("volume", "0")

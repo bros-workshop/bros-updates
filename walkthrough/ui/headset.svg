@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 192" width="512" height="384">
+ <defs>
+  <linearGradient id="edge" x1=".3" y1="0" x2=".65" y2="1">
+   <stop stop-color="#edffff"/><stop offset=".32" stop-color="#51fff1"/><stop offset=".68" stop-color="#409aff"/><stop offset="1" stop-color="#cf84ff"/>
+  </linearGradient>
+  <linearGradient id="steel" x1=".1" y1="0" x2=".9" y2="1">
+   <stop stop-color="#5cf8fc"/><stop offset=".4" stop-color="#206c92"/><stop offset=".62" stop-color="#143154"/><stop offset="1" stop-color="#403c80"/>
+  </linearGradient>
+  <radialGradient id="light"><stop stop-color="#56f6ff" stop-opacity=".45"/><stop offset="1" stop-color="#14224f" stop-opacity="0"/></radialGradient>
+ </defs>
+ <ellipse cx="130" cy="96" rx="124" ry="96" fill="url(#light)"/>
+ <g stroke-linejoin="round" stroke="#040e26" stroke-width="3" fill="url(#steel)" transform="rotate(-12 128 96)">
+  <path d="M49 107L47 73 58 44 81 21 111 10 143 11 173 23 194 47 204 79 202 109 179 106 177 73 165 52 142 38 114 34 88 43 74 61 68 85 70 104Z" stroke="url(#edge)" stroke-width="4"/>
+  <path d="M58 83L63 56 82 32 112 20 144 22 168 32 187 53 194 88 184 86 176 63 158 45 137 34 113 33 91 41 74 59 68 85Z" fill="#0a142e"/>
+  <path d="M70 41L86 25 112 15 139 16 157 22 115 20Z" fill="#e4ffff" stroke="none"/>
+  <path d="M52 99L61 86 79 83 98 91 104 140 90 157 67 155 53 142Z" stroke="url(#edge)"/>
+  <path d="M73 95L85 86 99 91 109 137 97 151 86 150Z" fill="#091632"/>
+  <path d="M53 102L64 98 73 142 65 143Z" fill="#66faff"/>
+  <path d="M154 85L175 81 194 94 185 150 165 159 142 149 138 133 144 99Z" fill="#0d1934" stroke="#6081dc"/>
+  <path d="M180 87L201 93 211 107 204 146 188 162 166 157 155 143 162 101Z" stroke="url(#edge)"/>
+  <path d="M185 95L202 100 207 109 200 144 188 155 174 151 166 140 173 105Z" fill="#0d2045" stroke="#80eaff" stroke-width="1.6"/>
+  <path d="M188 103L200 109 195 137 184 145 174 138 179 113Z" stroke="url(#edge)" stroke-width="2"/>
+  <path d="M176 125L180 113 189 105 198 110Z" fill="#76e7ff" stroke="none"/>
+  <path d="M171 143L152 165 117 170 106 163" fill="none" stroke-width="9"/>
+  <path d="M171 143L152 165 117 170 106 163" fill="none" stroke="url(#edge)" stroke-width="3"/>
+  <path d="M93 159L101 155 116 161 117 170 110 174 94 168Z" stroke="#bc9aff" stroke-width="2"/>
+ </g>
+</svg>

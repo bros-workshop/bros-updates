@@ -84,6 +84,8 @@ $(BUILD)/prod/proto-%.o: $(BUILD)/proto/%-protocol.c $(PROTO_H)
 $(BUILD)/test/proto-%.o: $(BUILD)/proto/%-protocol.c $(PROTO_H)
 	$(call compile_object)
 
+$(BUILD)/prod/rendertest.o $(BUILD)/test/rendertest.o: ../showoff/tools/film_frame.h
+
 $(BUILD)/prod/%.o: src/%.c $(HEADERS)
 	$(call compile_object)
 $(BUILD)/test/%.o: src/%.c $(HEADERS)
@@ -121,10 +123,10 @@ $(BUILD)/test/glint_privacy: test/glint_privacy.c $(filter-out $(BUILD)/test/mai
 # Drive the real resume IPC through a private logind and step the tally's wall clock.
 RESUME_OBJ := $(filter-out $(BUILD)/test/main.o $(BUILD)/test/locker.o,$(TEST_OBJ)) $(BUILD)/test/main-lib.o
 $(BUILD)/test/resume: test/resume.c src/locker.c $(RESUME_OBJ) $(HEADERS)
-	$(CC) $(CFLAGS) $(BASE_CFLAGS) -DBOUNCER_TEST_BUILD=1 $(LDFLAGS) -Wl,--wrap=time \
+	$(CC) $(CFLAGS) $(BASE_CFLAGS) -DBOUNCER_TEST_BUILD=1 $(LDFLAGS) -Wl,--wrap=time,--wrap=fstat \
 		-o $@ test/resume.c $(RESUME_OBJ) $(LDLIBS)
-resume-test: $(BUILD)/test/resume $(BUILD)/bouncer-test $(BUILD)/test/fakelogind
-	dbus-run-session -- python3 -I test/resume.py $(BUILD)/test/fakelogind $(BUILD)/bouncer-test $(BUILD)/test/resume
+resume-test: $(BUILD)/bouncer $(BUILD)/test/resume $(BUILD)/bouncer-test $(BUILD)/test/fakelogind
+	dbus-run-session -- python3 -I test/resume.py $(BUILD)/test/fakelogind $(BUILD)/bouncer-test $(BUILD)/test/resume $(BUILD)/bouncer
 
 # LockedHint must reach logind even when the locker exits at once (private D-Bus, no compositor)
 $(BUILD)/test/hint: test/hint.c src/hint.h
@@ -149,6 +151,7 @@ check: $(BUILD)/bouncer
 	@! grep -q -a '$(TEST_MARKER)' $(BUILD)/bouncer || { echo "FAIL: production binary contains test code"; exit 1; }
 	@! nm -C $(BUILD)/bouncer 2>/dev/null | grep -q 'auth_test_' || { echo "FAIL: test symbols in production binary"; exit 1; }
 	@echo "ok: production binary has no test auth"
+	@! grep -q -a -iE '(Ctrl|Control) ?\+ ?Enter' $(BUILD)/bouncer || { echo "FAIL: the lock screen must not show a Ctrl+Enter hint"; exit 1; }
 	@command -v shellcheck >/dev/null && shellcheck -x bin/bro-lock hooks/* test/*.sh || true
 	@for l in hypr/*.lua; do luac5.5 -p "$$l" 2>/dev/null || luac -p "$$l"; done && echo "ok: lua fragments compile"
 

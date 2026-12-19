@@ -2,7 +2,10 @@
 import argparse
 import socket
 
-from model import Event, LEVELS, PACKET_LIMIT, socket_path
+if __package__:
+    from .model import Event, LEVELS, PACKET_LIMIT, socket_path
+else:
+    from model import Event, LEVELS, PACKET_LIMIT, socket_path
 
 
 def deliver(event):

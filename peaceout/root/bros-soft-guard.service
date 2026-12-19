@@ -1,0 +1,17 @@
+# BrOS soft restart
+[Unit]
+Description=Check that BrOS draws a fresh sign-in screen after Soft Reset
+DefaultDependencies=no
+IgnoreOnIsolate=yes
+SurviveFinalKillSignal=yes
+After=basic.target
+Conflicts=reboot.target kexec.target poweroff.target halt.target
+Before=shutdown.target
+FailureAction=reboot
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/python3 -IB /usr/lib/hyprbro/soft-restart/soft_restart.py guard
+TimeoutStartSec=10
+TimeoutStopSec=3
+UMask=0077

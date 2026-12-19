@@ -25,7 +25,7 @@ CLIENT_PIDS+=($!)
 # which this test compositor doesn't watch); every later ride applies live. Prime it so the picks below are live.
 wenv "${N[@]}" "$TR/bin/bro" deck ride golden-era >"$OUT/prime.log" 2>&1
 QML="$REPO/welcome/ui/shell.qml"
-wenv "${N[@]}" "$TR/bin/bro" welcome --chapter hello >"$OUT/welcome.log" 2>&1 &
+wenv "${N[@]}" "$TR/bin/bro" welcome --route full --chapter hello >"$OUT/welcome.log" 2>&1 &
 CLIENT_PIDS+=($!)
 ipc() { wenv "${N[@]}" qs -p "$QML" ipc call welcome "$@" 2>>"$OUT/ipc.err"; }
 where() { ipc where; }
@@ -54,6 +54,11 @@ for _ in $(seq 1 120); do [ "$(jq_ "$(where)" 'd["chapter"]')" = hello ] && brea
 w=$(where); [ "$(jq_ "$w" 'd["chapter"]')" = hello ] && ok "Welcome opened on hello" || no "not open: $w"
 film hello 2200
 shot hello
+if ipc measure | python3 -I "$here/layout_check.py" --tour-frame "$OUT/hello.png"; then
+    ok "Quick and Full are painted in their measured positions"
+else
+    no "opening route cards are missing or unreadable"
+fi
 [ "$(jq_ "$(where)" 'd["dontShow"]')" = True ] && ok "hello: \"don't show this again\" starts checked" || no "box state $(jq_ "$(where)" 'd["dontShow"]')"
 ipc guide plain; sleep 1.2; shot hello-plain
 ipc guide lilbro; sleep 1.2
@@ -71,7 +76,7 @@ echo ready >"$AQ/phase"; sleep 3.5; shot apps-steam-ready
 ipc steamSignIn; sleep 2
 [ -e "$AQ/signed-in-window" ] && ok "sign in to Steam now -> app-queue sign-in (Steam's own window; no password in Welcome)" || no "sign-in not handed over"
 grep -qi "pass" "$AQ/calls.log" && no "a password-like word reached the backend" || ok "the backend got no credential: $(tr '\n' ' ' <"$AQ/calls.log")"
-mkdir -p "$SB/.local/share/Steam/config"; printf '"users"\n{\n "1" { "AccountName" "oz" }\n}\n' >"$SB/.local/share/Steam/config/loginusers.vdf"
+mkdir -p "$SB/.local/share/Steam/config"; printf '"users"\n{\n "1" { "AccountName" "demo" }\n}\n' >"$SB/.local/share/Steam/config/loginusers.vdf"
 sleep 3; shot apps-steam-signed-in
 [ "$(jq_ "$(where)" 'd["steam"].get("signed_in")')" = True ] && ok "Steam card: signed in ✓ (read from Steam's own file, yes/no only)" || no "signed_in not seen"
 rm -f "$SB/.local/share/Steam/config/loginusers.vdf"
@@ -106,16 +111,17 @@ ipc go moves; sleep 3
 step() { jq_ "$(where)" 'd["move"]'; }
 [ "$(step)" = flames ] && ok "moves start at: flick it into the flames" || no "first move $(step)"
 film moves-intro 900
-nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-a)$" })' >/dev/null; sleep 0.4
+nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-lesson)$" })' >/dev/null; sleep 0.4
 nhc dispatch 'hl.dsp.window.close()' >/dev/null; sleep 1.6
 [ "$(step)" = closer ] && ok "closing the sample window passed move 1" || no "after close: $(step)"
 shot moves-2
-for _ in $(seq 1 20); do nhc clients | grep -q bro-welcome-sample-a && break; sleep 0.2; done
-nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-a)$" })' >/dev/null; sleep 0.3
+for _ in $(seq 1 20); do nhc clients | grep -q bro-welcome-sample-lesson && break; sleep 0.2; done
+nhc dispatch 'hl.dsp.focus({ window = "title:^(bro-welcome-sample-lesson)$" })' >/dev/null; sleep 0.3
 nhc dispatch 'hl.dsp.window.fullscreen()' >/dev/null; sleep 0.6; nhc dispatch 'hl.dsp.window.fullscreen()' >/dev/null; sleep 1.6
 [ "$(step)" = cube ] && ok "fullscreen in and out passed move 2" || no "after fullscreen: $(step)"
 r=$(nhc dispatch 'hl.dsp.focus({ workspace = 3 })'); echo "    (dispatch: $r)"; next_move
-[ "$(step)" = search ] && ok "a workspace switch passed move 3" || no "after workspace: $(step)"
+[ "$(step)" = launcher ] && ok "a workspace switch passed move 3" || no "after workspace: $(step)"
+ipc moveSkip; sleep 1.2
 win hypr-search; next_move
 [ "$(step)" = shortcuts ] && ok "the search window (class hypr-search) passed move 4" || no "after search: $(step)"
 win hypr-shortcuts; next_move

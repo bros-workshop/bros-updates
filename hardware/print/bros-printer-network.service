@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for printers on approved home networks
+PartOf=graphical-session.target
+ConditionPathExists=!%t/hyprbro/bouncer.sock
+
+[Service]
+Type=exec
+RuntimeMaxSec=60
+ExecStart=/usr/bin/python3 -IB %h/.local/lib/hyprbro/release/current/hardware/lib/printer_ready.py --network

@@ -1,0 +1,8 @@
+{
+  "name": "pad",
+  "title": "Pad",
+  "description": "Write on a lined pad, keep torn pages and save text copies.",
+  "order": 73,
+  "pacman": ["python", "python-gobject", "python-cairo", "gtk4", "ttf-jetbrains-mono"],
+  "aur": []
+}

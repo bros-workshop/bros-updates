@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-from . import config as configmod, configedit, daemon, env, hyprfx, levels, state
+from . import choice, config as configmod, configedit, daemon, env, hyprfx, levels, state
 
 ICON = {"full-send": "🚀", "chill": "🌴", "locked-in": "🎮"}
 BLURB = {"full-send": "all the candy", "chill": "trimmed for battery", "locked-in": "effects off, game on"}
@@ -85,8 +85,10 @@ def cmd_status(a) -> int:
     pid = daemon.running_pid()
     say(f"{ICON.get(lv, '')} {lv} — {BLURB.get(lv, '')}")
     mode = st.get("mode", "auto")
-    say(f"  mode:   {'pinned (bro send auto to undo)' if mode == 'pinned' else 'auto'}"
-        f"{'' if pid else '   (bro-sendd not running: no automatic switching)'}")
+    label = "pinned (bro send auto to undo)" if mode == "pinned" else "auto"
+    if st.get("until"):
+        label = "temporary (bro send resume to end early)"
+    say(f"  mode:   {label}{'' if pid else '   (bro-sendd not running: no automatic switching)'}")
     for r in st.get("reasons", [])[:3]:
         say(f"  why:    {r}")
     if st.get("since"):
@@ -136,6 +138,31 @@ def cmd_auto(a) -> int:
          "(systemctl --user enable --now hyprbro-sendd)")
     cmd_status(argparse.Namespace(json=False))
     return rc
+
+
+def cmd_timer(a) -> int:
+    try:
+        before = choice.current()
+        if a.cmd == "resume":
+            if not before.held:
+                say("No power timer is running.")
+                return 0
+            choice.change(before, before.pin)
+        else:
+            if not 1 <= a.minutes <= choice.MAX_MINUTES:
+                warn(f"choose from 1 to {choice.MAX_MINUTES} minutes")
+                return 2
+            if before.held:
+                warn("end the current timer first with bro send resume")
+                return 1
+            choice.change(before, before.pin, held=a.level, until=int(time.time()) + a.minutes * 60)
+    except choice.Changed:
+        warn("check the power level and the running session with bro send status")
+        return 1
+    except (choice.Unconfirmed, OSError, ValueError):
+        warn("could not confirm the change. Check bro send status")
+        return 1
+    return cmd_status(argparse.Namespace(json=False))
 
 
 def cmd_predict(_args) -> int:
@@ -243,9 +270,20 @@ def cmd_config(a) -> int:
 
 def cmd_settings(_args) -> int:
     """Read the settings shown together on the Power saving page."""
-    cfg, _ = configmod.load()
+    cfg, problems, user = configmod.load_with_overrides()
+    if problems:
+        warn(problems[0])
+        return 1
     values = {"send": {"auto": cfg["auto"], "thermal": cfg["thermal"]["enabled"],
                        "keep": {"battery": cfg["chill"]["keep"], "gaming": cfg["locked-in"]["keep"]}}}
+    # Save and Undo must distinguish an explicit choice equal to the default
+    # from an absent key. Keep unrelated configuration out of the response.
+    values["_overrides"] = {
+        **{f"send.auto.{key}": key in user.get("auto", {}) for key in ("on_ac", "on_battery", "gaming")},
+        "send.thermal": "enabled" in user.get("thermal", {}),
+        "send.keep.battery": "keep" in user.get("chill", {}),
+        "send.keep.gaming": "keep" in user.get("locked-in", {}),
+    }
     for args in (("zone", "settings"), ("border", "get")):
         try:
             result = subprocess.run([env.ROOT / "bin/bro", *args], check=True, capture_output=True,
@@ -474,6 +512,12 @@ def build_parser():
         s.set_defaults(fn=cmd_pin, level=lv)
     s = sp.add_parser("auto", help="let bro-sendd decide again (default)")
     s.set_defaults(fn=cmd_auto)
+    s = sp.add_parser("hold", help="use one level for a set number of minutes")
+    s.add_argument("level", choices=env.LEVELS)
+    s.add_argument("minutes", type=int)
+    s.set_defaults(fn=cmd_timer)
+    s = sp.add_parser("resume", help="end the timer and resume the earlier power rule")
+    s.set_defaults(fn=cmd_timer)
     s = sp.add_parser("why", help="explain the decision (inputs read fresh)")
     s.set_defaults(fn=cmd_why)
     s = sp.add_parser("predict", help="predict the automatic level without the pin as JSON")
@@ -532,7 +576,7 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     if not getattr(a, "fn", None):
         a = p.parse_args(["status"] + list(argv or []))
-    if a.cmd in ("full-send", "chill", "locked-in", "auto", "apply", "set", "unset", "keep", "unkeep", "thermal"):
+    if a.cmd in ("full-send", "chill", "locked-in", "auto", "hold", "resume", "apply", "set", "unset", "keep", "unkeep", "thermal"):
         env.require_sane_env("bro send")
     try:
         return a.fn(a)

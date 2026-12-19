@@ -623,8 +623,23 @@ sys.stdin.read()'"""]
                 child.terminate()
 
 
+def no_owl(failures):
+    """Owner's rule, 2026-12-16: upstream's owl wallpaper is never shown, in test desktops too."""
+    owl = "52c1e64926a698edf9b3e45c6e82dd31c2320f3ff4684fa2a83d1eefabe21daf"
+    assets = os.path.join(REPO, "qoopa", "assets")
+    paths = [tg.OWL_WALLPAPER]
+    if os.path.isdir(assets):
+        paths += [os.path.join(assets, name) for name in os.listdir(assets)]
+    for path in paths:
+        if os.path.isfile(path):
+            with open(path, "rb") as fh:
+                if hashlib.sha256(fh.read()).hexdigest() == owl:
+                    failures.append("the owl wallpaper is visible at %s" % path)
+
+
 def jail_tests():
     failures = []
+    no_owl(failures)
     busy_gate(failures)
     live_jail(failures)
     bind_plan(failures)

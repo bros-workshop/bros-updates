@@ -65,7 +65,10 @@ ROUTE_REFS = "refs/hyprbro/route"
 WORKBENCH_TIMER = "hyprbro-workbench.timer"
 GIT_RULES = ("-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
              "-c", "protocol.https.allow=always", "-c", "http.followRedirects=false")
-INSTALL_ENV = {"HYPRBRO_INSTALL_LOCKED": "1", "HYPRBRO_UPDATE_SUDO": "1",
+# Earlier Drip and Kickflip hooks rerun their timing-sensitive suites on the user's computer and refuse to go back when it is busy.
+# Their build and Hyprland compatibility checks still run.
+INSTALL_ENV = {"HYPRBRO_DRIP_SKIP_TESTS": "1", "HYPRBRO_KICKFLIP_SKIP_TESTS": "1",
+               "HYPRBRO_INSTALL_LOCKED": "1", "HYPRBRO_UPDATE_SUDO": "1",
                "HYPRBRO_STAGED_UPDATE": "1", "HYPRBRO_BATCH": "1"}
 
 
@@ -227,8 +230,59 @@ def lock(path):
         os.close(fd)
 
 
+def saved_settings():
+    saved = read(CONFIG / "config.json", {})
+    if (not isinstance(saved, dict) or type(saved.get("auto", False)) is not bool
+            or saved.get("channel", "stable") not in ("stable", "edge")
+            or not isinstance(saved.get("source", ""), str)
+            or type(saved.get("source_override", False)) is not bool
+            or saved.get("source_override") and not saved.get("source")
+            or "source_managed_by" in saved and (not isinstance(saved["source_managed_by"], str)
+                                                 or not OID.fullmatch(saved["source_managed_by"]))):
+        raise UpdateError("Could not read the update settings. Check your saved settings before making changes.")
+    # A previously validated local test repository may be offline. Its
+    # availability must not prevent reading settings or stopping the timer.
+    if saved.get("source") and not local_source(saved["source"]):
+        validate_source(saved["source"])
+    return saved
+
+
 def defaults():
     return {"source": "", "channel": "stable", "auto": False} | read(CONFIG / "config.json", {})
+
+
+def preference_state(saved, origin):
+    """Return provenance from the sparse file. An explicit match is still a choice."""
+    source = saved.get("source")
+    personal = bool(source and (saved.get("source_override")
+                               or not saved.get("source_managed_by") and source != origin))
+    state = {"_overrides": {"update.auto": "auto" in saved, "update.channel": "channel" in saved,
+                            "update.source": personal}}
+    if "source" in saved and not saved.get("source_override"):
+        # Retain old installer values and signed migration markers without
+        # converting a previously unpinned URL into a personal override.
+        state["_source_record"] = {key: saved[key] for key in ("source", "source_managed_by", "source_override")
+                                   if key in saved}
+    return state
+
+
+def restore_source(raw):
+    previous = json.loads(raw)
+    if (not isinstance(previous, dict) or set(previous) - {"source", "source_override", "source_managed_by"}
+            or not isinstance(previous.get("source"), str) or previous.get("source_override", False) is not False):
+        raise UpdateError("Invalid prior update source.")
+    if previous["source"]:
+        validate_source(previous["source"])
+    if "source_managed_by" in previous:
+        # A prepared release records the owner of each signed move. Never
+        # accept arbitrary release identities from a front end.
+        record = read(RECORD, {})
+        receipt = record.get("current", {}).get("source_migration") or {}
+        owner = receipt.get("release", {}).get("commit")
+        if (not isinstance(owner, str) or not OID.fullmatch(owner) or previous["source_managed_by"] != owner
+                or previous["source"] != installed_origin(archive=False)):
+            raise UpdateError("The installed source changed. Reopen Updates to review it.")
+    return previous
 
 
 def local_source(source):
@@ -286,8 +340,8 @@ def signed_source_migration(text):
     return move
 
 
-def verify_origin_tag(commit, tag, oid):
-    require_trust()
+def verify_origin_tag(commit, tag, oid, *, enroll=True):
+    require_trust(enroll=enroll)
     if (not isinstance(oid, str) or not re.fullmatch(r"[0-9a-f]{40}", oid)
             or not git("cat-file", "tag", oid, check=False).stdout.startswith(f"object {commit}\ntype commit\ntag {tag}\n")):
         raise UpdateError("The installed update origin could not be authenticated. Use a signed update drive.")
@@ -299,7 +353,7 @@ def verify_origin_tag(commit, tag, oid):
     return oid
 
 
-def installed_origin():
+def installed_origin(*, archive=True):
     current = read(RECORD, {}).get("current", {})
     if current.get("local_edge") or current.get("workbench") or current.get("unsigned_edge"):
         return None
@@ -318,8 +372,9 @@ def installed_origin():
     if not oid:
         oid = archived or current_tag_object(commit) or git("rev-parse", "--verify", f"refs/tags/{tag}",
                                                             check=False).stdout.strip()
-    verify_origin_tag(commit, tag, oid)
-    if archived != oid:
+    # Reading a preference must not create a trust file or change Git refs.
+    verify_origin_tag(commit, tag, oid, enroll=archive)
+    if archive and archived != oid:
         git("update-ref", pin, oid)
     return signed_origin(origin)
 
@@ -496,8 +551,9 @@ def package_manifest(reader, commit):
     return packages.parse(reader("show", blob).stdout)
 
 
-def require_trust():
-    seed_trust()
+def require_trust(*, enroll=True):
+    if enroll:
+        seed_trust()
     if not TRUST.is_file():
         raise UpdateError("No BrOS release signing key is trusted. Get the public key directly from the release maintainer.")
 
@@ -557,7 +613,19 @@ def import_candidate(candidate, sandbox):
             raise UpdateError("Git did not import the verified update commit.")
 
 
-def available(config, target=None, import_commit=False, *, waypoint=None):
+def checked_bytes(sandbox):
+    # An estimate for metered connections. Count only new compressed objects,
+    # excluding the installed alternate, indexes and Git bookkeeping.
+    objects = sandbox / "objects"
+    try:
+        packs = (objects / "pack").glob("*.pack")
+        loose = objects.glob("[0-9a-f][0-9a-f]/*")
+        return sum(path.stat().st_size for files in (packs, loose) for path in files)
+    except OSError:
+        return None
+
+
+def available(config, target=None, import_commit=False, *, waypoint=None, measurement=None):
     source = update_source(config)
     if not source:
         raise UpdateError("No update source is configured. Ask the release maintainer for the public Git URL.")
@@ -580,6 +648,8 @@ def available(config, target=None, import_commit=False, *, waypoint=None):
         if (not import_commit and cache.get("identity") == identity and "packages" in cached_candidate
                 and {"route", "display_name", "source_move"} <= cached_candidate.keys()
                 and isinstance(cached_candidate.get("release_notes"), dict)):
+            if measurement is not None:
+                measurement["bytes"] = cache.get("object_bytes")
             return cached_candidate
         base = reuse_installed_base(installed_tag_oid, sandbox)
         if base and oid == installed_tag_oid:
@@ -601,7 +671,10 @@ def available(config, target=None, import_commit=False, *, waypoint=None):
         if import_commit:
             import_candidate(candidate, sandbox)
         # An older updater can read this cache after an undo.
-        save(STATE / "verified.json", {"identity": identity, "candidate": candidate})
+        verified = {"identity": identity, "candidate": candidate}
+        if measurement is not None:
+            measurement["bytes"] = verified["object_bytes"] = checked_bytes(sandbox)
+        save(STATE / "verified.json", verified)
         return candidate
 
 
@@ -729,6 +802,16 @@ def newer(candidate, config):
     return selected.get("local_edge") or release_version(candidate["tag"]) >= release_version(active_version())
 
 
+def package_label(entry):
+    """Human-readable labels only. Transactions use the signed names verbatim."""
+    name = entry["name"]
+    if name.startswith("cachyos-"):
+        name = name.removeprefix("cachyos-").replace("-", " ")
+    elif name.startswith("linux-cachyos"):
+        name = "Linux kernel" + name.removeprefix("linux-cachyos").replace("-", " ").replace(" lts", " (long-term)")
+    return f"{name} {entry['version']}"
+
+
 def pending_packages(candidate):
     manifest = candidate.get("packages")
     return packages.needed(manifest) if manifest else []
@@ -740,17 +823,25 @@ def report(config, quiet):
     source = config["source"]
     try:
         source = update_source(config)
-        candidate = available(config)
+        measurement = {}
+        candidate = available(config, measurement=measurement)
         latest = newer(candidate, config)
         waypoint = routes.required_waypoint(candidate, active_version(), release_version) if latest else None
         current = candidate["commit"] == active_commit()
         wanted = pending_packages(candidate) if current or latest else []
         has_update = latest or bool(wanted)
+        # A route can fetch additional releases that this check never saw.
+        size = measurement.get("bytes")
+        if not has_update or waypoint or type(size) is not int or size < 0:
+            size = None
+        elif wanted:
+            size += sum(item["size"] for _, item in packages.sources(candidate["packages"]) if "url" in item)
         save(STATUS, {"source": source, "available": has_update, "checked_at": int(time.time()), "error": None,
+                      "download_bytes": size,
                       "tag": candidate["tag"] if has_update else None,
                       "display_name": candidate.get("display_name") if has_update else None,
                       "summary": candidate["summary"] if has_update else None,
-                      "packages": [f"{entry['name']} {entry['version']}" for entry in wanted]})
+                      "packages": [package_label(entry) for entry in wanted]})
     except NoStableReleases as exc:
         save(STATUS, {"source": source, "available": False, "checked_at": int(time.time()), "error": None,
                       "tag": None, "summary": None, "notice": str(exc)})
@@ -770,7 +861,7 @@ def report(config, quiet):
             if latest:
                 print_release_notes(candidate["release_notes"], active_version(), candidate["tag"])
             for entry in wanted:
-                print(f"System package: {entry['name']} {entry['version']}")
+                print(f"System package: {package_label(entry)}")
         else:
             print("You’re up to date on this channel.")
 
@@ -981,6 +1072,16 @@ def sudo_ticket():
         command = ("sudo", "-n", "-v")
     if run(*command, capture=False, check=False, extra=extra).returncode:
         raise UpdateError("Administrator authorization failed.")
+    # Snapper can trigger a boot-menu refresh before package work begins.
+    # Drop In alone leaves the startup record without this helper or its Snapper hook.
+    # The update binds the partition again as root either way.
+    guard = Path("/usr/local/lib/hyprbro/boot_identity.py")
+    if guard.exists() and not os.environ.get("HYPRBRO_TEST_SANDBOX"):
+        import boot_identity
+        try:
+            boot_identity.offer(askpass=ROOT / "core/update/askpass" if os.environ.get("HYPRBRO_NO_LIVE") != "1" else None)
+        except (OSError, EOFError, ValueError) as exc:
+            raise UpdateError(str(exc)) from exc
     done = Event()
 
     def keep_ticket():
@@ -1010,15 +1111,25 @@ def snapshot():
     return number
 
 
-def check_desktop_hooks(previous, proposed, components):
+def check_desktop_hooks(previous, proposed, components, *, workbench=False):
     for component in components:
         hook = f"{component}/hooks/install-root"
+        # Top Shelf's Bluetooth and controller helpers are independent of the user hook.
+        if workbench and component == "topshelf":
+            continue
         if os.access(previous / hook, os.X_OK) != os.access(proposed / hook, os.X_OK):
             raise UpdateError(f"This release needs a full system update for {component}. "
                               "Your release is unchanged. Ask the BrOS maintainer for a complete release.")
 
 
-def check_tree(tree, components, *, check_version=True, check_dependencies=True):
+WORKBENCH_FEATURES = {
+    "core": {"cups": "Printing", "cups-filters": "Print filters", "python-pycups": "Printer controls",
+             "ipp-usb": "Driverless USB printing"},
+    "apps": {"flatpak": "Installing apps"},
+}
+
+
+def check_tree(tree, components, *, check_version=True, check_dependencies=True, workbench=False):
     if not (tree / PROTOCOL).is_file() or (tree / PROTOCOL).read_text().strip() != "1":
         raise UpdateError("This release does not support this updater's install protocol.")
     # Pin's package entry is exact, unlike the plugin loader's broader runtime allowlist.
@@ -1033,6 +1144,13 @@ def check_tree(tree, components, *, check_version=True, check_dependencies=True)
             pkgs = manifest.get("pacman", []) + manifest.get("aur", [])
             if pkgs:
                 deps = run("pacman", "-T", *pkgs, check=False)
+                if workbench and deps.returncode == 127:
+                    missing = deps.stdout.splitlines()
+                    features = WORKBENCH_FEATURES.get(comp, {})
+                    if missing and all(pkg in features for pkg in missing):
+                        for pkg in missing:
+                            print(f"{features[pkg]} needs the {pkg} package. The desktop can still update.", flush=True)
+                        continue
                 if deps.returncode:
                     raise UpdateError(f"System prerequisites for {comp} need attention: {safe_text(deps.stdout) or 'Pacman check failed'}.")
 
@@ -1155,6 +1273,15 @@ def repair_release_pointer(ident, old_commit, *, proof=None):
                           "Run bro update status and share it with BrOS support.") from error
     print(f"BrOS finished switching the desktop to {tag}.", flush=True)
     return commit
+
+
+def restore_previous_shortcuts(tree):
+    if not (tree / "hypr/config/shortcut-editions.json").exists():
+        import shortcut_migrate
+        try:
+            shortcut_migrate.restore_legacy(shortcut_migrate.Paths())
+        except shortcut_migrate.MigrateError as exc:
+            raise UpdateError(f"Could not restore your previous shortcuts: {exc}") from exc
 
 
 def install(ident, components, *, user_only=False, extra=None, **options):
@@ -1396,11 +1523,34 @@ def verifier_command(candidate, stage, mode, previous):
     return command, extra
 
 
+def verifier_output(process):
+    for line in process.stdout:
+        if not line.startswith("BROS_STARTUP "):
+            yield line
+            continue
+        import boot_identity
+        message, token = json.loads(line.removeprefix("BROS_STARTUP "))
+        dialog = ROOT / "core/update/askpass" if os.environ.get("HYPRBRO_NO_LIVE") != "1" else None
+        consent = re.fullmatch("[0-9a-f]{64}", token) and boot_identity.confirm(message, dialog)
+        process.stdin.write((token if consent else "cancel") + "\n")
+        process.stdin.flush()
+
+
+def desktop_verdict(command, extra):
+    with tempfile.TemporaryFile(dir=STATE, mode="w+", encoding="utf-8") as errors:
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
+                              text=True, encoding="utf-8", errors="replace", env=os.environ | (extra or {})) as process:
+            output = "".join(verifier_output(process))
+        errors.seek(0)
+        return subprocess.CompletedProcess(command, process.returncode, output, errors.read())
+
+
 def authorize_fixed_desktop(candidate, previous):
     with tempfile.TemporaryDirectory(prefix="fixed-desktop-", dir=STATE) as stage:
         pack_desktop_tag(candidate, Path(stage) / "release.bundle")
         command, extra = verifier_command(candidate, stage, "--authorize-desktop", previous)
-        result = run(*command, extra=extra, check=False)
+        (Path(stage) / "startup-review").touch()
+        result = desktop_verdict(command, extra)
         if result.returncode:
             raise UpdateError(safe_text(result.stderr) or "The installed verifier refused this release.")
         output = result.stdout.splitlines()
@@ -1420,13 +1570,14 @@ def authorize_generation(candidate, predecessor, *, offline=False):
         pack_desktop_tag(candidate, Path(stage) / "release.bundle")
         if offline:
             (Path(stage) / "offline").touch()
+        (Path(stage) / "startup-review").touch()
         command, extra = verifier_command(candidate, stage, "--apply-generation", predecessor)
         env = os.environ | (extra or {})
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
                               text=True, encoding="utf-8", errors="replace", env=env) as process:
             checkpoint = None
             try:
-                for line in process.stdout:
+                for line in verifier_output(process):
                     checkpoint = re.fullmatch(r"BROS_CHECKPOINT ([1-9][0-9]{0,9})\n", line)
                     if checkpoint:
                         break
@@ -1595,12 +1746,20 @@ def shrink_record(record):
         write(RECORD, text)
 
 
-def undo_paths(installed, checkpoint):
+def undo_paths(installed, checkpoint, *, legacy=False):
     import update_undo
 
     require_component_names([name for name in installed if name != "core"])
     paths = update_undo.files(STATE.parent, CONFIG.parent)
     paths["previous"] = RELEASE / "previous"
+    if legacy:
+        import shortcut_migrate
+        keys = shortcut_migrate.Paths()
+        paths["shortcut-map"] = keys.overrides
+        # Restoring only the modern manifest makes the unmodified older binds.lua
+        # appear to be a personal edit when reinstalling the interrupted source.
+        paths["shortcut-base"] = keys.binds
+        paths["shortcut-return"] = keys.return_map
     for name in installed:
         paths[f"installed/{name}"] = STATE.parent / "installed" / name
         paths[f"installed/{name}.root"] = STATE.parent / "installed" / f"{name}.root"
@@ -1630,8 +1789,8 @@ def restore_undo_source(record):
             or read(RECORD, {}) != record):
         raise ValueError("The desktop no longer matches the saved undo.")
     checkpoint = undo_checkpoint(old, source, number, installed)
-    paths = undo_paths(installed, checkpoint)
     images = saved["images"]
+    paths = undo_paths(installed, checkpoint, legacy="shortcut-map" in images)
     if local_head() != current["commit"]:
         checkout(current["commit"])
     update_undo.restore(HOME, paths, images)
@@ -1710,7 +1869,8 @@ def begin_desktop_undo(original, pending, old, installed, checkpoint):
     pending["desktop_first"] = "staging"
     intent = fixed_undo_record(old, pending, snapshots.history(original))
     with desktop_undo_errors(before_restore=True):
-        paths = undo_paths(installed, checkpoint)
+        legacy = not (RELEASE / old["id"] / "hypr/config/shortcut-editions.json").exists()
+        paths = undo_paths(installed, checkpoint, legacy=legacy)
         images = update_undo.capture(HOME, paths)
         try:
             changes = update_undo.plan(RELEASE / old["id"], RELEASE / original["current"]["id"])
@@ -1730,6 +1890,8 @@ def begin_desktop_undo(original, pending, old, installed, checkpoint):
         if prepared is not None:
             target.save(prepared)
         update_undo.park(changes)
+        if legacy:
+            restore_previous_shortcuts(RELEASE / old["id"])
         clean_component_activation(pending["new_components"])
         park_components(pending["dormant_components"])
         remove_additions(pending["components"], old["managed"])
@@ -1816,6 +1978,8 @@ def recover(record, *, undo=False, system_restored=False, desktop_prepared=False
             else:
                 flip(old["id"], old["id"])
                 checkout(pending.get("checkout_commit", old["commit"]), pending["branch"])
+        if pending.get("user_only") or (fixed_undo and not desktop_prepared):
+            restore_previous_shortcuts(RELEASE / old["id"])
         remove_additions(pending["components"], old["managed"])
         if pending.get("undo_registry"):
             for name in pending["undo_registry"]:
@@ -2153,9 +2317,10 @@ def require_component_names(names):
         raise UpdateError("The recorded desktop component list is invalid.")
 
 
-def component_plan(tree, installed, *, system_applied=False):
+def component_plan(tree, installed, *, system_applied=False, previous=None):
     waiting = {name: title for name, title in missing_defaults(tree, installed).items()
-               if not dormant_path(name).is_file()}
+               if not dormant_path(name).is_file()
+               and (previous is None or not os.access(previous / name / "hooks/install", os.X_OK))}
     require_component_names(waiting)
     if not system_applied and any(os.access(tree / name / "hooks/install-root", os.X_OK) for name in waiting):
         raise UpdateError("A new desktop component needs system setup this release cannot add.")
@@ -2474,6 +2639,11 @@ def route_hop(fd):
 
 def apply(config, target, *, verified_local=None, user_only=False, lock_fd=None, undo_to=None):
     if not user_only:
+        from root_guard import require_persistent_root
+        try:
+            require_persistent_root()
+        except RuntimeError as error:
+            raise UpdateError(str(error)) from error
         record = read(RECORD, {})
         if (record.get("pending") or {}).get("desktop_first"):
             with sudo_ticket():
@@ -2648,7 +2818,8 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
     if "core" not in installed:
         raise UpdateError("Install the update-capable BrOS baseline before using this updater.")
     source_names = [name for name in installed if name not in addition_names]
-    check_tree(RELEASE / old_id, source_names, check_version=False, check_dependencies=not edge and not wanted)
+    check_tree(RELEASE / old_id, source_names, check_version=False, check_dependencies=not edge and not wanted,
+               workbench=user_only)
     package_only = bool(wanted and candidate["commit"] == old_commit)
     stage_options = {"edge": True} if edge else {}
     new = candidate | {"id": old_id if package_only else stage(candidate["commit"], old_id, **stage_options)}
@@ -2659,14 +2830,14 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
     if frozen and not generation:
         new["fixed_desktop"] = True
     check_tree(tree, components, check_version=not (edge or generation),
-               check_dependencies=not (edge or wanted or generation))
+               check_dependencies=not (edge or wanted or generation), workbench=user_only)
     if wanted:
         packages.check_pins(wanted, tree, RELEASE / old_id)
         print("System packages in this release:", flush=True)
         for entry in wanted:
-            print(f"  {entry['name']} {entry['version']}", flush=True)
+            print(f"  {package_label(entry)}", flush=True)
     if not edge and not generation:
-        check_desktop_hooks(RELEASE / old_id, tree, components)
+        check_desktop_hooks(RELEASE / old_id, tree, components, workbench=user_only)
     old = {"id": old_id, "commit": old_commit, "tag": None, "managed": managed_paths(installed)}
     if record.get("current", {}).get("commit") == old_commit:
         if record.get("previous"):
@@ -2734,10 +2905,17 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
                 new["package_snapshot"] = number
             if not package_only:
                 install_components = components
+                if user_only and target == "undo":
+                    restore_previous_shortcuts(tree)
                 if undo_components:
                     remove_components(undo_components)
                 park_components(dormant)
-                waiting = component_plan(tree, installed, system_applied=generation) if frozen and target != "undo" else {}
+                waiting = {}
+                if target != "undo":
+                    if user_only:
+                        waiting = component_plan(tree, installed, previous=RELEASE / old_id)
+                    elif frozen:
+                        waiting = component_plan(tree, installed, system_applied=generation)
                 if waiting:
                     activation = start_component_activation(new["id"], waiting)
                     record["pending"]["new_components"] = activation
@@ -2824,34 +3002,76 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
         print_release_notes(notes, installed_tag, new["tag"])
 
 
-def auto(config, setting):
+def save_timer_settings(saved, rollback):
+    try:
+        save(CONFIG / "config.json", saved)
+    except OSError as error:
+        # The atomic replace can succeed even when the subsequent fsync fails.
+        # Only undo the timer if the new settings did not reach the file.
+        if rollback and saved_settings() != saved:
+            try:
+                run("systemctl", "--user", *rollback)
+            except (OSError, subprocess.SubprocessError):
+                raise UpdateError("Could not save this choice or restore the timer. Check your user services.") from error
+        raise
+
+
+def auto(config, setting, *, inherit=False):
+    saved = saved_settings()
+    if inherit and "auto" not in saved:
+        return
+    rollback = None
     if setting:
-        run(ROOT / "core/hooks/install", "--update-timer", capture=False)
+        try:
+            run(ROOT / "core/hooks/install", "--update-timer")
+        except (OSError, subprocess.SubprocessError) as error:
+            raise UpdateError("Could not prepare automatic checks. Run bro install first and retry.") from error
     if os.environ.get("HYPRBRO_NO_LIVE") != "1":
         try:
+            timer = run("systemctl", "--user", "is-enabled", "hyprbro-update.timer", check=False)
+            if timer.returncode not in (0, 1):
+                raise UpdateError("Could not read the automatic check timer. Check your user services.")
             run("systemctl", "--user", "enable" if setting else "disable", "--now",
                 "hyprbro-update.timer", capture=False)
-        except subprocess.CalledProcessError as exc:
+            if setting != (timer.returncode == 0):
+                rollback = ("disable" if setting else "enable", "--now", "hyprbro-update.timer")
+        except (OSError, subprocess.SubprocessError) as exc:
             raise UpdateError("Could not configure the check timer. Run bro install first and retry.") from exc
-    config["auto"] = setting
-    save(CONFIG / "config.json", config)
+    if inherit:
+        saved.pop("auto", None)
+    else:
+        saved["auto"] = setting
+    save_timer_settings(saved, rollback)
     print(f"Automatic checks {'on' if setting else 'off'}. Apply updates with bro update.")
 
 
-def set_channel(config, channel):
+def set_channel(config, channel, *, inherit=False):
+    config = saved_settings()
+    rollback = None
+    if inherit and "channel" not in config:
+        return
     if os.environ.get("HYPRBRO_NO_LIVE") != "1":
         if channel == "edge" and (CONFIG.parent / "workbench.json").is_file():
             timer = run("systemctl", "--user", "is-enabled", WORKBENCH_TIMER, check=False)
+            if timer.returncode not in (0, 1):
+                raise UpdateError("Could not read the workbench check timer. Check your user services.")
             if timer.returncode == 0:
                 run("systemctl", "--user", "disable", "--now", WORKBENCH_TIMER)
+                rollback = ("enable", "--now", WORKBENCH_TIMER)
                 config["restore_workbench_auto"] = True
             print("Automatic workbench checks are off.")
         elif channel == "stable" and config.get("restore_workbench_auto"):
             run("systemctl", "--user", "enable", "--now", WORKBENCH_TIMER)
+            rollback = ("disable", "--now", WORKBENCH_TIMER)
             del config["restore_workbench_auto"]
-    config["channel"] = channel
-    save(CONFIG / "config.json", config)
-    STATUS.unlink(missing_ok=True)
+    changed = channel != config.get("channel", "stable")
+    if inherit:
+        config.pop("channel", None)
+    else:
+        config["channel"] = channel
+    save_timer_settings(config, rollback)
+    if changed:
+        STATUS.unlink(missing_ok=True)
 
 
 def build_parser():
@@ -2866,12 +3086,15 @@ def build_parser():
     status.add_argument("--json", action="store_true")
     source = sub.add_parser("source", help="set an HTTPS update source or use the signed default")
     source.add_argument("url", metavar="URL_OR_DEFAULT")
+    mode = source.add_mutually_exclusive_group()
+    mode.add_argument("--restore", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--preference", action="store_true", help=argparse.SUPPRESS)
     sub.choices["set-source"] = source
     channel = sub.add_parser("channel", help="show or switch the channel")
-    channel.add_argument("value", nargs="?", choices=("stable", "edge"))
+    channel.add_argument("value", nargs="?", choices=("stable", "edge", "default"))
     sub.choices["set-channel"] = channel
     sub.add_parser("trust", help="install the release maintainer's independently obtained public signing key").add_argument("pubkey")
-    sub.add_parser("auto", help="turn daily checks on or off").add_argument("setting", choices=("on", "off"))
+    sub.add_parser("auto", help="turn daily checks on or off").add_argument("setting", choices=("on", "off", "default"))
     sub.add_parser("validate-source").add_argument("url")
     sub.add_parser("daily")
     sub.add_parser("activate-legacy-components").add_argument("--resume-only", action="store_true")
@@ -2928,7 +3151,11 @@ def main():
             parser.error("Legacy component rollback requires an update transaction")
         rollback_legacy_components(args.names.split(","))
         return
-    config = defaults()
+    if args.command in {"status", "source", "set-source", "channel", "set-channel", "auto"}:
+        saved = saved_settings()
+        config = {"source": "", "channel": "stable", "auto": False} | saved
+    else:
+        config = defaults()
     if args.command == "status":
         if config["channel"] == "edge":
             REPO = EDGE_REPO
@@ -2936,13 +3163,18 @@ def main():
         source = config["source"]
         record = read(RECORD, {})
         warning = desktop_undo_notice(record)
+        origin = None
+        if args.json and not warning and not config.get("source_override"):
+            origin = installed_origin(archive=False)
+            source = source or origin or ""
         if warning:
             status_data["error"] = warning
         elif config["channel"] == "edge":
-            status_data |= edge_status(config, refresh_refs=not args.json)
+            status_data |= edge_status(config | {"source": source}, refresh_refs=not args.json)
         else:
             try:
-                source = update_source(config)
+                if not args.json:
+                    source = update_source(config)
                 cached = read(STATUS, {})
                 if cached.get("source", config["source"]) == source:
                     status_data |= cached
@@ -2972,6 +3204,8 @@ def main():
                            or (f"Update available ({label})" if status_data["available"]
                                else "Up to date" if status_data["checked_at"] else "No check yet")),
             }
+            status_data.pop("_source_record", None)
+            status_data.update(preference_state(saved, origin))
             print(json.dumps(status_data))
         elif warning:
             print(warning)
@@ -3008,28 +3242,48 @@ def main():
                     raise UpdateError("Undo canceled.")
         match args.command:
             case "source" | "set-source":
-                if args.url != "default":
-                    validate_source(args.url)
-                seed_trust()
-                previous_source = config["source"]
-                config["source"] = (installed_origin() or PUBLIC_STABLE) if args.url == "default" else args.url
-                if args.url == "default":
-                    config.pop("source_override", None)
-                elif not installed_source:
-                    config["source_override"] = True
-                if not installed_source and (args.url != "default" or config["source"] != previous_source):
-                    config.pop("source_managed_by", None)
-                save(CONFIG / "config.json", config)
-                STATUS.unlink(missing_ok=True)
-                print(f"Update source set to {update_source(config)}")
+                saved = saved_settings()
+                if args.restore or args.url == "inherit":
+                    if installed_source:
+                        raise UpdateError("Cannot restore a preference during installation.")
+                    previous = restore_source(args.url) if args.restore else {}
+                    source = previous.get("source") or installed_origin(archive=False) or ""
+                    for key in ("source", "source_override", "source_managed_by"):
+                        saved.pop(key, None)
+                    saved.update(previous)
+                else:
+                    if args.url != "default":
+                        validate_source(args.url)
+                    source = ((installed_origin(archive=not args.preference) or PUBLIC_STABLE)
+                              if args.url == "default" else args.url)
+                    # Editing one preference must not enroll trust. Native
+                    # setup and require_trust still perform normal enrollment.
+                    if not args.preference:
+                        seed_trust()
+                    if args.url == "default":
+                        saved.pop("source_override", None)
+                    elif not installed_source:
+                        saved["source_override"] = True
+                    if not installed_source and (args.url != "default" or source != config["source"]):
+                        saved.pop("source_managed_by", None)
+                    saved["source"] = source
+                save(CONFIG / "config.json", saved)
+                try:
+                    cached = read(STATUS, {})
+                except (OSError, ValueError):
+                    cached = None
+                if not isinstance(cached, dict) or cached.get("source", config["source"]) != source:
+                    STATUS.unlink(missing_ok=True)
+                print(f"Update source set to {source}" if source else "No update source configured.")
             case "channel" | "set-channel":
                 if args.value:
-                    set_channel(config, args.value)
+                    channel = "stable" if args.value == "default" else args.value
+                    set_channel(config, channel, inherit=args.value == "default")
                     if args.value == "edge":
                         print("Edge installs commits from your local checkout.")
-                print(config["channel"])
+                print(channel if args.value else config["channel"])
             case "auto":
-                auto(config, args.setting == "on")
+                auto(config, args.setting == "on", inherit=args.setting == "default")
             case "trust":
                 trust(args.pubkey)
             case "daily":

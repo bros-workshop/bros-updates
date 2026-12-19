@@ -8,6 +8,7 @@ Item {
     id: card
     property real cut: Theme.chamfer
     property bool glow: true
+    property bool solid: false
     property real scanlines: 0            // 0..1, animated by the owner
     default property alias content: inner.data
     property alias innerItem: inner
@@ -16,7 +17,7 @@ Item {
         id: body
         anchors.fill: parent
         cut: card.cut
-        fill: Theme.alpha(Theme.bg, 0.78)
+        fill: card.solid ? Theme.bg : Theme.alpha(Theme.bg, 0.78)
         doubleEdge: true
         inset: 7
         edgeWidth: 1.6

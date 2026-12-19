@@ -7,8 +7,11 @@
 // crt-warmup: the ring collapses to a dot, a scanline stretches and opens like an old tube), then destroys
 // its surfaces and exits. No input is taken (empty input region), nothing runs afterwards.
 //
+// On a new account --wait-welcome keeps the ring below windows. With a cached tile the first
+// usable Welcome frame replaces it directly, without initializing EGL or running the reveal.
+//
 //   hyprbro-entrance [--config FILE] [--mode iris|crt-warmup|none] [--duration S] [--fps N]
-//                    [--ready-timeout S] [--min-layers N] [--send LEVEL]
+//                    [--ready-timeout S] [--min-layers N] [--send LEVEL] [--wait-welcome]
 //   hyprbro-entrance --selftest OUTDIR [--size WxH] [--scale S] [...]   render frames offscreen (surfaceless EGL) over
 //                    a synthetic desktop; writes OUTDIR/NNN.ppm
 //
@@ -26,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -57,6 +61,7 @@ static struct {
     float ring_r, ring_w, glow_sigma, bloom_sigma, key_bloom;
     float glow_col[3];
     bool duration_set;
+    char first_frame[512];  // optional cached center tile for the first Welcome
     char wordmark[512];     // BrOS wordmark (PGM alpha, rendered by hooks/deck for the panel's short side)
     float wordmark_ref;     // the short side (px) it was rendered for
     float fg[3];
@@ -117,6 +122,7 @@ static void load_config(const char *path)
         else if (!strcmp(k, "duration")) { cfg.duration = atof(v); cfg.duration_set = true; }
         else if (!strcmp(k, "glow")) parse_hex(v, cfg.glow_col);
         else if (!strcmp(k, "fg")) parse_hex(v, cfg.fg);
+        else if (!strcmp(k, "first_frame")) snprintf(cfg.first_frame, sizeof cfg.first_frame, "%s", v);
         else if (!strcmp(k, "wordmark")) snprintf(cfg.wordmark, sizeof cfg.wordmark, "%s", v);
         else if (!strcmp(k, "wordmark_ref")) cfg.wordmark_ref = atof(v);
         else if (!strcmp(k, "fps")) cfg.fps = atoi(v);
@@ -406,28 +412,41 @@ static void draw(int w, int h, double u, double hold)
 
 // ------------------------------------------------------------------------------------------- readiness
 // Count the shell's layer surfaces through Hyprland's IPC (read-only "j/layers"). Returns -1 when there is
-// no Hyprland to ask.
+// no responsive compositor to ask, -2 while the first Welcome frame is missing.
+static bool wait_for_welcome;
 static int count_shell_layers(void)
 {
     const char *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE"), *rt = getenv("XDG_RUNTIME_DIR");
     if (!sig || !rt) return -1;
     struct sockaddr_un a = {.sun_family = AF_UNIX};
-    snprintf(a.sun_path, sizeof a.sun_path, "%s/hypr/%s/.socket.sock", rt, sig);
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (snprintf(a.sun_path, sizeof a.sun_path, "%s/hypr/%s/.socket.sock", rt, sig) >= (int)sizeof a.sun_path)
+        return -1;
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd < 0) return -1;
     if (connect(fd, (struct sockaddr *)&a, sizeof a) < 0) { close(fd); return -1; }
     const char *q = "j/layers";
-    if (write(fd, q, strlen(q)) < 0) { close(fd); return -1; }
+    if (send(fd, q, strlen(q), MSG_NOSIGNAL) != (ssize_t)strlen(q)) { close(fd); return -1; }
     static char buf[1 << 16];
     size_t n = 0;
     struct pollfd pfd = {.fd = fd, .events = POLLIN};
-    while (n < sizeof buf - 1 && poll(&pfd, 1, 300) > 0) {
+    const double deadline = now() + (wait_for_welcome ? 0.1 : 0.3);
+    while (n < sizeof buf - 1) {
+        int left = (int)((deadline - now()) * 1000);
+        if (left <= 0 || poll(&pfd, 1, left) <= 0) { close(fd); return -1; }
         ssize_t r = read(fd, buf + n, sizeof buf - 1 - n);
         if (r <= 0) break;
         n += r;
     }
     close(fd);
     buf[n] = 0;
+    if (!n) return -1;
+    if (wait_for_welcome) {
+        // A layer can be mapped before its controls exist. Welcome signals
+        // only after swapping a chapter frame in this compositor instance.
+        char frame[sizeof a.sun_path + 8];
+        snprintf(frame, sizeof frame, "%s/hypr/%s/welcome.frame", rt, sig);
+        if (!strstr(buf, "\"bro-welcome\"") || access(frame, F_OK) != 0) return -2;
+    }
     int count = 0;
     for (char *s = buf; (s = strstr(s, "\"namespace\"")); s += 11) {
         char *v = strchr(s + 11, '"');
@@ -457,6 +476,7 @@ struct out {
 };
 static struct wl_display *dpy;
 static struct wl_compositor *comp;
+static struct wl_shm *shm;
 static struct zwlr_layer_shell_v1 *shell;
 static struct wp_viewporter *viewporter;
 static struct wp_fractional_scale_manager_v1 *fracmgr;
@@ -500,6 +520,7 @@ static const struct wl_output_listener output_listener = {o_geometry, o_mode, o_
 static void reg_global(void *data, struct wl_registry *r, uint32_t name, const char *iface, uint32_t ver)
 {
     if (!strcmp(iface, wl_compositor_interface.name)) comp = wl_registry_bind(r, name, &wl_compositor_interface, 4);
+    else if (wait_for_welcome && !strcmp(iface, wl_shm_interface.name)) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
     else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) shell = wl_registry_bind(r, name, &zwlr_layer_shell_v1_interface, 1);
     else if (!strcmp(iface, wp_viewporter_interface.name)) viewporter = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
     else if (!strcmp(iface, wp_fractional_scale_manager_v1_interface.name))
@@ -571,7 +592,10 @@ static void make_surface(struct out *o)
     struct wl_region *empty = wl_compositor_create_region(comp);
     wl_surface_set_input_region(o->surf, empty);
     wl_region_destroy(empty);
-    o->layer = zwlr_layer_shell_v1_get_layer_surface(shell, o->surf, o->wo, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, NS);
+    // On the first login only cover the wallpaper. A window, recovery
+    // prompt or Welcome itself must always be able to appear above us.
+    uint32_t level = wait_for_welcome ? ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM : ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY;
+    o->layer = zwlr_layer_shell_v1_get_layer_surface(shell, o->surf, o->wo, level, NS);
     zwlr_layer_surface_v1_add_listener(o->layer, &layer_listener, o);
     zwlr_layer_surface_v1_set_anchor(o->layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
                                                    ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
@@ -579,6 +603,53 @@ static void make_surface(struct out *o)
     zwlr_layer_surface_v1_set_exclusive_zone(o->layer, -1);
     zwlr_layer_surface_v1_set_keyboard_interactivity(o->layer, 0);
     wl_surface_commit(o->surf);
+}
+
+// The new account opens straight into Welcome. Reuse the deck's resolved
+// keyframe until that frame arrives, without EGL startup or a second reveal
+// animating under the card. Viewporter scales the 1024px reference once.
+#define TILE 512
+static uint32_t tile[TILE][TILE];
+static bool load_tile(void)
+{
+    if (!shm || !viewporter || !cfg.first_frame[0]) return false;
+    int fd = open(cfg.first_frame, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return false;
+    struct stat st;
+    bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size == sizeof tile &&
+              read(fd, tile, sizeof tile) == sizeof tile;
+    close(fd);
+    return ok;
+}
+
+static bool show_tile(struct out *o)
+{
+    if (!o->configured || o->closed || (o->bw == o->w && o->bh == o->h)) return true;
+    if (o->w < 1 || o->h < 1 || o->w > 4.0 * o->h || o->h > 4.0 * o->w) return false;
+    double scale = 2 * TILE / fmin(o->w, o->h);
+    int w = lround(o->w * scale), h = lround(o->h * scale);
+    int size = w * h * 4;
+    int fd = memfd_create("bros-first-frame", MFD_CLOEXEC);
+    if (fd < 0) return false;
+    if (ftruncate(fd, size)) { close(fd); return false; }
+    uint32_t *pixels = mmap(NULL, size, PROT_WRITE, MAP_SHARED, fd, 0);
+    if (pixels == MAP_FAILED) { close(fd); return false; }
+    for (int i = 0; i < w * h; i++) pixels[i] = tile[0][0];
+    for (int y = 0; y < TILE; y++)
+        memcpy(pixels + ((h - TILE) / 2 + y) * w + (w - TILE) / 2, tile[y], sizeof tile[y]);
+    munmap(pixels, size);
+    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
+    close(fd);
+    struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, w, h, w * 4, WL_SHM_FORMAT_XRGB8888);
+    wl_shm_pool_destroy(pool);
+    wp_viewport_set_destination(o->vp, o->w, o->h);
+    wl_surface_attach(o->surf, buffer, 0, 0);
+    wl_surface_damage(o->surf, 0, 0, o->w, o->h);
+    wl_surface_commit(o->surf);
+    wl_buffer_destroy(buffer);
+    o->bw = o->w;
+    o->bh = o->h;
+    return true;
 }
 
 static bool render_out(struct out *o, double u, double hold)
@@ -660,7 +731,8 @@ static int run_wayland(void)
     wl_display_roundtrip(dpy);
     wl_display_roundtrip(dpy);
     if (!comp || !shell || nouts == 0) { fprintf(stderr, "hyprbro-entrance: no layer shell/outputs\n"); return 1; }
-    if (!egl_init(EGL_PLATFORM_WAYLAND_KHR, dpy)) { fprintf(stderr, "hyprbro-entrance: EGL init failed\n"); return 1; }
+    bool first = wait_for_welcome && load_tile();
+    if (!first && !egl_init(EGL_PLATFORM_WAYLAND_KHR, dpy)) { fprintf(stderr, "hyprbro-entrance: EGL init failed\n"); return 1; }
     for (int i = 0; i < nouts; i++) make_surface(&outs[i]);
     wl_display_roundtrip(dpy);
 
@@ -674,26 +746,29 @@ static int run_wayland(void)
             if (hold >= cfg.min_hold && t - last_poll >= 0.1) {
                 last_poll = t;
                 int n = count_shell_layers();
-                if (ready_at < 0 && (n < 0 || n >= cfg.min_layers)) ready_at = t + (n < 0 ? 0.0 : 0.2);
+                if (ready_at < 0 && (n == -1 || n >= cfg.min_layers)) ready_at = t + (first || n < 0 ? 0.0 : 0.2);
             }
             if ((ready_at >= 0 && t >= ready_at) || hold >= cfg.ready_timeout) reveal_t0 = t;
         }
+        if (first && reveal_t0 >= 0) break;
         double u = reveal_t0 < 0 ? 0.0 : (t - reveal_t0) / cfg.duration;
         if (u >= 1.0) break;
         bool alive = false;
         for (int i = 0; i < nouts; i++) {
-            if (!render_out(&outs[i], u > 0 ? u : (reveal_t0 < 0 ? 0.0 : 1e-6), hold)) { teardown(); return 1; }
+            bool ok = first ? show_tile(&outs[i]) : render_out(&outs[i], u > 0 ? u : (reveal_t0 < 0 ? 0.0 : 1e-6), hold);
+            if (!ok) { teardown(); return 1; }
             if (!outs[i].closed) alive = true;
         }
         if (!alive) break;
         wl_display_flush(dpy);
         // wait for frame callbacks / the next tick
         struct pollfd pfd = {.fd = fd, .events = POLLIN};
-        while (wl_display_prepare_read(dpy) != 0) wl_display_dispatch_pending(dpy);
-        int ms = (int)(frame * 1000);
+        while (wl_display_prepare_read(dpy) != 0)
+            if (wl_display_dispatch_pending(dpy) < 0) return 1;
+        int ms = first ? 100 : (int)(frame * 1000);
         if (poll(&pfd, 1, ms) > 0) wl_display_read_events(dpy);
         else wl_display_cancel_read(dpy);
-        wl_display_dispatch_pending(dpy);
+        if (wl_display_dispatch_pending(dpy) < 0) return 1;
     }
     teardown();
     wl_display_roundtrip(dpy);
@@ -783,6 +858,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--duration") && v) { cfg.duration = atof(v); cfg.duration_set = true; i++; }
         else if (!strcmp(a, "--fps") && v) { cfg.fps = atoi(v); i++; }
         else if (!strcmp(a, "--ready-timeout") && v) { cfg.ready_timeout = atof(v); i++; }
+        else if (!strcmp(a, "--wait-welcome")) wait_for_welcome = true;
         else if (!strcmp(a, "--min-layers") && v) { cfg.min_layers = atoi(v); i++; }
         else if (!strcmp(a, "--send") && v) { send = v; i++; }
         else if (!strcmp(a, "--selftest") && v) { selftest_dir = v; i++; }
@@ -791,7 +867,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--wordmark-ref") && v) { cfg.wordmark_ref = atof(v); i++; }
         else if (!strcmp(a, "--scale") && v) { g_pxs = (float)atof(v); if (g_pxs <= 0) g_pxs = 1; i++; }
         else { fprintf(stderr, "usage: %s [--config F] [--mode iris|crt-warmup|none] [--duration S] [--fps N] "
-                               "[--ready-timeout S] [--min-layers N] [--send LEVEL] [--selftest DIR --size WxH]\n", argv[0]);
+                               "[--ready-timeout S] [--min-layers N] [--send LEVEL] [--wait-welcome] [--selftest DIR --size WxH]\n", argv[0]);
                return 64; }
     }
     // send level: explicit flag, else the state file core keeps

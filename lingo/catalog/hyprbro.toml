@@ -7,7 +7,7 @@ tips = [
     "`bro why` tells you why your desktop looks the way it does right now.",
     "`bro how` lists step-by-step recipes; `bro how save battery` gives you one.",
     "`bro where my keybinds` tells you which file to edit (and that HyprBro never touches it).",
-    "`SUPER + /` shows every shortcut and lets you remap them on the spot.",
+    "`SUPER + ?` shows every shortcut and lets you remap them on the spot.",
     "Press TAB after `bro ` in fish, zsh or bash: every move, with what it does.",
     "`bro oops` lists the undo for whatever you just changed.",
     "`bro sup` is the one-second status glance.",
@@ -85,54 +85,76 @@ see = ["key:super+alt+s"]
 
 [[concept]]
 id = "oz"
-title = "Oz"
+title = "USB setup"
 names = ["oz", "friend", "usb stick", "first boot", "new machine"]
 summary = "the friend HyprBro is built for (USB stick + one installer)"
 headline = "Built to be handed to a friend on a USB stick."
-body = "HyprBro is built to be handed over: a USB stick with CachyOS and HyprBro, one script on first boot, and everything explains itself (this help is part of that). The friend-facing quickstart is `docs/OZ.md` in the HyprBro folder."
+body = "HyprBro is built to be handed over: a BrOS USB stick with the HyprBro desktop, one script on first boot, and everything explains itself (this help is part of that). The friend-facing quickstart is `docs/OZ.md` in the HyprBro folder."
 see = ["recipe:install", "place:repo"]
 
 # ------------------------------------------------------------------------------------------- base keys
 [[key]]
 chord = "SUPER + /"
+action = "shortcuts.overlay"
 title = "Shortcuts overlay"
 summary = "every shortcut, searchable — remap them right there"
 group = "system"
 names = ["shortcuts", "keybinds overlay", "cheat sheet", "slash"]
 [[key]]
 chord = "SUPER + Space"
+action = "launcher.open"
 title = "Launcher"
 summary = "app launcher"
 group = "apps"
 names = ["apps", "launcher", "start menu"]
 [[key]]
 chord = "SUPER + Return"
+action = "apps.terminal"
 title = "Terminal"
 summary = "your terminal"
 group = "apps"
 [[key]]
+chord = "ALT + W"
+action = "apps.wordcraft"
+since = 2
+title = "WordCraft"
+summary = "open WordCraft, offer to add it locally or open the Pad"
+group = "apps"
+[[key]]
+chord = "ALT + I"
+action = "apps.browser"
+since = 2
+title = "Browser"
+summary = "open your web browser"
+group = "apps"
+[[key]]
 chord = "SUPER + E"
+action = "apps.files"
 title = "Files"
 summary = "file manager"
 group = "apps"
 [[key]]
 chord = "SUPER + T"
+action = "apps.editor"
 title = "Editor"
 summary = "text editor"
 group = "apps"
 [[key]]
 chord = "SUPER + C"
+action = "apps.calculator"
 title = "Calculator"
 summary = "calculator"
 group = "apps"
 [[key]]
 chord = "SUPER + G"
+action = "search.web"
 title = "Quick search"
 summary = "search bar (`yt …` for YouTube, `wiki …` for Wikipedia)"
 group = "apps"
 names = ["search", "google", "youtube"]
 [[key]]
 chord = "SUPER + Q"
+action = "window.close"
 title = "Close window"
 summary = "close the window (watch it burn)"
 group = "windows"
@@ -140,47 +162,56 @@ names = ["close", "quit", "kill window"]
 see = ["concept:burn"]
 [[key]]
 chord = "SUPER + W"
+action = "window.close"
 title = "Close window"
-summary = "close the window (same as SUPER + Q)"
+summary = "close the window"
 group = "windows"
 [[key]]
 chord = "SUPER + Escape"
+action = "window.kill_picker"
 title = "Force kill"
 summary = "click a frozen window to kill it"
 group = "windows"
 [[key]]
 chord = "SUPER + F"
+action = "window.fullscreen_toggle"
 title = "Fullscreen"
 summary = "fullscreen the window"
 group = "windows"
 [[key]]
 chord = "SUPER + ALT + Space"
+action = "window.float_toggle"
 title = "Float"
 summary = "float / tile the window"
 group = "windows"
 [[key]]
 chord = "SUPER + J"
+action = "layout.split_toggle"
 title = "Split"
 summary = "swap the split direction"
 group = "windows"
 [[key]]
 chord = "SUPER + Arrows"
+family = "window.move"
 title = "Move window"
 summary = "move the window left/right/up/down"
 group = "windows"
 [[key]]
 chord = "SUPER + SHIFT + Left/Right"
+family = "window.carry"
 title = "Carry window left or right"
 summary = "move the window to the monitor in that direction, or carry it to the adjacent workspace and follow"
 group = "windows"
 see = ["component:kickflip"]
 [[key]]
 chord = "SUPER + SHIFT + Up/Down"
+family = "window.to_monitor"
 title = "Window to monitor"
 summary = "move the window to the monitor above or below"
 group = "windows"
 [[key]]
 chord = "SUPER + CTRL + SHIFT + Left/Right"
+family = "window.carry_workspace"
 title = "Carry window to workspace"
 summary = "carry the window to the previous or next workspace on this monitor and follow"
 group = "workspaces"
@@ -193,77 +224,98 @@ group = "workspaces"
 see = ["component:kickflip"]
 [[key]]
 chord = "SUPER + Drag"
+family = "window"
 title = "Drag / resize"
 summary = "left mouse drags, right mouse resizes"
 group = "windows"
 [[key]]
 chord = "SUPER + Tab"
+action = "windows.switcher"
 title = "Window switcher"
 summary = "switch windows"
 group = "windows"
 [[key]]
 chord = "ALT + Tab"
+action = "windows.picker"
 title = "Window picker"
 summary = "pick a window"
 group = "windows"
 [[key]]
 chord = "SUPER + CTRL + Left/Right"
+family = "workspace"
 title = "Workspace"
 summary = "previous / next workspace (the cube spins)"
 group = "workspaces"
 see = ["component:kickflip"]
 [[key]]
 chord = "SUPER + CTRL + Down"
+action = "workspace.next_empty"
 title = "Empty workspace"
 summary = "jump to the next empty workspace"
 group = "workspaces"
 [[key]]
 chord = "SUPER + ALT + 1…0"
+family = "workspace.go"
 title = "Workspace N"
 summary = "go to workspace N"
 group = "workspaces"
 [[key]]
 chord = "SUPER + CTRL + SHIFT + 1…0"
+family = "window.to_workspace"
 title = "Send to workspace"
 summary = "move the window to workspace N"
 group = "workspaces"
 [[key]]
 chord = "SUPER + S"
+action = "scratchpad.toggle"
 title = "Scratchpad"
-summary = "show/hide the scratchpad (SUPER + SHIFT + S puts a window there)"
+summary = "show or hide the scratchpad"
+group = "workspaces"
+[[key]]
+chord = "SUPER + SHIFT + S"
+action = "scratchpad.send"
+title = "Send to scratchpad"
+summary = "move the window to the scratchpad"
 group = "workspaces"
 [[key]]
 chord = "SUPER + D"
+action = "desktop.peek"
 title = "Desktop"
 summary = "peek at the wallpaper; again to come back"
 group = "workspaces"
 [[key]]
 chord = "SUPER + Plus/Minus"
+family = "zoom"
 title = "Zoom"
 summary = "zoom the screen in/out"
 group = "system"
 [[key]]
 chord = "SUPER + V"
+action = "clipboard.history"
 title = "Clipboard"
 summary = "clipboard history"
 group = "system"
 [[key]]
 chord = "SUPER + A"
+action = "notifications.open"
 title = "Notifications"
 summary = "notification center"
 group = "system"
 [[key]]
 chord = "SUPER + X"
+action = "quick_controls.open"
 title = "Control center"
 summary = "quick settings"
 group = "system"
 [[key]]
 chord = "SUPER + Z"
+action = "shell.settings"
 title = "Settings"
 summary = "bar/shell settings"
 group = "system"
 [[key]]
 chord = "SUPER + ALT + C"
+action = "session.menu"
 title = "Power menu"
 summary = "Peace Out: lock, sleep, log out, restart, shut down"
 group = "system"
@@ -272,34 +324,52 @@ body = "Peace Out's menu. While bailed (fragments skipped) this key is Noctalia'
 see = ["bro peace"]
 [[key]]
 chord = "SUPER + SHIFT + W"
+action = "wallpaper.panel"
 title = "Wallpaper"
 summary = "wallpaper picker"
 group = "look"
 [[key]]
 chord = "SUPER + ALT + S"
+action = "effects.screen_cycle"
 title = "Screen effects"
 summary = "cycle off → CRT → chromatic aberration"
 group = "look"
 see = ["concept:screen-shaders"]
 [[key]]
 chord = "SUPER + ALT + SHIFT + S"
+action = "effects.screen_off"
 title = "Screen effects off"
 summary = "screen effects off, instantly"
 group = "look"
 [[key]]
 chord = "Print"
+action = "capture.region_to_clipboard"
 title = "Screenshot"
-summary = "region to clipboard (SHIFT: to ~/Pictures/Screenshots, SUPER: full screen)"
+summary = "copy a region of the screen"
 group = "system"
 names = ["screenshot", "screen capture"]
-body = "Tap PrtSc and drag over the area to copy. Keyboards that send SysRq or Selective Screenshot can open the same selector. To see what your key sends, open Shortcuts with `SUPER + /`, click a shortcut, click the recording area, and press PrtSc. Read the keycaps, then click Cancel."
+body = "Drag over the area to copy. Keyboards that send SysRq or Selective Screenshot can open the same selector. To see what your key sends, open Shortcuts, click a shortcut, click the recording area, and press PrtSc. Read the keycaps, then click Cancel."
+[[key]]
+chord = "SHIFT + Print"
+action = "capture.region_to_file"
+title = "Save a region"
+summary = "save a region to ~/Pictures/Screenshots"
+group = "system"
+[[key]]
+chord = "SUPER + Print"
+action = "capture.full_screen"
+title = "Full screenshot"
+summary = "capture the whole screen"
+group = "system"
 [[key]]
 chord = "SUPER + P"
+action = "capture.color_picker"
 title = "Color picker"
 summary = "pick a color from the screen"
 group = "system"
 [[key]]
 chord = "CTRL + SHIFT + 1…0"
+family = "window.opacity"
 title = "Window opacity"
 summary = "set the window's opacity to 10%…100%"
 group = "look"
@@ -329,7 +399,7 @@ task = "add or change a keybind"
 names = ["keybind", "shortcut", "hotkey", "remap", "bind a key", "my own key"]
 body = "Two ways; both survive updates."
 steps = [
-    ["SUPER + /", "the Shortcuts overlay: search, remap, add — saved for you"],
+    ["SUPER + ?", "the Shortcuts overlay: search, remap, add — saved for you"],
     ["$EDITOR ~/.config/hypr/local/binds.lua", "or by hand: hl.bind(\"SUPER + B\", hl.dsp.exec_cmd(\"firefox\"))"],
     ["hl.unbind(\"SUPER + Q\")", "replacing a base key? unbind it first, then bind it"],
     ["bro keys", "check what's bound"],
@@ -340,7 +410,7 @@ see = ["place:local", "bro keys"]
 id = "find-shortcut"
 task = "find a shortcut"
 names = ["what key", "which key", "keyboard shortcut", "hotkeys", "keys"]
-steps = [["bro keys", "every key, grouped"], ["bro keys workspace", "filter"], ["SUPER + /", "the searchable overlay"]]
+steps = [["bro keys", "every key, grouped"], ["bro keys workspace", "filter"], ["SUPER + ?", "the searchable overlay"]]
 see = ["bro keys"]
 
 [[recipe]]

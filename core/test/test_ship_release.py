@@ -164,6 +164,48 @@ class PublisherTest(unittest.TestCase):
         self.assertEqual((self.preflights, self.signs, self.uploads, self.pushes, self.verifications), (1, 1, 1, 1, 2))
         self.assertTrue(self.state["verified"])
 
+    def test_github_untagged_draft_resumes_and_requires_final_tag_url(self):
+        original = self.github
+        asset = self.plan["assets"][0]
+        temporary = asset["url"].replace(NAME, "untagged-b7cabd6a0826880b6c9e")
+
+        def upload(*args):
+            original(*args)
+            if self.uploads and self.release["draft"]:
+                self.release["assets"][0]["browser_download_url"] = temporary
+
+        with patch.object(ship, "github", side_effect=upload):
+            with self.assertRaisesRegex(ship.UpdateError, "differs from the publisher plan"):
+                self.cut()
+        self.assertFalse(self.release["draft"])
+        self.assertNotIn("verified", self.state)
+        self.release["assets"][0]["browser_download_url"] = asset["url"]
+        self.cut()
+        self.assertEqual((self.signs, self.uploads, self.pushes, self.verifications), (1, 1, 1, 1))
+        self.assertTrue(self.state["verified"])
+        self.release["assets"][0]["browser_download_url"] = temporary
+        with self.assertRaisesRegex(ship.UpdateError, "differs from the publisher plan"):
+            self.cut()
+
+    def test_draft_placeholder_checks_repo_name_and_digest(self):
+        asset = self.plan["assets"][0]
+        temporary = asset["url"].replace(NAME, "untagged-b7cabd6a0826880b6c9e")
+        data = {"id": 2, "state": "uploaded", "size": asset["size"],
+                "digest": "sha256:" + asset["sha256"], "browser_download_url": temporary}
+
+        def check(**changes):
+            ship.verify_draft_asset(self.plan, asset["name"], data | changes, asset, is_draft=True)
+
+        check()
+        for url in (temporary.replace("github.com", "example.org"), temporary.replace("test/", "other/"),
+                    temporary.replace("source.tar", "other.tar"), temporary.replace("untagged-", "v"),
+                    temporary + "?x", temporary + "/..", None):
+            with self.subTest(url=url), self.assertRaises(ship.UpdateError):
+                check(browser_download_url=url)
+        for change in (dict(size=1), dict(digest="sha256:" + "0" * 64), dict(state="new"), dict(id=None)):
+            with self.subTest(change=change), self.assertRaises(ship.UpdateError):
+                check(**change)
+
     def test_draft_with_wrong_hash_cannot_push(self):
         original = self.github
 
@@ -231,6 +273,9 @@ class QualificationTest(unittest.TestCase):
         update.check_desktop_hooks(previous, current, ["core"])
 
         old = "100755 blob " + PARENT + "\tcore/hooks/install-root\0"
+        old += "100644 blob " + PARENT + "\tcore/lib/roles.py\0"
+        for name in ("boot-commit", "refresh"):
+            old += f"100755 blob {PARENT}\tinstaller/secureboot/target/{name}\0"
         new = "100755 blob " + HEAD + "\ttopshelf/hooks/install-root\0"
         trees = {PARENT: old, HEAD: old + new}
 
@@ -266,6 +311,12 @@ class QualificationTest(unittest.TestCase):
                     ship.check_root_hook_generation(PARENT, HEAD)
             manifest = generation
             ship.check_root_hook_generation(PARENT, HEAD)
+            for name in ("boot-commit", "refresh", "roles.py"):
+                # Even with unchanged component layout, a bad export must
+                # fail here, before an installed PC ever sees the update.
+                trees[HEAD] = old.replace(name, "omitted")
+                with self.assertRaisesRegex(ship.UpdateError, name):
+                    ship.check_root_hook_generation(PARENT, HEAD)
             manifest = {}
             trees[PARENT], trees[HEAD] = old + new, old
             with self.assertRaisesRegex(ship.UpdateError, "full BrOS generation"):
@@ -275,6 +326,29 @@ class QualificationTest(unittest.TestCase):
                 ship.check_root_hook_generation(PARENT, HEAD)
             trees[HEAD] = old + new.replace(HEAD, PARENT)
             ship.check_root_hook_generation(PARENT, HEAD)  # Body-only change, same executable layout.
+
+    def test_house_source_may_travel_as_a_pinned_attachment(self):
+        package = {"name": "bros-demo", "version": "1-1", "arch": "x86_64", "origin": "bros",
+                   "filename": "bros-demo-1-1-x86_64.pkg.tar.zst", "sha256": "1" * 64, "size": 10}
+        source = {"name": "bros-demo-1-1-source.tar.gz", "sha256": "2" * 64, "size": 20}
+        manifest = {"root_hooks": True, "house_packages": {"demo": {
+            "package": package, "source": source, "fork_commit": "3" * 40,
+            "builder_sha256": "4" * 64, "source_date_epoch": 1}}}
+        files = {"core/update/fixed-release.json": json.dumps(manifest)}
+
+        def blob(commit, path, **kwargs):
+            return files.get(path)
+
+        data = "core/update/fixed-release-data"
+        with patch.object(ship, "blob", side_effect=blob):
+            self.assertEqual(set(ship.house_artifacts(HEAD)), {f"{data}/packages/{package['filename']}",
+                                                               f"{data}/sources/{source['name']}"})
+            files[ship.PUBLISH_PINS] = json.dumps([source | {"size": 21}])
+            self.assertIn(f"{data}/sources/{source['name']}", ship.house_artifacts(HEAD))
+            files[ship.PUBLISH_PINS] = json.dumps([source])
+            self.assertEqual(set(ship.house_artifacts(HEAD)), {f"{data}/packages/{package['filename']}"})
+            pins = ship.assets_from_tree(HEAD, NAME, SOURCE, None, Path("/nonexistent"))
+            self.assertEqual([(pin["name"], pin["upload"]) for pin in pins], [(source["name"], True)])
 
     def test_the_plan_comes_from_the_exact_tree_and_approved_notes(self):
         with tempfile.TemporaryDirectory() as tmp:

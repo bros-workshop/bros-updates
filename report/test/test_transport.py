@@ -43,6 +43,31 @@ class ReportTests(unittest.TestCase):
     def deliver(self, reason="manual"):
         return self.reports.deliver(reason, build, render)
 
+    def test_schedule_permission_and_revoked_queue(self):
+        with patch("transport.schedule", return_value=False):
+            with self.assertRaises(ValueError):
+                self.reports.configure(enabled=True, sync=True)
+            self.assertFalse(self.reports.consent.exists())
+            self.assertFalse(self.reports.identity.exists())
+        with patch("transport.schedule", return_value=True):
+            self.reports.configure(enabled=True, sync=True)
+        self.reports.configure(include_name=True)
+        with patch("transport.schedule", return_value=False):
+            with self.assertRaises(ValueError):
+                self.reports.configure(enabled=False, sync=True)
+        self.assertFalse(self.reports.preferences()["enabled"])
+        # Simulate an interrupted revocation before deletion of the queued report.
+        self.reports.queue.write_text("{}")
+        with patch("transport.schedule", return_value=True):
+            self.reports.configure(enabled=True, sync=True)
+        self.assertFalse(self.reports.queue.exists())
+        self.assertFalse(self.reports.preferences()["include_name"])
+        self.reports.consent.write_text('{"enabled": "false"}')
+        with self.assertRaises(ValueError):
+            self.reports.status()
+        self.reports.configure(enabled=False)
+        self.assertFalse(self.reports.status()["enabled"])
+
     def test_consent_defaults_and_id(self):
         self.assertEqual(self.deliver(), "disabled")
         self.assertEqual(self.sender.mock_calls, [])

@@ -7,9 +7,11 @@
 #include <hyprland/src/render/pass/PassElement.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 #include <GLES3/gl32.h>
+#include <lua.hpp>
 
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <string_view>
 #include <unistd.h>
 #include <vector>
@@ -17,13 +19,14 @@
 namespace {
     CHyprSignalListener stage;
     bool captureFrame = false;
-    bool captureOutput = false;
+    std::string captureOutput;
 
-    int requestCapture(bool full) {
+    int requestCapture(lua_State* lua, bool full) {
+        const char* output = lua_tostring(lua, 1);
         for (const auto& monitor : State::monitorState()->monitors()) {
-            if (monitor->m_name != "WLC")
+            if (monitor->m_name != (output ? output : "WLC"))
                 continue;
-            captureOutput = true;
+            captureOutput = monitor->m_name;
             if (full) {
                 monitor->m_blurFBDirty = true;
                 monitor->addDamage(CBox{{}, monitor->m_transformedSize});
@@ -92,13 +95,13 @@ APICALL EXPORT std::string PLUGIN_API_VERSION() {
 APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     const char* sandbox = std::getenv("HYPRBRO_NO_LIVE");
     if (sandbox && std::string_view(sandbox) == "1" && std::string_view(__hyprland_api_get_hash()) == __hyprland_api_get_client_hash()) {
-        HyprlandAPI::addLuaFunction(handle, "outlinecapture", "partial", [](lua_State*) { return requestCapture(false); });
-        HyprlandAPI::addLuaFunction(handle, "outlinecapture", "full", [](lua_State*) { return requestCapture(true); });
+        HyprlandAPI::addLuaFunction(handle, "outlinecapture", "partial", [](lua_State* lua) { return requestCapture(lua, false); });
+        HyprlandAPI::addLuaFunction(handle, "outlinecapture", "full", [](lua_State* lua) { return requestCapture(lua, true); });
         stage = Event::bus()->m_events.render.stage.listen([](const Event::SRenderStageEvent& event) {
-            if (!event.monitor || event.monitor->m_name != "WLC")
+            if (!event.monitor)
                 return;
-            if (captureOutput && event.stage == RENDER_POST) {
-                captureOutput = false;
+            if (captureOutput == event.monitor->m_name && event.stage == RENDER_POST) {
+                captureOutput.clear();
                 const auto texture = g_pHyprRenderer->createTexture(event.monitor->m_output->state->state().buffer);
                 if (!texture || !texture->m_texID)
                     return;
@@ -113,6 +116,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, oldRead);
                 glDeleteFramebuffers(1, &fb);
             }
+            if (event.monitor->m_name != "WLC")
+                return;
             if (event.stage == RENDER_PRE && access("capture.next", F_OK) == 0) {
                 // Wait for the final repaint's damage. Later full frames can repair stale pixels,
                 // so capture the partial frame that actually handled the commit.

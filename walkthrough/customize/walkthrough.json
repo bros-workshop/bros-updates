@@ -2,11 +2,12 @@
   "contract": 1,
   "id": "walkthrough",
   "title": "Tutorial",
-  "subtitle": "Linux 101 on your own desktop: where everything is, terminal commands, how we fix things",
+  "subtitle": "A short tour of the house, then Linux 101 on your own desktop",
   "icon": "school",
   "order": 96,
   "store": {
     "local": "~/.config/hyprbro/walkthrough/settings.json",
+    "local_overrides": true,
     "deck_key": "walkthrough",
     "get": ["bro", "tutorial", "get"],
     "set": ["bro", "tutorial", "set", "{key}", "{json}"],
@@ -16,7 +17,9 @@
     {
       "title": "Play it",
       "options": [
-        {"key": "all", "label": "The whole thing", "help": "all three parts, about twenty minutes; picks up where you stopped", "type": "action", "icon": "player-play",
+        {"key": "house", "label": "Show Me Around", "help": "BrOS in about three minutes: Kickflip, Studio, Toggles, Hardware and the keys that open them; everything in it is practice", "type": "action", "icon": "home",
+         "argv": ["bro", "tutorial", "house"], "preview": {"image": "{root}/walkthrough/customize/previews/house.jpg"}},
+        {"key": "all", "label": "All of Linux 101", "help": "all three parts, about twenty minutes; picks up where you stopped", "type": "action", "icon": "player-play",
          "argv": ["bro", "tutorial"], "preview": {"image": "{root}/walkthrough/customize/previews/all.jpg"}},
         {"key": "files", "label": "Where is everything", "help": "every folder on the computer, walked live in Dolphin", "type": "action", "icon": "folders",
          "argv": ["bro", "tutorial", "files"], "preview": {"image": "{root}/walkthrough/customize/previews/files.jpg"}},
@@ -39,6 +42,11 @@
          "choices": [
            {"value": true, "label": "On", "help": "it stops twice per part and lets you try", "preview": {"image": "{root}/walkthrough/customize/previews/turns-on.jpg"}},
            {"value": false, "label": "Off", "help": "it does every step itself", "preview": {"image": "{root}/walkthrough/customize/previews/turns-off.jpg"}}
+         ]},
+        {"key": "voice", "label": "House tour voice", "help": "Bruddy talks you through Show Me Around; V turns it on or off while it plays", "type": "choice", "default": true,
+         "choices": [
+           {"value": true, "label": "On", "help": "he says it out loud, and the captions stay up", "preview": {"image": "{root}/walkthrough/customize/previews/voice-on.jpg"}},
+           {"value": false, "label": "Off", "help": "just the captions", "preview": {"image": "{root}/walkthrough/customize/previews/voice-off.jpg"}}
          ]}
       ]
     }

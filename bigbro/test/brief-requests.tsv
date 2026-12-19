@@ -1,0 +1,522 @@
+# set	expected brief	request. 'tune' is for tuning. 'held' is for scoring only: never change a brief because of one. Its author also wrote the briefs, so a stranger's requests prove more. 'spent' was an earlier held-out set whose answers are known. Requests that belonged to a retired brief now expect none.
+tune	none	ive got a presentation in five minutes and im freaking out
+tune	none	about to present to the whole class
+spent	none	giving a speech soon, get my laptop ready
+tune	none	i have to hook up to a projector for a meeting in a bit
+tune	none	make sure nothing pops up while im presenting
+spent	none	demo for a client at 2, dont let me embarrass myself
+tune	none	showing slides to my team shortly
+tune	none	help me get set for my lecture
+spent	easier-at-night	my eyes hurt reading this late
+tune	easier-at-night	its 11pm and the screen is blinding me
+tune	easier-at-night	can you make it comfier to read in bed
+spent	easier-at-night	the white is too harsh in the dark
+tune	easier-at-night	i want to read for a while before sleep
+tune	easier-at-night	text is tiny and bright and im tired
+spent	easier-at-night	dim and warm please, its late
+tune	easier-at-night	reading in the dark is killing my eyes
+tune	finish-while-away	going out, dont let the download stop
+spent	finish-while-away	i need this render to finish overnight
+tune	finish-while-away	heading to lunch but something is still copying
+tune	finish-while-away	keep going while im gone
+spent	finish-while-away	will it stop if i walk away
+tune	finish-while-away	leaving it exporting a video, dont go to sleep on me
+tune	finish-while-away	i have to step out and this will take three hours
+spent	finish-while-away	can i leave the house while this runs
+tune	make-battery-last	im on a plane for 6 hours with no outlet
+tune	make-battery-last	forgot my charger at home
+spent	make-battery-last	how do i stretch what charge i have left
+tune	make-battery-last	battery is dying way too fast
+tune	make-battery-last	need to get through the afternoon unplugged
+spent	make-battery-last	20 percent left and a long train ride
+tune	make-battery-last	laptop keeps running out of juice
+tune	make-battery-last	whats eating my battery
+spent	no-sound	i cant hear anything
+tune	no-sound	video is playing but its silent
+tune	no-sound	my speakers stopped working
+spent	no-sound	headphones plugged in and nothing comes out
+tune	no-sound	why is there no audio
+tune	no-sound	the sound just disappeared
+spent	no-sound	youtube has no sound
+tune	no-sound	music is playing but i hear nothing
+tune	slow	everything is taking forever
+spent	slow	why is my computer crawling today
+tune	slow	its laggy
+tune	slow	apps take ages to open
+spent	slow	the mouse keeps stuttering
+tune	slow	my game is choppy all of a sudden
+tune	slow	it keeps freezing up for a few seconds
+spent	slow	this thing is so sluggish
+tune	loud-fan	sounds like a jet engine in here
+tune	loud-fan	the laptop is burning my legs
+spent	loud-fan	why is it so noisy
+tune	loud-fan	fan wont stop spinning
+tune	loud-fan	its really hot to the touch
+spent	loud-fan	can you quiet the fans down
+tune	loud-fan	my computer is overheating
+tune	loud-fan	whirring noise is driving me nuts
+spent	disk-full	it says no space left
+tune	disk-full	im out of room for my photos
+tune	disk-full	where did all my storage go
+spent	disk-full	cant save the file, drive is full
+tune	disk-full	how do i free up some gigs
+tune	disk-full	running low on space
+spent	disk-full	what can i delete safely
+tune	disk-full	my hard drive is nearly full
+tune	wifi-no-pages	wifi says connected but no websites work
+spent	wifi-no-pages	internet is down
+tune	wifi-no-pages	im at a hotel and cant get online
+tune	wifi-no-pages	pages wont load
+spent	wifi-no-pages	coffee shop wifi isnt working
+tune	wifi-no-pages	connected no internet
+tune	wifi-no-pages	nothing will open in the browser, it just spins
+spent	wifi-no-pages	the airport network wants me to log in somewhere
+tune	power-levels	what does chill mean
+tune	power-levels	difference between full send and locked in
+spent	power-levels	why did it switch to chill by itself
+tune	power-levels	which mode should i be in for gaming
+tune	power-levels	what are the power modes
+spent	power-levels	did something turn my effects down when i unplugged
+tune	power-levels	explain locked in
+tune	power-levels	should i leave it on full send
+spent	put-it-back	i changed something and i hate it
+tune	put-it-back	go back to how it was
+tune	put-it-back	undo what i just did
+spent	put-it-back	i messed up my settings
+tune	put-it-back	how do i get my old wallpaper back
+tune	put-it-back	can i revert that
+spent	put-it-back	the update broke things, take me back to before
+tune	put-it-back	i clicked something and now it looks different, reverse it
+tune	something-off	something feels weird
+spent	something-off	its acting up
+tune	something-off	my computer is being strange today
+tune	something-off	idk its just not right
+spent	something-off	help
+tune	something-off	somethings wrong but i dont know what
+tune	something-off	it was fine yesterday
+spent	something-off	this thing is broken
+tune	none	whats the capital of france
+tune	none	move discord to my headset for 20 minutes
+spent	none	hide the battery in the bar
+tune	none	make the notices stay longer
+tune	none	tell me a joke
+spent	none	whats my wifi password
+tune	none	turn the volume down a little
+tune	none	what time is it
+spent	none	where is little bro
+tune	none	write an email to my landlord
+tune	none	install spotify
+spent	none	how do i take a screenshot
+tune	none	remind me to call mom at 6
+tune	none	lock the screen
+spent	none	play some jazz
+tune	none	how full is the moon tonight
+tune	none	change my wallpaper to something green
+spent	none	the fan club meets tuesday, add it to my notes
+tune	none	what is a solid state drive
+tune	none	how many slow songs are in this playlist
+spent	none	i love this computer
+tune	none	translate good night into spanish
+tune	none	open my photos
+spent	none	good morning
+tune	printing	print this page
+tune	none	what does bruddy do
+spent	none	set a timer for ten minutes
+tune	none	who won the battery recall lawsuit
+tune	none	turn on bluetooth
+spent	none	record my screen
+tune	none	having people round for mario kart tonight
+tune	none	my buddies are coming over and we want to play something
+tune	none	game night at my place
+tune	none	whats something two of us can play on this
+tune	none	got four guys on the couch and two controllers
+tune	none	cousins are visiting, set this up so we can mess around
+tune	record-a-song	i wrote a song and want to get it down
+tune	record-a-song	how do i record my guitar
+tune	record-a-song	want to lay down some vocals
+tune	record-a-song	im starting a podcast with my sister
+tune	record-a-song	i need to record my voice without all the noise
+tune	record-a-song	making a demo tape
+tune	none	my daughter wants to use my laptop for a bit
+tune	none	handing this to my nephew, hes five
+tune	none	can i let my kid play on here without them breaking stuff
+tune	none	babysitting and the little one wants the computer
+tune	none	my son keeps asking to use this
+tune	none	how do i stop a toddler from deleting everything
+tune	video-call	i have a zoom interview in twenty minutes
+tune	video-call	doctors appointment over video later
+tune	video-call	can people hear me on this thing
+tune	video-call	facetiming grandma
+tune	video-call	teams meeting about to start, is my mic ok
+tune	video-call	first therapy session online today
+tune	movie-night	we want to watch a film on the tv
+tune	movie-night	date night, putting a movie on
+tune	movie-night	popcorn is ready
+tune	movie-night	about to binge a show
+tune	movie-night	make this feel like a theater
+tune	movie-night	hooking the laptop up to the television for the game
+tune	none	i cant concentrate
+tune	none	have to finish this essay tonight
+tune	none	i keep getting distracted
+tune	none	need to get some real work done
+tune	none	help me study
+tune	none	keep everything away from me for an hour
+tune	none	the baby just fell asleep
+tune	none	im in the library
+tune	none	my roommate is sleeping
+tune	none	dont make any noise
+tune	none	im sitting in the back of a funeral
+tune	none	in a quiet car on the train
+tune	none	setting this up for my grandmother
+tune	none	my dad cant see very well
+tune	none	mom has trouble with small buttons
+tune	none	make it simple for somebody whos not good with computers
+tune	none	my hands shake and its hard to click things
+tune	none	my uncle is 82 and this is his first laptop
+tune	show-it-off	my friend doesnt believe this is linux
+tune	show-it-off	show me something cool
+tune	show-it-off	make everybody jealous
+tune	show-it-off	what can this desktop really do
+tune	show-it-off	impress my girlfriend
+tune	show-it-off	i want to see all the fancy stuff
+tune	storm-coming	big thunderstorm on the way
+tune	storm-coming	the lights are flickering
+tune	storm-coming	they said the power might go out tonight
+tune	storm-coming	hurricane warning here
+tune	storm-coming	lightning is getting close should i unplug
+tune	storm-coming	rolling blackouts all week
+tune	back-it-up	im scared of losing my photos
+tune	back-it-up	how do i make a copy of everything
+tune	back-it-up	if this laptop dies do i lose it all
+tune	back-it-up	keep my stuff safe
+tune	back-it-up	i want my files on a usb stick
+tune	back-it-up	whats the best way to save my thesis so it cant disappear
+tune	none	just got this, now what
+tune	none	ive only ever used windows
+tune	none	im new to all this
+tune	none	where do i even start
+tune	none	how does this thing work
+tune	none	first time on linux
+tune	giving-it-away	im selling this laptop
+tune	giving-it-away	giving my old computer to a friend
+tune	giving-it-away	wipe everything off this
+tune	giving-it-away	trading it in tomorrow
+tune	giving-it-away	the laptop goes back to work on friday
+tune	giving-it-away	how do i factory reset it
+tune	none	how can i show my brother whats on my screen
+tune	none	i need to send a picture of this error to it
+tune	none	record what im doing so i can send it
+tune	none	make a how to video for my mom
+tune	none	capture this before it goes away
+tune	none	i want to film my gameplay
+tune	none	quick i need to write down a phone number
+tune	none	let me jot something down
+tune	none	i had an idea and dont want to lose it
+tune	none	someones giving me directions on the phone
+tune	none	take a note
+tune	none	i need somewhere to type for a second
+tune	spilled-on-it	coffee all over the keyboard
+tune	spilled-on-it	i knocked my water onto the laptop
+tune	spilled-on-it	it got rained on
+tune	spilled-on-it	my kid poured juice on it
+tune	spilled-on-it	the keyboard is wet
+tune	spilled-on-it	dropped it in the sink
+tune	deleted-something	i think i erased my essay
+tune	deleted-something	my folder is gone
+tune	deleted-something	where did my file go
+tune	deleted-something	i emptied the trash by mistake
+tune	deleted-something	i saved over the good version
+tune	deleted-something	the pictures from the trip disappeared
+tune	lost-window	my window vanished
+tune	lost-window	everything disappeared off my screen
+tune	lost-window	i had a browser open and now i dont see it
+tune	lost-window	where did my document go i was just typing in it
+tune	lost-window	all my stuff is gone its just the wallpaper
+tune	lost-window	i swiped and my app went away
+tune	typing-wrong	the keyboard is typing the wrong letters
+tune	typing-wrong	everything comes out in capitals
+tune	typing-wrong	it types numbers instead of letters
+tune	typing-wrong	my a key doesnt work
+tune	typing-wrong	it keeps typing the same letter by itself
+tune	typing-wrong	i cant type the @ sign
+tune	headphones-wont-connect	my airpods wont pair
+tune	headphones-wont-connect	bluetooth isnt finding my earbuds
+tune	headphones-wont-connect	the headset keeps dropping
+tune	headphones-wont-connect	how do i hook up wireless headphones
+tune	headphones-wont-connect	it connects to my phone instead of the laptop
+tune	headphones-wont-connect	bluetooth speaker wont show up
+tune	screen-not-found	plugged in my monitor and nothing happened
+tune	screen-not-found	the tv says no signal
+tune	screen-not-found	second screen is black
+tune	screen-not-found	hdmi isnt doing anything
+tune	screen-not-found	it doesnt see my other display
+tune	screen-not-found	projector shows nothing
+tune	motion-sick	all this moving is making me dizzy
+tune	motion-sick	the animations give me a headache
+tune	motion-sick	too much going on, make it calm down
+tune	motion-sick	i feel seasick when i switch windows
+tune	motion-sick	can everything just hold still
+tune	motion-sick	i get migraines from flashing
+tune	is-it-private	are you listening to me
+tune	is-it-private	who can see what i do on here
+tune	is-it-private	does this thing spy on me
+tune	is-it-private	what do you know about me
+tune	is-it-private	does anything i type get sent somewhere
+tune	is-it-private	do you remember what i ask
+tune	none	i need microsoft word
+tune	none	can i get photoshop on here
+tune	none	where do i download programs
+tune	none	my teacher says we have to use zoom
+tune	none	is there something for editing videos
+tune	none	i downloaded an exe and it does nothing
+tune	printing	i need this on paper
+tune	printing	my printer isnt showing up
+tune	printing	how do i print my boarding pass
+tune	printing	it wont print
+tune	printing	print double sided
+tune	printing	set up the printer
+tune	phone-photos	get the pictures off my phone
+tune	phone-photos	my phone is full of videos i want on here
+tune	phone-photos	how do i move photos from my iphone
+tune	phone-photos	i plugged my phone in and nothing happened
+tune	phone-photos	copy stuff from my android
+tune	phone-photos	need the photos from last night on the big screen
+tune	scam-or-hacked	a window says my computer has a virus call this number
+tune	scam-or-hacked	microsoft called and said im infected
+tune	scam-or-hacked	i think somebody got into my account
+tune	scam-or-hacked	i clicked a bad link
+tune	scam-or-hacked	a guy on the phone wants me to install something
+tune	scam-or-hacked	someone is moving my mouse
+tune	update-now	it says theres an update should i do it
+tune	update-now	is it safe to update
+tune	update-now	do i have to update this
+tune	update-now	will updating delete my stuff
+tune	update-now	i have a deadline tomorrow and it wants to update
+tune	update-now	how do i know if im on the latest version
+tune	easier-at-night	my eyes hurt
+tune	none	whats the weather tomorrow
+tune	none	how tall is mount everest
+tune	none	open firefox
+tune	none	make the cursor bigger
+tune	none	restart the computer
+tune	none	what does serendipity mean
+tune	none	recommend a book
+tune	none	put the bar at the bottom
+tune	none	whats 15 percent of 80
+tune	none	play snake
+tune	none	is my team winning
+tune	none	thanks
+tune	none	change the deck to vaporwave
+tune	none	order a pizza
+tune	none	how do i tie a tie
+tune	game-choppy	non steam game runs at half the fps it should
+tune	game-choppy	modded minecraft chugs no matter what I turn down
+tune	game-choppy	the frame rate's always been bad in this one
+tune	game-choppy	it's choppy when I start it from the launcher
+tune	game-rough-today	it wasn't stuttering yesterday
+tune	game-rough-today	game hitches a lot since this morning's update
+tune	game-rough-today	everything new I look at in game freezes for a second
+tune	game-rough-today	same game same settings, worse today
+tune	game-lag-spikes	my latency jumps around in matches
+tune	game-lag-spikes	why do I lag with full wifi
+tune	game-lag-spikes	I keep getting kicked from lobbies for high ping
+tune	game-lag-spikes	my character snaps back to where it was
+tune	game-too-dark	I can't see enemies in the shadows
+tune	game-too-dark	night levels are unplayable
+tune	game-too-dark	this horror game is way too black
+tune	game-too-dark	the game looks dim and kind of yellow
+tune	sound-jumped	connected my gamepad and my headset went silent
+tune	sound-jumped	the dock stole my sound
+tune	sound-jumped	audio switched to the monitor by itself
+tune	sound-jumped	sound left as soon as I plugged in the hdmi
+tune	headset-went-muddy	joining voice chat ruins my sound
+tune	headset-went-muddy	my headset gets tinny when the mic turns on
+tune	headset-went-muddy	game audio goes low quality in a discord call
+tune	headset-went-muddy	bluetooth headphones sound bad only in calls
+tune	game-wont-start	the game crashes on startup
+tune	game-wont-start	I click play and it goes back to the play button
+tune	game-wont-start	the game's music is playing but no window
+tune	game-wont-start	new game won't open at all
+tune	locks-while-playing	screen goes to sleep while I play with a controller
+tune	locks-while-playing	it keeps locking during my game
+tune	locks-while-playing	I have to wiggle the mouse so it doesn't lock while I game
+tune	locks-while-playing	the screensaver interrupts my game
+tune	losing-charge	charging but the percent goes down
+tune	losing-charge	it's plugged in and it still died
+tune	losing-charge	battery drains while on the charger when I game
+tune	losing-charge	is my charger too weak
+tune	will-it-run	is my graphics card good enough for this game
+tune	will-it-run	does this meet the minimum requirements
+tune	will-it-run	can I fit another big game
+tune	will-it-run	would elden ring run on this
+tune	only-on-battery	it looks worse when I'm not plugged in
+tune	only-on-battery	the screen locks sooner without the charger
+tune	only-on-battery	why does it change when I unplug
+tune	only-on-battery	effects disappear on battery
+tune	app-cant-see-files	the app can't open files from my second drive
+tune	app-cant-see-files	discord shows an empty folder
+tune	app-cant-see-files	the mod tool says my game folder doesn't exist
+tune	app-cant-see-files	this app isn't allowed to open my file
+tune	needs-a-restart	new usb devices aren't recognized
+tune	needs-a-restart	my controller isn't detected when I plug it in
+tune	needs-a-restart	nothing I plug in works after the update
+tune	needs-a-restart	is a restart due
+tune	last-nights-colors	the photo I fixed at night is too blue
+tune	last-nights-colors	my drawing looked warmer last night
+tune	last-nights-colors	colors I picked at midnight look wrong in daylight
+tune	last-nights-colors	picture looks different on everyone else's screen
+tune	looks-cheap	why does my desktop look tacky
+tune	looks-cheap	my setup looks worse than it used to
+tune	looks-cheap	help, my desktop has no style
+tune	looks-cheap	it all looks kind of thrown together
+tune	arcade-at-2am	make it feel like a neon city at night
+tune	arcade-at-2am	I want an eighties arcade mood
+tune	arcade-at-2am	give the whole desktop a late night vibe
+tune	arcade-at-2am	make it feel like a laser tag place
+tune	match-wallpaper	make the colors match my background
+tune	match-wallpaper	use the colors from my wallpaper everywhere
+tune	match-wallpaper	my new background clashes with the bar
+tune	match-wallpaper	fit the theme to this photo
+tune	what-was-i-doing	I forgot what I was doing
+tune	what-was-i-doing	take me back to what I was working on
+tune	what-was-i-doing	I got sidetracked, where did I leave off
+tune	what-was-i-doing	what did I have open before this
+tune	should-i-replace-it	is my computer too old
+tune	should-i-replace-it	do I need a new laptop
+tune	should-i-replace-it	which part should I upgrade
+tune	should-i-replace-it	is it worth fixing or should I buy another
+tune	roast-my-setup	make fun of my desktop
+tune	roast-my-setup	insult my computer
+tune	roast-my-setup	what kind of person has a desktop like this
+tune	roast-my-setup	give me your honest burn on this setup
+tune	none	launch the game
+tune	none	download the new patch
+tune	none	which deck am I on
+tune	none	warm up the screen
+tune	none	turn the controller off
+tune	none	show my fps
+tune	none	what's a good headset
+tune	none	switch to my headphones
+tune	none	write me a poem about goblins
+held	game-choppy	launched it from the mod launcher and it's a slideshow
+held	game-choppy	my emulator can't hold 60
+held	game-choppy	minecraft with shaders is like 20 fps and my card should eat this for breakfast
+held	game-rough-today	ran like butter last night. today it's a stutter fest
+held	game-rough-today	did the update mess up my game, it keeps hitching
+held	game-rough-today	every time a new enemy shows up it freezes for half a sec, didn't do that on sunday
+held	game-lag-spikes	bro I'm warping all over the map
+held	game-lag-spikes	ping goes 30 30 30 400 30
+held	game-lag-spikes	internet's fast but I still get shot behind walls
+held	game-too-dark	can't see jack in this dungeon
+held	game-too-dark	gamma's all the way up and the basement level is still a black rectangle
+held	game-too-dark	was this game always this dim or is it just at night
+held	sound-jumped	hooked up the dualsense and now my headphones are dead quiet
+held	sound-jumped	why is the boss music coming out of my controller lol
+held	sound-jumped	plugged into the tv and lost all audio
+held	headset-went-muddy	soon as I hop in voice my music sounds like a tin can
+held	headset-went-muddy	why do my airpods sound like trash on discord
+held	headset-went-muddy	everything's all muffled when I'm talking to a friend
+held	game-wont-start	pressed play, little spinner, then nada
+held	game-wont-start	game's running according to steam but where is it
+held	game-wont-start	skyrim just dies on launch since I added that mod
+held	locks-while-playing	it locked on me mid cutscene again
+held	locks-while-playing	using a gamepad and the screensaver keeps popping up
+held	locks-while-playing	dude I was in a boss fight and it went to the lock screen
+held	losing-charge	how am I at 12 percent, it's been plugged in this whole time
+held	losing-charge	battery keeps sinking while I game even on the charger
+held	losing-charge	usb c charger isn't keeping up I think
+held	will-it-run	could this thing run cyberpunk
+held	will-it-run	thinking about grabbing baldur's gate, am I good
+held	will-it-run	is there even space for call of duty on here
+held	only-on-battery	soon as I unplug it the glass goes away
+held	only-on-battery	why's it lock so quick on the couch but not at my desk
+held	only-on-battery	it only acts like this off the charger
+held	app-cant-see-files	trying to send a clip on discord and the folder's just empty
+held	app-cant-see-files	vortex can't see where my games are installed
+held	app-cant-see-files	the app swears that file doesn't exist but I'm looking right at it
+held	needs-a-restart	plugged in a new mouse, zero reaction, old one's fine
+held	needs-a-restart	ever since I updated it ignores anything I plug in
+held	needs-a-restart	xbox controller does nothing, two different cables
+held	last-nights-colors	made a thumbnail at 2am and now it looks like an iceberg
+held	last-nights-colors	why's my art look so cold today
+held	last-nights-colors	looked great on my screen last night, A friend says it's super blue
+held	looks-cheap	idk man my desktop just looks kinda bad
+held	looks-cheap	something's off about the look and I can't put my finger on it
+held	looks-cheap	it used to look expensive. now it looks like a free theme
+held	arcade-at-2am	neon. rain. quarters. you know what I mean
+held	arcade-at-2am	I want it to feel like blade runner in here
+held	arcade-at-2am	give me late night pinball hall energy
+held	match-wallpaper	got a new wallpaper, make the rest of it go with it
+held	match-wallpaper	can the window borders pick up the colors in this picture
+held	match-wallpaper	theme everything off my background
+held	what-was-i-doing	ok what was I in the middle of
+held	what-was-i-doing	I've been on reddit for an hour, what was I supposed to be doing
+held	what-was-i-doing	brain's gone blank, take me back to before all this
+held	should-i-replace-it	is this laptop cooked or can I save it
+held	should-i-replace-it	should I drop a grand on a new one
+held	should-i-replace-it	what would actually make this thing faster, ram or what
+held	roast-my-setup	go on, rip into my desktop
+held	roast-my-setup	what's my computer tell you about me
+held	roast-my-setup	rate my setup and don't be nice
+held	back-it-up	I'd cry if I lost these saves, can you put them somewhere safe
+held	back-it-up	want a copy of everything on my usb drive
+held	deleted-something	nuked the wrong folder help
+held	deleted-something	I think I trashed my save file
+held	disk-full	steam says not enough space
+held	disk-full	where did all my gigs go
+held	finish-while-away	going to bed, 80 gigs left to download
+held	finish-while-away	will it keep going if I shut the lid
+held	giving-it-away	A friend's getting my old laptop, how do I wipe it
+held	giving-it-away	selling this on friday
+held	headphones-wont-connect	my buds won't show up
+held	headphones-wont-connect	bluetooth speaker keeps dropping and won't come back
+held	is-it-private	is anything on here phoning home
+held	is-it-private	does this thing listen to me
+held	motion-sick	all this wobbling is making me queasy
+held	motion-sick	the swooshy stuff gives me a headache
+held	phone-photos	how do I get the vids off my phone
+held	phone-photos	my camera roll needs to be on here
+held	printing	printer's ignoring me
+held	printing	need this on paper in ten minutes
+held	scam-or-hacked	clicked a sketchy free skins link and typed my steam password
+held	scam-or-hacked	some guy says he's in my computer
+held	screen-not-found	second monitor's just black
+held	screen-not-found	plugged in the hdmi, nothing on the tv
+held	spilled-on-it	monster energy all over the keyboard
+held	spilled-on-it	knocked my beer into the laptop
+held	storm-coming	lightning's getting close, should I unplug
+held	storm-coming	power keeps flickering tonight
+held	typing-wrong	my keys are typing the wrong letters
+held	typing-wrong	the @ key gives me a quote mark
+held	update-now	there's an update, do I do it before the raid
+held	update-now	should I hit update or wait
+held	wifi-no-pages	connected but nothing loads
+held	wifi-no-pages	full wifi and no internet at the hotel
+held	movie-night	lotr marathon on the tv tonight
+held	movie-night	gonna watch a movie, get it ready
+held	video-call	the boys say my mic's dead
+held	video-call	interview on zoom in 20, make sure I'm not muted
+held	show-it-off	A friend is here, impress them
+held	show-it-off	do something sick
+held	record-a-song	got a riff, how do I get it down
+held	record-a-song	wanna lay down some vocals
+held	make-battery-last	stuck at the airport with 30 percent
+held	make-battery-last	no outlet here, gotta make it stretch till 9
+held	no-sound	no audio whatsoever
+held	no-sound	youtube's playing but it's silent
+held	lost-window	where'd discord go, it was right here
+held	lost-window	everything I had open just poofed
+held	none	open steam
+held	none	turn it up a bit
+held	none	what time is it in tokyo
+held	none	put on lofi
+held	none	who won the game last night
+held	none	switch to hellfire
+held	none	how do I beat malenia
+held	none	set a timer for the pizza
+held	none	hide the bar
+held	none	what's a good mod for skyrim
+held	none	text a friend I'm running late
+held	none	mute discord
+held	none	thanks man you're the best
+held	none	take a screenshot

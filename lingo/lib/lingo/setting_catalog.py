@@ -147,6 +147,7 @@ def compile_index(cat):
     lock_defaults = _lock_defaults(lock_source)
     sound_events = _literals("boombox/events.py").get("EVENTS", {})
     sound_volume = _literals("boombox/settings.py").get("VOLUME", 20)
+    pet_defaults = _literals("bruddy/src/bruddy_settings.py").get("DEFAULTS", {})
     send_defaults = _literals("send/lib/send/config.py").get("DEFAULTS", {})
     scene_text = lock_source.split("DECK_MAP[] = {", 1)[1].split("};", 1)[0]
     lock_map = dict(re.findall(r'\{"([\w-]+)", "([\w.]+)"\}', scene_text))
@@ -157,10 +158,27 @@ def compile_index(cat):
     zone_defaults = tomllib.loads((env.ROOT / "zone/config/zone.example.toml").read_text())
     zone_limits = _literals("zone/lib/timings.py")["LIMITS"]
     roam_defaults = _literals("roam/preferences.py")["DEFAULT"]
+    window_presets = _literals("longboard/lib/longboard/looks.py")["PRESETS"]
+    plasma_page = json.loads((env.ROOT / "fluid/customize/fluid.json").read_text())
+    plasma = {opt["key"]: opt for section in plasma_page["sections"] for opt in section["options"]}
+    # Studio owns the display labels. Keep existing preset IDs for saved settings and scripts.
+    mouse_page = json.loads((env.ROOT / "fluid/customize/mouse.json").read_text())
+    mouse_presets = {
+        "mouse." + opt["key"]: {c["value"]: c.get("label", c["value"]) for c in opt["choices"]}
+        for section in mouse_page["sections"] for opt in section["options"]
+        if opt.get("key", "").endswith(".preset")
+    }
+    preference_pages = [json.loads((env.ROOT / path).read_text())
+                        for path in ("core/customize/updates.json", "report/customize/report.json",
+                                     "peaceout/customize/power.json")]
+    preferences = {opt["key"]: opt for page in preference_pages for section in page["sections"]
+                   for opt in section["options"] if "set" in opt}
+    privacy_page = json.loads((env.ROOT / "core/customize/privacy.json").read_text())
+    privacy = {opt["key"]: opt for section in privacy_page["sections"] for opt in section["options"]}
     dropin_info = _literals("dropin/lib/dropin_common.py")
-    arcade_text = (env.ROOT / "arcade/bin/bro-arcade").read_text()
-    arcade_defaults = dict(re.findall(r'"([a-z.]+) = ([a-z0-9]+)"',
-                                       arcade_text.split("defaults() {", 1)[1].split("}", 1)[0]))
+    boot_page = json.loads((env.ROOT / "dropin/customize/boot.json").read_text())
+    boot_defaults = {opt["key"]: opt["default"] for section in boot_page["sections"]
+                     for opt in section["options"] if "default" in opt}
     runs = [[word for word in shlex.split(phrase["run"]) if word != "--all"] for phrase in cat.of_kind("phrase")]
     deck_targets = {target[2] for target in runs if len(target) >= 3
                     and target[:2] in (["deck", "set"], ["deck", "unset"]) and "{" not in target[2]}
@@ -204,6 +222,9 @@ def compile_index(cat):
             row["provider"] = provider
         if legacy:
             row["legacy"] = legacy
+        if full_key.startswith("_resolved.looks."):
+            # A preset name such as "off" is also a value of individual switches.
+            row["explicit_key"] = True
         if area_name == "sound" and (full_key.startswith("boombox.sound-") or full_key.endswith("_chime")):
             # A reusable pack name is a choice for every event source. Choosing
             # an event's source explicitly keeps bare pack selection meaningful.
@@ -243,6 +264,11 @@ def compile_index(cat):
             tail = "moving"
         if full_key == "zone.saver":
             tail = "kind"
+        if full_key.startswith("_resolved.looks."):
+            name, tail = "windows", full_key.rsplit(".", 1)[1] + "-preset"
+        page = item.get("page_setting")
+        if page:
+            name = page["say"].get("area", name)
         config = manifest[name]
         configured = config.get("keys", {}).get(tail, [])
         short = configured[0] if configured else tail
@@ -264,6 +290,25 @@ def compile_index(cat):
         deck_setting = ((full_key in deck_keys or full_key in deck_targets
                          or name == "boot" and tail in ("min_layers", "ready_timeout")
                          or name == "lock" and tail in lock_keys) and not item.get("waiting"))
+        if page:
+            short = page["say"].get("name", short)
+            aliases.extend(page["aliases"])
+            actions = page["actions"]
+            # Numeric deck keys may offer a row of presets while accepting the full range.
+            if schema.get("type") in ("number", "integer"):
+                opts = []
+            current = {"kind": "layers", "sources": page["layers"]}
+            put(name, full_key, short, aliases, opts, schema, source, summary, actions,
+                value_aliases=page.get("value_aliases"), current=current)
+            row = areas[name]["keys"][words(short)]
+            row["control_type"] = page["type"]
+            if page["json"]:
+                row["encode"] = "json"
+                row["json_verbs"] = page["json"]
+            if name != "deck" and deck_setting:
+                put("deck", full_key, full_key, [], opts, schema, source, summary,
+                    _deck_actions(full_key, per_deck=True))
+            continue
         if deck_setting:
             actions = _deck_actions(full_key)
         if profile in ("get-set", "get-set-unset") and tail in _key_values(commands, (backend, "set")):
@@ -276,6 +321,31 @@ def compile_index(cat):
                 for action in ("get", "unset"):
                     if " ".join([cmd[0], action]) in commands:
                         actions[ALIAS_VERBS[action]] = _action(cmd[0], action, cmd[2])
+                if cmd[0] == "mouse" and "mouse reset" in commands:
+                    actions["reset"] = _action("mouse", "reset", cmd[2])
+            elif name == "privacy" and " ".join(cmd[2:]) in _key_values(commands, (cmd[0], "get")):
+                # The owner accepts the same multiword key for get and set.
+                actions["get"] = [cmd[0], "get", *cmd[2:]]
+        if full_key in preferences:
+            opt = preferences[full_key]
+            schema = {**schema, "default": opt["default"]}
+            if opt["type"] == "text":
+                schema["type"] = "string"
+            actions = {"set": opt["set"][1:]}
+            if full_key.startswith("peaceout."):
+                actions["get"] = ["peace", "get", tail]
+            if "unset" in opt:
+                actions["reset"] = opt["unset"][1:]
+        if name == "privacy":
+            # Studio and bro privacy use this single declaration, including the
+            # switch name as a single argument. Also recognize the spoken words.
+            opt = privacy[full_key]
+            schema = {**schema, "default": opt["default"]}
+            actions["reset"] = opt["unset"][1:]
+            setter = opt["set"][1:]
+            if setter != actions["set"]:
+                legacy["set"] = [actions["set"]]
+                actions["set"] = setter
         if name == "lock" and tail in ("text", "colors"):
             actions = {}  # The parser accepts individual keys, not either whole object.
             current = {"kind": "layers", "native_key": tail, "sources": [
@@ -318,23 +388,6 @@ def compile_index(cat):
                 ["json", "$HYPRBRO_CONFIG/lingo/settings.json", tail],
                 ["json", "$HYPRBRO_DECK", full_key],
             ]}
-        if name == "cursor":
-            if tail in _key_values(commands, ("cursor", "get")):
-                actions["get"] = _action("cursor", "get", tail)
-            if tail == "look":
-                actions["set"] = ["cursor", "set", PLACEHOLDER]
-                opts = _key_values(commands, ("cursor", "set")) or opts
-            if tail in ("size", "stance"):
-                actions["set"] = ["cursor", tail, PLACEHOLDER]
-            if tail == "look":
-                actions["reset"] = ["cursor", "set", "deck-default"]
-            if tail == "size":
-                actions["reset"] = ["cursor", "size", "default"]
-            if tail == "stance":
-                actions["reset"] = ["deck", "unset", full_key, "--all"]
-            if tail == "style":
-                actions["set"] = ["cursor", "set", PLACEHOLDER]
-                actions["reset"] = ["cursor", "set", "sharp"]
         if name == "fx" and tail in fx_info.get("EFFECTS", {}):
             opts = list(fx_info["EFFECTS"][tail]) + ["shuffle", "random", "none", "off"]
             actions = {verb: _action("fx", action, tail) for action, verb in ALIAS_VERBS.items()}
@@ -346,6 +399,12 @@ def compile_index(cat):
                 value_aliases = {"glitch": "glitch-out", "glitchout": "glitch-out", "glitch_out": "glitch-out"}
             legacy = {"set": [["fx", "set", tail + "_pool", PLACEHOLDER], ["fx", "set", tail, "only", PLACEHOLDER]],
                       "reset": [["fx", "unset", tail + "_pool"]]}
+        if name == env.products.PET_COMMAND and tail in pet_defaults:
+            # The owner returns the awareness switch as a JSON boolean and other choices as text.
+            raw = pet_defaults[tail]
+            schema = {**schema, "default": (raw == "on" if tail == "screen_awareness" else raw)}
+            current = {"kind": "json", "path": "$HYPRBRO_CONFIG/bruddy.json",
+                       "key": tail, "transform": "pet-choice"}
         if name == "fx" and tail in fx_info.get("DEFAULTS", {}):
             default = fx_info["DEFAULTS"][tail]
             if type(default) in (bool, float, int, str):
@@ -378,9 +437,12 @@ def compile_index(cat):
                 actions = {verb: _action("kickflip", action, tail) for action, verb in ALIAS_VERBS.items()}
                 current = {"kind": "json", "path": "$HYPRBRO_DECK", "key": full_key}
         if full_key == "welcome.guide":
-            value_aliases.update(dict.fromkeys(env.products.spellings(env.products.TUTORIAL_GUIDE), "lilbro"))
-        if name == "sound" and short.startswith("bruddy "):
-            aliases.extend(form + short[6:] for form in env.products.spellings(env.products.DESKTOP_PET))
+            value_aliases.update(dict.fromkeys((*env.products.spellings(env.products.TUTORIAL_GUIDE), "on", "yes"), "lilbro"))
+            value_aliases.update(dict.fromkeys(("off", "no"), "plain"))
+        if name == "sound" and full_key.startswith("boombox.bruddy-"):
+            # The stored ID keeps the pet's first name. Nobody has to say it, and it is the guide's name now.
+            aliases = [alias for alias in aliases if alias != tail]
+            aliases.extend(form + short[3:] for form in env.products.spellings(env.products.DESKTOP_PET))
         if name == "sound" and "set" in actions:
             actions["reset"] = ["sound", "set", tail, "default"]
             config_file = "$HYPRBRO_CONFIG/boombox.toml"
@@ -413,6 +475,14 @@ def compile_index(cat):
             actions["try"] = ["sound", "try", "pack", PLACEHOLDER]
         if name == "sound" and tail == "volume":
             schema = {"type": "integer", "minimum": 0, "maximum": 100, "default": sound_volume}
+        if full_key.startswith("_resolved.looks."):
+            group = full_key.rsplit(".", 1)[1]
+            opts = list(window_presets[group])
+            actions = {"get": ["deck", "get", full_key], "set": [*cmd, PLACEHOLDER],
+                       "reset": [*cmd, "default"]}
+            if group == "wobble":
+                actions["try"] = ["window", "spin", full_key, PLACEHOLDER]
+                try_values = opts
         if name == "saver" and tail == "lock":
             actions = {"get": ["zone", "locker", "get"], "set": [*cmd, PLACEHOLDER],
                        "reset": ["zone", "locker", "reset"]}
@@ -429,6 +499,7 @@ def compile_index(cat):
         if name == "saver" and tail in ("chill", "power_key"):
             current = {"kind": "layers", "sources": [["toml", "$HYPRBRO_CONFIG/zone.toml", "zone." + tail]]}
             schema = {**schema, "default": zone_defaults["zone"][tail]}
+            actions.update(get=cmd, set=[*cmd, PLACEHOLDER], reset=[*cmd, schema["default"]])
         if name == "wallpaper" and tail == "image":
             actions = {"set": ["wallpaper", "set", PLACEHOLDER], "get": ["wallpaper", "status"],
                        "try": ["wallpaper", "try", PLACEHOLDER]}
@@ -436,14 +507,24 @@ def compile_index(cat):
         if name == "wallpaper" and tail == "moving":
             actions = {"get": ["rain", "status"], "set": ["rain", PLACEHOLDER], "reset": ["rain", "auto"]}
             opts = ["auto", "still", "blossoms"]
+            schema = {**schema, "default": "auto"}
+        if full_key in ("wallpapers.mode", "noctalia.palette"):
+            # The wallpaper owner follows the user's choice of scope.
+            command = "mode" if full_key == "wallpapers.mode" else "colors"
+            actions.update(set=["wallpaper", command, PLACEHOLDER], reset=["wallpaper", command, "default"])
         if name == "wallpaper" and tail == "follow_deck":
             actions["set"] = [*cmd, PLACEHOLDER]
-            actions["reset"] = ["wallpaper", "follow-deck", "on"]
+            actions["reset"] = ["wallpaper", "follow-deck", "default"]
             opts = ["on", "off"]
             schema = {**schema, "default": True}
             current = {"kind": "layers", "sources": [["json", "$HYPRBRO_CONFIG/wallpapers.json", tail]]}
         if name == "wallpaper" and tail == "folders":
             actions.update(set=["wallpaper", "add", PLACEHOLDER], get=["wallpaper", "folders"])
+        if name == "wallpaper" and tail == "add_folder":
+            actions["set"] = ["wallpaper", "add", PLACEHOLDER]
+        if name == "wallpaper" and tail in ("deck", "collection", "yours"):
+            actions.update(set=["wallpaper", "set", PLACEHOLDER], get=["wallpaper", "status"],
+                           **{"try": ["wallpaper", "try", PLACEHOLDER]})
         if name == "boot":
             current = {"kind": "layers", "sources": [
                 ["json", "$HYPRBRO_CONFIG/dropin.json", tail], ["json", "$HYPRBRO_DECK", full_key],
@@ -456,9 +537,10 @@ def compile_index(cat):
                 try_values = _key_values(commands, ("boot", "entrance"))
             if tail == "rotation":
                 actions["set"] = ["boot", "shuffle", PLACEHOLDER]
+                actions["reset"] = ["boot", "unset", "rotation"]
+                actions["get"] = ["boot", "get", "rotation"]
                 actions["try"] = ["boot", "preview", PLACEHOLDER]
                 try_values = dropin_info["ALL_ACTS"]
-                schema = {**schema, "default": try_values}
         if name == "roam" and len(cmd) == 2:
             actions["set"] = [*cmd, tail, PLACEHOLDER]
             actions["reset"] = [*cmd, tail, str(roam_defaults[tail])]
@@ -476,6 +558,9 @@ def compile_index(cat):
             current = {"kind": "layers", "sources": [["toml", "$HYPRBRO_CONFIG/send.toml", key_path]]}
             if field in send_defaults.get(section, {}):
                 schema = {**schema, "default": send_defaults[section][field]}
+        if name == "power" and tail.startswith(("auto.", "keep.")) and cmd[:2] == ["send", "set"]:
+            section, field = cmd[2].split(".")
+            schema = {**schema, "default": send_defaults[section][field]}
         if name == "fx" and tail in ("open", "close"):
             schema = {**schema, "pool": list(fx_info["EFFECTS"][tail])}
         if name == "bar" and tail in shelf_info.get("DEFAULT_TS", {}):
@@ -487,10 +572,14 @@ def compile_index(cat):
                 opts = ["true", "false"]
         if name == "power" and tail == "hover":
             current = {"kind": "layers", "sources": [["toml", "$HYPRBRO_CONFIG/peaceout.toml", tail]]}
+            schema = {**schema, "default": "dial"}
+            actions["reset"] = [*cmd, schema["default"]]
         if name == "plasma" and tail != "enabled":
             current = {"kind": "json", "path": "$HYPRBRO_STATE/fluid/plasma.json", "key": tail}
-            if tail == "look":
-                actions["reset"] = ["plasma", "set", "look", "classic"]
+            control = plasma[tail]
+            schema = {**schema, "default": control["default"]}
+            if control["type"] == "slider":
+                schema.update(type="number", minimum=control["min"], maximum=control["max"])
         if first == "pacer":
             default = "auto" if tail == "frame_cap" else "false"
             actions["reset"] = ["border", "set", tail, default]
@@ -498,23 +587,29 @@ def compile_index(cat):
             current = {"kind": "layers", "sources": [
                 ["json", "$HYPRBRO_DECK", full_key], ["assignments", "$HYPRBRO_CONFIG/pacer.conf", tail],
             ]}
-        if name == "arcade" and tail in arcade_defaults:
-            actions["reset"] = ["arcade", "set", tail, arcade_defaults[tail]]
-            schema = {**schema, "default": arcade_defaults[tail]}
-            current = {"kind": "layers", "sources": [["assignments", "$HYPRBRO_CONFIG/arcade.conf", tail]]}
-        if name == "plasma" and tail in ("brush", "swirl", "linger", "brightness"):
-            low, high = {"brush": (0.1, 3), "swirl": (0, 120), "linger": (1.5, 15), "brightness": (30, 300)}[tail]
-            schema = {"type": "number", "minimum": low, "maximum": high}
         # Slots are optional catalog spelling hints only when attached to this exact setting.
         target = [word for word in actions.get("set", [])[:-1] if word != "--all"]
         for alias, value in targets.get(tuple(target), {}).items():
             if value in opts:
                 value_aliases.setdefault(alias, value)
+        labels = {key: label for key, label in mouse_presets.get(full_key, {}).items() if key in opts}
+        for key, label in labels.items():
+            spoken = re.sub(r"[._\s-]+", " ", label.casefold()).strip()
+            for alias in (spoken, spoken.replace(" ", "")):
+                if alias not in opts:
+                    value_aliases.setdefault(alias, key)
         if full_key == "zone.saver":   # the same everyday words the sentences take ("night market", "stars")
             from . import grammar
             value_aliases.update({alias: value for alias, value in grammar.SAVER_SYN.items() if value in opts})
         put(name, full_key, short, aliases, opts, schema, source, summary, actions,
             provider, value_aliases, current, try_values, legacy)
+        if name == env.products.PET_COMMAND and tail == "screen_awareness":
+            labels = {"true": "on", "false": "off"}
+        if labels:
+            areas[name]["keys"][words(short)]["value_labels"] = labels
+        # Display the owner's fallback in the picker without changing an explicit deck row.
+        if name == "boot" and full_key in boot_defaults:
+            areas[name]["keys"][words(short)]["default"] = boot_defaults[full_key]
         # The explicit deck area retains deck-override scope when an area uses
         # a component's local settings command for the same conceptual key.
         if name != "deck" and deck_setting and actions != (per_deck := _deck_actions(full_key, per_deck=True)):
@@ -627,6 +722,16 @@ def argv_for(row, verb, value=None):
         return None
     if verb == "try" and "try_values" in row and value not in row["try_values"]:
         return None
+    if row.get("encode") == "json" and verb in row["json_verbs"]:
+        if row["type"] == "boolean":
+            value = value in ("true", "yes", "on")
+        elif row["type"] == "integer":
+            value = int(value)
+        elif row["type"] == "number":
+            value = int(value) if re.fullmatch(r"-?[0-9]+", value) else float(value)
+        elif row["type"] == "json":
+            value = json.loads(value)
+        value = json.dumps(value, allow_nan=False)
     return [value if word == PLACEHOLDER else word for word in template]
 
 
@@ -655,7 +760,21 @@ def current_values(area_name, area_data):
     """Batch local read-only setting observations with a bounded lookup."""
     from . import values
     keys = area_data["keys"]
-    observed = dict(values.local_values("settings " + area_name, lambda: _read_current_values(area_data)))
+
+    def read():
+        return _read_current_values(area_data)
+
+    if area_name in {"updates", "signal", "privacy"}:
+        return {}
+    if area_name == "mouse":
+        # Fluid loads its renderer settings and matches every preset on first use.
+        # Allow for a cold start. On timeout never mark a default as the current pick.
+        return dict(values.local_values("settings mouse", read, timeout=0.15))
+    observed = dict(values.local_values("settings " + area_name, read))
+    if area_name == env.products.PET_COMMAND:
+        # The file reader already supplies the owner's defaults. A timed-out
+        # observation cannot tell us which choice is in use.
+        return observed
     if area_name == "lock":
         # Keep the cheap file observations even if starting Bouncer or loading
         # fonts takes longer than the separate native lookup budget.
@@ -692,10 +811,21 @@ def _lookup(document, key):
     return document
 
 
-def _read_current_values(area_data):
-    documents = {}
+@lru_cache(maxsize=1)
+def _mouse_reader():
+    # The effect owner matches presets against the entire group. It also resolves
+    # inherited Deck choices and old effect names. Read the manifests once per process.
+    owner = runpy.run_path(str(env.ROOT / "fluid/lib/mouse.py"))
+    return owner["snapshot"], owner["catalog"](), owner["normalize_state"]
+
+
+def _read_current_values(area_data, *, deck=None, documents=None):
+    if documents is None:
+        documents = {}
 
     def read(kind, raw_path, path_key):
+        if kind == "deck" and deck is not None:
+            return _lookup(deck, path_key)
         overrides = {"$HYPRBRO_CONFIG/bouncer.toml": "BOUNCER_CONFIG",
                      "$HYPRBRO_CONFIG/zone.toml": "ZONE_CONFIG",
                      "$HYPRBRO_CONFIG/arcade.conf": "ARCADE_CONFIG"}
@@ -717,7 +847,7 @@ def _read_current_values(area_data):
                                 documents[source] = tomllib.loads(blob.decode("utf-8"))
                             elif kind == "assignments":
                                 documents[source] = dict(re.findall(
-                                    r"^([a-z_.]+)[ \t]*=[ \t]*([a-z0-9-]+)[ \t]*$", blob.decode("utf-8"), re.M
+                                    r"^[ \t]*([a-z_.]+)[ \t]*=[ \t]*([a-z0-9-]+)[ \t]*(?:#.*)?\r?$", blob.decode("utf-8"), re.M
                                 ))
                             else:
                                 documents[source] = json.loads(blob)
@@ -726,7 +856,18 @@ def _read_current_values(area_data):
         return _lookup(documents[source], path_key)
 
     found = {}
+    mouse = None
     for key_name, row in area_data["keys"].items():
+        if row.get("full_key", "").startswith("mouse."):
+            if mouse is None:
+                snapshot, catalog, normalize = _mouse_reader()
+                st = read("json", "$HYPRBRO_STATE/fluid/mouse.json", "")
+                d = read("deck", "$HYPRBRO_DECK", "")
+                mouse = snapshot(catalog, normalize(st), d if isinstance(d, dict) else {})
+            param = row["full_key"].removeprefix("mouse.")
+            if param in mouse:
+                found[key_name] = mouse[param]
+            continue
         current = row.get("current", {})
         if current.get("kind") == "layers":
             sources = current["sources"]
@@ -737,8 +878,28 @@ def _read_current_values(area_data):
         for kind, path, source_key in sources:
             value = read(kind, path, source_key)
             if value is not _MISSING:
+                if current.get("transform") == "pet-choice":
+                    # Like bruddy_settings.settings(), ignore invalid stored choices.
+                    if value not in row["values"]:
+                        continue
+                    if source_key == "screen_awareness":
+                        value = value == "on"
+                # Drop In stores the boot loader's automatic timeout and resolution as null.
+                if value is None and row.get("full_key") in ("dropin.limine.timeout", "dropin.limine.resolution"):
+                    value = row["default"]
                 if current.get("transform") == "sound-enabled" and isinstance(value, str):
                     value = value != "off"
+                if isinstance(value, str):
+                    kind = row.get("control_type")
+                    if kind == "toggle" and value.lower() in BOOLEANS:
+                        value = value.lower() in ("on", "yes", "true")
+                    elif kind in ("number", "slider"):
+                        try:
+                            value = int(value) if re.fullmatch(r"-?[0-9]+", value) else float(value)
+                        except ValueError:
+                            continue
+                        if not isfinite(value):
+                            continue
                 found[key_name] = value
                 break
         else:
@@ -772,6 +933,9 @@ def shortest(argv):
     index = load()
     base = BACKEND_ALIASES.get(argv[0], argv[0])
     argv = (base, *argv[1:])
+    if base == "deck" and "--all" in argv[2:]:
+        # The scope flag may come before or after the key; the catalog's templates put it last.
+        argv = (*(word for word in argv if word != "--all"), "--all")
     result = []
     for target, verb, name, row in _inverse().get((base, len(argv)), ()):
         if any(a != b and b != PLACEHOLDER for a, b in zip(argv, target)):

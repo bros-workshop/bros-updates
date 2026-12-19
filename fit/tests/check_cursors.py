@@ -56,6 +56,31 @@ def main():
 
     lean = a.lean if a.lean is not None else S.DEFAULT_LEAN
     shapes = S.make_set(a.style, lean, a.stance == "goofy")
+    if a.theme.endswith("-Hand"):
+        S.by_name(shapes)["default"].hotspot = (18.5, 8.5) if a.style == "soft" else (18.1, 11.0)
+
+    def check_index(size, x, y):
+        # Check the actual loader pixel against the filled silhouette, including
+        # the dark outline at the corner of the cap, but excluding glow.
+        grab = S.by_name(shapes)["grab"]
+        col = size - 1 - x if grab.flipped else x
+        if not 0 <= col < size or not 0 <= y < size:
+            fails.append(f"{a.theme} @{size}: ({x},{y}) outside cursor")
+            return
+        if a.theme.startswith("HyprBro-Phosphor-"):
+            import render_looks
+            step = render_looks.pixel_step(size)
+            _, outline, _ = build.shape_masks(grab, size // step, ss=1)
+            coverage = outline[y // step, col // step]
+        else:
+            _, outline, ss = build.shape_masks(grab, size)
+            coverage = outline[y * ss:(y + 1) * ss, col * ss:(col + 1) * ss].mean()
+        # The index spans roughly x=16..25 in both drawings. Its cap ends
+        # at the base of the chamfer or the center of the rounded end.
+        cap_bottom = 11.5 if grab.style == "soft" else 13
+        if not 16 <= (col + 0.5) * S.U / size <= 25 or y * S.U / size > cap_bottom or coverage < 0.5:
+            fails.append(f"{a.theme} @{size}: ({x},{y}) misses the visible index fingertip")
+
     names = {}
     for sh in shapes:
         names[sh.name] = sh
@@ -83,6 +108,8 @@ def main():
             hx, hy = build.hotspot_px(sh, nominal)
             if (im0.xhot, im0.yhot) != (hx, hy):
                 fails.append("xcursor: %s @%d hotspot %s want %s" % (name, want, (im0.xhot, im0.yhot), (hx, hy)))
+            if name == "default" and a.theme.endswith("-Hand"):
+                check_index(nominal, im0.xhot, im0.yhot)
             if a.delay is not None and imgs.nimage > 1 and im0.delay != a.delay:
                 fails.append("xcursor: %s @%d delay %d want %d" % (name, want, im0.delay, a.delay))
             if a.frames and imgs.nimage != a.frames:
@@ -122,6 +149,8 @@ def main():
                     fails.append("hyprcursor: %s @%d no images" % (name, size))
                     continue
                 im = arr[0].contents
+                if name == "default" and a.theme.endswith("-Hand"):
+                    check_index(size, im.hotspotX, im.hotspotY)
                 if a.delay is not None and n.value > 1 and im.delay != a.delay:
                     fails.append("hyprcursor: %s @%d delay %d want %d" % (name, size, im.delay, a.delay))
                 if a.frames and n.value != a.frames:

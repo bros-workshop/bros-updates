@@ -237,8 +237,7 @@ Item {
                 to: 1
                 duration: Math.round(Math.max(120, Math.min(2147483647, motionScene.durationMs)))
                 loops: Animation.Infinite
-                running: motionScene.value > 0
-                paused: studio.calm || !preview.Window.active
+                running: motionScene.value > 0 && preview.visible && !studio.calm && preview.Window.active
             }
             Rectangle {
                 id: path

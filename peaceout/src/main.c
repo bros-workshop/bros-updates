@@ -10,10 +10,10 @@ static int usage(void) {
     fprintf(stderr,
             "hyprbro-peace %s - HyprBro Peace Out (power menu + send-off)\n"
             "usage:\n"
-            "  hyprbro-peace [menu] [--plain]          the power menu (L lock, S sleep, O log out, R restart,\n"
+            "  hyprbro-peace [menu] [--plain]          the power menu (L lock, S sleep, O log out, R restart, T Soft Reset,\n"
             "                                          P shut down, F firmware, W Windows, B boot menu; Esc stay)\n"
             "  hyprbro-peace ACTION [--force] [--no-anim] [--no-close]\n"
-            "                                          shutdown reboot logout lock sleep firmware windows bootmenu:\n"
+            "                                          shutdown reboot soft logout lock sleep firmware windows bootmenu:\n"
             "                                          close apps (stops if one holds out), send-off, then the action\n"
             "  hyprbro-peace actions                   what this machine offers (JSON)\n"
             "  hyprbro-peace render --out DIR [--size WxH] [--desktop PNG]   offscreen frames\n",
@@ -47,6 +47,11 @@ static int actions_json(void) {
 int main(int argc, char **argv) {
     bro_log_init("peace");
     struct peace_opts o = {.hold_s = 0.75, .countdown_s = 1.6, .close_timeout = 4.0, .close_apps = true};
+    if (argc == 2 && !strcmp(argv[1], "--check-windows")) {
+        o.only_action = "windows";
+        o.check_only = true;
+        return peace_menu_main(&o);
+    }
     const char *cmd = NULL;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -69,10 +74,11 @@ int main(int argc, char **argv) {
         printf("hyprbro-peace %s\n", PEACE_VERSION);
         return 0;
     }
-    static const char *acts[] = {"shutdown", "poweroff", "reboot", "restart", "logout", "lock", "sleep", "suspend",
+    static const char *acts[] = {"shutdown", "poweroff", "reboot", "restart", "soft", "logout", "lock", "sleep", "suspend",
                                  "firmware", "windows", "bootmenu"};
     for (size_t i = 0; i < sizeof acts / sizeof *acts; i++)
         if (!strcmp(cmd, acts[i])) {
+            if (!strcmp(cmd, "soft") && argc != 2) return usage();
             const char *id = !strcmp(cmd, "poweroff") ? "shutdown" : !strcmp(cmd, "restart") ? "reboot"
                            : !strcmp(cmd, "suspend") ? "sleep" : cmd;
             o.only_action = id;

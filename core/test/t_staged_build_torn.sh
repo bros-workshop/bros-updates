@@ -35,7 +35,7 @@ run_hook() { # TREE COMP -> rc; output in $W/out.COMP
 }
 
 # ---- A. torn header
-stage "$W/a" bouncer core tools || { no "A: could not stage the tree"; t_done; exit; }
+stage "$W/a" bouncer core tools showoff/tools/film_frame.h || { no "A: could not stage the tree"; t_done; exit; }
 ta="$W/a/release/$ID"
 mkdir -p "$ta/bouncer/build/proto"
 h=build/proto/xdg-shell-client-protocol.h
@@ -89,7 +89,9 @@ case "$(realpath -m "$HOME")" in "$(realpath -m "${HYPRBRO_TEST_SANDBOX:-/nonexi
 mkdir -p "$rel/$PREV" "$rel/$ID"
 # Public 12.1 predates the tools directory.
 for r in "$PREV" "$ID"; do
-    (set -o pipefail; git archive "$r" bouncer core | tar -x -C "$rel/$r") ||
+    paths=(bouncer core)
+    ! git cat-file -e "$r:showoff/tools/film_frame.h" 2>/dev/null || paths+=(showoff/tools/film_frame.h)
+    (set -o pipefail; git archive "$r" "${paths[@]}" | tar -x -C "$rel/$r") ||
         { no "C: cannot stage Bouncer and Core from $r"; t_done; exit; }
 done
 for r in "$PREV" "$ID"; do printf 'commit=%s\ntime=now\nfrom=%s\n' "$r" "$REPO" >"$rel/$r/.hyprbro-release"; done

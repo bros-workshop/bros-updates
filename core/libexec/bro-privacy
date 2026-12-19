@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# bro-help: see and choose what the desktop sends over the internet
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+exec python3 -I "$here/../lib/bro_privacy.py" "$@"

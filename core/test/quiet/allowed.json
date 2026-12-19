@@ -1,0 +1,4 @@
+{
+  "_comment": "Requests a fresh BrOS may make in a quiet-proof run (core/test/quiet/README.md). Owner, 2026-12-13: 'Anything we built on purpose is exempt, anything that's a holdover gets scrutiny for necessity.' An entry needs: host (regex), scopes, phases (prefixes of the phase it may happen in), why (what the person did), provenance (the commit that built it on purpose). Adding an entry is a privacy decision: say so in the commit message.",
+  "allowed": []
+}

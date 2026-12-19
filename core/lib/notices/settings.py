@@ -51,16 +51,40 @@ def load():
             for key, default in DEFAULTS.items()}
 
 
-def save(key, value):
+class Conflict(ValueError):
+    """Another writer changed the selected preference."""
+
+
+_UNCHECKED = object()
+
+
+def explicit(key):
+    """Read the stored value strictly. None means the preference is absent."""
+    if key not in DEFAULTS:
+        raise ValueError(f"Unknown setting {key}")
+    return _explicit(_read(config_file()), key)
+
+
+def _explicit(stored, key):
+    if key not in stored:
+        return None
+    if not valid(key, stored[key]):
+        raise ValueError(f"Invalid stored value for {key}")
+    return stored[key]
+
+
+def save(key, value, *, expected=_UNCHECKED):
+    """Pass expected=explicit(key) from the start of editing to guard a save."""
     if not valid(key, value):
         raise ValueError(f"Invalid value for {key}")
-    _change({key: value})
+    _change({key: value}, expected)
 
 
-def reset(key=None):
+def reset(key=None, *, expected=_UNCHECKED):
+    """An optional expected value guards a single preference reset."""
     if key is not None and key not in DEFAULTS:
         raise ValueError(f"Unknown setting {key}")
-    _change(dict.fromkeys(DEFAULTS if key is None else (key,)))
+    _change(dict.fromkeys(DEFAULTS if key is None else (key,)), expected)
 
 
 def _test_fence(path):
@@ -84,7 +108,13 @@ def _test_fence(path):
     raise PermissionError(msg)
 
 
-def _change(changes):
+def _change(changes, expected=_UNCHECKED):
+    if expected is not _UNCHECKED:
+        if len(changes) != 1:
+            raise ValueError("A conditional change requires one preference")
+        key = next(iter(changes))
+        if expected is not None and not valid(key, expected):
+            raise ValueError(f"Invalid expected value for {key}")
     path = config_file()
     _test_fence(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,6 +122,8 @@ def _change(changes):
     with os.fdopen(lock_fd, "rb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         stored = _read(path)
+        if expected is not _UNCHECKED and _explicit(stored, key) != expected:
+            raise Conflict(f"Notice preference {key} changed")
         for key, value in changes.items():
             if value is None:
                 stored.pop(key, None)

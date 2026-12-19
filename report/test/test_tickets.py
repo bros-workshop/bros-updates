@@ -151,6 +151,21 @@ class Tickets(unittest.TestCase):
         self.assertFalse((self.path / "capture.png").exists())
         self.assertFalse((self.path / "normalized.png").exists())
 
+    @patch("delivery.retry_timer")
+    def test_retry_timer_follows_the_whole_outbox(self, timer):
+        self.store.save(self.ticket, [png()])
+        second = snapshot("steam", "Other", "", "", [])
+        self.store.save(second, [])
+        timer.assert_not_called()
+        queue(self.store, self.ticket_id, self.ticket, [png()])
+        timer.assert_called_once_with(True)
+        queue(self.store, second["id"], second, [])
+        timer.reset_mock()
+        self.send(metered=True)
+        timer.assert_not_called()
+        deliver(self.store, second["id"], metered=True, connect=lambda _: self.remote)
+        timer.assert_called_once_with(False)
+
     def test_lost_post_response_reconciles_without_duplicate(self):
         self.store.save(self.ticket, [png()])
         queue(self.store, self.ticket_id, self.ticket, [png()])

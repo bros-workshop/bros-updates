@@ -284,6 +284,42 @@ assert not report.is_symlink() and sentinel.read_text() == "preserve authorizati
 assert report.read_text() == "arch 1-1 (x86_64): expected 1-1 (any)\n"
 assert report.stat().st_mode & 0o777 == 0o600
 
+# Exercise the actual pacman trigger against a disposable kernel package.
+# Substitute the identity verdict only. pacman chroots before running Exec.
+def kernel_preflight():
+    # The outer disposable sandbox already unshares the network.
+    root, state, _ = world("kernel-preflight", commit, extra="DisableSandboxNetwork")
+    config = root / "etc/pacman.conf"
+    hooks = root / "etc/pacman.d/hooks"
+    hooks.mkdir(parents=True)
+    script = Path(__file__).resolve().parents[1] / "hooks/install-root"
+    rule = script.read_text().split("<<'ESP_HOOK'\n", 1)[1].split("\nESP_HOOK", 1)[0]
+    guard = "/usr/bin/python3 -IB /usr/local/lib/hyprbro/boot_identity.py"
+    assert guard in rule
+    for program in ("usr/bin/true", "usr/bin/false", "usr/lib/libc.so.6", "lib64/ld-linux-x86-64.so.2"):
+        destination = root / program
+        destination.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copy2("/" + program, destination)
+    (root / "dev").mkdir(exist_ok=True)
+    (root / "dev/null").touch()
+    (root / "lib").symlink_to("usr/lib")
+    module = "usr/lib/modules/fixture/modules.builtin"
+    kernel = root / "boot/vmlinuz"
+    kernel.parent.mkdir()
+    kernel.write_text("old")
+    for version, verdict in (("1-1", "true"), ("2-1", "false"), ("2-1", "true")):
+        (hooks / "00-bros-esp.hook").write_text(rule.replace(guard, "/usr/bin/" + verdict) + "\n")
+        pkg = package("kernel-fixture", version, "any", module, stage=state)
+        result = cmd("pacman", "--config", config, "--root", root, "--hookdir", hooks,
+                     "--dbpath", root / "var/lib/pacman", "--logfile", state / "pacman.log",
+                     "--noconfirm", "-U", pkg, ok=False)
+        assert b"Checking the BrOS startup drive" in result.stdout, (result.stdout, result.stderr)
+        assert (result.returncode == 0) == (verdict == "true"), (result.stdout, result.stderr)
+        assert (root / module).read_text().strip() == ("1-1" if verdict == "false" else version)
+        assert kernel.read_text() == "old"
+
+
+kernel_preflight()
 mismatch = world("before-mismatch", commit)
 real_installed = Transaction.installed
 
@@ -1084,7 +1120,7 @@ root_hook_loader.write_text("pre-update enrollment")
 root_hook_menu = root_hook_esp / "limine.conf"
 root_hook_menu.write_text("old menu with the same kernel")
 shutil.copytree(root_hook_root / "etc", root_hook_snapshot / "etc")
-with patch("fixed_release_recovery.mount_points", return_value=[root_hook_esp]):
+with patch("fixed_release_recovery.mount_points", return_value=[root_hook_esp]), patch("boot_identity.bind"):
     root_hook_evidence = root_hook_checkpoint(root_hook_root, root_hook_saved, root_hook_snapshot)
     root_hook_config.write_text("new system configuration")
     os.utime(root_hook_config, ns=(root_hook_config_time.st_atime_ns, root_hook_config_time.st_mtime_ns))

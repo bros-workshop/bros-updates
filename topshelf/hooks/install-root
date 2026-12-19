@@ -1,0 +1,213 @@
+#!/usr/bin/bash
+# topshelf hooks/install-root [--dry-run|--uninstall]: root-side parts, run with no argument by `bro install` and every update.
+#   Bluetooth: lets the active local session turn on bluetooth.service without a password (one fixed action).
+#   Controller layout: the hid-layout loader (the committed prebuilt; nothing is compiled here), its udev rule, the HID-BPF
+#   programs, and the controller-layout helper with its polkit action and rule (saved layouts live in
+#   /var/lib/bros-controller-layouts and are kept on uninstall: they are the owner's settings).
+#   Bluetooth service: enable and start once. Keep a machine receipt across Undo, which restores both the
+#   generation marker and systemd links. Uninstall leaves Bluetooth and both records alone.
+set -euo pipefail
+lib=/usr/lib/hyprbro
+# Keep the rule with the system files restored by Update and Undo, alongside the RAPL rule.
+udev=/etc/udev/rules.d/70-hyprbro-hid-layout.rules
+polkit=/usr/share/polkit-1
+programs=$lib/hid-bpf
+# source (under topshelf/) | destination | mode ; the udev rule goes last so it never points at a missing loader
+items=(
+    "root/bluetooth-service|$lib/bluetooth-service|755"
+    "root/org.hyprbro.bluetooth.service.policy|$polkit/actions/org.hyprbro.bluetooth.service.policy|644"
+    "root/49-hyprbro-bluetooth.rules|$polkit/rules.d/49-hyprbro-bluetooth.rules|644"
+    "controller/controller-layout|$lib/controller-layout|755"
+    "controller/org.hyprbro.controller.layout.policy|$polkit/actions/org.hyprbro.controller.layout.policy|644"
+    "controller/49-hyprbro-controller.rules|$polkit/rules.d/49-hyprbro-controller.rules|644"
+    "controller/prebuilt/hid-layout|$lib/hid-layout|755"
+)
+case "${1:-}" in
+    --dry-run) echo "Would install $lib/bluetooth-service, $lib/controller-layout, $lib/hid-layout, the HID-BPF programs in $programs/, the udev rule $udev, and polkit actions and rules for both under $polkit. Originals go to /var/lib/hyprbro/backup/topshelf-bluetooth. Once only (recorded in /var/lib/bros-bluetooth-enabled-once) it also enables and starts bluetooth.service; if you turn it off later, BrOS leaves it off."; exit ;;
+    ''|--uninstall) ;;
+    *) exit 2 ;;
+esac
+[[ $EUID == 0 ]] || exit 1
+cd "$(dirname "$0")/.."
+/usr/bin/python3 -IB ../core/lib/root_guard.py || exit 1
+backup=/var/lib/hyprbro/backup/topshelf-bluetooth
+# pkexec will execute these paths as root. Refuse an unexpected writable parent.
+for parent in "$lib" "$programs" /var /var/lib /var/lib/hyprbro /var/lib/hyprbro/backup "$backup" /etc/udev "${udev%/*}"; do
+    if [[ -e $parent || -L $parent ]]; then
+        [[ -d $parent && ! -L $parent && $(stat -c %u "$parent") == 0 ]] || exit 1
+        (( (8#$(stat -c %a "$parent") & 8#022) == 0 )) || exit 1
+    fi
+done
+# Keep an exact record, including discontinued programs. Never infer ownership from filenames on disk.
+declare -A recorded=()
+program_list=$backup/hid-programs
+if [[ -f $program_list ]]; then
+    while read -r obj; do
+        [[ $obj =~ ^[0-9a-f]{4}-[0-9a-f]{4}-(usb|bt)\.bpf\.o$ ]] || exit 1
+        recorded[$obj]=1
+    done < "$program_list"
+fi
+for src in controller/bpf/prebuilt/*.bpf.o; do
+    obj=${src##*/}
+    [[ -f $src && ! -L $src && $obj =~ ^[0-9a-f]{4}-[0-9a-f]{4}-(usb|bt)\.bpf\.o$ ]] || exit 1
+    recorded[$obj]=1
+done
+for obj in "${!recorded[@]}"; do
+    items+=("controller/bpf/prebuilt/$obj|$programs/$obj|644")
+done
+items+=("controller/70-hyprbro-hid-layout.rules|$udev|644")
+restore() {
+    local path=$1 item=$backup/${1##*/}
+    if [[ -f $item.original ]]; then
+        tmp=$(mktemp "${path%/*}/.tshelf.XXXXXX")
+        cp -pT "$item.original" "$tmp"
+        mv -fT "$tmp" "$path"
+    elif [[ -f $item.absent ]]; then
+        rm -f -- "$path"
+    fi
+}
+trap 'if [[ -n ${tmp:-} ]]; then rm -f -- "$tmp"; fi' EXIT
+if [[ ${1:-} == --uninstall ]]; then
+    [[ -d $backup ]] || exit 0
+    for (( n = ${#items[@]} - 1; n >= 0; n-- )); do   # reverse order: the udev rule goes first
+        IFS='|' read -r src path mode <<< "${items[n]}"
+        if [[ $path == "$lib/hid-layout" && -x $path ]]; then
+            pins=/sys/fs/bpf/hyprbro-hid
+            if [[ -d $pins && ! -L $pins ]]; then
+                while IFS= read -r -d "" sys; do
+                    [[ $sys =~ ^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}$ ]] || continue
+                    # Translate the bpffs-safe name back to a HID sysname.
+                    "$path" remove "${sys/-/.}"
+                done < <(find "$pins" -mindepth 1 -maxdepth 1 -type d -printf '%f\0')
+                rmdir "$pins" 2>/dev/null || true
+            fi
+        fi
+        restore "$path"
+    done
+    rm -f -- "$program_list"
+    if [[ -f $backup/created-programs ]]; then
+        rmdir "$programs" 2>/dev/null || true
+        rm -- "$backup/created-programs"
+    fi
+    for entry in "${items[@]}"; do   # exactly the backup files this hook made, no wildcards
+        IFS='|' read -r src path mode <<< "$entry"
+        rm -f "$backup/${path##*/}.original" "$backup/${path##*/}.absent"
+    done
+    if [[ -f $backup/created-dir ]]; then
+        rmdir $lib 2>/dev/null || true
+        rm "$backup/created-dir"
+    fi
+    rmdir "$backup"
+    exit
+fi
+install -d -m 700 "$backup"
+# Older clients restore /var/lib/hyprbro wholesale. Preserve their files, but
+# import the personal layout before replacing the readers. No new pkexec verb.
+[[ -f controller/controller-layout && ! -L controller/controller-layout ]] || exit 1
+(umask 022; /usr/bin/python3 -IB -c 'import runpy; runpy.run_path("controller/controller-layout")["update"]()')
+tmp=$(mktemp "$backup/.programs.XXXXXX")
+printf '%s\n' "${!recorded[@]}" | LC_ALL=C sort > "$tmp"
+mv -fT "$tmp" "$program_list"
+if [[ ! -d $programs ]]; then touch "$backup/created-programs"; fi
+if [[ ! -d $lib ]]; then
+    touch "$backup/created-dir"
+    install -d $lib
+fi
+for entry in "${items[@]}"; do
+    IFS='|' read -r src path mode <<< "$entry"
+    item=$backup/${path##*/}
+    [[ ! -L $path ]] || exit 1
+    if [[ ! -e $item.original && ! -e $item.absent ]]; then
+        if [[ -f $path ]]; then cp -pT "$path" "$item.original"; else touch "$item.absent"; fi
+    fi
+done
+install -d -m 755 "$programs"
+install -d -m 755 /var/lib/hyprbro
+for entry in "${items[@]}"; do
+    IFS='|' read -r src path mode <<< "$entry"
+    if [[ ${path%/*} == "$programs" && ! -f $src ]]; then
+        restore "$path"
+        continue
+    fi
+    [[ -d ${path%/*} ]] || install -d -m 755 "${path%/*}"
+    tmp=$(mktemp "${path%/*}/.tshelf.XXXXXX")
+    install -m "$mode" "$src" "$tmp"
+    mv -fT "$tmp" "$path"
+done
+# Controllers already connected with a saved layout get it now (no reconnect needed).
+[[ -s /var/lib/bros-controller-layouts/current/controller-layouts.map ]] && $lib/hid-layout apply || true
+# A repeated hook, including one on a machine with just the original marker, never touches the service.
+marker=/var/lib/hyprbro/bluetooth-enabled-once
+[[ ! -e $marker ]] || exit 0
+
+# 12.0 restores /var/lib/hyprbro and /etc/systemd/system on BOTH Undo and failed apply.
+# Keep only the first-enable receipt outside those trees. A signed update is provisional until
+# its desktop commits: 12.0 sets snapshots.successful on commit and carries it through Undo.
+# A restore receipt or highest-generation.json alone also exists after an interrupted desktop.
+# Receipt fields: desktop UID, snapshot and original date. Two zeros mean confirmed.
+receipt=/var/lib/bros-bluetooth-enabled-once
+promotion=/var/lib/bros-fixed-release/promotion.json
+record_once() {
+    local path=$1 mode=$2 line=$3
+    tmp=$(mktemp "${path%/*}/.btmark.XXXXXX")
+    printf '%s\n' "$line" > "$tmp"
+    chmod "$mode" "$tmp"
+    sync "$tmp"
+    mv -fT "$tmp" "$path"
+    sync "${path%/*}"
+}
+defer_bluetooth() {
+    echo "install-root: Cannot verify the earlier Bluetooth setup. Leaving the service unchanged until a later install."
+    exit 0
+}
+confirmed=false
+if [[ -e $receipt || -L $receipt ]]; then
+    [[ -f $receipt && ! -L $receipt && $(stat -c "%a:%u" "$receipt") == 600:0 ]] || defer_bluetooth
+    read -r uid snapshot day < "$receipt" || defer_bluetooth
+    [[ $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || defer_bluetooth
+    if [[ $uid:$snapshot == 0:0 ]]; then
+        confirmed=true
+    else
+        [[ $uid =~ ^[1-9][0-9]*$ && $snapshot =~ ^[1-9][0-9]*$ ]] || defer_bluetooth
+        # Only the desktop account opens its own record. Never treat a read error as permission to enable.
+        confirmed=$(timeout -k 1 5 /usr/bin/setpriv --reuid "$uid" --regid "$(id -g "$uid")" \
+            --clear-groups --no-new-privs --reset-env -- /usr/bin/python3 -IB - "$snapshot" <<'PY'
+import json, re, sys
+from pathlib import Path
+limit = 8 * 1024 * 1024
+try:
+    with (Path.home() / ".local/state/hyprbro/updates/releases.json").open("rb") as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        sys.exit(1)
+    successful = json.loads(data).get("snapshots", {}).get("successful", "")
+    if not isinstance(successful, str) or (successful and not re.fullmatch(r"[1-9][0-9]*", successful)):
+        sys.exit(1)
+except (OSError, ValueError, AttributeError):
+    sys.exit(1)
+print("true" if successful == sys.argv[1] else "false")
+PY
+        ) || defer_bluetooth
+        [[ $confirmed == true || $confirmed == false ]] || defer_bluetooth
+        if [[ $confirmed == true ]]; then
+            # Remember the completed first use even if this redo itself gets interrupted.
+            record_once "$receipt" 600 "0 0 $day"
+        fi
+    fi
+fi
+if [[ $confirmed == false ]]; then
+    systemctl cat bluetooth.service >/dev/null 2>&1 || exit 0
+    # Factory and standalone installs have no pending desktop promotion.
+    attempt="0 0"
+    if [[ ${BROS_VERIFIED_SYSTEM_INSTALL:-0} == 1 && -f $promotion ]]; then
+        attempt=$(jq -er 'select(.undo == false) | "\(.uid) \(.snapshot)"' "$promotion")
+        [[ $attempt =~ ^[1-9][0-9]*\ [1-9][0-9]*$ ]] || exit 1
+    fi
+    if ! systemctl enable --now bluetooth.service; then
+        echo "install-root: could not enable and start bluetooth.service; nothing recorded, a later release will try again."
+        exit 0
+    fi
+    day=$(date +%F)
+    record_once "$receipt" 600 "$attempt $day"
+fi
+record_once "$marker" 644 "$day enabled by BrOS once; turning Bluetooth's service off later is respected"

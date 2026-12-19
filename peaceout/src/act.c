@@ -31,6 +31,7 @@ void items_init(struct items *I) {
     static const struct item def[A_N] = {
         [A_SHUTDOWN] = {A_SHUTDOWN, "shutdown", "Peace out", "Shut down", "peace out, BrOS.", 'p', 0, true},
         [A_REBOOT] = {A_REBOOT, "reboot", "Run it back", "Restart", "see you in a minute, BrOS.", 'r', 1, true},
+        [A_SOFT] = {A_SOFT, "soft", "Soft Reset", "Soft Reset", "", 't', 8, true},
         [A_WINDOWS] = {A_WINDOWS, "windows", "Switch teams", "Restart into Windows", "see you in a minute, BrOS.", 'w', 6, true},
         [A_BOOTMENU] = {A_BOOTMENU, "bootmenu", "Pick a ride", "Restart to the boot menu", "see you in a minute, BrOS.", 'b', 7, true},
         [A_FIRMWARE] = {A_FIRMWARE, "firmware", "Pop the hood", "Firmware setup", "see you in a minute, BrOS.", 'f', 5, true},
@@ -75,6 +76,17 @@ static void login1_can(const char *method, char *out, size_t n) {
 }
 
 // block-mode inhibitors -> warnings ("T3 Code blocks sleep: Agents are working")
+static void warn_inhibitor(struct items *I, const char *what, const char *who, const char *why, uint32_t uid) {
+    if (strstr(what, "sleep") && !I->it[A_SLEEP].warn[0])
+        snprintf(I->it[A_SLEEP].warn, 256, "%s blocks sleep: %s", who, why);
+    if (!strstr(what, "shutdown")) return;
+    for (int a = A_SHUTDOWN; a <= A_FIRMWARE; a++)
+        if (!I->it[a].warn[0]) snprintf(I->it[a].warn, 256, "%s blocks shutdown: %s", who, why);
+    // logind protects sleep and shutdown, but a session can still end while a local copy is writing.
+    if (uid == getuid() && !strcmp(who, "Big Bro") && !I->it[A_LOGOUT].warn[0])
+        snprintf(I->it[A_LOGOUT].warn, 256, "%.180s. Signing out stops the copy.", why);
+}
+
 static void read_inhibitors(struct items *I) {
     sd_bus *b = sysbus();
     if (!b) return;
@@ -90,12 +102,7 @@ static void read_inhibitors(struct items *I) {
         uint32_t uid, pid;
         while (sd_bus_message_read(reply, "(ssssuu)", &what, &who, &why, &mode, &uid, &pid) > 0) {
             if (strcmp(mode, "block")) continue;
-            char line[256];
-            snprintf(line, sizeof line, "%s blocks %%s: %s", who, why);
-            if (strstr(what, "sleep") && !I->it[A_SLEEP].warn[0]) snprintf(I->it[A_SLEEP].warn, 256, line, "sleep");
-            if (strstr(what, "shutdown"))
-                for (int a = A_SHUTDOWN; a <= A_FIRMWARE; a++)
-                    if (!I->it[a].warn[0]) snprintf(I->it[a].warn, 256, line, "shutdown");
+            warn_inhibitor(I, what, who, why, uid);
         }
     }
     sd_bus_message_unref(reply);
@@ -126,8 +133,8 @@ static bool find_windows_entry(char *out, size_t n) {
                 cur[k] = 0;
                 char low[256];
                 for (size_t j = 0; j <= k; j++) low[j] = (char)tolower((unsigned char)cur[j]);
-                if (k && strstr(low, "windows")) {
-                    snprintf(out, n, "%s", cur);
+                if (k && k < n && strstr(low, "windows")) {
+                    memcpy(out, cur, k + 1);
                     found = true;
                     break;
                 }
@@ -190,7 +197,7 @@ void items_detect(struct items *I) {
         char env[64];
         snprintf(env, sizeof env, "PEACEOUT_CAN_%s", it->id);
         for (char *c = env; *c; c++) *c = (char)toupper((unsigned char)*c);
-        const char *ov = getenv(env);
+        const char *ov = test ? getenv(env) : NULL;
         if (ov) snprintf(it->can, sizeof it->can, "%s", ov);
         else if (test) snprintf(it->can, sizeof it->can, can[i].a == A_FIRMWARE || can[i].a == A_BOOTMENU || can[i].a == A_WINDOWS ? "na" : "yes");
         else login1_can(can[i].method, it->can, sizeof it->can);
@@ -202,9 +209,27 @@ void items_detect(struct items *I) {
         struct item *it = &I->it[a];
         it->available = strcmp(it->can, "na") && strcmp(it->can, "no");
     }
+    // Windows and boot menu are mutually exclusive, so there are at most eight tiles.
+    struct item *soft = &I->it[A_SOFT];
+    // Keyboard and power-key launchers can start this binary directly.
+    // Read the same unprivileged preview regardless of how it was opened.
+    char preview[300] = {0};
+    const char *status = test ? getenv("PEACEOUT_SOFT") : NULL;
+    if (!test && access("/usr/lib/hyprbro/soft-restart/soft_restart.py", X_OK) == 0) {
+        FILE *stream = popen("timeout 1s bro peace --soft-preview 2>/dev/null", "re");
+        if (stream) {
+            if (fgets(preview, sizeof preview, stream)) preview[strcspn(preview, "\r\n")] = 0;
+            if (pclose(stream) == 0) status = preview;
+        }
+    }
+    soft->disabled = status && !strcmp(status, "kernel");
+    soft->available = soft->disabled || (status && (!strcmp(status, "ready") || !strncmp(status, "ready ", 6)));
+    snprintf(soft->can, sizeof soft->can, "%s", soft->disabled ? "no" : "yes");
+    if (soft->disabled) snprintf(soft->warn, sizeof soft->warn, "An update needs a full Restart.");
+    else if (soft->available && status[5]) snprintf(soft->warn, sizeof soft->warn, "%s", status + 6);
     // other OS: a Windows boot-loader entry (no root needed), else UEFI BootNext through the optional root helper
     struct item *w = &I->it[A_WINDOWS];
-    const char *tw = getenv("PEACEOUT_TEST_WINDOWS");
+    const char *tw = test ? getenv("PEACEOUT_TEST_WINDOWS") : NULL;
     w->available = false;
     if (tw && *tw) {
         snprintf(w->entry, sizeof w->entry, "%s", tw);
@@ -213,14 +238,24 @@ void items_detect(struct items *I) {
         if (!strcmp(w->can, "yes") && find_windows_entry(w->entry, sizeof w->entry)) w->available = true;
         else if (access(BOOTNEXT_HELPER, X_OK) == 0 && find_windows_bootnum(w->entry, sizeof w->entry)) w->available = true;
     }
-    // the boot menu is the fallback for "the other OS": shown only when there is no direct Windows item
-    if (w->available) I->it[A_BOOTMENU].available = false;
+    // Completion must not query firmware or the system bus on each key.
+    // Publish only a session hint. Actual requests always detect again.
+    const char *rt = getenv("XDG_RUNTIME_DIR");
+    if (!test && rt && *rt == '/') {
+        char hint[1100];
+        snprintf(hint, sizeof hint, "%s/peace-windows", bro_runtime_dir());
+        if (w->available) bro_write_file_atomic(hint, "yes\n", 4);
+        else unlink(hint);
+    }
     if (!test) read_inhibitors(I);
+    const char *job = getenv("PEACEOUT_TEST_JOB");
+    if (test && job && *job) warn_inhibitor(I, "sleep:shutdown", "Big Bro", job, getuid());
     const char *tws = getenv("PEACEOUT_TEST_WARN");
     if (tws && *tws) snprintf(I->it[A_SLEEP].warn, 256, "%s", tws);
     I->n = 0;
+    // The two tiles share a spot. Direct requests can still open the boot menu.
     for (int a = 0; a < A_N; a++)
-        if (I->it[a].available) I->order[I->n++] = a;
+        if (I->it[a].available && !(a == A_BOOTMENU && w->available)) I->order[I->n++] = a;
 }
 
 // ------------------------------------------------------------------------------------------ Hyprland IPC
@@ -361,9 +396,33 @@ static int login1_call(const char *method, const char *sig, ...) {
     return r < 0 ? -1 : 0;
 }
 
-// returns 0 when the action was requested successfully
+// This sentinel lives exactly as long as the compositor. Set it before asking even
+// the first window to close, including direct requests without the menu.
+void peace_freeze(bool on) {
+    const char *runtime = getenv("XDG_RUNTIME_DIR"), *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    if (peace_test_mode() || !runtime || !sig || !*sig || strchr(sig, '/')) return;
+    char path[1024];
+    int n = snprintf(path, sizeof path, "%s/hypr/%s/.bros-frozen", runtime, sig);
+    if (n < 0 || (size_t)n >= sizeof path) return;
+    if (on) {
+        int fd = open(path, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+        if (fd >= 0) close(fd);
+    } else unlink(path);
+}
+
+static int request_action(const struct item *it, bool force);
+
 int peace_run_action(const struct item *it, bool force) {
+    if (!it->available || it->disabled || (it->act == A_WINDOWS && !it->entry[0])) return -1;
     if (peace_test_mode()) return stub(it);
+    bool freeze = it->destructive && it->act != A_SOFT;
+    if (freeze) peace_freeze(true);
+    int rc = request_action(it, force);
+    if (rc && freeze) peace_freeze(false);
+    return rc;
+}
+
+static int request_action(const struct item *it, bool force) {
     bool interactive = strcmp(it->can, "yes") != 0;   // polkit may ask (inhibited / challenge)
     char cmd[512];
     switch (it->act) {
@@ -381,6 +440,11 @@ int peace_run_action(const struct item *it, bool force) {
     case A_SHUTDOWN:
         if (login1_call("PowerOff", "b", interactive) == 0) return 0;
         return run_cmd(force ? "systemctl poweroff -i" : "systemctl poweroff", 15) == 0 ? 0 : -1;
+    case A_SOFT:
+        // The same authenticated operation as the sentence owns graceful
+        // window closing and recovery. Never fall through to a full reboot.
+        execlp("bro", "bro", "peace", "--soft-request", (char *)NULL);
+        return -1;
     case A_REBOOT:
         if (login1_call("Reboot", "b", interactive) == 0) return 0;
         return run_cmd(force ? "systemctl reboot -i" : "systemctl reboot", 15) == 0 ? 0 : -1;

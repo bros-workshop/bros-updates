@@ -1,0 +1,2 @@
+type = "small"
+text = "Forecasts are off by default. If enabled, weather sends your approximate location to Open-Meteo. You can change this in Studio under Privacy."

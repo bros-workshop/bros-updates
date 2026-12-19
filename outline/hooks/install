@@ -37,5 +37,12 @@ mkdir -p -- "$tmp"
 work=$(mktemp -d -- "$tmp/outline.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-make -s -C "$comp" BUILD="$work/plugin" -j2 PREFIX="$lib" install
+if [[ -n ${BROS_DESKTOP_CACHE:-} && ! -e $lib && -s $BROS_DESKTOP_CACHE/outline/current &&
+      $(cat "$BROS_DESKTOP_CACHE/outline/source") == "$(make -s -C "$comp" source-hash)" &&
+      -f $BROS_DESKTOP_CACHE/outline/$(head -n1 "$BROS_DESKTOP_CACHE/outline/current") ]]; then
+    mkdir -p "${lib%/*}"
+    mv -T "$BROS_DESKTOP_CACHE/outline" "$lib"
+else
+    make -s -C "$comp" BUILD="$work/plugin" -j2 PREFIX="$lib" install
+fi
 write_fragment

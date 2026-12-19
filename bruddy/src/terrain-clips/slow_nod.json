@@ -1,0 +1,108 @@
+{
+ "name": "slow_nod",
+ "_doc": "A slow, impressed nod: a beat of consideration, one smooth sink of the head (a pure vertical dip), the eyes going straight from a half-lid into smiling closed arcs at the bottom and holding them, then out through a half-lid as the head comes back up, opening a touch brighter: approval, not composure. Overlay.",
+ "base": "quarter",
+ "stage": "host",
+ "duration": 1.7,
+ "overlay": {
+  "in": 0.12,
+  "out": 0.25
+ },
+ "strip": [
+  0.0,
+  0.25,
+  0.5,
+  0.78,
+  0.95,
+  1.12,
+  1.25,
+  1.45,
+  1.7
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 0.0,
+    "gaze_y": 0.0,
+    "head": 0.0,
+    "lid": 0.1,
+    "eyes": "open"
+   }
+  },
+  {
+   "t": 0.25,
+   "ease": "inout",
+   "set": {
+    "lid": 0.25,
+    "head_tuck": -0.6,
+    "gaze_y": 0.1
+   }
+  },
+  {
+   "t": 0.6,
+   "ease": "inout",
+   "set": {
+    "lid": 0.3
+   }
+  },
+  {
+   "t": 0.78,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 3.6,
+    "gaze_y": -0.5,
+    "eyes": "happy",
+    "lid": 0.3
+   }
+  },
+  {
+   "t": 1.0,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 3.6,
+    "gaze_y": -0.5
+   }
+  },
+  {
+   "t": 1.12,
+   "ease": "inout",
+   "set": {
+    "eyes": "happy",
+    "lid": 0.3
+   }
+  },
+  {
+   "t": 1.13,
+   "ease": "inout",
+   "set": {
+    "eyes": "open",
+    "lid": 0.4
+   }
+  },
+  {
+   "t": 1.4,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 0.0,
+    "gaze_y": 0.05,
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 1.7,
+   "ease": "inout",
+   "set": {
+    "lid": 0.0,
+    "eyes": "open"
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.78,
+   "name": "nod_low"
+  }
+ ]
+}

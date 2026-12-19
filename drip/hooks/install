@@ -170,7 +170,11 @@ if [ "$need_build" = 1 ]; then
 fi
 if ! bro_dry_run; then
     [ -n "${bdir:-}" ] || bdir=$(bro_build_dir drip) || exit 1
-    nice -n 10 make -s -C "$here" BUILD="$bdir" "$bdir/check-rules" harness
+    if [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/preview/check-rules && -x $BROS_DESKTOP_CACHE/preview/harness ]]; then
+        cp "$BROS_DESKTOP_CACHE"/preview/{check-rules,harness} "$bdir/"
+    else
+        nice -n 10 make -s -C "$here" BUILD="$bdir" "$bdir/check-rules" harness
+    fi
     bro_put "$bdir/check-rules" "$data/drip/check-rules" 755
     bro_put "$bdir/harness" "$data/drip/preview-harness" 755
     bro_build_done "$bdir"

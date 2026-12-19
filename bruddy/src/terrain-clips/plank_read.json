@@ -1,0 +1,347 @@
+{
+ "name": "plank_read",
+ "_doc": "Take a seat, revision 4: a deck-colored plank appears just behind and under his hips and he sits back onto it (three-quarter view). A larger open book is simply in his hands, held below his head; his eyes are on the pages. One page flick. Stillness while he reads, with a single lazy dangle of one foot, not a metronome. The plank is his support and leaves with him. 'rest' is the reading frame.",
+ "base": "neutral",
+ "stage": "air-dark",
+ "duration": 4.6,
+ "rest": 4.6,
+ "props": [
+  {
+   "prop": "plank",
+   "attach": "ground",
+   "layer": "back",
+   "at": [
+    -4.0,
+    32.0
+   ],
+   "from": 0.12,
+   "params": {
+    "length": 30,
+    "thickness": 4.6
+   },
+   "params_keys": {
+    "_pop": [
+     [
+      0.12,
+      0.0
+     ],
+     [
+      0.32,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "prop": "book",
+   "attach": "hand_n",
+   "layer": "front",
+   "from": 1.0,
+   "params": {
+    "tilt": -16,
+    "scale": 2.1
+   },
+   "params_keys": {
+    "_pop": [
+     [
+      1.0,
+      0.0
+     ],
+     [
+      1.2,
+      1.0
+     ]
+    ],
+    "flick": [
+     [
+      2.66,
+      0.0
+     ],
+     [
+      2.8,
+      1.0
+     ]
+    ]
+   }
+  }
+ ],
+ "strip": [
+  0.0,
+  0.15,
+  0.3,
+  0.5,
+  0.7,
+  1.0,
+  1.25,
+  2.0,
+  2.7,
+  2.82,
+  3.6,
+  4.6
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 38.0,
+    "turn": 0.5,
+    "spine": -4,
+    "neck": 3,
+    "head": 0,
+    "arm_n": 16,
+    "elbow_n": 26,
+    "arm_f": -14,
+    "elbow_f": 22,
+    "leg_n": 34,
+    "knee_n": -78,
+    "leg_f": 12,
+    "knee_f": -52,
+    "foot_n": 30,
+    "foot_f": 34,
+    "plant_n": [
+     0,
+     0,
+     0
+    ],
+    "plant_f": [
+     0,
+     0,
+     0
+    ],
+    "grip_n": [
+     0,
+     0,
+     0
+    ],
+    "grip_f": [
+     0,
+     0,
+     0
+    ],
+    "torso_sq": 1.0,
+    "squash": 1.0,
+    "shoulder_lift": 0.0,
+    "head_tuck": 0.0,
+    "thigh_n": 1.0,
+    "thigh_f": 1.0,
+    "ik_hand_n_w": 0.0,
+    "ik_hand_f_w": 0.0,
+    "gaze_x": 0.25,
+    "gaze_y": -0.05,
+    "eyes": "open",
+    "lid": 0.3,
+    "fx_sleep": 0.0
+   }
+  },
+  {
+   "t": 0.12,
+   "ease": "inout",
+   "set": {
+    "gaze_x": -0.4,
+    "gaze_y": -0.7,
+    "head": 6,
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 0.4,
+   "ease": "inout",
+   "set": {
+    "root_x": 0.0,
+    "root_y": 38.0,
+    "turn": 0.55
+   }
+  },
+  {
+   "t": 0.7,
+   "ease": "out",
+   "set": {
+    "squash": 0.97,
+    "root_x": -3.0,
+    "root_y": 34.5,
+    "turn": 0.62,
+    "spine": -4,
+    "neck": 0,
+    "leg_n": 84,
+    "knee_n": -82,
+    "leg_f": 78,
+    "knee_f": -90,
+    "thigh_n": 0.92,
+    "thigh_f": 0.88,
+    "foot_n": -6,
+    "foot_f": -8,
+    "arm_n": 20,
+    "elbow_n": 20,
+    "arm_f": -20,
+    "elbow_f": 20,
+    "gaze_x": 0.3,
+    "gaze_y": 0.0,
+    "head": 0
+   }
+  },
+  {
+   "t": 0.85,
+   "ease": "inout",
+   "set": {
+    "squash": 1.0
+   }
+  },
+  {
+   "t": 0.95,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_w": 0.0,
+    "ik_hand_f_w": 0.0,
+    "gaze_x": 0.3,
+    "gaze_y": 0.0
+   }
+  },
+  {
+   "t": 1.1,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.55,
+    "gaze_y": -0.75
+   }
+  },
+  {
+   "t": 1.2,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n": [
+     12.09,
+     12.95
+    ],
+    "ik_hand_f": [
+     9.5,
+     12.09
+    ],
+    "ik_hand_n_w": 1.0,
+    "ik_hand_f_w": 1.0,
+    "ik_hand_n_bend": 1,
+    "ik_hand_f_bend": 1,
+    "head": 10,
+    "neck": 2,
+    "lid": 0.3
+   }
+  },
+  {
+   "t": 2.6,
+   "ease": "inout",
+   "set": {
+    "ik_hand_f": [
+     9.5,
+     12.09
+    ]
+   }
+  },
+  {
+   "t": 2.66,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.7,
+    "gaze_y": -0.7
+   }
+  },
+  {
+   "t": 2.68,
+   "ease": "inout",
+   "set": {
+    "ik_hand_f": [
+     12.09,
+     16.41
+    ]
+   }
+  },
+  {
+   "t": 2.84,
+   "ease": "inout",
+   "set": {
+    "ik_hand_f": [
+     9.5,
+     12.09
+    ]
+   }
+  },
+  {
+   "t": 2.9,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.45,
+    "gaze_y": -0.8
+   }
+  },
+  {
+   "t": 3.4,
+   "ease": "inout",
+   "set": {
+    "leg_f": 78,
+    "knee_f": -90,
+    "foot_f": -8
+   }
+  },
+  {
+   "t": 3.95,
+   "ease": "inout",
+   "set": {
+    "leg_f": 78,
+    "knee_f": -64,
+    "foot_f": 8
+   }
+  },
+  {
+   "t": 4.45,
+   "ease": "inout",
+   "set": {
+    "leg_f": 78,
+    "knee_f": -90,
+    "foot_f": -8
+   }
+  },
+  {
+   "t": 4.6,
+   "ease": "inout",
+   "set": {
+    "leg_f": 78,
+    "knee_f": -90,
+    "gaze_x": 0.45,
+    "gaze_y": -0.8,
+    "lid": 0.3
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.12,
+   "name": "plank_appear",
+   "event": "prop_out",
+   "data": {
+    "prop": "plank"
+   }
+  },
+  {
+   "t": 0.7,
+   "name": "sit_on_plank",
+   "event": "sit"
+  },
+  {
+   "t": 1.0,
+   "name": "book_appear",
+   "event": "prop_out",
+   "data": {
+    "prop": "book"
+   }
+  },
+  {
+   "t": 2.68,
+   "name": "page_flick"
+  },
+  {
+   "t": 4.6,
+   "name": "rest"
+  }
+ ]
+}

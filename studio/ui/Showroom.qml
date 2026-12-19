@@ -16,46 +16,13 @@ Flickable {
     ScrollBar.vertical: ScrollBar {}
 
     readonly property var cards: [
-        {
-            page: "longboard",
-            icon: "palette",
-            title: "Decks",
-            hint: "Ride a different look"
-        },
-        {
-            page: "wallpapers",
-            icon: "wallpaper",
-            title: "Wallpapers",
-            hint: "Set the view behind your windows"
-        },
-        {
-            page: "drip",
-            icon: "flame",
-            choice: "stardust",
-            title: "Effects",
-            hint: "Give windows an entrance"
-        },
-        {
-            page: "bouncer",
-            icon: "lock",
-            choice: "monolith",
-            title: "Lock screen",
-            hint: "Choose what waits behind the glass"
-        },
-        {
-            page: "boombox",
-            icon: "wave-sine",
-            choice: "glass",
-            title: "Sounds",
-            hint: "Hear a pack before riding it"
-        },
-        {
-            page: "fit",
-            icon: "cursor",
-            choice: "deck",
-            title: "Cursor",
-            hint: "Set your pointer’s look"
-        }
+        { page: "longboard" },
+        { page: "wallpapers" },
+        { page: "topshelf" },
+        { page: "drip", choice: "stardust" },
+        { page: "bouncer", choice: "monolith" },
+        { page: "boombox", choice: "glass" },
+        { page: "fit", choice: "deck" }
     ]
     readonly property var deck: resolve(cards[0])
     readonly property string wallpaper: deck.choice.preview?.image ? studio.localUrl(deck.choice.preview.image.replace(/[^/]+$/, "wallpaper.jpg")) : ""
@@ -201,6 +168,7 @@ Flickable {
             }
             Label {
                 Layout.fillWidth: true
+                Layout.maximumWidth: tile.hero ? Math.max(132, tile.width * 0.48) : tile.width
                 text: tile.hero ? tile.tagline : tile.caption
                 font.family: studio.face
                 font.pixelSize: 12
@@ -229,9 +197,9 @@ Flickable {
             Layout.preferredHeight: Math.min(360, Math.max(154, showroom.height * 0.35))
             hero: true
             enabled: !!showroom.deck.page.id
-            text: showroom.deck.choice.label || studio.ridingDeck.title || "Decks"
+            text: showroom.deck.choice.label || studio.ridingDeck.title || Nav.info(showroom.deck.page)[1]
             tagline: showroom.deck.choice.help || studio.ridingDeck.blurb || ""
-            caption: "Current deck"
+            caption: "Current " + Nav.info(showroom.deck.page)[1]
             sample: studio.localUrl(showroom.deck.choice.preview?.image || studio.ridingDeck.image) || showroom.wallpaper
             onClicked: showroom.browse(showroom.deck.page.id)
         }
@@ -252,9 +220,12 @@ Flickable {
                     Layout.preferredWidth: 1
                     Layout.minimumWidth: 1
                     Layout.preferredHeight: Math.min(202, Math.max(108, showroom.height * 0.235))
-                    text: modelData.title
-                    caption: modelData.hint
-                    symbol: G.g(modelData.icon)
+                    readonly property string pageId: modelData.page
+                    readonly property var entry: Nav.info(route.page)
+                    text: entry[1]
+                    caption: entry[2]
+                    symbol: G.g(entry[3])
+                    Accessible.name: text + (caption ? ", " + caption : "")
                     sample: modelData.page === "wallpapers" ? showroom.wallpaper : studio.localUrl(route.choice.preview?.image)
                     movie: route.choice.opt_in ? "" : studio.localUrl(route.choice.preview?.loop || route.choice.preview?.anim || route.choice.preview?.animation)
                     onClicked: showroom.browse(route.page.id)

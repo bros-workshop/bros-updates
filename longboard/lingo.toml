@@ -1106,18 +1106,18 @@ theme = "the look"
 # ---- wallpapers
 [[phrase]]
 say = ["make (the) wallpapers|wallpaper infinite|endless|seamless|continuous", "one long wallpaper (across (the) desktops)", "let the wallpaper continue|flow across (the) desktops|workspaces", "infinite wallpaper|wallpapers", "panorama wallpaper|wallpapers"]
-run = "deck set wallpapers.mode continuation"
+run = "wallpaper mode continuation"
 theme = "the look"
 summary = "one scene continuing from desktop to desktop"
 
 [[phrase]]
 say = ["make (the) wallpapers|wallpaper one picture", "one wallpaper (everywhere)", "same wallpaper everywhere|on_every_desktop", "just one wallpaper", "single wallpaper"]
-run = "deck set wallpapers.mode single"
+run = "wallpaper mode single"
 theme = "the look"
 
 [[phrase]]
 say = ["different wallpaper|wallpapers (on|for) each|every desktop|workspace", "wallpaper variations|variants", "make the wallpapers vary", "a new wallpaper on every desktop|workspace"]
-run = "deck set wallpapers.mode variants"
+run = "wallpaper mode variants"
 theme = "the look"
 summary = "the same world in variations, one per desktop"
 
@@ -1181,22 +1181,22 @@ theme = "the look"
 # ---- Noctalia (the shell's own colors)
 [[phrase]]
 say = ["bar|shell colors from the deck", "make the bar|shell match the deck", "noctalia follows the deck"]
-run = "deck set noctalia.palette deck"
+run = "wallpaper colors deck"
 theme = "the look"
 
 [[phrase]]
 say = ["bar|shell colors from the wallpaper", "make the bar|shell match the wallpaper", "noctalia follows the wallpaper"]
-run = "deck set noctalia.palette wallpaper"
+run = "wallpaper colors wallpaper"
 theme = "the look"
 
 [[phrase]]
 say = ["use a built in bar|shell|noctalia palette", "noctalia's own colors", "built in noctalia colors"]
-run = "deck set noctalia.palette builtin"
+run = "wallpaper colors builtin"
 theme = "the look"
 
 [[phrase]]
 say = ["leave noctalia's colors alone", "keep noctalia's colors", "don't touch the bar|shell colors"]
-run = "deck set noctalia.palette keep"
+run = "wallpaper colors keep"
 theme = "the look"
 
 [[phrase]]
@@ -1241,17 +1241,17 @@ run = "deck set noctalia.set_wallpaper false"
 theme = "the look"
 
 [[phrase]]
-say = ["night light on", "turn on (the) night light", "warmer screen at night"]
+say = ["this deck turns afterglow on", "this deck warms the screen at night"]
 run = "deck set noctalia.nightlight on"
 theme = "the look"
 
 [[phrase]]
-say = ["night light off", "turn off (the) night light", "no night light", "true colors at night"]
+say = ["this deck turns afterglow off", "true colors for this deck", "true colors at night"]
 run = "deck set noctalia.nightlight off"
 theme = "the look"
 
 [[phrase]]
-say = ["leave the night light alone", "keep the night light (as it is)", "night light as i set it"]
+say = ["leave afterglow alone for this deck", "leave the night light alone", "keep the night light (as it is)", "night light as i set it"]
 run = "deck set noctalia.nightlight keep"
 theme = "the look"
 
@@ -1382,8 +1382,9 @@ safety = "changes"
 
 [[command]]
 path = "wallpaper undo"
-summary = "back to what you had before the last set or try"
+summary = "undo the last wallpaper change and keep your other settings"
 safety = "changes"
+flags = [{ name = "--previous", arg = "TOKEN", hidden = true, summary = "Studio's saved change" }]
 
 [[command]]
 path = "wallpaper next"
@@ -1426,9 +1427,9 @@ args = [{ name = "SOURCE", values = ["picture", "deck", "builtin", "keep", "defa
 
 [[command]]
 path = "wallpaper follow-deck"
-summary = "on: each deck brings its own art · off: your pick goes with you"
+summary = "let each Deck bring its own art, or take your pick with you"
 safety = "changes"
-args = [{ name = "STATE", values = ["on", "off"], summary = "on or off" }]
+args = [{ name = "STATE", values = ["on", "off", "default"], summary = "on, off or default" }]
 
 [[command]]
 path = "wallpaper refresh"
@@ -1571,6 +1572,11 @@ theme = "the look"
 [[phrase]]
 say = ["keep my wallpaper on every deck", "my wallpaper everywhere", "same wallpaper on every deck"]
 run = "wallpaper follow-deck off"
+theme = "the look"
+
+[[phrase]]
+say = ["restore how wallpaper follows the deck", "reset wallpaper follow deck"]
+run = "wallpaper follow-deck default"
 theme = "the look"
 
 [[phrase]]
@@ -2021,14 +2027,15 @@ summary = "apply a window appearance preset"
 safety = "changes"
 args = [
     { name = "GROUP", values = ["shape", "glow", "glass", "wobble"], summary = "which part of the window look to change" },
-    { name = "PRESET", summary = "use a name from the Windows page in Customize" },
+    { name = "PRESET", summary = "choose a window preset or use default to clear this group's changes" },
 ]
 flags = [
     { name = "--deck", arg = "DECK", values = "@decks", summary = "override this deck (default: the riding one)" },
     { name = "--all", summary = "override every deck" },
     { name = "--no-apply", summary = "save without riding the deck again" },
 ]
-examples = [["bro window look shape soft", "soft corners and balanced spacing"]]
+examples = [["bro window look shape soft", "soft corners and balanced spacing"],
+            ["bro reset windows shape preset", "let the Deck choose the corners, gaps and border again"]]
 
 [[command]]
 path = "window spin"
@@ -2097,7 +2104,7 @@ command = "deck set motif"
 [[setting]]
 key = "noctalia.palette"
 summary = "where the Noctalia shell gets its colors"
-command = "deck set noctalia.palette"
+command = "wallpaper colors"
 
 [[setting]]
 key = "noctalia.builtin"
@@ -2111,7 +2118,7 @@ command = "deck set noctalia.mode"
 
 [[setting]]
 key = "noctalia.nightlight"
-summary = "whether this deck controls Noctalia’s night light"
+summary = "how this Deck changes Afterglow while you ride it"
 command = "deck set noctalia.nightlight"
 
 [[setting]]
@@ -2142,7 +2149,7 @@ command = "deck set wallpapers.transition_ms"
 [[setting]]
 key = "wallpapers.mode"
 summary = "whether one picture or a set appears across workspaces"
-command = "deck set wallpapers.mode"
+command = "wallpaper mode"
 
 [[setting]]
 key = "wallpapers.rule"

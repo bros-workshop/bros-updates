@@ -1,0 +1,1108 @@
+{
+ "name": "reach_ledge",
+ "_doc": "Designer key poses, revision 6. Kilroy hang: the head stays above the lip with both mittens on the lip outside the head disc and the body dangling below, elbows in a slight bent V. The jump peaks with the chin just over the lip. Both mittens stay pinned (sliding a little inward) while the pull lifts his shoulders about 11 px above the lip into a press; the +x knee hooks onto the lip from there, its foot comes up under it and plants while the near mitten still presses; he rises over it, mittens releasing near then far; the trailing foot comes up behind; stand; a vertical nod.",
+ "base": "quarter",
+ "stage": "ledge",
+ "duration": 5.29,
+ "flight": {
+  "launch_root_y": 40.0,
+  "catch_root_y": -13.5,
+  "overshoot": 3.0
+ },
+ "beats": [
+  {
+   "name": "size_up",
+   "t0": 0.0,
+   "t1": 0.5
+  },
+  {
+   "name": "anticipation",
+   "t0": 0.5,
+   "t1": 0.84
+  },
+  {
+   "name": "flight",
+   "t0": 0.84,
+   "t1": 1.3
+  },
+  {
+   "name": "catch",
+   "t0": 1.3,
+   "t1": 1.98
+  },
+  {
+   "name": "hang",
+   "t0": 1.98,
+   "t1": 2.45,
+   "hold": true
+  },
+  {
+   "name": "pull",
+   "t0": 2.45,
+   "t1": 3.3
+  },
+  {
+   "name": "mantle",
+   "t0": 3.3,
+   "t1": 4.56
+  },
+  {
+   "name": "nod",
+   "t0": 4.56,
+   "t1": 5.29
+  }
+ ],
+ "touchdown": 1.3,
+ "strip": [
+  0.0,
+  0.4,
+  0.86,
+  1.0,
+  1.12,
+  1.3,
+  1.4,
+  2.2,
+  2.7,
+  3.0,
+  3.3,
+  3.48,
+  3.64,
+  3.8,
+  3.92,
+  4.04,
+  4.2,
+  4.32,
+  4.48,
+  4.56,
+  4.8
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 31.0,
+    "turn": 0.62,
+    "spine": 0,
+    "neck": 0,
+    "head": 0,
+    "arm_n": 4,
+    "elbow_n": 4,
+    "arm_f": -17,
+    "elbow_f": 20,
+    "leg_n": 2,
+    "knee_n": -4,
+    "leg_f": -3,
+    "knee_f": -4,
+    "plant_n": [
+     6.75,
+     3.0,
+     1
+    ],
+    "plant_f": [
+     -6.75,
+     3.0,
+     1
+    ],
+    "grip_n": [
+     0,
+     0,
+     0
+    ],
+    "grip_f": [
+     0,
+     0,
+     0
+    ],
+    "foot_n": 0,
+    "foot_f": 0,
+    "torso_sq": 1.0,
+    "squash": 1.0,
+    "shoulder_lift": 0.0,
+    "uarm_n": 1.0,
+    "farm_n": 1.0,
+    "uarm_f": 1.0,
+    "farm_f": 1.0,
+    "gaze_x": 0.2,
+    "gaze_y": 0.0,
+    "eyes": "open",
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 0.12,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.35,
+    "gaze_y": 0.7,
+    "head": -2
+   }
+  },
+  {
+   "t": 0.34,
+   "ease": "inout",
+   "set": {
+    "head": -16,
+    "neck": -6,
+    "gaze_x": 0.3,
+    "gaze_y": 0.95,
+    "lid": 0.15
+   }
+  },
+  {
+   "t": 0.5,
+   "ease": "inout",
+   "set": {
+    "head": -16,
+    "neck": -6,
+    "root_y": 31.0,
+    "spine": 0,
+    "arm_n": 4,
+    "arm_f": -17
+   }
+  },
+  {
+   "t": 0.56,
+   "ease": "inout",
+   "set": {
+    "root_x": 0.0,
+    "root_y": 29.0,
+    "spine": 4,
+    "arm_n": -6,
+    "arm_f": -24
+   }
+  },
+  {
+   "t": 0.76,
+   "ease": "inout",
+   "set": {
+    "root_x": -2.5,
+    "root_y": 16.0,
+    "spine": 32,
+    "neck": -22,
+    "head": -12,
+    "torso_sq": 0.9,
+    "squash": 0.95,
+    "arm_n": -64,
+    "elbow_n": 16,
+    "arm_f": -80,
+    "elbow_f": 12,
+    "gaze_y": 0.95,
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 0.86,
+   "ease": "in",
+   "set": {
+    "turn": 0.62,
+    "root_x": -2.2,
+    "root_y": 15.5,
+    "spine": 33,
+    "arm_n": -68,
+    "arm_f": -84,
+    "squash": 0.94
+   }
+  },
+  {
+   "t": 0.91,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     6.75,
+     3.0,
+     1
+    ],
+    "plant_f": [
+     -6.75,
+     3.0,
+     1
+    ]
+   }
+  },
+  {
+   "t": 0.95,
+   "ease": "linear",
+   "set": {
+    "frame": 0.0,
+    "turn": 0.62,
+    "root_x": 4.0,
+    "root_y": 40.0,
+    "spine": 10,
+    "neck": -8,
+    "head": -8,
+    "torso_sq": 1.08,
+    "squash": 1.05,
+    "arm_n": 38,
+    "elbow_n": 12,
+    "arm_f": -62,
+    "elbow_f": -8,
+    "leg_n": -4,
+    "knee_n": -6,
+    "leg_f": -16,
+    "knee_f": -10,
+    "foot_n": 28,
+    "foot_f": 28,
+    "plant_n": [
+     6.75,
+     3.0,
+     1
+    ],
+    "plant_f": [
+     -6.75,
+     3.0,
+     1
+    ]
+   }
+  },
+  {
+   "t": 0.99,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     6.75,
+     6.0,
+     0
+    ],
+    "plant_f": [
+     -6.75,
+     6.0,
+     0
+    ]
+   }
+  },
+  {
+   "t": 1.05,
+   "ease": "inout",
+   "set": {
+    "turn": 0.36,
+    "spine": 4,
+    "neck": -4,
+    "head": -6,
+    "torso_sq": 1.04,
+    "squash": 1.0,
+    "arm_n": 74,
+    "elbow_n": 10,
+    "arm_f": -80,
+    "elbow_f": -8,
+    "leg_n": 14,
+    "knee_n": -34,
+    "leg_f": 4,
+    "knee_f": -28,
+    "foot_n": 14,
+    "foot_f": 14,
+    "uarm_n": 1.1,
+    "farm_n": 1.1,
+    "uarm_f": 1.1,
+    "farm_f": 1.1
+   }
+  },
+  {
+   "t": 1.14,
+   "ease": "inout",
+   "set": {
+    "grip_n": [
+     24.75,
+     4.5,
+     0.0
+    ],
+    "grip_f": [
+     -41.25,
+     4.5,
+     0.0
+    ]
+   }
+  },
+  {
+   "t": 1.17,
+   "ease": "inout",
+   "set": {
+    "turn": 0.05,
+    "spine": 0,
+    "neck": 0,
+    "head": -4,
+    "arm_n": 82,
+    "arm_f": -82,
+    "elbow_n": 8,
+    "elbow_f": -8,
+    "leg_n": 8,
+    "knee_n": -30,
+    "leg_f": -2,
+    "knee_f": -24,
+    "gaze_x": 0.0,
+    "gaze_y": 0.4,
+    "torso_sq": 1.0,
+    "uarm_n": 1.22,
+    "farm_n": 1.22,
+    "uarm_f": 1.22,
+    "farm_f": 1.22,
+    "shoulder_lift": -3.0
+   }
+  },
+  {
+   "t": 1.3,
+   "ease": "linear",
+   "set": {
+    "frame": 1.0,
+    "root_x": -7.25,
+    "root_y": -13.5,
+    "grip_n": [
+     24.75,
+     1.5,
+     1.0
+    ],
+    "grip_f": [
+     -41.25,
+     1.5,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 1.3,
+   "ease": "out",
+   "set": {
+    "eyes": "wide",
+    "squash": 1.0,
+    "turn": 0.0,
+    "spine": -5,
+    "head": -2,
+    "shoulder_lift": -4.0,
+    "uarm_n": 1.3,
+    "farm_n": 1.3,
+    "uarm_f": 1.3,
+    "farm_f": 1.3,
+    "ik_hand_n_bend": 1,
+    "ik_hand_f_bend": -1,
+    "leg_n": 16,
+    "knee_n": -24,
+    "leg_f": 10,
+    "knee_f": -16,
+    "foot_n": 10,
+    "foot_f": 10
+   }
+  },
+  {
+   "t": 1.4,
+   "ease": "inout",
+   "set": {
+    "root_x": -3.75,
+    "root_y": -20.5,
+    "spine": -11,
+    "head": -6,
+    "squash": 0.9,
+    "torso_sq": 1.1,
+    "shoulder_lift": -7.0,
+    "leg_n": 26,
+    "knee_n": -30,
+    "leg_f": 19,
+    "knee_f": -22,
+    "grip_n": [
+     24.75,
+     1.5,
+     1.0
+    ],
+    "grip_f": [
+     -41.25,
+     1.5,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 1.55,
+   "ease": "inout",
+   "set": {
+    "eyes": "open",
+    "gaze_x": 0.0,
+    "gaze_y": 0.4
+   }
+  },
+  {
+   "t": 1.6,
+   "ease": "inout",
+   "set": {
+    "root_x": -11.25,
+    "root_y": -16.7,
+    "spine": 7,
+    "head": 4,
+    "squash": 1.03,
+    "torso_sq": 1.06,
+    "shoulder_lift": -5.5,
+    "leg_n": -10,
+    "knee_n": -6,
+    "leg_f": -16,
+    "knee_f": -12,
+    "foot_n": 4,
+    "foot_f": 4
+   }
+  },
+  {
+   "t": 1.8,
+   "ease": "inout",
+   "set": {
+    "root_x": -6.65,
+    "root_y": -17.9,
+    "spine": -3,
+    "head": -1,
+    "squash": 1.0,
+    "torso_sq": 1.08,
+    "shoulder_lift": -6.0,
+    "leg_n": 7,
+    "knee_n": -10,
+    "leg_f": 2,
+    "knee_f": -8
+   }
+  },
+  {
+   "t": 1.92,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.1,
+    "gaze_y": 0.4
+   }
+  },
+  {
+   "t": 1.98,
+   "ease": "inout",
+   "set": {
+    "root_x": -8.25,
+    "root_y": -17.5,
+    "spine": 0,
+    "head": 0,
+    "leg_n": 3,
+    "knee_n": -7,
+    "leg_f": -3,
+    "knee_f": -5,
+    "foot_n": 8,
+    "foot_f": 8,
+    "torso_sq": 1.08,
+    "shoulder_lift": -6.0
+   }
+  },
+  {
+   "t": 2.05,
+   "ease": "inout",
+   "set": {
+    "leg_n": 3,
+    "leg_f": -3
+   }
+  },
+  {
+   "t": 2.06,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.2,
+    "gaze_y": -0.9,
+    "head": 4
+   }
+  },
+  {
+   "t": 2.25,
+   "ease": "inout",
+   "set": {
+    "leg_n": 5,
+    "leg_f": -1
+   }
+  },
+  {
+   "t": 2.36,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.2,
+    "gaze_y": -0.9,
+    "head": 4
+   }
+  },
+  {
+   "t": 2.45,
+   "ease": "inout",
+   "set": {
+    "root_x": -8.25,
+    "root_y": -17.5,
+    "spine": 0,
+    "head": 0,
+    "neck": 0,
+    "leg_n": 3,
+    "knee_n": -7,
+    "leg_f": -3,
+    "knee_f": -5,
+    "torso_sq": 1.08,
+    "shoulder_lift": -6.0
+   }
+  },
+  {
+   "t": 2.45,
+   "ease": "inout",
+   "set": {
+    "ik_hand_n_bend": 1,
+    "ik_hand_f_bend": -1
+   }
+  },
+  {
+   "t": 2.48,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.05,
+    "gaze_y": 0.5,
+    "head": -2
+   }
+  },
+  {
+   "t": 2.55,
+   "ease": "inout",
+   "set": {
+    "grip_n": [
+     24.75,
+     1.5,
+     1.0
+    ],
+    "grip_f": [
+     -41.25,
+     1.5,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 2.55,
+   "ease": "inout",
+   "set": {
+    "uarm_n": 1.3,
+    "farm_n": 1.3,
+    "uarm_f": 1.3,
+    "farm_f": 1.3
+   }
+  },
+  {
+   "t": 2.68,
+   "ease": "inout",
+   "set": {
+    "grip_n": [
+     20.25,
+     1.5,
+     1.0
+    ],
+    "grip_f": [
+     -36.75,
+     1.5,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 2.735,
+   "ease": "inout",
+   "set": {
+    "uarm_n": 1.0,
+    "farm_n": 1.0,
+    "uarm_f": 1.0,
+    "farm_f": 1.0
+   }
+  },
+  {
+   "t": 3.3,
+   "ease": "inout",
+   "set": {
+    "root_x": -8.25,
+    "root_y": -4.0,
+    "spine": 0,
+    "head": -3,
+    "neck": 0,
+    "shoulder_lift": 0.0,
+    "torso_sq": 1.0,
+    "leg_n": 8,
+    "knee_n": -26,
+    "leg_f": -8,
+    "knee_f": -20,
+    "foot_n": 14,
+    "foot_f": 14
+   }
+  },
+  {
+   "t": 3.3,
+   "ease": "inout",
+   "set": {
+    "uarm_n": 1.24,
+    "farm_n": 1.24,
+    "uarm_f": 1.24,
+    "farm_f": 1.24
+   }
+  },
+  {
+   "t": 3.3,
+   "ease": "inout",
+   "set": {
+    "leg_n": 8,
+    "knee_n": -26,
+    "foot_n": 14
+   }
+  },
+  {
+   "t": 3.3,
+   "ease": "inout",
+   "set": {
+    "leg_f": -8,
+    "knee_f": -20
+   }
+  },
+  {
+   "t": 3.3,
+   "ease": "inout",
+   "set": {
+    "uarm_n": 1.24,
+    "farm_n": 1.24
+   }
+  },
+  {
+   "t": 3.48,
+   "ease": "out",
+   "set": {
+    "leg_n": 113,
+    "knee_n": -113,
+    "foot_n": 12,
+    "thigh_n": 1.0,
+    "shin_n": 1.0
+   }
+  },
+  {
+   "t": 3.48,
+   "ease": "inout",
+   "set": {
+    "leg_f": -12,
+    "knee_f": -4,
+    "foot_f": 16
+   }
+  },
+  {
+   "t": 3.5,
+   "ease": "inout",
+   "set": {
+    "grip_f": [
+     -36.75,
+     1.5,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 3.56,
+   "ease": "inout",
+   "set": {
+    "leg_n": 113,
+    "knee_n": -113
+   }
+  },
+  {
+   "t": 3.6,
+   "ease": "linear",
+   "set": {
+    "leg_n": 147.2,
+    "knee_n": -136.77,
+    "foot_n": 10
+   }
+  },
+  {
+   "t": 3.64,
+   "ease": "inout",
+   "set": {
+    "grip_f": [
+     -40.75,
+     9.5,
+     0.0
+    ],
+    "arm_f": -98,
+    "elbow_f": -10,
+    "uarm_f": 1.12,
+    "farm_f": 1.12
+   }
+  },
+  {
+   "t": 3.65,
+   "ease": "linear",
+   "set": {
+    "leg_n": 167.06,
+    "knee_n": -133.33,
+    "foot_n": 10
+   }
+  },
+  {
+   "t": 3.7,
+   "ease": "linear",
+   "set": {
+    "leg_n": 179.53,
+    "knee_n": -124.07,
+    "foot_n": 10
+   }
+  },
+  {
+   "t": 3.7,
+   "ease": "inout",
+   "set": {
+    "root_x": -8.25,
+    "root_y": -4.0
+   }
+  },
+  {
+   "t": 3.7,
+   "ease": "inout",
+   "set": {
+    "uarm_n": 1.16,
+    "farm_n": 1.16
+   }
+  },
+  {
+   "t": 3.74,
+   "ease": "inout",
+   "set": {
+    "spine": 0,
+    "neck": 0,
+    "head": -3
+   }
+  },
+  {
+   "t": 3.8,
+   "ease": "inout",
+   "set": {
+    "root_x": -6.25,
+    "root_y": 0.0,
+    "turn": 0.1,
+    "leg_n": 171.69,
+    "knee_n": -137.25,
+    "spine": 2,
+    "neck": 0,
+    "head": -3
+   }
+  },
+  {
+   "t": 3.9,
+   "ease": "inout",
+   "set": {
+    "grip_n": [
+     20.25,
+     1.5,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 3.92,
+   "ease": "inout",
+   "set": {
+    "root_x": -3.75,
+    "root_y": 6.0,
+    "turn": 0.28,
+    "leg_n": 140.05,
+    "knee_n": -145.03,
+    "spine": 8,
+    "neck": -4,
+    "head": -4
+   }
+  },
+  {
+   "t": 3.92,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     6.75,
+     3.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "t": 3.92,
+   "ease": "inout",
+   "set": {
+    "leg_f": -10,
+    "knee_f": -8,
+    "foot_f": 16
+   }
+  },
+  {
+   "t": 3.96,
+   "ease": "inout",
+   "set": {
+    "plant_n": [
+     6.75,
+     3.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 4.02,
+   "ease": "inout",
+   "set": {
+    "grip_n": [
+     21.25,
+     10.5,
+     0.0
+    ],
+    "arm_n": 58,
+    "elbow_n": 34,
+    "uarm_n": 1.05,
+    "farm_n": 1.05
+   }
+  },
+  {
+   "t": 4.04,
+   "ease": "inout",
+   "set": {
+    "root_x": -1.25,
+    "root_y": 10.5,
+    "turn": 0.4,
+    "leg_n": 108.65,
+    "knee_n": -142.04,
+    "spine": 13,
+    "neck": -6,
+    "head": -6
+   }
+  },
+  {
+   "t": 4.04,
+   "ease": "inout",
+   "set": {
+    "gaze_x": 0.7,
+    "gaze_y": -0.1
+   }
+  },
+  {
+   "t": 4.06,
+   "ease": "inout",
+   "set": {
+    "leg_f": -8,
+    "knee_f": -22,
+    "foot_f": 20
+   }
+  },
+  {
+   "t": 4.2,
+   "ease": "inout",
+   "set": {
+    "root_x": 2.25,
+    "root_y": 20.0,
+    "turn": 0.45,
+    "spine": 10,
+    "neck": -5,
+    "head": -5
+   }
+  },
+  {
+   "t": 4.32,
+   "ease": "inout",
+   "set": {
+    "root_x": 1.2,
+    "root_y": 26.0,
+    "turn": 0.45,
+    "spine": 6,
+    "neck": -3,
+    "head": -3,
+    "leg_f": -12,
+    "knee_f": -30,
+    "foot_f": 24
+   }
+  },
+  {
+   "t": 4.32,
+   "ease": "inout",
+   "set": {
+    "plant_f": [
+     -8.5,
+     6.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "t": 4.4,
+   "ease": "inout",
+   "set": {
+    "plant_f": [
+     -8.0,
+     8.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 4.48,
+   "ease": "inout",
+   "set": {
+    "arm_f": -98,
+    "elbow_f": -10,
+    "uarm_f": 1.12,
+    "farm_f": 1.12
+   }
+  },
+  {
+   "t": 4.48,
+   "ease": "inout",
+   "set": {
+    "arm_n": 58,
+    "elbow_n": 34,
+    "uarm_n": 1.05,
+    "farm_n": 1.05
+   }
+  },
+  {
+   "t": 4.48,
+   "ease": "inout",
+   "set": {
+    "plant_f": [
+     -6.75,
+     3.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "t": 4.48,
+   "ease": "inout",
+   "set": {
+    "turn": 0.45
+   }
+  },
+  {
+   "t": 4.56,
+   "ease": "inout",
+   "set": {
+    "root_x": 0.0,
+    "root_y": 30.0,
+    "spine": 3,
+    "neck": 0,
+    "head": 0,
+    "turn": 0.62,
+    "plant_n": [
+     6.75,
+     3.0,
+     1.0
+    ],
+    "torso_sq": 1.0,
+    "gaze_x": 0.3,
+    "gaze_y": 0.0,
+    "eyes": "open"
+   }
+  },
+  {
+   "t": 4.66,
+   "ease": "inout",
+   "set": {
+    "root_y": 31.0,
+    "head": 0,
+    "head_tuck": 0.0,
+    "lid": 0.0,
+    "gaze_y": 0.0
+   }
+  },
+  {
+   "t": 4.76,
+   "ease": "inout",
+   "set": {
+    "arm_f": -17,
+    "elbow_f": 20,
+    "uarm_f": 1.0,
+    "farm_f": 1.0
+   }
+  },
+  {
+   "t": 4.76,
+   "ease": "inout",
+   "set": {
+    "arm_n": 4,
+    "elbow_n": 4,
+    "uarm_n": 1.0,
+    "farm_n": 1.0
+   }
+  },
+  {
+   "t": 4.8,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 2.6,
+    "lid": 0.45,
+    "gaze_y": -0.35
+   }
+  },
+  {
+   "t": 4.92,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 2.6,
+    "lid": 0.45
+   }
+  },
+  {
+   "t": 5.14,
+   "ease": "inout",
+   "set": {
+    "head_tuck": 0.0,
+    "lid": 0.1,
+    "gaze_y": 0.0
+   }
+  },
+  {
+   "t": 5.29,
+   "ease": "inout",
+   "set": {
+    "root_y": 31.0,
+    "head_tuck": 0.0
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.76,
+   "name": "crouch_low"
+  },
+  {
+   "t": 0.95,
+   "name": "toe_off",
+   "event": "jump"
+  },
+  {
+   "t": 1.3,
+   "name": "catch_hands",
+   "event": "catch"
+  },
+  {
+   "t": 1.4,
+   "name": "hang_dip"
+  },
+  {
+   "t": 2.45,
+   "name": "pull_start"
+  },
+  {
+   "t": 3.48,
+   "name": "knee_hook_n",
+   "event": "mantle"
+  },
+  {
+   "t": 3.56,
+   "name": "hand_release_f"
+  },
+  {
+   "t": 3.7,
+   "name": "foot_plant_n"
+  },
+  {
+   "t": 3.96,
+   "name": "hand_release_n"
+  },
+  {
+   "t": 4.34,
+   "name": "leg_swing_f"
+  },
+  {
+   "t": 4.48,
+   "name": "foot_plant_f"
+  },
+  {
+   "t": 4.8,
+   "name": "nod"
+  }
+ ]
+}

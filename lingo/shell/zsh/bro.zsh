@@ -106,7 +106,7 @@ __bro_rb_load() {
 __bro_rb_load
 () {
   local d=${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/lingo
-  local f=$d/hl-v6.zsh input
+  local f=$d/hl-v7.zsh input
   local rebuild=0
   [[ -r $f ]] || rebuild=1
   for input in "$__bro_lingo"/catalog/*.toml(N) "$HYPRBRO_ROOT"/*/lingo.toml(N)                "$__bro_lingo"/catalog/setting-index.json "$__bro_lingo"/lib/lingo/{complete,highlight,highlight_settings}.py; do
@@ -129,6 +129,12 @@ __bro_setting_valid() {
   shift
   (( $# )) || return 0
   [[ $# == 1 && $1 == (-h|--help) ]] && return 0
+  # Little Bro and Bruddy are said by name. Their settings are filed under another word.
+  if [[ -n ${__bro_setting_name[${(L)1} ${(L)2}]-} ]]; then
+    set -- ${=__bro_setting_name[${(L)1} ${(L)2}]} "${@[3,-1]}"
+  elif [[ -n ${__bro_setting_name[${(L)1}]-} ]]; then
+    set -- ${=__bro_setting_name[${(L)1}]} "${@[2,-1]}"
+  fi
   area=${(L)1}
   area=${area//_/-}
   area=${__bro_setting_area[$area]-}

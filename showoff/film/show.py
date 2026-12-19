@@ -12,7 +12,7 @@ the live arriving deck under the wipe (one live stage at a time: the picture sta
 
 The timeline is film/shots.json (bars at 120 BPM); names come from film/names.json; the terminal shows real sentences
 and their captured output from film/terminal/content.json; the LED bars play the score's own spectrum.
-Clips are not played here yet: their slots hold the last picture, and film/assemble.py lays the clips in afterwards.
+In live mode the offscreen previews share the film clock. Only the two boot screens use video.
 """
 import argparse
 import html
@@ -78,30 +78,31 @@ def cursor_theme(deck: str, built: Path | None) -> str:
     return "HyprBro-Rainbow"
 
 
-def stagehand() -> Path | None:
-    """Show Off's own pointer for its own stages (showoff/tools/stagehand.c): installed, or where HYPRBRO_SHOWOFF_STAGEHAND says."""
-    v = os.environ.get("HYPRBRO_SHOWOFF_STAGEHAND", "")
-    for f in ((Path(v),) if v.startswith("/") else ()) + (env.lib_dir() / "showoff" / "stagehand",):
-        if f.is_file():
-            return f
-    return None
+def film_arrow(name, stage):
+    """Fit only installs the current look. Render the missing arrow in the stage home."""
+    import tempfile
+    sys.path.insert(0, str(env.ROOT / "fit/cursors"))
+    import render_looks as fit
+    look = {"hackerman": "phosphor", "hyperborea": "ice", "vaporwave": "neon",
+            "business": "chrome", "hellfire": "brimstone"}[name]
+    theme = "Film-" + name
+    dest = stage.home / "share/icons" / theme
+    if not (dest / "manifest.hl").exists():
+        dest.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=stage.run_dir) as work:
+            arrow, frames = fit._job(("default", [96], "still", None, work, fit.S.DEFAULT_LEAN, False, look, 15))
+            shapes = fit.S.make_set("sharp", fit.S.DEFAULT_LEAN, False)
+            fit.B.write_xcursor(str(dest), {arrow: frames}, work, shapes)
+            fit.B.write_hyprcursor(str(dest), theme, {arrow: frames}, work, theme, shapes)
+            fit.B.write_index(str(dest), theme, theme)
+    return theme
 
 
 FILM_CLOCK = 1796487600                  # Saturday 4:20 PM (UTC): what a lock screen's clock reads, as the bar's does
-CURSOR_SIZE = 72                         # logical px: larger than the desktop's 48 so the cursor reads in a film
+CURSOR_SIZE = 96                         # logical px: larger than the desktop's 48 so the cursor reads in a film
 LIVE_LEAD = 7.0                          # s from the stage being up to film time 0 in the live show
-START_AHEAD = 24.0                       # the live show starts a deck stage this long before its first cue (10 to 14 s to come up)
+START_AHEAD = 32.0                       # the live show starts a deck stage this long before its first cue (10 to 14 s to come up)
 RETIRE_GAP = 40.0                        # ...and stops it after a cue when its next one is further off than this
-PLAYER = (64, 76, 440, 440)              # the player and the terminal, logical px on the 1280x720 stage
-TERMINAL = (524, 76, 692, 440)
-
-
-def glitched(word: str, seed: int = 7, depth: int = 9) -> str:
-    """A word buried in combining marks until it cannot be read: Zalgo's own way of writing."""
-    import random
-    r = random.Random(seed)
-    marks = [chr(c) for c in list(range(0x0300, 0x0370)) + list(range(0x1AB0, 0x1ABE)) + list(range(0x20D0, 0x20F0))]
-    return "".join(ch + "".join(r.choice(marks) for _ in range(depth + r.randrange(6))) for ch in word)
 
 
 def mem_available_mb() -> int:
@@ -153,7 +154,13 @@ def terminal_pages(entries: list[dict], accent: str, bg: str, max_lines: int = 2
     for e in entries:
         rows = [span("❯ ", accent, bold=True) + line(e["typed_spans"])]
         if not e.get("typed_only"):
-            rows += [line(l) for l in e.get("output_spans", [])]
+            for spans in e.get("output_spans", []):
+                if sum(len(s["text"]) for s in spans) <= 64:
+                    rows.append(line(spans))
+                else:
+                    import textwrap
+                    text = "".join(s["text"] for s in spans)
+                    rows.extend(span(part, spans[0].get("fg")) for part in textwrap.wrap(text, 62))
         blocks.append(rows)
     pages, cur = [], []
     for rows in blocks:
@@ -209,18 +216,32 @@ class Deck:
         self.st = st
         reel.write_assets({"decks": {name: self.card}, "motion": "full"}, st.run_dir)
         rigmod.install_cursor(st, a.cursors if theme.startswith("Film-") else a.icons, theme)   # (the film rig's sealed homes)
+        if theme == "HyprBro-Rainbow" and name in CURSORS:
+            try:
+                theme = film_arrow(name, st)
+                st.extra["XCURSOR_THEME"] = theme
+                st.extra["XCURSOR_PATH"] = str(st.home / "share/icons") + ":" + st.base_env()["XCURSOR_PATH"]
+                (st.home / ".local/share").mkdir(parents=True, exist_ok=True)
+                icons = st.home / ".local/share/icons"
+                if not icons.exists():
+                    icons.symlink_to(st.home / "share/icons", target_is_directory=True)
+            except (OSError, ImportError, RuntimeError, subprocess.SubprocessError) as exc:
+                show.say(f"Fit arrow for {name}: {exc}")
         conf = st.home / "config" / "cursor-fluid"
         conf.mkdir(parents=True, exist_ok=True)
         for f in conf.glob("config*"):
             f.unlink()
-        (conf / "config").write_text(take.mouse_conf(name))
+        # The film uses a larger pointer than the desktop. Scale its torch and fog with it.
+        tuning = {"hellfire": "hellfire.pointer_size = 96\nhellfire.torch_size = 164",
+                  "hyperborea": "dryice.amount = 1\ndryice.reach = 1",
+                  "hackerman": "hackerman.size = 38"}
+        (conf / "config").write_text(take.mouse_conf(name) + "\n" + tuning.get(name, "") + "\n")
         st.start()
         cues = [c for c in show.shots.get("cues", []) if c.get("deck") == name]
         self.cube = any(c.get("do") in ("workspace", "swipe") for c in cues)
         burn = next((c for c in cues if c.get("do") == "burn"), None)       # {"do": "burn", "fx": "burn"|"shatter", ...}
         typed = next((c for c in cues if c.get("do") == "type"), None)
         self.lock = next((c for c in cues if c.get("do") == "lock"), None)
-        self.drags = [c for c in cues if c.get("do") == "dragwin"]      # a window taken by the pointer and thrown about
         want = (("kickflip",) if self.cube else ()) + (("drip",) if burn else ())
         if want:                                 # before the deck: loading a plugin re-reads the stage's config
             st.load_plugins(want)
@@ -254,22 +275,20 @@ class Deck:
             fxn = burn.get("fx", "burn")
             for title in [f"bro-showoff-term-none-{fxn}"] + (["bro-showoff-term-portal-none"] if burn.get("reopen_bar") else []):
                 st.spawn(["qs", "-p", str(env.COMP_DIR / "ui" / "warm.qml")], log_name="warm.log", extra_env={"FILM_WARM_TITLE": title})
-        for kind, (x, y, w, h) in (("tunes", PLAYER), ("term-(none|portal)", TERMINAL)):
-            st.eval('hl.window_rule({ name = "film-%s", match = { title = "^bro-showoff-%s-.*$" }, float = true, '
-                    'size = { "%d", "%d" }, move = { "%d", "%d" } })' % (kind.split("-")[0], kind, w, h, x, y))
+        st.eval('hl.config({ general = { gaps_in = 5, gaps_out = 10, layout = "dwindle" }, '
+                'dwindle = { force_split = 2 } })')
+        st.eval('hl.window_rule({ name = "film-glass", match = { title = "^bro-showoff-term-.*$" }, no_blur = true })')
         if self.cube and st.has("kickflip"):
             pal = self.card["palette"]
             for kind, ws in (("pics", 2), ("term-face", 3)):
-                st.eval('hl.window_rule({ name = "film-%s", match = { title = "^bro-showoff-%s-.*$" }, float = true, '
-                        'workspace = "%d silent", size = { "960", "500" }, move = { "160", "76" } })' % (kind, kind, ws))
+                st.eval('hl.window_rule({ name = "film-%s", match = { title = "^bro-showoff-%s-.*$" }, '
+                        'workspace = "%d silent" })' % (kind, kind, ws))
             st.eval('hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })')   # as BrOS binds it
             st.eval('hl.config({ plugin = { kickflip = { enabled = true, faces = "live", spin_speed = 0.65, '
                     'palette = "%s", accent = "%s", accent2 = "%s", bg = "%s", backdrop = "%s" } } })'
                     % (" ".join(pal.get("rainbow") or []), pal.get("accent", ""), pal.get("accent2", ""), pal.get("bg", ""), self.card.get("backdrop", "starfield")))
             st.eval('if hl.get_config("plugin.kickflip.walls") ~= nil then hl.config({ plugin = { kickflip = { walls = true, wrap = true, '
                     'wallpapers = [==[%s]==] } } }) end' % ";".join(self.card.get("walls") or []))
-        if self.drags:                               # BrOS binds this to SUPER + drag; the stage has no keyboard to hold
-            st.eval('hl.bind("mouse:272", hl.dsp.window.drag())')
         st.ctl("setcursor", theme, str(show.cursor_size))
         x0, y0 = take.pointer(-10)
         st.dispatch(f"hl.dsp.cursor.move({{ x = {x0:.1f}, y = {y0:.1f} }})")
@@ -287,12 +306,11 @@ class Deck:
         if not a.no_bar:
             import bar as barmod
             self.bar = barmod.start_bar(st, name, st.run_dir / "bar", wallpaper=False, viz=True, speed=a.toast_speed,
-                                        clock=show.bar_clock, log=show.say)
+                                        clock=show.bar_clock, log=show.say, settle=0.25, warm=False, network=False, sound=False)
         pal = self.card["palette"]
         track = meta.get("track", "")
-        if meta.get("track_glitch"):
-            track = track.replace(meta["track_glitch"], glitched(meta["track_glitch"]))
         scene = {"deck": self.card, "title": meta.get("title", self.card.get("title", name)), "track": track,
+                 "track_glitch": meta.get("track_glitch", False),
                  "pages": terminal_pages(show.content.get(name, []), pal.get("accent", "#38d9de"), pal.get("surface", "#161a22")),
                  "page_seconds": 4 * BAR, "cube": bool(self.cube and st.has("kickflip"))}
         if burn and st.has("drip"):
@@ -305,10 +323,29 @@ class Deck:
                 scene["pages"] = terminal_pages([e for e in show.content.get(name, []) if e["say"] != typed["say"]],
                                                 pal.get("accent", "#38d9de"), pal.get("surface", "#161a22"), max_lines=18)
         scene["swipes"] = [{"at": bar_t(c["bar"]), "ms": c["ms"], "left": c.get("left", True)} for c in cues if c.get("do") == "swipe"]
+        if name == "golden-era":
+            scene["notices"] = show.notices
+        if show.shots["bruddy"]["roulette"] and name != "business":
+            from notices import TOASTS
+            scene["message"] = TOASTS[0][1:]
+            scene["roulette"] = show.roulette_start
+            scene["warmActor"] = not a.lazy or time.time() - show.t0 > show.roulette_start-38
+            # Keep the answer high enough to leave the floor clear.
+            entries = show.content.get(name, [])
+            answer = next((e for e in entries if e["say"].startswith("bro define ")), None)
+            if name == "hackerman":
+                answer = next(e for e in entries if "find a shortcut" in e["say"])
+            picks = [answer] if answer else entries[:1]
+            scene["exchange"] = terminal_pages(picks, pal["accent"], pal["surface"], max_lines=12)[0]
         (st.run_dir / "scene.json").write_text(json.dumps(scene))
         st.spawn(["qs", "-p", str(env.COMP_DIR / "ui" / "film.qml")], log_name="ui.log", extra_env={
+            "MESA_SHADER_CACHE_DIR": str(show.out),
             "FILM_T0_FILE": str(show.clock_file), "FILM_SCENE": str(st.run_dir / "scene.json"),
             "FILM_SPECTRUM": str(show.spectrum), "HYPRBRO_ROOT": str(env.ROOT), "SHOWOFF_MOTION": "full"})
+        if name == "golden-era" and a.lazy and time.time() < show.t0 + show.notices + 8:
+            st.spawn(["qs", "-p", str(env.ROOT / "bigbro/ui/film.qml")], log_name="crystal.log", extra_env={
+                "FILM_WAKE": str(round((show.t0 + show.notices - .35)*1000)),
+                "FILM_PALETTE": json.dumps(pal), "HYPRBRO_STATE": str(st.run_dir / "wake")})
         import mouse  # noqa: E402  (on sys.path since take.mouse_conf)
         resolved = mouse.named_deck(name)
         (st.run_dir / "deck.json").write_text(json.dumps(resolved))      # what the lock screen reads its look from
@@ -329,7 +366,8 @@ class Deck:
         self.roulette = (bar_t(roul["bar"]), bar_t(roul["bar"] + roul["bars"])) if roul else (1e9, 1e9)
         # this deck's desk shots outside the roulette, in show order: (start, end) film seconds
         self.desk_shots = [(bar_t(x["bar"]), bar_t(x["bar"] + x["bars"])) for x in show.shots["shots"]
-                           if x["kind"] == "desk" and x.get("deck") == name and not x.get("locked") and not self.roulette[0] <= bar_t(x["bar"]) < self.roulette[1]]
+                           if x["kind"] == "desk" and x.get("deck") == name and not x.get("locked")
+                           and x.get("clip") != "prism-toasts" and not self.roulette[0] <= bar_t(x["bar"]) < self.roulette[1]]
         self.rainbow = [c.lstrip("#") for c in (pal.get("rainbow") or [])][:8]
         self.ready = False                       # set by whoever started it, once it has settled
 
@@ -349,10 +387,6 @@ class Deck:
         lp = self.lock_pointer(t)
         if lp:
             return None if lp[0] < 0 else lp
-        for c in self.drags:
-            t0 = bar_t(c["bar"]) - c.get("glide_ms", 500) / 1000.0 - HAND_PRE
-            if t0 <= t < bar_t(c["bar"]) + sum(p[2] for p in c["path"]) / 1000.0 + 0.45:
-                return None
         if self.roulette[0] - 1.0 <= t < self.roulette[1]:
             return pointermod.pointer(self.name, 0, 0.0, t - self.roulette[0] + 1.0)
         # the latest of its desk shots to have begun (a moment early: it wakes before its cue)
@@ -402,6 +436,27 @@ class Show:
         self._log = open(self.out / "show.log", "w")
         off = {k: False for k in (getattr(a, "no", "") or "").split(",") if k}
         self.shots = sheetmod.load(off)          # the beat sheet with Little Bro's switches applied (film/sheet.py)
+        # Play roulette, Business and the Prism notices on the actual desks.
+        for sec in self.shots["sections"]:
+            if sec["id"] == "roulette":
+                sec.pop("as_clip", None)
+                self.roulette_start = bar_t(sec["bar"])
+        for i, shot in enumerate(self.shots["shots"]):
+            # Bouncer's offscreen reveal ends on the actual desk for the last bar.
+            if a.lazy and shot.get("as_clip") == "unlock-vaporwave":
+                desk = self.shots["shots"][i + 1]
+                shot["bars"] -= 1
+                desk["bar"] -= 1
+                desk["bars"] += 1
+            if shot.get("as_clip") in ("desk-business", "roulette-bruddy"):
+                shot.pop("as_clip")
+            if shot.get("clip") == "prism-toasts":
+                from notices import TOASTS
+                shot.update(kind="desk", deck="golden-era")
+                self.notices = bar_t(shot["bar"])
+                for at, title, body in TOASTS:
+                    self.shots["cues"].append(dict(do="toast", deck="golden-era", bar=shot["bar"]+at/BAR,
+                                                   seconds=7.7-at, title=title, body=body))
         self.names = {d["id"]: d for d in json.loads((HERE / "names.json").read_text())["decks"]}
         self.content = json.loads((HERE / "terminal" / "content.json").read_text())
         alt = a.score / ("spectrum" + sheetmod.score_name(self.shots)[5:] + ".json")     # the show's files: one per length
@@ -477,6 +532,8 @@ class Show:
             host = next((x for x in self.shots["shots"] if x["bar"] <= c["bar"] < x["bar"] + x["bars"]), None)
             if not (host and self.is_live(host)):
                 continue                                     # its shot is a clip in this run: the cue is in the clip
+            if self.a.lazy and c["do"] == "lock":
+                continue  # Live playback uses only render-test.
             if c["do"] == "lock":                            # the lock goes up early; the drag and the password are the shot
                 if first <= t < last:
                     ev.append((t - LOCK_LEAD, "wake", (c["deck"],)))
@@ -484,8 +541,7 @@ class Show:
                     ev.append((bar_t(c["drag_bar"]) - LOCK_GLIDE - HAND_PRE, "drag", (c,)))
                     ev.append((bar_t(c["type_bar"]) - 0.1, "password", (c,)))
             elif c["do"] == "dragwin":
-                if first <= t < last:
-                    ev.append((t - c.get("glide_ms", 500) / 1000.0 - HAND_PRE, "dragwin", (c,)))
+                continue  # The terminal stays tiled.
             elif first <= t < last:
                 ev.append((t, c["do"], (c,)))
         return sorted(ev, key=lambda e: e[0])
@@ -585,20 +641,6 @@ class Show:
                     acts += ["sleep:%d" % max(0, int((bar_t(c["enter_bar"]) - bar_t(c["type_bar"]) - typed_s) * 1000)), "key:Return"]
                 d.st.spawn([str(VINPUT), "--output", "WAYLAND-1", *acts], extra_env={"BOUNCER_TEST_ALLOW": "1"}, log_name="vinput.log")
                 self.phase(what, d.name)
-        elif what == "dragwin":                          # the pointer takes a window and throws it about: it jiggles
-            c = args[0]
-            d = self.decks.get(c["deck"])
-            hand = stagehand()
-            if d and hand:
-                glide = c.get("glide_ms", 500)
-                t_start = bar_t(c["bar"]) - glide / 1000.0 - HAND_PRE
-                start = d.pointer_at(t_start - 0.02) or tuple(c["from"])
-                late = time.time() - self.t0 - t_start
-                acts = hand_acts((HAND_PRE - VIN_START - late) * 1000, start, tuple(c["from"]), glide - 120, [tuple(p) for p in c["path"]])
-                d.st.spawn([str(hand), str(Path(d.st.runtime) / d.st.wl), "--output", "WAYLAND-1", *acts], log_name="stagehand.log")
-            elif d:
-                self.say("dragwin: no stagehand here (make -C showoff tools); the window stays where it is")
-                self.phase(what, d.name)
         elif what == "toast":
             c = args[0]
             d = self.decks.get(c["deck"])
@@ -610,48 +652,18 @@ class Show:
         """Does this shot run on a deck stage in this run (or is it a clip, or played from a clip of itself)?"""
         if shot["kind"] != "desk":
             return False
-        if self.a.shoot_clips:
+        if self.a.shoot_clips and not self.a.lazy:
             return True
         if shot.get("as_clip"):
             return False
         return not (self.a.lazy and self.section_clip(shot))
 
     def section_clip(self, shot: dict) -> str:
-        """The live show plays some sections from one clip (the roulette: six stages at once is more than it keeps up)."""
+        """Resolve any offline overrides remaining on the beat sheet."""
         for sec in self.shots["sections"]:
             if sec.get("as_clip") and sec["bar"] <= shot["bar"] < sec["bar"] + sec["bars"]:
                 return sec["as_clip"]
         return ""
-
-    def playlist(self, first: float, last: float) -> list[dict]:
-        """The clip player's entries for [first, last): every clip slot, on the film clock."""
-        out: list[dict] = []
-        shots = self.shots["shots"]
-        for i, s in enumerate(shots):
-            t, end = bar_t(s["bar"]), bar_t(s["bar"] + s["bars"])
-            if end <= first or t >= last or self.is_live(s) or s["kind"] == "ui":
-                continue
-            sec = self.section_clip(s) if s["kind"] == "desk" and not s.get("as_clip") else ""
-            name = sec or s.get("as_clip") or s.get("clip")
-            frm = float(s.get("clip_from", 0.0))
-            if sec:                                          # one clip across the section's shots
-                start = next(bar_t(x["bar"]) for x in self.shots["sections"] if x.get("as_clip") == sec)
-                frm = t - start
-            f = self.a.clips / f"{name}.mp4"
-            if not f.is_file():
-                self.say(f"clip {name} is not here: its slot holds the picture before it")
-                continue
-            nxt = shots[i + 1] if i + 1 < len(shots) else None   # (a clip before a live deck holds its last frame)
-            hold = bool(nxt is None or self.is_live(nxt))
-            pe = out[-1] if out else None
-            if pe and pe["file"] == str(f.resolve()) and abs(pe["at"] + pe["seconds"] - t) < 1e-3 \
-                    and abs(pe["from"] + pe["seconds"] - frm) < 1e-3:           # the same clip carrying on: one entry
-                pe["seconds"] = round(pe["seconds"] + end - t, 4)
-                pe["hold"] = hold
-                continue
-            out.append({"file": str(f.resolve()), "at": round(t, 4), "from": round(frm, 4), "seconds": round(end - t, 4),
-                        "hold": hold})
-        return out
 
     def stage_tasks(self, first: float, last: float) -> list[tuple[float, str, str]]:
         """(film time, "start"|"stop", deck) for the live show: a stage comes up START_AHEAD before its cues and is
@@ -684,8 +696,10 @@ class Show:
                      f"clear, so the {name} deck is left out of this show; the picture before it holds through its part")
             return
         d = Deck(self, name)
-        time.sleep(2.5)                                  # it settles awake, then rests (shorter settles were tried for
-        #                                                  the opening deck: its bar was then still warming up on screen)
+        time.sleep(.65)
+        if self.ended.is_set():
+            d.stop()
+            return
         d.rest(True)
         d.ready = True
         if d.bar and self.t0:
@@ -720,7 +734,7 @@ class Show:
         """A shot the show draws itself (ui/<name>.qml on the outer stage, on the film clock), put on show at once."""
         self.outer.spawn(["qs", "-p", str(env.COMP_DIR / "ui" / f"{shot['ui']}.qml")], log_name="ui-shot.log", extra_env={
             "FILM_T0": str(int(self.t0 * 1000)), "FILM_COLDOPEN_SECONDS": str(shot["bars"] * BAR), "HYPRBRO_ROOT": str(env.ROOT),
-            **({"FILM_WORDMARK": str(mark)} if (mark := self.a.score / "brand" / "BrOS-wordmark-cap128.png").is_file() else {})})
+            **({"FILM_WORDMARK": str(mark.resolve())} if (mark := self.a.score / "brand" / "BrOS-wordmark-cap128.png").is_file() else {})})
         for _ in range(80):
             self.ui_addr = next((c["address"] for c in self.outer.clients() if c.get("title") == f"bro-showoff-{shot['ui']}"), "")
             if self.ui_addr:
@@ -778,9 +792,16 @@ class Show:
             self.outer.eval('hl.config({ general = { border_size = 0, gaps_in = 0, gaps_out = 0 }, '
                             'decoration = { rounding = 0, shadow = { enabled = false }, blur = { enabled = false } }, '
                             'animations = { enabled = false }, cursor = { inactive_timeout = 1 } })')
+            # Keep the mixer and wipe at panel resolution. Each of the two
+            # nested desktops only needs one pixel per logical layout unit.
+            if a.lazy and self.deck_size[0] > 1280:
+                w, h = self.deck_size
+                self.deck_size = (1280, round(1280*h/w))
+                self.deck_scale = 1.0
             for name, match in (("showoff-decks", 'class = "^aquamarine$"'), ("showoff-clips", 'title = "^bro-showoff-(clips|coldopen)$"')):
+                width, height = self.deck_size if name == "showoff-decks" else ("monitor_w", "monitor_h")
                 self.outer.eval('hl.window_rule({ name = "%s", match = { %s }, float = true, '
-                                'size = { "monitor_w", "monitor_h" }, move = { "0", "0" } })' % (name, match))
+                                'size = { "%s", "%s" }, move = { "0", "0" } })' % (name, match, width, height))
             self.on_stage()
             ui = next((s for s in self.shots["shots"] if s["kind"] == "ui" and bar_t(s["bar"]) <= first < bar_t(s["bar"] + s["bars"])), None)
             if a.lazy:
@@ -791,9 +812,14 @@ class Show:
                 self.clock_file.write_text(str(int(self.t0 * 1000)))
                 if ui:                                       # the cold open: on the first frame, before anything else exists
                     self.start_ui(ui)
-                lst = self.playlist(first, last)
+                    if self.ui_addr and first == 0 and last > 20 and time.time() < self.t0 - .5:
+                        # Compile the two-texture pass on black before the score.
+                        # At 900–960 ms the front and all light have passed.
+                        self.mix("wipe", self.ui_addr, f"{time.time()*1000 - 900:.1f}", "1", str(K))
+                import previews
+                lst = previews.playlist(self, first, last)
                 (self.out / "clips.json").write_text(json.dumps(lst, indent=1))
-                self.outer.spawn(["qs", "-p", str(env.COMP_DIR / "ui" / "clips.qml")], log_name="clips.log", extra_env={
+                self.outer.spawn(["qs", "-p", str(env.COMP_DIR / "ui" / "previews.qml")], log_name="clips.log", extra_env={
                     "FILM_T0": str(int(self.t0 * 1000)), "FILM_CLIPS": str(self.out / "clips.json"), "HYPRBRO_ROOT": str(env.ROOT)})
                 for _ in range(60):
                     self.clips_addr = next((c["address"] for c in self.outer.clients() if c.get("title") == "bro-showoff-clips"), "")
@@ -925,7 +951,7 @@ def main() -> int:
     ap.add_argument("--no-bar", action="store_true")
     ap.add_argument("--no", default="", help="Little Bro's pieces to leave out, comma-separated: pass,campfire,roulette")
     ap.add_argument("--lazy", action="store_true", help="the live show: clips played live (--clips DIR), stages started ahead of "
-                    "their cues and retired after them, the roulette from its clip")
+                    "their cues and retired after them, including the roulette")
     ap.add_argument("--clips", type=Path, help="the directory of clips the live show plays (NAME.mp4)")
     ap.add_argument("--shoot-clips", action="store_true", help="run desk shots marked as_clip live (to shoot the clip they are played from)")
     return Show(ap.parse_args()).run()

@@ -154,6 +154,18 @@ def source_inputs(fork, revision, output, scratch):
     for path in inputs.rglob("*"):
         need(stat.S_ISDIR(path.lstat().st_mode) or stat.S_ISREG(path.lstat().st_mode),
              f"Unsupported staged file: {path.relative_to(inputs)}")
+    # The frozen Quickshell fork predates the signed replacement policy.
+    # Keep its source and identity intact and include the exact shipping
+    # recipe and its updated checksum in the corresponding-source archive.
+    if revision == "b3c489d96aaa108ccd859b001b04d67a9d2e6f2f":
+        recipe = inputs / "PKGBUILD"
+        need(sha256(recipe) == "77f02802a620171030092398f2c290a97f15e3c2a4854533c24c5509590a39cd",
+             "Unexpected Quickshell qualification recipe.")
+        recipe.write_text(recipe.read_text().replace("BrOS Qt Quick desktop shell runtime",
+                                                      "Panel Kit, the BrOS Qt Quick desktop runtime")
+                          .replace("conflicts=(quickshell)", "conflicts=(quickshell)\nreplaces=(quickshell)"))
+        (inputs / "SHA256SUMS").write_text("".join(
+            f"{sha256(inputs / name)}  {name}\n" for name in ("PKGBUILD", "quickshell.tar.gz", "build-identity")))
     picked = {"fork_commit": revision, "source_date_epoch": timestamp}
     write_json(scratch / "source.json", picked)
     shutil.copyfile(Path(__file__), scratch / "house-package-build.py")

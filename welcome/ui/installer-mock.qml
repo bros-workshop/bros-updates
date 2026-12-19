@@ -195,7 +195,7 @@ ShellRoot {
                 anchors.top: h.bottom; anchors.topMargin: 28
                 spacing: 10
                 Repeater {
-                    model: [["SampleNet-5G", 4, true, true], ["SampleNet", 3, true, false], ["Starbucks Guest", 2, false, false], ["DIRECT-printer", 1, true, false]]
+                    model: [["SampleNet-5G", 4, true, true], ["SampleNet", 3, true, false], ["Cafe Guest", 2, false, false], ["DIRECT-printer", 1, true, false]]
                     Chamfer {
                         width: 620; height: 52; cut: 10
                         rainbowEdge: modelData[3]; edge: Theme.muted; edgeOpacity: modelData[3] ? 1 : 0.35; doubleEdge: modelData[3]; inset: 4
@@ -240,12 +240,12 @@ ShellRoot {
                 }
                 Rectangle { x: 168; y: 128; width: 18; height: 18; radius: 9; color: Theme.hot
                             layer.enabled: true; layer.effect: MultiEffect { shadowEnabled: true; shadowColor: Theme.accent; shadowBlur: 1; shadowOpacity: 1; blurMax: 30; autoPaddingEnabled: true; shadowHorizontalOffset: 0; shadowVerticalOffset: 0 } }
-                Text { x: 196; y: 120; text: "Los Angeles · 10:42"; font.family: Theme.fontHud; font.pixelSize: 18; color: Theme.hot }
+                Text { x: 196; y: 120; text: "UTC · 10:42"; font.family: Theme.fontHud; font.pixelSize: 18; color: Theme.hot }
             }
             Column {
                 x: 690; anchors.top: h.bottom; anchors.topMargin: 26
                 spacing: 18
-                Field { label: "Time zone"; value: "America/Los_Angeles"; hint: "from the network · type to search" }
+                Field { label: "Time zone"; value: "UTC"; hint: "from the network · type to search" }
                 Field { label: "Keyboard"; value: "English (US)"; hint: "detected from the keys you just pressed" }
                 Field { label: "Try your keyboard"; value: "the quick brown fox · @#$ ñ"; focused: true; hint: "type here before you set a password" }
             }
@@ -359,7 +359,7 @@ ShellRoot {
                 Repeater {
                     model: [["drive", "Windows shrinks from 1 TB to 550 GB. Your files stay."], ["usb", "BrOS gets 450 GB (btrfs, snapshots on) and boots with Limine."],
                             ["windows", "The boot menu gets BrOS and Windows; \"Switch teams\" in the power menu goes back."],
-                            ["account", "You: Demo (demo) on demo-bros, password protected."], ["world", "Los Angeles time · English (US) · SampleNet-5G."],
+                            ["account", "You: Demo (demo) on demo-bros, password protected."], ["world", "UTC · English (US) · SampleNet-5G."],
                             ["apps", "Then: the desktop, Welcome, and the apps you pick — about 10 minutes."]]
                     Row { spacing: 14
                           Text { text: G.g(modelData[0]); font.family: Theme.fontGlyph; font.pixelSize: 20; color: Theme.rb(index) }

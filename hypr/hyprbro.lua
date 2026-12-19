@@ -4,7 +4,7 @@
 --
 -- Every config parse (login and every reload) it:
 --   1. crash guard (first parse of a Hyprland process only): looks at how the previous Hyprland sessions
---      ended. Last session died uncleanly -> HyprBro plugins sit this session out ("benched").
+--      ended. Compositor crash evidence benches effects for a session, or just Little Bro when identified.
 --      Two unclean ends within 10 minutes -> come up bailed (sticky until `bro unbail`).
 --   2. binds the panic key: SUPER+CTRL+ALT+B = bail, SUPER+CTRL+ALT+SHIFT+B = unbail (always, even bailed).
 --   3. unless bailed: pcall-loads every fragment ~/.config/hypr/hyprbro/<order>-<comp>.lua in order.
@@ -18,9 +18,9 @@
 --
 -- Clean-exit evidence (no plugin needed): Hyprland deletes $XDG_RUNTIME_DIR/hypr/<sig>/hyprland.lock on
 -- every clean exit (exit dispatcher, SIGTERM); a crash or SIGKILL leaves it. /run/user is a tmpfs, so a
--- persistent session log ($HYPRBRO_STATE/sessions), Hyprland crash reports, HyprBro plugin sentinels
--- ($HYPRBRO_STATE/armed, same format as hypr-burn's) and our own `--safe-mode` flag (start-hyprland
--- restarts a crashed Hyprland in safe mode) fill the gaps. Unknown = treated as clean.
+-- persistent session log ($HYPRBRO_STATE/sessions) and Hyprland crash reports establish crashes. Sentinels
+-- ($HYPRBRO_STATE/armed) identify peers only. The `--safe-mode` flag (start-hyprland
+-- restarts a crashed Hyprland in safe mode) also counts. Unknown = treated as clean.
 --
 -- Env knobs: HYPRBRO_STATE, HYPRBRO_CONFIG, HYPRBRO_HYPR (config dir), HYPRBRO_GUARD=off (no crash
 -- guard, for nested test instances), HYPRBRO_CRASH_WINDOW (seconds, default 600), HYPRBRO_NO_AUTORUN.
@@ -185,6 +185,16 @@ function M.bro_path(p)
     return p.home .. "/.local/bin/bro"
 end
 
+-- During rollback a new loader may run with an older active release. Older
+-- session commands print help and exit successfully for @shell and @effects.
+-- Resolve the active release at dispatch time, outside the compositor.
+local function session_command(p, action, fallback)
+    return "bro=" .. shq(M.bro_path(p)) .. [[; if test -x "$bro" &&
+        root=$("$bro" --root-path 2>/dev/null) && test -n "$root" &&
+        test -f "$root/core/session/shell.sh"; then exec "$bro" session ]]
+        .. action .. "; else exec " .. fallback .. "; fi"
+end
+
 -- ----------------------------------------------------------------------------------------------- identity
 function M.self_identity(p)
     local boot = trim(readfile(p.proc .. "/sys/kernel/random/boot_id"))
@@ -203,7 +213,7 @@ end
 
 -- ----------------------------------------------------------------------------------------------- crash guard
 -- sessions: one line per Hyprland process that parsed this config:
---   "<boot_id> <pid> <starttime> <epoch> <sig> <decision>"   decision = ok | bench | bail
+--   "<boot_id> <pid> <starttime> <epoch> <sig> <decision>"   decision = ok | bench | bench:bruddy | bail
 function M.read_sessions(p)
     local list = {}
     for line in (readfile(p.sessions) or ""):gmatch("[^\n]+") do
@@ -221,7 +231,7 @@ function M.read_armed(p)
     for line in (readfile(p.armed) or ""):gmatch("[^\n]+") do
         local w = words(line)
         if #w >= 3 then
-            list[#list + 1] = { boot = w[1], pid = w[2], start = w[3], epoch = tonumber(w[4] or ""), so = w[5],
+            list[#list + 1] = { boot = w[1], pid = w[2], start = w[3], epoch = tonumber(w[4] or ""), so = table.concat(w, " ", 5),
                                 key = w[1] .. " " .. w[2] .. " " .. w[3], line = line }
         end
     end
@@ -240,26 +250,50 @@ local function crash_report(p, pid, since)
 end
 
 -- How did a recorded session end? "alive" | "clean" | "unclean" | "unknown" (+ evidence string)
-function M.judge(p, me, s, armed_dead)
+function M.judge(p, me, s)
     if me and s.boot == me.boot then
         local st = stat_starttime(readfile(p.proc .. "/" .. s.pid .. "/stat"))
         if st and st == s.start then return "alive", "still running" end
     end
-    if armed_dead[s.key] then return "unclean", "a HyprBro plugin was still armed (" .. armed_dead[s.key] .. ")" end
+    -- An armed plugin only says it was mapped. Normal shutdown can end
+    -- the process before its exit hook clears the file. Require compositor
+    -- evidence before using those entries to identify an affected plugin.
+    local rep = crash_report(p, s.pid, s.epoch)
+    if rep then return "unclean", "crash report " .. rep end
     if me and s.boot == me.boot and p.runtime and s.sig ~= "-" then
         local dir = p.runtime .. "/hypr/" .. s.sig
         if exists(dir .. "/hyprland.lock") then return "unclean", "Hyprland's lock file was left behind" end
         if isdir(dir) then return "clean", "lock file removed on exit" end
     end
-    local rep = crash_report(p, s.pid, s.epoch)
-    if rep then return "unclean", "crash report " .. rep end
     return "unknown", "no evidence either way"
 end
 
+local function little_bro(path)
+    local file = path:match("[^/]*$")
+    return file == "hypr-bruddy.so" or file:match("^hypr%-bruddy%-%x+%.so$")
+end
+
+-- Every mapped plugin leaves a sentinel on a crash. When several were
+-- present, only narrow the bench if the first plugin frame identifies him.
+local function bench_little_bro(p, session, dead)
+    if not session then return false end
+    local pet, other
+    for _, a in ipairs(dead) do
+        if a.key == session.key then
+            if little_bro(a.so) then pet = a.so else other = true end
+        end
+    end
+    if not pet then return false end
+    if not other then return true end
+    local report = crash_report(p, session.pid, session.epoch)
+    local trace = report and (readfile(report) or ""):match("Backtrace:\n(.-)Log tail:")
+    return trace and trace:match("/(hypr%-[%w%-]+%.so)") == pet:match("[^/]*$")
+end
+
 -- Decide for a process that parses the config for the first time. Pure apart from reads.
--- Returns { decision = "ok"|"bench"|"bail", reason = text, unclean = n, evidence = {...} }
+-- Returns { decision = "ok"|"bench"|"bench:bruddy"|"bail", reason = text, unclean = n, evidence = {...} }
 function M.decide(p, me, sessions, armed)
-    local armed_dead, dead_lines = {}, {}
+    local dead_lines = {}
     for _, a in ipairs(armed) do
         local alive = false
         if me and a.key == me.key then alive = true
@@ -268,7 +302,6 @@ function M.decide(p, me, sessions, armed)
             alive = st ~= nil and st == a.start
         end
         if not alive then
-            armed_dead[a.key] = (a.so or "?"):match("[^/]*$")
             dead_lines[#dead_lines + 1] = a
         end
     end
@@ -280,7 +313,7 @@ function M.decide(p, me, sessions, armed)
     for i = #sessions, 1, -1 do
         local s = sessions[i]
         if not (me and s.key == me.key) then
-            local verdict, why = M.judge(p, me, s, armed_dead)
+            local verdict, why = M.judge(p, me, s)
             if verdict ~= "alive" then
                 if not newest then
                     newest = s
@@ -290,17 +323,10 @@ function M.decide(p, me, sessions, armed)
                 if streak and verdict == "unclean" and s.epoch >= p.now - p.window then unclean_recent = unclean_recent + 1 end
                 evidence[#evidence + 1] = { pid = s.pid, epoch = s.epoch, verdict = verdict, why = why }
             end
-            armed_dead[s.key] = nil
         end
     end
-    -- armed entries of processes that never made it into the session log still count
-    for _, a in ipairs(dead_lines) do
-        if armed_dead[a.key] then
-            if not newest or (a.epoch or 0) >= newest.epoch then last_unclean = true end
-            if (a.epoch or 0) >= p.now - p.window then unclean_recent = unclean_recent + 1 end
-            evidence[#evidence + 1] = { pid = a.pid, epoch = a.epoch, verdict = "unclean", why = "plugin sentinel left behind" }
-        end
-    end
+    -- An orphan sentinel without a recorded session cannot establish a
+    -- crash. drop_armed still removes it so it cannot affect a later login.
     -- start-hyprland restarts a crashed Hyprland with --safe-mode: the previous instance died uncleanly
     if me and me.flags.safe and not last_unclean then
         last_unclean = true
@@ -312,6 +338,9 @@ function M.decide(p, me, sessions, armed)
     if unclean_recent >= 2 then
         d.decision = "bail"
         d.reason = string.format("Hyprland went down %d times in %d minutes", unclean_recent, math.floor(p.window / 60 + 0.5))
+    elseif last_unclean and bench_little_bro(p, newest, dead_lines) then
+        d.decision = "bench:bruddy"
+        d.reason = "Little Bro was active when the last session ended unexpectedly"
     elseif last_unclean then
         d.decision = "bench"
         d.reason = "the last Hyprland session ended without a clean shutdown (crash, freeze or forced kill)"
@@ -365,7 +394,7 @@ local function notified_already(p, id)
     return false
 end
 
-function M.notify(p, hl_api, me, id, text, color)
+function M.notify(p, hl_api, me, id, text, color, offer)
     -- `Hyprland --verify-config` has no event loop: creating a timer there crashes it (seen on 0.57.2)
     if me and me.flags.verify then return end
     local key = (me and me.key or "?") .. " " .. id
@@ -378,6 +407,11 @@ function M.notify(p, hl_api, me, id, text, color)
         end
         kept[#kept + 1] = key
         write_atomic(p.notified, table.concat(kept, "\n") .. "\n")
+        if offer and hl_api.exec_cmd then
+            local fallback = "hyprctl notify 1 12000 " .. shq(color or "rgba(38d9deff)") .. " " .. shq(text)
+            local ok = pcall(hl_api.exec_cmd, session_command(p, "@effects " .. shq(offer), fallback))
+            if ok then return end
+        end
         if hl_api.notification and hl_api.notification.create then
             hl_api.notification.create({ text = text, timeout = 12000, icon = "warning", color = color or "rgba(38d9deff)" })
         end
@@ -468,6 +502,26 @@ local function run_file(path)
     return ok, (not ok) and tostring(err) or nil, clock_ms() - t0
 end
 
+-- Keep the existing bindings and extend the same four shortcuts to the numbers after `base`, up to `count`.
+-- Workspace 10 uses the physical 0 key, including on AZERTY. Each bind names the same action family as the base
+-- config's binds for workspaces 1..3 (config/binds.lua), so a remap of one of these is saved by name.
+function M.workspace_binds(hl_api, base, count)
+    -- the action names are only passed when the shortcut registry is there to strip them
+    local function named(api, action) return api.__shortcuts_raw ~= nil and { action = action } or nil end
+    for number = base + 1, count do
+        local key = "code:" .. (number == 10 and 19 or 9 + number)
+        local relative = "m~" .. number
+        hl_api.bind("SUPER + ALT + " .. key, hl_api.dsp.focus({ workspace = number }),
+            named(hl_api, "workspace.go." .. number))
+        hl_api.bind("SUPER + CONTROL + " .. key, hl_api.dsp.focus({ workspace = relative }),
+            named(hl_api, "workspace.go_on_monitor." .. number))
+        hl_api.bind("SUPER + SHIFT + CONTROL + " .. key, hl_api.dsp.window.move({ workspace = relative }),
+            named(hl_api, "window.to_workspace." .. number))
+        hl_api.bind("SUPER + SHIFT + ALT + " .. key, hl_api.dsp.window.move({ workspace = relative, follow = false }),
+            named(hl_api, "window.to_workspace_quietly." .. number))
+    end
+end
+
 local function apply_workspace_count(p, hl_api)
     -- Shared by the shipped base and its older adopted layout. A different
     -- Hyprland config with its own workspace scheme controls its own rules.
@@ -484,16 +538,7 @@ local function apply_workspace_count(p, hl_api)
         hl_api.workspace_rule({ workspace = tostring(number), default = keep, persistent = keep,
                                 monitor = number > 3 and MONITOR1 or nil })
     end
-    -- Keep the existing bindings and extend the same four shortcuts to new
-    -- numbers. Workspace 10 uses the physical 0 key, including on AZERTY.
-    for number = base + 1, count do
-        local key = "code:" .. (number == 10 and 19 or 9 + number)
-        local relative = "m~" .. number
-        hl_api.bind("SUPER + ALT + " .. key, hl_api.dsp.focus({ workspace = number }))
-        hl_api.bind("SUPER + CONTROL + " .. key, hl_api.dsp.focus({ workspace = relative }))
-        hl_api.bind("SUPER + SHIFT + CONTROL + " .. key, hl_api.dsp.window.move({ workspace = relative }))
-        hl_api.bind("SUPER + SHIFT + ALT + " .. key, hl_api.dsp.window.move({ workspace = relative, follow = false }))
-    end
+    M.workspace_binds(hl_api, base, count)
 end
 
 -- ----------------------------------------------------------------------------------------------- bail look
@@ -537,6 +582,7 @@ function M.apply_plain(hl_api)
 end
 
 -- ----------------------------------------------------------------------------------------------- binds
+M.RETRY_LOCK_KEYS = "CONTROL + ALT + L"
 M.BAIL_KEYS = "SUPER + CONTROL + ALT + B"
 M.UNBAIL_KEYS = "SUPER + CONTROL + ALT + SHIFT + B"
 
@@ -565,13 +611,41 @@ function M.bail_now(p, hl_api)
     end
 end
 
+-- dont_inhibit: an app holding the keyboard-shortcuts inhibitor (a VM viewer, a remote desktop, some games)
+-- switches off every compositor bind without it. The panic key and its way back must always work.
+-- Both keys name their action (safety.bail, safety.unbail) like every other shipped bind. The names are only
+-- passed when the shortcut registry is there to strip them; a bare Hyprland would not know the option.
 local function bind_keys(p, hl_api)
     if not hl_api.bind then return end
+    local tagged = hl_api.__shortcuts_raw ~= nil
     pcall(hl_api.bind, M.BAIL_KEYS, function() M.bail_now(p, hl_api) end,
-          { description = "Bail: every HyprBro effect off, right now (panic key)" })
+          { description = "Bail: every HyprBro effect off, right now (panic key)", dont_inhibit = true,
+            action = tagged and "safety.bail" or nil })
     if hl_api.dsp and hl_api.dsp.exec_cmd then
+        -- The dead-lock picture is compositor-owned. Keep its recovery key
+        -- even while bailed, and never let an application inhibit it.
+        pcall(hl_api.bind, M.RETRY_LOCK_KEYS, hl_api.dsp.exec_cmd(shq(p.lib .. "/bouncer/bouncer") .. " lock --retry"),
+              { description = "Bring back a stopped lock screen", locked = true, dont_inhibit = true,
+                action = tagged and "safety.retry_lock" or nil })
         pcall(hl_api.bind, M.UNBAIL_KEYS, hl_api.dsp.exec_cmd(shq(M.bro_path(p)) .. " unbail"),
-              { description = "Unbail: bring the HyprBro effects back" })
+              { description = "Unbail: bring the HyprBro effects back", dont_inhibit = true,
+                action = tagged and "safety.unbail" or nil })
+    end
+end
+M.bind_keys = bind_keys
+
+-- Older and adopted autostart callbacks look up hl.exec_cmd at start,
+-- after this loader runs. Redirect only the plain shell command. Never
+-- register another launch, intercept IPC calls, or rewrite personal Lua.
+function M.shelf_start(api, p)
+    local exec = api.exec_cmd
+    if not exec or api.__bros_shelf then return end
+    api.__bros_shelf = true
+    api.exec_cmd = function(cmd, ...)
+        if cmd == "noctalia" or cmd == "/usr/bin/noctalia" then
+            cmd = session_command(p, "@shell", "noctalia")
+        end
+        return exec(cmd, ...)
     end
 end
 
@@ -584,6 +658,17 @@ function M.run(opts, hl_api)
     local st = { version = M.VERSION, time = os.date("%Y-%m-%dT%H:%M:%S"), pid = me and tonumber(me.pid),
                  sig = me and me.sig, fragments = {}, ["local"] = {}, plugins = {}, errors = 0 }
     M.status, M.paths_used = st, p
+
+    M.shelf_start(hl_api, p)
+    local dialogs, path = p.lib .. "/session", getenv("PATH") or ""
+    if hl_api.env and exists(dialogs .. "/hyprland-dialog") and not (":" .. path .. ":"):find(":" .. dialogs .. ":", 1, true) then
+        pcall(hl_api.env, "PATH", dialogs .. ":" .. path)
+    end
+    -- Adopted profiles retain their own misc.lua. The Deck fragment below
+    -- replaces the base color with the selected palette.
+    if hl_api.config then
+        pcall(hl_api.config, { misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })
+    end
 
     -- 1. guard
     local okg, g = pcall(M.guard, p, me)
@@ -613,6 +698,7 @@ function M.run(opts, hl_api)
     end
 
     -- 2. panic key
+    if hl_api.config then pcall(hl_api.config, { misc = { allow_session_lock_restore = true } }) end
     bind_keys(p, hl_api)
     apply_workspace_count(p, hl_api)
 
@@ -623,6 +709,10 @@ function M.run(opts, hl_api)
         local rec = { path = tostring(path), comp = current }
         st.plugins[#st.plugins + 1] = rec
         if st.bailed then rec.loaded, rec.why = false, "bailed" return nil end
+        if g.decision == "bench:bruddy" and (current == "bruddy" or little_bro(rec.path)) then
+            rec.loaded, rec.why = false, "Little Bro paused after a crash"
+            return nil
+        end
         if st.benched then rec.loaded, rec.why = false, "benched after a crash" return nil end
         if st.pin_blocked then rec.loaded, rec.why = false, "pin: untested Hyprland" return nil end
         rec.loaded = true
@@ -663,6 +753,13 @@ function M.run(opts, hl_api)
         local bro = shq(M.bro_path(p))
         pcall(hl_api.on, "hyprland.start", function() pcall(hl_api.exec_cmd, bro .. " session start >/dev/null 2>&1") end)
         pcall(hl_api.on, "monitor.added", function() pcall(hl_api.exec_cmd, bro .. " spot --quiet >/dev/null 2>&1") end)
+    end
+
+    -- Safe mode already fired hyprland.start with its built-in recovery
+    -- config. The first real parse must start the shell itself, once.
+    if me and me.flags.safe and g.first and hl_api.exec_cmd then
+        pcall(hl_api.exec_cmd, "noctalia")
+        pcall(hl_api.exec_cmd, shq(M.bro_path(p)) .. " session start")
     end
 
     -- 3. fragments
@@ -707,12 +804,18 @@ function M.run(opts, hl_api)
     -- 5. bailed look + notes
     if st.bailed then
         st.plain = M.apply_plain(hl_api)
-        local why = bailed_kv.by == "auto" and (" (auto: " .. (bailed_kv.reason or "crash loop") .. ")") or ""
-        M.notify(p, hl_api, me, "bailed", "Bailed" .. why .. ". Plain Hyprland, all HyprBro effects off. Deep breaths, bro. " ..
-            "Back on: " .. M.UNBAIL_KEYS .. " or `bro unbail`.", "rgba(ffdf44ff)")
-    elseif st.benched and g.first then
-        M.notify(p, hl_api, me, "benched", "HyprBro plugins are sitting this session out: " .. (g.reason or "last session crashed") ..
-            ". Everything else is normal. Log out and back in to try them again; `bro doctor` has details.", "rgba(ff922bff)")
+        if bailed_kv.by == "auto" then
+            M.notify(p, hl_api, me, "bailed", "BrOS paused visual effects after repeated desktop crashes. Press " ..
+                     M.UNBAIL_KEYS .. " to restore them.", "rgba(ffdf44ff)", "effects")
+        else
+            M.notify(p, hl_api, me, "bailed", "Bailed. Effects are off. Bring them back with " .. M.UNBAIL_KEYS .. ".", "rgba(ffdf44ff)")
+        end
+    elseif g.decision == "bench:bruddy" then
+        M.notify(p, hl_api, me, "benched", "BrOS paused Little Bro after a desktop crash. Press " ..
+                 M.UNBAIL_KEYS .. " to bring him back.", "rgba(ff922bff)", "pet")
+    elseif st.benched then
+        M.notify(p, hl_api, me, "benched", "BrOS paused visual effects after a desktop crash. Press " ..
+                 M.UNBAIL_KEYS .. " to restore them.", "rgba(ff922bff)", "effects")
     end
     if st.pin_blocked and not st.bailed and #st.plugins > 0 then
         M.notify(p, hl_api, me, "pin:" .. st.hyprland, "Hyprland got updated to " .. st.hyprland .. ". HyprBro's plugins " ..

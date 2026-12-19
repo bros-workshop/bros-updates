@@ -8,8 +8,19 @@ set -euo pipefail
 dropin_guard_home
 deck="${1:-$HYPRBRO_DECK}"
 mkdir -p -- "$DROPIN_STATE"
-"$DROPIN_PY" "$comp/lib/dropin_common.py" entrance-conf "$deck" "$DROPIN_STATE/wordmark.pgm" > "$DROPIN_CONF.new" &&
-    mv -f -- "$DROPIN_CONF.new" "$DROPIN_CONF"
+"$DROPIN_PY" "$comp/lib/dropin_common.py" entrance-conf "$deck" "$DROPIN_STATE/wordmark.pgm" > "$DROPIN_CONF.new"
+# Only a new account needs this user-side cache. A cache miss leaves the
+# ordinary renderer available without asking anyone to rebuild boot artwork.
+if [[ ! -e $HYPRBRO_STATE/welcome/state.json && ! -s $HYPRBRO_STATE/sessions ]] &&
+        ! grep -q '^mode=none$' "$DROPIN_CONF.new"; then
+    tile="$DROPIN_STATE/first.xrgb"
+    if "$DROPIN_PY" "$comp/lib/entrance_tile.py" "$deck" "$tile" "$DROPIN_CONF.new"; then
+        printf 'first_frame=%s\n' "$tile" >> "$DROPIN_CONF.new"
+    else
+        bro_warn "dropin: could not prepare the first frame. Using the regular entrance."
+    fi
+fi
+mv -f -- "$DROPIN_CONF.new" "$DROPIN_CONF"
 mode=$(sed -n 's/^mode=//p' "$DROPIN_CONF")
 bg=$(sed -n 's/^bg=#\{0,1\}//p' "$DROPIN_CONF")
 q() { printf "'%s'" "${1//\'/\'\\\'\'}"; }   # shell-quote for hl.exec_cmd's sh -c
@@ -23,11 +34,21 @@ local bin = [[$DROPIN_BIN]]
 local mode = "$mode"
 hl.on("hyprland.start", function()
     if mode == "none" then return end
-    local f = io.open(bin, "r")
-    if f then
+    local function exists(path)
+        local f = io.open(path, "r")
+        if not f then return false end
         f:close()
-        hl.exec_cmd(entrance)
+        return true
     end
+    if not exists(bin) then return end
+    local guard = HyprBro and HyprBro.status and HyprBro.status.guard
+    if guard and guard.decision ~= "ok" then return end
+    local fresh = guard and guard.first_parse and #HyprBro.read_sessions(HyprBro.paths_used) == 1
+        and exists([[$HYPRBRO_STATE/installed/welcome]])
+        and not exists([[$HYPRBRO_STATE/welcome/state.json]])
+        and not exists([[$HYPRBRO_CONFIG/welcome.off]])
+        and os.getenv("HYPRBRO_WELCOME") ~= "off"
+    hl.exec_cmd(entrance .. (fresh and " --wait-welcome" or ""))
 end)
 LUA
 status=$(dropin_root_status)

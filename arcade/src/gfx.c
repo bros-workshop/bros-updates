@@ -42,6 +42,8 @@ Col pal_rainbow(const Palette *p, float t) {
 // ------------------------------------------------------------------------------------------------ shaders
 #define GLSL_HEAD "#version 300 es\nprecision highp float;\nprecision highp int;\n"
 
+#include "shader.inc"
+
 static const char *VS_SHAPE = GLSL_HEAD
     "layout(location=0) in vec2 a_q;\n"
     "layout(location=1) in vec4 a_rect;\n"
@@ -90,13 +92,14 @@ static const char *FS_SHAPE =
     "  vec2 p=v_p; vec2 h=v_h; float p1=v_shape.y, ew=v_shape.z, gl=v_shape.w; float d;\n"
     "  if(ty==0) d=sdBox(p,h,p1);\n"
     "  else if(ty==1) d=length(p)-h.x;\n"
-    "  else if(ty==2){ float L=max(h.x-h.y,0.0); d=length(vec2(max(abs(p.x)-L,0.0),p.y))-h.y; }\n"
+    "  else if(ty==2 || ty==11){ float L=max(h.x-h.y,0.0); d=length(vec2(max(abs(p.x)-L,0.0),p.y))-h.y; }\n"
     "  else if(ty==3) d=sdHex(p,h.y);\n"
     "  else if(ty==4) d=sdHex(p.yx,h.x*0.8660254);\n"
     "  else if(ty==5) d=sdKite(p,h.x);\n"
     "  else if(ty==6) d=abs(length(p)-p1)-ew*0.5;\n"
     "  else if(ty==7) d=sdTri(p,h.x*0.8660254);\n"
     "  else if(ty==8) d=sdRhombus(p,h);\n"
+    "  else if(ty==10){ vec2 q=p/h; d=(length(q)-1.0)*min(h.x,h.y); if(p1>0.0) d=max(d,(p1-1.0)*h.y-p.y); }\n"
     "  else d=sdOct(p,h.x);\n"
     "  float cov=clamp(0.5-d,0.0,1.0);\n"
     "  vec3 ergb = ((fl&1)!=0) ? rainbow(atan(p.y,p.x)/6.2831853+v_extra.x) : v_edge.rgb;\n"
@@ -104,6 +107,13 @@ static const char *FS_SHAPE =
     "  vec4 f=v_fill;\n"
     "  if((fl&4)!=0){ f.rgb=mix(rainbow(v_extra.x+(p.x/max(h.x,1.0)*0.5+0.5)*v_extra.y),vec3(1.0),v_extra.z)*(v_extra.w>0.0?v_extra.w:1.0);"
     " if((fl&1)==0) ergb=f.rgb; }\n"
+    // Analytic sphere and capsule normals, with a cool rim and a small upper-left softbox.
+    "  if(ty==10 || ty==11){\n"
+    "    float L=max(h.x-h.y,0.0); vec2 q=ty==10 ? p/h : vec2(p.x-clamp(p.x,-L,L),p.y)/h.y;\n"
+    "    vec3 n=vec3(q,sqrt(max(0.0,1.0-dot(q,q)))); float key=max(0.0,dot(n,vec3(-.42,-.68,.6)));\n"
+    "    float rim=pow(1.0-n.z,2.0); float glint=pow(max(0.0,dot(n,vec3(-.4,-.52,.754))),32.0);\n"
+    "    f.rgb=f.rgb*(vec3(.49,.56,.73)+.6*key)+vec3(.16,.24,.36)*rim+vec3(.25,.28,.31)*glint;\n"
+    "  }\n"
     "  if(ty==4){\n"
     "    float R=h.x; vec2 q=p/R; float a=atan(q.y,q.x); float fa=floor(a/1.0471976+0.5)*1.0471976;\n"
     "    vec2 n=vec2(cos(fa),sin(fa)); float tb=sdHex(p.yx,R*0.42);\n"
@@ -187,7 +197,9 @@ static const char *VS_TEXT = GLSL_HEAD
     " gl_Position=vec4(px.x/u_view.x*2.0-1.0, 1.0-px.y/u_view.y*2.0, 0.0, 1.0);}\n";
 static const char *FS_TEXT = GLSL_HEAD
     "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform vec4 u_col;\n"
-    "void main(){ float a=texture(u_tex,v_uv).r*u_col.a; o=vec4(u_col.rgb*a,a); }\n";
+    "uniform vec2 u_view; uniform float u_edge;\n"
+    "void main(){ float a=texture(u_tex,v_uv).r*u_col.a; float x=gl_FragCoord.x;\n"
+    "  if(u_edge>0.0) a*=smoothstep(0.0,u_edge,min(x,u_view.x-x)); o=vec4(u_col.rgb*a,a); }\n";
 
 static const char *FS_DOWN = GLSL_HEAD
     "out vec4 o; uniform sampler2D u_src; uniform vec2 u_texel; uniform vec2 u_view; uniform int u_pre;\n"
@@ -211,7 +223,7 @@ static const char *FS_UP = GLSL_HEAD
 // house CRT: scanline profile from bouncer/shaders/scanlines.glsl (MIT, same project)
 static const char *FS_COMP =
     "out vec4 o; uniform sampler2D u_scene, u_bloom; uniform vec2 u_view;\n"
-    "uniform vec3 u_bg, u_acc, u_acc2; uniform float u_bgamt, u_split;\n"
+    "uniform vec3 u_bg, u_acc, u_acc2; uniform float u_bgamt, u_split, u_edge;\n"
     "uniform vec4 u_crt; uniform vec4 u_fx; uniform vec4 u_tv; uniform vec2 u_shake; uniform float u_hasbloom;\n"
     "float hb_scanline(float y, float scale){ return 0.5+0.5*cos(y*6.28318/(3.0*scale)); }\n"
     "float hb_scan_tint(float sl, float amount){ return mix(1.0, 0.70+0.30*sl, amount); }\n"
@@ -253,6 +265,7 @@ static const char *FS_COMP =
     "  float emis=smoothstep(0.30,0.95,lum+dot(b,vec3(0.33))*0.6);\n"
     "  s*=hb_scan_tint(sl, scan*emis);\n"
     "  b*=1.0-(1.0-sl)*0.5*scan;\n"
+    "  if(u_edge>0.0){ float k=smoothstep(0.0,u_edge,min(fc.x,u_view.x-fc.x)); s*=k; b*=k; sc.a*=k; }\n"
     "  vec3 c=(u_bgamt>0.0 ? backdrop(gl_FragCoord.xy-u_shake)*(1.0-sc.a) : vec3(0.0))+s+b*bk;\n"
     "  if(mask>0.0){ float m=mod(fc.x,3.0*u_density)/(3.0*u_density); vec3 mk=vec3(step(m,0.333),step(0.333,m)*step(m,0.666),step(0.666,m));"
     "    c*=mix(vec3(1.0),0.75+0.5*mk,mask*0.35*emis); }\n"
@@ -279,7 +292,7 @@ static const char *VS_CARD = GLSL_HEAD
     "  gl_Position=vec4(ndcC*w+ndcS*vec2(x,l.y), 0.0, w);\n"
     "  v_uv=vec2(a_q.x*0.5+0.5, 0.5-a_q.y*0.5); v_shade=ca; }\n";
 static const char *FS_CARD =
-    "in vec2 v_uv; in float v_shade; out vec4 o; uniform sampler2D u_tex; uniform float u_alpha; uniform float u_ang;\n"
+    "in vec2 v_uv; in float v_shade; out vec4 o; uniform sampler2D u_tex; uniform float u_alpha; uniform float u_ang; uniform float u_cut; uniform vec4 u_card;\n"
     "void main(){ vec4 c=texture(u_tex,v_uv);\n"
     "  float sh=mix(0.45,1.0,abs(v_shade));\n"
     "  float sweep=exp(-pow((v_uv.x+v_uv.y*0.35-0.5-sin(u_ang)*0.9)*6.0,2.0))*0.10*(1.0-abs(v_shade));\n"
@@ -288,7 +301,8 @@ static const char *FS_CARD =
     "  vec3 ec=rainbow(v_uv.y*0.5+v_uv.x*0.3+u_time*0.1);\n"
     "  vec3 rgb=c.rgb*sh+vec3(sweep)+ec*edge;\n"
     "  float a=max(c.a, edge)*u_alpha;\n"
-    "  o=vec4(rgb*u_alpha, a); }\n";
+    "  o=vec4(rgb*u_alpha, a);\n"
+    "  if(u_cut>0.0) o*=smoothstep(-0.75,0.75,dot(e,u_card.zw)-u_cut); }\n";
 
 // ------------------------------------------------------------------------------------------------ state
 typedef struct {
@@ -313,13 +327,17 @@ struct Gfx {
     unsigned frame;
     Palette pal;
     GLuint quad_vbo, quad_vao, inst_vbo, shape_vao;
+    int pet_style;
+    GLuint p_head;
+    GLuint p_handheld, handheld;
+    int handheld_w, handheld_h;
     GLuint p_shape, p_floor, p_walls, p_text, p_down, p_up, p_comp, p_card;
     Shape *batch;
     float *upload;
     int nbatch;
     Target scene, layer, bloom[BLOOM_MAX];
     GLenum hdr_fmt;
-    float bg_amount;
+    float bg_amount, hud_edge;
     bool bg_drift;
     // walls: distance fields baked per grid (two faces alternate)
     struct { uint64_t key; GLuint tex; int gw, gh; } wsdf[4];
@@ -532,6 +550,9 @@ Gfx *gfx_create(const char *font_dir) {
 
 void gfx_destroy(Gfx *g) {
     if (!g) return;
+    if (g->p_head) glDeleteProgram(g->p_head);
+    if (g->p_handheld) glDeleteProgram(g->p_handheld);
+    if (g->handheld) glDeleteTextures(1, &g->handheld);
     for (int i = 0; i < TEXT_CACHE; i++)
         if (g->text[i].tex) {
             glDeleteTextures(1, &g->text[i].tex);
@@ -569,7 +590,8 @@ void gfx_begin(Gfx *g, int w, int h, float density, double time) {
         // read the oldest query if ready
         GLuint q = g->queries[(g->qhead + 1) & 3];
         GLint avail = 0;
-        g->GetQi(q, GL_QUERY_RESULT_AVAILABLE_EXT, &avail);
+        // glGenQueries reserves names. Query objects exist only after their first BeginQ.
+        if (g->frame > 4) g->GetQi(q, GL_QUERY_RESULT_AVAILABLE_EXT, &avail);
         if (avail) {
             GLuint64 ns = 0;
             g->GetQ64(q, GL_QUERY_RESULT_EXT, &ns);
@@ -590,7 +612,7 @@ void gfx_begin(Gfx *g, int w, int h, float density, double time) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     g->nbatch = 0;
-    g->bg_amount = 0;
+    g->bg_amount = g->hud_edge = 0;
 }
 
 void gfx_flush(Gfx *g) {
@@ -691,6 +713,27 @@ static void draw_full(Gfx *g, GLuint p, float rx, float ry, float rw, float rh) 
     glBindVertexArray(g->quad_vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glBindVertexArray(0);
+}
+
+void gfx_set_pet_style(Gfx *g, int style) { g->pet_style = style; }
+int gfx_pet_style(Gfx *g) { return g->pet_style; }
+
+// Same premultiplied output and pixel coordinates as the desktop tile.
+// Limit the fragment work to the head and its glow, even in a full-screen game.
+void gfx_pet_head(Gfx *g, float x, float y, float radius, float facing, bool calm, int plane,
+                  const float pose[22][4]) {
+    if (radius <= 0) return;
+    gfx_flush(g);
+    if (!g->p_head) g->p_head = program(VS_FULL, FS_HEAD, false);
+    GLuint p = g->p_head;
+    float half = ceilf(3.45f * radius);
+    glUseProgram(p);
+    glUniform4fv(U(p, "u"), 22, &pose[0][0]);
+    glUniform4f(U(p, "view"), half, half, facing, 0);
+    glUniform2f(U(p, "canvas"), 2*half, 2*half);
+    glUniform2f(U(p, "headState"), 0, calm);
+    glUniform1i(U(p, "plane"), plane);
+    draw_full(g, p, x-half, y-half, 2*half, 2*half);
 }
 
 void gfx_background(Gfx *g, float amount, bool drift) {
@@ -902,6 +945,7 @@ float gfx_text(Gfx *g, int font, float px, const char *s, float x, float y, int 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, e->tex);
     glUniform1i(U(g->p_text, "u_tex"), 0);
+    glUniform1f(U(g->p_text, "u_edge"), g->hud_edge);
     glUniform4f(U(g->p_text, "u_col"), c.r, c.g, c.b, c.a);
     glUniform4f(U(g->p_text, "u_rect"), tx, ty, (float)e->w, (float)e->h);
     glUniform2f(U(g->p_text, "u_view"), (float)g->vw, (float)g->vh);
@@ -928,7 +972,7 @@ void gfx_layer_end(Gfx *g) {
     viewport(g, g->w, g->h);
     g->in_layer = false;
 }
-void gfx_layer_draw(Gfx *g, float cx, float cy, float w, float h, float angle, float alpha) {
+void gfx_layer_draw(Gfx *g, float cx, float cy, float w, float h, float angle, float alpha, float cut) {
     gfx_flush(g);
     glUseProgram(g->p_card);
     set_common(g, g->p_card);
@@ -939,6 +983,7 @@ void gfx_layer_draw(Gfx *g, float cx, float cy, float w, float h, float angle, f
     glUniform4f(U(g->p_card, "u_card"), cx, cy, w, h);
     glUniform1f(U(g->p_card, "u_ang"), angle);
     glUniform1f(U(g->p_card, "u_alpha"), alpha);
+    glUniform1f(U(g->p_card, "u_cut"), cut);
     glBindVertexArray(g->quad_vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glBindVertexArray(0);
@@ -1012,6 +1057,8 @@ void gfx_finish(Gfx *g, const Post *post) {
     glUniform3f(U(g->p_comp, "u_acc"), g->pal.accent.r, g->pal.accent.g, g->pal.accent.b);
     glUniform3f(U(g->p_comp, "u_acc2"), g->pal.accent2.r, g->pal.accent2.g, g->pal.accent2.b);
     glUniform1f(U(g->p_comp, "u_bgamt"), g->bg_amount);
+    g->hud_edge = post->edge_fade;
+    glUniform1f(U(g->p_comp, "u_edge"), post->edge_fade);
     // the channel split only where it can be seen: medium/full CRT, or a hit's kick
     glUniform1f(U(g->p_comp, "u_split"), (post->aberr > 0.5f || post->kick > 0.02f) ? 1.0f : 0.0f);
     {   // the backdrop's light pools: positions depend on time only, so they are computed here, not per pixel
@@ -1030,6 +1077,56 @@ void gfx_finish(Gfx *g, const Post *post) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (g->qok) g->EndQ(GL_TIME_ELAPSED_EXT);
+}
+
+// No filtering between source pixels. Round the origin as well as the scale on odd-sized displays.
+void gfx_handheld(Gfx *g, const uint32_t *pixels, int w, int h, int stride, Post post) {
+    static const char *fs = GLSL_HEAD
+        "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform float u_gain;\n"
+        "void main(){ o=vec4(texture(u_tex,v_uv).rgb*u_gain,1.0); }\n";
+    if (!g->p_handheld) {
+        g->p_handheld = program(VS_TEXT, fs, false);
+        glGenTextures(1, &g->handheld);
+    }
+    bool crt = post.scan > 0;
+    if (!crt) {
+        // CRT off bypasses the composite's tone mapping, vignette and grain.
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_BLEND);
+    float scale = fminf((float)g->w / w, (float)g->h / h);
+    if (scale >= 1) scale = floorf(scale);
+    int dw = (int)roundf(w * scale), dh = (int)roundf(h * scale);
+    GLuint p = g->p_handheld;
+    glUseProgram(p);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, g->handheld);
+    if (w != g->handheld_w || h != g->handheld_h) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        g->handheld_w = w;
+        g->handheld_h = h;
+    }
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, stride);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glUniform1i(U(p, "u_tex"), 0);
+    glUniform1f(U(p, "u_gain"), crt ? 1.0f : 1.0f - post.dim);
+    glUniform4f(U(p, "u_rect"), (g->w - dw) / 2, (g->h - dh) / 2, dw, dh);
+    glUniform2f(U(p, "u_view"), g->w, g->h);
+    glBindVertexArray(g->quad_vao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glBindVertexArray(0);
+    glEnable(GL_BLEND);
+    if (crt) {
+        post.bloom = 0;
+        gfx_finish(g, &post);
+    } else if (g->qok) g->EndQ(GL_TIME_ELAPSED_EXT);
 }
 
 // icon mode: the scene target with alpha (glows become translucent color), straight RGBA PNG

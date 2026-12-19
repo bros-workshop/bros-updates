@@ -13,6 +13,7 @@ import wave
 from contextlib import contextmanager
 from pathlib import Path
 
+import bruddy_foley
 from events import CHIMES, EVENTS, PACKS, WELCOME_CHIMES
 
 ROOT = Path(__file__).absolute().parent
@@ -36,8 +37,8 @@ VOLUME = 20
 CHIME_KEYS = {"welcome_chime": "welcome", "login_chime": "login"}
 SOUND_KEYS = tuple(f"sound-{event}" for event in EVENTS)
 CUSTOM_KEYS = tuple(f"custom-{event}" for event in EVENTS)
-SETTING_KEYS = ("pack", "enabled", "volume", *CHIME_KEYS, *EVENTS, *SOUND_KEYS, *CUSTOM_KEYS)
-DRAFT_KEYS = ("volume", *CUSTOM_KEYS)
+SETTING_KEYS = ("pack", "enabled", "volume", *CHIME_KEYS, *bruddy_foley.DEFAULTS, *EVENTS, *SOUND_KEYS, *CUSTOM_KEYS)
+DRAFT_KEYS = ("volume", *bruddy_foley.DEFAULTS, *CUSTOM_KEYS)
 NAME = re.compile(r"[a-z][a-z0-9-]{0,39}\Z")
 LEVELS = {"full-send", "chill", "locked-in"}
 
@@ -113,7 +114,7 @@ def load(path=CONFIG_FILE, *, unknown=None):
     except FileNotFoundError:
         chosen = {}
     data = {"pack": default_pack(), "volume": VOLUME, "events": {}, "last_pack": "glass",
-            "sounds": {}, "custom": {}, **dict.fromkeys(CHIME_KEYS, "pack")}
+            "sounds": {}, "custom": {}, **dict.fromkeys(CHIME_KEYS, "pack"), **bruddy_foley.DEFAULTS}
     extra = sorted(chosen.keys() - data.keys())
     data.update({key: chosen[key] for key in data.keys() & chosen.keys()})
     if not isinstance(data["pack"], str):
@@ -126,6 +127,12 @@ def load(path=CONFIG_FILE, *, unknown=None):
             raise ValueError(f"unknown pack: {data['pack']}")
     if type(data["volume"]) is not int or not 0 <= data["volume"] <= 100:
         raise ValueError("volume must be an integer from 0 to 100")
+    if isinstance(data["bruddy-level"], str):
+        data["bruddy-level"] = bruddy_foley.LEGACY.get(data["bruddy-level"], data["bruddy-level"])
+    if not isinstance(data["bruddy-level"], str) or data["bruddy-level"] not in bruddy_foley.LEVELS:
+        raise ValueError(f"Invalid {bruddy_foley.DESKTOP_PET} sounds level.")
+    if any(type(data[key]) is not bool for key in bruddy_foley.DEFAULTS if key != "bruddy-level"):
+        raise ValueError(f"{bruddy_foley.DESKTOP_PET} sound groups take true or false.")
     if not isinstance(data["events"], dict):
         raise ValueError("[events] must be a table")
     extra.extend(f"events.{event}" for event in sorted(data["events"].keys() - EVENTS.keys()))
@@ -284,6 +291,11 @@ def directory_preview(value):
 
 
 def preview_choice(data, key, value=None):
+    if key in bruddy_foley.DEFAULTS:
+        if value in ("off", "false", False):
+            return None
+        cue = bruddy_foley.PREVIEWS[key]
+        return bruddy_foley.BANK / f"{cue}-2.wav"
     if key == "volume":
         return selected(data, "volume-tick", preview=True)
     if key in CUSTOM_KEYS:
@@ -302,7 +314,7 @@ def preview_choice(data, key, value=None):
     return selected(data, key, preview=True)
 
 
-def play_args(path, volume, *, remembered=True):
+def play_args(path, volume, *, remembered=True, precision=2):
     """The one-shot PipeWire player for a cue."""
     # WirePlumber files a remembered volume and mute under the media role, which every notification
     # sound on the desktop shares. An audition opts out: it neither inherits that nor overwrites it.
@@ -310,7 +322,7 @@ def play_args(path, volume, *, remembered=True):
     if not remembered:
         properties += " state.restore-props = false state.restore-target = false"
     return ["pw-play", "--media-role=Notification", f"--properties={{ {properties} }}",
-            "--latency=8ms", f"--volume={volume / 100:.2f}", str(path)]
+            "--latency=8ms", f"--volume={volume / 100:.{precision}f}", str(path)]
 
 
 def playback_timeout(path):
@@ -318,10 +330,12 @@ def playback_timeout(path):
         return .6 + clip.getnframes() / clip.getframerate()
 
 
-def render(data):
+def render(data, *, explicit_bruddy_level=False):
     lines = [f'pack = {json.dumps(data["pack"])}', f'volume = {data["volume"]}',
              f'last_pack = {json.dumps(data["last_pack"])}']
     lines.extend(f"{key} = {json.dumps(data[key])}" for key in CHIME_KEYS)
+    lines.extend(f"{key} = {json.dumps(data[key])}" for key in bruddy_foley.DEFAULTS
+                 if data[key] != bruddy_foley.DEFAULTS[key] or (key == "bruddy-level" and explicit_bruddy_level))
     for key in ("events", "sounds", "custom"):
         lines.extend(("", f"[{key}]"))
         lines.extend(f"{event} = {json.dumps(value, ensure_ascii=False)}"
@@ -348,7 +362,29 @@ def locked(path, *, wait=False, patience=0):
         os.close(fd)
 
 
+def _test_fence(path):
+    """Test fence: with HYPRBRO_NO_LIVE=1 or HYPRBRO_TEST_SANDBOX set, refuse writes under the real home
+    unless the target also lies under HYPRBRO_TEST_SANDBOX."""
+    import pwd
+    import sys
+    if os.environ.get("HYPRBRO_NO_LIVE") != "1" and not os.environ.get("HYPRBRO_TEST_SANDBOX"):
+        return
+    real = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    target = os.path.realpath(str(path))
+
+    def under(p, root):
+        return p == root or p.startswith(root.rstrip(os.sep) + os.sep)
+
+    sandbox = os.environ.get("HYPRBRO_TEST_SANDBOX", "")
+    if not under(target, real) or (sandbox and under(target, os.path.realpath(sandbox))):
+        return
+    msg = f"hyprbro: test fence refused write to {path}"
+    print(msg, file=sys.stderr)
+    raise PermissionError(msg)
+
+
 def write_atomic(path, content):
+    _test_fence(path)
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
         temp = Path(file.name)
         try:
@@ -364,7 +400,7 @@ def update_ui(data):
     if UI_FILE.parent.is_dir():
         switches = {event: switched(data, event) for event in EVENTS}
         view = {"pack": data["pack"], "enabled": data["pack"] != "off", "volume": data["volume"], **switches}
-        view.update({key: data[key] for key in CHIME_KEYS})
+        view.update({key: data[key] for key in (*CHIME_KEYS, *bruddy_foley.DEFAULTS)})
         view.update({f"sound-{event}": source_name(data, event) for event in EVENTS})
         view.update({f"custom-{event}": data["custom"].get(event, "") for event in EVENTS})
         write_atomic(UI_FILE, json.dumps(view) + "\n")
@@ -403,6 +439,8 @@ def set_value(key, value):
         elif key == "volume":
             value = str(VOLUME) if value == "default" else value
             data[key] = volume_percent(value)
+        elif key in bruddy_foley.DEFAULTS:
+            data[key] = bruddy_foley.setting(key, value)
         elif key in CHIME_KEYS:
             value = "pack" if value == "default" else value
             if value != "pack":
@@ -446,7 +484,10 @@ def set_value(key, value):
                 # Preserve the old pack:sound selection when first toggling a legacy event.
                 data["sounds"].setdefault(key, source_name(data, key))
             data["events"][key] = value
-        write_atomic(CONFIG_FILE, render(data))
+        explicit_level = key == "bruddy-level" and value != "default"
+        if key != "bruddy-level" and CONFIG_FILE.exists():
+            explicit_level = "bruddy-level" in read(CONFIG_FILE)
+        write_atomic(CONFIG_FILE, render(data, explicit_bruddy_level=explicit_level))
         update_ui(data)
     return data
 

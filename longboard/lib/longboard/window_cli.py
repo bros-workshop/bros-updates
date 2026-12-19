@@ -5,11 +5,32 @@ import json
 import shutil
 
 from . import deck, env, looks
-from .cli import save_values, scope_flags, warn
+from .cli import riding_now, save_values, scope_flags, warn
 from .window_demo import spin
 
 
 def apply_look(args):
+    if args.preset == "default" or args.preset.startswith("{"):
+        # A group reset drops only the group's keys. Undo can also put back
+        # the sparse combination that was in use before applying a preset.
+        allowed = looks.fields(args.group)
+        existing = {}
+        if args.preset != "default":
+            witness = json.loads(args.preset)
+            # Python accepts NaN and overflowed floats on input. Neither can
+            # be saved as a number in the Deck's JSON settings.
+            json.dumps(witness, allow_nan=False)
+            if (not isinstance(witness, dict) or set(witness) != {"group", "deck", "overrides"}
+                    or witness["group"] != args.group or not isinstance(witness["overrides"], dict)
+                    or not witness["overrides"].keys() <= allowed):
+                raise deck.DeckError("Invalid saved window settings.")
+            if args.all or args.deck or not witness["deck"] or witness["deck"] != riding_now():
+                raise deck.DeckError("These window settings belong to a different Deck.")
+            args.deck = witness["deck"]
+            existing = witness["overrides"]
+        values = {f"window.{key}": value for key, value in existing.items()}
+        clear = [f"window.{key}" for key in sorted(allowed - existing.keys())]
+        return save_values(args, values, clear=clear)
     preset = looks.PRESETS[args.group].get(args.preset)
     if preset is None:
         raise deck.DeckError(f"choose a {args.group} preset: {', '.join(looks.PRESETS[args.group])}")

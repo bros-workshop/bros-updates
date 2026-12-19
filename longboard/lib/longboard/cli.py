@@ -139,6 +139,7 @@ def run_hooks(deck_path: Path, only: list[str] | None = None) -> int:
     return subprocess.run([str(h), str(deck_path)], env=e).returncode
 
 
+@deckmod.publishing("RIDE")
 def write_current(d: dict) -> Path:
     # every wallpaper path the deck hands out points into the content-addressed store (store.py): releases get
     # pruned, user pictures get moved; the store copy stays
@@ -393,14 +394,20 @@ def cmd_get(a) -> int:
 
 
 def _say_source(deck_name, key) -> None:
-    """One line on stderr: whose value this is (the deck's own layer wins over every-deck, as the resolver does)."""
+    """One line on stderr: which layer supplies the effective value."""
     try:
         deck_name = deckmod.canonical(deck_name)
         ov = deckmod.read_overrides()
         mine = ov["decks"].get(deck_name) or {}
-        title = next((e.get('title') or e['name'] for e in deckmod.all_decks() if e['name'] == deck_name), deck_name)
+        title = _title_of(deck_name)
         every, own = _in_layer(ov["all"], key), _in_layer(mine, key)
-        if own is not _NONE:
+        if key in deckmod.SYSTEM_FONTS or key in deckmod.SYSTEM_APPEARANCE and every is not _NONE:
+            source = "your setting for every deck" if every is not _NONE else "the system default"
+            if key.endswith("_size") and every is _NONE and _in_layer(ov["all"], key[:-5]) is not _NONE:
+                source = "your shared font"
+            saved = f" ({title}'s own setting is saved but inactive)" if own is not _NONE else ""
+            warn(f"from: {source}{saved}")
+        elif own is not _NONE:
             hidden = f" (your every-deck value {json.dumps(every)} is hidden here)" if every is not _NONE else ""
             warn(f"from: your setting for {title} only{hidden}")
         elif every is not _NONE:
@@ -544,6 +551,11 @@ def _note_copies(overrides: dict, keys: list) -> None:
         for key in keys:
             if isinstance(layer, dict) and _in_layer(layer, key) is not _NONE:
                 spoken = _spoken_setting(key)
+                if key in deckmod.SYSTEM_FONTS or (key in deckmod.SYSTEM_APPEARANCE
+                                                  and _in_layer(overrides["all"], key) is not _NONE):
+                    say(f"  note: {titles.get(deck_name, deck_name)}'s own {spoken} stays saved but inactive. "
+                        "Your system setting applies on every deck.")
+                    continue
                 say(f"  note: {titles.get(deck_name, deck_name)} keeps its own {spoken} ({json.dumps(_in_layer(layer, key))}), "
                     f"which wins while you ride it. To give it yours: bro let {_deck_words(deck_name, titles)} follow my {spoken}")
 
@@ -553,8 +565,11 @@ def _refused_save(values: dict) -> str:
     return f"{shown} {'doesn' if len(values) == 1 else 'don'}'t work here (above); nothing was saved"
 
 
-def save_values(a, values: dict) -> int:
+def save_values(a, values: dict, *, clear=()) -> int:
     scope, name = _scope(a)
+    if scope != "all" and any(key in deckmod.SYSTEM_FONTS for key in values):
+        warn("Fonts apply to every deck. Use --all to change yours.")
+        return 2
     overrides = deckmod.read_overrides()
     layer = overrides["all"] if scope == "all" else overrides["decks"].setdefault(name, {})
     # lint: what is already saved is checked the way a ride reads it (sanitized), the new values exactly as given,
@@ -562,10 +577,20 @@ def save_values(a, values: dict) -> int:
     titles = {e["name"]: e.get("title") or e["name"] for e in deckmod.all_decks()}
     trial = deckmod.sanitized_overrides(overrides, titles)
     tlayer = trial["all"] if scope == "all" else trial["decks"].setdefault(name, {})
+    removed = []
+    for key in clear:
+        deckmod.unset_path(tlayer, key)
+        if deckmod.unset_path(layer, key):
+            removed.append(key)
+    if not values and not removed:
+        say("Already using the inherited settings.")
+        return 0
     for key, value in values.items():
         deckmod.set_path(tlayer, key, value)
     for key, value in values.items():
         deckmod.set_path(layer, key, value)
+    if scope == "deck" and not layer:
+        overrides["decks"].pop(name, None)
     check = [name] if name else [entry["name"] for entry in deckmod.all_decks()]
     for deck_name in check:
         errors, _ = deckmod.lint_resolved(deckmod.resolve(deck_name, overrides=trial, strict_overrides=True))
@@ -576,10 +601,12 @@ def save_values(a, values: dict) -> int:
         if errors:
             for error in errors:
                 warn(f"error: {error}")
-            warn(_refused_save(values))
+            warn(_refused_save(values) if values else "Reset would give this Deck invalid settings. Nothing was saved.")
             return 2
     deckmod.write_overrides(overrides)
     label = "every deck" if scope == "all" else name
+    for key in removed:
+        say(f"unset {key} ({label})")
     for key, value in values.items():
         say(f"set {key} = {json.dumps(value)} ({label})")
     if scope == "all":
@@ -903,6 +930,9 @@ def main(argv=None) -> int:
         env.require_sane_env("bro deck")
     try:
         return a.fn(a)
+    except deckmod.ReviewChanged as e:
+        warn(str(e))
+        return 75
     except deckmod.DeckError as e:
         warn(str(e))
         return 2

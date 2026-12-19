@@ -1,7 +1,7 @@
-"""Where you are in the tutorial, and your choices (pace, your turns).
+"""Where you are in the tutorial, and your choices (pace, your turns, the house tour's voice).
 
 - position: ~/.local/state/hyprbro/walkthrough/position.json  {"chapter", "beat", "done": [...]}
-- choices:  ~/.config/hyprbro/walkthrough/settings.json        {"pace": "normal", "turns": true}
+- choices:  ~/.config/hyprbro/walkthrough/settings.json        {"pace": "normal", "turns": true, "voice": true}
   (the Customize/Studio page's local store; a deck may carry the same keys under `walkthrough`)
 - the running director's pid: $XDG_RUNTIME_DIR/hyprbro/walkthrough/director.pid"""
 from __future__ import annotations
@@ -11,8 +11,8 @@ import time
 
 from . import env
 
-SPEC = {"pace": ("relaxed", "normal", "quick"), "turns": (True, False)}
-DEFAULTS = {"pace": "normal", "turns": True}
+SPEC = {"pace": ("relaxed", "normal", "quick"), "turns": (True, False), "voice": (True, False)}
+DEFAULTS = {"pace": "normal", "turns": True, "voice": True}
 
 
 def _sane() -> bool:
@@ -29,7 +29,7 @@ def position() -> dict:
 
 
 def save_position(chapter: str, beat: str) -> None:
-    if not _sane():
+    if not _sane() or chapter not in env.CHAPTERS:      # the house tour never moves your place in Linux 101
         return
     d = position()
     d.update({"chapter": chapter, "beat": beat, "at": time.strftime("%Y-%m-%dT%H:%M:%S")})
@@ -44,7 +44,9 @@ def mark_done(chapter: str) -> None:
         return
     d = position()
     done = [c for c in d.get("done", []) if c != chapter] + [chapter]
-    d.update({"done": done, "chapter": "", "beat": ""})
+    d["done"] = done
+    if chapter in env.CHAPTERS:
+        d.update({"chapter": "", "beat": ""})
     try:
         env.write_json(env.my_state() / "position.json", d)
     except OSError:
@@ -89,6 +91,21 @@ def unset(key: str | None) -> None:
         d.pop(k, None)
     if _sane():
         env.write_json(p, d)
+
+
+def write_now(chapter: str) -> None:
+    """Which chapter is on screen (runtime only), for `bro tutorial status`."""
+    try:
+        (env.runtime() / "now").write_text(chapter + "\n")
+    except OSError:
+        pass
+
+
+def now() -> str:
+    try:
+        return (env.runtime() / "now").read_text().strip()
+    except OSError:
+        return ""
 
 
 def pid_file():

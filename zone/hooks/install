@@ -25,9 +25,15 @@ else
     export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/zone"
     mkdir -p "$TMPDIR"
     bdir=$(bro_build_dir zone) || exit 1   # the staged tree is read-only: build elsewhere, fresh
-    nice -n 10 make -s -C "$here" BUILD="$bdir" -j3 all >/dev/null || bro_die "zone: build failed (run: make -C $here)"
+    reuse=()
+    if [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/zone/hyprbro-zone ]]; then
+        cp "$BROS_DESKTOP_CACHE/zone/hyprbro-zone" "$bdir/"
+        reuse=(-o "$bdir/hyprbro-zone")
+    else
+        nice -n 10 make -s -C "$here" BUILD="$bdir" -j3 all >/dev/null || bro_die "zone: build failed (run: make -C $here)"
+    fi
     _bro_mkdirs "$lib"
-    make -s -C "$here" BUILD="$bdir" install PREFIX="$lib" >/dev/null || bro_die "zone: make install failed"
+    make -s -C "$here" BUILD="$bdir" "${reuse[@]}" install PREFIX="$lib" >/dev/null || bro_die "zone: make install failed"
     bro_build_done "$bdir"
     _bro_manifest_set "$(sha256sum <"$lib/hyprbro-zone" | cut -c1-64)" file "$lib/hyprbro-zone"
 fi
@@ -47,6 +53,6 @@ bro_fragment 62 zone <<LUA
 hl.layer_rule({ name = "hyprbro-zone", match = { namespace = "^hyprbro-zone\$" }, no_anim = true })
 -- safety net: if the watcher ever dies while the screens are off, any key or mouse move wakes them
 hl.config({ misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true } })
-hl.bind("SUPER + ALT + Z", hl.dsp.exec_cmd("$lib/hyprbro-zone now"), { description = "Zone out now (screensaver, then the lock)" })
+hl.bind("SUPER + ALT + Z", hl.dsp.exec_cmd("$lib/hyprbro-zone now"), { description = "Zone out now (screensaver, then the lock)", action = "zone.now" })
 LUA
 bro_say "  zone: idle watcher enabled (starts with the session; now: systemctl --user start hyprbro-zone)"

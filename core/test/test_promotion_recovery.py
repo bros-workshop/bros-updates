@@ -197,6 +197,18 @@ class PromotionRecovery(unittest.TestCase):
         self.set_desktop({"current": BASE, "snapshots": {"fixed_release": "10"}}, OLD, OLD)
         return prior
 
+    def test_missing_startup_drive_can_retry_on_next_boot(self):
+        self.simulate(2, undo=False)
+        notice = self.root / "1000/startup"
+        notice.parent.mkdir()
+        with patch.object(boot, "LOGIN_ROOT", self.root), self.assertRaises(system.boot_identity.Unavailable):
+            self.boot(restore=system.boot_identity.Unavailable("Connect drive ABC1-DE23 and restart."))
+        self.assertIn("ABC1-DE23", notice.read_text())
+        self.assertTrue(self.marker.exists())
+        self.boot()
+        self.assertEqual(self.login_requests, [False, False, True])
+        self.assertEqual(self.state(self.account)[1:], (OLD, OLD))
+
     def test_boot_retires_exact_legacy_chain_only_once(self):
         self.legacy_undo()
         self.boot()
@@ -652,6 +664,14 @@ class GraphicalLoginRecovery(unittest.TestCase):
         self.assertEqual(login.recover_login(), 1)
         self.assertNotIn("restored", self.notice.call_args.args[0])
         self.assertIn("bro update status", self.notice.call_args.args[0])
+
+    def test_startup_notice_is_persistent_until_retry(self):
+        update.save(self.request, self.marker | {"ready": False})
+        message = "Connect the BrOS drive with startup partition ABC1-DE23 and restart."
+        (self.request.parent / "startup").write_text(message)
+        self.assertEqual(login.recover_login(), 1)
+        self.run.assert_not_called()
+        self.notice.assert_called_once_with(message, persistent=True)
 
     def test_incomplete_root_recovery_notifies_without_reinstalling(self):
         update.save(self.request, self.marker | {"ready": False})

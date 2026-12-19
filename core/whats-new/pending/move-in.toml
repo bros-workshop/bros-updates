@@ -1,0 +1,6 @@
+type = "feature"
+heading = "Move In"
+lines = ["Move your folders and Steam games with their saves from Windows on this PC into BrOS.",
+         "BrOS shows the space and time first, checks every copy and only then removes it from Windows.",
+         "Open it in Studio under Big Bro."]
+reach = "bro move my things from Windows"

@@ -1,0 +1,147 @@
+#!/usr/bin/python3 -I
+"""Handle only known compositor dialogues. Preserve the original stdout protocol."""
+import os
+import sys
+
+def stock():
+    os.execv("/usr/bin/hyprland-dialog", ["hyprland-dialog", *sys.argv[1:]])
+
+
+def resume_desktop():
+    # Select the normal config only on the first watchdog recovery. Repeated
+    # failures keep the built-in recovery choices. Do not touch lock state.
+    from pathlib import Path
+    try:
+        # Hyprutils detaches the helper. Its new parent can be the user
+        # manager. Match this Wayland display and Hyprland instance instead.
+        runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+        signature = os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
+        if not signature or Path(signature).name != signature or signature == "..":
+            return False
+        lock = runtime / "hypr" / signature / "hyprland.lock"
+        # The dialog can be spawned before startCompositor publishes the
+        # two-line lock. Give the compositor time to finish starting.
+        import time
+        for _ in range(80):
+            try:
+                pid, display = lock.read_text().splitlines()
+                break
+            except (FileNotFoundError, ValueError):
+                time.sleep(.025)
+        else:
+            return False
+        if not pid.isdecimal() or display != os.environ["WAYLAND_DISPLAY"]:
+            return False
+        proc = Path("/proc") / pid
+        if (proc / "exe").resolve().name != "Hyprland" or proc.stat().st_uid != os.getuid():
+            return False
+        args = (proc / "cmdline").read_bytes().split(b"\0")
+        if b"--safe-mode" not in args or b"--locked" in args or b"--config" in args or b"-c" in args:
+            return False
+        if os.getenv("HYPRLAND_CONFIG") or os.getenv("HYPRBRO_GUARD") == "off":
+            return False
+        root = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "hypr"
+        if not (root / "hyprbro.lua").is_file() or '"hyprbro"' not in (root / "hyprland.lua").read_text():
+            return False
+        parent = int((proc / "stat").read_text().rsplit(")", 1)[1].split()[1])
+        watchdog = Path("/proc") / str(parent)
+        if (watchdog / "exe").resolve().name != "start-hyprland":
+            return False
+        start = (watchdog / "stat").read_text().rsplit(")", 1)[1].split()[19]
+        marker = runtime / f"bros-recovery-{parent}-{start}"
+        marker.touch(mode=0o600, exist_ok=False)
+        return True
+    except (OSError, ValueError, KeyError, IndexError):
+        return False
+
+
+def show(app):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, Gdk, GLib, Pango
+    GLib.set_prgname("bros-app-wait")
+    GLib.set_application_name("BrOS")
+    dialog = Gtk.Window(title="BrOS")
+    dialog.set_decorated(False)
+    dialog.set_resizable(False)
+    dialog.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+    screen = dialog.get_screen()
+    visual = screen.get_rgba_visual()
+    if visual:
+        dialog.set_visual(visual)
+    css = Gtk.CssProvider()
+    css.load_from_data(b"""
+        window { background: transparent; }
+        #panel { background: #161a22; border: 1px solid #455968; border-radius: 12px;
+                 padding: 25px 28px; box-shadow: inset 4px 0 #58e4e4; }
+        label { color: #b9c4d9; font: 16px Inter; }
+        #heading { color: #f3f6ff; font: bold 21px Inter; }
+        button { background: #161a22; border: 1px solid #526575; border-radius: 8px;
+                 padding: 8px 18px; box-shadow: none; text-shadow: none; }
+        button label { color: #f3f6ff; font: bold 15px Inter; }
+        button:focus, button:hover { border-color: #86faff; background: #203038; }
+        #wait label { color: #58e4e4; }
+    """)
+    Gtk.StyleContext.add_provider_for_screen(screen, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    panel.set_name("panel")
+    dialog.add(panel)
+    title = Gtk.Label(label=app + " isn’t responding.", xalign=0)
+    title.set_name("heading")
+    title.set_max_width_chars(45)
+    title.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+    panel.add(title)
+    panel.add(Gtk.Label(label="Closing it could lose unsaved changes.", xalign=0))
+    row = Gtk.Box(spacing=12, halign=Gtk.Align.END, margin_top=10)
+    panel.add(row)
+    close = Gtk.Button(label="Close app")
+    wait = Gtk.Button(label="Keep waiting")
+    wait.set_name("wait")
+    row.add(close)
+    row.add(wait)
+    answer = "Wait"
+    def finish(button):
+        nonlocal answer
+        if button is close:
+            answer = "Terminate"
+        Gtk.main_quit()
+    close.connect("clicked", finish)
+    wait.connect("clicked", finish)
+    dialog.connect("destroy", finish)
+    def key(window, event):
+        if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            finish(wait)
+            return True
+        return False
+    dialog.connect("key-press-event", key)
+    dialog.show_all()
+    wait.grab_focus()
+    Gtk.main()
+    return answer
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if len(args) != 6 or args[::2] != ["--title", "--text", "--buttons"]:
+        stock()
+    title, text, buttons = args[1::2]
+    if title == "Safe Mode" and buttons == "Load config;Open crash report directory;Ok, close this" and resume_desktop():
+        print("Load config", flush=True)
+        sys.exit(0)
+    fork = title == "App not responding" and buttons == "Keep waiting;Close app"
+    if not fork and (title != "Application Not Responding" or buttons != "Terminate;Wait"):
+        stock()
+    # Window titles can include private document names. Use only a short app ID.
+    name = text.partition("\n")[0].rpartition(" - ")[2].removesuffix(" is not responding.")
+    name = name.removesuffix(" isn’t responding.")
+    name = name.rsplit(".", 1)[-1]
+    if not name.isascii() or not name.isalnum() or len(name) > 24:
+        name = "This app"
+    try:
+        answer = show(name)
+    except Exception as error:
+        print(error, file=sys.stderr)
+        answer = "Wait"
+    if fork:
+        answer = "Close app" if answer == "Terminate" else "Keep waiting"
+    print(answer, flush=True)

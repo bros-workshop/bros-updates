@@ -1,17 +1,18 @@
 # Little Bro
 
-Little Bro is an optional, on-device companion for the BrOS desktop. He wears the current deck’s head and stands on a clear patch of desktop or an eligible bar.
+Little Bro is the BrOS desk pet. Pair a House or Skater body with House fire, Aurora or Golden Era. This directory holds his character, rig, clips, and desktop component.
 
-## Turn Little Bro on
+## On the desktop
 
-Little Bro starts off. Turn him on in Studio, in **SUPER+X → Customize → Little Bro**, from the Welcome tile, or with `bro turn Little Bro on`.
+Little Bro starts off. Turn him on in Studio or SUPER+X → Customize → Little Bro, in the optional Welcome tile, or with `bro turn Little Bro on`. Choose a nominal height from 48 to 96 logical pixels with the Height slider or say `bro make Little Bro bigger` or `bro make Little Bro smaller`. Heads have different silhouettes. When he settles, he breathes and shifts his weight every few breaths. Every 8 to 20 seconds or so he looks around, stretches, or catches himself nodding off, even when the keyboard and mouse have gone quiet. With external power he also takes longer breaks, including playing hacky sack on an empty desktop. Turn off Idle moments to keep him still. Breathing pauses during games, power saving, display sleep and lock, with animations off, and on Decks using calm or reduced motion. Reduced motion keeps eye-only glances and sleep. Studio can lift him for a moment, put him away for this session, or let him return. His surface accepts no pointer or keyboard input.
 
-- Choose a height of 64, 72, or 80 logical pixels.
-- Toggle **Idle moments** to control longer animations such as the shoe-tying routine.
-- With **Normal** motion, Little Bro turns his head toward the focused window. **Reduced** motion keeps his head level, lets him glance with his eyes and fall asleep, and skips longer animations.
-- **Pick him up** plays a brief animation. **Hide for now** puts him away for this session, and **Bring back** lets him return when a spot is clear.
+In Studio, switch Little Bro on or off, pick his head, adjust Height and Build, choose how much he talks and set Wandering. Changes apply immediately. Undo returns the last changed control to its value when you opened the page. **Body, games & more** opens the other controls.
 
-The surface sits behind application windows and is click-through. Little Bro steps aside for fullscreen, gaming and Locked In, the screen saver, screen lock, output power changes, and Bail. Settings stay on the device. The controller reads local compositor state for placement and focus, and stores temporary pose images in the session runtime.
+Try `bro set Little Bro talk to chatty`, `bro make Little Bro stoic` or `bro turn Little Bro speech off`. Quippy is the default. The preview shows a sample without spending a live speech opportunity. Desktop remarks use the local text bank and a click-through surface. Ordinary windows can stay open. On his monitor Little Bro prefers empty space and can borrow a window edge, away from the pointer and any reported text cursor. He waits ten seconds after keyboard input and stays quiet during a mouse hold, Do Not Disturb, lock, games, fullscreen, mirroring or sharing. Recording streams and recognized meeting and presentation apps also suppress speech. A muted web call without a recording stream or a sharing signal may be indistinguishable from ordinary browsing. The worker can offer a daypart greeting, react after an idle pose or acknowledge being picked up and set down. Stoic can acknowledge a release. A line can be skipped for lack of room, motion, timing or the pointer. Off clears live speech immediately.
+
+The terrain build gives him clear floor and bar berths, window rims, and the inside edges of a fullscreen app. He stays with his support while it is available, including when another window opens or takes focus. He checks the route when he moves and again when his destination moves. He briefly folds into his head if he loses his perch and there is no physical route. He changes outputs after focus settles and checks the new output's scale and bounds. The Studio game choice defaults to Step aside. Stay visible uses quiet motion. An overlay in any fullscreen app can prevent direct scanout. Locked In, Bail, the saver, the screen lock, and output power still take precedence.
+
+The Hyprland feed publishes output IDs, window IDs valid for the session, stacking, focused and fullscreen flags, and logical rectangles. Drip adds a burn cue for the affected ID. Send supplies game and power-saving flags. Little Bro may sample the pointer's current position for a seated glance. His only persistent data are the person's settings. Pose PNGs and geometry live in the private session runtime. The window-world candidate can also use short-lived local app, title and content-kind context through the Screen awareness switch. Keystrokes and click events stay outside the actor, and its Wayland surface takes no focus and accepts no clicks.
 
 ## Build and test
 
@@ -33,7 +34,7 @@ The tests cover placement, settings, deck heads, and the session lifecycle with 
 |---|---|
 | `src/` | Desktop controller, Wayland surface, settings, and pose definitions |
 | `rig/`, `heads/`, `clips/` | Drawing, deck head effects, skeleton, and animation data |
-| `customize/`, `welcome.json`, `lingo.toml` | Desktop controls, previews, and command catalog |
+| `customize/`, `lingo.toml` | Desktop controls, previews, and command catalog |
 | `test/`, `tools/` | Offline tests and render tools |
 
 ## Licenses

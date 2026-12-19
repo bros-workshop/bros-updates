@@ -1,6 +1,6 @@
 # Effect heads: specs for the live engine (round 6)
 
-In the live engine, Bruddy's head is the deck's real mouse effect (`fluid/effects/*.c`) emitting from a head-shaped mask instead of the cursor's shape, so the head and the cursor cannot drift apart. **The face is made of the effect.** The face language is rendered each frame into a soft mask, and that mask is an input to the effect's own material; it is never a sticker drawn on top.
+In the live engine, Little Bro's head is the deck's real mouse effect (`fluid/effects/*.c`) emitting from a head-shaped mask instead of the cursor's shape, so the head and the cursor cannot drift apart. **The face is made of the effect.** The face language is rendered each frame into a soft mask, and that mask is an input to the effect's own material; it is never a sticker drawn on top.
 
 `heads/fxheads.py` is the Python reference: an approximation of each look, for review. This file maps each head onto the real effect and lists what the real effects cannot do yet.
 
@@ -115,7 +115,7 @@ The owner: "Maybe if Golden Era's dark spot were tinted glass blur instead of fu
 - **Ring.** A rainbow neon tube with a white-hot core line that turns (faster when thinking). It squashes on impact.
 - **Plasma.** Plasma's rainbow dye billows in a corona around the ring (about 1.3 r, up to 1.6 r). In motion (round 5), puffs shed off the ring are left in the world and stream behind him; the corona itself is no longer skewed.
 - **Face in the glass.** The eyes are neon light: a white-hot core in the face shape with a rainbow bloom (`uFaceSoft`, hue by position), so every shape is a small bent neon tube glowing in the glass. They dim when sleepy and brighten when excited.
-- **Real effect.** cursor-fluid's Plasma, with dye injected on a circle at 1.2 r (tangential velocity plus head velocity). The glass, ring and eyes are Bruddy's own quads.
+- **Real effect.** cursor-fluid's Plasma, with dye injected on a circle at 1.2 r (tangential velocity plus head velocity). The glass, ring and eyes are Little Bro's own quads.
 - **Plasma cannot yet:** emit on a ring, or hold a steady corona instead of smearing. The fallback that keeps the look is Plasma's display shader on a procedural noise field (no sim), as the reference does.
 
 | Emotion | Parameters |
@@ -157,7 +157,7 @@ The owner's named exception keeps its drawn face. Round 6 replaces the call-cent
   - collision with his head (circle) and torso (capsule);
   - 240 Hz substeps, 4 constraint iterations, and a 90-step settle on a reset.
 
-  The wrap follows the neck and shoulders. Arms are not colliders yet. Written for Bruddy from published methods (see `LICENSES.md`); about 70 lines.
+  The wrap follows the neck and shoulders. Arms are not colliders yet. Written for Little Bro from published methods (see `LICENSES.md`); about 70 lines.
 - **Earpiece.** Business's own, available to any head (`outfit={"kind": "headset"}`).
 - **Hoodie: dropped.** At the default chubby 0.2 it dresses a torso about 8 px wide at 96 px, and the effect head hides the hood: `shots/hoodie-decision.webp`. It stays in the code for heavier bodies.
 - **Scope view:** one or two signature pieces per deck, tied to its personality; no wardrobe system.

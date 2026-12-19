@@ -40,8 +40,10 @@ DEFAULTS: dict[str, object] = {
     # foreshortening (length multipliers)
     "thigh_n": 1.0, "shin_n": 1.0, "thigh_f": 1.0, "shin_f": 1.0,
     "uarm_n": 1.0, "farm_n": 1.0, "uarm_f": 1.0, "farm_f": 1.0,
+    "shoulder_lift": 0.0, "head_tuck": 0.0,
     # 0 = facing the viewer, 1 = full profile
     "turn": 0.55,
+    "body_turn": None,  # optional body projection for desktop terrain clips
     # +1 / -1: which way he faces, mirrored about his pelvis (flip it where turn is ~0)
     "facing": 1.0,
     # magic: 0 = everything tucked into the head, 1 = normal, >1 briefly stretched
@@ -71,7 +73,7 @@ DEFAULTS: dict[str, object] = {
     "ik_foot_f_x": 0.0, "ik_foot_f_y": 0.0, "ik_foot_f_w": 0.0,
 }
 VECTORS = ("ik_hand_n", "ik_hand_f", "ik_foot_n", "ik_foot_f")
-DISCRETE = {"eyes", "mouth", "fx_text", "facing"}
+DISCRETE = {"eyes", "mouth", "fx_text", "facing", "body_turn"}
 # channels the secondary-motion springs act on
 SPRING_CHANNELS = ("spine", "bend", "neck", "head", "arm_n", "elbow_n", "arm_f", "elbow_f")
 
@@ -403,6 +405,17 @@ def _ik_end(root, mid, target, l2):
     return (mid[0] + dx / d * l2, mid[1] + dy / d * l2)
 
 
+def blend_chain(root, mid, end, ik_mid, ik_end, l1, l2, weight):
+    """Blend links by their shortest angular arc while keeping the bone lengths."""
+    angles = []
+    for a, b, c, d in ((root, mid, root, ik_mid), (mid, end, ik_mid, ik_end)):
+        fk = _ang_down(b[0] - a[0], b[1] - a[1])
+        ik = _ang_down(d[0] - c[0], d[1] - c[1])
+        angles.append(fk + math.remainder(ik - fk, 360) * weight)
+    joint = _add(root, _dir_down(angles[0]), l1)
+    return joint, _add(joint, _dir_down(angles[1]), l2)
+
+
 @dataclass
 class Bones:
     pelvis: tuple
@@ -471,7 +484,9 @@ def solve(p: dict, bp: dict | None = None) -> Bones:
     rot = p["root_rot"]
     P = (p["root_x"], p["root_y"])
     turn = min(1.0, max(0.0, p["turn"]))
-    spread = 1.0 - turn
+    projection = p.get("body_turn")
+    body_turn = turn if projection is None else min(1.0, max(0.0, projection))
+    spread = 1.0 - body_turn
     sq = max(0.5, p["torso_sq"])
 
     def R(pt):
@@ -487,9 +502,10 @@ def solve(p: dict, bp: dict | None = None) -> Bones:
     mid = _add(P, _dir_up(s), spine_len * 0.5)
     ctrl = _add(mid, _dir_up(s + 90), p["bend"] * 0.12)
     na = s + p["neck"]
-    N = _add(C, _dir_up(na), L["neck"])
+    N = _add(C, _dir_up(na), L["neck"] + (2.0 if projection is not None else 0))
     hr = L["head_r"]
     H = _add(N, _dir_up(na + p["head"] * 0.35), hr * bp["head_sink"])
+    H = (H[0], H[1] - p["head_tuck"])
     head_rot = na + p["head"] + rot
 
     sh_off = bp["shoulder_spread"] * (1.0 - 0.85 * turn)
@@ -499,6 +515,13 @@ def solve(p: dict, bp: dict | None = None) -> Bones:
     sh_f = (chest_drop[0] - sh_off, chest_drop[1])
     hip_n = (P[0] + hip_off, P[1])
     hip_f = (P[0] - hip_off, P[1])
+    if projection is not None:
+        half_shoulder = 4.55
+        shoulder_y = chest_drop[1] - 2.4 + p["shoulder_lift"]
+        sh_n = (chest_drop[0] + half_shoulder * (1 - .54 * body_turn),
+                shoulder_y + 1.1 * body_turn)
+        sh_f = (chest_drop[0] - half_shoulder * (1 + .30 * body_turn),
+                shoulder_y - 1.1 * body_turn)
     limit_on = turn >= 0.45  # facing us, image-plane "backwards" bends are legitimate
 
     def clampj(v, lo, hi):
@@ -518,8 +541,10 @@ def solve(p: dict, bp: dict | None = None) -> Bones:
             sign = 1.0 if p["ik_hand_%s_bend" % side] >= 0 else -1.0
             e2 = two_bone_ik(sh, tgt, lu, lf, sign)
             h2 = _ik_end(sh, e2, tgt, lf)
-            e = lerp(e, e2, w)
-            h = lerp(h, h2, w)
+            if projection is None:
+                e, h = lerp(e, e2, w), lerp(h, h2, w)
+            else:
+                e, h = blend_chain(sh, e, h, e2, h2, lu, lf, w)
         return e, h
 
     def leg(side, hip):
@@ -539,8 +564,10 @@ def solve(p: dict, bp: dict | None = None) -> Bones:
                 if sa - ta > lim["knee"][1]:
                     k2 = two_bone_ik(hip, tgt, lt, ls, -1)
             a2 = _ik_end(hip, k2, tgt, ls)
-            k = lerp(k, k2, w)
-            an = lerp(an, a2, w)
+            if projection is None:
+                k, an = lerp(k, k2, w), lerp(an, a2, w)
+            else:
+                k, an = blend_chain(hip, k, an, k2, a2, lt, ls, w)
         sx, sy = an[0] - k[0], an[1] - k[1]
         sl = max(1e-6, math.hypot(sx, sy))
         sx, sy = sx / sl, sy / sl
@@ -549,6 +576,11 @@ def solve(p: dict, bp: dict | None = None) -> Bones:
         fx, fy = -sy * sign, sx * sign
         fx, fy = fx * math.cos(fa) - fy * math.sin(fa), fx * math.sin(fa) + fy * math.cos(fa)
         fl = L["foot"] * (0.6 + 0.4 * turn)
+        if projection is not None:
+            lateral = 1 if side == "n" else -1
+            fx = lateral * (1 - body_turn) * .62 + body_turn
+            fy = -.35 * (1 - body_turn)
+            fl = max(3.5, fl)
         toe = (an[0] + fx * fl, an[1] + fy * fl)
         return k, an, toe
 

@@ -1,0 +1,24 @@
+# Clips that have passed review. A clip that is not listed here is unavailable to the engine, exactly as if its
+# file were missing (authored.is_authored). One name per line; "#" starts a comment. This file is maintained by
+# the Bruddy engine lane: add a name when the designer's clip passes, never before.
+#
+# "after=<clip>" makes a clip available only while that clip is listed too.
+#
+# Qualified by independent review at 0.85 (lane ledger, 2026-12-05). Held or waiting on engine: portal_fold (ring layer), flip_land (rotated bounds). doze and umbrella_stow passed 0.88 (2026-12-05). letter_wave passed by integrator ruling (geometry cap accepted). reach_ledge 0.86 and float_hover 0.85 passed (2026-12-05).
+
+walk
+camp_sit
+camp_ponder
+nod
+chuckle
+plank_read
+send_off
+slow_nod
+letter_wave
+doze
+doze_wake_short after=doze
+doze_wake_long after=doze
+umbrella_open
+umbrella_stow
+reach_ledge
+float_hover

@@ -21,8 +21,9 @@ from model import BASE_SECONDS, Card, DiagnosticLog, Event, PACKET_LIMIT, friend
 from render import DPI, GAP, PAD, image, palette
 from send import deliver
 from settings import load
+from recovery import Settings
 
-ROOT = Path(__file__).absolute().parents[3]
+ROOT = Path(__file__).resolve().parents[3]
 ANCHORS = {"top-right": 9, "top-left": 5, "bottom-right": 10, "bottom-left": 6}
 CLOSE_HEADER = struct.Struct("=21I")
 CARD_HEADER = struct.Struct("=33I")
@@ -114,6 +115,7 @@ class Session:
         self.dnd_checked = float("-inf")
         self.dnd = False
         self.config_seen = None
+        self.desktop = Settings(state_dir(), command)
         self.child = None
         self.card_clicks = False
         self.stop = asyncio.Event()
@@ -143,7 +145,7 @@ class Session:
             self.dnd_checked = now
         return self.dnd
 
-    async def accept(self, event):
+    async def accept(self, event, *, presentation=None):
         async with self.room:
             settings = load()
             if not settings["enabled"] or self.child.returncode is not None:
@@ -152,9 +154,16 @@ class Session:
                 return None
             if event.source == CONFIG_SOURCE and event.raw == self.config_seen:
                 return b"ok"
-            card = friendly(event)
+            card = presentation or friendly(event)
             now = time.monotonic()
-            quiet = card.severity != "bad" and await self.quiet(now)
+            quiet = False
+            if card.severity != "bad":
+                quiet = await self.quiet(now)
+                # The settings can change while the shell answers.
+                settings = load()
+                if not settings["enabled"]:
+                    return None
+                now = time.monotonic()
             if quiet:
                 self.log.append(event)
                 return b"ok"
@@ -169,7 +178,8 @@ class Session:
                 if rank[discard.card.severity] > rank[card.severity]:
                     self.log.append(event)
                     return b"ok"
-                self.active.remove(discard)
+                discarded_at = self.active.index(discard)
+                self.active.pop(discarded_at)
             ident = self.next_id
             self.active.append(Notice(ident, card, now, now + duration * settings["duration"] / 100,
                                       card.severity == "bad" and not still(), event.source.casefold() != "preview"))
@@ -188,9 +198,12 @@ class Session:
                 self.admitting.pop(ident, None)
                 self.showing.clear()
                 if not committed:
+                    # A dismissal or disable during the wait takes precedence
+                    # over rolling back an unconfirmed replacement.
+                    pending = any(notice.id == ident for notice in self.active)
                     self.active = [notice for notice in self.active if notice.id != ident]
-                    if discard and discard.expires > time.monotonic():
-                        self.active.append(discard)
+                    if discard and pending and discard.expires > time.monotonic() and load()["enabled"]:
+                        self.active.insert(discarded_at, discard)
                         self.active.sort(key=lambda notice: notice.born)
                     self.changed.set()
             if event.source == CONFIG_SOURCE:
@@ -242,6 +255,9 @@ class Session:
             return
         if not isinstance(errors, list) or not all(isinstance(error, str) for error in errors):
             return
+        if (state_dir() / "bailed").exists():
+            return
+        restored = await self.desktop.update(output)
         raw = "\n".join(errors).strip("\n")
         if not raw.strip():
             async with self.room:
@@ -250,12 +266,21 @@ class Session:
         event = Event(CONFIG_SOURCE, "error", raw)
         if len(event.packet()) <= PACKET_LIMIT:
             try:
-                response = await self.accept(event)
+                card = Card("bad", "BrOS", "Some new settings didn’t work.",
+                            "BrOS went back to the last ones that did." if restored else
+                            "BrOS couldn’t restore the previous settings.", "Details" if load()["click"] == "open" else "")
+                response = await self.accept(event, presentation=card)
+                if response == b"ok" and restored and "Emergency" not in raw and not any(
+                        word in raw.lower() for word in ("bind", "syntax", "unexpected symbol", "stack traceback")):
+                    await command("hyprctl", "seterror", "disable")
                 if retry and response == b"retry":
                     await asyncio.sleep(.25)
                     await self.refresh_config(retry=False)
             except (OSError, UnicodeError):
                 pass
+
+    async def reopen_report(self, message):
+        await self.accept(Event("reopen", "info", message))
 
     async def config_watch(self, sock):
         loop = asyncio.get_running_loop()
@@ -264,6 +289,11 @@ class Session:
                 events.setblocking(False)
                 try:
                     await loop.sock_connect(events, str(sock))
+                    if not hasattr(self, "reopen") and (ROOT / "peaceout/lib/reopen.py").exists():
+                        sys.path.insert(0, str(ROOT / "peaceout/lib"))
+                        import reopen
+                        self.reopen = reopen.Session(self.reopen_report)
+                        self.recording = asyncio.create_task(self.reopen.run())
                     await self.refresh_config()
                     fragment = b""
                     while packet := await loop.sock_recv(events, 16384):
@@ -271,6 +301,8 @@ class Session:
                         fragment = lines.pop()
                         if len(fragment) > 65536:
                             fragment = b""
+                        if hasattr(self, "reopen"):
+                            self.reopen.feed(lines)
                         if any(line.startswith(b"configreloaded>>") for line in lines):
                             await self.refresh_config()
                     self.stop.set()
@@ -305,6 +337,14 @@ class Session:
         except OSError as err:
             print(f"bros-notices: could not open the notice log: {err}", file=sys.stderr)
 
+    def open_job(self, ident):
+        try:
+            subprocess.Popen([sys.executable, "-ISB", str(ROOT / "bigbro/job_notice.py"), ident],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError as err:
+            print(f"bros-notices: could not open the job: {err}", file=sys.stderr)
+
     async def clicks(self):
         while data := await self.child.stdout.readline():
             try:
@@ -317,7 +357,10 @@ class Session:
                 if notice is None or notice.expires <= time.monotonic():
                     continue
                 if verb == b"open" and notice.opens_log and load()["click"] == "open":
-                    self.open_log()
+                    if notice.card.job:
+                        self.open_job(notice.card.job)
+                    else:
+                        self.open_log()
                 self.active = [notice for notice in self.active if notice.id != ident]
                 self.changed.set()
             elif verb == b"shown":
@@ -327,7 +370,6 @@ class Session:
         self.stop.set()
 
     async def paint(self):
-        was_visible = False
         while True:
             self.changed.clear()
             now = time.monotonic()
@@ -342,11 +384,13 @@ class Session:
                     self.showing[serial] = pending
                 self.child.stdin.write(header + pixels)
                 await self.child.stdin.drain()
-            elif was_visible:
+            elif self.visible.is_set():
                 self.visible.clear()
                 self.child.stdin.write(bytes(self.frame_header().size))
                 await self.child.stdin.drain()
-            was_visible = bool(self.active)
+            # visible describes the frame sent. A dismissal during drain()
+            # changes active and must still send a hide on the next pass.
+            now = time.monotonic()
             delay = min((notice.expires - now for notice in self.active), default=None)
             if any(notice.animated and now - notice.born < 1.8 for notice in self.active):
                 delay = min(delay, .085)
@@ -428,6 +472,8 @@ async def run(surface):
                         for worker in done:
                             worker.result()
                     finally:
+                        if hasattr(session, "recording"):
+                            workers.append(session.recording)
                         await cancel(workers)
                 finally:
                     sock.unlink(missing_ok=True)

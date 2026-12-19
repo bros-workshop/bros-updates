@@ -1,0 +1,176 @@
+{
+ "name": "walk",
+ "_doc": "Relocation walk, revision 6. A weight shift out of the stand, a start step, a few long middle steps (about 20 px at 0.5 s) fitted to the distance, then two short closing steps (7 px, then 5 px) that decelerate into a parallel stop. Each swing foot lifts clear before it travels. One small knee give at the stop, then the head holds still. Every foot is solved against a world foothold, so planted feet cannot slide. Toe-off at the start of each swing, heel strike at the end. Authored positions: contact, down, passing, up. The head stays level.",
+ "base": "quarter",
+ "stage": "floor",
+ "duration": 0.32,
+ "steps": {
+  "stance": 6.75,
+  "first": 16.0,
+  "stride": 25.5,
+  "finish": [
+   9.3,
+   6.7
+  ],
+  "t_first": 0.46,
+  "t_mid": 0.5,
+  "t_finish": [
+   0.46,
+   0.48
+  ],
+  "start": 0.24,
+  "settle": 0.3,
+  "settle_dip": 1.3,
+  "stop_lean": 0.0,
+  "lift_lead": 0.2,
+  "lift": 5.5,
+  "arm": 15.0,
+  "toe_off": 30.0,
+  "heel": -18.0,
+  "rest": {
+   "root_y": 31.0,
+   "spine": 0.0,
+   "neck": 0.0,
+   "head": 0.0,
+   "turn": 0.62,
+   "arm_n": 4.0,
+   "arm_f": -17.0,
+   "elbow_n": 4.0,
+   "elbow_f": 20.0
+  },
+  "shift": {
+   "root_y": 30.0,
+   "spine": 5.0,
+   "neck": -1.0
+  },
+  "phases": [
+   [
+    0.0,
+    {
+     "root_y": 30.4,
+     "spine": 5.0,
+     "neck": 0.4,
+     "head": 0.0,
+     "turn": 0.62,
+     "arm_n": 0.0,
+     "arm_f": -8.0,
+     "elbow_n": 12.0,
+     "elbow_f": 18.0
+    }
+   ],
+   [
+    0.2,
+    {
+     "root_y": 29.5,
+     "spine": 5.5,
+     "neck": 1.0,
+     "head": 0.0,
+     "turn": 0.62,
+     "arm_n": 0.0,
+     "arm_f": -8.0,
+     "elbow_n": 12.0,
+     "elbow_f": 18.0
+    }
+   ],
+   [
+    0.5,
+    {
+     "root_y": 31.5,
+     "spine": 5.0,
+     "neck": -0.5,
+     "head": 0.0,
+     "turn": 0.62,
+     "arm_n": 0.0,
+     "arm_f": -8.0,
+     "elbow_n": 12.0,
+     "elbow_f": 18.0
+    }
+   ],
+   [
+    0.75,
+    {
+     "root_y": 31.7,
+     "spine": 4.5,
+     "neck": -0.6,
+     "head": 0.0,
+     "turn": 0.62,
+     "arm_n": 0.0,
+     "arm_f": -8.0,
+     "elbow_n": 12.0,
+     "elbow_f": 18.0
+    }
+   ],
+   [
+    1.0,
+    {
+     "root_y": 30.4,
+     "spine": 5.0,
+     "neck": 0.4,
+     "head": 0.0,
+     "turn": 0.62,
+     "arm_n": 0.0,
+     "arm_f": -8.0,
+     "elbow_n": 12.0,
+     "elbow_f": 18.0
+    }
+   ]
+  ]
+ },
+ "strip": [
+  0.0,
+  0.11,
+  0.22,
+  0.32,
+  0.42,
+  0.54,
+  0.66,
+  2.2,
+  3.74,
+  3.92,
+  4.1,
+  4.36
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "frame": 0.0,
+    "root_x": 0.0,
+    "root_y": 31.0,
+    "turn": 0.62,
+    "spine": 0,
+    "neck": 0,
+    "head": 0,
+    "arm_n": 4,
+    "elbow_n": 4,
+    "arm_f": -17,
+    "elbow_f": 20,
+    "leg_n": 2,
+    "knee_n": -4,
+    "leg_f": -3,
+    "knee_f": -4,
+    "grip_n": [
+     0,
+     0,
+     0
+    ],
+    "grip_f": [
+     0,
+     0,
+     0
+    ],
+    "thigh_n": 1.0,
+    "thigh_f": 1.0,
+    "foot_n": 0,
+    "foot_f": 0,
+    "torso_sq": 1.0,
+    "squash": 1.0,
+    "gaze_x": 0.2,
+    "gaze_y": 0.0,
+    "eyes": "open",
+    "lid": 0.0
+   }
+  }
+ ]
+}

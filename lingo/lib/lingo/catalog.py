@@ -1,6 +1,6 @@
 """The catalog: every `bro` command, idea, key, recipe and file, in one place.
 
-Sources (TOML, format in lingo/catalog/FORMAT.md), per component, first one found wins:
+Sources (TOML, format in lingo/catalog/FORMAT.md), one home per component (`bro lingo check` fails on both):
   <root>/<comp>/lingo.toml          owned by the component (once it adopts its entry)
   <root>/lingo/catalog/<comp>.toml  written by lingo until then
 plus lingo/catalog/hyprbro.toml (project-wide ideas, base-config keys, cross-component recipes).
@@ -31,7 +31,7 @@ def sources() -> list[Path]:
         out.append(cat / "hyprbro.toml")
     names = set()
     for p in cat.glob("*.toml"):
-        if p.stem != "hyprbro" and not p.stem.startswith("_"):
+        if p.stem not in ("hyprbro", "known-drift") and not p.stem.startswith("_"):
             names.add(p.stem)
     for d in root.iterdir() if root.is_dir() else []:
         if (d / "lingo.toml").is_file():
@@ -70,6 +70,11 @@ def _stamp(inputs):
     for path in (env.HERE / "catalog.py", env.HERE / "grammar.py",
                  env.HERE.parents[2] / "core/product-names.json", env.HERE.parents[2] / "core/lib/product_names.py"):
         parts.append(hashlib.sha256(_source_bytes(path)).hexdigest())
+    # A page migration also rebuilds the setting index. Use its stamp to invalidate
+    # cached help without scanning every component's Customize directory on each command.
+    index = env.LINGO / "catalog/setting-index.json"
+    if index.is_file():
+        parts.append(str(index.stat().st_mtime_ns))
     return "|".join(parts)
 
 
@@ -109,7 +114,9 @@ def _item(kind: str, raw: dict, comp: str, src: str) -> dict:
         chord = raw.get("chord")
         if not chord:
             raise CatalogError(f"{src}: a [[key]] without chord")
-        it["id"] = "key:" + chord_id(chord)
+        # Classic chords are stable help links. Later actions can inherit a
+        # retired chord (Super+T), so identify those by action instead.
+        it["id"] = "key:" + (raw["action"] if raw.get("since") else chord_id(chord))
         it.setdefault("title", chord)
     elif kind == "component":
         it["id"] = "component:" + comp
@@ -195,6 +202,17 @@ def compile_sources(paths: list[Path], previous=None, parsed=None, inputs=None) 
                     items.append(_item("phrase", phrase, comp, src))
         for t in d.get("tips", []):
             tips.append({"text": t, "comp": comp})
+    # Help, completion and coverage still consume ordinary setting records.
+    from . import setting_pages
+    for path, page in setting_pages.pages():
+        if page.get("contract") != 2:
+            continue
+        for opt in setting_pages.controls(page):
+            try:
+                row = setting_pages.declaration(page, opt)
+            except (KeyError, ValueError) as exc:
+                raise CatalogError(f"{path}: {exc}") from None
+            items.append(_item("setting", row, path.parent.parent.name, env.tilde(path)))
     return {"format": FORMAT, "items": items, "tips": tips, "files": files}
 
 

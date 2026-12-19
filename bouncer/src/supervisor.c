@@ -16,13 +16,15 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <systemd/sd-bus.h>
+#include <systemd/sd-daemon.h>
 #include <unistd.h>
 
 extern char **environ;
 
 struct sup {
     bool no_anim, plain, sleep, suspend, daemonize, verbose, recover;
-    bool safe;               // fell back to the built-in look once: every later locker too
+    bool owner, orphan, requested, retry, recovered;
+    char pam[64];            // pin the original PAM policy through all rendering fallbacks
     const char *style;
     int ready_fd;            // to the waiting parent (daemonize), -1 if none
     bool locked, ready, unlocked;
@@ -79,9 +81,18 @@ static int run_locker(struct sup *s, bool recover, bool plain, bool safe) {
     posix_spawn_file_actions_adddup2(&fa, p[1], 3);
     posix_spawnattr_t at;
     posix_spawnattr_init(&at);
-    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETPGROUP);  // keep terminal signals away from the locker
+    // A caller may ignore or block SIGALRM. Both locker watchdogs need
+    // the default action, including when running without a systemd unit.
+    sigset_t defaults, mask;
+    sigemptyset(&defaults);
+    sigaddset(&defaults, SIGALRM);
+    sigprocmask(SIG_SETMASK, NULL, &mask);
+    sigdelset(&mask, SIGALRM);
+    posix_spawnattr_setsigdefault(&at, &defaults);
+    posix_spawnattr_setsigmask(&at, &mask);
+    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
     posix_spawnattr_setpgroup(&at, 0);
-    char *argv[16];
+    char *argv[18];
     int n = 0;
     argv[n++] = "bouncer";
     argv[n++] = "locker";
@@ -91,6 +102,10 @@ static int run_locker(struct sup *s, bool recover, bool plain, bool safe) {
     if (plain || s->plain) argv[n++] = "--plain";
     if (recover) argv[n++] = "--recover";
     if (safe) argv[n++] = "--safe";
+    if (*s->pam) {
+        argv[n++] = "--locked-pam";
+        argv[n++] = s->pam;
+    }
     if (s->sleep) argv[n++] = "--sleep";
     if (s->verbose) argv[n++] = "--verbose";
     if (s->style && !plain) {
@@ -138,8 +153,11 @@ static int run_locker(struct sup *s, bool recover, bool plain, bool safe) {
         char *nl;
         while ((nl = strchr(buf, '\n'))) {
             *nl = 0;
-            if (!strcmp(buf, "locked")) s->locked = true;
+            if (!strncmp(buf, "pam ", 4) && strlen(buf + 4) < sizeof s->pam) strcpy(s->pam, buf + 4);
+            else if (!strcmp(buf, "locking")) s->requested = true;
+            else if (!strcmp(buf, "locked")) s->locked = true;
             else if (!strcmp(buf, "ready")) {
+                if (s->owner && !s->ready) sd_notify(0, "READY=1");
                 s->ready = true;
                 tell_parent(s, 'R');
                 if (s->suspend) {
@@ -168,7 +186,7 @@ static int run_locker(struct sup *s, bool recover, bool plain, bool safe) {
 }
 
 static int fallback_locker(void) {
-    const char *cands[][3] = {{"hyprlock", NULL, NULL}, {"swaylock", "-f", NULL}};
+    const char *cands[][3] = {{"hyprlock", NULL, NULL}, {"swaylock", NULL, NULL}};
     for (size_t i = 0; i < 2; i++) {
         if (!have(cands[i][0])) continue;
         LOGW("falling back to %s", cands[i][0]);
@@ -189,11 +207,67 @@ static void notify(const char *msg) {
     if (posix_spawnp(&pid, "notify-send", NULL, NULL, argv, environ) == 0) waitpid(pid, NULL, 0);
 }
 
+// A competing request can arrive before the first frame (or before the socket exists).
+// Only a static frame acknowledgment satisfies logind. A timeout is never readiness.
+static int existing_lock(bool sleep) {
+    if (!sleep) return EXIT_ALREADY;
+    double deadline = now_s() + 4.0;
+    char reply[64];
+    while (now_s() < deadline) {
+        if (!ctl_request("sleep", reply, sizeof reply, (int)((deadline - now_s()) * 1000)) &&
+            !strcmp(reply, "ready")) return 0;
+        usleep(50000);
+    }
+    return EXIT_FAIL;
+}
+
+// Transient and deliberately absent from the component's restartable service list.
+// The user manager owns both processes. No pipe, terminal or parent service must
+// survive for the lock to stay up. Type=notify makes -d wait for the first frame.
+// Abnormal death of the supervisor has its own small budget. Ordinary failures
+// (including exhaustion of the locker budget) must leave the unit stopped.
+static int request_unit(struct sup *s, int argc, char **argv) {
+    char path[PATH_MAX];
+    ssize_t n = readlink(self_exe(), path, sizeof path - 1);
+    if (n <= 0 || n >= (ssize_t)sizeof path - 1) return EXIT_FAIL;
+    path[n] = 0;
+    char *deleted = strstr(path, " (deleted)");
+    if (deleted && !deleted[10]) *deleted = 0;  // a watcher survived an atomic upgrade
+    char *cmd[40] = {
+        "systemd-run", "--user", "--quiet", "--collect", "--unit=hyprbro-lock.service",
+        "--service-type=notify", "--property=Restart=on-abnormal", "--property=RestartSec=200ms",
+        "--property=RestartForceExitStatus=SIGTERM SIGINT",
+        "--property=StartLimitIntervalSec=120s", "--property=StartLimitBurst=3",
+        "--property=TimeoutStartSec=infinity", "--expand-environment=no", NULL
+    };
+    int i = 0;
+    while (cmd[i]) i++;
+    if (!s->daemonize) cmd[i++] = "--wait";
+    if (getenv("WAYLAND_DISPLAY")) cmd[i++] = "--setenv=WAYLAND_DISPLAY";
+    if (getenv("HYPRLAND_INSTANCE_SIGNATURE")) cmd[i++] = "--setenv=HYPRLAND_INSTANCE_SIGNATURE";
+    cmd[i++] = "--";
+    cmd[i++] = path;
+    cmd[i++] = "lock";
+    cmd[i++] = "--owner";
+    if (argc - 2 >= (int)(sizeof cmd / sizeof cmd[0]) - i) return EXIT_USAGE;
+    for (int j = 2; j < argc; j++) cmd[i++] = argv[j];
+    cmd[i] = NULL;
+    pid_t pid;
+    int st;
+    if (posix_spawnp(&pid, cmd[0], NULL, NULL, cmd, environ)) return EXIT_FAIL;
+    while (waitpid(pid, &st, 0) < 0) if (errno != EINTR) return EXIT_FAIL;
+    int rc = WIFEXITED(st) ? WEXITSTATUS(st) : EXIT_FAIL;
+    return rc;
+}
+
 static int supervise(int argc, char **argv) {
     struct sup s = {.ready_fd = -1};
     for (int i = 2; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "--no-anim")) s.no_anim = true;
+        else if (!strcmp(a, "--owner")) s.owner = true;
+        else if (!strcmp(a, "--retry")) s.orphan = s.retry = s.daemonize = true;
+        else if (!strcmp(a, "--restore-if-locked")) s.orphan = s.daemonize = true;
         else if (!strcmp(a, "--recover")) s.recover = s.no_anim = true;  // take over a lock whose client died
         else if (!strcmp(a, "--plain")) s.plain = true;
         else if (!strcmp(a, "--sleep")) s.sleep = s.no_anim = s.daemonize = true;
@@ -205,6 +279,10 @@ static int supervise(int argc, char **argv) {
             char reply[64];
             if (ctl_request("status", reply, sizeof reply, 500) == 0) {
                 printf("%s\n", reply);
+                return 0;
+            }
+            if (session_locked()) {
+                puts("locked");
                 return 0;
             }
             printf("unlocked\n");
@@ -224,26 +302,42 @@ static int supervise(int argc, char **argv) {
         LOGE("cannot open %s: %s", lp, strerror(errno));
         return EXIT_FAIL;
     }
-    if (flock(lfd, LOCK_EX | LOCK_NB) < 0) {
-        close(lfd);
-        if (s.sleep) {
-            // A lock is up or starting: make sure it is on screen, static, with no desktop capture left,
-            // before we answer. A locker that just started may not listen yet: keep asking (within logind's
-            // 5 s delay budget) instead of declaring it ready.
-            char reply[64] = "";
-            int r = -1;
-            double deadline = now_s() + 4.0;
-            while (now_s() < deadline) {
-                r = ctl_request("sleep", reply, sizeof reply, (int)((deadline - now_s()) * 1000));
-                if (r == 0) break;
-                usleep(50 * 1000);
-            }
-            LOGI("sleep request to the running locker: %s", r == 0 ? reply : "no answer within 4 s");
-            return r == 0 ? 0 : EXIT_FAIL;
+    // A concurrent request or the installer's short probe might have
+    // opened the marker first. An owner must outwait those probes.
+    double deadline = now_s() + (s.owner ? 1.0 : 0.05);
+    while (flock(lfd, LOCK_EX | LOCK_NB) < 0) {
+        if (errno != EWOULDBLOCK && errno != EINTR) return EXIT_FAIL;
+        if (now_s() >= deadline) {
+            close(lfd);
+            return existing_lock(s.sleep);
         }
-        fprintf(stderr, "Already locked, bro.\n");
-        return EXIT_ALREADY;
+        usleep(10000);
     }
+    // A previous owner leaves its pid until authenticated unlock. Check the
+    // compositor too: an old marker alone (e.g. after logout) must never lock.
+    struct stat previous;
+    bool interrupted = (s.retry || (!fstat(lfd, &previous) && previous.st_size > 0)) && session_locked();
+    if (s.orphan && !interrupted) return EXIT_ALREADY;
+    if (interrupted && s.owner) s.suspend = false;
+    if (s.retry) s.plain = true;  // manual retry gets a fresh budget, without GPU effects
+    if (interrupted) {
+        char reply[64];
+        if (!ctl_request("ping", reply, sizeof reply, 300) && !strcmp(reply, "pong"))
+            return existing_lock(s.sleep);  // the old locker outlived its supervisor
+    }
+    if (interrupted && (s.owner || s.orphan)) s.recover = s.no_anim = true;
+    if (!s.owner && !is_test_build()) {
+        // The supervisor can run synchronously until unlock, so retain
+        // the descriptor, never its flock, during the service request.
+        if (flock(lfd, LOCK_UN)) return EXIT_FAIL;
+        int result = request_unit(&s, argc, argv);
+        if (!result || s.orphan || result == EXIT_USAGE) return result;
+        if (flock(lfd, LOCK_EX | LOCK_NB) < 0) return existing_lock(s.sleep);
+        if (session_locked()) return result;  // never renew an exhausted retry budget
+        LOGW("user service unavailable, supervising this lock directly");
+        s.recover = false;
+    }
+    if (s.owner) s.daemonize = false;
     if (s.daemonize) {
         int p[2];
         if (pipe2(p, O_CLOEXEC) < 0) return EXIT_FAIL;
@@ -256,7 +350,7 @@ static int supervise(int argc, char **argv) {
             struct pollfd pf = {p[0], POLLIN, 0};
             int r = poll(&pf, 1, s.sleep ? 4500 : 15000);
             if (r > 0 && read(p[0], &c, 1) == 1 && c == 'R') return 0;
-            if (r == 0) return 0;  // still locking but taking long: the lock request is out; caller may proceed
+            if (r == 0) return EXIT_FAIL;
             return c == 'A' ? EXIT_ALREADY : EXIT_FAIL;
         }
         close(p[0]);
@@ -275,40 +369,38 @@ static int supervise(int argc, char **argv) {
     int pn = snprintf(pidline, sizeof pidline, "%d\n", (int)getpid());
     if (ftruncate(lfd, 0) == 0) write_full(lfd, pidline, (size_t)pn);
 
-    // --recover: our flock is free, so no live Bouncer holds the lock; a dead client's lock is taken over
-    int rc = run_locker(&s, s.recover, false, false);
-    if (!s.locked && rc != EXIT_UNLOCKED && rc != EXIT_ALREADY && rc != EXIT_LOST && rc != EXIT_USAGE) {
-        // died before the lock was up (a config that crashed or hung it, a broken GPU): once more with the
-        // built-in look and plain rendering, before falling back to other lockers
-        LOGW("locker exited with %d before locking; retrying in safe mode (built-in look, plain rendering)", rc);
-        s.safe = true;
-        rc = run_locker(&s, s.recover, true, true);
-    }
-    int restarts = 0;
-    double window_start = now_s();
-    while (rc != EXIT_UNLOCKED && rc != EXIT_ALREADY && rc != EXIT_LOST && s.locked && !s.unlocked) {
-        // the locker died while the session is locked: the compositor keeps it locked; bring a new one in
-        if (now_s() - window_start > 120) {
-            window_start = now_s();
-            restarts = 0;
+    int rc = EXIT_FAIL;
+    double window = now_s();
+    for (int failures = 0; ; failures++) {
+        bool recover = s.recover || s.requested || s.locked;
+        // First crash: preserve the scene. Second: no GPU. Third: no scene
+        // configuration either. The same helper and PAM service check every password.
+        if (recover) s.recovered = true;
+        bool safe = failures >= 3 || (failures && !recover);
+        rc = run_locker(&s, recover, safe || failures >= 2, safe);
+        if (s.unlocked || rc == EXIT_USAGE || (rc == EXIT_ALREADY && !recover)) break;
+        if (rc == EXIT_ALREADY) LOGW("the compositor refused lock recovery");
+        if (rc == EXIT_LOST && !session_locked()) break;
+        if (now_s() - window > 120) {
+            window = now_s();
+            failures = 0;
         }
-        if (++restarts > 5) {
-            LOGE("locker keeps crashing; the session stays locked. Recover from a TTY: "
-                 "`bro lock --recover-help` or `hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'`");
+        if (!s.requested && !s.locked && !s.recover) {
+            if (failures) {
+                tell_parent(&s, 'F');
+                if (fallback_locker() != EXIT_UNLOCKED)
+                    notify("BrOS couldn't lock the screen. Please sign out before stepping away.");
+                return EXIT_FAIL;
+            }
+            LOGW("retrying in safe mode after startup failure %d", rc);
+        }
+        if (failures >= 4) {
+            LOGE("lock screen stopped repeatedly. The session stays locked. Retry with bro lock --recover -d");
             tell_parent(&s, 'F');
             return 4;
         }
-        LOGW("locker exited with %d while locked: restarting it (%d/5)", rc, restarts);
-        usleep(restarts == 1 ? 20 * 1000 : 250 * 1000);  // first retry at once; then back off a little
-        if (restarts > 1) s.safe = true;  // from the 2nd restart (and once used): no user config
-        rc = run_locker(&s, true, restarts > 2 || s.safe, s.safe);
-    }
-    if (rc == EXIT_INIT || (!s.locked && rc != EXIT_UNLOCKED && rc != EXIT_ALREADY)) {
-        LOGE("could not lock with bouncer (exit %d)", rc);
-        tell_parent(&s, 'F');
-        int f = fallback_locker();
-        if (f != EXIT_UNLOCKED) notify("Couldn't lock the screen! Check ~/.local/state/hyprbro/bouncer/bouncer.log");
-        return f == EXIT_UNLOCKED ? 0 : EXIT_FAIL;
+        LOGW("locker exited with %d; retry %d/4", rc, failures + 1);
+        usleep(failures ? 200000 : 20000);
     }
     if (rc == EXIT_ALREADY) {
         tell_parent(&s, 'A');
@@ -316,8 +408,18 @@ static int supervise(int argc, char **argv) {
         return EXIT_ALREADY;
     }
     tell_parent(&s, s.unlocked ? 'R' : 'F');
-    if (ftruncate(lfd, 0) < 0) {}
-    return rc == EXIT_UNLOCKED ? 0 : rc;
+    if (s.unlocked && ftruncate(lfd, 0) < 0) LOGW("could not clear lock marker");
+    close(lfd);
+    if (s.unlocked && s.recovered && have("notify-send")) {
+        // Only this owner sees the authenticated unlock record, regardless
+        // of how many times its child had to be replaced.
+        char *notice[] = {"notify-send", "-a", "BrOS", "-h", "boolean:suppress-sound:true",
+                          "BrOS brought your lock screen back",
+                          "Your screen stayed locked and your apps stayed open.", NULL};
+        pid_t pid;
+        if (!posix_spawnp(&pid, notice[0], NULL, NULL, notice, environ)) waitpid(pid, NULL, 0);
+    }
+    return s.unlocked ? EXIT_UNLOCKED : (rc ? rc : EXIT_FAIL);
 }
 
 int supervisor_main(int argc, char **argv) {

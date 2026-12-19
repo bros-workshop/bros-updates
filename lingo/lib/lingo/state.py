@@ -1,7 +1,7 @@
 """Read-only view of HyprBro's state for why/sup/oops/rig/prompt. Never writes, never asks Hyprland to change.
 
 Only plain files are read (deck.json, send.json, the bail marker, loader.json, the registry, holds, rig.json,
-gains.json). `live_binds()` is the one optional live query (`hyprctl binds -j`, read-only), skipped when
+gains.json). Live binds and registry slots are read-only, skipped when
 HYPRBRO_NO_LIVE=1 or no Hyprland runs.
 """
 import json
@@ -201,6 +201,35 @@ def hypr_sig() -> str | None:
         except (OSError, ValueError, IndexError):
             continue
     return best
+
+
+def live_shortcuts() -> list[dict] | None:
+    """Read stable slots. Don't put commands, file names or arguments from the registry in help."""
+    sig = hypr_sig()
+    if not sig:
+        return None
+    try:
+        result = subprocess.run(
+            ["hyprctl", "--instance", sig, "repl", "return HyprShortcuts and HyprShortcuts.dump() or ''"],
+            capture_output=True, text=True, timeout=2)
+        doc = json.loads(result.stdout) if result.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    if not isinstance(doc, dict) or not isinstance(doc.get("binds"), list):
+        return None
+    rows = []
+    for b in doc["binds"]:
+        if not isinstance(b, dict) or b.get("submap") or bool(b.get("slot")) != bool(b.get("action_id")):
+            continue
+        row = {k: b.get(k, "") for k in ("slot", "action_id", "original", "effective")}
+        if not all(isinstance(v, str) and len(v) <= 160 and v.isprintable() for v in row.values()):
+            continue
+        if not isinstance(b.get("live"), bool):
+            continue
+        row["live"] = bool(b["live"] and not b.get("disabled") and row["effective"].strip())
+        if row["slot"] or row["live"]:
+            rows.append(row)
+    return rows if any(r["slot"] for r in rows) else None
 
 
 def live_binds() -> list[dict] | None:

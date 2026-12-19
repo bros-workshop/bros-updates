@@ -103,7 +103,7 @@ def overview(cat, p) -> list[str]:
             label = c.get("title", c["comp"])
             if mv:
                 move = env.products.command("bro " + mv["path"])
-                mtxt = p.accent(move if mv["path"] == "bruddy" else term.truncate(move, mw - 1))
+                mtxt = p.accent(move if mv["path"] == env.products.PET_COMMAND else term.truncate(move, mw - 1))
                 mlen = swidth(move)
             elif c.get("status") == "building":
                 mtxt, mlen = p.dim("soon"), 4
@@ -228,9 +228,9 @@ def render_item(cat, it, p, others=None) -> list[str]:
         if it.get("body"):
             blank()
             para(it["body"])
-        live = state.live_binds()
-        if live is not None and "finger" not in it["chord"] and not any(x in it["chord"] for x in ("…", "/", "Arrows", "Drag")):
-            bound = _bound(live, it["chord"])
+        live = None if "live" in it else state.live_binds()
+        if "live" in it or (live is not None and "finger" not in it["chord"] and not any(x in it["chord"] for x in ("…", "/", "?", "Arrows", "Drag"))):
+            bound = it["live"] if "live" in it else _bound(live, it["chord"])
             blank()
             lines.append((p.good(p.i("ok") + " bound in this session") if bound else
                           p.warn(p.i("warn") + " not bound in this session")) +
@@ -287,7 +287,7 @@ def render_item(cat, it, p, others=None) -> list[str]:
                 for x in wl[1:]:
                     lines.append(" " * (3 + lw) + x)
     elif kind == "setting":
-        title = it["key"]
+        title = it.get("title") or it["key"]
         para(it.get("body") or it.get("summary") or "")
         from . import setting_catalog as sc
         areas = sc.load()["areas"]
@@ -297,10 +297,13 @@ def render_item(cat, it, p, others=None) -> list[str]:
             row = next((r for r in area["keys"].values() if r["full_key"] == it["key"]), None)
             if row and "set" in row["canonical"]:
                 sub("set this with")
+                if it.get("example"):
+                    lines.append(p.accent(it["example"]))
+                    break
                 form = row["canonical"]["set"]
                 options = form.get("values", {})
                 example = next(iter(options.values()), form["argv"])
-                if name == "bruddy" or it["key"].startswith("boombox.bruddy-"):
+                if name == env.products.PET_COMMAND or it["key"].startswith("boombox.bruddy-"):
                     title = env.products.command("bro set " + name + " " + row["key"]).removeprefix("bro set ")
                 lines.append(p.accent(env.products.command("bro " + " ".join(example).replace("{value}", "<value>"))))
                 break
@@ -387,7 +390,12 @@ def explain(cat, words: list[str], p, as_json=False) -> tuple[list[str], int]:
         from .settings import help_lines
         return help_lines(query), 0
     from . import setting_catalog as sc
-    exact = cat.get("setting:" + " ".join(query).removeprefix("setting:"))
+    subject = " ".join(query).removeprefix("setting:")
+    exact = cat.get("setting:" + subject)
+    if not exact and subject:
+        titled = [row for row in cat.of_kind("setting") if row.get("title", "").casefold() == subject.casefold()]
+        if len(titled) == 1:
+            exact = titled[0]
     if exact:
         return ([json.dumps(exact, indent=2, ensure_ascii=False)] if as_json else render_item(cat, exact, p)), 0
     if len(query) > 2 and (form := sc.shortest(query)) and not as_json:
@@ -404,9 +412,17 @@ def explain(cat, words: list[str], p, as_json=False) -> tuple[list[str], int]:
         kinds = {"place"}
         q = q[6:]
     # A bare name asks about the character. An explicit command still names the old move.
-    if kinds is None and q.casefold() in env.products.spellings(env.products.TUTORIAL_GUIDE):
-        if guide := cat.get("concept:lil-bro"):
-            return ([json.dumps(guide, indent=2, ensure_ascii=False)] if as_json else render_item(cat, guide, p)), 0
+    who = {**dict.fromkeys(env.products.spellings(env.products.TUTORIAL_GUIDE), "concept:lil-bro"),
+           **dict.fromkeys(env.products.PET_SPELLINGS, "component:bruddy")}.get(q.casefold(), "")
+    if kinds is None and (character := cat.get(who)):
+        return ([json.dumps(character, indent=2, ensure_ascii=False)] if as_json else render_item(cat, character, p)), 0
+    from .keys import exact_key
+    explicit = exact_key(cat, q) if kinds is None else None
+    if explicit is not None:
+        if not explicit:
+            return [p.dim("No matching shortcut in this list. Try ") + p.accent("bro keys --all") + "."], 1
+        best = explicit[0]
+        return ([json.dumps(best, indent=2, ensure_ascii=False)] if as_json else render_item(cat, best, p)), 0
     hits = cat.search(q, kinds=kinds, limit=8, include_hidden=True)
     if not hits or hits[0][0] < 200:
         return not_found(cat, q, p), 1
@@ -511,7 +527,8 @@ def _help(cat, path, p):
 
 
 def cli_what(argv) -> int:
-    cat = catalog.load()
+    from .keys import session_catalog
+    cat = session_catalog(catalog.load())
     p = term.Paint()
     words, as_json, lst = [], False, None
     i = 0

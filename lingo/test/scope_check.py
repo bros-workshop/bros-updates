@@ -166,6 +166,21 @@ def main():
         assert [" ".join(m.argv) for m in found] == ["deck unset --deck golden-era cursor.lean"], found
         assert {key for key, _ in values.person_settings()} >= {"cursor.lean", "fit.font_ui", "fit.icons"}
 
+        # T9 `deck set --all KEY VALUE` and `deck set KEY VALUE --all` are one move and show as one; without the
+        # flag it saves for one deck, so it must not show as the every-deck setting.
+        for words in (("set", "fit.icon_style", "glass"), ("set", "cursor.displaylink_cap", "false"), ("unset", "fit.colors")):
+            before, after = (setting_catalog.shortest(("deck", words[0], *form))
+                             for form in (("--all", *words[1:]), (*words[1:], "--all")))
+            assert before and before == after, (words, before, after)
+            assert setting_catalog.shortest(("deck", *words)) != after, words
+
+        # T10 with "keep my wallpaper on every deck", the wallpaper and bar color sentences save there too.
+        reset_world()
+        bro("wallpaper", "follow-deck", "off")
+        bro("make", "wallpapers", "infinite")
+        bro("make", "the", "bar", "match", "the", "deck")
+        assert anywhere("wallpapers.mode") == ["all"] and anywhere("noctalia.palette") == ["all"], overrides()
+
         # T7 regenerating the catalog and running the check never touch a person's overrides.
         write_overrides({"version": 1, "all": {"cursor": {"lean": 3}}, "decks": {"golden-era": {"cursor": {"lean": 10}}}})
         stored = overrides_path.read_bytes()

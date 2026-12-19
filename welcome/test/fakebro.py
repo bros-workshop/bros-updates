@@ -157,18 +157,14 @@ def main(argv):
         bb = s.setdefault("boombox", {"pack": "off", "volume": 20, "events": dict.fromkeys(("kickflip", "window-close", "window-open", "workspace", "usb-in", "usb-out"), "off")})
         sub = argv[1] if len(argv) > 1 else ""
         if sub == "list":
-            out = []
-            for name in ("glass", "arcade", "crt", "skate", "off"):
-                img = ROOT / "boombox" / ("customize/off.png" if name == "off" else f"packs/{name}/preview.png")
-                out.append({"value": name, "label": name.capitalize(), "description": name, "current": bb["pack"] == name,
-                            "pick": name == "glass", "image": str(img)})
-            print(json.dumps(out))
+            # Read the owner's current packs and per-event choices without playing sound.
+            return real(argv)
         elif sub == "get":
             k = argv[2] if len(argv) > 2 else ""
             default = "on"
             if k.startswith("custom-"):
                 default = ""
-            elif k.startswith("sound-"):
+            elif k.startswith("sound-") or k in ("welcome_chime", "login_chime"):
                 default = "pack"
             print(bb.get(k, bb["events"].get(k, default)) if k else json.dumps(bb))
         elif sub == "set" and len(argv) > 3:

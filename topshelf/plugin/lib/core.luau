@@ -76,6 +76,29 @@ function M.segmentColors(pal, n, mode)
   return out
 end
 
+-- A tilted strip clipped at the row edges gives full steps the Deck's
+-- exact color. The hollow mask follows that same 30:96 slope and keeps
+-- the center transparent. Mid-gray avoids the shell inverting dark tints.
+function M.slashes(value, colors, width, height)
+  local lit = math.clamp(math.round((value or 0) * 5), 0, 5)
+  local kids = {}
+  local pitch = width / 5
+  local angle = math.atan(pitch * 30 / 96 / height)
+  for i = 1, 5 do
+    local color = colors[1 + math.round((i - 1) * (#colors - 1) / 4)]
+    if i <= lit then
+      kids[i] = ui.row({ width = pitch, height = height, justify = "center", align = "center" }, {
+        ui.box({ width = pitch * 66 / 96 * math.cos(angle), height = height, scaleY = 3,
+          rotation = math.deg(angle), radius = 0, softness = 0, fill = color }),
+      })
+    else
+      kids[i] = ui.image({ path = "assets/skins/slash-empty.svg", appIconTint = color, fit = "stretch",
+        width = pitch, height = height, opacity = if value == nil then 0.45 else 1 })
+    end
+  end
+  return ui.row({ height = height, clip = true, gap = 0, align = "center" }, kids)
+end
+
 -- ------------------------------------------------------------------------------------------ LED bar
 -- value/peak in 0..1 (peak may be nil). Quantized: the tree only changes when a segment flips,
 -- so most ticks are no-ops for the renderer.

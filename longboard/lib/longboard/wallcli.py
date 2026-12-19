@@ -21,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import deck as deckmod, env, library, noctalia, store
+from . import deck as deckmod, env, library, noctalia, store, wall_history
 
 STAR = "★"
 MODES = {"one": "single", "single": "single", "one-picture": "single", "picture": "single",
@@ -41,6 +41,28 @@ def undo_file() -> Path:
     return env.state_dir() / "longboard" / "wallpaper-undo.json"
 
 
+def _history() -> dict:
+    try:
+        result = json.loads(undo_file().read_text())
+        if isinstance(result, dict) and isinstance(result.get("records", {}), dict):
+            return result
+    except (FileNotFoundError, ValueError):
+        pass
+    return {}
+
+
+def _save_history(history: dict):
+    env.atomic_write(undo_file(), json.dumps(history, allow_nan=False) + "\n", mode=0o600)
+
+
+def _save_preferences(kind, before, current):
+    old = wall_history.snapshot(kind, None, {}, before)
+    new = wall_history.snapshot(kind, None, {}, current)
+    history = wall_history.remember(_history(), old, new, kind)
+    _save_history(history)
+    library.save_cfg(current)
+
+
 def _cur() -> str:
     cur = library.current_deck()
     if not cur:
@@ -49,26 +71,39 @@ def _cur() -> str:
 
 
 # --------------------------------------------------------------------------------------------- applying
-def save_and_apply(ov: dict, before: dict, why: str, fast: bool = True, undo: bool = True) -> int:
+def save_and_apply(ov: dict, before: dict, why: str, fast: bool = True, *,
+                   kind="picture", continuing=False, preferences=None) -> int:
     """Write the overrides (lint every deck they touch first), remember the undo point, re-apply the current deck.
     Fast path: a single picture replacing a single picture only needs LongBoard's own hook (Noctalia + the
     resolved deck every component reads); anything that changes the set re-rides the deck (Kickflip re-reads it)."""
     from . import cli
     cur = _cur()
-    deckmod.write_overrides(ov)
-    for n in ([cur] if not ov.get("all") else [e["name"] for e in deckmod.all_decks()]):
+    shared = ov.get("all") != before.get("all")
+    for n in ([e["name"] for e in deckmod.all_decks()] if shared else [cur]):
         try:
-            errors, _w = deckmod.lint_resolved(deckmod.resolve(n))
+            errors, _w = deckmod.lint_resolved(deckmod.resolve(n, overrides=ov))
         except deckmod.DeckError as e:
             errors = [str(e)]
         if errors:
-            deckmod.write_overrides(before)
             for e in errors:
                 warn(f"error ({n}): {e}")
             warn("nothing changed")
             return 2
-    if undo:
-        env.atomic_write(undo_file(), json.dumps({"overrides": before, "why": why, "at": time.time()}) + "\n")
+    cfg = library.load_cfg()
+    if why != "undo":
+        old = wall_history.snapshot(kind, cur, before, cfg)
+        new = wall_history.snapshot(kind, cur, ov, cfg if preferences is None else preferences)
+        history = wall_history.remember(_history(), old, new, why, continuing=continuing)
+        _save_history(history)
+    if ov != before:
+        deckmod.write_overrides(ov)
+    if preferences is not None and preferences != cfg:
+        try:
+            library.save_cfg(preferences)
+        except OSError:
+            if ov != before:
+                deckmod.write_overrides(before)
+            raise
     old_mode = library.showing().get("mode", "single")
     d = deckmod.resolve(cur)
     new_mode = (d.get("wallpapers") or {}).get("mode", "single")
@@ -200,7 +235,7 @@ def cmd_try(a) -> int:
     session = preview_active()
     if not session:
         say(f"   {noctalia.hold_colors()}")
-    rc = save_and_apply(ov, before, "try", fast=not mode, undo=not session)
+    rc = save_and_apply(ov, before, "try", fast=not mode, continuing=session)
     if rc == 0:
         say(f"trying {label} — bro wallpaper keep / undo")
     elif not preview_active():
@@ -229,7 +264,9 @@ def cmd_keep(a) -> int:
         say("nothing to keep: no preview running")
         return 0
     noctalia.release_colors()
-    undo_file().unlink(missing_ok=True)
+    history = _history()
+    history["why"] = "kept"
+    _save_history(history)
     from . import cli
     rc = cli.run_hooks(env.deck_file(), only=["longboard"])     # the colors follow the picture again
     say("kept")
@@ -237,15 +274,35 @@ def cmd_keep(a) -> int:
 
 
 def cmd_undo(a) -> int:
+    history = _history()
+    wanted = getattr(a, "previous", None)
+    before = deckmod.read_overrides()
+    cfg = library.load_cfg()
+    name = library.current_deck()
     try:
-        u = json.loads(undo_file().read_text())
-    except (OSError, ValueError):
-        warn("nothing to undo")
-        return 1
-    noctalia.release_colors()
-    undo_file().unlink(missing_ok=True)
-    rc = save_and_apply(u["overrides"], deckmod.read_overrides(), "undo", undo=False)
+        if not wanted and "overrides" in history:
+            # A preview started before upgrade has a whole-file backup.
+            # Extract only its wallpaper fields, never unrelated settings.
+            why = history.get("why")
+            kind = {"mode": "mode", "reset wallpapers.mode": "mode",
+                    "colors": "colors", "reset noctalia.palette": "colors"}.get(why, "picture")
+            old = wall_history.snapshot(kind, name, history["overrides"], cfg)
+            history = wall_history.remember({}, old, wall_history.snapshot(kind, name, before, cfg), why)
+        key, ov, preferences = wall_history.restore(history, wanted, name, before, cfg)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise deckmod.DeckError("Could not read the saved wallpaper change.") from exc
+    if history["records"][key]["before"]["kind"] == "folders" or not name:
+        library.save_cfg(preferences)
+        rc = 0
+    else:
+        noctalia.release_colors()
+        rc = save_and_apply(ov, before, "undo", preferences=preferences)
     if rc == 0:
+        del history["records"][key]
+        if history.get("last") == key:
+            history.pop("last", None)
+            history.pop("why", None)
+        _save_history(history)
         say("back to what you had")
     return rc
 
@@ -267,7 +324,8 @@ def reset_preference(key: str) -> int:
         return 0
     if not overrides["decks"].get(current):
         overrides["decks"].pop(current, None)
-    return save_and_apply(overrides, before, f"reset {key}", fast=False)
+    return save_and_apply(overrides, before, f"reset {key}", fast=False,
+                          kind="mode" if key == "wallpapers.mode" else "colors")
 
 
 def cmd_mode(a) -> int:
@@ -280,14 +338,15 @@ def cmd_mode(a) -> int:
     cur = _cur()
     before = deckmod.read_overrides()
     ov = library.mode_overrides(copy.deepcopy(before), mode, cur, library.follow_deck())
-    rc = save_and_apply(ov, before, "mode", fast=False)
+    rc = save_and_apply(ov, before, "mode", fast=False, kind="mode")
     if rc == 0:
         say(f"wallpapers: {dict(single='one picture', continuation='infinite', variants='variations')[mode]}")
     return rc
 
 
 def cmd_add(a) -> int:
-    c = library.load_cfg()
+    prior = library.load_cfg()
+    c = copy.deepcopy(prior)
     fl = library.registered_folders(c)
     rc = 0
     for raw in a.path:
@@ -311,13 +370,15 @@ def cmd_add(a) -> int:
             warn(f"{raw}: not a folder or a picture")
             rc = 2
     c["folders"] = fl
-    library.save_cfg(c)
+    if not rc:
+        _save_preferences("folders", prior, c)
     store.flush()
     return rc
 
 
 def cmd_remove(a) -> int:
-    c = library.load_cfg()
+    prior = library.load_cfg()
+    c = copy.deepcopy(prior)
     fl = library.registered_folders(c)
     for raw in a.path:
         path = os.path.abspath(library.expand(raw))
@@ -331,8 +392,9 @@ def cmd_remove(a) -> int:
             say(f"removed {t} (the file is untouched)")
         else:
             warn(f"{t}: not in your folders (bro wallpaper folders)")
+            return 2
     c["folders"] = fl
-    library.save_cfg(c)
+    _save_preferences("folders", prior, c)
     return 0
 
 
@@ -375,7 +437,7 @@ def cmd_colors(a) -> int:
     ov = copy.deepcopy(before)
     layer = ov["decks"].setdefault(cur, {}) if library.follow_deck() else ov["all"]
     layer.setdefault("noctalia", {})["palette"] = v
-    rc = save_and_apply(ov, before, "colors")
+    rc = save_and_apply(ov, before, "colors", kind="colors")
     if rc == 0:
         say("bar colors: " + {"wallpaper": "from the picture", "deck": "the deck's own palette",
                               "builtin": "Noctalia's built-in palette", "keep": "leave the current palette"}[v])
@@ -386,21 +448,32 @@ def cmd_follow(a) -> int:
     on = a.state in ("on", "yes", "true")
     c = library.load_cfg()
     was = library.follow_deck(c)
-    c["follow_deck"] = on
-    library.save_cfg(c)
-    if was != on:
+    before = deckmod.read_overrides()
+    ov = copy.deepcopy(before)
+    if a.state == "default":
+        on = True
+        c.pop("follow_deck", None)
+    else:
+        c["follow_deck"] = on
+    cur = library.current_deck()
+    if cur and was != on:
         # move the current pick to where picks now live, so what you see doesn't change
-        cur = library.current_deck()
-        ov = deckmod.read_overrides()
-        before = copy.deepcopy(ov)
         src, dst = (ov["all"], ov["decks"].setdefault(cur, {})) if on else (ov["decks"].get(cur, {}), ov["all"])
-        for k in ("wallpaper", "wallpapers"):
-            if k in src:
-                dst[k] = src.pop(k)
+        for k in wall_history.PICTURE:
+            try:
+                value = deckmod.get_path(src, k)
+            except KeyError:
+                continue
+            deckmod.set_path(dst, k, value)
+            deckmod.unset_path(src, k)
         if cur and cur in ov["decks"] and not ov["decks"][cur]:
             ov["decks"].pop(cur)
-        if ov != before:
-            deckmod.write_overrides(ov)
+    if cur:
+        rc = save_and_apply(ov, before, "follow", kind="follow", preferences=c)
+        if rc:
+            return rc
+    else:
+        _save_preferences("follow", library.load_cfg(), c)
     say("follow-deck on: each deck brings its own art; your pick stays with the deck you made it on" if on else
         "follow-deck off: your pick goes with you to every deck")
     return 0
@@ -541,6 +614,7 @@ def build_parser():
     s = sp.add_parser("keep", help="keep the previewed picture (the colors follow it)")
     s.set_defaults(fn=cmd_keep)
     s = sp.add_parser("undo", help="back to what you had before the last set/try")
+    s.add_argument("--previous", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_undo)
     s = sp.add_parser("next", help="the next picture (This deck, BrOS collection, Yours)")
     s.set_defaults(fn=cmd_next)
@@ -561,7 +635,7 @@ def build_parser():
     s.add_argument("source")
     s.set_defaults(fn=cmd_colors)
     s = sp.add_parser("follow-deck", help="on: each deck brings its own art · off: your pick goes with you")
-    s.add_argument("state", choices=("on", "off"))
+    s.add_argument("state", choices=("on", "off", "default"))
     s.set_defaults(fn=cmd_follow)
     s = sp.add_parser("choices", help=argparse.SUPPRESS)
     s.add_argument("key", choices=("mode", "colors", "follow-deck", "preview", "continuation", "variants", "folders"))
@@ -586,12 +660,14 @@ def main(argv=None) -> int:
     if a.cmd in WRITERS:
         env.require_sane_env("bro wallpaper")
     try:
+        if a.cmd in WRITERS and a.cmd not in ("keep", "refresh"):
+            library.load_cfg(strict=True)
         return a.fn(a)
-    except deckmod.DeckError as e:
-        warn(str(e))
-        return 2
     except BrokenPipeError:
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         return 0
+    except (deckmod.DeckError, OSError) as e:
+        warn(str(e))
+        return 2
     except KeyboardInterrupt:
         return 130

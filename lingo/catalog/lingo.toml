@@ -400,7 +400,7 @@ flags = [
     { name = "--theme", arg = "THEME", summary = "phrasebook: only this theme" },
 ]
 see = ["concept:sentences", "bro what"]
-validate = { kind = "source", files = ["lingo/bin/bro-say", "lingo/lib/lingo/say.py"], subs = "none", ignore = [] }
+validate = { kind = "source", files = ["lingo/bin/bro-say", "lingo/lib/lingo/say.py"], subs = "none", ignore = ["--check-windows"] }
 
 [[command]]
 path = "battery"
@@ -591,10 +591,11 @@ see = ["bro say"]
 # ------------------------------------------------------------------------------------------- keys
 [[key]]
 chord = "SUPER + ALT + Return"
-title = "HyprBro terminal"
-summary = "the glassy HyprBro terminal (bro term)"
+action = "apps.terminal_plain"
+title = "Plain terminal"
+summary = "open the plain terminal"
 group = "apps"
-names = ["bro term", "bro terminal"]
+names = ["regular terminal", "plain terminal"]
 see = ["bro term"]
 
 [[key]]

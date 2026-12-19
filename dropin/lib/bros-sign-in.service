@@ -1,0 +1,22 @@
+# BrOS startup sign-in check
+[Unit]
+Description=Check that BrOS reached sign-in
+After=display-manager.service systemd-logind.service systemd-user-sessions.service
+ConditionFileIsExecutable=/usr/bin/sddm
+ConditionPathExists=/usr/lib/hyprbro/sign-in/signin_check.py
+ConditionKernelCommandLine=!bros.no-sign-in-retry
+
+[Service]
+Type=exec
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -IB /usr/lib/hyprbro/sign-in/signin_check.py
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=graphical.target

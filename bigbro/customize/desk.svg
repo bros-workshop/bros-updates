@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="0 0 480 270" role="img" aria-label="Workspace 1 on a laptop and workspace 2 on the desk monitor, with the desk speakers checked">
+  <defs>
+    <linearGradient id="night" x2=".88" y2="1">
+      <stop stop-color="#284359"/><stop offset="1" stop-color="#0a1021"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#35637c"/><stop offset="1" stop-color="#142c44"/>
+    </linearGradient>
+    <linearGradient id="sunset" x2=".32" y2="1">
+      <stop stop-color="#58375a"/><stop offset="1" stop-color="#f4a67f"/>
+    </linearGradient>
+    <linearGradient id="metal" x2="0" y2="1">
+      <stop stop-color="#9bb4c3"/><stop offset="1" stop-color="#465d72"/>
+    </linearGradient>
+    <g id="yes">
+      <circle r="11" fill="#102d35" stroke="#6de6b8" stroke-width="2"/>
+      <path d="m-5 0 3.5 4 7-8" fill="none" stroke="#9af5c8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="box">
+      <rect width="34" height="65" rx="6" fill="#10202e" stroke="#668196" stroke-width="1.6"/>
+      <circle cx="17" cy="17" r="7" fill="#2f4559"/>
+      <circle cx="17" cy="43" r="12" fill="#26384c" stroke="#537082"/>
+      <circle cx="17" cy="43" r="5" fill="#121e30"/>
+    </g>
+  </defs>
+  <path fill="url(#night)" d="M0 0H480V270H0Z"/>
+  <ellipse cx="238" cy="224" rx="221" ry="14" fill="#080e1c" opacity=".7"/>
+  <path fill="url(#metal)" d="M281 165h28v41l33 6v5h-94v-5l33-6z"/>
+  <rect x="181" y="37" width="226" height="141" rx="11" fill="#0a1320" stroke="#9fb2c3" stroke-width="2"/>
+  <rect x="189" y="45" width="210" height="119" rx="5" fill="url(#sunset)"/>
+  <circle cx="343" cy="94" r="26" fill="#ffdb90"/>
+  <path fill="#865072" d="M189 119q40-34 87-10t123-7v62H189Z"/>
+  <path fill="#352c52" d="M189 135q71 21 123-2t87-9v40H189Z"/>
+  <use href="#box" x="419" y="153"/>
+  <use href="#box" x="208" y="153"/>
+  <rect x="36" y="111" width="149" height="101" rx="9" fill="#0c1524" stroke="#8ba4ba" stroke-width="2"/>
+  <rect x="43" y="118" width="135" height="84" rx="4" fill="url(#water)"/>
+  <path d="M43 184q41-37 79-15t56-12v45H43Z" fill="#184253"/>
+  <path d="M43 175q31-8 65 10t70-8v25H43Z" fill="#13283f"/>
+  <path fill="url(#metal)" d="M20 210h182l-8 10H29Z"/>
+  <path fill="#c8d7df" d="M20 210h182v3H20Z"/>
+  <g fill="#fcf7eb" font-family="sans-serif" font-size="34" font-weight="600" text-anchor="middle">
+    <text x="110" y="171">1</text><text x="294" y="116">2</text>
+  </g>
+  <use href="#yes" x="167" y="128"/><use href="#yes" x="389" y="56"/><use href="#yes" x="449" y="151"/>
+</svg>

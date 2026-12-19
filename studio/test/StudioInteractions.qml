@@ -93,11 +93,13 @@ Item {
     }
 
     Timer {
-        interval: 150
+        // Exercise the first frame after the owner finishes rereading both
+        // displays. Waiting for a second layout pass used to hide a wrong hit.
+        interval: fixture.step === 32 ? 8 : 150
         running: true
         repeat: true
         onTriggered: {
-            if (++fixture.ticks > 32) {
+            if (++fixture.ticks > (fixture.step === 32 ? 600 : 32)) {
                 fixture.fail(JSON.stringify({page:studio.page.id, value:studio.choice.value, saved:studio.option.current,
                     spin:!!studio.spin, history:studio.history, operations:fixture.operations, errors:studio.errors}))
                 return
@@ -206,7 +208,8 @@ Item {
             case 19: {
                 const i = step - 15
                 if (i && studio.option.current?.gpu !== "deck") return
-                const label = ["GPU · Default", "CPU · Default", "CPU · deck", "CPU · heat", "CPU · accent"][i]
+                const meter = studio.option.entries.find(e => e.value === (i ? "cpu" : "gpu"))
+                const label = meter.label + " · " + ["Default", "Default", "deck", "heat", "accent"][i]
                 if (click(button(stage, label))) advance()
                 break
             }
@@ -275,13 +278,21 @@ Item {
                 if (studio.option.current?.["DP-1.2"]?.background !== "prism") return
                 if (click(button(stage, "Inherit"))) advance()
                 break
-            case 32:
+            case 32: {
                 if (studio.option.source !== "now" || studio.page.facts_pending) return
                 if (studio.option.current?.["DP-1.2"]?.background !== undefined) return
                 if (studio.option.current?.["DP-1.2"]?.ambient !== "mirror" ||
                     studio.option.current?.["eDP-1"]?.ambient !== "off") return fail("field reset lost a sibling")
-                if (click(button(stage, "eDP-1"))) advance()
+                const laptop = button(stage, "eDP-1")
+                const external = button(stage, "DP-1.2")
+                if (!laptop?.enabled || !external?.enabled) return
+                const center = laptop.mapToItem(external, laptop.width / 2, laptop.height / 2)
+                if (external.contains(center)) return fail("connector buttons overlap after readback")
+                if (!click(laptop)) return
+                if (!laptop.picked) return fail("click went to the wrong connector")
+                advance()
                 break
+            }
             case 33:
                 if (!button(stage, "Ambient · off")) return
                 if (click(button(stage, "Clear connector"))) advance()

@@ -10,7 +10,7 @@
     "deck_key": "plasma",
     "get": ["bro", "fluid", "get", "--json"],
     "set": ["bro", "plasma", "set", "{key}", "{value}"],
-    "unset": ["bro", "plasma", "set", "look", "classic"]
+    "unset": ["bro", "plasma", "unset", "{key}"]
   },
   "sections": [
     {
@@ -19,11 +19,10 @@
         {
           "key": "look",
           "label": "Plasma look",
-          "help": "applies live: move the mouse to see it (classic is your own config, exactly as it was)",
+          "help": "Picking a look replaces your adjustments. Reset changes the base to Classic and keeps your adjustments.",
           "type": "choice",
           "layout": "tiles",
           "default": "classic",
-          "set": ["bro", "plasma", "set", "look", "{value}"],
           "choices": [
             {"value": "classic", "label": "Classic", "help": "the original: a big swirly rainbow brush that burns white where it piles up", "preview": {"image": "{root}/fluid/previews/classic.jpg"}},
             {"value": "silk", "label": "Silk", "help": "long soft ribbons that drift and flow, the rainbow walking along the stroke", "preview": {"image": "{root}/fluid/previews/silk.jpg"}},
@@ -43,7 +42,9 @@
             {"value": false, "label": "Off", "preview": {"image": "{root}/fluid/previews/enabled-off.jpg"}}
           ],
           "default": true,
-          "set": ["bro", "deck", "set", "plasma.enabled", "{json}"]
+          "scope": "deck",
+          "set": ["bro", "deck", "set", "plasma.enabled", "{json}"],
+          "unset": ["bro", "deck", "unset", "plasma.enabled"]
         }
       ]
     },

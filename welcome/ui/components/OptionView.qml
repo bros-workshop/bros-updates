@@ -53,11 +53,26 @@ Column {
         pick(v);
     }
 
+    property int moves: 0
+    Loader {
+        active: ov.opt.id === "route" && !!ov.opt.paths
+        visible: active
+        width: parent.width
+        sourceComponent: Component {
+            TourChoice {
+                opt: ov.opt
+                compact: ov.compact
+                moves: ov.moves
+                onChoose: value => ov.choose(value)
+            }
+        }
+    }
+
     // header
     Row {
         width: parent.width
         spacing: 10
-        visible: opt.layout !== "button" && opt.layout !== "slider"
+        visible: !opt.paths && opt.layout !== "button" && opt.layout !== "slider"
         Text {
             objectName: "lbl:opt"
             text: (opt.label || "").toUpperCase() + (opt.opt_in ? (ov.unfolded ? "  ▾" : "  ▸") : "")
@@ -94,7 +109,7 @@ Column {
     // ---------------------------------------------------------------- cards / tiles / big tiles
     Grid {
         id: grid
-        visible: ov.unfolded && ["cards", "tiles", "big-tiles"].indexOf(opt.layout) >= 0
+        visible: !opt.paths && ov.unfolded && ["cards", "tiles", "big-tiles"].indexOf(opt.layout) >= 0
         width: parent.width
         readonly property bool glyphs: !!opt.choices && opt.choices.length > 0 && !opt.choices.some(function (c) { return c.image; })
         readonly property bool glyphCards: opt.layout === "cards" && glyphs

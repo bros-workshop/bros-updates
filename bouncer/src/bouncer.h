@@ -35,6 +35,8 @@ void log_msg(char lvl, const char *fmt, ...) __attribute__((format(printf, 2, 3)
 #define LOGD(...) log_msg('D', __VA_ARGS__)
 extern bool log_verbose;
 const char *bro_runtime_dir(void);        // $XDG_RUNTIME_DIR/hyprbro, created 0700
+bool swipe_enabled(void);
+bool set_swipe(bool enable);
 const char *bro_state_dir(void);          // $HYPRBRO_STATE or ~/.local/state/hyprbro
 const char *bro_cache_dir(void);          // ~/.cache/hyprbro/bouncer
 char *read_file(const char *path, size_t max, size_t *len_out);  // NUL-terminated, malloc'd
@@ -212,6 +214,7 @@ const char *config_preset_name(int i);
 const char *config_preset_title(int i);
 
 // ------------------------------------------------------------------------------------------ main modes
+bool session_locked(void);  // one-shot compositor query, independent of the lock client
 int supervisor_main(int argc, char **argv);    // `bouncer lock ...`
 int locker_main(int argc, char **argv);        // `bouncer locker ...` (spawned by the supervisor)
 int watch_main(int argc, char **argv);         // `bouncer watch`

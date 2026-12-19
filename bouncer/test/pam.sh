@@ -6,12 +6,14 @@ comp=$(realpath "$(dirname "$0")/..")
 if [[ ${1:-} != --inside && ${1:-} != --bad-visudo ]]; then
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
-    mkdir -p "$work"/{etc/pam.d,etc/security,etc/sudoers.d,state,shims}
+    mkdir -p "$work"/{etc/pam.d,etc/security,etc/sudoers.d,state,shims,hypr,local}
     touch "$work/etc/pam.d/login"
+    for file in lockdead.png lockdead2.png; do echo original > "$work/hypr/$file"; done
     # The jail's /etc is replaced, so the guard (getent passwd) needs the host's account files inside it.
     cp /etc/passwd /etc/group "$work/etc/"
     world=(bwrap --unshare-all --uid 0 --gid 0 --ro-bind / / --dev /dev --proc /proc
-        --bind "$work/etc" /etc --tmpfs /run --bind "$work/state" /var/lib --bind "$work" "$work")
+        --bind "$work/etc" /etc --tmpfs /run --bind "$work/hypr" /usr/share/hypr
+        --bind "$work/local" /usr/local/share --bind "$work/state" /var/lib --bind "$work" "$work")
     "${world[@]}" -- "$0" --inside "$work"
     printf '#!/bin/sh\nexit 1\n' > "$work/shims/visudo"
     chmod +x "$work/shims/visudo"
@@ -61,11 +63,21 @@ if grep -Fq ' installed' "$work/result"; then exit 1; fi
 "$hook"
 [[ ! -L $dst ]]
 cmp "$comp/pam/hyprbro-bouncer" "$dst"
+for file in lockdead.png lockdead2.png; do
+    cmp "$comp/recovery/$file" "/usr/share/hypr/$file"
+    echo updated > "/usr/share/hypr/$file"
+done
+grep -qx 'Exec = /usr/local/share/bros-lock/refresh' /etc/pacman.d/hooks/98-bros-lock.hook
+/usr/local/share/bros-lock/refresh
+for file in lockdead.png lockdead2.png; do cmp "$comp/recovery/$file" "/usr/share/hypr/$file"; done
 inode=$(stat -c '%i' "$dst")
 "$hook"
 [[ $(stat -c '%i' "$dst") == "$inode" ]]
 "$hook" --uninstall
 [[ $(readlink "$dst") == site-lock ]]
+for file in lockdead.png lockdead2.png; do grep -qx updated "/usr/share/hypr/$file"; done
+[[ ! -e /etc/pacman.d/hooks/98-bros-lock.hook ]]
+echo "Both lock textures survived replacement and restored the latest originals."
 rm "$dst" "$orig"
 "$hook"
 "$hook" --uninstall
@@ -85,6 +97,34 @@ if grep -qx silent "$conf"; then exit 1; fi
 grep -qx 'Defaults !pam_silent' "$rule"
 [[ $(stat -c '%a' "$rule") == 440 ]]
 /usr/bin/visudo -cf "$rule"
+# A review pins both fields. Reject a stale sibling and a stale undo without
+# touching either managed file. Turning off the limit must retain the wait.
+[[ $("$policy" normalize lockout five minutes --if-current 6 "one minute") == 300 ]]
+[[ $("$policy" prepare lockout five minutes) == "300 6 60" ]]
+[[ $("$policy" prepare tries 6 --if-current never "five minutes") == "6 0 300" ]]
+[[ $("$policy" prepare tries 10 --if-current 7 90) == "10 7 90" ]]
+if "$policy" prepare tries 7 --if-current 7 90 >"$work/result" 2>&1; then exit 1; fi
+if "$policy" prepare tries 6 --if-current 7 604801 >"$work/result" 2>&1; then exit 1; fi
+"$policy" set tries never --if-current 6 "one minute"
+[[ $("$policy" get lockout) == "one minute" ]]
+cp "$conf" "$work/reviewed"
+before=$(stat -c '%i' "$rule")
+if "$policy" set lockout 300 --if-current 6 "one minute" >"$work/result" 2>&1; then exit 1; fi
+grep -q 'Review both choices again' "$work/result"
+cmp "$conf" "$work/reviewed"
+"$policy" set lockout 300 --if-current never "one minute"
+[[ $("$policy" get tries) == never ]]
+cp "$conf" "$work/reviewed"
+if "$policy" set tries 6 --if-current never "one minute" >"$work/result" 2>&1; then exit 1; fi
+grep -q 'Review both choices again' "$work/result"
+if "$policy" set tries 6 --if-current never invalid >"$work/result" 2>&1; then exit 1; fi
+cmp "$conf" "$work/reviewed"
+[[ $(stat -c '%i' "$rule") == "$before" ]]
+"$policy" set lockout 60 --if-current never "five minutes"
+"$policy" set tries 6 --if-current never "one minute"
+grep -qx 'fail_interval = 123' "$conf"
+grep -qx audit "$conf"
+echo 'Reviewed policy preserved both settings and refused stale changes.'
 "$policy" set tries never
 "$policy" set lockout 10 seconds
 "$hook"

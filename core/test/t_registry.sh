@@ -205,7 +205,7 @@ cat >"$R/forgetful/hooks/install" <<'EOS'
 #!/usr/bin/env bash
 set -euo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
-u="$HOME/.config/systemd/user/forgetful.service"
+u="$HOME/.config/systemd/user/forgetful.d/override.conf"
 if [ "${1:-}" = --uninstall ]; then rm -f "$u" "$HOME/.config/shared/deep/daemon.txt"; exit 0; fi
 echo "[Unit]" | bro_write "$u"
 echo "-- f" | bro_fragment 50 forgetful
@@ -217,14 +217,18 @@ cat >"$R/sharer/hooks/install" <<'EOS'
 set -euo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 if [ "${1:-}" = --uninstall ]; then bro_unput_all; exit 0; fi
+# A factory-seeded loader already exists when its first bro_put runs under set -e.
+mkdir -p "$HOME/.config/shared"
+echo s >"$HOME/.config/shared/s.conf"
 t=$(mktemp); echo s >"$t"; bro_put "$t" "$HOME/.config/shared/s.conf"; rm -f "$t"
 EOS
 "$R/bin/bro" install --home "$H" --only forgetful,sharer >"$W/inst.out" 2>&1
-check "forgetful + sharer installed" test -f "$H/.config/systemd/user/forgetful.service" -a -f "$H/.config/shared/s.conf"
+check "forgetful + sharer installed" test -f "$H/.config/systemd/user/forgetful.d/override.conf" -a -f "$H/.config/shared/s.conf"
 "$R/bin/bro" uninstall --home "$H" --only forgetful >"$W/un1.out" 2>&1
 rc=$?
 check "uninstall --only forgetful ok" test "$rc" -eq 0
-check "…the dir bro_write created is gone (no empty ~/.config/systemd/user)" test ! -e "$H/.config/systemd"
+check "…the dir bro_write created is gone" test ! -e "$H/.config/systemd/user/forgetful.d"
+check "…Core still owns its printing units" test -f "$H/.config/systemd/user/bros-print.path"
 check "…its forgotten fragment is gone" test ! -e "$H/.config/hypr/hyprbro/50-forgetful.lua"
 check "…and its manifest (a full uninstall won't rerun its hook)" test ! -e "$H/.local/state/hyprbro/manifest/forgetful.tsv"
 check "…bro_mkdir'd dir removed once empty" test ! -e "$H/.config/shared/deep"

@@ -177,6 +177,32 @@ def build_file(receipt, item):
     return path
 
 
+def check_toolkit(lock, name, receipt, fields):
+    """Keep the Welcome rollback pin and private Qt interfaces in sync."""
+    welcome = lock["groups"]["welcome"]
+    require(name == "bros-quickshell" and fields.get("replaces") == ["quickshell"],
+            "The production toolkit must replace stock Quickshell.")
+    require("quickshell" in welcome and receipt.get("stock", {}).get("sha256") == welcome["quickshell"],
+            "The toolkit receipt must identify the exact Welcome rollback package.")
+    selected = lock["groups"]["base"] | welcome
+    for module in ("qt6-base", "qt6-declarative", "qt6-svg", "qt6-wayland", "qt6-shadertools"):
+        version = lock["packages"].get(selected.get(module), {}).get("version")
+        key = "makedepend" if module == "qt6-shadertools" else "depend"
+        require(version and receipt.get("abi", {}).get(module) == version
+                and f"{module}={version}" in fields.get(key, []),
+                f"The toolkit build and package must match the frozen {module}.")
+
+
+def check_bootloader(lock, name, receipt, fields):
+    """Bind the house loader to the exact stock Limine every profile installs today."""
+    require(name == "bros-limine" and fields.get("replaces") == ["limine"],
+            "The production loader must be bros-limine replacing stock Limine.")
+    stock = lock["groups"]["base"].get("limine")
+    require(stock and receipt.get("stock", {}).get("sha256") == stock
+            and receipt["stock"].get("version") == lock["packages"].get(stock, {}).get("version"),
+            "The loader receipt must identify the exact stock Limine in the signed lock.")
+
+
 def house_candidate(args, output):
     source = args.base / HOUSE_DIRECTORY
     matrix = output / HOUSE_DIRECTORY
@@ -195,7 +221,7 @@ def house_candidate(args, output):
     policy = update_path.with_name("fixed-release-predecessors.json")
     if policy.is_file():
         shutil.copyfile(policy, matrix.parent / policy.name)
-    reviewed, found = {}, set()
+    reviewed, found, attachments = {}, set(), {}
     for selection, build_path in args.house_package:
         stock, _, name = selection.partition("=")
         name = name or f"bros-{stock}"
@@ -211,6 +237,10 @@ def house_candidate(args, output):
         source_pin = {key: build_info["source"][key] for key in ("name", "size", "sha256")}
         corresponding = build_file(receipt, source_pin)
         fields = payload_metadata(archive, house=True)
+        if stock == "quickshell" and build_info.get("reproduced") is True:
+            check_toolkit(lock, name, build_info, fields)
+        if stock == "limine":
+            check_bootloader(lock, name, build_info, fields)
         row = {key: fields[field][0] for key, field in (("name", "pkgname"), ("version", "pkgver"), ("arch", "arch"))}
         row |= pin(archive) | {"origin": "bros", "filename": archive.name}
         houses[stock] = {key: build_info[key] for key in ("fork_commit", "builder_sha256", "source_date_epoch")}
@@ -218,6 +248,11 @@ def house_candidate(args, output):
         house_rows(manifest)
         for kind, path in (("packages", archive), ("sources", corresponding)):
             destination = matrix / kind / path.name
+            if kind == "sources" and getattr(args, "attach_sources", None):
+                # The source travels as a release attachment pinned in core/update/publish-assets.json.
+                args.attach_sources.mkdir(parents=True, exist_ok=True)
+                destination = args.attach_sources / path.name
+                attachments[path.name] = pin(path)
             destination.parent.mkdir(exist_ok=True)
             require(not destination.exists() or pin(destination) == pin(path), f"Conflicting house artifact {path.name}.")
             if not destination.exists():
@@ -272,6 +307,15 @@ def house_candidate(args, output):
             regenerate(list(groups), LEXAR, ["extra"])
     require(found == reviewed.keys(), "Every submitted house package must replace a package in a signed profile.")
     (matrix.parent / "fixed-release.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
+    if attachments:
+        listed = source.parent / "publish-assets.json"
+        rows = {row["name"]: row for row in (load_json(listed.read_bytes()) if listed.is_file() else [])}
+        for name, item in attachments.items():
+            require(rows.get(name, {"name": name} | item) == {"name": name} | item,
+                    f"Conflicting attachment pin for {name}.")
+            rows[name] = {"name": name} | item
+        (matrix.parent / "publish-assets.json").write_text(json.dumps(sorted(rows.values(), key=lambda r: r["name"]),
+                                                                       indent=1) + "\n")
     inherited = args.base / ORIGIN_FILE
     text = inherited.read_text() if inherited.is_file() else None
     current = signed_origin(text) or PUBLIC_STABLE
@@ -354,6 +398,8 @@ def main():
     house.add_argument("--origin", help="set the signed anonymous HTTPS Git update URL")
     house.add_argument("--move-source-from", help="authorize migration from the predecessor's exact update URL")
     house.add_argument("--allow-unreproduced-qa", action="store_true")
+    house.add_argument("--attach-sources", type=Path,
+                       help="write corresponding sources here and pin them as release attachments")
     house.add_argument("destination", type=Path)
     assembler.add_argument("--bundle", type=Path, required=True)
     assembler.add_argument("--anchor", type=Path, required=True)

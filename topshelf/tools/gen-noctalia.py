@@ -6,7 +6,7 @@ Noctalia merges every ~/.config/noctalia/*.toml alphabetically, then the GUI ove
 widget instances, the plugin's deck colors, and where OSD/toasts appear. The user's own config.toml keeps
 the bar styling unless there is none (fresh machine), in which case a HyprBro bar style is emitted too.
 
-    gen-noctalia.py [--profile cockpit|hud|island] [--deck deck.json] [--send LEVEL] [--rig rig.json]
+    gen-noctalia.py [--profile cockpit|hud|island|arcade|neon] [--deck deck.json] [--send LEVEL] [--rig rig.json]
                     [--base ~/.config/noctalia] [--bailed]          > topshelf.toml
 
 Stdlib only. Deterministic output (same inputs -> same bytes), so callers can skip rewrites that change nothing.
@@ -41,9 +41,20 @@ DEFAULT_PALETTE = {
 }
 
 # deck.topshelf.* keys (documented in topshelf/README.md and proposed to longboard/SCHEMA.md via REQUESTS.md)
+SHAPE_DEFAULTS = {"placement": "attached", "side_margin": 0, "top_margin": 8,
+                  "corners": "round", "opacity": 72, "trim": "none"}
+
+CLOCK_DEFAULTS = {"clock_position": "layout", "clock_size": "normal", "clock_date": "show", "clock_format": "24h"}
+
+
 DEFAULT_TS = {
-    "profile": "cockpit",          # cockpit | hud | island
-    "meter_style": "led",          # led | bar | ring
+    **CLOCK_DEFAULTS,
+    "pill_finish": "clear",
+    **SHAPE_DEFAULTS,
+    "profile": "cockpit",          # cockpit | hud | island | arcade | neon
+    "meter_layout": "labels-right",
+    "history_style": "columns",
+    "meter_style": "led",          # led | bar | ring | slashes
     "meter_colors": "deck",        # deck | heat | accent
     "segments": 8,
     "sparklines": True,
@@ -64,7 +75,10 @@ DEFAULT_TS = {
     "extra_start": [],             # extra widget names appended to a lane, e.g. ["local/wifi-rate:rate"]
     "extra_center": [],
     "extra_end": [],
-    "battery_skin": "segments",    # segments | hearts | potion
+    "show_battery": True,          # only the battery widget, independent of power readings
+    "battery_skin": "boost",
+    "battery_hearts": "five",
+    "battery_pixel": False,
     "battery_colors": None,        # None = meter_colors
     "meter_color_overrides": {},   # per meter: {"temp": "heat", "cpu": "accent"}
     "charger_sound": "auto",       # auto | boombox | noctalia
@@ -74,7 +88,7 @@ DEFAULT_TS = {
     "peace": True,                 # route Noctalia's session actions through Peace Out (`bro peace ...`) when it is live
     "rack_split": False,           # True: meters on both flanks (two rack widgets = two bar commits per tick)
     "meters": None,                # cockpit rack: which meters, in order (None = cpu gpu ram temp net watts)
-    "workspaces": "gems",          # gems | cube (a mini prism turning with Kickflip) | classic (Noctalia's pills)
+    "workspaces": "gems",          # gems | cube | classic | dots | numbers
     # who shows notifications (one owner): prism | prism_deck (the BrOS Noctalia toast, angelic or deck rainbow),
     # island (the Top Shelf island mirror), classic (Noctalia's stock toast). None = derived: a saved island_events
     # that lists "notifications" keeps the island (migration), otherwise prism.
@@ -88,22 +102,35 @@ ISLAND_EVENTS = {
     "cockpit": ["volume", "brightness", "media", "charging", "recording", "send", "deck", "timer", "notifications"],
     "island": ["volume", "brightness", "media", "charging", "recording", "send", "deck", "timer", "notifications"],
     "hud": [],
+    "arcade": [],
+    "neon": [],
 }
 
 TS_ENUMS = {
+    "clock_position": ("layout", "left", "center"),
+    "clock_date": ("show", "hide"),
+    "clock_size": ("small", "normal", "large"),
+    "clock_format": ("12h", "24h"),
+    "placement": ("attached", "floating"),
+    "corners": ("round", "cut", "square"),
+    "trim": ("none", "line", "neon"),
+    "pill_finish": ("clear", "prism", "crystal", "matte"),
     "profile": tuple(ISLAND_EVENTS),
-    "meter_style": ("led", "bar", "ring"),
+    "meter_layout": ("labels-right", "four-questions", "horizon", "wings", "twin-dials", "spine", "headline"),
+    "history_style": ("columns", "range", "signs", "dials", "classic"),
+    "meter_style": ("led", "bar", "ring", "slashes"),
     "meter_colors": ("deck", "heat", "accent"),
     "accent_style": ("rainbow", "accent"),
     "app_icon_style": ("deck", "original"),
     "spark_style": ("rainbow", "time", "accent"),
     "net_spark": ("split", "mirror", "accent"),
     "toasts": ("top_center", "keep"),
-    "battery_skin": ("segments", "hearts", "potion"),
+    "battery_skin": ("boost", "hearts", "coins", "ammo", "reactor", "segments", "potion", "slashes"),
+    "battery_hearts": ("three", "five"),
     "battery_colors": (None, "deck", "heat", "accent"),
     "charger_sound": ("auto", "boombox", "noctalia"),
     "panels": ("house", "keep"),
-    "workspaces": ("gems", "cube", "classic"),
+    "workspaces": ("gems", "cube", "classic", "dots", "numbers"),
     "notify_style": (None, "prism", "prism_deck", "island", "classic"),   # null = derived (migration or prism)
     **{f"prism_{key}": tuple(limits[0]) for key, _, _, default, *limits in PRISM_CONTROLS if isinstance(default, str) and limits},
 }
@@ -168,6 +195,7 @@ def island_events_for(events: list, effective: str, profile: str) -> list:
 
 
 LOCAL_RANGES = {
+    "side_margin": (0, 36), "top_margin": (1, 32), "opacity": (20, 100),
     "segments": (4, 16), "period_ms": (1000, 10000), "island_hold_ms": (500, 10000),
     "chill_factor": (1, 5), "island_width": (240, 900), "bar_height": (0, 120),
     **{f"prism_{key}": (limits[0], limits[1]) for key, _, _, default, *limits in PRISM_CONTROLS if type(default) is int},
@@ -313,6 +341,133 @@ def narrowest_logical_width(rig: dict) -> int:
     return min(widths) if widths else 1280
 
 
+LAYOUT_DEFAULTS = {
+    "neon": {"placement": "floating", "top_margin": 12, "side_margin": 18,
+             "corners": "round", "trim": "neon", "opacity": 76, "workspaces": "dots", "clock_date": "hide"},
+    "arcade": {"placement": "floating", "top_margin": 6, "side_margin": 10,
+               "corners": "cut", "trim": "neon", "opacity": 94, "meter_style": "bar", "workspaces": "dots",
+               "clock_date": "hide", "clock_size": "large"},
+}
+
+
+def clock_widget(profile, selected, widgets):
+    """Reuse the native minute clock unless Arcade mounts its clock over workspace dots."""
+    changed = CLOCK_DEFAULTS.keys() & selected.keys()
+    if profile not in ("arcade", "neon") and (not changed or
+            (changed == {"clock_position"} and selected["clock_position"] == "layout")):
+        return
+    settings = {**CLOCK_DEFAULTS, **selected}
+    large = settings["clock_size"] == "large"
+    short = settings["clock_size"] == "small"
+    twelve = settings["clock_format"] == "12h"
+    date = settings["clock_date"] == "show"
+    if profile == "arcade" and widgets.get("ts_spaces", {}).get("style") == "arcade":
+        if settings["clock_position"] != "left":
+            widgets["ts_spaces"].update(clock_date=date, clock_twelve=twelve,
+                                        clock_pixels=21 if large else 17 if not short else 13)
+            return
+        widgets["ts_spaces"]["style"] = "dots"
+    time = "%I:%M %p" if twelve else "%H:%M"
+    fmt = ("%a %d %b  " if date else "") + time
+    widgets["ts_clock"] = {"type": "clock", "format": "{:" + fmt + "}",
+                           "font_scale": 1.22 if large else .84 if short else 1.0}
+    if profile == "arcade":
+        widgets["ts_clock"]["font_family"] = "monospace"
+
+
+def clock_lanes(lanes, profile, selected, widgets):
+    if "ts_clock" not in widgets or (profile == "hud" and not (CLOCK_DEFAULTS.keys() & selected.keys())):
+        return lanes
+    start, center, end = lanes
+    position = selected.get("clock_position", "layout")
+    if position == "layout":
+        if profile == "arcade":
+            position = "center"
+        else:
+            return tuple([("ts_clock" if w == "clock" else w) for w in lane] for lane in lanes)
+    start, center, end = ([w for w in lane if w not in ("clock", "ts_clock")] for lane in lanes)
+    if position == "left":
+        start.insert(2 if "ts_chip" in start else 1, "ts_clock")
+    else:
+        # Give the clock the real center. Move the displaced title, workspace
+        # indicator or meter group to the left where the old clock lived.
+        if profile == "neon":
+            end.insert(0, "tray")
+            start.remove("tray")
+        if profile == "cockpit":
+            compact_names = {"media": "ts_media", "network": "ts_network", "bluetooth": "ts_bluetooth"}
+            move = ["media", "ts_media", "ts_viz", "tray", "notifications"]
+            if not selected.get("rack_split"):
+                move.extend(["network", "ts_network", "bluetooth", "ts_bluetooth", "ts_cell"])
+            for item in move:
+                if item in end:
+                    end.remove(item)
+                    start.append(compact_names.get(item, item))
+        start.extend(center)
+        center = ["ts_clock"]
+    return start, center, end
+
+
+def apply_pill_finish(bar, profile, finish, accent):
+    # The compositor retains its existing blur policy. No additional blur surface.
+    if finish == "matte":
+        return
+    bar["tray_finish"] = finish
+    bar["tray_tint"] = accent
+    if profile in LAYOUT_DEFAULTS:
+        bar["glass_body"] = True
+        bar.setdefault("border", accent)
+
+
+def layout_bar(profile, settings, accent, base):
+    if profile not in LAYOUT_DEFAULTS:
+        return bar_shape(settings, accent, base)
+    return {"thickness": 54 if profile == "arcade" else 48, "widget_spacing": 8, **bar_shape(settings, accent, base)}
+
+
+def layout_lanes(profile, io):
+    if profile == "arcade":
+        return (["launcher", "ts_cell", "ts_media", "tray"], ["workspaces"],
+                [io, "notifications", "ts_network", "ts_volume", "ts_chip", "session"])
+    if profile == "neon":
+        return (["launcher", "workspaces", "ts_media", "tray"], [io],
+                ["ts_network", "ts_volume", "ts_chip", "ts_clock", "session"])
+    raise ValueError(profile)
+
+
+def bar_shape(settings, accent, base):
+    """Only override the parts of an existing bar the person has touched."""
+    shape = {}
+    for key in SHAPE_DEFAULTS.keys() & settings.keys():
+        try:
+            validate_local(key, settings[key])
+        except ValueError:
+            continue
+        shape[key] = settings[key]
+    result = {}
+    floating = shape.get("placement") == "floating" if "placement" in shape else bool(base.get("margin_edge"))
+    if "placement" in shape or ("top_margin" in shape and floating):
+        result["margin_edge"] = shape.get("top_margin", 8) if floating else 0
+    if "side_margin" in shape:
+        result["margin_ends"] = shape["side_margin"]
+    if "corners" in shape or "placement" in shape:
+        corners = shape.get("corners", "round")
+        radius = {"square": 0, "cut": 10, "round": 14}[corners]
+        result.update(radius_top_left=radius if floating else 0, radius_top_right=radius if floating else 0,
+                      radius_bottom_left=radius, radius_bottom_right=radius,
+                      concave_edge_corners=False, cut_corners=corners == "cut")
+    if "opacity" in shape:
+        result["background_opacity"] = shape["opacity"] / 100
+    if "trim" in shape:
+        trim = shape["trim"]
+        result.update(border_width={"none": 0, "line": 1, "neon": 1.5}[trim], border_glow=trim == "neon")
+        if trim != "none":
+            result["border"] = accent if trim == "neon" else "outline_variant"
+        if trim == "neon":
+            result["shadow"] = True
+    return result
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", default=None)
@@ -337,6 +492,8 @@ def main(argv: list[str]) -> int:
     profile = args.profile or ts["profile"]
     if profile not in ISLAND_EVENTS:
         profile = "cockpit"
+    selected = {**LAYOUT_DEFAULTS.get(profile, {}), **(deck.get("topshelf") or {})}
+    ts.update({k: v for k, v in selected.items() if k in DEFAULT_TS})
     send = args.send if args.send in ("full-send", "chill", "locked-in") else "full-send"
     plan = notify_plan(ts, prism_capable(args.prism_status == "1"), island_owns_now(args.base))
     if args.notify_plan:
@@ -369,11 +526,13 @@ def main(argv: list[str]) -> int:
     ui_scale = float((base.get("accessibility") or {}).get("ui_scale", 1.0) or 1.0)
     bar_scale = float((bars.get(bar) or {}).get("scale", 1.0) or 1.0)
     mons = []
+    output_scales = {}
     for m in rig.get("monitors") or []:
         mm = re.match(r"(\d+)x(\d+)", m.get("preferred_mode") or "")
         if not mm or not m.get("connector"):
             continue
         scale = float(m.get("scale") or m.get("suggested_scale") or 1) or 1
+        output_scales[m["connector"]] = scale
         mons.append((m["connector"], int(mm.group(1)) / scale / ui_scale / bar_scale))
     WIDE = 1250
 
@@ -382,66 +541,106 @@ def main(argv: list[str]) -> int:
     events = island_events_for(events, plan["effective"], profile)
     island_on = bool(ts["island"]) and profile != "hud" and bool(events)
     spark = bool(ts["sparklines"])
+    layout = ts["meter_layout"]
+    arranged = layout in TS_ENUMS["meter_layout"][1:]
+    paired = has_battery and ts["show_battery"] and profile != "neon"
     bat_m = []   # the battery is its own widget now (ts_cell: glyph + skin + time)
     watt_m = ["watts"] if has_watts else []
 
     # --- widget instances: (name, type, settings); lanes refer to them
     widgets: dict = {}
     gpu_card = str(((rig.get("gpu") or {}).get("primary")) or "")
-    def rack(name, meters, sparks, style):
+    def rack(name, meters, sparks, compact=False):
+        if "cpu" in sparks and "gpu" not in sparks:
+            sparks = [*sparks, "gpu"]
         widgets[name] = {"type": f"{PLUGIN}:rack", "meters": meters, "spark": [m for m in sparks if spark and m in meters],
-                         "style": style, "colors": ts["meter_colors"], "segments": int(ts["segments"]),
+                         "history_style": ts["history_style"],
+                         "style": ts["meter_style"], "compact": compact, "colors": ts["meter_colors"], "segments": int(ts["segments"]),
                          "spark_style": ts["spark_style"] if ts["spark_style"] in ("rainbow", "time", "accent") else "rainbow",
                          "net_spark": ts["net_spark"] if ts["net_spark"] in ("split", "mirror", "accent") else "split",
                          "values": bool(ts["values"]), "labels": True, "peak_hold": True}
         if gpu_card and ("gpu" in meters or "gputemp" in meters):
             widgets[name]["gpu_card"] = gpu_card
-    style = ts["meter_style"]
-    if profile == "hud":
-        rack("ts_sys", ["cpu", "gpu", "ram", "temp", "disk"], ["cpu", "gpu"], style)
-        rack("ts_io", ["net"] + watt_m + bat_m, ["net", "watts"], style)
-        rack("ts_sys_c", ["cpu", "gpu", "ram", "temp", "disk", "swap"], ["cpu"], "stack")
-        rack("ts_io_c", ["net"] + watt_m + bat_m, ["net"], "stack")
+    if arranged:
+        # A layout owns the whole cluster. Keep the user's split, order and
+        # history choices intact for the return to Labels right.
+        for name in ("ts_io", "ts_io_c"):
+            rack(name, ["cpu", "gpu", "ram", "temp", "net", "watts"], [], compact=True)
+            widgets[name].update(meter_layout=layout, paired_cell=paired, history_style="columns")
+    elif profile == "arcade":
+        rack("ts_io", ["cpu", "ram"], [])
+        widgets["ts_io"]["headline"] = True
+    elif profile == "neon":
+        rack("ts_io", ["cpu", "ram", "temp"], [])
+    elif profile == "hud":
+        rack("ts_sys", ["cpu", "gpu", "ram", "temp", "disk"], ["cpu", "gpu"])
+        rack("ts_io", ["net"] + watt_m + bat_m, ["net", "watts"])
+        rack("ts_sys_c", ["cpu", "gpu", "ram", "temp", "disk", "swap"], ["cpu"], compact=True)
+        rack("ts_io_c", ["net"] + watt_m + bat_m, ["net"], compact=True)
     elif profile == "island":
-        rack("ts_io", watt_m + bat_m, [], "stack")
-        rack("ts_io_c", watt_m + bat_m, [], "stack")
+        rack("ts_io", watt_m or ["cpu"], ["watts", "cpu"], compact=True)
+        rack("ts_io_c", watt_m or ["cpu"], ["watts", "cpu"], compact=True)
     elif ts["rack_split"]:
-        rack("ts_sys", ["cpu", "gpu", "ram", "temp"], ["cpu"], style)
-        rack("ts_io", ["net"] + watt_m + bat_m, ["net", "watts"], "stack")
-        rack("ts_sys_c", ["cpu", "gpu", "ram", "temp"], ["cpu"], "stack")
-        rack("ts_io_c", ["net"] + watt_m + bat_m, ["net"], "stack")
+        rack("ts_sys", ["cpu", "gpu", "ram", "temp"], ["cpu"])
+        rack("ts_io", ["net"] + watt_m + bat_m, ["net", "watts"], compact=True)
+        rack("ts_sys_c", ["cpu", "gpu", "ram", "temp"], ["cpu"], compact=True)
+        rack("ts_io_c", ["net"] + watt_m + bat_m, ["net"], compact=True)
     else:
         # one rack per bar: every Noctalia widget commits the bar on its own, so one widget = one commit per tick
         allm = ["cpu", "gpu", "ram", "temp", "net"] + watt_m
         if isinstance(ts.get("meters"), list):
             picked = [m for m in ts["meters"] if m in KNOWN_METERS and (m != "watts" or has_watts)]
             allm = list(dict.fromkeys(picked)) or allm
-        rack("ts_io", allm, ["cpu", "net"], "stack")
-        rack("ts_io_c", allm, ["cpu", "net"], "stack")
+        rack("ts_io", allm, ["cpu", "net"], compact=True)
+        rack("ts_io_c", allm, ["cpu", "net"], compact=True)
     overrides_c = {k: v for k, v in (ts.get("meter_color_overrides") or {}).items()
                    if isinstance(k, str) and v in ("deck", "heat", "accent")}
     if overrides_c:
         for w in widgets.values():
             if w.get("type") == f"{PLUGIN}:rack":
                 w["meter_colors"] = overrides_c
-    if ts.get("workspaces", "gems") != "classic":
-        widgets["ts_spaces"] = {"type": f"{PLUGIN}:spaces", "style": "cube" if ts.get("workspaces") == "cube" else "gems"}
+    spaces = ts["workspaces"] if ts["workspaces"] in TS_ENUMS["workspaces"] else "gems"
+    if spaces != "classic":
+        widgets["ts_spaces"] = {"type": f"{PLUGIN}:spaces", "style": spaces}
+    if profile == "arcade" and spaces == "dots":
+        widgets["ts_spaces"]["style"] = "arcade"
+    clock_widget(profile, selected, widgets)
     widgets["ts_update"] = {"type": f"{PLUGIN}:update"}
-    widgets["ts_chip"] = {"type": f"{PLUGIN}:chip", "show_level": profile == "hud", "show_swatch": True,
+    widgets["ts_heybro"] = {"type": f"{PLUGIN}:heybro"}
+    # with house panels the chip is the SHELF handle beside the launcher (no swatch bars next to the volume)
+    widgets["ts_chip"] = {"type": f"{PLUGIN}:chip", "show_level": profile == "hud", "show_swatch": not ts["replace_panels"],
                           "show_send": not ts["power_button"]}
-    if has_battery:
-        skin = ts["battery_skin"] if ts["battery_skin"] in ("segments", "hearts", "potion") else "segments"
+    if has_battery and ts["show_battery"]:
+        skin = ts["battery_skin"] if ts["battery_skin"] in TS_ENUMS["battery_skin"] else DEFAULT_TS["battery_skin"]
         bc = ts["battery_colors"] if ts["battery_colors"] in ("deck", "heat", "accent") else ts["meter_colors"]
-        widgets["ts_cell"] = {"type": f"{PLUGIN}:cell", "skin": skin, "colors": bc, "show_time": True}
+        widgets["ts_cell"] = {"type": f"{PLUGIN}:cell", "skin": skin, "colors": bc, "show_time": True,
+                              "hearts": ts["battery_hearts"], "pixel": ts["battery_pixel"],
+                              "pixel_scales": []}
+    if arranged and paired:
+        widgets["ts_cell"]["meter_layout"] = layout
+    if profile == "neon":
+        widgets["ts_chip"]["deck_label"] = True
+    if profile == "arcade":
+        widgets["ts_chip"]["deck_label"] = True
+        if "ts_cell" in widgets and not arranged:
+            widgets["ts_cell"]["hp"] = True
     if ts["power_button"]:
         widgets["ts_power"] = {"type": f"{PLUGIN}:power"}
     widgets["ts_gap"] = {"type": "spacer", "length": 6}
     # compact variants of built-ins (own instance names, so the user's [widget.network] etc. stay as they are)
     widgets["ts_network"] = {"type": "network", "show_label": False}
+    widgets["ts_bluetooth"] = {"type": "bluetooth", "show_label": False}
     widgets["ts_volume"] = {"type": "volume", "show_label": False}
+    if ts["replace_panels"]:
+        widgets["ts_volcap"] = {"type": f"{PLUGIN}:volcap"}
     widgets["ts_media"] = {"type": "media", "album_art_only": True, "hide_when_no_media": True}
     if viz:
         widgets["ts_viz"] = {"type": f"{PLUGIN}:viz", "audio_spectrum": True, "audio_spectrum_bands": 10, "fps": 15}
+
+    compact_look = (ts["battery_skin"] == "slashes" or ts["meter_style"] == "slashes"
+                    or spaces in ("dots", "numbers") or "ts_clock" in widgets)
+    if compact_look and profile == "hud" and "ts_clock" not in widgets:
+        widgets["ts_clock"] = {"type": "clock", "format": "{:%H:%M}"}
 
     def lanes(compact: bool):
         show_weather = weather and (not compact or ts["weather"] is True)
@@ -449,7 +648,11 @@ def main(argv: list[str]) -> int:
         sysw, iow = ("ts_sys_c", "ts_io_c") if compact else ("ts_sys", "ts_io")
         net, vol = ("ts_network", "ts_volume") if compact else ("network", "volume")
         media = "ts_media" if compact else "media"
-        if profile == "hud":
+        if profile in LAYOUT_DEFAULTS:
+            st, ce, en = layout_lanes(profile, "ts_io")
+            if "ts_cell" not in widgets:
+                st = [w for w in st if w != "ts_cell"]
+        elif profile == "hud":
             st = ["launcher", "clock", g, sysw]
             ce = ["workspaces"]
             en = [media, "tray", "notifications", "ts_network", g, iow, g, "ts_volume", "ts_chip", "session"]
@@ -467,21 +670,73 @@ def main(argv: list[str]) -> int:
             st = ["launcher", "clock"] + (["weather"] if show_weather else []) + ["ts_gap", "workspaces"]
             ce = []
             en = [media, "tray", "notifications", net, g, iow, g, vol, "ts_chip", "session"]
+        # Bluetooth sits right after the network widget (hud / island always use the compact ts_network)
+        netw = "ts_network" if profile in ("hud", "island") or profile in LAYOUT_DEFAULTS else net
+        en.insert(en.index(netw) + 1, "ts_bluetooth" if netw == "ts_network" else "bluetooth")
         if show_weather and profile != "cockpit":
             st.insert(st.index("launcher") + 1, "weather")
         en.insert(en.index("ts_chip"), "ts_update")
         if viz:
-            mi = next(i for i, w in enumerate(en) if w in ("media", "ts_media"))
-            en.insert(mi + 1, "ts_viz")
+            media_lane = st if "ts_media" in st else en
+            mi = next(i for i, w in enumerate(media_lane) if w in ("media", "ts_media"))
+            media_lane.insert(mi + 1, "ts_viz")
         if not widgets.get(iow, {}).get("meters"):
             en = [w for w in en if w != iow]
-        if "ts_cell" in widgets:
+        if "ts_cell" in widgets and "ts_cell" not in st:
             at = en.index(iow) + 1 if iow in en else max(0, len(en) - 3)
             en.insert(at, "ts_cell")
         if "ts_power" in widgets:
             en = ["ts_power" if w == "session" else w for w in en]
         if "ts_spaces" in widgets:
             st, ce, en = ([("ts_spaces" if w == "workspaces" else w) for w in lane] for lane in (st, ce, en))
+        if ts["replace_panels"]:
+            # the volume capsule (speaker | level | chevron) opens the Mixer; the shelf's handle moves beside the launcher,
+            # so nothing bar-like sits to the right of the speaker (owner, 2026-12-13: bars belong to the icon on their left)
+            en = ["ts_volcap" if w in ("volume", "ts_volume") else w for w in en]
+            if "ts_chip" in en and "launcher" in st:
+                en.remove("ts_chip")
+                st.insert(st.index("launcher") + 1, "ts_chip")
+        if compact_look and compact and profile in ("hud", "island"):
+            # Keep a full tray and playing media clear of the center lane.
+            move = ("ts_media", "ts_viz") if profile == "hud" else ("ts_media", "ts_viz", "tray")
+            for item in move:
+                if item in en:
+                    en.remove(item)
+                    st.append(item)
+            if profile == "hud":
+                st = ["ts_clock" if w == "clock" else w for w in st]
+        st, ce, en = clock_lanes((st, ce, en), profile, selected, widgets)
+        for lane in (st, ce, en):
+            for radio in ("bluetooth", "ts_bluetooth"):
+                if radio in lane:
+                    lane.insert(lane.index(radio) + 1, "ts_heybro")
+        if arranged:
+            # Keep the cell beside its rack even with a centered clock.
+            # At laptop scale the clock and the rack need opposite lanes.
+            for lane in (st, ce, en):
+                lane[:] = [w for w in lane if w not in (sysw, iow, "ts_io", "ts_cell", g)]
+            group = ["ts_io" if profile in LAYOUT_DEFAULTS else iow] + (["ts_cell"] if paired else [])
+            if layout == "four-questions":
+                for lane in (st, ce, en):
+                    for name in ("network", "ts_network"):
+                        if name in lane:
+                            lane.remove(name)
+                group.insert(0, "ts_network")
+            if profile == "hud" and not compact:
+                for item in ("ts_media", "ts_viz"):
+                    if item in st:
+                        st.remove(item)
+                        en.insert(0, item)
+                st.extend(group)
+            else:
+                if compact and (ce or profile in LAYOUT_DEFAULTS):
+                    for item in ("clock", "ts_clock", "ts_media", "ts_viz", "tray", "notifications",
+                                 "ts_network", "ts_bluetooth", "ts_heybro"):
+                        if item in en:
+                            en.remove(item)
+                            st.append(item)
+                at = next((i for i, w in enumerate(en) if w in ("ts_volcap", "ts_volume", "volume", "ts_update")), len(en))
+                en[at:at] = group
         def extra(k):
             return [w for w in (ts.get(k) or []) if isinstance(w, str) and w]
         st, ce = st + extra("extra_start"), ce + extra("extra_center")
@@ -509,11 +764,35 @@ def main(argv: list[str]) -> int:
                        "widget_spacing": 6, "radius_top_left": 0, "radius_top_right": 0, "radius_bottom_left": 14,
                        "radius_bottom_right": 14, "concave_edge_corners": True, "background_opacity": 0.72,
                        "compositor_blur": True, "color": "on_surface", "icon_color": "primary"})
+    bar_kv.update(layout_bar(profile, selected, pal["accent"], bars.get(bar, {})))
+    apply_pill_finish(bar_kv, profile, ts["pill_finish"], pal["accent"])
+    if compact_look and profile in ("cockpit", "hud", "island"):
+        bar_kv["widget_spacing"] = 3
     out.append(table(f"bar.{bar}", bar_kv))
 
+    bar_scales = {}
     for c, (st, ce, en) in overrides.items():
         key = "ts_" + re.sub(r"[^A-Za-z0-9]", "_", c).lower()
-        out.append(table(f"bar.{bar}.monitor.{key}", {"match": c, "start": st, "center": ce, "end": en}))
+        monitor = {"match": c, "start": st, "center": ce, "end": en}
+        if compact_look:
+            # Reserve room for a six-icon tray, music and the date. The HUD
+            # has a second rack sharing the left lane with the workspaces.
+            center_clock = "ts_clock" in ce
+            if profile == "hud" and center_clock:
+                monitor["scale"] = min(bar_scale, .86)
+            elif profile in ("cockpit", "hud") or center_clock:
+                monitor["scale"] = min(bar_scale, 1.0)
+        if arranged and ce:
+            # The centered title or workspaces take space from both sides.
+            monitor["scale"] = min(monitor.get("scale", bar_scale), .96)
+        bar_scales[c] = monitor.get("scale", bar_scale)
+        out.append(table(f"bar.{bar}.monitor.{key}", monitor))
+    # The script API exposes only the integer Wayland scale. Keep fractional
+    # monitor scales and narrow bar overrides for the pixel grid.
+    if "ts_cell" in widgets and ts["battery_pixel"]:
+        widgets["ts_cell"]["pixel_scales"] = [
+            f"{c}={scale:.8g}:{ui_scale * bar_scales.get(c, bar_scale):.8g}" for c, scale in output_scales.items()
+        ]
     used = set(start + center + end)
     for st, ce, en in overrides.values():
         used |= set(st + ce + en)
@@ -538,9 +817,12 @@ def main(argv: list[str]) -> int:
                 out.append(table(f"widget.{w}.actions", {"left": f"panel-toggle {PLUGIN}:wifi", "middle": f"panel-toggle {PLUGIN}:customize"}))
         # every other click target that opened a stock Noctalia panel (round 3 click map, REPORT.md): house panels;
         # a middle click on any widget opens HyprBro Customize instead of Noctalia's widget settings
-        house_left = {"clock": "calendar", "weather": "calendar", "media": "media", "ts_media": "media",
+        house_left = {"clock": "calendar", "ts_clock": "calendar", "weather": "calendar", "media": "media", "ts_media": "media",
                       "notifications": "notifications"}
-        done = {"volume", "ts_volume", "network", "ts_network"}
+        for w in ("bluetooth", "ts_bluetooth"):
+            if w in used:
+                out.append(table(f"widget.{w}.actions", {"left": f"panel-toggle {PLUGIN}:bluetooth", "middle": f"panel-toggle {PLUGIN}:customize"}))
+        done = {"volume", "ts_volume", "network", "ts_network", "bluetooth", "ts_bluetooth"}
         for w in sorted(used):
             if w in done:
                 continue
@@ -566,6 +848,7 @@ def main(argv: list[str]) -> int:
         "rainbow": rainbow, **pal,
         "accent_style": ts["accent_style"] if ts["accent_style"] in ("rainbow", "accent") else "rainbow",
         "tint_app_icons": tint_app_icons,
+        "glass_pills": ts["pill_finish"] != "matte",
         "deck_name": str(deck.get("title") or deck.get("name") or "Golden Era"),
         "state_dir": args.state_dir or "~/.local/state/hyprbro",
         "period_ms": int(ts["period_ms"]),

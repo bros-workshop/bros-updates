@@ -1,5 +1,7 @@
 #!/usr/bin/python3 -I
 """Show administrator authorization and confirmation dialogs for BrOS."""
+import os
+from pathlib import Path
 import sys
 
 import gi
@@ -32,11 +34,31 @@ box.add(Gtk.Label(label="Enter your password to authorize this change."))
 entry = Gtk.Entry(visibility=False, activates_default=True)
 entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
 box.add(entry)
+
+
+# A Studio job can observe the dialog's lifetime, never its contents.
+def signal_dialog(name):
+    folder = Path(os.environ.get("BROS_STUDIO_DIALOG", ""))
+    if not folder.name.startswith("dialog-") or folder.parent.name != "updates":
+        return
+    try:
+        if name == "open":
+            (folder / "open").touch()
+        else:
+            (folder / "open").unlink(missing_ok=True)
+            if name:
+                (folder / name).touch()
+    except OSError:
+        pass
+
+
 dialog.show_all()
+signal_dialog("open")
 entry.grab_focus()
 response = dialog.run()
 if response == Gtk.ResponseType.OK:
     print(entry.get_text())
 entry.set_text("")
+signal_dialog(None if response == Gtk.ResponseType.OK else "canceled")
 dialog.destroy()
 sys.exit(0 if response == Gtk.ResponseType.OK else 1)

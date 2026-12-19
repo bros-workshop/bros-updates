@@ -151,6 +151,17 @@ static void testFlick() {
     CHECK(flickTarget(0.3, 15.0, 0.0, 3, 0, 9) == 0, "flick 0 = nearest face only");
 }
 
+static void testOneFaceFlick() {
+    CHECK(singleFlickDecide(0.45, 0.6, 0, 0, 5).target == 0, "slow 45%% reverts");
+    CHECK(singleFlickDecide(0.55, 0.6, 0, 0, 5).target == 1, "slow 55%% commits");
+    CHECK(singleFlickDecide(2.55, 0.6, 0, 0, 5).target == 3, "slow multi-face drag tracks the fingers");
+    CHECK(singleFlickDecide(0.32, 3.0, 0, 0, 5).target == 1, "normal short flick");
+    CHECK(singleFlickDecide(1.28, 40.0, 0, 0, 5).target == 1, "hard flick from the starting face");
+    CHECK(singleFlickDecide(2.70, -40.0, 4, 0, 5).target == 3, "hard backward flick");
+    CHECK(singleFlickDecide(-0.2, -40.0, 0, 0, 5).target == 0, "one-face strip edge clamps");
+    CHECK(singleFlickDecide(5.2, 40.0, 5, 1, 0).target == 6, "one-face ring crosses the seam");
+}
+
 // ---- round 2: "the flick is slightly too eager"
 
 static SFlickParams preset(const char* n) {
@@ -311,6 +322,7 @@ static void testFollower() {
 }
 
 int main() {
+    testOneFaceFlick();
     testSpringMatchesHyprutils();
     testSpringOvershootAndSettle();
     testOvershootLimiter();

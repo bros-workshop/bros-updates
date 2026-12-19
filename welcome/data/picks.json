@@ -60,6 +60,14 @@
     "cube.wrap": {
       "value": true,
       "source": "project-default"
+    },
+    "cube.flick": {
+      "value": "one",
+      "source": "project-default"
+    },
+    "bar.battery_skin": {
+      "value": "boost",
+      "source": "project-default"
     }
   }
 }

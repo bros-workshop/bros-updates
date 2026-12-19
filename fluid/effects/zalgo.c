@@ -231,13 +231,16 @@ static const char zg_field_fs[] =
     "        o = nothing ? vec4(128.0 / 255.0, 128.0 / 255.0, 0.0, 1.0) : vec4(e / 255.0, who, 1.0);\n"
     "    } else {\n"
     "        vec2 e = clamp(vec2(128.0) + spl / rs * 127.0, 1.0, 255.0);\n"
+    // RGBA8 rounds on store. A half-step bias can turn a hard slip (1)
+    // into a stale block (2), or change the packed operation and argument.
     "        int byte = mode | (op << 2) | (uRgb << 5) | (arg << 6);\n"
-    "        o = nothing ? vec4(128.0 / 255.0, 128.0 / 255.0, 0.0, 1.0) : vec4(e / 255.0, (float(byte) + 0.5) / 255.0, 1.0);\n"
+    "        o = nothing ? vec4(128.0 / 255.0, 128.0 / 255.0, 0.0, 1.0) : vec4(e / 255.0, float(byte) / 255.0, 1.0);\n"
     "    }\n"
     "}\n";
 
 // The pixels the effect draws itself (in front of the cursor): dust, the resting ring, ghost cursors.
 static const char zg_front_fs[] =
+    "uniform vec4 uKeep;\n"   // origin and size, in buffer pixels. Zero width allows cursor effects.
     "uniform sampler2D uCur;\n"     // the cursor image (premultiplied)
     "uniform vec3 uCyan;\n"
     "uniform vec3 uPink;\n"
@@ -249,6 +252,12 @@ static const char zg_front_fs[] =
     "flat in vec4 vR;\n"
     "out vec4 o;\n"
     "void main() {\n"
+    // The distortion pass already spares a protected cursor. Dust and the first
+    // ghost at a landing are in a later pass, so spare the real silhouette here too.
+    "    if (uKeep.z > 0.0) {\n"
+    "        vec2 uv = (vPx - uKeep.xy) / uKeep.zw;\n"
+    "        if (all(greaterThanEqual(uv, vec2(0))) && all(lessThan(uv, vec2(1))) && texture(uCur, uv).a >= 0.25) discard;\n"
+    "    }\n"
     "    int kind = int(vB.x + 0.5);\n"
     "    if (kind == 0) { o = vA; return; }\n"            // dust: premultiplied color
     "    if (kind == 1) {\n"                               // ring: radius vB.y (buffer px), angle vB.z, alpha vB.w
@@ -1327,6 +1336,14 @@ static void zg_draw_front(struct zalgo *s, const struct fx_input *in) {
     if (s->nfront == 0) return;
     GLuint p = s->p_front;
     glUseProgram(p);
+    const struct fx_cursor *cu = in->cursor;
+    GLint keep = glGetUniformLocation(p, "uKeep");
+    if (in->p[ZG_GLITCH_CURSOR] > 0.5f && in->has_pos && cu && cu->visible && cu->has_pixels && s->cur_feed) {
+        float sc = in->scale;
+        glUniform4f(keep, roundf(in->x1 - cu->hot_x * sc), roundf(in->y1 - cu->hot_y * sc),
+                    fmaxf(1, roundf(cu->logical_w * sc)), fmaxf(1, roundf(cu->logical_h * sc)));
+    } else
+        glUniform4f(keep, 0, 0, 0, 0);
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

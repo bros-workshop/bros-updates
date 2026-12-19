@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Hardware"
+lines = ["Check devices and connections, even when the device list is empty.", "With local printing available, add printers and manage jobs."]
+reach = "Press Super+Shift+H or say bro hardware."

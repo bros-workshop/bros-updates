@@ -178,11 +178,22 @@ static void reg_global(void *data, struct wl_registry *r, uint32_t name, const c
         a->fracmgr = wl_registry_bind(r, name, &wp_fractional_scale_manager_v1_interface, 1);
     else if (IS(wp_cursor_shape_manager_v1)) a->cursor_shape = wl_registry_bind(r, name, &wp_cursor_shape_manager_v1_interface, 1);
     else if (IS(xdg_wm_base)) a->wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
-    else if (IS(wl_output) && a->nouts < BRO_MAX_OUT) {
-        struct bro_out *o = &a->outs[a->nouts];
+    else if (IS(wl_output)) {
+        int slot = a->nouts;
+        if (a->reuse_outputs) {
+            for (int i = 0; i < a->nouts; i++)
+                if (a->outs[i].closed) { slot = i; break; }
+        }
+        if (slot == BRO_MAX_OUT) return;
+        struct bro_out *o = &a->outs[slot];
+        if (slot == a->nouts) a->nouts++;
+        else {
+            if (o->power) zwlr_output_power_v1_destroy(o->power);
+            wl_output_release(o->wo);
+        }
         memset(o, 0, sizeof *o);
         o->app = a;
-        o->index = a->nouts++;
+        o->index = slot;
         o->gname = name;
         o->scale = 1;
         o->pscale = 1;

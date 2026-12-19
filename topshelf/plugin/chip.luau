@@ -1,7 +1,10 @@
 --!nonstrict
--- Top Shelf chip: HyprBro state at a glance - Send level glyph, deck swatch, REC dot, BAILED pill.
+-- Top Shelf chip: HyprBro state at a glance - Send level glyph, REC dot, BAILED pill, and the shelf's handle.
+-- The handle is the deck swatch with a small chevron (show_swatch = true, the older bar) or, with show_swatch = false,
+-- an outlined chip that says SHELF with a drawer glyph: nothing bar-like that could be read as the volume beside it.
 -- Purely event-driven: renders on load and when the pulse service publishes a change. No timer.
 local core = require("./lib/core.luau")
+local house = require("./lib/house.luau")
 
 local SHOW_LEVEL = noctalia.getConfig("show_level") == true
 local SHOW_SWATCH = noctalia.getConfig("show_swatch") ~= false
@@ -30,6 +33,15 @@ local function swatch()
   return ui.row({ gap = 1.5, align = "center" }, kids)
 end
 
+-- the shelf's own handle: the house's cut-corner outline, a drawer glyph (no audio meaning) and the word
+local function shelfHandle()
+  return house.pill({ tint = pal.accent2, cut = 5, w = 66, h = 24, row = true, justify = "center", align = "center",
+    edge = core.alpha(pal.accent2, 0.85), ew = 1 }, { ui.row({ gap = 4, align = "center" }, {
+      ui.glyph({ name = "layout-navbar-expand", size = 13, color = pal.accent2 }),
+      ui.label({ text = "SHELF", fontSize = 9.5, fontWeight = "bold", color = "on_surface" }),
+    }) })
+end
+
 local function render()
   local lv = core.LEVELS[send]
   local kids = {}
@@ -52,10 +64,18 @@ local function render()
   if SHOW_LEVEL then
     table.insert(kids, ui.label({ text = lv.short, fontSize = 9, fontWeight = "bold", color = LEVEL_COLOR[send] }))
   end
-  if SHOW_SWATCH then table.insert(kids, swatch()) end
-  if #kids == 0 then kids = { swatch() } end
-  -- the chip is the shelf's door: a small chevron says "this opens something"
-  table.insert(kids, ui.glyph({ name = "chevron-down", size = 10, color = "on_surface_variant" }))
+  if noctalia.getConfig("deck_label") then
+    table.insert(kids, ui.column({ gap = 0, align = "start" }, {
+      ui.label({ text = "DECK", fontSize = 9, fontWeight = "bold", color = pal.accent }),
+      ui.label({ text = deckName, fontSize = 16, fontWeight = "bold", maxWidth = 142, maxLines = 1 }),
+    }))
+  elseif SHOW_SWATCH then
+    table.insert(kids, swatch())
+    -- the chip is the shelf's door: a small chevron says "this opens something"
+    table.insert(kids, ui.glyph({ name = "chevron-down", size = 10, color = "on_surface_variant" }))
+  else
+    table.insert(kids, shelfHandle())
+  end
   barWidget.render(ui.row({ gap = 5, align = "center" }, kids))
   local tips = {
     { "Shelf", "click: quick settings, media, power (SUPER+X)" },

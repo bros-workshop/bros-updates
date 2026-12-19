@@ -23,7 +23,7 @@ LIMIT = update.CHECKPOINT_FILE_LIMIT   # 512 KiB: what published 12.0 and 12.1 h
 
 
 def managed(seed, count=ENTRIES):
-    return [f"/home/oz/.local/share/hyprbro/{seed:02d}/{index:04d}-".ljust(WIDTH - 2, "x") for index in range(count)]
+    return [f"/home/qa/.local/share/hyprbro/{seed:02d}/{index:04d}-".ljust(WIDTH - 2, "x") for index in range(count)]
 
 
 def level(seed, **extra):

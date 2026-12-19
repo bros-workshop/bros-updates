@@ -807,7 +807,8 @@ def fx_glitch(x, src, ev):
 
 
 def post_vaporwave(x, events):
-    """Tape: a constant wow and flutter (zero-mean, so the grid holds), the bar's warbles and stops, a dull top."""
+    """Tape: a constant wow and flutter (zero-mean, so the grid holds), the bar's warbles and stops, a dull top; then
+    any notes overdubbed over the tape (they ring clean through its stops)."""
     n = len(x)
     tt = np.arange(n) / SR
     speed = 1 + 0.0045 * np.sin(2 * np.pi * 0.55 * tt) + 0.0012 * np.sin(2 * np.pi * 6.3 * tt)
@@ -823,6 +824,13 @@ def post_vaporwave(x, events):
         seg = d.varispeed(y, 1 - ev.get("depth", 0.06) * np.sin(2 * np.pi * u), a) if ev["fx"] == "warble" else \
             d.tape_stop(y, a, k, ev.get("curve", 1.0))
         y[a:a + k] = declick(seg, 2)
+    for ev in events:                       # notes played over the tape, after its moves (they do not slow with it)
+        if ev.get("fx") == "overdub":
+            v = VOICES[ev["voice"]](ev["pitch"], ev["dur"])
+            v = stereo(v, ev.get("pan", 0.5)) if v.ndim == 1 else v
+            a = n_of(ev["t"])
+            v = v[:max(n - a, 0)] * ev.get("vel", 1.0)
+            y[a:a + len(v)] += v
     return y
 
 

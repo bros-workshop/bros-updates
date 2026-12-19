@@ -78,7 +78,11 @@ if bro_dry_run; then
     msg="bouncer: production build planned; SUPER+L locks"
 else
     dir=$(bro_build_dir bouncer) || exit 1   # fresh each attempt: the staged tree is read-only, nothing in it is trusted
-    nice -n 10 make -s -C "$comp" BUILD="$dir" -j3 "$dir/bouncer" >/dev/null
+    if [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/bouncer/bouncer ]]; then
+        cp "$BROS_DESKTOP_CACHE/bouncer/bouncer" "$dir/"
+    else
+        nice -n 10 make -s -C "$comp" BUILD="$dir" -j3 "$dir/bouncer" >/dev/null
+    fi
     src="$dir/bouncer"
     [ -x "$src" ] || bro_die "bouncer: build failed ($src missing)"
     if grep -q -a "$MARKER" "$src"; then bro_die "bouncer: refusing to install a TEST build ($src)"; fi
@@ -95,7 +99,7 @@ done
 if ! bro_dry_run; then
     customize_page
     bro_put "$comp/customize/password.json" "$share/password.json"
-    for image in "$comp"/customize/password/*.webp; do
+    for image in "$comp"/customize/password/*.{png,webp}; do
         bro_put "$image" "$share/password/${image##*/}"
     done
 fi

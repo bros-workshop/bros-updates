@@ -1,0 +1,1 @@
+{"name":"mixer","title":"Mixer","description":"See and change what every app plays, how loud, and where, with moves that can put themselves back.","order":61,"pacman":["python","pipewire","wireplumber","pipewire-pulse","libpulse","systemd"],"optional":false}

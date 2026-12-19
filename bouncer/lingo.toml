@@ -30,7 +30,7 @@ isn't installed, it falls back to hyprlock or swaylock rather than leave the scr
 usage = "bro lock [-d] [--no-anim] [--suspend] [--status] [--recover-help]"
 examples = [["bro lock", "lock with the animation"], ["bro lock --suspend", "lock, then sleep"], ["bro lock --recover-help", "if a lock screen ever died"]]
 see = ["component:bouncer", "key:super+l"]
-validate = { kind = "source", files = ["bouncer/bin/bro-lock", "bouncer/src/supervisor.c"], subs = "case:all", ignore = ["--recover", "--status-fd", "--safe"] }  # supervisor -> locker plumbing
+validate = { kind = "source", files = ["bouncer/bin/bro-lock", "bouncer/src/supervisor.c"], subs = "case:all", ignore = ["--recover", "--status-fd", "--safe", "--collect", "--locked-pam", "--owner", "--quiet", "--restore-if-locked", "--retry", "--user", "--wait"] }  # internal owner, service and locker arguments
 flags = [
     { name = "-d", summary = "return once the screen is locked (scripts)" },
     { name = "--daemonize", summary = "same as -d" },
@@ -48,6 +48,7 @@ flags = [
 
 [[key]]
 chord = "SUPER + L"
+action = "session.lock"
 title = "Lock"
 summary = "lock the screen (Bouncer)"
 group = "system"
@@ -758,8 +759,10 @@ values = ["bro", "plain"]
 summary = "the lock screen's words: the house bro voice or plain"
 [[setting]]
 key = "bouncer.text"
+title = "Lock screen messages"
 command = "lock set text"
-summary = "a JSON object of password and unlock lines. Individual keys still override the corresponding line."
+example = "bro use plain language for my lock prompts"
+summary = "This example changes four of the nine messages on your lock screen. It gives the password prompt, progress message, error and welcome simpler wording. Any line you set separately keeps its own wording."
 [[setting]]
 key = "bouncer.label_case"
 command = "lock set label_case"
@@ -852,7 +855,8 @@ theme = "screens"
 
 [[phrase]]
 say = ["use plain language for my lock prompts"]
-run = """lock set text '{"prompt":"Password","checking":"Checking password","wrong":"Wrong password","success":"Welcome back"}'"""
+# The grammar splits templates on spaces. Keep the JSON as one argument.
+run = 'lock set text {"prompt":"Password","checking":"Checking\u0020password","wrong":"Wrong\u0020password","success":"Welcome\u0020back"}'
 theme = "screens"
 
 [[setting]]
@@ -1039,30 +1043,32 @@ theme = "screens"
 
 [[command]]
 path = "password"
-summary = "see or change how BrOS handles repeated wrong passwords"
+summary = "choose when to ask for your password and how to handle wrong guesses"
 usage = "bro set password tries 6"
 body = """
-Set the machine-wide limit for wrong passwords and the wait once that limit is reached.
+Turn the lock screen password or the login password on or off independently.
+With swipe, anyone holding your laptop can unlock it. Disk encryption and administrator prompts stay the same.
+You can also set the machine-wide limit for wrong guesses and the wait once that limit is reached.
 The lock screen, login screen, and sudo share this policy. Changes require administrator permission.
 More tries and shorter waits give you room for typos and let someone guessing at your keyboard try more often.
 """
-validate = { kind = "source", subs = "case:all", ignore = ["--help"] }
+validate = { kind = "source", subs = "case", ignore = ["--help"] }
 
 [[command]]
 path = "password set"
-summary = "change the machine-wide try limit or wait with administrator permission"
+summary = "choose password prompts or set the shared try limit and wait"
 safety = "changes"
 usage = "bro set password tries 6"
 args = [
-    { name = "setting", values = ["tries", "lockout"] },
+    { name = "setting", values = ["lock", "login", "tries", "lockout"] },
     { name = "value" },
 ]
 
 [[command]]
 path = "password get"
-summary = "read the current try limit or wait"
+summary = "read a password prompt, try limit or wait"
 usage = "bro get password tries"
-args = [{ name = "setting", values = ["tries", "lockout"] }]
+args = [{ name = "setting", values = ["lock", "login", "tries", "lockout"] }]
 
 [[command]]
 path = "password status"
@@ -1112,3 +1118,37 @@ summary = "show the current try limit"
 say = ["show password policy"]
 run = "password status"
 summary = "show the try limit and wait together"
+
+[[setting]]
+key = "password.lock"
+summary = "ask for your password at the lock screen"
+command = "password set lock"
+schema = {type = "string", default = "on"}
+values = ["on", "off"]
+
+[[setting]]
+key = "password.login"
+summary = "ask for your password at sign-in after a restart"
+command = "password set login"
+schema = {type = "string", default = "on"}
+values = ["on", "off"]
+
+[[phrase]]
+say = ["turn off (the) lock screen password", "turn (the) lock screen password off", "let me swipe to unlock", "don't ask for (my) password at (the) lock screen", "set lock screen password (to) off"]
+run = "password set lock off"
+summary = "allow anyone holding this laptop to slide or press Ctrl+Enter to unlock"
+
+[[phrase]]
+say = ["turn on (the) lock screen password", "turn (the) lock screen password on", "ask for (my) password at (the) lock screen", "set lock screen password (to) on", "reset lock screen password prompt"]
+run = "password set lock on"
+summary = "require a password to unlock"
+
+[[phrase]]
+say = ["turn off (the) login password", "turn (the) login password off", "sign me in automatically", "log me in automatically", "don't ask for (my) password at login", "don't ask for (my) password after (a) restart", "set login password (to) off"]
+run = "password set login off"
+summary = "sign in automatically after a restart with administrator approval"
+
+[[phrase]]
+say = ["turn on (the) login password", "turn (the) login password on", "ask for (my) password at login", "ask for (my) password after (a) restart", "set login password (to) on", "reset login password prompt"]
+run = "password set login on"
+summary = "require a password after a restart"

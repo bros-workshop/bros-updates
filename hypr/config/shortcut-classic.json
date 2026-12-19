@@ -1,0 +1,1261 @@
+{
+  "format": 1,
+  "edition": 1,
+  "name": "classic",
+  "generated_by": "Generated file; do not edit. Regenerate from the repository root with: lua5.4 hypr/tools/gen-shortcut-classic.lua",
+  "components": {
+    "bouncer": "60-bouncer.lua",
+    "fluid": "45-fluid.lua",
+    "kickflip": "50-kickflip.lua",
+    "lingo": "70-lingo.lua",
+    "peaceout": "63-peaceout.lua",
+    "topshelf": "60-topshelf.lua",
+    "zone": "62-zone.lua"
+  },
+  "slots": [
+    {
+      "slot": "window.kill_picker",
+      "action": "window.kill_picker",
+      "chord": "SUPER + Escape",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Escape", "when": []}],
+      "signature": {"args": ["hyprctl kill"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "window.close",
+      "action": "window.close",
+      "chord": "SUPER + Q",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Q", "when": []}],
+      "signature": {"args": [], "dsp": "window.close"}
+    },
+    {
+      "slot": "window.float_toggle",
+      "action": "window.float_toggle",
+      "chord": "SUPER + ALT + Space",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + Space", "when": []}],
+      "signature": {"args": [{"action": "toggle"}], "dsp": "window.float"}
+    },
+    {
+      "slot": "window.fullscreen_toggle",
+      "action": "window.fullscreen_toggle",
+      "chord": "SUPER + F",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + F", "when": []}],
+      "signature": {"args": [], "dsp": "window.fullscreen"}
+    },
+    {
+      "slot": "layout.split_toggle",
+      "action": "layout.split_toggle",
+      "chord": "SUPER + J",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + J", "when": []}],
+      "signature": {"args": ["togglesplit"], "dsp": "layout"}
+    },
+    {
+      "slot": "window.move.left",
+      "action": "window.move.left",
+      "chord": "SUPER + Left",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Left", "when": []}],
+      "signature": {"args": [{"direction": "l"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.move.right",
+      "action": "window.move.right",
+      "chord": "SUPER + Right",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Right", "when": []}],
+      "signature": {"args": [{"direction": "r"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.move.up",
+      "action": "window.move.up",
+      "chord": "SUPER + Up",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Up", "when": []}],
+      "signature": {"args": [{"direction": "u"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.move.down",
+      "action": "window.move.down",
+      "chord": "SUPER + Down",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Down", "when": []}],
+      "signature": {"args": [{"direction": "d"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "windows.picker",
+      "action": "windows.picker",
+      "chord": "ALT + Tab",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "ALT + Tab", "when": []}],
+      "signature": {"args": ["python /nonexistent-home/.config/hypr/scripts/window-picker.py"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "windows.switcher",
+      "action": "windows.switcher",
+      "chord": "SUPER + Tab",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Tab", "when": []}],
+      "signature": {"args": ["noctalia msg window-switcher"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "window.to_monitor.up",
+      "action": "window.to_monitor.up",
+      "chord": "SUPER + SHIFT + Up",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + SHIFT + Up", "when": []}],
+      "signature": {"args": [{"monitor": "u"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.carry.left",
+      "action": "window.carry.left",
+      "chord": "SUPER + SHIFT + Left",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["kickflip"],
+      "legacy_ids": [{"id": "SUPER + SHIFT + Left", "when": []}],
+      "signature": {"fn": "function() if not workspaceOnly and hl.get_monitor(direction) then return hl.dispatch(toMonitor) end -- Resolve the plugin at keypress time so Bail, reload and unload are safe. local cube = hl.plugin.kickflip if cube and cube.move_window and cube.move_window(direction) then return end return hl.dispatch(toWorkspace) end"}
+    },
+    {
+      "slot": "window.carry.right",
+      "action": "window.carry.right",
+      "chord": "SUPER + SHIFT + Right",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["kickflip"],
+      "legacy_ids": [{"id": "SUPER + SHIFT + Right", "when": []}],
+      "signature": {"fn": "function() if not workspaceOnly and hl.get_monitor(direction) then return hl.dispatch(toMonitor) end -- Resolve the plugin at keypress time so Bail, reload and unload are safe. local cube = hl.plugin.kickflip if cube and cube.move_window and cube.move_window(direction) then return end return hl.dispatch(toWorkspace) end"}
+    },
+    {
+      "slot": "window.to_monitor.down",
+      "action": "window.to_monitor.down",
+      "chord": "SUPER + SHIFT + Down",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + SHIFT + Down", "when": []}],
+      "signature": {"args": [{"monitor": "d"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_monitor.1",
+      "action": "window.to_monitor.1",
+      "chord": "SUPER + SHIFT + code:10",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["kickflip"],
+      "legacy_ids": [{"id": "SUPER + SHIFT + code:10", "when": []}],
+      "signature": {"args": [{"monitor": ""}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_monitor.2",
+      "action": "window.to_monitor.2",
+      "chord": "SUPER + SHIFT + code:11",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["kickflip"],
+      "legacy_ids": [{"id": "SUPER + SHIFT + code:11", "when": []}],
+      "signature": {"args": [{"monitor": ""}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_monitor.3",
+      "action": "window.to_monitor.3",
+      "chord": "SUPER + SHIFT + code:12",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["kickflip"],
+      "legacy_ids": [{"id": "SUPER + SHIFT + code:12", "when": []}],
+      "signature": {"args": [{"monitor": ""}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_monitor.previous",
+      "action": "window.to_monitor.previous",
+      "chord": "SUPER + SHIFT + mouse_up",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + SHIFT + mouse_up", "when": []}],
+      "signature": {"args": [{"monitor": "-1"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_monitor.next",
+      "action": "window.to_monitor.next",
+      "chord": "SUPER + SHIFT + mouse_down",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + SHIFT + mouse_down", "when": []}],
+      "signature": {"args": [{"monitor": "+1"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.carry_workspace.right",
+      "action": "window.carry_workspace.right",
+      "chord": "SUPER + CONTROL + SHIFT + Right",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["kickflip"],
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + Right", "when": []}],
+      "signature": {"fn": "function() if not workspaceOnly and hl.get_monitor(direction) then return hl.dispatch(toMonitor) end -- Resolve the plugin at keypress time so Bail, reload and unload are safe. local cube = hl.plugin.kickflip if cube and cube.move_window and cube.move_window(direction) then return end return hl.dispatch(toWorkspace) end"}
+    },
+    {
+      "slot": "window.carry_workspace.left",
+      "action": "window.carry_workspace.left",
+      "chord": "SUPER + CONTROL + SHIFT + Left",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["kickflip"],
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + Left", "when": []}],
+      "signature": {"fn": "function() if not workspaceOnly and hl.get_monitor(direction) then return hl.dispatch(toMonitor) end -- Resolve the plugin at keypress time so Bail, reload and unload are safe. local cube = hl.plugin.kickflip if cube and cube.move_window and cube.move_window(direction) then return end return hl.dispatch(toWorkspace) end"}
+    },
+    {
+      "slot": "window.to_workspace.previous",
+      "action": "window.to_workspace.previous",
+      "chord": "SUPER + CONTROL + SHIFT + mouse_up",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + mouse_up", "when": []}],
+      "signature": {"args": [{"workspace": "m-1"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace.next",
+      "action": "window.to_workspace.next",
+      "chord": "SUPER + CONTROL + SHIFT + mouse_down",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + mouse_down", "when": []}],
+      "signature": {"args": [{"workspace": "m+1"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace.1",
+      "action": "window.to_workspace.1",
+      "chord": "SUPER + CONTROL + SHIFT + code:10",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:10", "when": []}],
+      "signature": {"args": [{"workspace": "m~1"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace.2",
+      "action": "window.to_workspace.2",
+      "chord": "SUPER + CONTROL + SHIFT + code:11",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:11", "when": []}],
+      "signature": {"args": [{"workspace": "m~2"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace.3",
+      "action": "window.to_workspace.3",
+      "chord": "SUPER + CONTROL + SHIFT + code:12",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:12", "when": []}],
+      "signature": {"args": [{"workspace": "m~3"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.1",
+      "action": "window.to_workspace_quietly.1",
+      "chord": "SUPER + ALT + SHIFT + code:10",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:10", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~1"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.2",
+      "action": "window.to_workspace_quietly.2",
+      "chord": "SUPER + ALT + SHIFT + code:11",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:11", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~2"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.3",
+      "action": "window.to_workspace_quietly.3",
+      "chord": "SUPER + ALT + SHIFT + code:12",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:12", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~3"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.drag",
+      "action": "window.drag",
+      "chord": "SUPER + mouse:272",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + mouse:272", "when": []}],
+      "signature": {"args": [], "dsp": "window.drag"}
+    },
+    {
+      "slot": "window.resize",
+      "action": "window.resize",
+      "chord": "SUPER + mouse:273",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + mouse:273", "when": []}],
+      "signature": {"args": [], "dsp": "window.resize"}
+    },
+    {
+      "slot": "zoom.out",
+      "action": "zoom.out",
+      "chord": "SUPER + Minus",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Minus", "when": []}],
+      "signature": {"fn": "function() zoomfunction(-0.3) end"}
+    },
+    {
+      "slot": "zoom.in",
+      "action": "zoom.in",
+      "chord": "SUPER + Plus",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Plus", "when": []}],
+      "signature": {"fn": "function() zoomfunction(0.3) end"}
+    },
+    {
+      "slot": "zoom.out#keypad",
+      "action": "zoom.out",
+      "chord": "SUPER + code:82",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + code:82", "when": []}],
+      "signature": {"fn": "function() zoomfunction(-0.3) end"}
+    },
+    {
+      "slot": "zoom.in#keypad",
+      "action": "zoom.in",
+      "chord": "SUPER + code:86",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + code:86", "when": []}],
+      "signature": {"fn": "function() zoomfunction(0.3) end"}
+    },
+    {
+      "slot": "apps.terminal",
+      "action": "apps.terminal",
+      "chord": "SUPER + Return",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["lingo"],
+      "legacy_ids": [{"id": "SUPER + Return", "when": []}, {"id": "SUPER + Return #2", "needs_disabled": true, "stale": "SUPER + Return", "when": ["lingo"]}],
+      "signature": {"args": ["kitty"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "apps.files",
+      "action": "apps.files",
+      "chord": "SUPER + E",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + E", "when": []}],
+      "signature": {"args": ["dolphin"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "apps.editor",
+      "action": "apps.editor",
+      "chord": "SUPER + T",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + T", "when": []}],
+      "signature": {"args": ["gnome-text-editor --new-window"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "apps.calculator",
+      "action": "apps.calculator",
+      "chord": "SUPER + C",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + C", "when": []}],
+      "signature": {"args": ["gnome-calculator"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "apps.calculator#key",
+      "action": "apps.calculator",
+      "chord": "XF86Calculator",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86Calculator", "when": []}],
+      "signature": {"args": ["gnome-calculator"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "window.close#w",
+      "action": "window.close",
+      "chord": "SUPER + W",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + W", "when": []}],
+      "signature": {"args": [], "dsp": "window.close"}
+    },
+    {
+      "slot": "apps.system_monitor",
+      "action": "apps.system_monitor",
+      "chord": "CONTROL + SHIFT + Escape",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + Escape", "when": []}],
+      "signature": {"args": ["missioncenter"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "shell.settings",
+      "action": "shell.settings",
+      "chord": "SUPER + Z",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Z", "when": []}],
+      "signature": {"args": ["noctalia msg settings-toggle"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "quick_controls.open",
+      "action": "quick_controls.open",
+      "chord": "SUPER + X",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["topshelf"],
+      "legacy_ids": [{"id": "SUPER + X", "when": []}, {"id": "SUPER + X #2", "needs_disabled": true, "stale": "SUPER + X", "when": ["topshelf"]}],
+      "signature": {"args": ["noctalia msg panel-toggle control-center"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "studio.open",
+      "action": "studio.open",
+      "chord": "SUPER + SHIFT + X",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + SHIFT + X", "when": []}],
+      "signature": {"args": ["\"$HOME/.local/bin/bro\" studio"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "launcher.open",
+      "action": "launcher.open",
+      "chord": "SUPER + Space",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Space", "when": []}],
+      "signature": {"args": ["noctalia msg panel-toggle launcher"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "launcher.emoji",
+      "action": "launcher.emoji",
+      "chord": "SUPER + period",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + period", "when": []}],
+      "signature": {"args": ["noctalia msg panel-toggle launcher /emo"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "session.lock",
+      "action": "session.lock",
+      "chord": "SUPER + L",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["bouncer"],
+      "legacy_ids": [{"id": "SUPER + L", "when": []}, {"id": "SUPER + L #2", "stale": "SUPER + L", "when": ["bouncer"]}],
+      "signature": {"args": ["noctalia msg session lock"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "session.menu",
+      "action": "session.menu",
+      "chord": "SUPER + ALT + C",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "replaced_by": ["peaceout"],
+      "legacy_ids": [{"id": "SUPER + ALT + C", "when": []}, {"id": "SUPER + ALT + C #2", "stale": "SUPER + ALT + C", "when": ["peaceout"]}],
+      "signature": {"args": ["noctalia msg panel-toggle session"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "audio.volume_up",
+      "action": "audio.volume_up",
+      "chord": "XF86AudioRaiseVolume",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86AudioRaiseVolume", "when": []}],
+      "signature": {"args": ["noctalia msg volume-up"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "audio.volume_down",
+      "action": "audio.volume_down",
+      "chord": "XF86AudioLowerVolume",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86AudioLowerVolume", "when": []}],
+      "signature": {"args": ["noctalia msg volume-down"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "audio.mute",
+      "action": "audio.mute",
+      "chord": "XF86AudioMute",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86AudioMute", "when": []}],
+      "signature": {"args": ["noctalia msg volume-mute"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "audio.mic_mute",
+      "action": "audio.mic_mute",
+      "chord": "XF86AudioMicMute",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86AudioMicMute", "when": []}],
+      "signature": {"args": ["noctalia msg mic-mute"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "media.play_pause",
+      "action": "media.play_pause",
+      "chord": "XF86AudioPlay",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86AudioPlay", "when": []}],
+      "signature": {"args": ["noctalia msg media toggle"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "media.play_pause#pause",
+      "action": "media.play_pause",
+      "chord": "XF86AudioPause",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86AudioPause", "when": []}],
+      "signature": {"args": ["noctalia msg media toggle"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "media.next",
+      "action": "media.next",
+      "chord": "XF86AudioNext",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86AudioNext", "when": []}],
+      "signature": {"args": ["noctalia msg media next"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "media.previous",
+      "action": "media.previous",
+      "chord": "XF86AudioPrev",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86AudioPrev", "when": []}],
+      "signature": {"args": ["noctalia msg media previous"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "display.brightness_up",
+      "action": "display.brightness_up",
+      "chord": "XF86MonBrightnessUp",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86MonBrightnessUp", "when": []}],
+      "signature": {"args": ["noctalia msg brightness-up"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "display.brightness_down",
+      "action": "display.brightness_down",
+      "chord": "XF86MonBrightnessDown",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86MonBrightnessDown", "when": []}],
+      "signature": {"args": ["noctalia msg brightness-down"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "capture.color_picker",
+      "action": "capture.color_picker",
+      "chord": "SUPER + P",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + P", "when": []}],
+      "signature": {"args": ["hyprpicker -a -n"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "capture.region_to_clipboard",
+      "action": "capture.region_to_clipboard",
+      "chord": "Print",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "Print", "when": []}],
+      "signature": {"args": ["noctalia msg screenshot-region --format png --no-confirm-region --no-annotate --no-pipe-to-command --copy-to-clipboard --no-save-to-file"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "capture.region_to_clipboard#sysrq",
+      "action": "capture.region_to_clipboard",
+      "chord": "Sys_Req",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "Sys_Req", "when": []}],
+      "signature": {"args": ["noctalia msg screenshot-region --format png --no-confirm-region --no-annotate --no-pipe-to-command --copy-to-clipboard --no-save-to-file"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "capture.region_to_clipboard#selective",
+      "action": "capture.region_to_clipboard",
+      "chord": "XF86SelectiveScreenshot",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "XF86SelectiveScreenshot", "when": []}],
+      "signature": {"args": ["noctalia msg screenshot-region --format png --no-confirm-region --no-annotate --no-pipe-to-command --copy-to-clipboard --no-save-to-file"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "capture.region_to_file",
+      "action": "capture.region_to_file",
+      "chord": "SHIFT + Print",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SHIFT + Print", "when": []}],
+      "signature": {"args": ["noctalia msg screenshot-region --format png --no-confirm-region --no-annotate --no-pipe-to-command --save-to-file --no-copy-to-clipboard --directory \"$HOME/Pictures/Screenshots\""], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "capture.full_screen",
+      "action": "capture.full_screen",
+      "chord": "SUPER + Print",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + Print", "when": []}],
+      "signature": {"args": ["noctalia msg screenshot-fullscreen"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "wallpaper.panel",
+      "action": "wallpaper.panel",
+      "chord": "SUPER + SHIFT + W",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + SHIFT + W", "when": []}],
+      "signature": {"args": ["noctalia msg panel-toggle wallpaper"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "clipboard.history",
+      "action": "clipboard.history",
+      "chord": "SUPER + V",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + V", "when": []}],
+      "signature": {"args": ["noctalia msg panel-toggle clipboard"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "notifications.open",
+      "action": "notifications.open",
+      "chord": "SUPER + A",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + A", "when": []}],
+      "signature": {"args": ["noctalia msg panel-toggle control-center notifications"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "monitor.focus.1",
+      "action": "monitor.focus.1",
+      "chord": "SUPER + code:10",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + code:10", "when": []}],
+      "signature": {"args": [{"monitor": ""}], "dsp": "focus"}
+    },
+    {
+      "slot": "monitor.focus.2",
+      "action": "monitor.focus.2",
+      "chord": "SUPER + code:11",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + code:11", "when": []}],
+      "signature": {"args": [{"monitor": ""}], "dsp": "focus"}
+    },
+    {
+      "slot": "monitor.focus.3",
+      "action": "monitor.focus.3",
+      "chord": "SUPER + code:12",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + code:12", "when": []}],
+      "signature": {"args": [{"monitor": ""}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go.1",
+      "action": "workspace.go.1",
+      "chord": "SUPER + ALT + code:10",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:10", "when": []}],
+      "signature": {"args": [{"workspace": 1}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go.2",
+      "action": "workspace.go.2",
+      "chord": "SUPER + ALT + code:11",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:11", "when": []}],
+      "signature": {"args": [{"workspace": 2}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go.3",
+      "action": "workspace.go.3",
+      "chord": "SUPER + ALT + code:12",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:12", "when": []}],
+      "signature": {"args": [{"workspace": 3}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.1",
+      "action": "workspace.go_on_monitor.1",
+      "chord": "SUPER + CONTROL + code:10",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:10", "when": []}],
+      "signature": {"args": [{"workspace": "m~1"}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.2",
+      "action": "workspace.go_on_monitor.2",
+      "chord": "SUPER + CONTROL + code:11",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:11", "when": []}],
+      "signature": {"args": [{"workspace": "m~2"}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.3",
+      "action": "workspace.go_on_monitor.3",
+      "chord": "SUPER + CONTROL + code:12",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:12", "when": []}],
+      "signature": {"args": [{"workspace": "m~3"}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.next",
+      "action": "workspace.next",
+      "chord": "SUPER + CONTROL + Right",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + Right", "when": []}],
+      "signature": {"args": [{"workspace": "m+1"}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.previous",
+      "action": "workspace.previous",
+      "chord": "SUPER + CONTROL + Left",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + Left", "when": []}],
+      "signature": {"args": [{"workspace": "m-1"}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.next_empty",
+      "action": "workspace.next_empty",
+      "chord": "SUPER + CONTROL + Down",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + Down", "when": []}],
+      "signature": {"args": [{"workspace": "emptym"}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.previous#wheel",
+      "action": "workspace.previous",
+      "chord": "SUPER + mouse_down",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + mouse_down", "when": []}],
+      "signature": {"args": [{"workspace": "m-1"}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.next#wheel",
+      "action": "workspace.next",
+      "chord": "SUPER + mouse_up",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + mouse_up", "when": []}],
+      "signature": {"args": [{"workspace": "m+1"}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.previous#ctrl_wheel",
+      "action": "workspace.previous",
+      "chord": "SUPER + CONTROL + mouse_up",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + mouse_up", "when": []}],
+      "signature": {"args": [{"workspace": "m-1"}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.next#ctrl_wheel",
+      "action": "workspace.next",
+      "chord": "SUPER + CONTROL + mouse_down",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + mouse_down", "when": []}],
+      "signature": {"args": [{"workspace": "m+1"}], "dsp": "focus"}
+    },
+    {
+      "slot": "scratchpad.send",
+      "action": "scratchpad.send",
+      "chord": "SUPER + SHIFT + S",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + SHIFT + S", "when": []}],
+      "signature": {"args": [{"workspace": "special"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "scratchpad.toggle",
+      "action": "scratchpad.toggle",
+      "chord": "SUPER + S",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + S", "when": []}],
+      "signature": {"args": [], "dsp": "workspace.toggle_special"}
+    },
+    {
+      "slot": "desktop.peek",
+      "action": "desktop.peek",
+      "chord": "SUPER + D",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + D", "when": []}],
+      "signature": {"fn": "function toggleDesktop() local active = hl.get_active_workspace() local target = active and active.name == \"desktop\" and \"previous\" or \"name:desktop\" hl.dispatch(hl.dsp.focus({ workspace = target })) end"}
+    },
+    {
+      "slot": "window.opacity.10",
+      "action": "window.opacity.10",
+      "chord": "CONTROL + SHIFT + code:10",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:10", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "0.1 override 0.1 override 0.1 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "window.opacity.20",
+      "action": "window.opacity.20",
+      "chord": "CONTROL + SHIFT + code:11",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:11", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "0.2 override 0.2 override 0.2 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "window.opacity.30",
+      "action": "window.opacity.30",
+      "chord": "CONTROL + SHIFT + code:12",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:12", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "0.3 override 0.3 override 0.3 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "window.opacity.40",
+      "action": "window.opacity.40",
+      "chord": "CONTROL + SHIFT + code:13",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:13", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "0.4 override 0.4 override 0.4 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "window.opacity.50",
+      "action": "window.opacity.50",
+      "chord": "CONTROL + SHIFT + code:14",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:14", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "0.5 override 0.5 override 0.5 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "window.opacity.60",
+      "action": "window.opacity.60",
+      "chord": "CONTROL + SHIFT + code:15",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:15", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "0.6 override 0.6 override 0.6 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "window.opacity.70",
+      "action": "window.opacity.70",
+      "chord": "CONTROL + SHIFT + code:16",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:16", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "0.7 override 0.7 override 0.7 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "window.opacity.80",
+      "action": "window.opacity.80",
+      "chord": "CONTROL + SHIFT + code:17",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:17", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "0.8 override 0.8 override 0.8 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "window.opacity.90",
+      "action": "window.opacity.90",
+      "chord": "CONTROL + SHIFT + code:18",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:18", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "0.9 override 0.9 override 0.9 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "window.opacity.100",
+      "action": "window.opacity.100",
+      "chord": "CONTROL + SHIFT + code:19",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "CONTROL + SHIFT + code:19", "when": []}],
+      "signature": {"args": [{"prop": "opacity", "value": "1.0 override 1.0 override 1.0 override", "window": "active"}], "dsp": "window.set_prop"}
+    },
+    {
+      "slot": "effects.screen_cycle",
+      "action": "effects.screen_cycle",
+      "chord": "SUPER + ALT + S",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + S", "when": []}],
+      "signature": {"fn": "function() screenEffectIndex = screenEffectIndex % #screenEffects + 1 local effect = screenEffects[screenEffectIndex] hl.config({ decoration = { screen_shader = effect.path } }) hl.notification.create({ text = \"Screen effect: \" .. effect.name, timeout = 1500 }) end"}
+    },
+    {
+      "slot": "effects.screen_off",
+      "action": "effects.screen_off",
+      "chord": "SUPER + ALT + SHIFT + S",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + S", "when": []}],
+      "signature": {"fn": "function() screenEffectIndex = 1 hl.config({ decoration = { screen_shader = \"\" } }) hl.notification.create({ text = \"Screen effect: Off\", timeout = 1500 }) end"}
+    },
+    {
+      "slot": "shortcuts.overlay",
+      "action": "shortcuts.overlay",
+      "chord": "SUPER + slash",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + slash", "when": []}],
+      "signature": {"args": ["python /nonexistent-home/.config/hypr/scripts/shortcuts.py"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "search.web",
+      "action": "search.web",
+      "chord": "SUPER + G",
+      "component": "base",
+      "source": "hypr/config/binds.lua",
+      "legacy_ids": [{"id": "SUPER + G", "when": []}],
+      "signature": {"args": ["python /nonexistent-home/.config/hypr/scripts/search.py"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "safety.bail",
+      "action": "safety.bail",
+      "chord": "SUPER + CONTROL + ALT + B",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + ALT + B", "when": []}],
+      "signature": {"fn": "function() M.bail_now(p, hl_api) end"}
+    },
+    {
+      "slot": "safety.retry_lock",
+      "action": "safety.retry_lock",
+      "chord": "CONTROL + ALT + L",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "CONTROL + ALT + L", "when": []}],
+      "signature": {"args": ["'/nonexistent-home/.local/lib/hyprbro/bouncer/bouncer' lock --retry"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "safety.unbail",
+      "action": "safety.unbail",
+      "chord": "SUPER + CONTROL + ALT + SHIFT + B",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + ALT + SHIFT + B", "when": []}],
+      "signature": {"args": ["'/nonexistent-home/.local/bin/bro' unbail"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "workspace.go.4",
+      "action": "workspace.go.4",
+      "chord": "SUPER + ALT + code:13",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:13", "when": []}],
+      "signature": {"args": [{"workspace": 4}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.4",
+      "action": "workspace.go_on_monitor.4",
+      "chord": "SUPER + CONTROL + code:13",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:13", "when": []}],
+      "signature": {"args": [{"workspace": "m~4"}], "dsp": "focus"}
+    },
+    {
+      "slot": "window.to_workspace.4",
+      "action": "window.to_workspace.4",
+      "chord": "SUPER + CONTROL + SHIFT + code:13",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:13", "when": []}],
+      "signature": {"args": [{"workspace": "m~4"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.4",
+      "action": "window.to_workspace_quietly.4",
+      "chord": "SUPER + ALT + SHIFT + code:13",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:13", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~4"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "workspace.go.5",
+      "action": "workspace.go.5",
+      "chord": "SUPER + ALT + code:14",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:14", "when": []}],
+      "signature": {"args": [{"workspace": 5}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.5",
+      "action": "workspace.go_on_monitor.5",
+      "chord": "SUPER + CONTROL + code:14",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:14", "when": []}],
+      "signature": {"args": [{"workspace": "m~5"}], "dsp": "focus"}
+    },
+    {
+      "slot": "window.to_workspace.5",
+      "action": "window.to_workspace.5",
+      "chord": "SUPER + CONTROL + SHIFT + code:14",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:14", "when": []}],
+      "signature": {"args": [{"workspace": "m~5"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.5",
+      "action": "window.to_workspace_quietly.5",
+      "chord": "SUPER + ALT + SHIFT + code:14",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:14", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~5"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "workspace.go.6",
+      "action": "workspace.go.6",
+      "chord": "SUPER + ALT + code:15",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:15", "when": []}],
+      "signature": {"args": [{"workspace": 6}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.6",
+      "action": "workspace.go_on_monitor.6",
+      "chord": "SUPER + CONTROL + code:15",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:15", "when": []}],
+      "signature": {"args": [{"workspace": "m~6"}], "dsp": "focus"}
+    },
+    {
+      "slot": "window.to_workspace.6",
+      "action": "window.to_workspace.6",
+      "chord": "SUPER + CONTROL + SHIFT + code:15",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:15", "when": []}],
+      "signature": {"args": [{"workspace": "m~6"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.6",
+      "action": "window.to_workspace_quietly.6",
+      "chord": "SUPER + ALT + SHIFT + code:15",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:15", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~6"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "workspace.go.7",
+      "action": "workspace.go.7",
+      "chord": "SUPER + ALT + code:16",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:16", "when": []}],
+      "signature": {"args": [{"workspace": 7}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.7",
+      "action": "workspace.go_on_monitor.7",
+      "chord": "SUPER + CONTROL + code:16",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:16", "when": []}],
+      "signature": {"args": [{"workspace": "m~7"}], "dsp": "focus"}
+    },
+    {
+      "slot": "window.to_workspace.7",
+      "action": "window.to_workspace.7",
+      "chord": "SUPER + CONTROL + SHIFT + code:16",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:16", "when": []}],
+      "signature": {"args": [{"workspace": "m~7"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.7",
+      "action": "window.to_workspace_quietly.7",
+      "chord": "SUPER + ALT + SHIFT + code:16",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:16", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~7"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "workspace.go.8",
+      "action": "workspace.go.8",
+      "chord": "SUPER + ALT + code:17",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:17", "when": []}],
+      "signature": {"args": [{"workspace": 8}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.8",
+      "action": "workspace.go_on_monitor.8",
+      "chord": "SUPER + CONTROL + code:17",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:17", "when": []}],
+      "signature": {"args": [{"workspace": "m~8"}], "dsp": "focus"}
+    },
+    {
+      "slot": "window.to_workspace.8",
+      "action": "window.to_workspace.8",
+      "chord": "SUPER + CONTROL + SHIFT + code:17",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:17", "when": []}],
+      "signature": {"args": [{"workspace": "m~8"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.8",
+      "action": "window.to_workspace_quietly.8",
+      "chord": "SUPER + ALT + SHIFT + code:17",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:17", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~8"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "workspace.go.9",
+      "action": "workspace.go.9",
+      "chord": "SUPER + ALT + code:18",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:18", "when": []}],
+      "signature": {"args": [{"workspace": 9}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.9",
+      "action": "workspace.go_on_monitor.9",
+      "chord": "SUPER + CONTROL + code:18",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:18", "when": []}],
+      "signature": {"args": [{"workspace": "m~9"}], "dsp": "focus"}
+    },
+    {
+      "slot": "window.to_workspace.9",
+      "action": "window.to_workspace.9",
+      "chord": "SUPER + CONTROL + SHIFT + code:18",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:18", "when": []}],
+      "signature": {"args": [{"workspace": "m~9"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.9",
+      "action": "window.to_workspace_quietly.9",
+      "chord": "SUPER + ALT + SHIFT + code:18",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:18", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~9"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "workspace.go.10",
+      "action": "workspace.go.10",
+      "chord": "SUPER + ALT + code:19",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + code:19", "when": []}],
+      "signature": {"args": [{"workspace": 10}], "dsp": "focus"}
+    },
+    {
+      "slot": "workspace.go_on_monitor.10",
+      "action": "workspace.go_on_monitor.10",
+      "chord": "SUPER + CONTROL + code:19",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + code:19", "when": []}],
+      "signature": {"args": [{"workspace": "m~10"}], "dsp": "focus"}
+    },
+    {
+      "slot": "window.to_workspace.10",
+      "action": "window.to_workspace.10",
+      "chord": "SUPER + CONTROL + SHIFT + code:19",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + CONTROL + SHIFT + code:19", "when": []}],
+      "signature": {"args": [{"workspace": "m~10"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "window.to_workspace_quietly.10",
+      "action": "window.to_workspace_quietly.10",
+      "chord": "SUPER + ALT + SHIFT + code:19",
+      "component": "base",
+      "source": "hypr/hyprbro.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + SHIFT + code:19", "when": []}],
+      "signature": {"args": [{"follow": false, "workspace": "m~10"}], "dsp": "window.move"}
+    },
+    {
+      "slot": "cursor.plasma_toggle",
+      "action": "cursor.plasma_toggle",
+      "chord": "SUPER + ALT + F",
+      "component": "fluid",
+      "source": "fluid/hooks/install",
+      "legacy_ids": [{"id": "SUPER + ALT + F", "when": ["fluid"]}],
+      "signature": {"args": ["/stub/lib/fluid/cursor-fluid-toggle"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "zone.now",
+      "action": "zone.now",
+      "chord": "SUPER + ALT + Z",
+      "component": "zone",
+      "source": "zone/hooks/install",
+      "legacy_ids": [{"id": "SUPER + ALT + Z", "when": ["zone"]}],
+      "signature": {"args": ["/stub/lib/zone/hyprbro-zone now"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "power.key",
+      "action": "power.key",
+      "chord": "XF86PowerOff",
+      "component": "peaceout",
+      "source": "peaceout/hooks/install",
+      "legacy_ids": [{"id": "XF86PowerOff", "when": ["peaceout"]}],
+      "signature": {"args": ["\"/stub/root/bin/bro\" peace power-key"], "dsp": "exec_cmd"}
+    },
+    {
+      "slot": "apps.terminal_plain",
+      "action": "apps.terminal_plain",
+      "chord": "SUPER + ALT + Return",
+      "component": "lingo",
+      "source": "lingo/hypr/70-lingo.lua",
+      "legacy_ids": [{"id": "SUPER + ALT + Return", "when": ["lingo"]}],
+      "signature": {"args": ["kitty"], "dsp": "exec_cmd"}
+    }
+  ]
+}

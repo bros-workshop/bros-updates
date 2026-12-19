@@ -146,6 +146,7 @@ def settings(deck: dict) -> list[tuple[str, object]]:
     gbla = gb.get("locked_active", pal["accent2"])
     gbli = gb.get("locked_inactive", w["border_inactive"])
     s = [
+        ("misc.background_color", colors.hypr(pal["bg"])),
         ("general.gaps_in", w["gaps_in"]),
         ("general.gaps_out", w["gaps_out"]),
         ("general.border_size", w["border"]),

@@ -4,7 +4,7 @@ Files (all under $HYPRBRO_STATE):
   send        the global level, one word (core's hooks.sh reads it into $HYPRBRO_SEND)
   send.json   the last decision: level, mode, reasons, inputs, per-component levels, time
   send.pin    present = pinned level (bro send full-send|chill|locked-in); removed by `bro send auto`
-  send-desktop.json   level and game flag for consumers that need no application metadata
+  send-desktop.json   level, game flag and power source without application metadata
 """
 import fcntl
 import json
@@ -52,11 +52,19 @@ def read_pin() -> str | None:
         return None
 
 
-def write_pin(level: str | None) -> None:
+def store_pin(level: str | None) -> None:
     if level is None:
         pin_file().unlink(missing_ok=True)
     else:
         env.atomic_write(pin_file(), level + "\n")
+
+
+def write_pin(level: str | None) -> None:
+    from . import choice
+    if env.runtime_dir().is_dir():
+        choice.save(level)
+    else:
+        store_pin(level)  # The installer may run outside a desktop session.
 
 
 def components() -> list[Path]:
@@ -118,7 +126,8 @@ def apply(decision: dict | None, cfg: dict, by: str = "cli", inputs: dict | None
         fcntl.flock(lk, fcntl.LOCK_EX)
         if decision is None:
             # A pin may have changed while the installer was probing power and game inputs.
-            decision = levels.decide(cfg, inputs or {}, read_pin())
+            from . import choice
+            decision = choice.current().decide(cfg, inputs or {})
         level, plevel = decision["level"], decision.get("power_level", decision["level"])
         prev = read_json()
         dirs = comps_dirs if comps_dirs is not None else components()
@@ -136,6 +145,8 @@ def apply(decision: dict | None, cfg: dict, by: str = "cli", inputs: dict | None
             "reasons": decision.get("reasons", []), "inputs": inputs or prev.get("inputs") or {},
             "components": comps, "by": by, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "since": prev.get("since"),
         }
+        if decision.get("until"):
+            state["until"] = decision["until"]
         changed = prev.get("level") != level or prev.get("components") != comps
         if changed or not state["since"]:
             state["since"] = state["at"]
@@ -146,7 +157,10 @@ def apply(decision: dict | None, cfg: dict, by: str = "cli", inputs: dict | None
         if not level_file().is_file() or level_file().read_text() != level + "\n":
             env.atomic_write(level_file(), level + "\n")
         desktop_path = sd / "send-desktop.json"
+        on_ac = state["inputs"].get("on_ac")
         desktop_state = json.dumps({"level": level, "mode": state["mode"],
+                                    "on_ac": on_ac if type(on_ac) is bool else None,
+                                    "power_saver": level == "chill" or state["inputs"].get("ppd") == "power-saver",
                                     "game": bool(state["inputs"].get("games"))}) + "\n"
         if not desktop_path.is_file() or desktop_path.read_text() != desktop_state:
             env.atomic_write(desktop_path, desktop_state)

@@ -11,6 +11,7 @@ Singleton {
         rainbow: ["#ff4545", "#ff922b", "#ffdf44", "#45da72", "#38d9de", "#5185ff", "#b669ff"]
     })
     property bool less: false
+    readonly property bool calm: less      // the name Welcome's guide ring knows it by
     property bool big: false
     readonly property color bg: pal.bg || "#0b0d12"
     readonly property color fg: pal.fg || "#e8ecf4"

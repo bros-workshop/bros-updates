@@ -17,21 +17,77 @@ FloatingWindow {
     property int specCols: 16
     property int specRows: 8
     property string track: ""               // the player's track title (the film names it after the deck's mix)
+    property bool glitchMix: false
+    property int mixTick: 0
+    property var message: null
     property string termHtml: ""            // the terminal's page as rich text: real sentences and their captured output
     title: "bro-showoff-" + kind + "-" + openFx + "-" + closeFx
-    color: Theme.alpha(Theme.surface, 1.0)
+    color: "transparent"
     implicitWidth: 720
     implicitHeight: 480
     Behavior on color { ColorAnimation { duration: 700 } }
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.surface
+        color: Theme.alpha(Theme.surface, w.termHtml ? .27 : w.specLevels.length ? .67 : 1)
         Behavior on color { ColorAnimation { duration: 700 } }
+
+        Rectangle {
+            anchors.fill: parent
+            visible: !!w.termHtml
+            gradient: Gradient {
+                GradientStop { position: 0; color: Theme.alpha(Theme.bg, .88) }
+                GradientStop { position: .40; color: Theme.alpha(Theme.bg, .59) }
+                GradientStop { position: .68; color: "transparent" }
+            }
+        }
+
+        // Bring back the skate crew thread for the five-second board pass.
+        Loader {
+            anchors.fill: parent
+            active: !!w.message
+            sourceComponent: Item {
+                Column {
+                    x: 30; y: 30
+                    spacing: 18
+                    Text {
+                        text: w.message?.[0] ?? ""
+                        font.family: Theme.fontUi
+                        font.pixelSize: 27; font.bold: true
+                        color: Theme.fg
+                    }
+                    Rectangle {
+                        width: bubble.width + 36; height: bubble.height + 24
+                        color: Theme.alpha(Theme.accent, .23)
+                        radius: 18
+                        Text {
+                            id: bubble
+                            anchors.centerIn: parent
+                            text: w.message?.[1] ?? ""
+                            font.family: Theme.fontUi
+                            font.pixelSize: 19
+                            color: Theme.fg
+                        }
+                    }
+                }
+                Rectangle {
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 22 }
+                    height: 42; radius: 21
+                    color: Theme.alpha(Theme.bg, .76)
+                    border.color: Theme.accent
+                    Text {
+                        x: 18; anchors.verticalCenter: parent.verticalCenter
+                        text: "Message"
+                        font.family: Theme.fontUi; font.pixelSize: 15
+                        color: Theme.label
+                    }
+                }
+            }
+        }
 
         // ---------------------------------------------------------------- term: the bro sentences in deck colors
         Text {
-            visible: w.kind === "term" && w.termHtml !== ""
+            visible: w.kind === "term" && !w.message && w.termHtml !== ""
             anchors.fill: parent
             anchors.margins: 14
             clip: true
@@ -102,10 +158,27 @@ FloatingWindow {
                 Text { width: parent.width; elide: Text.ElideRight
                        text: w.track ? (parent.cutAt > 0 ? w.track.slice(0, parent.cutAt) : w.track) : (w.deck.title || "Golden Era") + " (night mix)"
                        color: Theme.fg; font.family: Theme.fontUi; font.weight: Font.Bold; font.pixelSize: Math.max(18, w.height * 0.05) }
-                Text { visible: w.track !== "" && parent.cutAt > 0; width: parent.width; elide: Text.ElideRight
-                       text: w.track.slice(parent.cutAt + 1)
-                       color: Theme.mix(Theme.accent, Theme.fg, 0.45); font.family: Theme.fontUi; font.weight: Font.DemiBold
-                       font.pixelSize: Math.max(14, w.height * 0.036) }
+                Text {
+                    id: mix
+                    visible: w.track !== "" && parent.cutAt > 0
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: w.track.slice(parent.cutAt + 1)
+                    color: w.glitchMix ? "transparent" : Theme.mix(Theme.accent, Theme.fg, 0.45)
+                    font.family: Theme.fontUi
+                    font.weight: Font.DemiBold
+                    font.pixelSize: Math.max(14, w.height * 0.036)
+
+                    // Keep one plain, accessible label. Only the Zalgo player loads the sliced ink.
+                    Loader {
+                        active: w.glitchMix
+                        anchors.fill: parent
+                        sourceComponent: ZalgoMix {
+                            label: mix
+                            tick: Theme.less ? 11 : w.mixTick
+                        }
+                    }
+                }
                 Text { text: "BrOS radio"; color: Theme.label; font.family: Theme.fontUi; font.pixelSize: Math.max(13, w.height * 0.032) }
             }
             Row {

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- BrOS Move In: open the Windows drive in this PC for the person at the desk, so they can move their
+     own folders to BrOS. The helper only mounts an internal NTFS partition holding a Windows Users folder,
+     owner-only and without executables, and closes it when Move In does. -->
+<policyconfig>
+  <action id="dev.hyprbro.movein.drive">
+    <description>Open the Windows drive for Move In</description>
+    <message>Authentication is required to open the Windows drive</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/lib/hyprbro/move-in/move_in_drive.py</annotate>
+  </action>
+</policyconfig>

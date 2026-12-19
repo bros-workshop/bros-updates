@@ -9,11 +9,11 @@
 #define PEACE_NS "hyprbro-peace"
 #define PEACE_NS_SENDOFF "hyprbro-peace-sendoff"
 
-enum act { A_SHUTDOWN, A_REBOOT, A_WINDOWS, A_BOOTMENU, A_FIRMWARE, A_LOGOUT, A_LOCK, A_SLEEP, A_N };
+enum act { A_SHUTDOWN, A_REBOOT, A_SOFT, A_WINDOWS, A_BOOTMENU, A_FIRMWARE, A_LOGOUT, A_LOCK, A_SLEEP, A_N };
 
 struct item {
     enum act act;
-    const char *id;          // shutdown reboot windows bootmenu firmware logout lock sleep
+    const char *id;          // shutdown reboot soft windows bootmenu firmware logout lock sleep
     const char *bro;         // "Peace out"
     const char *plain;       // "Shut down"
     const char *msg;         // the send-off line under the ring (matches Plymouth's)
@@ -21,6 +21,7 @@ struct item {
     int glyph;               // cell in assets/glyphs.png
     bool destructive;        // hold / countdown to confirm, send-off animation
     bool available;
+    bool disabled;           // visible so the menu can explain why it cannot run
     char can[24];            // logind CanX answer (yes/challenge/inhibited/no/na) or "yes"
     char entry[128];         // windows: boot loader entry id or "bootnext:XXXX"
     char warn[256];          // inhibitor note ("T3 Code blocks sleep: Agents are working")
@@ -48,10 +49,11 @@ char *peace_state_line(char *buf, size_t n);             // "full-send · Golden
 
 // ui.c
 extern int peace_lock_fd;      // single-instance lock (closed in the watchdog child)
+void peace_freeze(bool on);
 bool peace_hover_fancy(void);   // round-3 dial hover (false: `hover = "simple"` / PEACEOUT_HOVER=simple)
 struct peace_opts {
     const char *only_action;  // `do ACTION`: skip the menu
-    bool no_anim, force, plain;
+    bool no_anim, force, plain, check_only;
     double hold_s, countdown_s, close_timeout;
     bool close_apps;
 };

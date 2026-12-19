@@ -39,8 +39,18 @@ mkdir -p -- "$tmp"
 work=$(mktemp -d -- "$tmp/notices.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-make -s -C "$comp" BUILD="$work/plugin" -j2 PREFIX="$lib" install
-make -s -C "$ui" BUILD="$work/surface"
+reuse=()
+if [[ -n ${BROS_DESKTOP_CACHE:-} && -s $BROS_DESKTOP_CACHE/notices/hypr-notices.so &&
+      -x $BROS_DESKTOP_CACHE/notices/bros-notices-surface ]]; then
+    mkdir "$work/plugin" "$work/surface"
+    cp "$BROS_DESKTOP_CACHE/notices/hypr-notices.so" "$work/plugin/"
+    cp "$BROS_DESKTOP_CACHE/notices/bros-notices-surface" "$work/surface/"
+    # Keep check-install and the normal ABI and source record writers.
+    reuse=(-o "$work/plugin/hypr-notices.so")
+else
+    make -s -C "$ui" BUILD="$work/surface"
+fi
+make -s -C "$comp" BUILD="$work/plugin" -j2 PREFIX="$lib" "${reuse[@]}" install
 bro_put "$work/surface/bros-notices-surface" "$lib/bros-notices-surface" 0755
 
 # Resolve the receiver through the stable release path on staged installations.

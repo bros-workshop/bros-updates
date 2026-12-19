@@ -71,6 +71,15 @@ out=$(lk get crt); [ "$out" = "medium" ] && ok "bro lock get crt = medium (the d
 out=$(lk crt up); grep -q "bro deck set bouncer.crt full --all" <<<"$out" && ok "bro lock crt up: medium -> full" || bad "bro lock crt up: $out"
 # Use the same public owner commands and persisted deck as Studio's Scene choice.
 bro() { run "$ROOT/bin/bro" "$@"; }
+if [ "$(bro password get lock)" = on ] &&
+   bro password set lock off && [ "$(bro password get lock)" = off ] &&
+   bro password set lock on && [ "$(bro password get lock)" = on ] &&
+   ! bro password set login off >"$SB/login.out" 2>&1 &&
+   grep -q 'Sign-in can only be changed from your desktop' "$SB/login.out"; then
+    ok "lock password round-trip and no live sign-in change in a sandbox"
+else
+    bad "password prompt settings"
+fi
 overrides="$SB/.config/hyprbro/deck-overrides.json"
 if bro deck ride golden-era --no-hooks >"$SB/deck.out" 2>&1 &&
    bro lock set background rainglass >>"$SB/deck.out" 2>&1 &&

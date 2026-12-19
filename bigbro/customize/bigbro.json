@@ -1,0 +1,129 @@
+{
+  "contract": 1,
+  "id": "bigbro",
+  "title": "Big Bro",
+  "icon": "activity",
+  "order": 87,
+  "one_page": {
+    "stage": "BigBro",
+    "max_stage_height": 344,
+    "poster": "bigbro/customize/crystal.png",
+    "groups": [
+      {"title": "Saved voice settings", "controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro"]},
+      {"title": "Copy checks", "controls": ["copies.check_every_file"]},
+      {"title": "Things Big Bro can do", "controls": ["backup", "movein", ["backlight", "desk"]]}
+    ]
+  },
+  "main_controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro", "copies.check_every_file"],
+  "main_actions": true,
+  "store": {"get": ["bro", "bigbro", "get"], "local": "~/.config/hyprbro/bigbro.json", "local_overrides": true},
+  "reset": ["bro", "bigbro", "unset"],
+  "sections": [
+    {
+      "title": "Voice",
+      "options": [
+        {
+          "key": "bigbro.t3_aloud",
+          "read_key": "t3_aloud",
+          "type": "toggle",
+          "label": "Read new T3 messages aloud",
+          "summary": {"on": "Jean reads T3 highlights", "off": "Only read replies when I ask"},
+          "aliases": ["T3 voice", "T3 out loud", "T3 speech", "T3 notifications", "T3 Code", "Jean"],
+          "card_help": "Jean reads T3 highlights. Esc stops the announcement.",
+          "help": "Jean reads questions, highlights from finished replies and occasional progress updates. Anyone nearby can hear them. Esc stops the announcement and still reaches your app. Ask Big Bro to read the rest.",
+          "default": false,
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"},
+          "set": ["bro", "bigbro", "set", "t3_aloud", "{json}"],
+          "unset": ["bro", "bigbro", "unset", "t3_aloud"]
+        },
+        {
+          "key": "bigbro.voice",
+          "read_key": "voice",
+          "type": "toggle",
+          "label": "Speak while I wait",
+          "summary": {"on": "Speak during longer checks", "off": "Stay quiet during checks"},
+          "aliases": ["Big Bro voice", "Big Bro speaks during longer checks", "Quick answers stay quiet"],
+          "card_help": "Big Bro talks as he works. Type in Big Bro to interrupt.",
+          "help": "Big Bro talks while he works on your longer requests. Type in Big Bro to interrupt him. Esc closes Big Bro.",
+          "default": false,
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"},
+          "set": ["bro", "bigbro", "set", "voice", "{json}"],
+          "unset": ["bro", "bigbro", "unset", "voice"]
+        },
+        {
+          "key": "bigbro.hey_bro",
+          "read_key": "hey_bro",
+          "type": "toggle",
+          "label": "Listen for “Hey Bro”",
+          "summary": {"on": "Listen on this computer", "off": "Use Super+B to talk"},
+          "aliases": ["wake word", "hands free", "microphone"],
+          "card_help": "T3 announcements wait while Big Bro listens for “Hey Bro”.",
+          "help": "While Big Bro listens for “Hey Bro”, T3 announcements wait. Turn this off to hear them. Hiding Top Shelf pauses listening. Audio stays on this computer and isn’t saved.",
+          "default": false,
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"},
+          "set": ["bro", "bigbro", "set", "hey_bro", "{json}"],
+          "unset": ["bro", "bigbro", "unset", "hey_bro"]
+        }
+      ]
+    },
+    {
+      "title": "Local copies",
+      "options": [
+        {
+          "key": "copies.check_every_file",
+          "read_key": "check_every_file",
+          "type": "toggle",
+          "label": "Check every file",
+          "summary": {"on": "Read back and verify each file", "off": "Compare file sizes only"},
+          "card_help": "Verify copies and repair damage. Off checks sizes only.",
+          "help": "Read each file back from the drive and repair damaged parts. This takes longer. Off checks file sizes only. Applies to backups, Backpack and Move In.",
+          "default": true,
+          "set": ["bro", "bigbro", "set", "check_every_file", "{json}"],
+          "unset": ["bro", "bigbro", "unset", "check_every_file"],
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"}
+        },
+        {
+          "key": "backup",
+          "type": "action",
+          "label": "Back up a folder",
+          "help": "Choose a folder in Home and a USB drive. Review the size, destination and checks before Big Bro starts.",
+          "button": "Back up a folder",
+          "argv": ["bro", "bigbro", "backup"],
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"}
+        },
+        {
+          "key": "movein",
+          "type": "action",
+          "label": "Move In from Windows",
+          "help": "Move your folders and Steam games from Windows on this PC into BrOS. See the space and time before anything moves. Each file leaves Windows only after its copy checks out.",
+          "button": "Review Windows files",
+          "argv": ["bro", "movein"],
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"}
+        }
+      ]
+    },
+    {
+      "title": "Screens and workspaces",
+      "options": [
+        {
+          "key": "backlight",
+          "type": "action",
+          "label": "Screen brightness",
+          "help": "Check the light on your laptop. Pick a new level or try it for a while. A brightness key ends the timer.",
+          "button": "Screen brightness",
+          "argv": ["bro", "bigbro", "brightness"],
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"}
+        },
+        {
+          "key": "desk",
+          "type": "action",
+          "label": "Remember this desk setup",
+          "help": "Pick the workspaces and speakers to use when these screens reconnect. Unplug to return the choices you haven’t changed.",
+          "button": "Remember this desk",
+          "argv": ["bro", "bigbro", "desk"],
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"}
+        }
+      ]
+    }
+  ]
+}

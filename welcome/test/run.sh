@@ -20,6 +20,10 @@ else
     no "unit tests"; tail -40 "$OUT/unit.log"
 fi
 
+if command -v qs >/dev/null; then
+    if bash "$here/startup.sh"; then ok "Welcome startup"; else no "Welcome startup"; fi
+fi
+
 echo "== bro welcome check"
 if wenv HYPRBRO_NO_LIVE=1 "$TR/bin/bro" welcome check >"$OUT/check.log" 2>&1; then ok "$(tail -1 "$OUT/check.log")"; else no "check"; cat "$OUT/check.log"; fi
 
@@ -79,7 +83,7 @@ world_setup "$OUT/lingo"
 if wenv HYPRBRO_NO_LIVE=1 "$TR/bin/bro" lingo check >"$OUT/lingo.log" 2>&1; then ok "$(grep 'lingo check' "$OUT/lingo.log" | head -1)"
 elif grep '✗' "$OUT/lingo.log" | grep -q 'root/welcome/'; then no "lingo check: Welcome's catalog"; grep '✗' "$OUT/lingo.log" | grep 'root/welcome/'
 else ok "lingo check: Welcome's catalog clean (other components have $(grep -c '✗' "$OUT/lingo.log") problem(s) of their own: $(grep '✗' "$OUT/lingo.log" | sed 's|.*/hyprbro/||; s| .*||' | sort -u | tr '\n' ' '))"; fi
-for s in "ride it like mike" "teach me the moves" "welcome me again"; do
+for s in "use the bros picks" "teach me the moves" "welcome me again"; do
     r=$(wenv HYPRBRO_NO_LIVE=1 "$TR/bin/bro" say --dry-run $s 2>&1 | head -1)
     case "$r" in "bro welcome"*) ok "\"$s\" -> $r" ;; *) no "\"$s\" -> $r" ;; esac
 done

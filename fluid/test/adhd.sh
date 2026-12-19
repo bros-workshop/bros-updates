@@ -35,7 +35,7 @@ fewer_than() { test "$(count "$1")" -lt "$2"; }
 
 echo "adhd: manifest and parameters"
 "$FXB" --params | grep '^adhd\.' >"$W/params.txt"
-check "21 parameters compiled" test "$(wc -l <"$W/params.txt")" -eq 21
+check "26 parameters compiled" test "$(wc -l <"$W/params.txt")" -eq 26
 check "manifest matches the C table (names, defaults, ranges, choices)" python3 -I - "$fluid/effects/adhd.toml" "$W/params.txt" <<'PY'
 import sys, tomllib
 m = {p["name"]: p for p in tomllib.load(open(sys.argv[1], "rb"))["param"]}
@@ -51,11 +51,16 @@ for r in rows:
         assert p["type"] == "colors", n
     assert "-" not in n, "spoken setting words have no hyphens: " + n
 PY
-check "presets: four, values in range, one BrOS pick" python3 -I - "$fluid/effects/adhd.toml" <<'PY'
+check "seven presets in range, one BrOS pick and complete palettes" python3 -I - "$fluid/effects/adhd.toml" <<'PY'
 import sys, tomllib
 d = tomllib.load(open(sys.argv[1], "rb")); m = {p["name"]: p for p in d["param"]}
-assert [p["name"] for p in d["preset"]] == ["cruise", "presenter", "slices", "afterglow"]
+assert [p["name"] for p in d["preset"]] == ["cruise", "presenter", "slices", "afterglow", "nightdrive", "poolside", "daybreak"]
+assert set(d["palettes"]) == {v[0] for v in m["palette"]["choices"]}
+for p, entry in d["palettes"].items():
+    colors = entry["colors"]
+    assert colors == "rainbow" if p == "rainbow" else len(colors) == 10 and all(len(c) == 6 and int(c, 16) >= 0 for c in colors), p
 assert sum(1 for p in d["preset"] if p.get("pick")) == 1
+assert d["preset"][3]["label"] == "High Noon" and d["preset"][3]["preview"] == "adhd-preset-high-noon"
 for pr in d["preset"]:
     for k, v in pr["settings"].items():
         p = m[k]
@@ -98,7 +103,7 @@ F "$W/z" --path "$W/rest.txt" --frames 721 --every 100000 --set adhd.sunset=0 >"
 check "sunset 0: it simply goes at idle" python3 -I -c 'import sys; s = float(sys.argv[1] or -1); sys.exit(0 if 9.0 <= s <= 9.5 else 1)' "$(stat_of settled_s <"$W/z.log")"
 F "$W/sl" --path "$W/whip.txt" --frames 41 --every 1 --from 40 --set adhd.style=slices >/dev/null 2>&1 || true
 check "style slices draws a wake too" more_than "$W/sl/f0040.png" "$(( $(count "$W/r/f0120.png") * 2 ))"
-for c in scanlines plain; do
+for c in scanlines plain skyline; do
   F "$W/c$c" --path "$W/whip.txt" --frames 41 --every 1 --from 40 --set adhd.cap=$c >/dev/null 2>&1 || true
   check "cap $c renders" more_than "$W/c$c/f0040.png" 20000
 done
@@ -111,14 +116,96 @@ check "hidden cursor: the sun sets at once and it settles within a second" pytho
 mkdir -p "$W/fo" "$W/fn"
 env -i $(envs) nice -n 10 "$FXB" adhd "$W/fo" --path "$W/rest.txt" --frames 121 --every 120 --front --window 300,200,300,200 >/dev/null 2>&1 || true
 env -i $(envs) nice -n 10 "$FXB" adhd "$W/fn" --path "$W/rest.txt" --frames 121 --every 120 --front --window 900,200,300,200 >/dev/null 2>&1 || true
-check "over a window the sun comes forward (front layer drawn)" more_than "$W/fo/f0120.png" 20000
+check "over a window the rim comes forward and leaves the center clear" python3 -I - "$W/fo/f0120.png" <<'PY'
+import sys
+import numpy as np
+from PIL import Image
+a = np.asarray(Image.open(sys.argv[1]).convert("RGBA"))[..., 3]
+assert 1200 < (a > 0).sum() < 8500, (a > 0).sum()
+assert not a[405:495, 555:645].any()
+PY
 check "not over a window: nothing in front" fewer_than "$W/fn/f0120.png" 10
+
+# Front is physically composed above the cursor. Check every opaque texel at native scale, with
+# the strongest possible foreground setting, including a centered text hotspot and a missing image.
+python3 -I "$here/hellfire-record.py" "$W/arrow" "$here/hellfire-cursors/arrow.png" 9 4
+python3 -I "$here/hellfire-record.py" "$W/text" "$here/hellfire-cursors/ibeam.png" 36 36
+python3 -I "$here/hellfire-record.py" "$W/size" "$here/hellfire-cursors/arrow.png" 9 4 --size-only
+echo "0 160 130" >"$W/center.txt"
+for rec in arrow text size; do
+  mkdir -p "$W/front-$rec"
+  env -i $(envs) CF_CURSOR_SHAPE="$W/$rec" nice -n 10 "$FXB" adhd "$W/front-$rec" --path "$W/center.txt" \
+    --size 320x260 --scale 1.5 --frames 61 --from 60 --front --rgba --window 0,0,320,260 --set adhd.front=1 >/dev/null 2>&1 || true
+done
+check "the front sun protects real arrow, I-beam and size-only cursor records" python3 -I - "$W" "$here" <<'PY'
+from pathlib import Path
+import sys
+import numpy as np
+from PIL import Image
+w, here = map(Path, sys.argv[1:])
+for rec, filename, hx, hy in (("arrow", "arrow", 9, 4), ("text", "ibeam", 36, 36), ("size", "arrow", 9, 4)):
+    alpha = np.fromfile(w / ("front-" + rec) / "f0060.rgba", np.uint8).reshape(390, 480, 4)[..., 3]
+    mask = np.asarray(Image.open(here / "hellfire-cursors" / (filename + ".png")).convert("RGBA"))[..., 3] > 220
+    if rec == "size":
+        mask = np.ones_like(mask)
+    x, y = 240 - hx, 195 - hy
+    assert (alpha > 200).sum() > 15000 and mask.any()
+    assert not alpha[y:y + mask.shape[0], x:x + mask.shape[1]][mask].any(), rec
+PY
+
+echo "adhd: control response"
+echo "0.5 0 0" >"$W/click.txt"
+check "new controls change native pixels, Rise works, and Steady and Chill suppress accents" \
+  env -i $(envs) CF_CURSOR_SHAPE="$W/arrow" CF_PULSE="$W/click.txt" python3 -I - "$FXB" "$W" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+import numpy as np
+from PIL import Image
+fx, w = Path(sys.argv[1]), Path(sys.argv[2])
+out = w / "probe"
+out.mkdir()
+def frame(n=30, path="sweep", chill=False, **params):
+    args = [fx, "adhd", out, "--size", "720x420", "--scale", "0.5", "--fps", "20",
+            "--frames", str(n + 1), "--from", str(n), "--path", path, "--pass"]
+    if chill:
+        args.append("--chill")
+    for k, v in params.items():
+        args.extend(["--set", f"adhd.{k}={v}"])
+    f = out / f"f{n:04d}.png"
+    f.unlink(missing_ok=True)
+    subprocess.run(args, stdout=subprocess.DEVNULL, check=True)
+    return np.asarray(Image.open(f), np.int16)
+def changed(a, b):
+    return (np.abs(a - b).max(axis=2) > 5).sum()
+base = frame()
+for key, value in (("style", "freeway"), ("cap", "skyline"), ("rim", 0), ("spread", 1), ("motion", "steady")):
+    assert changed(base, frame(**{key: value})) > 100, key
+assert changed(frame(90, rise=0.1), frame(90, rise=3)) > 250
+def rest(**settings):
+    return frame(48, w / "rest.txt", **settings)
+assert changed(rest(ripples="off"), rest(ripples="clicks")) > 50
+assert changed(rest(), rest(glimmer=2)) > 5
+assert changed(frame(48, ripples="off"), frame(48, ripples="landings")) > 50
+for condition in ({"motion": "steady"}, {"chill": True}):
+    assert changed(rest(**condition), rest(**condition, ripples="both", glimmer=2)) == 0
+assert changed(frame(motion="steady"), frame(motion="steady", spread=1, shift=20, sink=1)) == 0
+PY
 
 echo "adhd: the row shift"
 mkdir -p "$W/dm" "$W/dr"
 env -i $(envs) ADHD_DISTORT_VIEW=1 nice -n 10 "$FXB" adhd "$W/dm" --path "$W/whip.txt" --frames 41 --every 40 --from 40 --front --rgba >/dev/null 2>&1 || true
 env -i $(envs) ADHD_DISTORT_VIEW=1 nice -n 10 "$FXB" adhd "$W/dr" --path "$W/rest.txt" --frames 121 --every 120 --front --rgba >/dev/null 2>&1 || true
-check "moving: rows shift in the gaps; blue only where bent and never above 0.5 (the cursor stays crisp)" python3 -I - "$W/dm/f0040.rgba" <<'PY'
+check "the default keeps window content still" python3 -I - "$W/dm/f0040.rgba" <<'PYWIN'
+import sys
+import numpy as np
+d = np.fromfile(sys.argv[1], dtype=np.uint8).reshape(1080, 1920, 4)
+assert (d[..., 0] != 128).sum() > 3000
+assert d[..., 2].max() == 0
+PYWIN
+mkdir -p "$W/dw"
+env -i $(envs) ADHD_DISTORT_VIEW=1 nice -n 10 "$FXB" adhd "$W/dw" --path "$W/whip.txt" --frames 41 --every 40 --from 40 --front --rgba --set adhd.shift_windows=1 >/dev/null 2>&1 || true
+check "window slip bends only the gaps when enabled and never exceeds half strength" python3 -I - "$W/dw/f0040.rgba" <<'PY'
 import sys
 import numpy as np
 d = np.fromfile(sys.argv[1], dtype=np.uint8).reshape(1080, 1920, 4).astype(np.int16)
@@ -126,7 +213,7 @@ r, g, b = d[..., 0], d[..., 1], d[..., 2]
 bent = (r != 128) | (g != 128)
 assert bent.sum() > 3000, bent.sum()
 assert (g == 128).all(), "the shift is sideways only"
-assert b.max() <= 128 and b[~bent].max() == 0
+assert 0 < b.max() <= 128 and b[~bent].max() == 0
 PY
 check "at rest nothing is bent" python3 -I - "$W/dr/f0120.rgba" <<'PY'
 import sys
@@ -150,15 +237,34 @@ check "slow movement p95 <= 1.5 ms" python3 -I -c 'import sys; sys.exit(0 if flo
 check "chill draws fewer frames than full-send" test "$(stat_of drawn <"$W/chill.log")" -lt "$(stat_of drawn <"$W/cost.log")"
 
 echo "adhd: previews and page"
-for f in mouse-adhd.jpg mouse-adhd.webp adhd-preset-cruise.jpg adhd-preset-presenter.jpg adhd-preset-slices.jpg adhd-preset-afterglow.jpg \
-         adhd-style-ribbon.jpg adhd-style-slices.jpg adhd-cap-glint.jpg adhd-palette-deck.jpg adhd-palette-rainbow.jpg; do
-  check "preview $f" test -s "$fluid/previews/$f"
-done
-check "page snippet names only previews that exist" python3 -I - "$fluid" <<'PY'
-import os, re, sys
-f = sys.argv[1]; s = open(f + "/patches/adhd-studio.json").read()
-for p in re.findall(r"\{root\}/(fluid/previews/[^\"]+)", s):
-    assert os.path.exists(os.path.join(os.path.dirname(f), p)), p
+check "Studio previews cover every choice and every preset, including a moving loop" python3 -I - "$fluid" <<'PY'
+import json
+from pathlib import Path
+import sys
+import tomllib
+from PIL import Image
+f = Path(sys.argv[1])
+m = tomllib.loads((f / "effects/adhd.toml").read_text())
+page = json.loads((f / "patches/adhd-studio.json").read_text())
+pv = f / "previews"
+opts = {o["key"]: o for sec in page["sections"] for o in sec["options"]}
+names = {p["name"]: p for p in m["param"] if not p.get("hidden")}
+assert set(opts) == {"adhd." + k for k in names} | {"adhd.preset"}
+expected = {k: [v[0] for v in p["choices"]] for k, p in names.items() if p["type"] == "choice"}
+expected["preset"] = [p["name"] for p in m["preset"]]
+for key, values in expected.items():
+    choices = opts["adhd." + key]["choices"]
+    assert values == [c["value"] for c in choices], key
+    for c in choices:
+        filename = "adhd-" + key + "-" + c["value"] + ".jpg"
+        if key == "preset" and c["value"] == "afterglow":
+            filename = "adhd-preset-high-noon.jpg"
+            assert c["label"] == "High Noon"
+        assert c["preview"]["image"] == "{root}/fluid/previews/" + filename
+        assert Image.open(pv / filename).size == (512, 288)
+for kind, ref in page["effect_choice"]["preview"].items():
+    img = Image.open(f.parent / ref.removeprefix("{root}/"))
+    assert img.n_frames > 12 if kind == "loop" else img.width >= 512
 PY
 
 echo "adhd tests: $pass passed, $fail failed"

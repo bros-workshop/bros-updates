@@ -59,6 +59,30 @@ INSTRUMENT = """
                 return;
             }
             const step = app.captureStep++;
+            if (app.scenario === "missing") {
+                if (!app.flatpakMissing || app.offline || app.error ||
+                        (!app.yours && results.height < 68)) {
+                    console.error("Missing Flatpak should still leave room for local results");
+                    Qt.quit();
+                } else if (step === 0 && app.rows.length === 9) {
+                    app.capture("missing-discover", () => {
+                        field.text = "discord";
+                        app.search();
+                        app.captureStep = 1;
+                    });
+                } else if (step === 1 && app.rows.length === 1 && app.rows[0].installed === null) {
+                    app.capture("missing-search", () => {
+                        app.showTab(true);
+                        app.captureStep = 2;
+                    });
+                } else if (step === 2 && app.yours && !app.rows.length) {
+                    app.capture("missing-yours", () => Qt.quit());
+                } else {
+                    console.error("Unexpected local results at step " + step);
+                    Qt.quit();
+                }
+                return;
+            }
             if (step === 0 && app.scenario === "failure" && app.rows.length === 2) {
                 app.dispatch("details", app.rows[0].ref, "user", false);
                 app.captureStep = 2;
@@ -118,6 +142,7 @@ def main():
     destination.mkdir(parents=True, exist_ok=True)
     for scenario, names in {
         "normal": ("discover", "search", "details", "downloading", "installed", "your-apps", "manage", "remove"),
+        "missing": ("missing-discover", "missing-search", "missing-yours"),
         "offline": ("offline",), "empty": ("nothing-found",), "failure": ("failed",),
     }.items():
         render(destination, scenario, names)
@@ -131,6 +156,8 @@ def render(destination, scenario, names):
         env["APPS_SCENARIO"] = scenario
         if scenario in {"normal", "failure"}:
             (home / "slow").touch()
+        if scenario == "missing":
+            (home / "bin/flatpak").unlink()
         if scenario == "offline":
             (home / "offline").touch()
         if scenario == "empty":

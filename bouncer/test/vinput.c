@@ -155,7 +155,11 @@ int main(int argc, char **argv) {
         const char *a = argv[i];
         double x0, y0, x1, y1, dur;
         if (!strncmp(a, "type:", 5)) type_text(a + 5);
-        else if (!strncmp(a, "key:", 4)) {
+        else if (!strcmp(a, "ctrl-enter")) {
+            zwp_virtual_keyboard_v1_modifiers(kb, 1u << xkb_keymap_mod_get_index(km, XKB_MOD_NAME_CTRL), 0, 0, 0);
+            tap(KEY_ENTER + 8, false);
+            zwp_virtual_keyboard_v1_modifiers(kb, 0, 0, 0, 0);
+        } else if (!strncmp(a, "key:", 4)) {
             uint32_t kc;
             bool sh;
             if (find_sym(xkb_keysym_from_name(a + 4, 0), &kc, &sh)) tap(kc, sh);

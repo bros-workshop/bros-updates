@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="0 0 480 270" role="img" aria-label="A laptop screen with its brightness dial at half and a small return timer">
+  <defs>
+    <linearGradient id="desk" x2=".9" y2="1">
+      <stop stop-color="#213848"/><stop offset="1" stop-color="#0b1020"/>
+    </linearGradient>
+    <linearGradient id="horizon" x2="0" y2="1">
+      <stop stop-color="#364772"/><stop offset=".52" stop-color="#ce7889"/><stop offset=".87" stop-color="#ffc782"/>
+    </linearGradient>
+    <linearGradient id="aluminum" x2="0" y2="1">
+      <stop stop-color="#b2ced4"/><stop offset="1" stop-color="#506479"/>
+    </linearGradient>
+    <clipPath id="panel"><rect x="102" y="41" width="276" height="160" rx="8"/></clipPath>
+  </defs>
+  <path fill="url(#desk)" d="M0 0H480V270H0Z"/>
+  <ellipse cx="240" cy="228" rx="200" ry="10" fill="#0a1020" opacity=".7"/>
+  <rect x="93" y="31" width="294" height="185" rx="15" fill="#101725" stroke="#829aab" stroke-width="2"/>
+  <g clip-path="url(#panel)">
+    <path d="M100 40H380V201H100Z" fill="url(#horizon)"/>
+    <circle cx="230" cy="124" r="43" fill="#ffe7a8"/>
+    <path d="M99 152Q144 105 195 125T274 139Q320 109 381 108V204H99" fill="#804567"/>
+    <path d="M99 123Q140 113 226 156Q310 172 382 126V204H99" fill="#322d55"/>
+    <path d="M99 145Q153 180 230 168Q311 143 381 142V204H99" fill="#22223e"/>
+    <rect x="143" y="144" width="194" height="43" rx="21.5" fill="#171c30" stroke="#aba6b8"/>
+    <g transform="translate(168 165.5)" fill="none" stroke="#ffda8c" stroke-width="2" stroke-linecap="round">
+      <circle r="5"/>
+      <path d="M0-9V-12M9 0H12M0 9V12M-9 0H-12M6 6L8 8M-6-6L-8-8M6-6L8-8M-6 6L-8 8"/>
+    </g>
+    <path d="M194 165.5H312" stroke="#59617e" stroke-width="7" stroke-linecap="round"/>
+    <path d="M194 165.5H253" stroke="#ffca80" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="253" cy="165.5" r="8" fill="#fff4dd"/>
+  </g>
+  <path d="M64 211H416Q408 225 393 225H87Q72 225 64 211" fill="url(#aluminum)"/>
+  <path d="M209 211H271L266 216H214Z" fill="#425168"/>
+  <circle cx="381" cy="76" r="33" fill="#122133" stroke="#a4f2de" stroke-width="3"/>
+  <path d="M381 56V76L395 84M381 100V99M356 76H357M405 76H406" fill="none" stroke="#a4f2de" stroke-width="4" stroke-linecap="round"/>
+</svg>

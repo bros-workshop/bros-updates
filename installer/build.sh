@@ -38,8 +38,20 @@ for kernel in linux-cachyos linux-cachyos-lts; do
 #!/usr/bin/ash
 run_hook() { copytoram=n; }
 run_latehook() {
+    # The live overlay is disposable. Preserve the distribution IDs needed
+    # by driver detection without writing through an absolute os-release link.
+    release=/sysroot/etc/os-release
+    source=$release
+    if [ -L "$source" ] || [ ! -f "$source" ]; then source=/sysroot/usr/lib/os-release; fi
+    if [ -f "$source" ]; then
+        sed -e 's/^NAME=.*/NAME="BrOS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="BrOS installer"/' \
+            -e '/^LOGO=/d' -e '/^[A-Z_]*_URL=/d' "$source" >"$release.bros" && mv -f "$release.bros" "$release"
+    fi
     for home in /sysroot/etc/skel /sysroot/home/liveuser; do
-        mkdir -p "$home/.config/autostart"
+        mkdir -p "$home/.config/autostart" "$home/.local/share/applications"
+        for app in cachyos-hello cachyos-pi org.cachyos.KernelManager; do
+            printf '[Desktop Entry]\nType=Application\nHidden=true\n' >"$home/.local/share/applications/$app.desktop"
+        done
         cp /run/archiso/bootmnt/bros/bros.desktop "$home/.config/autostart/cachyos-hello.desktop"
     done
 }

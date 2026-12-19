@@ -13,6 +13,69 @@
 -- `connection add` argv against the real nmcli in --offline mode (no daemon contact).
 local M = {}
 
+-- A failed command can race a later NetworkManager connection. Remember
+-- which network the warning is about, independently of the displayed text.
+function M.reconcileJoin(state)
+  local failure = state.joinFailure
+  if not failure then return end
+  if state.note ~= failure.text then
+    state.joinFailure = nil -- a scan, Hop or another action replaced it
+  elseif state.connected == failure.ssid then
+    state.joinFailure, state.note = nil, nil
+  end
+end
+
+function M.joinResult(state, ssid, ok, why)
+  if ok then
+    if state.joinFailure and state.note == state.joinFailure.text then state.note = nil end
+    state.joinFailure = nil
+  elseif state.connected ~= ssid then
+    state.note = why or ("couldn't join " .. ssid)
+    state.joinFailure = { ssid = ssid, text = state.note }
+  end
+  M.reconcileJoin(state)
+end
+
+-- PluginPanel supplies one tick a second. Read immediately on open and after
+-- actions, and do not pile up periodic reads if NetworkManager is slow.
+-- A later action or a new open supersedes even a still-running request.
+function M.cacheTimer()
+  local pending, elapsed = nil, 0
+  return {
+    begin = function()
+      pending, elapsed = {}, 0
+      return pending
+    end,
+    finish = function(token)
+      if not pending or token ~= pending then return false end
+      pending = nil
+      return true
+    end,
+    cancel = function() pending, elapsed = nil, 0 end,
+    tick = function(scanning)
+      elapsed = math.min(elapsed + 1, 5)
+      return (scanning or elapsed == 5) and not pending
+    end,
+  }
+end
+
+-- A radio preference alone cannot tell us if an adapter exists. An empty
+-- or failed NetworkManager read is not evidence that a radio is switched off.
+function M.radioState(radio, devices)
+  local seen, wifi = false, false
+  for row in (devices or ""):gmatch("[^\n]+") do
+    local kind = row:match("^([^:]+):")
+    if not kind then return nil, "Unavailable" end
+    seen = true
+    if kind == "wifi" then wifi = true end
+  end
+  if not seen then return nil, "Unavailable" end
+  if not wifi then return nil, "No adapter" end
+  if radio == "enabled" then return true end
+  if radio == "disabled" then return false end
+  return nil, "Unavailable"
+end
+
 -- nmcli terse output escapes both colons and backslashes. Keep field
 -- boundaries even for SSIDs that contain either of them.
 function M.scanRow(line)
@@ -35,6 +98,12 @@ function M.scanRow(line)
   if not bssid:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then bssid = nil end
   return { active = fields[1] == "*", ssid = fields[2], signal = signal, security = fields[4],
     freq = tonumber(fields[5]:match("^%d+")), bssid = bssid }
+end
+
+-- nil denotes an ordinary cache read. During a rescan only keep active or
+-- newly observed radios, before combining multiple BSSIDs under one SSID.
+function M.inScan(ap, fresh)
+  return fresh == nil or ap.active or (ap.bssid ~= nil and fresh[ap.bssid] == true)
 end
 
 function M.band(freq)

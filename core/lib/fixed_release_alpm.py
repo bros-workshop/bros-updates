@@ -2,7 +2,9 @@
 import ctypes as C
 from functools import cache
 import hashlib
+import os
 import posixpath
+import shutil
 import re
 import stat
 import tarfile
@@ -106,6 +108,7 @@ SIGNATURES = {
     "add_pkg": (I, P, P),
     "remove_pkg": (I, P, P),
     "trans_init": (I, P, I),
+    "trans_get_flags": (I, P),
     "trans_prepare": (I, P, C.POINTER(Link)),
     "trans_get_add": (Link, P),
     "trans_get_remove": (Link, P),
@@ -173,6 +176,51 @@ RETIREMENT_SYSTEM_PATHS = {
     "paru": ("etc/paru.conf",),
 }
 RETIREMENT_BACKUPS = {"paru": "etc/paru.conf"}
+
+
+# Exact outgoing records of hardware/print/stock.json. The digest includes
+# every sorted libalpm path, with directory slashes and one newline per path.
+PRINT_STOCK = {
+    "cups": ("2:2.4.20-1", "b1e73dcf4e1f93c2ec5e19633d6a02cc9c124949fb8f8ff5617608bf46980fd1"),
+    "cups-filters": ("2.0.1-3", "15933ab58a6040608a1295e5e524aaa4cbda7005c5f3024d4a82aa3b8daf96e9"),
+    "ipp-usb": ("0.9.34-2", "60d53b3bbf9e8ca1326665e68b6b705edf84f3e0f442822de61ce8fd4cb212e9"),
+    "libpaper": ("2.2.8-1", "bf3baff749dbbaa1cc639f7f276b78167dfb11e93d57dad15147496cb8f1ebaf"),
+    "libcupsfilters": ("2.2.1.r108.g3bf18925-1", "c37f88c1dfa4f5166a4d382ea19b07b5b690bb7a7d1cb2110c38783a9c754d41"),
+    "libppd": ("2.1.1-2", "1f500d46b75afcb6f15c469e97c1aef12d9b1b4dcfb7c50d06b1dcf90a1ca842"),
+    "pdfio": ("1.6.6-1", "3b717520a47ec0dca8df0c65befba3aa7aa9f750be01d7c4e576edfa7516a4e2"),
+}
+PRINT_STATE = ("etc/cups/classes.conf", "etc/cups/printers.conf", "etc/cups/subscriptions.conf")
+PRINT_BACKUPS = {
+    "cups": PRINT_STATE + ("etc/cups/cups-files.conf", "etc/cups/cupsd.conf", "etc/cups/snmp.conf",
+                           "etc/logrotate.d/cups", "etc/pam.d/cups"),
+    "ipp-usb": ("etc/ipp-usb/ipp-usb.conf",),
+    "libpaper": ("etc/papersize",),
+}
+PRINT_SYSTEM_PATHS = {
+    "cups": PRINT_BACKUPS["cups"] + (
+        "etc/cups/cups-files.conf.default", "etc/cups/cupsd.conf.default", "etc/cups/snmp.conf.default",
+        "etc/cups/ppd/", "etc/cups/ssl/", "usr/lib/systemd/system/cups-lpd.socket",
+        "usr/lib/systemd/system/cups-lpd@.service", "usr/lib/systemd/system/cups.path",
+        "usr/lib/systemd/system/cups.service", "usr/lib/systemd/system/cups.socket",
+        "usr/lib/systemd/system/system-cups.slice", "var/cache/cups/rss/", "var/log/cups/", "var/spool/cups/tmp/",
+    ),
+    "ipp-usb": PRINT_BACKUPS["ipp-usb"] + ("usr/lib/systemd/system/ipp-usb.service",),
+    "libpaper": PRINT_BACKUPS["libpaper"] + ("etc/libpaper.d/", "etc/paperspecs"),
+}
+PRINT_RUNTIME = {"var/cache/cups/": 0o770, "var/cache/cups/rss/": 0o775, "var/spool/cups/tmp/": 0o1770}
+
+
+def print_replacement(row, additions, paths, script):
+    name = row["name"]
+    if name not in PRINT_STOCK or "bros-" + name not in additions:
+        return False
+    version, digest = PRINT_STOCK[name]
+    if (row["version"] != version or row["arch"] != "x86_64" or bool(script) != (name == "cups")
+            or any("\n" in path for path in paths)
+            or hashlib.sha256(("\n".join(sorted(paths)) + "\n").encode()).hexdigest() != digest):
+        raise ValueError(f"BrOS can’t replace the installed copy of {name} {row['version']}. "
+                         f"Its version or files are different. Nothing was changed. Remove {name}, then update again.")
+    return True
 
 
 PACKAGE_LINKS = {("ostree", "etc/grub.d/15_ostree"): "usr/lib/libostree/grub2-15_ostree"}
@@ -354,8 +402,8 @@ class Transaction:
         finally:
             self.release(handle)
 
-    def plan_pacsaves(self, name, backup):
-        path = RETIREMENT_BACKUPS[name]
+    def plan_pacsaves(self, backup):
+        path = backup.name.decode()
         source = self.root / path
         if not source.exists() and not source.is_symlink():
             return
@@ -393,18 +441,22 @@ class Transaction:
             plan[new] = old
         self.retirement_pacsaves.update(plan)
 
-    def check_paths(self, package, *, incoming, archive=None, retiring=False, allow_lib32=False):
+    def check_paths(self, package, *, incoming, archive=None, retiring=False, allow_lib32=False, replacements=()):
         name = self.row(package)["name"]
         shell = name in {"noctalia", "bros-qoopa"}
         backups = [C.cast(entry, C.POINTER(Backup)).contents for entry in linked(self.pkg_get_backup(package))]
         backup = RETIREMENT_BACKUPS.get(name) if retiring and not incoming else None
-        if self.pkg_has_scriptlet(package) or [entry.name for entry in backups] != ([backup.encode()] if backup else []):
-            raise ValueError(f"{name} carries an unsupported package script or configuration backup.")
         listing = self.pkg_get_files(package).contents
         members = listing.files[:listing.count]
         paths = [member.name.decode() for member in members]
-        if backup and (backup not in paths or not re.fullmatch(rb"[0-9a-f]{32}", backups[0].hash or b"")):
-            raise ValueError(f"{name} has invalid package configuration backup metadata.")
+        script = self.pkg_has_scriptlet(package)
+        printing = not incoming and print_replacement(self.row(package), replacements, paths, script)
+        expected = PRINT_BACKUPS.get(name, ()) if printing else ((backup,) if backup else ())
+        if (script and not printing) or sorted(entry.name for entry in backups) != sorted(p.encode() for p in expected):
+            raise ValueError(f"{name} carries an unsupported package script or configuration backup.")
+        for entry in backups:
+            if entry.name.decode() not in paths or not re.fullmatch(rb"[0-9a-f]{32}", entry.hash or b""):
+                raise ValueError(f"{name} has invalid package configuration backup metadata.")
         links = {path for path, member in zip(paths, members) if incoming and stat.S_ISLNK(member.mode)}
         library_paths = ("usr/lib/", "usr/lib32/") if allow_lib32 else ("usr/lib/",)
         if links and archive is not None:
@@ -439,6 +491,8 @@ class Transaction:
                     and not path.startswith(("usr/lib/modules/", "usr/lib/firmware/", "usr/lib/systemd/",
                                              "usr/lib/initcpio/", "usr/share/secureboot/", "usr/share/libalpm/")))
                 system_paths = PACKAGE_SYSTEM_PATHS.get(name, ())
+                if printing:
+                    system_paths += PRINT_SYSTEM_PATHS.get(name, ())
                 if retiring and not incoming:
                     system_paths += RETIREMENT_SYSTEM_PATHS.get(name, ())
                 allowed |= any(path == item and (not item.endswith("/") or directory)
@@ -454,11 +508,22 @@ class Transaction:
                     metadata = current.lstat()
                 except FileNotFoundError:
                     break
+                if printing and name == "cups" and path in PRINT_RUNTIME:
+                    mode = PRINT_RUNTIME.get(str(current.relative_to(self.root)) + "/")
+                    if mode is not None and (stat.S_ISDIR(metadata.st_mode) and metadata.st_uid == 0
+                                             and metadata.st_gid == 209 and stat.S_IMODE(metadata.st_mode) == mode):
+                        continue
                 if (not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != self.root.stat().st_uid
                         or metadata.st_mode & 0o022):
                     raise ValueError(f"Unsafe package parent directory: {current}")
-        if backup and not self.db_only:
-            self.plan_pacsaves(name, backups[0])
+        if not self.db_only:
+            for entry in backups:
+                self.plan_pacsaves(entry)
+        if printing and name == "cups":
+            # Cache and logs live outside the root snapshot. The group-writable
+            # spool temp directory is recreated by tmpfiles. All are directories
+            # in the pinned archive, with no package-owned files beneath them.
+            return [path for path in paths if not path.startswith(("var/cache/", "var/log/")) and path not in PRINT_RUNTIME]
         return paths
 
     def prepare(self, payload, artifact):
@@ -533,7 +598,9 @@ class Transaction:
             name = self.row(package)["name"]
             removed.append(name)
             if check_paths:
-                self.outgoing_paths.extend(self.check_paths(package, incoming=False, retiring=name in retirements))
+                self.outgoing_paths.extend(self.check_paths(
+                    package, incoming=False, retiring=name in retirements,
+                    replacements={row["name"] for row in additions}))
         return additions, removed
 
     def check_frozen_upgrade(self):
@@ -544,4 +611,22 @@ class Transaction:
             raise ValueError("Frozen sync databases offer an unapproved system upgrade or replacement.")
 
     def apply(self):
+        if not self.trans_get_flags(self.handle) & NOSCRIPTLET:
+            raise ValueError("The package transaction must disable install scripts.")
         self.checked(self.trans_commit, C.byref(Link()))
+        if self.db_only:
+            return
+        # Stock CUPS lists empty placeholders as backups. libalpm moved live
+        # queues aside. Leave the protected pacsaves intact for Undo.
+        for path in PRINT_STATE:
+            saved = path + ".pacsave"
+            if self.retirement_pacsaves.get(saved) != path:
+                continue
+            with os.fdopen(os.open(self.root / saved, os.O_RDONLY | os.O_NOFOLLOW), "rb") as original:
+                info = os.fstat(original.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                    raise ValueError(f"Unsafe saved printing configuration: {saved}")
+                with os.fdopen(os.open(self.root / path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as live:
+                    os.fchown(live.fileno(), info.st_uid, info.st_gid)
+                    os.fchmod(live.fileno(), stat.S_IMODE(info.st_mode))
+                    shutil.copyfileobj(original, live)

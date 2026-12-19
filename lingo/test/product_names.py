@@ -4,11 +4,12 @@ import json
 from pathlib import Path
 import runpy
 import sys
+import tempfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / name / "lib") for name in ("lingo", "welcome", "walkthrough")]
-from lingo import catalog, complete, grammar, settings
+from lingo import catalog, complete, grammar, setting_catalog, settings, what
 from lingo.env import products
 from walkthrough import chapters, text
 from welcome import cli, model, state
@@ -24,14 +25,16 @@ def resolves(sentence, target):
 
 
 for name in products.spellings(pet):
-    resolves(name, "bruddy")
+    resolves(name, "desktop-pet")
+    resolves(f"make {name} chunkier", "desktop-pet set build chunkier")
+    resolves(f"make {name} thinner", "desktop-pet set build thinner")
     for value in ("on", "off"):
-        resolves(f"turn {name} {value}", f"bruddy set enabled {value}")
-        resolves(f"turn {value} {name}", f"bruddy set enabled {value}")
-    resolves(f"bring {name} back", "bruddy return")
-    resolves(f"bring back {name}", "bruddy return")
-    resolves(f"pick up {name}", "bruddy pick")
-    assert products.pet_args([*name.split(), "get", "height"]) == ["bruddy", "get", "height"]
+        resolves(f"turn {name} {value}", f"desktop-pet set enabled {value}")
+        resolves(f"turn {value} {name}", f"desktop-pet set enabled {value}")
+    resolves(f"bring {name} back", "desktop-pet return")
+    resolves(f"bring back {name}", "desktop-pet return")
+    resolves(f"pick up {name}", "desktop-pet pick")
+    assert products.pet_args([*name.split(), "get", "height"]) == ["desktop-pet", "get", "height"]
     if cat.get("setting:boombox.bruddy-level"):
         resolves(f"set {name} sounds to gentle", "boombox set bruddy-level gentle")
         with patch("lingo.say.run_argv", return_value=0) as dispatch:
@@ -49,9 +52,60 @@ for name in products.spellings(guide):
     with patch.object(settings, "execute") as execute:
         settings.resolve("set", ["welcome", "guide", "to", *name.split()])
         assert execute.call_args.args[2] == "lilbro"
-assert cat.command("bruddy set")["path"] == "bruddy set"
-resolves("turn off lil bro", "welcome set guide plain")
-resolves("bring back lil bro", "welcome set guide lilbro")
+assert cat.command("desktop-pet set")["path"] == "desktop-pet set" and not cat.command("bruddy")
+resolves("turn off lil bro", "desktop-pet set enabled off")
+resolves("bring back lil bro", "desktop-pet return")
+# Two characters: neither name ever reaches the other one.
+assert (guide, pet) == ("Bruddy", "Little Bro")
+for sentence in (f"tutorial with {pet}", f"turn off {pet} in welcome", f"set welcome guide to {pet}", f"pick up {guide}"):
+    assert grammar.resolve(sentence, cat, fuzzy=False)[1] != "ok", sentence
+assert products.guide_value(pet) == pet
+for asked, item in ((guide, "concept:lil-bro"), (pet, "component:bruddy"), ("lil bro", "component:bruddy")):
+    lines, code = what.explain(cat, asked.split(), None, as_json=True)
+    assert code == 0 and json.loads(lines[0])["id"] == item, (asked, item)
+
+
+def setting(words):
+    """The command `bro set|get|reset ...` would run, or None when it only explains."""
+    verb, *rest = words.split()
+    with patch.object(settings.os, "execv") as run, patch.object(settings, "repair", return_value=64), \
+            patch("lingo.say.try_sentence", return_value=None):
+        settings.resolve(verb, rest)
+        return " ".join(run.call_args.args[1][1:]) if run.called else None
+
+
+# `bro bruddy` and `bro set bruddy` mean the guide. `bro little bro` and `bro set little bro` mean the pet.
+resolves(guide, "tutorial")
+resolves(f"{guide} off", "welcome set guide plain")
+resolves(f"{guide} settings", "list welcome guide")
+resolves(f"{pet} off", "desktop-pet set enabled off")
+resolves(f"{pet} settings", "desktop-pet")
+for words, ran in (("set NAME off", "set guide plain"), ("set NAME to on", "set guide lilbro"), ("get NAME", "get guide"),
+                   ("reset NAME", "unset guide"), ("set NAME height 72", None), ("get NAME height", None),
+                   ("set NAME enabled off", None), ("set sound NAME moves off", None)):
+    assert setting(words.replace("NAME", guide.lower())) == (ran and "welcome " + ran), words
+for name in products.PET_SPELLINGS:
+    for words, ran in (("set NAME off", "desktop-pet set enabled off"), ("set NAME height to 72", "desktop-pet set height 72"),
+                       ("set NAME idle moments off", "desktop-pet set idle_moments off"),
+                       ("set NAME's build to chunky", "desktop-pet set build 100"),
+                       ("set NAME’s build to lean", "desktop-pet set build 0"),
+                       ("get NAME height", "desktop-pet get height"),
+                       ("set sound NAME moves off", "boombox set bruddy-moves off")):
+        if name in products.spellings(pet) or "sound" not in words:
+            assert setting(words.replace("NAME", name)) == ran, (name, words)
+# The saved choices and the pet's own settings page keep their first names.
+pet_rows = setting_catalog.load()["areas"]["desktop-pet"]["keys"].values()
+assert {"bruddy.enabled", "bruddy.height"} <= {row["full_key"] for row in pet_rows}
+assert products.page_argv(["bro", "bruddy", "set", "height", "72"]) == ["bro", "desktop-pet", "set", "height", "72"]
+with tempfile.TemporaryDirectory() as folder:
+    registry = Path(folder) / "names.json"
+    registry.write_text(json.dumps(dict(products.NAMES, tutorial_guide=pet)))
+    try:
+        products.load(registry)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("two roles may not share a name")
 assert cli.build_parser().parse_args(["--guide", "lilbro"]).guide == "lilbro"
 assert cli.build_parser().parse_args(["--guide", "plain"]).guide == "plain"
 assert guide in model.resolve_chapter("hello", state.fresh())["lilbro"]
@@ -59,8 +113,8 @@ assert not model.resolve_chapter("hello", dict(state.fresh(), guide="plain"))["l
 assert guide in chapters.build("files", {})["chapter"]["kicker"]
 with patch.object(chapters.factsmod, "collect", return_value={}):
     assert guide.upper() in text.render(["files"], color=False)
-assert products.command("bro set sound 'bruddy moves' off") == f"bro set sound {pet.lower()} moves off"
-assert grammar.display_run("bruddy set idle_moments {bruddy_toggle}") == f"bro set {pet.lower()} idle moments <on or off>"
+assert products.command("bro set sound 'pet moves' off") == f"bro set sound {pet.lower()} moves off"
+assert grammar.display_run("desktop-pet set idle_moments {bruddy_toggle}") == f"bro set {pet.lower()} idle moments <on or off>"
 assert guide.lower() in {value for value, _, _ in complete.candidates(cat, ["welcome", "--guide"], "")}
 assert pet.lower().split()[0] in {value for value, _, _ in complete.candidates(cat, [], "")}
 assert cat.get("concept:lil-bro")["title"] == guide

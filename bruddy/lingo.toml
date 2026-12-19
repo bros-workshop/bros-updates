@@ -4,105 +4,257 @@ title = "Little Bro"
 group = "look"
 summary = "a little companion who lives on the BrOS desktop"
 headline = "A quiet bit of company."
-body = "Little Bro wears the deck's head, finds a clear edge, and gets out of your way. He is optional and everything stays on this machine."
+body = "Little Bro wears the head you choose, finds a quiet spot, and gets out of your way. He is optional and everything stays on this machine."
 names = ["Little Bro", "desktop companion", "desktop pet"]
 status = "live"
-see = ["bro bruddy"]
+see = ["bro desktop-pet"]
 
 [[phrase]]
-say = ["@desktop_pet", "@desktop_pet settings"]
-run = "bruddy"
+say = ["@desktop_pet", "@desktop_pet settings|options"]
+run = "desktop-pet"
 theme = "the look"
-summary = "see your Little Bro settings"
+summary = "open Little Bro's settings"
 
 [[command]]
-path = "bruddy"
-summary = "see your Little Bro settings"
-body = "See Little Bro's local settings, or change them in Studio and SUPER+X Customize. On an open desktop he finds a clear edge. He hides while you play, lock the screen, or use fullscreen."
+path = "desktop-pet"
+summary = "open Little Bro's settings"
+body = "Opens Little Bro's page in Studio. Without a desktop it lists his settings here. He can camp inside a fullscreen app or keep to the bar and window edges. He steps aside during games by default and hides when you lock the screen."
 safety = "read"
 validate = { kind = "argparse", lib = "bruddy/src", module = "bruddy_settings", parser = "build_parser" }
 
 [[command]]
-path = "bruddy get"
+path = "desktop-pet get"
 summary = "see a Little Bro setting"
 safety = "read"
-args = [{ name = "KEY", optional = true, values = ["enabled", "height", "idle_moments", "motion"] }]
+args = [{ name = "KEY", optional = true, values = ["enabled", "height", "idle_moments", "motion", "getting_around", "wandering", "games", "interactivity", "screen_awareness", "body", "head", "more_skater", "build", "talk", "bubble_style", "speaker_name"] }]
 
 [[command]]
-path = "bruddy set"
+path = "desktop-pet set"
 summary = "change a Little Bro setting"
 safety = "changes"
-args = [{ name = "KEY", values = ["enabled", "height", "idle_moments", "motion"] }, { name = "VALUE" }]
+args = [{ name = "KEY", values = ["enabled", "height", "idle_moments", "motion", "getting_around", "wandering", "games", "interactivity", "screen_awareness", "body", "head", "more_skater", "build", "talk", "bubble_style", "speaker_name"] }, { name = "VALUE" }]
 examples = [["bro turn Little Bro on", "bring Little Bro onto the desktop"]]
 
 [[command]]
-path = "bruddy pick"
+path = "desktop-pet pick"
 summary = "gently pick up Little Bro for a moment"
 safety = "changes"
 
 [[command]]
-path = "bruddy hide"
+path = "desktop-pet hide"
 summary = "hide Little Bro for this session"
 safety = "changes"
 
 [[command]]
-path = "bruddy return"
+path = "desktop-pet return"
 summary = "let Little Bro come back"
 safety = "changes"
 
-[[setting]]
-key = "bruddy.enabled"
-summary = "whether Little Bro visits your desktop"
-values = ["off", "on"]
-command = "bruddy set enabled"
+[[command]]
+path = "desktop-pet camp"
+summary = "camp in the focused T3 Code window for this visit"
+safety = "changes"
 
-[[setting]]
-key = "bruddy.height"
-summary = "Little Bro's size in logical pixels"
-values = ["64", "72", "80"]
-command = "bruddy set height"
-
-[[setting]]
-key = "bruddy.idle_moments"
-summary = "little things Little Bro does in his own time"
-values = ["on", "off"]
-command = "bruddy set idle_moments"
-
-[[setting]]
-key = "bruddy.motion"
-summary = "how much Little Bro moves"
-values = ["normal", "reduced"]
-command = "bruddy set motion"
+[[command]]
+path = "desktop-pet unset"
+summary = "restore a Little Bro setting"
+safety = "changes"
+args = [{ name = "KEY", values = ["enabled", "height", "idle_moments", "motion", "getting_around", "wandering", "games", "body", "head", "more_skater", "build", "talk", "bubble_style", "speaker_name"] }]
 
 [[phrase]]
-say = ["turn @desktop_pet on", "turn on @desktop_pet", "bring @desktop_pet onto my desktop"]
-run = "bruddy set enabled on"
+say = ["make @desktop_pet chunkier"]
+run = "desktop-pet set build chunkier"
+theme = "the look"
+
+[[phrase]]
+say = ["make @desktop_pet thinner"]
+run = "desktop-pet set build thinner"
+theme = "the look"
+
+[[phrase]]
+say = ["reset @desktop_pet build", "restore @desktop_pet build"]
+run = "desktop-pet unset build"
+theme = "the look"
+
+[[phrase]]
+say = ["let @desktop_pet get around on foot", "set @desktop_pet getting around to on foot"]
+run = "desktop-pet set getting_around on-foot"
+theme = "the look"
+
+[[phrase]]
+say = ["set @desktop_pet getting around to quick", "let @desktop_pet move quickly"]
+run = "desktop-pet set getting_around quick"
+theme = "the look"
+
+[[phrase]]
+say = ["let @desktop_pet wander a little"]
+run = "desktop-pet set wandering little"
+theme = "the look"
+
+[[phrase]]
+say = ["let @desktop_pet wander a lot"]
+run = "desktop-pet set wandering lot"
+theme = "the look"
+
+[[phrase]]
+say = ["turn off @desktop_pet wandering"]
+run = "desktop-pet set wandering off"
+theme = "the look"
+
+[[phrase]]
+say = ["reset @desktop_pet wandering"]
+run = "desktop-pet unset wandering"
+theme = "the look"
+
+[[phrase]]
+say = ["reset how @desktop_pet gets around"]
+run = "desktop-pet unset getting_around"
+theme = "the look"
+
+[[phrase]]
+say = ["restore @desktop_pet body", "reset @desktop_pet body"]
+run = "desktop-pet unset body"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet a skater body"]
+run = "desktop-pet set body skater"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the house body"]
+run = "desktop-pet set body house"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the golden era head"]
+run = "desktop-pet set head golden-era"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the aurora head", "give @desktop_pet the layered aurora head"]
+run = "desktop-pet set head aurora"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the hellfire head"]
+run = "desktop-pet set head hellfire"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the hackerman head"]
+run = "desktop-pet set head hackerman"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the vaporwave head"]
+run = "desktop-pet set head vaporwave"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the zalgo head"]
+run = "desktop-pet set head zalgo"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the gamer girl head"]
+run = "desktop-pet set head gamergirl"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the business head"]
+run = "desktop-pet set head business"
+theme = "the look"
+
+[[phrase]]
+say = ["let @desktop_pet match my deck"]
+run = "desktop-pet set head match"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet house fire"]
+run = "desktop-pet set head fire"
+theme = "the look"
+
+[[phrase]]
+say = ["turn @desktop_pet more skater {bruddy_toggle}"]
+run = "desktop-pet set more_skater {bruddy_toggle}"
+theme = "the look"
+
+[[phrase]]
+say = ["let @desktop_pet camp in this window", "let @desktop_pet camp here"]
+run = "desktop-pet camp"
+theme = "the look"
+
+[[phrase]]
+say = ["turn @desktop_pet screen awareness off", "disable @desktop_pet screen awareness", "set @desktop_pet screen awareness to off"]
+run = "desktop-pet set screen_awareness off"
+theme = "the look"
+
+[[phrase]]
+say = ["turn @desktop_pet screen awareness on", "enable @desktop_pet screen awareness", "set @desktop_pet screen awareness to on"]
+run = "desktop-pet set screen_awareness on"
+theme = "the look"
+
+[[phrase]]
+say = ["set @desktop_pet to edges only", "keep @desktop_pet on window edges"]
+run = "desktop-pet set interactivity edges"
+theme = "the look"
+
+[[phrase]]
+say = ["set @desktop_pet to camp quietly", "let @desktop_pet camp quietly"]
+run = "desktop-pet set interactivity camp"
+theme = "the look"
+
+[[phrase]]
+say = ["set @desktop_pet to wander a little"]
+run = "desktop-pet set interactivity wander"
+theme = "the look"
+
+[[phrase]]
+say = ["let @desktop_pet live in the window", "set @desktop_pet to live in the window"]
+run = "desktop-pet set interactivity live"
+theme = "the look"
+
+[[phrase]]
+say = ["let @desktop_pet step aside during games", "hide @desktop_pet during games"]
+run = "desktop-pet set games yield"
+theme = "the look"
+
+[[phrase]]
+say = ["keep @desktop_pet visible during games", "let @desktop_pet stay during games"]
+run = "desktop-pet set games show"
+theme = "the look"
+
+[[phrase]]
+say = ["turn @desktop_pet on", "@desktop_pet on", "turn on @desktop_pet", "bring @desktop_pet onto my desktop"]
+run = "desktop-pet set enabled on"
 summary = "bring Little Bro onto the desktop"
 theme = "the look"
 
 [[phrase]]
-say = ["turn @desktop_pet off", "turn off @desktop_pet", "take @desktop_pet off my desktop"]
-run = "bruddy set enabled off"
+say = ["turn @desktop_pet off", "@desktop_pet off", "turn off @desktop_pet", "take @desktop_pet off my desktop"]
+run = "desktop-pet set enabled off"
 theme = "the look"
 
 [[phrase]]
 say = ["pick up @desktop_pet"]
-run = "bruddy pick"
+run = "desktop-pet pick"
 theme = "the look"
 
 [[phrase]]
 say = ["hide @desktop_pet for now"]
-run = "bruddy hide"
+run = "desktop-pet hide"
 theme = "the look"
 
 [[phrase]]
 say = ["bring @desktop_pet back", "bring back @desktop_pet"]
-run = "bruddy return"
+run = "desktop-pet return"
 theme = "the look"
 
 [[slot]]
 name = "bruddy_height"
-values = ["64", "72", "80"]
+values = ["48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79", "80", "81", "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93", "94", "95", "96"]
 
 [[slot]]
 name = "bruddy_motion"
@@ -114,20 +266,65 @@ values = ["on", "off"]
 
 [[phrase]]
 say = ["what are my @desktop_pet settings"]
-run = "bruddy get"
+run = "desktop-pet get"
 theme = "the look"
 
 [[phrase]]
 say = ["make @desktop_pet {bruddy_height} pixels tall"]
-run = "bruddy set height {bruddy_height}"
+run = "desktop-pet set height {bruddy_height}"
 theme = "the look"
 
 [[phrase]]
 say = ["set @desktop_pet motion to {bruddy_motion}"]
-run = "bruddy set motion {bruddy_motion}"
+run = "desktop-pet set motion {bruddy_motion}"
 theme = "the look"
 
 [[phrase]]
 say = ["turn @desktop_pet idle moments {bruddy_toggle}"]
-run = "bruddy set idle_moments {bruddy_toggle}"
+run = "desktop-pet set idle_moments {bruddy_toggle}"
+theme = "the look"
+
+[[phrase]]
+say = ["make @desktop_pet smaller"]
+run = "desktop-pet set height smaller"
+theme = "the look"
+
+[[phrase]]
+say = ["make @desktop_pet bigger"]
+run = "desktop-pet set height bigger"
+theme = "the look"
+
+[[slot]]
+name = "bruddy_speech"
+values = ["chatty", "quippy", "stoic"]
+sample = "quippy"
+
+[[phrase]]
+say = ["set @desktop_pet talk to {bruddy_speech}", "make @desktop_pet {bruddy_speech}", "set @desktop_pet to {bruddy_speech}"]
+run = "desktop-pet set talk {bruddy_speech}"
+theme = "the look"
+
+[[phrase]]
+say = ["turn @desktop_pet speech off", "turn off @desktop_pet speech"]
+run = "desktop-pet set talk off"
+theme = "the look"
+
+[[slot]]
+name = "pet_bubble"
+values = ["glass-cartridge", "pocket-prism", "glass", "cartridge"]
+synonyms = {"glass cartridge" = "glass-cartridge", glasscartridge = "glass-cartridge", hybrid = "glass-cartridge", "pocket prism" = "pocket-prism", pocketprism = "pocket-prism", prism = "pocket-prism", pixel = "cartridge", "pixel art" = "cartridge"}
+
+[[phrase]]
+say = ["set @desktop_pet bubble style to {pet_bubble}", "set @desktop_pet speech bubble (style) (to) {pet_bubble}", "set @desktop_pet bubble (to) {pet_bubble}", "make @desktop_pet's (speech) bubble {pet_bubble}", "make @desktop_pet (speech) bubble {pet_bubble}", "use {pet_bubble} for @desktop_pet's (speech) bubble", "use {pet_bubble} for @desktop_pet (speech) bubble", "set @desktop_pet's (speech) bubble (style) (to) {pet_bubble}"]
+run = "desktop-pet set bubble_style {pet_bubble}"
+theme = "the look"
+
+[[phrase]]
+say = ["show @desktop_pet's name", "show @desktop_pet (speaker) name|nameplate", "show @desktop_pet's nameplate", "turn @desktop_pet speaker name on"]
+run = "desktop-pet set speaker_name on"
+theme = "the look"
+
+[[phrase]]
+say = ["hide @desktop_pet's name", "hide @desktop_pet (speaker) name|nameplate", "hide @desktop_pet's nameplate", "turn @desktop_pet speaker name off"]
+run = "desktop-pet set speaker_name off"
 theme = "the look"

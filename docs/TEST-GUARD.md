@@ -85,3 +85,20 @@ Before the first guest (VM) run under the jail is trusted, check each of these f
 - The guest console and serial sockets live in the sandbox runtime dir, not under `/run`.
 - The guest lock (`~/.cache/hyprbro/qemu/vm.lock`) is released when the run fails, not only when it passes.
 - No host resolver is used unless `net` is granted: a name lookup fails with "Temporary failure in name resolution".
+
+## Nested Top Shelf test bed
+
+Use the shared `nested-run` wrapper around the guard. This holds the nested compositor lock, sets a time limit, and checks for surviving descendants. Keep the compositor and all clients inside one guarded command. Reserve a fresh, empty evidence directory with `--write-dir` when saving captures.
+
+```sh
+nested-run --wait 900 --limit 120 -- nice -n 15 ionice -c3 tools/testguard run \
+    bash topshelf/test/sway-bed.sh "$archives" -- bash -ec '
+        trap "topshelf/test/testbed.sh stop" EXIT
+        TS_NOCTALIA_BIN="$1" topshelf/test/testbed.sh start
+        topshelf/test/testbed.sh msg status
+    ' _ "$candidate"
+```
+
+Pass the absolute path of the candidate shell. The archive directory holds the offline Sway, wlroots and libliftoff packages named in `sway-bed.sh`. It verifies SHA-256 hashes of private copies and extracts only the required binaries and libraries under the disposable test root. The helper refuses guard opt-outs and inherited displays, checks loopback and the absence of host devices, sockets and the resolver, then masks sysfs. It runs one headless software output at 1920 × 1080 with scale 1.5. `HEADLESS-1` takes the role of `TS-1`. This setup does not exercise Hyprland-specific effects or a second monitor.
+
+The Top Shelf bed builds a fresh configuration from `core/base/noctalia/config.toml`, creates private session and system buses, starts an isolated PipeWire graph, and provides a fake radio switch through `NOCTALIA_RFKILL_ROOT`. The system bus and switch tree live in the short test runtime. When set, `TS_SYSTEM_BUS=FILE` publishes the private address in `FILE` and the tree path in `FILE.rfkill` for `fake-bluez.py`. The bed checks the launch environment and the running shell. A desktop system bus could let the shell claim the real BlueZ pairing agent. Never pass a desktop display, bus or radio device into this bed.

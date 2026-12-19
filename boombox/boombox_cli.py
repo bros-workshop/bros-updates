@@ -4,6 +4,7 @@ import argparse
 import errno
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import time
 import wave
 from pathlib import Path
 
+import bruddy_foley
 from events import CHIMES, EVENTS, OBSERVED, PACKS
 from settings import (CHIME_KEYS, CONFIG_FILE, CUSTOM_KEYS, DRAFT_KEYS, ROOT, RUNTIME, SETTING_KEYS,
                       SOCKET, SOUND_KEYS, STATE, UI_FILE, USER_PACKS, chime_choices, config_status, cue,
@@ -100,6 +102,15 @@ def preview(data, event, name):
     if event == "pack" and name == "off":
         raise ValueError("Off has no sample to play; it is silence")
     volume = volume_percent(name) if event == "volume" else data["volume"]
+    if event in bruddy_foley.DEFAULTS:
+        level = data["bruddy-level"]
+        if event == "bruddy-level":
+            level = name
+        elif level == "off":
+            level = bruddy_foley.SHIPPING_LEVEL
+        volume = bruddy_foley.preview_gain(data, level)
+        if name in ("off", "false"):
+            raise ValueError(f"This {bruddy_foley.DESKTOP_PET} sound is off.")
     if volume == 0:
         raise ValueError("Boombox volume is zero, so the sample would be silent")
     path = preview_choice(data, event, name)
@@ -110,7 +121,7 @@ def preview(data, event, name):
         return
     if not live():
         raise ValueError("samples only play from your own desktop session")
-    audition(path, volume)
+    audition(path, volume, precision=4 if event in bruddy_foley.DEFAULTS else 2)
 
 
 def output_problem():
@@ -118,28 +129,31 @@ def output_problem():
     try:
         state = subprocess.run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], capture_output=True,
                                text=True, timeout=2, env={**os.environ, "LC_ALL": "C"})
-    except (OSError, subprocess.TimeoutExpired):
-        return None  # Let the player report what is wrong.
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        return "could not check output volume and mute. Check your output and press play again"
     words = state.stdout.split()
     if state.returncode or words[:1] != ["Volume:"]:
         return "there is no sound output to play through"
     if "[MUTED]" in words:
         return "your sound output is muted; unmute it and press play again"
-    if words[1:2] == ["0.00"]:
+    if len(words) != 2 or not re.fullmatch(r"[0-9]+(?:[.][0-9]+)?", words[1]):
+        return "could not read output volume. Check your output and press play again"
+    if float(words[1]) == 0:
         return "your system volume is at zero; turn it up and press play again"
     return None
 
 
-def audition(path, volume):
+def audition(path, volume, *, precision=2):
     """A one-shot player of our own, so a failure is ours to report. The gates on automatic cues
     (Off, switches, lock, Do Not Disturb, Send, Hold, Bail) do not apply."""
-    problem = output_problem()
-    if problem:
-        raise ValueError(problem)
     limit = playback_timeout(path) + 4
     try:
         with locked(RUNTIME, patience=1.5):  # One at a time; wait out the tail of the last.
-            player = subprocess.run(play_args(path, volume, remembered=False), stdin=subprocess.DEVNULL,
+            # Mute can change while another preview finishes. Probe at admission.
+            problem = output_problem()
+            if problem:
+                raise ValueError(problem)
+            player = subprocess.run(play_args(path, volume, remembered=False, precision=precision), stdin=subprocess.DEVNULL,
                                     capture_output=True, text=True, errors="replace", timeout=limit)
     except BlockingIOError:
         raise ValueError("another sample is still playing") from None
@@ -216,6 +230,10 @@ def main(argv):
         refresh_ui()
         page = json.loads((ROOT / "customize/boombox.json").read_text())
         page["store"]["local"] = str(UI_FILE)
+        for section in page["sections"]:
+            for option in section["options"]:
+                if option["key"] in bruddy_foley.DEFAULTS:
+                    option["default"] = bruddy_foley.DEFAULTS[option["key"]]
         print(json.dumps(page, indent=2))
         return 0
     if argv and argv[0].startswith("@"):
@@ -275,7 +293,13 @@ def main(argv):
     elif args.move == "set":
         data = set_value(args.key, args.value)
         service_for(data)
-        print(f"{args.key} = {args.value}")
+        if args.key in bruddy_foley.DEFAULTS:
+            label = bruddy_foley.DESKTOP_PET + (" sounds" if args.key == "bruddy-level" else " " + args.key[7:])
+            value = data[args.key]
+            spoken = "on" if value is True else "off" if value is False else value
+            print(f"{label} set to {spoken}.")
+        else:
+            print(f"{args.key} = {args.value}")
     elif args.move == "add":
         print(f"Added {import_pack(args.directory.expanduser())}")
     elif args.move == "try":

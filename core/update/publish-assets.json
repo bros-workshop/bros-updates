@@ -1,0 +1,47 @@
+[
+ {
+  "name": "bros-cups-2-2.4.20-1-source.tar.gz",
+  "sha256": "1c085a3381eef2149bae9238fca44233568dc6bc4b72636725dab944dfb730cd",
+  "size": 8186823
+ },
+ {
+  "name": "bros-cups-filters-2.0.1-3-source.tar.gz",
+  "sha256": "d903757f26c7dbfd5047b3d1c015eda29bd8a0a79fd4a2a09bf506edfe7829fa",
+  "size": 467427
+ },
+ {
+  "name": "bros-ipp-usb-0.9.34-2-source.tar.gz",
+  "sha256": "7d0f4b597baa333b712d8208bed3d66b53ad318a486195e9fde69f566ddb7484",
+  "size": 145416
+ },
+ {
+  "name": "bros-libcupsfilters-2.2.1.r108.g3bf18925-1-source.tar.gz",
+  "sha256": "7e5de0001f16a22264e4b831e75a943af78d562cd43f2bd8b62bb9f7c83ff0a4",
+  "size": 7185756
+ },
+ {
+  "name": "bros-libpaper-2.2.8-1-source.tar.gz",
+  "sha256": "8cada4a3070b8f97cf29391c2a38e6afdc5593d08fa9b65d677963a47528d8d7",
+  "size": 1368029
+ },
+ {
+  "name": "bros-libppd-2.1.1-2-source.tar.gz",
+  "sha256": "585fff414da05a42d0616e3931033f866f5b87e1612aa7c83256031c5c8f835a",
+  "size": 601180
+ },
+ {
+  "name": "bros-pdfio-1.6.6-1-source.tar.gz",
+  "sha256": "01b4fbad61d4e1398c386e6ff1ebf3409b9dbe4341c34083941c3109a9d371a0",
+  "size": 6808141
+ },
+ {
+  "name": "limine-package-38f84ce6c7ec-source.tar.gz",
+  "sha256": "6b382464e48397fb509783b9c07df0ec911a9b1d412471f7709dcdd180c7957c",
+  "size": 2432377
+ },
+ {
+  "name": "python-pycups-2.0.4-5-source.tar.gz",
+  "sha256": "bc195106407d9b9df9303049051619444dce2d54e659dda8c146ed48e098f7d7",
+  "size": 66837
+ }
+]

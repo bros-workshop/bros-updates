@@ -433,6 +433,7 @@ local function queryVolume(show)
     if v == nil then return end
     local changed = vol.v ~= nil and (math.abs(v - vol.v) > 0.001 or muted ~= vol.muted)
     vol.v, vol.muted = v, muted
+    noctalia.state.set("audio.volume", { v = v, muted = muted })   -- the bar's volume capsule (volcap.luau) paints this
     if show and changed then
       card({ kind = "volume", value = math.clamp(v, 0, 1.5), muted = muted })
     end
@@ -441,6 +442,31 @@ end
 
 -- runStream has no exit callback. Its shell announces its PID before exec, so the
 -- recovery tick can check the exact child in procfs without launching another process.
+-- One subscription for all outputs. Serialize reads so a late result cannot
+-- restore an earlier default, and forget the previous serial on reconnect.
+local micBusy, micAgain, previousInput = false, false, nil
+local function readMic()
+  if TESTBED then return end
+  if micBusy then micAgain = true; return end
+  micBusy = true
+  local bro = noctalia.getenv("HOME") .. "/.local/bin/bro"
+  local argv = { if noctalia.fileExists(bro) then bro else "bro", "mixer", "microphone", "sync", "--json" }
+  if previousInput then
+    table.insert(argv, "--previous")
+    table.insert(argv, previousInput)
+  end
+  local function done(r)
+    micBusy = false
+    local ok, data = pcall(noctalia.json.decode, r.stdout or "")
+    if not ok or type(data) ~= "table" then data = { error = "Microphone unavailable" } end
+    previousInput = if data.current and data.current.serial then (if data.mute then "" else "on-") .. tostring(data.current.serial) else nil
+    noctalia.state.set("audio.mic", data)
+    if micAgain then micAgain = false; after("microphone", 30, readMic) end
+  end
+  if not noctalia.runAsync(argv, done) then done({}) end
+end
+noctalia.state.watch("audio.mic.refresh", readMic)
+
 local streams = {}
 local function startStream(name, cmd, onLine)
   local stream = { pid = nil, retry = 0 }
@@ -448,7 +474,11 @@ local function startStream(name, cmd, onLine)
     stream.pid = nil
     stream.retry = noctalia.nowMs() + 30000
     noctalia.runStream("echo $$; " .. DIE .. cmd, function(line)
-      if stream.pid == nil then stream.pid = tonumber(line); return end
+      if stream.pid == nil then
+        stream.pid = tonumber(line)
+        if name == "pactl" then previousInput = nil; readMic() end
+        return
+      end
       onLine(line)
     end)
   end
@@ -470,17 +500,23 @@ checkStreams = function()
   end
 end
 
+local volumeStarted = false
 local function startVolume()
+  if volumeStarted then return end
+  volumeStarted = true
   queryVolume(false)
-  startStream("pactl", "pactl subscribe 2>/dev/null", function(line)
+  startStream("pactl", "env LC_ALL=C pactl subscribe 2>/dev/null", function(line)
+    if string.find(line, "on source", 1, true) or string.find(line, "on server", 1, true) then
+      after("microphone", 30, readMic)
+    end
     if string.find(line, "on sink #", 1, true) or string.find(line, "on server", 1, true) then
       -- leading edge: the first event of a burst queries at once (first-press latency); the rest coalesce
       local t = noctalia.nowMs()
       if t - vol.lastQuery > 150 then
         vol.lastQuery = t
-        queryVolume(true)
+        queryVolume(want("volume"))
       else
-        after("volume", 40, function() vol.lastQuery = noctalia.nowMs(); queryVolume(true) end)
+        after("volume", 40, function() vol.lastQuery = noctalia.nowMs(); queryVolume(want("volume")) end)
       end
     end
   end)
@@ -576,6 +612,7 @@ local function artPath(url, cb)
   if string.sub(url, 1, 7) == "file://" then return cb(noctalia.string.urlDecode(string.sub(url, 8))) end
   if string.sub(url, 1, 1) == "/" then return cb(url) end
   if not string.match(url, "^https?://") or noctalia.getSetting("shell.offline_mode") == true then return cb(nil) end
+  if noctalia.getSetting("shell.remote_images") == false then return cb(nil) end
   if artCache[url] then return cb(artCache[url]) end
   local dir = noctalia.pluginDataDir()
   if not dir then return cb(nil) end
@@ -651,7 +688,9 @@ local function startDbus()
   if want("media") then
     table.insert(rules, "\"type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path='/org/mpris/MediaPlayer2'\"")
   end
-  if want("notifications") then
+  -- Older shells still need the D-Bus mirror. Qoopa sends only the winning
+  -- Island rule after checking app, content, urgency and quiet time.
+  if want("notifications") and not noctalia.filteredIsland then
     table.insert(rules, "\"type='method_call',interface='org.freedesktop.Notifications',member='Notify'\"")
   end
   if #rules == 0 then return end
@@ -692,10 +731,14 @@ local streamsStarted = false
 function startStreams()
   if streamsStarted or bailed or not ISLAND then return end
   streamsStarted = true
-  if want("volume") then startVolume() end
+  if want("volume") or noctalia.state.get("audio.volume.want") then startVolume() end
   if want("brightness") or want("charging") then startUdev() end
   if want("media") or want("notifications") then startDbus() end
 end
+
+-- the bar's volume capsule needs the level live even when the island's volume card is off: one shared stream, no timer
+noctalia.state.watch("audio.volume.want", function(v) if v and not bailed then startVolume() end end)
+if noctalia.state.get("audio.volume.want") and not bailed then startVolume() end
 
 -- ------------------------------------------------------------------------------------------ demo cards (tests, screenshots)
 local DEMO = {
@@ -758,6 +801,9 @@ function onIpc(event, payload)
   elseif event == "timer-cancel" then
     cancel("timer")
     noctalia.state.set("timer", nil)
+  elseif event == "notification" and want("notifications") then
+    local c = noctalia.json.decode(payload or "")
+    if type(c) == "table" and c.kind == "notify" then card(c) end
   elseif event == "card" then
     -- raw card from a script: noctalia msg plugin hyprbro/topshelf:pulse all card '{"kind":"notify",...}'
     local c = noctalia.json.decode(payload or "")
@@ -834,6 +880,7 @@ noctalia.runStream(DIE .. "python3 -I " .. shellQuote(noctalia.pluginDir() .. "/
   local ok, decoded = pcall(noctalia.json.decode, line)
   noctalia.state.set("update.badge", if ok and type(decoded) == "table" then decoded else {})
 end)
+if not bailed then startVolume() end
 startStreams()
 armTick(true)
 if TESTBED then noctalia.log("topshelf pulse: testbed mode, events=" .. table.concat(EVENTS, ",")) end

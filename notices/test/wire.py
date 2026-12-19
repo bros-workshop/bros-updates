@@ -82,6 +82,9 @@ with open(os.environ["FIXTURE"] + "/frames", "w", buffering=1) as frames:
         time.sleep(.45)
         assert send("bro", "info", "normal info fixture") == 0
         assert frame_rows()[-1].startswith("9 2 "), frame_rows()
+        # The installed launcher passes core/libexec/../lib/notices on sys.path.
+        # The recorder must still resolve the release root and claim the session.
+        assert (events_path.parent / ".bros-reopened").is_file()
         (config / "notices.json").write_text(json.dumps({**DEFAULTS, "position": "bottom-left"}))
         for _ in range(30):
             if frame_rows()[-1].startswith("6 2 "):

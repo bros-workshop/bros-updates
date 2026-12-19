@@ -33,20 +33,32 @@ loader.write_bytes(image[:field] + checksum + image[field + 128:])
 PY
 ENROLL
 printf '#!/bin/sh\nprintf "Limine 12.11.3\\n"\n' >"$work/shim/limine"
-cat >"$work/signer/refresh-secure-boot" <<'SIGN'
+# The public tree ships Drop In without the factory scripts. Keep its signer fixture usable there.
+refresh="$repo/installer/secureboot/target/refresh"
+if [[ -f $refresh ]]; then
+    cp "$refresh" "$work/signer/refresh-secure-boot"
+else
+    printf '#!/bin/sh\nexec /usr/lib/bros-install/boot-commit settle\n' >"$work/signer/refresh-secure-boot"
+fi
+cat >"$work/signer/boot-commit" <<'SIGN'
 #!/bin/sh
+[ "$*" = settle ] || exit 64
 echo refresh >>/fixture/events
-if [ -e /fixture/fail-refresh ]; then rm /fixture/fail-refresh; exit 1; fi
-sha256sum -c /fixture/enrolled >/dev/null || exit 1
-cp /fixture/enrolled /fixture/signed
+if [ -e /fixture/fail-refresh ]; then rm /fixture/fail-refresh; exit 100; fi
+sha256sum -c /fixture/enrolled >/dev/null || exit 100
+cp /fixture/enrolled /fixture/signed || exit 100
+if [ -e /fixture/warn-refresh ]; then exit 1; fi
 SIGN
-chmod 755 "$work/shim/limine" "$work/shim/limine-enroll-config" "$work/signer/refresh-secure-boot"
+chmod 755 "$work/shim/limine" "$work/shim/limine-enroll-config" "$work/signer/"{refresh-secure-boot,boot-commit}
+# This read-only sandbox has a directory of ordinary files in place of a FAT partition.
+echo 'assert __name__ == "__main__"' >"$work/boot_identity.py"
 run() {
     bwrap --unshare-all --uid 0 --gid 0 --clearenv --die-with-parent \
         --ro-bind /usr /usr --overlay-src /usr/lib --tmp-overlay /usr/lib \
         --ro-bind "$work/signer" /usr/lib/bros-install --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
         --ro-bind "$repo" /src --ro-bind "$work/etc" /etc --ro-bind /etc/fonts /etc/fonts \
-        --bind "$work/boot" /boot --bind "$work" /fixture --dir /var/tmp --tmpfs /tmp --proc /proc --dev /dev \
+        --ro-bind "$work/boot_identity.py" /src/core/lib/boot_identity.py \
+        --bind "$work/boot" /boot --bind "$work" /fixture --tmpfs /var/tmp --tmpfs /tmp --proc /proc --dev /dev --remount-ro / \
         --setenv PATH /fixture/shim:/usr/bin --setenv HOME /fixture/home --setenv HYPRBRO_USER root \
         --setenv HYPRBRO_USER_HOME /fixture/home --setenv DROPIN_USER_RIG /fixture/rig.json \
         --setenv DROPIN_VARLIB /fixture/varlib --setenv DROPIN_BACKUP /fixture/backups \
@@ -66,7 +78,13 @@ for failure in enroll refresh; do
     if [[ $failure == enroll ]]; then events enroll enroll refresh; else events enroll refresh enroll refresh; fi
     cmp "$work/original.conf" "$work/boot/limine.conf"; matches
 done
+# Publication with a warning must leave the new theme in place.
+if [[ -f $refresh ]]; then touch "$work/warn-refresh"; fi
 run; events enroll refresh; matches
+if [[ -f $refresh ]]; then
+    grep -q 'BrOS warning: The startup menu was saved' "$work/last.log"
+    rm "$work/warn-refresh"
+fi
 cp "$work/boot/limine.conf" "$work/installed.conf"
 run; events
 loader="$work/boot/EFI/limine/limine_x64.efi"

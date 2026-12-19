@@ -12,5 +12,5 @@ if [ ${#missing[@]} -gt 0 ]; then
     echo "walkthrough: text version only (missing ${missing[*]}): bro tutorial --text"
     exit 1
 fi
-echo "walkthrough: bro tutorial is ready (3 parts, Dolphin and a practice terminal)"
+echo "walkthrough: bro tutorial is ready (the house tour, and 3 parts with Dolphin and a practice terminal)"
 exit 0

@@ -94,6 +94,12 @@ def _merge(a: dict, b: dict) -> dict:
 
 def load(strict: bool = False) -> tuple[dict, list[str]]:
     """-> (config, problems). Problems never stop Send: bad parts fall back to defaults."""
+    cfg, problems, _ = load_with_overrides(strict)
+    return cfg, problems
+
+
+def load_with_overrides(strict: bool = False) -> tuple[dict, list[str], dict]:
+    """Read the effective policy and the saved choices from one file snapshot."""
     problems: list[str] = []
     p = path()
     user: dict = {}
@@ -126,7 +132,7 @@ def load(strict: bool = False) -> tuple[dict, list[str]]:
     for k, v in list(cfg["auto"].items()):
         if v not in env.LEVELS and not (k == "power_saver" and v in ("", None)):
             cfg["auto"][k] = DEFAULTS["auto"].get(k, "full-send")
-    return cfg, problems
+    return cfg, problems, user if isinstance(user, dict) else {}
 
 
 def validate(cfg: dict) -> list[str]:

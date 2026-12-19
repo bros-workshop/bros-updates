@@ -39,13 +39,36 @@ send-off ends on the shutdown and reboot lines).
 | offline updates, under the progress ring | `installing updates. hang tight, BrOS.` | `txt_updates` |
 | firmware update | `updating firmware. don't power off, BrOS.` | `txt_firmware` |
 | disk unlock, title over the system's own prompt | `unlock it, BrOS.` | `txt_unlock` |
-| greeter, wrong password (in the field) | `nope. try again, BrOS.` | `greeter/gen_greeter.py` `error_text` |
-| greeter, no answer from SDDM after 12 s | `no answer. try again, BrOS.` | `timeout_text` |
+| greeter, wrong password (in the field) | `That password didn’t work. Try again.` | `greeter/gen_greeter.py` `error_text` |
+| greeter, no answer from SDDM after 12 s | `Sign-in is taking too long. Starting over.` | `timeout_text` |
 | greeter date line | `THURSDAY · NOVEMBER 26` (uppercase, tracked; middle dot is a design choice, not a locale rule) | `date_format` |
 | greeter, caps lock on | `caps lock is on` | `Main.qml` |
 | boot keyframe (inside the ring), greeter start, entrance start | `BrOS` (wordmark, no sentence) | `lib/brandart.py` `keyframe_text` |
 | Limine menu title | `BrOS` (on the nameplate, its O ringed in the rainbow) | `dropin.limine.branding` |
 | Limine wallpaper (style `minimal` only), bottom margin | `Br◯S` (wordmark, the O is the ring) | `limine/gen_limine.py` |
+
+## If the sign-in screen doesn't open
+
+The startup check waits for sign-in, tries once more after a confirmed failure and then offers
+keyboard choices. Use the arrow keys and Enter or press a number. **Try again** asks for an ordinary
+restart. The retry stays spent across that restart until sign-in works. **Choose another version of
+BrOS** appears only for a recognized startup menu with another entry. It explains how to select that
+entry yourself. BrOS leaves the default alone. **More** leads to text sign-in and help with the log.
+
+Plymouth has already released the display at this point. Starting it again could compete with sign-in.
+On an idle startup console, a short-lived renderer uses the installed Plymouth artwork and Linux
+framebuffer without taking display ownership. If that fails or a frame takes more than 2.5 seconds,
+the same keyboard menu runs in text. Escape on the first page opens the usual text login. If the
+keyboard menu itself cannot start, the startup check can still open the text login directly.
+A password request, an active text console, a login or uncertain evidence stops intervention.
+
+On older installations a finished update can retain its authorization for Undo. A restart from
+this screen requires that authorization to match a finished journal, a completed legacy handoff
+and its recovery plan. Incomplete or unreadable records, busy update locks, a promotion, a package
+operation or a scheduled shutdown keep the restart on hold.
+
+Edit the wording in [lib/recovery.py](lib/recovery.py). [lib/signin_check.py](lib/signin_check.py)
+owns the safety checks and restart decision. The renderer never decides whether to restart.
 
 ## The boot menu (Limine)
 
@@ -172,17 +195,26 @@ or say `bro make the boot log ledger`.
 * **splash → greeter** (`dropin.handover`):
   * `plain` (default): plymouth-quit runs as usual, the screen goes dark briefly, the greeter's first
     frame is the keyframe and holds 260 ms before the ring rises.
-  * `retain` (opt in after a good first boot): an SDDM drop-in sends `plymouth display-message
-    --text=hyprbro:handover` (the splash glides into the keyframe in 0.35 s), `plymouth deactivate`
-    (display released, frame kept), Xorg starts with `-background none` (keeps the frame), the greeter
-    paints the identical keyframe; a transient unit runs `plymouth quit --retain-splash` 6 s later. This
-    is the GDM sequence. Measured in tests: splash's frozen frame vs greeter's first frame differ by
-    mean 0.79/255.
+  * `finish` gives the boot ring 0.4 seconds to settle before the normal Plymouth quit.
+    Choose **Finish the animation** in Studio or say `bro finish the boot animation`.
+    Both options let Plymouth release the display before sign-in. A short dark gap is possible.
+    Old `retain` choices now use Standard. Keeping the last frame could prevent sign-in from starting.
 * **greeter → desktop**: on Enter the gems fuse and the dial sweeps, then the page fades and the ring returns to the keyframe before
   `sddm.login()`; the entrance overlay's first frame is the keyframe. With autologin (no greeter) the chain
   is splash → entrance directly.
-* **autologin**: `/etc/sddm.conf` here has `[Autologin] Session=hyprland` but no `User=`, which does
-  nothing (SDDM only autologs in with a user). The greeter shows every boot; install-root reports this.
+
+## Sign-in after a restart
+
+In **Toggles → Bouncer → Ask after restart**, choose **Sign in automatically** and **Keep**, or say
+`bro sign me in automatically`. Approve the change as an administrator. Anyone starting the laptop can
+enter your account once the disk is unlocked. Choose **Ask for password** or say
+`bro ask for my password at login` to restore the default. Logging out still shows the greeter.
+
+The installer and the signed Drop In root hook share `lib/bros_signin.py`. The hook installs it as
+`/usr/lib/hyprbro/bros-signin`. It uses the approved caller's account for the installer's
+`/etc/sddm.conf.d/90-bros-autologin.conf` and refuses to replace another account or local edits.
+Undo removes only that account's original drop-in. Deck and theme updates leave it alone.
+Lock screen preferences, disk encryption, sudo and administrator prompts are independent.
 
 ## Greeter look
 
@@ -239,11 +271,19 @@ greeter is idle.
 ## Desktop entrance
 
 `hyprbro-entrance` is started by the fragment `~/.config/hypr/hyprbro/80-dropin.lua` on
-`hyprland.start`. It maps an opaque OVERLAY layer on every output (empty input region, so it never eats
+`hyprland.start`. On a returning desktop it maps an opaque OVERLAY layer on every output (empty input region, so it never eats
 clicks), shows the keyframe, waits until Hyprland lists ≥ `min_layers` foreign layer surfaces (wallpaper +
 bar) or `ready_timeout` (4 s), plays the reveal, destroys its surfaces and exits. A watchdog `alarm()` ends
 it no matter what after ready_timeout + duration + 3 s. The fragment also sets `misc.background_color` to
 the deck background so the frames before the overlay maps already match.
+
+On a fresh, healthy session with Welcome enabled, the ring sits below windows and Welcome. The deck
+hook caches the center of the keyframe during setup so the first login can draw it without starting EGL.
+The ring leaves as soon as the shell layers are up and Welcome has swapped a frame with its controls.
+Welcome signals that swap in the current compositor's runtime directory. A loading card alone cannot
+release the ring. A missing cache falls back to the animated entrance below windows. The same timeout
+applies, and a missing or stalled compositor connection ends the wait early. Recovery sessions skip the
+entrance. The greeter and the desktop have separate displays, so this covers only the desktop side.
 
 | `dropin.entrance` | |
 |---|---|
@@ -273,7 +313,7 @@ the loader skips the fragment while bailed, `hooks/bail` kills a running overlay
   "entrance": "iris",             // iris | crt-warmup | none
   "entrance_wordmark": true,      // "BrOS" in the entrance's keyframe (the greeter ends on it)
   "entrance_duration": 1.6, "ready_timeout": 4.0, "min_layers": 2,
-  "handover": "plain",            // plain | retain
+  "handover": "plain",            // plain | finish
   "limine": { "style": "neon",   // neon (the scene + house font) | minimal (round 5: unlit ring, stock font)
               "branding": "BrOS", "wordmark": true, "timeout": null, "resolution": null }
 }
@@ -285,7 +325,7 @@ the loader skips the fragment while bailed, `hooks/bail` kills a running overlay
 ```sh
 bro dropin status                 # one-line doctor + what is installed + pending
 bro dropin apply --dry-run        # the full root plan (as you; reads what it can)
-bro dropin apply                  # sudo: Limine + splash + greeter (+ handover if retain)
+bro dropin apply                  # sudo: Limine + splash + greeter and transition
 bro dropin apply --uninstall      # everything back as it was
 bro boot preview verbose          # render Terminal through the real Plymouth engine
 bro boot set splash verbose-phosphor # choose Phosphor and apply Plymouth

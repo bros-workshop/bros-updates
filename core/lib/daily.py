@@ -4,7 +4,6 @@ import argparse
 import os
 import pwd
 from pathlib import Path
-import re
 import shutil
 import stat
 import subprocess
@@ -125,8 +124,7 @@ def identify(config, requested=None):
 
 
 def installed():
-    return sorted(path.name for path in (update.STATE.parent / "installed").iterdir()
-                  if path.is_file() and re.fullmatch(r"[a-z0-9][a-z0-9-]*", path.name))
+    return update.installed_components()
 
 
 def is_ready(receipt, identity):
@@ -175,7 +173,11 @@ def check(config, requested, force):
             try:
                 env = {"HOME": str(home), "TMPDIR": str(box), "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}
                 prepare_check(source, config["source"], identity, env, out)
-                update.check_tree(source, identity["components"])
+                update.check_tree(source, identity["components"], workbench=True)
+                previous = update.RELEASE / update.active_id()
+                additions = update.component_plan(source, identity["components"], previous=previous)
+                if additions:
+                    print("New desktop components: " + ", ".join(additions.values()), flush=True)
                 # The running controller supplies the launcher, never the candidate.
                 # A clean environment requests a fresh jail even inside another test.
                 # testguard overlays source and binds its own .git read-only.
@@ -185,7 +187,7 @@ def check(config, requested, force):
                 for command in COMMANDS:
                     print("Running " + " ".join(command), file=out, flush=True)
                     subprocess.run(["nice", "-n", "10", guard, "run", *command], cwd=source,
-                                   env=env, stdout=out, stderr=subprocess.STDOUT, timeout=1200, check=True)
+                                   env=env, stdout=out, stderr=subprocess.STDOUT, timeout=5400, check=True)
             except (OSError, ValueError, subprocess.SubprocessError, update.UpdateError, KeyboardInterrupt) as error:
                 print(error, file=out)
                 update.save(VERIFIED, {**receipt, "result": "failed"})

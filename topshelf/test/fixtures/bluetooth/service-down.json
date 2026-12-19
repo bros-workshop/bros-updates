@@ -1,0 +1,69 @@
+{
+ "service_running": false,
+ "adapter": {
+  "address": "00:1B:DC:0F:AA:01",
+  "name": "hci0",
+  "alias": "BrOS test machine",
+  "powered": true
+ },
+ "devices": [
+  {
+   "address": "00:1B:DC:0F:00:01",
+   "name": "Xbox Wireless Controller",
+   "kind": "gamepad",
+   "state": "connected",
+   "battery": 82
+  },
+  {
+   "address": "00:1B:DC:0F:00:02",
+   "name": "WH-1000XM4",
+   "kind": "headphones",
+   "state": "connected"
+  },
+  {
+   "address": "00:1B:DC:0F:00:03",
+   "name": "Pro Controller",
+   "kind": "gamepad",
+   "state": "remembered",
+   "connect": "fail",
+   "connect_ms": 1200
+  },
+  {
+   "address": "00:1B:DC:0F:00:04",
+   "name": "MX Keys",
+   "kind": "keyboard",
+   "state": "remembered",
+   "connect": "fail",
+   "connect_ms": 1200
+  },
+  {
+   "address": "00:1B:DC:0F:00:05",
+   "name": "8BitDo Ultimate 2C",
+   "kind": "gamepad",
+   "state": "nearby",
+   "appear_ms": 1000,
+   "name_after_ms": 2000,
+   "pairing": "just-works",
+   "rssi": -58,
+   "battery": 100
+  },
+  {
+   "address": "00:1B:DC:0F:00:06",
+   "name": "JBL Flip 6",
+   "kind": "speaker",
+   "state": "nearby",
+   "appear_ms": 1800,
+   "pairing": "just-works",
+   "rssi": -64
+  },
+  {
+   "address": "00:1B:DC:0F:00:07",
+   "name": null,
+   "kind": "unknown",
+   "state": "nearby",
+   "appear_ms": 2600,
+   "pairing": "just-works",
+   "rssi": -81
+  }
+ ]
+}

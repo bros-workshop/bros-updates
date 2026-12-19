@@ -78,6 +78,35 @@ class Schema(Sandbox):
         self.assertTrue(any("roundng" in x for x in w))
 
 
+class ReviewedChanges(Sandbox):
+    def test_late_write_leaves_newer_layer_alone(self):
+        before = deckmod.review_id()
+        newer = {"version": 1, "all": {"cursor": {"size": 48}}, "decks": {}}
+        deckmod.write_overrides(newer)
+        os.environ["HYPRBRO_LONGBOARD_EXPECT_OVERRIDES"] = before
+        with self.assertRaises(deckmod.DeckError):
+            deckmod.write_overrides({"all": {"cursor": {"size": 64}}})
+        self.assertEqual(deckmod.read_overrides(), newer)
+        os.environ["HYPRBRO_LONGBOARD_EXPECT_OVERRIDES"] = deckmod.review_id()
+        deckmod.write_overrides({"all": {"cursor": {"size": 64}}})
+        self.assertEqual(deckmod.read_overrides()["all"]["cursor"]["size"], 64)
+
+    def test_newer_ride_invalidates_both_kinds_of_review(self):
+        from longboard import cli
+        cli.write_current(deckmod.resolve("golden-era"))
+        before = deckmod.review_id()
+        cli.write_current(deckmod.resolve("business"))
+        os.environ["HYPRBRO_LONGBOARD_EXPECT_OVERRIDES"] = before
+        with self.assertRaises(deckmod.DeckError):
+            deckmod.write_overrides({"all": {"cursor": {"size": 64}}})
+        self.assertFalse(env.overrides_file().exists())
+        os.environ["HYPRBRO_LONGBOARD_EXPECT_RIDE"] = before
+        with self.assertRaises(deckmod.DeckError):
+            cli.write_current(deckmod.resolve("vaporwave"))
+        self.assertEqual(cli.current_name(), "business")
+        self.assertEqual(json.loads(env.deck_file().read_text())["name"], "business")
+
+
 class Resolve(Sandbox):
     def test_builtins_resolve_and_lint(self):
         for n in BUILTIN:
@@ -250,6 +279,7 @@ class Fragment(Sandbox):
         for n in BUILTIN:
             d = deckmod.resolve(n)
             text = hypr.fragment(d)
+            self.assertEqual(dict(hypr.settings(d))["misc.background_color"], hypr.colors.hypr(d["palette"]["bg"]))
             self.assertIn('"decoration.rounding", %d' % d["window"]["rounding"], text)
             self.assertIn("hl.get_config(kv[1]) ~= nil", text)
             self.assertNotIn("borderangle", text)  # never re-enable the 20 W loop
@@ -316,9 +346,66 @@ class Noctalia(Sandbox):
             if Path(d["wallpaper"]).is_file():
                 self.assertEqual(data["wallpaper"]["default"]["path"], d["wallpaper"])
         biz = tomllib.loads(noctalia.dropin_text(deckmod.resolve("business")))
-        self.assertIs(biz["nightlight"]["enabled"], False)
+        self.assertEqual(biz["nightlight"], {"held_by": "Business in the Front", "held_mode": "off"})
         ge = tomllib.loads(noctalia.dropin_text(deckmod.resolve("golden-era")))
         self.assertEqual((ge["theme"]["source"], ge["theme"]["wallpaper_scheme"]), ("wallpaper", "m3-tonal-spot"))
+
+    def test_deck_holds_leave_the_schedule_alone(self):
+        from unittest.mock import patch
+
+        for mode in ("off", "on"):
+            d = deckmod.resolve("business")
+            d["noctalia"]["nightlight"] = mode
+            hold = noctalia.wanted(d)["nightlight"]
+            self.assertEqual(hold, {"held_by": d["title"], "held_mode": mode})
+            replies = [(True, '{"held_by":""}'), (True, "ok"), (True, json.dumps(hold))]
+            with patch.object(noctalia, "msg", side_effect=replies) as send:
+                self.assertTrue(noctalia.sync_afterglow(hold, []))
+            self.assertEqual([c.args for c in send.call_args_list],
+                             [("afterglow-status",), ("config-reload",), ("afterglow-status",)])
+            self.assertFalse(noctalia.nightlight_state_file().exists())
+        d = deckmod.resolve("golden-era")
+        self.assertNotIn("nightlight", noctalia.wanted(d))
+        replies = [(True, json.dumps(hold)), (True, "ok"), (True, '{"held_by":""}')]
+        with patch.object(noctalia, "msg", side_effect=replies) as send:
+            self.assertTrue(noctalia.sync_afterglow(None, []))
+        self.assertFalse(any(c.args[0] == "config-set" for c in send.call_args_list))
+
+    def test_afterglow_migrates_only_after_readback(self):
+        from unittest.mock import patch
+
+        saved = noctalia.nightlight_state_file()
+        env.atomic_write(saved, "true\n")
+        self.assertTrue(saved.is_file())
+        fresh = (True, '{"held_by":""}')
+        for replies in ([(False, "socket unavailable")], [(True, "not JSON")],
+                        [fresh, (False, "disk error")], [fresh, (True, "ok"), (True, "false")]):
+            with patch.object(noctalia, "msg", side_effect=replies):
+                self.assertFalse(noctalia.sync_afterglow(None, []))
+            self.assertEqual(saved.read_text(), "true\n")
+        with patch.object(noctalia, "msg", side_effect=[fresh, (True, "ok"), (True, "true"), fresh]) as send:
+            self.assertTrue(noctalia.sync_afterglow(None, []))
+            self.assertFalse(saved.exists())
+            self.assertTrue(noctalia.sync_afterglow(None, []))
+            self.assertEqual([c.args for c in send.call_args_list if c.args[0] == "config-set"],
+                             [("config-set", "nightlight.enabled", "true")])
+
+    def test_afterglow_old_shell_and_uncertain_reply(self):
+        from unittest.mock import patch
+
+        saved = noctalia.nightlight_state_file()
+        hold = noctalia.wanted(deckmod.resolve("business"))["nightlight"]
+        old = (False, "error: unknown command (try: noctalia msg --help)")
+        with patch.object(noctalia, "msg", return_value=(False, "timeout")) as send:
+            self.assertFalse(noctalia.sync_afterglow(hold, []))
+            send.assert_called_once_with("afterglow-status")
+            self.assertFalse(saved.exists())
+        with patch.object(noctalia, "msg", side_effect=[old, (True, "true"), (True, "ok"), (True, "false")]):
+            self.assertTrue(noctalia.sync_afterglow(hold, []))
+            self.assertEqual(saved.read_text(), "true\n")
+        with patch.object(noctalia, "msg", side_effect=[old, (True, "ok"), (True, "true")]):
+            self.assertTrue(noctalia.sync_afterglow(None, []))
+            self.assertFalse(saved.exists())
 
     def test_apply_offline_writes_baseline_only(self):
         d = deckmod.resolve("hellfire")

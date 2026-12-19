@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Reset a boot setting"
+lines = ["Studio and the command line now reset the same saved choice.", "You’ll see your deck’s pick before you reset. If the deck has no pick, you’ll see the system default."]
+reach = "bro reset boot entrance"

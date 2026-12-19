@@ -57,14 +57,22 @@ grep -q '^art=""' "$out/personal/theme.conf" && grep -q '^kit="self"' "$out/pers
 gen compact --deck "$decks/hellfire/deck.json" --size 1024x600 >/dev/null
 
 # --- the page, in the fixture
+# SDDM can start at a wider aspect ratio than the panel detected during installation.
+gen laptop --deck "$decks/golden-era/deck.json" --size 1280x800 >/dev/null
+for mode in 1280x800@1 1920x1080@1 1280x720@1.5; do
+    f=$(FIXTURE_SCALE=${mode#*@} shoot "$out/laptop" "$out/$mode" "${mode%@*}" form)
+    [ "$(fact markFits "$f")" = true ] && ok "BrOS mark clears the frame on $mode" || bad "BrOS mark on $mode"
+    [ "$(fact fieldFits "$f")" = true ] && ok "settled field fits $mode" ||
+        bad "password field reaches $(fact fieldBottom "$f") on $mode"
+done
 f=$(shoot "$out/golden" "$out/err" 1280x800 error)
-grep -q '"nope. try again, BrOS."' <<<"$(fact texts "$f")" && ok "wrong password: house copy" || bad "wrong-password copy: $(fact texts "$f")"
+grep -q '"That password didn’t work. Try again."' <<<"$(fact texts "$f")" && ok "wrong password: house copy" || bad "wrong-password copy: $(fact texts "$f")"
 f=$(shoot "$out/golden" "$out/lockout" 1280x800 lockout)
 # Main.qml strips the parentheses and puts each PAM notice on its own line.
 grep -Fq '"The account is locked due to 6 failed logins.\n1 minute left to unlock"' <<<"$(fact texts "$f")" \
     && ok "lockout: PAM message survives the generic failure" || bad "lockout copy: $(fact texts "$f")"
 f=$(shoot "$out/golden" "$out/to" 1280x800 timeout)
-grep -q '"no answer. try again, BrOS."' <<<"$(fact texts "$f")" && ok "no answer: house copy" || bad "timeout copy: $(fact texts "$f")"
+grep -q '"Sign-in is taking too long. Starting over."' <<<"$(fact texts "$f")" && ok "no answer: house copy" || bad "timeout copy: $(fact texts "$f")"
 f=$(shoot "$out/golden" "$out/caps" 1280x800 caps)
 grep -q '"caps lock is on"' <<<"$(fact texts "$f")" && ok "caps lock: house copy" || bad "caps copy: $(fact texts "$f")"
 f=$(shoot "$out/golden" "$out/hy" 1280x800 hyprland)

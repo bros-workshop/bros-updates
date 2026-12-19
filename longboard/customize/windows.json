@@ -46,6 +46,13 @@
             "shape",
             "{value}"
           ],
+          "unset": [
+            "bro",
+            "window",
+            "look",
+            "shape",
+            "default"
+          ],
           "choices": [
             {
               "value": "sharp",
@@ -246,6 +253,13 @@
             "glow",
             "{value}"
           ],
+          "unset": [
+            "bro",
+            "window",
+            "look",
+            "glow",
+            "default"
+          ],
           "choices": [
             {
               "value": "off",
@@ -441,6 +455,13 @@
             "look",
             "glass",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "window",
+            "look",
+            "glass",
+            "default"
           ],
           "choices": [
             {
@@ -812,6 +833,13 @@
             "look",
             "wobble",
             "{value}"
+          ],
+          "unset": [
+            "bro",
+            "window",
+            "look",
+            "wobble",
+            "default"
           ],
           "choices": [
             {

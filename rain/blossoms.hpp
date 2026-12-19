@@ -74,9 +74,14 @@ struct BlossomScene {
             const double progress = rippling ? float_age / ripple_seconds : 0.0;
             const double ripple_width = r * (.68 + 1.80 * progress);
             const double stroke = std::max(1.1, r * .105);
-            const double bounds_x = rippling ? std::max(2*r, ripple_width + stroke + 1) : 2*r;
-            int x0 = std::max(0, int(std::floor(x - bounds_x))), y0 = std::max(0, int(std::floor(y - 2*r)));
-            int x1 = std::min(w, int(std::ceil(x + bounds_x))), y1 = std::min(h, int(std::ceil(y + 2*r)));
+            // All control points fit inside (0.66 * .83, 1.178 * 1.08) radii.
+            // Rotation preserves their distance (< 1.39 r). Include antialiasing
+            // and the outer ripple stroke, even for the smallest petals.
+            const double petal = 1.39 * r + 1;
+            const double bounds_x = rippling ? std::max(petal, ripple_width + stroke + 1) : petal;
+            const double bounds_y = rippling ? std::max(petal, r * (.17 + .48 * progress) + stroke + 1) : petal;
+            int x0 = std::max(0, int(std::floor(x - bounds_x))), y0 = std::max(0, int(std::floor(y - bounds_y)));
+            int x1 = std::min(w, int(std::ceil(x + bounds_x))), y1 = std::min(h, int(std::ceil(y + bounds_y)));
             if (x1 <= x0 || y1 <= y0)
                 continue;
             current.push_back({x0, y0, x1-x0, y1-y0});

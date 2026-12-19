@@ -191,7 +191,7 @@ def generate():
     extra_actions = {"cursor": ["flags"], "zone": ["help"],
                      "pin": ["record", "allow"], "crew": ["table", "commit", "register", "unregister"],
                      "arcade": ["grind", "snake", "night", "maze", "night-session", "shatter", "bricks",
-                                "brick-breaker", "skate", "versus", "duel"]}
+                                "brick-breaker", "skate", "versus", "duel", "survivors"]}
     strict.update(("pin", "crew", "arcade"))
     strict = sorted(strict)
     aliases = {p[0]: commands[p].get("aliases", []) for p in commands if len(p) == 1}
@@ -254,7 +254,17 @@ def generate():
         desc = command.get("summary", "")
         args = command["args"]
         forms = [(path, desc)]
-        if path not in {("fx", "add"), ("fx", "remove"), ("boombox", "try")}:
+        if path == ("privacy", "set"):
+            # Plugin modes and the other six switches have different value sets.
+            for key, setting in settings.items():
+                if not key.startswith("privacy."):
+                    continue
+                prefix = tuple(shlex.split(setting["command"]))
+                if prefix[:2] != path:
+                    raise ValueError(f"unexpected Privacy command for {key}")
+                for value, _ in static_options(setting["values"]):
+                    add((*prefix, value), f"set {' '.join(prefix[2:])} to {value}")
+        elif path not in {("fx", "add"), ("fx", "remove"), ("boombox", "try")}:
             for arg in args:
                 options = static_options(arg.get("values"))
                 expanded = [(form + (word,), brief(info, detail))
@@ -272,6 +282,15 @@ def generate():
             words = tuple(shlex.split(example))
             if words and words[0] == "bro":
                 add(words[1:], summary)
+
+    # Boot accepts free-form values for some settings. Its named splash and
+    # entrance choices still need concrete targets for spoken repairs.
+    boot_slots = {"bootact": "splash", "entrance": "entrance"}
+    for slot in data["items"]:
+        if slot["kind"] == "slot" and slot["name"] in boot_slots:
+            key = boot_slots[slot["name"]]
+            for word, _ in static_options(slot["values"]):
+                add(("boot", "set", key, word), f"set the boot {key} to {word}")
 
     lock_src = (ROOT / "bouncer/src/config.c").read_text()
     lock_map = lock_src.split("DECK_MAP[] = {", 1)[1].split("};", 1)[0]

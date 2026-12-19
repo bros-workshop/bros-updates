@@ -2,9 +2,9 @@
 """Deck pairings for the cursor look: which look is in effect, and whether it's yours or the deck's.
 
 Every deck pairs a look (deck.json `cursor.look`, LongBoard schema). A look you pick (`bro cursor set LOOK`) is
-saved in the every-deck layer of your overrides and wins on every deck until `bro cursor set deck-default`.
+saved in the every-deck layer of your overrides unless the deck has its own saved choice. Clear the shared pick with `bro cursor set deck-default`.
 
-  pairing.py source            -> "yours|deck LOOK PAIRED DECKNAME DECKTITLE" for the riding deck
+  pairing.py source            -> "yours|override|deck LOOK PAIRED DECKNAME DECKTITLE" for the riding deck
   pairing.py upgrade           one-time, for installs that predate pairings: keep the look they had (rainbow)
                                as an explicit pick, so an update never changes anyone's cursor by itself.
                                Prints "pinned" when it wrote the pick. No-op on fresh installs (no ledger yet).
@@ -59,7 +59,8 @@ def source():
     import looks
     name = current_deck()
     ov = overrides()
-    mine = _dig(ov.get("all") or {}, "cursor.look") or _dig((ov.get("decks") or {}).get(name) or {}, "cursor.look")
+    own = _dig((ov.get("decks") or {}).get(name) or {}, "cursor.look")
+    mine = own or _dig(ov.get("all") or {}, "cursor.look")
     paired, title = "rainbow", name
     if name:
         try:
@@ -70,7 +71,7 @@ def source():
         except Exception:  # noqa: BLE001
             pass
     look = looks.norm_look(mine) if mine else paired
-    print("%s %s %s %s %s" % ("yours" if mine else "deck", look or "-", paired, name or "-", title))
+    print("%s %s %s %s %s" % ("override" if own else "yours" if mine else "deck", look or "-", paired, name or "-", title))
 
 
 def upgrade():

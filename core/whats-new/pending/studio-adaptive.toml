@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Studio"
+lines = ["Hold to compare a Deck with your saved theme. If only part applies, retry or undo.", "In Drip, choose Per app to set opening and closing effects and speed."]
+reach = "Press Super+S or say bro studio."

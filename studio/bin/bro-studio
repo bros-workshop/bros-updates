@@ -4,11 +4,16 @@
 set -eu
 export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
 case "${1:-}" in
-  -h|--help) echo 'bro studio [PAGE] | bro studio check'; exit ;;
+  -h|--help) echo 'bro studio [PAGE [KEY]] | bro studio check'; exit ;;
+  notifications|launcher|osd)
+    [ "$#" -eq 1 ] || { echo "Open this page without a key." >&2; exit 2; }
+    exec python3 -IB "$HYPRBRO_ROOT/studio/system_controls.py" toggles "$1" ;;
   check) shift; exec python3 -IB "$HYPRBRO_ROOT/studio/check.py" "$@" ;;
 esac
-[ "$#" -le 1 ] || { echo "usage: bro studio [PAGE]" >&2; exit 2; }
+[ "$#" -le 2 ] || { echo "usage: bro studio [PAGE [KEY]]" >&2; exit 2; }
 export STUDIO_PAGE=${1:-}
+export STUDIO_KEY=${2:-}
+export STUDIO_SURFACE=studio STUDIO_ADAPTIVE=1
 # The window's own log goes to a file, not to the terminal `bro studio` was typed in: Quickshell prints its toolkit
 # notes there (a Qt build-version notice on every start, on a frozen package set).
 log="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/studio/ui.log"

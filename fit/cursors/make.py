@@ -93,7 +93,7 @@ def have(icons, deck, t, want):
     """-> the lines of `ensure --mode have`."""
     look, stance, style, lean = t["look"], t["stance"], t["style"], t["lean"]
     goofy = stance == "goofy"
-    still = L.theme_name(look, stance, "still", style)
+    still = L.target(deck, "still")["theme"]
     if fresh(icons, t["theme"], deck, look, want, lean, goofy, style):
         return ["target %s" % t["theme"]]
     if want != "still" and fresh(icons, still, deck, look, "still", lean, goofy, style):
@@ -151,7 +151,7 @@ def main():
         json.dump(deck, snapshot)
         snapshot.flush()
         if a.mode == "quick" and not a.force:
-            still = L.theme_name(look, stance, "still", style)
+            still = L.target(deck, "still")["theme"]
             build_one(a.icons, still, snapshot.name, look, "still", lean, goofy, style)
             print("standin %s" % still)
             if want != "still":
@@ -161,7 +161,7 @@ def main():
         if a.mode == "sync":
             order += [v for v in L.ANIMS if v != want]
         for v in order:
-            name = L.theme_name(look, stance, v, style)
+            name = L.target(deck, v)["theme"]
             built = build_one(a.icons, name, snapshot.name, look, v, lean, goofy, style, a.force)
             print(("built " if built else "fresh ") + name)
     print("target %s" % t["theme"])

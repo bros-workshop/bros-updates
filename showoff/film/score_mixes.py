@@ -1043,6 +1043,13 @@ def vaporwave(m, b: Bar) -> None:
         b.events.append({"fx": "stop_tape", "t": b.t + 3.5 * b.beat, "dur": 0.5 * b.beat})
     if idea == "drop":
         b.events.append({"fx": "stop_tape", "t": b.t + 2 * b.beat, "dur": 1.0 * b.beat})
+        # The tune's note that the stopped tape would swallow is played anyway, OVER the dying tape, on a clean FM
+        # bell an octave above the e-piano's line (the owner, 2026-12-03: put the cut note back on a different
+        # instrument; the tape stop stays). It is overdubbed after the tape moves, so it does not slow with it.
+        for p, ln, mm in an:
+            if 8 <= p < 12:
+                b.events.append({"fx": "overdub", "voice": "bell", "t": at(b, p) + lazy, "dur": 0.9,
+                                 "pitch": mm - b.tr, "vel": 0.3, "pan": 0.55})
 
 
 # ------------------------------------------------------------------------------------------------ zalgo

@@ -1,0 +1,4 @@
+type = "feature"
+heading = "Your shortcuts moved"
+lines = ["Super+S opens Studio. Super+T opens Toggles. Super+Shift+H opens Hardware.", "Alt+I opens your browser. Use Alt+E for Files, Alt+W for WordCraft and Alt+C for Calculator.", "Your old shortcuts and additions are set aside once. Later edits stay with each map."]
+reach = "Press Super+/ to edit or say “bro use my old shortcuts” to switch back."

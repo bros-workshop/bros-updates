@@ -7,6 +7,9 @@ T_NAME=release
 . "$(dirname "$0")/lib.sh"
 set -u
 t_world release
+# This fixture exercises an app-only listener handoff. A system release
+# requires its own desktop evidence and activation in the separate tests.
+mv "$R/core/update/fixed-release.json" "$W/system-release.json" || exit 1
 rel="$HOME/.local/lib/hyprbro/release"
 check "before any release: services get the repo as root" test "$("$R/bin/bro" release root)" = "$R"
 g() { git -C "$R" -c user.name=t -c user.email=t@example.invalid "$@" >/dev/null 2>&1; }
@@ -32,6 +35,83 @@ check "only current + previous are kept ($c1 pruned)" bash -c "[ ! -e '$rel/$c1'
 check "rollback: previous is current again" test "$(readlink "$rel/current")" = "$c2"
 "$R/bin/bro" release >/dev/null 2>&1
 check "  …and bro release goes forward to HEAD" test "$(readlink "$rel/current")" = "$c3"
+# Generated files can outlive two release switches. Keep real references,
+# including symlinks and XDG paths, while still pruning near-miss filenames.
+symlink_id=0123456789ab
+state_id=123456789abc
+config_id=23456789abcd
+data_id=3456789abcde
+manifest_id=tree-56789abcdef0
+short_id=456789abcdef
+backup_id=6789abcdef01
+media_id=789abcdef012
+for old in "$symlink_id" "$state_id" "$config_id" "$data_id" "$manifest_id" "$short_id" "$backup_id" "$media_id"; do
+    mkdir -p "$rel/$old/assets"
+    printf '%s\n' "$old" >"$rel/$old/assets/preview"
+done
+mkdir -p "$XDG_CONFIG_HOME/hypr" "$XDG_STATE_HOME/hyprbro/backup" "$XDG_DATA_HOME/hyprbro/customize"
+printf '%s/%s/assets/preview\n' "$rel" "$backup_id" >"$XDG_STATE_HOME/hyprbro/backup/old.json"
+printf '%s/%s/assets/preview\n' "$rel" "$media_id" >"$XDG_STATE_HOME/hyprbro/old.webp"
+chmod 000 "$XDG_STATE_HOME/hyprbro/old.webp"
+ln -s "../../.local/lib/hyprbro/release/$symlink_id/assets/preview" "$XDG_CONFIG_HOME/hypr/legacy-preview"
+printf 'artifact=%s/%s/assets/preview\n' "$rel" "$state_id" >"$XDG_STATE_HOME/hyprbro/legacy.state"
+printf 'source = "$HOME/.local/lib/hyprbro/release/%s/assets/preview"\n' "$config_id" >"$XDG_CONFIG_HOME/hypr/legacy.conf"
+printf '{"preview":"file://%s/%s/assets/preview","similar":"%s/%s-extra"}\n' "$rel" "$data_id" "$rel" "$short_id" \
+    >"$XDG_DATA_HOME/hyprbro/customize/legacy.json"
+mkdir -p "$XDG_DATA_HOME/noctalia/plugins/topshelf" "$XDG_STATE_HOME/hyprbro/manifest"
+managed="$XDG_DATA_HOME/noctalia/plugins/topshelf/legacy.lua"
+printf 'local asset = "%s/%s/assets/preview"\n' "$rel" "$manifest_id" >"$managed"
+printf 'fixture\tfile\t%s\n' "$managed" >"$XDG_STATE_HOME/hyprbro/manifest/topshelf.tsv"
+check "release activates with pinned generated assets" "$R/bin/bro" release
+check "release keeps a relative config symlink working" test -f "$XDG_CONFIG_HOME/hypr/legacy-preview"
+check "release keeps generated state and config assets" test -r "$rel/$state_id/assets/preview" -a -r "$rel/$config_id/assets/preview"
+check "release keeps Customize's preview asset" test -r "$rel/$data_id/assets/preview"
+check "release keeps a generated file outside the scanned roots" test -r "$rel/$manifest_id/assets/preview"
+check "a longer release-like directory name does not pin the shorter ID" test ! -e "$rel/$short_id"
+check "inactive backups do not pin releases" test ! -e "$rel/$backup_id"
+check "unreadable media is skipped and does not prevent pruning" test ! -e "$rel/$media_id"
+if [[ $EUID != 0 ]]; then
+    mkdir -p "$rel/$short_id"
+    unreadable="$XDG_STATE_HOME/hyprbro/unreadable.json"
+    touch "$unreadable"
+    chmod 000 "$unreadable"
+    check "an unreadable managed file leaves activation successful" "$R/bin/bro" release
+    check "pruning fails closed if a managed file cannot be read" test -d "$rel/$short_id"
+    chmod 600 "$unreadable"
+    rm "$unreadable"
+fi
+rm "$XDG_CONFIG_HOME/hypr/legacy-preview" "$XDG_CONFIG_HOME/hypr/legacy.conf" "$XDG_STATE_HOME/hyprbro/legacy.state" \
+    "$XDG_DATA_HOME/hyprbro/customize/legacy.json" "$managed" "$XDG_STATE_HOME/hyprbro/old.webp"
+check "prune retries once generated references are removed" "$R/bin/bro" release
+for old in "$symlink_id" "$state_id" "$config_id" "$data_id" "$manifest_id" "$short_id"; do
+    check "old release $old was pruned after its reference was removed" test ! -e "$rel/$old"
+done
+# An explicit XDG data home can be outside HOME. Check older generated files
+# that predate manifests and managed files elsewhere in that data tree.
+outside="$W/xdg-data"
+mkdir -p "$outside"/{applications,noctalia/plugins/topshelf,bash-completion/completions,zsh/site-functions}
+for old in "$data_id" "$manifest_id" "$short_id" "$backup_id"; do mkdir -p "$rel/$old"; done
+printf 'Exec=%s/%s/bin/bro\n' "$rel" "$data_id" >"$outside/applications/hyprbro-old.desktop"
+printf 'local asset = "%s/%s/assets/preview"\n' "$rel" "$manifest_id" >"$outside/noctalia/plugins/topshelf/legacy.lua"
+printf 'fixture\tfile\t%s\n' "$outside/noctalia/plugins/topshelf/legacy.lua" >"$XDG_STATE_HOME/hyprbro/manifest/topshelf.tsv"
+printf 'source %s/%s/lingo/completion\n' "$rel" "$short_id" >"$outside/bash-completion/completions/bro"
+printf 'source %s/%s/lingo/completion\n' "$rel" "$backup_id" >"$outside/zsh/site-functions/_bro"
+check "release prunes safely using a configured XDG data home" \
+    env XDG_DATA_HOME="$outside" HYPRBRO_ALLOW_SPLIT_HOME=1 "$R/bin/bro" release
+for old in "$data_id" "$manifest_id" "$short_id" "$backup_id"; do
+    check "an installed reference in a separate XDG data home keeps $old" test -d "$rel/$old"
+done
+rm "$outside/applications/hyprbro-old.desktop" "$outside/noctalia/plugins/topshelf/legacy.lua" \
+    "$outside/bash-completion/completions/bro" "$outside/zsh/site-functions/_bro"
+mkdir -p "$W/redirected-config"
+rmdir "$XDG_CONFIG_HOME/hypr"
+ln -s "$W/redirected-config" "$XDG_CONFIG_HOME/hypr"
+check "release activation succeeds with a redirected generation tree" "$R/bin/bro" release
+check "a redirected generation tree conservatively defers pruning" test -d "$rel/$data_id"
+rm "$XDG_CONFIG_HOME/hypr"
+check "release can retry after the redirected tree is removed" "$R/bin/bro" release
+check "prune can reclaim the now-unreferenced release" test ! -e "$rel/$data_id"
+
 # Older privileged hooks could leave an unwritable __pycache__ in an obsolete release.
 if [[ $EUID != 0 ]]; then
     oldcache="$rel/$c1/dropin/limine/__pycache__"
@@ -51,6 +131,26 @@ check "services of installed components are listed" test "$("$R/bin/bro" release
 check "--restart in a sandbox only says what it would restart" grep -q "would restart: hyprbro-svc.service" "$W/r3.out"
 HYPRBRO_ROOT="$R" bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_release_root' >"$W/root.out"
 check "bro_release_root (for unit templates) = release/current" test "$(cat "$W/root.out")" = "$rel/current"
+
+# A staged install skips the listener refresh until release/current switches.
+# The old updater also runs this target hook, even with its own readiness policy.
+t_fake_component bigbro 97
+cat >"$W/stubs/systemctl" <<'VOICE'
+#!/usr/bin/env bash
+echo "systemctl $* at $(readlink "$HOME/.local/lib/hyprbro/release/current")" >>"$CALLS"
+if [[ $2 == is-active ]]; then [[ $4 == bros-t3-aloud.service ]]; else exit 0; fi
+VOICE
+voice_switch() {
+    HYPRBRO_NO_LIVE=0 HYPRBRO_HYPR_SIG=fakesig HYPRBRO_NO_SYSTEMCTL=0 HYPRBRO_STAGED_UPDATE=1 \
+        HYPRBRO_UPDATE_COMPONENT_CONTROLLER=1 HYPRBRO_UPDATE_WAITS_FOR_SERVICES=1 \
+        HYPRBRO_ACTIVATE_RELEASE="$1" "$R/bin/bro" release make --quiet "${@:2}"
+}
+: >"$CALLS"
+check "staging the release doesn't change active listeners" voice_switch "$c2"
+check "no early restarts" test ! -s "$CALLS"
+check "update finishes the listener handoff" voice_switch "$c3" --restart
+check "only the active T3 reader refreshes, on the selected release" test \
+    "$(grep -F 'restart' "$CALLS")" = "systemctl --user try-restart bros-t3-aloud.service at $c3"
 
 # the installer makes the release before the component hooks run; a full uninstall takes it away
 t_world release2
@@ -148,4 +248,58 @@ printf '{}\n' >"$archive/core/update/fixed-release.json"
 echo freeze >"$archive/theme/template"
 check "first-freeze standalone archive selects its root phase" theme_install
 check "first-freeze standalone archive selects only the core root hook" grep -Eq '^sudo .*root-hooks.sh core$' "$CALLS"
+# Exercise the real installed entry points after an old release is pruned.
+t_world release-desktop
+for component in lingo longboard dropin send; do
+    cp -a "$REPO/$component" "$R/"
+done
+g init -q && g add -A && g commit -qm one
+check "desktop: activate the initial release" "$R/bin/bro" release
+rel="$HOME/.local/lib/hyprbro/release"
+first="$rel/$(readlink "$rel/current")"
+mkdir -p "$HOME/.local/bin"
+ln -s "$rel/current/bin/bro" "$HOME/.local/bin/bro"
+export PATH="$HOME/.local/bin:$PATH"
+g commit --allow-empty -qm two
+check "desktop: activate a second release" "$R/bin/bro" release
+g commit --allow-empty -qm three
+check "desktop: activate a third release" "$R/bin/bro" release
+check "desktop: the unreferenced first release is gone" test ! -e "$first"
+
+export DROPIN_TMPDIR="$W" DROPIN_VARLIB="$W/dropin-state" DROPIN_BACKUP="$W/dropin-backup"
+# Exercise the installed aliases without relying on the runner's boot or greeter setup.
+desktop_fish() {
+    env TERM=dumb HYPRBRO_ROOT="$first" fish --no-config --interactive -c '
+        source "$argv[1]/lingo/shell/fish/hyprbro-lingo.fish"
+        test "$HYPRBRO_ROOT" = "$argv[1]"; or exit 2
+        set -l failed 0
+        for move in boot dropin
+            bro $move apply --dry-run --only handover >"$argv[2]/$move.out" 2>&1; or set failed 1
+        end
+        bro deck show golden-era >"$argv[2]/deck.out" 2>&1; or set failed 1
+        bro what send >"$argv[2]/what.out" 2>&1; or set failed 1
+        exit $failed
+    ' "$rel/current" "$W" >"$W/fish.out" 2>&1
+}
+if command -v fish >/dev/null; then
+    check "desktop: a new interactive fish sources the shipped setup and repairs its root" desktop_fish
+    for move in boot dropin; do
+        check "desktop: $move apply produces a dry-run plan" grep -F 'DRY RUN: nothing will be changed' "$W/$move.out"
+    done
+    check "desktop: deck show reads Golden Era" grep -i 'golden era' "$W/deck.out"
+    check "desktop: bro what reads Send help" grep -i 'send' "$W/what.out"
+else
+    printf '%s\n' "release: fish integration skipped (fish unavailable)"
+    for move in boot dropin; do
+        check "desktop: $move apply plans from the installed CLI with a stale root" \
+            env HYPRBRO_ROOT="$first" bro "$move" apply --dry-run --only handover
+    done
+    check "desktop: deck show works from the installed CLI with a stale root" env HYPRBRO_ROOT="$first" bro deck show golden-era
+fi
+if [[ $T_FAIL == 0 ]]; then
+    rm -rf -- "$W"
+else
+    printf 'release: desktop evidence in %s\n' "$W"
+fi
+
 t_done

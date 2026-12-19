@@ -159,7 +159,7 @@ def wanted(deck: dict) -> dict:
     if n.get("set_wallpaper", True) and path and Path(path).is_file():
         out["wallpaper.default"] = {"path": path}
     if n.get("nightlight", "keep") != "keep":
-        out["nightlight"] = {"enabled": n["nightlight"] == "on"}
+        out["nightlight"] = {"held_by": deck.get("title") or deck["name"], "held_mode": n["nightlight"]}
     return out
 
 
@@ -312,6 +312,60 @@ def nightlight_state_file() -> Path:
     return env.state_dir() / "longboard" / "nightlight-before"
 
 
+def sync_afterglow(hold: dict | None, notes: list[str]) -> bool:
+    """Deck holds live only in the drop-in. Retire a pre-Afterglow save after verified restoration."""
+    saved = nightlight_state_file()
+
+    def command(*args):
+        ok, out = msg(*args)
+        return out.strip() if ok and not out.startswith("error:") else None
+
+    def set_schedule(value):
+        if command("config-set", "nightlight.enabled", value) != "ok":
+            return False
+        return command("config-get", "nightlight.enabled") == value
+
+    ok, reply = msg("afterglow-status")
+    if "unknown command" in reply.lower() and (not ok or reply.startswith("error:")):
+        # An older running shell still needs the old live setting. A timeout
+        # or an unreadable reply must never be mistaken for that version.
+        if hold:
+            if not saved.exists():
+                before = command("config-get", "nightlight.enabled")
+                if before not in ("true", "false"):
+                    return False
+                env.atomic_write(saved, before + "\n")
+            return set_schedule(_toml_val(hold["held_mode"] == "on"))
+    else:
+        try:
+            status = json.loads(reply)
+        except ValueError:
+            return False
+        if not ok or not isinstance(status, dict) or not isinstance(status.get("held_by"), str):
+            return False
+        if hold or status["held_by"]:
+            # Inotify may not have seen the newly renamed drop-in yet. Do
+            # not persist a Deck's hold as a personal settings override.
+            if command("config-reload") != "ok":
+                return False
+            try:
+                current = json.loads(command("afterglow-status") or "")
+            except ValueError:
+                return False
+            if not isinstance(current, dict) or current.get("held_by") != (hold or {}).get("held_by", ""):
+                return False
+    if saved.exists():
+        previous = saved.read_text().strip()
+        if previous not in ("true", "false"):
+            notes.append("The old night light setting is unreadable. Left it alone.")
+            return False
+        if not set_schedule(previous):
+            return False
+        saved.unlink(missing_ok=True)
+        notes.append("Restored the schedule from before the old night light override.")
+    return True
+
+
 def frozen_palette(image: str, scheme: str) -> dict | None:
     """Noctalia's own wallpaper palette for `image`, generated offline once (`noctalia theme`), as a
     palette file (format 2). None when noctalia is missing or fails."""
@@ -433,19 +487,6 @@ def apply(deck: dict, log=print) -> list[str]:
     # the wallpaper goes after the color source: with source=wallpaper Noctalia re-derives from it
     if "wallpaper.default" in want:
         calls.insert(0, ("wallpaper-set", want["wallpaper.default"]["path"]))
-    nl = want.get("nightlight")
-    sf = nightlight_state_file()
-    if nl is not None:
-        if not sf.exists():
-            ok, cur = msg("config-get", "nightlight.enabled")
-            if ok and cur.strip() in ("true", "false"):
-                env.atomic_write(sf, cur.strip() + "\n")
-        calls.append(("config-set", "nightlight.enabled", _toml_val(nl["enabled"])))
-    elif sf.exists():
-        prev = sf.read_text().strip()
-        if prev in ("true", "false"):
-            calls.append(("config-set", "nightlight.enabled", prev))
-        sf.unlink(missing_ok=True)
     if held():
         # a preview session (bro wallpaper try): the shell keeps the colors it had until `keep` or `undo`
         calls = [c for c in calls if c[0] not in ("color-scheme-set", "theme-mode-set")]
@@ -467,7 +508,10 @@ def apply(deck: dict, log=print) -> list[str]:
         for conn, img in walls.desired(st, walls.hypr_monitors()).items():
             ok, out = msg("wallpaper-set", conn, img)
             notes.append(f"noctalia msg wallpaper-set {conn} {Path(img).name}: {'ok' if ok else 'FAILED ' + out}")
-    _remember_pending(False)
+    synced = sync_afterglow(want.get("nightlight"), notes)
+    if not synced:
+        notes.append("Could not confirm Afterglow. LongBoard will try again at sign-in.")
+    _remember_pending(not synced)
     return notes
 
 

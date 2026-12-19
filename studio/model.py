@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Machine-readable contract 1 model and owner command dispatcher for Studio."""
+"""Machine-readable Customize model and owner command dispatcher for Studio."""
 from __future__ import annotations
 
 import argparse
@@ -18,9 +18,13 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("HYPRBRO_ROOT") or Path(__file__).resolve().parents[1])
 sys.path.insert(0, str(ROOT / "welcome" / "lib"))
+sys.path.insert(0, str(ROOT / "lingo" / "lib"))
+sys.path.insert(0, str(ROOT / "longboard" / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core" / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from windows_files import studio_page as windows_files_page  # noqa: E402
+import product_names as products  # noqa: E402
 from welcome import env, picks  # noqa: E402
 from welcome.customize import expand_path, field, read_pages, resolve_image, substitute  # noqa: E402
 from welcome.runner import Result, run_process  # noqa: E402
@@ -52,6 +56,7 @@ def valid_argv(argv) -> bool:
 def run(argv: list[str], timeout: int, *, cancel_with_parent: bool = False) -> Result:
     if not valid_argv(argv):
         raise ValueError("The owner command is missing or invalid")
+    argv = products.page_argv(argv)
     if argv[0] == "bro":
         argv = [os.environ.get("STUDIO_BRO") or env.bro(), *argv[1:]]
     return run_process(argv, timeout, cancel_with_parent=cancel_with_parent)
@@ -73,6 +78,30 @@ def options(page: dict):
             continue
         yield from (opt for opt in section["options"]
                     if isinstance(opt, dict) and isinstance(opt.get("key"), str))
+
+
+def scope_bigbro(page, local):
+    """Keep the registered commands intact. Only filter Studio's visible model."""
+    # The reader invokes the t3 CLI. Never open a thread or inspect its database
+    # to build this page. Keep an explicit preference reachable for reset/Undo.
+    if shutil.which("t3") or isinstance(local, dict) and type(local.get("t3_aloud")) is bool:
+        return
+    key = "bigbro.t3_aloud"
+    for section in page["sections"]:
+        section["options"] = [opt for opt in section["options"] if opt["key"] != key]
+    page["sections"] = [section for section in page["sections"] if section["options"]]
+    if "main_controls" in page:
+        page["main_controls"] = [ref for ref in page["main_controls"] if ref != key]
+    layout = page.get("one_page")
+    if layout:
+        groups = [dict(group, controls=[ref for ref in group["controls"] if ref != key])
+                  for group in layout["groups"]]
+        page["one_page"] = dict(layout, groups=[g for g in groups if g["controls"]])
+    for opt in options(page):
+        if opt["key"] == "bigbro.hey_bro":
+            opt["card_help"] = "Say “Hey Bro” to ask without pressing a key."
+            opt["help"] = ("Say “Hey Bro” to ask without pressing a key. Hiding Top Shelf pauses listening. "
+                           "Audio stays on this computer and isn’t saved.")
 
 
 def store_path(value: str) -> Path:
@@ -99,6 +128,192 @@ def is_deck_cmd(template, command: str) -> bool:
 
 def all_decks(template) -> bool:
     return valid_argv(template) and ("--all" in template or (template[:2] == ["bro", "lock"] and "--current" not in template))
+
+
+def arcade_sound_group(page, opt):
+    return (page["id"] == "arcade" and opt["key"] == "arcade.sound" and opt.get("type") == "toggle"
+            and opt.get("set") == ["bro", "arcade", "set", "sound", "{value}"]
+            and opt.get("unset") == ["bro", "arcade", "unset", "sound"])
+
+
+def arcade_sound_state():
+    """Read all three assignments from one file image. Missing differs from an explicit default."""
+    from lingo import setting_catalog
+    keys = ("sound", "survivors.sound", "cartridges.sound")
+    rows = {key: {"current": {"kind": "layers", "sources": [
+        ["assignments", "$HYPRBRO_CONFIG/arcade.conf", key]
+    ]}} for key in keys}
+    saved = setting_catalog._read_current_values({"keys": rows})
+    return "".join({None: "-", "on": "1", "off": "0"}.get(saved.get(key), "?") for key in keys)
+
+
+# Two editors can be projections of the same setting. Only the owner knows how
+# to turn a selector back into a pool, a weighted toggle or a set of colors.
+DRIP_SELECTORS = {
+    "open_pool": "open", "weighted_open": "open",
+    "close_pool": "close", "weighted_close": "close",
+    "fire": "fire", "fire_colors": "fire",
+}
+
+
+def wallpaper_edit(page, opt):
+    """The three galleries are views of one choice. The two mode rows are aliases too."""
+    if page["id"] not in ("longboard", "wallpapers"):
+        return None
+    cmd, kind = {
+        "wallpapers.mode": ("mode", "mode"),
+        "noctalia.palette": ("colors", "colors"),
+        "wallpaper.follow_deck": ("follow-deck", "follow"),
+        "wallpaper.deck": ("set", "picture"),
+        "wallpaper.collection": ("set", "picture"),
+        "wallpaper.yours": ("set", "picture"),
+        "wallpaper.add_folder": ("add", "folders"),
+        "wallpaper.folders": ("remove", "folders"),
+    }.get(opt["key"], (None, None))
+    if opt.get("set") == ["bro", "wallpaper", cmd, "{value}"]:
+        return kind
+    return None
+
+
+def window_group(page: dict, opt: dict) -> str | None:
+    prefix = "_resolved.looks."
+    if page["id"] != "windows" or not opt["key"].startswith(prefix):
+        return None
+    group = opt["key"][len(prefix):]
+    command = ["bro", "window", "look", group]
+    if opt.get("set") != [*command, "{value}"] or opt.get("unset") != [*command, "default"]:
+        return None
+    from longboard import looks
+    return group if group in looks.PRESETS else None
+
+
+def deck_target(page: dict, opt: dict) -> str | None:
+    """Key actually edited by a matching pair of v1 save and reset commands."""
+    if page.get("contract") != 1 or opt.get("type") not in SETTING_TYPES:
+        return None
+    save = opt.get("set", page["store"].get("set"))
+    reset = unset_template(page, opt)
+    if not valid_argv(save) or not valid_argv(reset) or "{json}" not in save:
+        return None
+    key = opt["key"]
+    target = substitute(reset, key, None)
+    if (len(target) < 4 or target[0] != "bro" or target[2] != "unset"
+            or substitute([arg for arg in save if arg != "{json}"], key, None)
+            != [*target[:2], "set", *target[3:]]):
+        return None
+    owner = target[1]
+    if owner == "deck":
+        return target[3]
+    if target[-1] != key:
+        return None
+    if owner == "lock" and page["id"] == "bouncer":
+        # Per-display edits come from the output map, which also checks readiness.
+        if key != "outputs":
+            return "bouncer." + key.replace("text.", "text_")
+    if owner == page["id"] and owner in {"kickflip", "drip"}:
+        return owner + "." + (DRIP_SELECTORS.get(key, key) if owner == "drip" else key)
+    return None
+
+
+def deck_picker(page: dict, opt: dict) -> bool:
+    return (page["id"] == "longboard" and opt["key"] == "name"
+            and opt.get("set") == ["bro", "deck", "ride", "{value}"])
+
+
+def deck_sample(name: str) -> dict:
+    """A static sample with the same inheritance and override rules as a ride."""
+    from longboard import colors, deck, optin
+    try:
+        resolved, errors, _, omitted = deck.resolve_for_ride(name)
+        if errors:
+            return {}
+        pictures = deck.wallpaper_set(resolved)
+        window, palette = resolved["window"], resolved["palette"]
+        return {
+            "picture": pictures[0] if pictures and Path(pictures[0]).is_file() else "",
+            "colors": [colors.strip_alpha(c) for c in palette["rainbow"]],
+            "surface": colors.strip_alpha(palette["surface"]),
+            "accent": colors.strip_alpha(palette["accent"]),
+            "border": colors.strip_alpha(deck.effective_colors(resolved)["border"][0]),
+            "width": window["border"], "radius": window["rounding"],
+            "opacity": window["opacity_active"], "blur": window["blur"],
+            "personal": bool(resolved["_resolved"]["overrides"]),
+            "omitted": bool(omitted or resolved["_resolved"]["set_aside"]),
+            "warning": optin.mark(optin.deck_classes(resolved)),
+        }
+    except (deck.DeckError, OSError, KeyError, TypeError, ValueError):
+        # One broken personal Deck must not hide the remaining choices.
+        return {}
+
+
+def saved_deck() -> str | None:
+    """A ride writes the resolved Deck and its current marker before running hooks."""
+    from longboard import deck
+    marker_file = env.hb_state() / "longboard" / "current"
+    try:
+        if not marker_file.exists() and not env.deck_file().exists():
+            return ""  # A new profile has no previous Deck.
+        name = field(json.loads(env.deck_file().read_text()), "name")[0]
+        # LongBoard also supports older profiles with only the resolved file.
+        marker = marker_file.read_text().strip() if marker_file.exists() else name
+        if isinstance(name, str) and name and deck.canonical(marker) == deck.canonical(name):
+            return deck.canonical(name)
+    except (OSError, ValueError, deck.DeckError):
+        pass
+    return None
+
+
+def ride_deck(template, value, expected) -> dict:
+    from longboard import deck
+    if not isinstance(value, str) or not any(d["name"] == value for d in deck.all_decks()):
+        raise ValueError("Choose an available Deck.")
+    before = saved_deck()
+    if before is None or expected != before:
+        return {"ok": False, "error": "The saved Deck changed or is unavailable. Check it before choosing again."}
+    try:
+        reply = apply(substitute(template, "name", value), "Deck")
+    except (ValueError, OSError) as exc:
+        after = saved_deck()
+        if after == value:
+            # Do not retry automatically. Some components may already have applied it.
+            return {"ok": False, "saved": True, "partial": True,
+                    "error": "Deck saved. Some changes may be missing. Retry to apply them."}
+        if after == before:
+            return {"ok": False, "error": "Deck unchanged. " + str(exc)}
+    else:
+        if saved_deck() == value:
+            return dict(reply, saved=True)
+    return {"ok": False, "error": "Couldn’t verify the saved Deck. Reload settings before trying again."}
+
+
+def window_null_history(page: dict, opt: dict, deck_name) -> dict | None:
+    """Both nullable window color lists can explicitly follow the palette."""
+    key = opt["key"]
+    if (page["id"] == "windows" and opt["type"] == "text"
+            and key in {"window.glow_colors", "window.border_colors"}
+            and isinstance(deck_name, str) and deck_name and deck_target(page, opt) == key
+            and substitute(opt.get("set", page["store"].get("set")), key, None)
+            == ["bro", "deck", "set", key, "null"]):
+        return {"deck": deck_name, "restore_null": key}
+    return None
+
+
+def drip_restore(key: str, payload: dict) -> list[str]:
+    """Restore the stored selector through the same validated owner routes as a normal edit."""
+    if set(payload) != {"selector"}:
+        raise ValueError("Invalid saved effect.")
+    selector = DRIP_SELECTORS[key]
+    value = payload["selector"]
+    if selector == "fire":
+        editor = "fire_colors" if isinstance(value, list) else "fire"
+    else:
+        editor = selector + "_pool"
+        # The legacy word random means stock shuffle on a normal set.
+        if value == "random":
+            value = "weighted"
+    if not isinstance(value, (str, list)) or isinstance(value, list) and not all(isinstance(v, str) for v in value):
+        raise ValueError("Invalid saved effect.")
+    return ["bro", "drip", "set", editor, json.dumps(value, allow_nan=False)]
 
 
 def can_render(page: dict, opt: dict) -> bool:
@@ -178,20 +393,98 @@ def validate_text(opt: dict, value):
         raise ValueError(opt.get("validation_message") or "Enter a value in the format shown.")
 
 
+def plasma_presentation(opt: dict, snapshot) -> dict:
+    """A matching number may be a deliberate override. Use the owner's sparse selection."""
+    if not isinstance(snapshot, dict):
+        return {}
+    knobs, look, base = snapshot.get("_knobs"), snapshot.get("look"), snapshot.get("_base")
+    if not isinstance(knobs, dict) or not isinstance(look, str) or not isinstance(base, dict):
+        return {}
+    key = opt["key"]
+    own = look != "classic" if key == "look" else key in knobs
+    result = {"source": "local" if own else "default", "changed_from_default": own, "inherited_default": not own}
+    if key == "look":
+        label = "Classic"
+        result["undo_value"] = {"look": look, "knobs": knobs}
+        if knobs:
+            # Choosing a new look clears all four adjustments. Even Classic can have saved knobs.
+            result["source"] = "local"
+    elif type(base.get(key)) in (float, int):
+        label = f"{base[key]:g}{opt.get('unit', '')} ({look.title()})"
+    else:
+        label = look.title()
+    result["unset_label"] = ("Reset to " if own else "Using ") + label
+    return result
+
+
 def changed_value(opt: dict, value) -> bool:
     default = opt.get("default")
     return value is not None and default is not None and (type(value) is not type(default) or value != default)
+
+
+def reset_from_facts(page: dict, opt: dict) -> bool:
+    # Some pages contain both Deck edits and machine settings. Only the
+    # latter have a dedicated setter and reset paired with the owner's read.
+    return (page["store"].get("reset_from_facts") is True and "default" in opt
+            and valid_argv(opt.get("set")) and valid_argv(opt.get("unset")))
+
+
+def default_label(opt: dict) -> str:
+    if opt["key"] == "update.source":
+        return "the release setting"
+    default = opt["default"]
+    if isinstance(default, bool):
+        return "On" if default else "Off"
+    if default == []:
+        return "No exceptions"
+    if opt.get("choices_from"):
+        return "default"
+    if opt.get("unit"):
+        return f"{default} {opt['unit']}"
+    return next((c["label"] for c in opt.get("choices", []) if c["value"] == default), str(default))
 
 
 @cache
 def canonical_commands():
     index = env.read_json(ROOT / "lingo/catalog/setting-index.json", {}) or {}
     return {
-        row["full_key"]: f"bro set {area} {name} <value>"
+        row["full_key"]: products.command(f"bro set {area} {name} <value>")
         for area, group in index.get("areas", {}).items()
         for name, row in group.get("keys", {}).items()
         if row.get("full_key") and "set" in row.get("actions", {})
     }
+
+
+def home_highlights():
+    """Only promote controls announced by this build. A workbench has pending
+    notes, while a release carries the same copy in its numbered notes."""
+    if not (ROOT / "core/whats-new").is_dir():
+        return []
+    from whats_new import read_entry, release_text
+    directory = ROOT / "core/whats-new/pending"
+    # Pending entries keep their filenames. Released notes keep their headings.
+    features = [
+        ("meter-layout", "Top Shelf on one page", "topshelf", "meter_layout"),
+        ("bruddy", "Meet Little Bro", "bruddy", "body"),
+        ("mouse-sunset", "ADHD", "mouse", "effect"),
+    ]
+    try:
+        pending = any(directory.glob("*.toml"))
+        if not pending:
+            version = (ROOT / "VERSION").read_text().split()
+            headings = set(release_text(ROOT, version[0]).splitlines()) if version else set()
+        result = []
+        for slug, heading, page, key in features:
+            if pending:
+                path = directory / (slug + ".toml")
+                if not path.is_file() or not (heading := read_entry(path).get("heading")):
+                    continue
+            elif heading not in headings:
+                continue
+            result.append({"heading": heading, "page": page, "key": key})
+        return result
+    except (OSError, ValueError):
+        return []
 
 
 class Catalog:
@@ -206,8 +499,18 @@ class Catalog:
         pages.pop("windows-files", None)
         if item := windows_files_page():
             pages["windows-files"] = item
-        self.pages = {page_id: (dict(page, id=page_id), path)
-                      for page_id, (page, path) in pages.items() if isinstance(page.get("store"), dict)}
+        # IDs and provider titles stay stable. The active release supplies display names
+        # even when an installed provider was registered under an earlier name.
+        roles = env.read_json(ROOT / "core/product-names.json", {})
+        routes = env.read_json(ROOT / "studio/share/navigation.json", {})
+        self.pages = {}
+        for page_id, (page, path) in pages.items():
+            if not isinstance(page.get("store"), dict):
+                continue
+            route = routes.get(page_id, {})
+            brand = roles.get(route.get("role"))
+            nav = dict(route, title=brand) if brand else {}
+            self.pages[page_id] = (dict(page, id=page_id, navigation=nav), path)
         self.deck = env.read_json(env.deck_file(), {})
         self.overrides = env.read_json(env.overrides_file(), {})
         self.recommendations = picks.merged()["picks"]
@@ -228,6 +531,13 @@ class Catalog:
         return env.read_json(store_path(path), {}) if isinstance(path, str) else {}
 
     def value(self, page: dict, opt: dict, local, facts=None) -> tuple[object, str]:
+        if page.get("contract") == 2 and "current" in page["store"]:
+            from lingo import setting_catalog, setting_pages
+            for source in setting_pages.sources(page, opt):
+                row = {"current": {"kind": "layers", "sources": [source]}, "control_type": opt["type"]}
+                observed = setting_catalog._read_current_values({"keys": {"value": row}}, deck=self.deck)
+                if "value" in observed:
+                    return observed["value"], "deck" if source[0] == "deck" else "local"
         key = opt.get("read_key") or opt["key"]
         flag = opt.get("state_flag")
         if isinstance(flag, dict) and isinstance(flag.get("file"), str):
@@ -289,7 +599,7 @@ class Catalog:
         preview = choice.get("preview")
         if isinstance(preview, dict):
             preview = preview.copy()
-            for field_name in ("idle", "image", "loop", "anim", "animation", "strip", "detail"):
+            for field_name in ("idle", "tile", "image", "loop", "anim", "animation", "strip", "detail"):
                 asset = preview.get(field_name)
                 if isinstance(asset, str):
                     preview[field_name] = resolve_image(asset, path.parent, page["id"])
@@ -327,9 +637,199 @@ class Catalog:
         value, source = self.value(page, opt, local, facts)
         result = {"current": value, "source": source,
                   "changed_from_default": self.changed(page, opt, value, source)}
+        if kind := wallpaper_edit(page, opt):
+            from longboard import library, wall_history
+            config = library.load_cfg()
+            active = self.deck.get("name")
+            state = wall_history.snapshot(kind, active, self.overrides, config)
+            result["undo_value"] = {"wallpaper": wall_history.token(state)}
+            if kind == "follow":
+                own = "follow_deck" in config
+                # The provider reports the effective switch even before its
+                # first edit. Undo must also put back both wallpaper layers.
+                result.update(scope="machine", current="on" if state["follow"] else "off",
+                              source="local" if own else "now", changed_from_default=own,
+                              unset_label="Reset to each Deck's art" if own else "Each Deck brings its art")
+            elif kind == "folders":
+                result["scope"] = "machine"
+            else:
+                own = bool(state.get("local" if state["follow"] else "shared"))
+                result.update(scope="deck" if state["follow"] else "all-decks",
+                              source="local" if own else "deck", changed_from_default=own)
+                if kind in ("mode", "colors"):
+                    result["unset_label"] = ("Reset for this Deck" if state["follow"]
+                                             else "Reset for every Deck")
+        if page["id"] == "wallpapers" and opt["key"] == "live.wallpaper":
+            own = value != "auto"
+            result.update(source="local" if own else "default", changed_from_default=own,
+                          unset_label="Reset to Auto" if own else "Using Auto")
+        sources = page["store"].get("current", [])
+        if page["store"].get("local_overrides") is True and opt.get("type") in SETTING_TYPES:
+            # The file only contains edits. The owner's get command also
+            # includes effective defaults, even on a brand-new profile.
+            key = opt.get("read_key", opt["key"])
+            saved, own = field(local, key)
+            prefix = page["store"].get("deck_key")
+            from_deck = bool(prefix) and field(self.deck, f"{prefix}.{key}")[1]
+            origin = "deck" if from_deck else "default"
+            label = "Deck default" if from_deck else "default"
+            result.update(source="local" if own else origin, changed_from_default=own,
+                          inherited_default=not own, unset_label=("Use " if own else "Using ") + label)
+            if own:
+                result["undo_value"] = saved
+        machine = reset_from_facts(page, opt)
+        if machine and source != "now":
+            # The startup mirror is not evidence of a personal setting.
+            result.update(source="pending", changed_from_default=False, inherited_default=True)
+        elif machine or (page.get("contract") == 2 and len(sources) == 1 and sources[0][0] != "deck"
+                         and "default" in opt and not opt.get("unset_label")):
+            label = default_label(opt)
+            own = source == "local"
+            if machine:
+                # A direct reset to a fixed value and an actual unset differ
+                # when a person saved the same value as the default.
+                own = facts.get("_overrides", {}).get(opt["key"], changed_value(opt, value))
+                if own:
+                    result["undo_value"] = value
+            inherited = not own
+            verb = "Using" if inherited else "Reset to"
+            result.update(source="default" if inherited else "local", changed_from_default=own,
+                          inherited_default=inherited, unset_label=f"{verb} {label}",
+                          unset_description=f"{opt['label']}. {verb} the default, {label}")
+        if arcade_sound_group(page, opt):
+            # Reset is meaningful even when only one of the games has an override.
+            state = arcade_sound_state()
+            result.update(arcade_sound_state=state, changed_from_default=state != "---",
+                          inherited_default=state == "---", unset_label="Using Arcade defaults" if state == "---"
+                          else "Reset game sounds to Off, Survivors and Cartridges to On")
+        if page["id"] == "notices" and opt["key"] == "notices.duration":
+            from notices.model import BASE_SECONDS
+            result["base_seconds"] = BASE_SECONDS
+        if page["id"] == "updates" and opt["key"] == "update.result" and source == "now":
+            # The updater already matched the cached check to its source.
+            # Edge's timestamp is for the Stable comparison, not the local checkout.
+            import update_job
+            result.update(update_job.view(facts))
+            checked = facts.get("checked_at")
+            waiting = facts.get("available") is True and not facts.get("error")
+            packages = facts.get("packages")
+            result.update(checked_at=checked if type(checked) is int and 0 < checked < 253402300800 else None,
+                          failed=bool(facts.get("error")), available=waiting,
+                          package_count=len(packages) if waiting and isinstance(packages, list) else 0)
+        if page["id"] in ("privacy", "updates", "report") and opt.get("type") in SETTING_TYPES:
+            # Structure is not evidence. The injected values are returned by the
+            # registered owner, including when a setting is temporarily unavailable.
+            available = source == "now" and value is not None
+            if not available:
+                result.update(source="pending", current=None, changed_from_default=False)
+            if opt["key"] == "report.include_name":
+                available = available and field(facts, "settings.enabled")[0] == "on"
+            result["can_set"] = available and valid_argv(opt.get("set"))
+            result["can_unset"] = result["can_set"] and valid_argv(unset_template(page, opt))
+            if page["id"] == "privacy":
+                # Older shells expose an effective value only. Reset must
+                # remove a personal override, never write a guessed default.
+                own = field(facts, "overrides")[0]
+                own = own.get(opt.get("shell_key")) if isinstance(own, dict) else None
+                result["can_unset"] = result["can_unset"] and type(own) is bool
+                if available and type(own) is bool:
+                    result.update(source="local" if own else "default", changed_from_default=own,
+                                  inherited_default=not own,
+                                  unset_label="Use desktop settings" if own else "Using desktop settings")
+                    if own:
+                        result["undo_value"] = value
+            if available and opt["key"] == "update.source" and "_source_record" in facts:
+                result["undo_value"] = facts["_source_record"]
+                if result["inherited_default"]:
+                    result["source"] = "managed"
+        if page.get("contract") == 2 and opt.get("scope") == "all-decks" and "deck_key" in page["store"]:
+            from lingo.setting_pages import full_key
+            key = full_key(page, opt)
+            all_layer, active_layer = self.deck_layers()
+            shared, saved = field(all_layer, key)
+            _, own = field(active_layer, key)
+            result.update(source="local" if saved else "default", inherited_default=not saved,
+                          changed_from_default=saved)
+            if saved:
+                # Undo changes the shared layer, even when a cursor override wins on this deck.
+                result["undo_value"] = shared
+            elif key.startswith("fit.font_"):
+                result["unset_label"] = f"Using {value:g} pt" if key.endswith("_size") and isinstance(value, (int, float)) else "Using system font"
+            else:
+                result["unset_label"] = "No shared choice"
+            if key.startswith("cursor.") and own:
+                deck_name = self.deck.get("title") or self.deck.get("name") or "This deck"
+                labels = {c["value"]: c["label"] for c in opt.get("choices", [])}
+                current_label = labels.get(value, value)
+                shared_label = labels.get(shared, shared)
+                summary = f"{shared_label} is your shared pick." if saved else "No shared choice."
+                result["current_deck_pick"] = f"{deck_name} uses {current_label}."
+                result["notice"] = f"{summary} {deck_name} uses {current_label}."
+                if saved:
+                    result["after_save"] = f"Saved {shared_label} as the shared choice. {deck_name} uses {current_label}."
+                if saved and key == "cursor.look":
+                    words = deck_name.lower().replace("-", " ").replace("_", " ")
+                    if words and all(c.isalnum() or c == " " for c in words):
+                        result["follow_hint"] = f"To use your shared pick, run bro let {words} follow my cursor look"
+        if group := window_group(page, opt):
+            from longboard import looks
+            # The displayed preset is derived. It can be absent for custom
+            # settings and cannot recover individual edits or inheritance.
+            shared, local_layer = self.deck_layers()
+            previous = looks.saved(group, local_layer)
+            fallback = "shared settings" if looks.saved(group, shared) else "Deck settings"
+            result.update(source="local" if previous else "deck", scope="deck",
+                          changed_from_default=bool(previous), inherited_default=not previous,
+                          unset_label=f"Reset {group}" if previous else f"Using {fallback}",
+                          unset_description=f"Use {fallback} for window {group} and its individual settings.",
+                          undo_value={"group": group, "deck": self.deck.get("name"), "overrides": previous})
+        if target := deck_target(page, opt):
+            # A cache or a fresh read gives the effective value. Only a saved
+            # entry in the layer we edit should be put back by Undo.
+            shared = all_decks(unset_template(page, opt))
+            all_layer, active_layer = self.deck_layers()
+            saved, own = field(all_layer if shared else active_layer, target)
+            if shared:
+                label = "Clear shared choice" if own else "Following each Deck"
+            else:
+                fallback = "shared choice" if field(all_layer, target)[1] else "Deck default"
+                label = ("Use " if own else "Using ") + fallback
+            result.update(source="local" if own else "default", changed_from_default=own,
+                          inherited_default=not own, unset_label=label,
+                          scope="all-decks" if shared else "deck")
+            if own:
+                if saved is None and (history := window_null_history(page, opt, self.deck.get("name"))):
+                    # Null itself is ambiguous in a client that falls back to the active choice.
+                    result["undo_value"] = history
+                elif page["id"] == "drip" and opt["key"] in DRIP_SELECTORS:
+                    result["undo_value"] = {"selector": saved}
+                elif opt.get("json_input") and isinstance(saved, dict):
+                    result["undo_value"] = json.dumps(saved, ensure_ascii=False)
+                elif target == "drip.per_app":
+                    # A visible app rule can hide deletions or an explicit
+                    # choice that currently matches its Deck.
+                    result["undo_value"] = {"_restore": True, "overrides": saved}
+                else:
+                    result["undo_value"] = saved
+        if page["id"] == "fluid" and opt["key"] != "enabled":
+            snapshot = facts if isinstance(facts, dict) and "_knobs" in facts else local
+            result.update(plasma_presentation(opt, snapshot))
+        if page.get("id") == "boot" and isinstance(facts, dict):
+            reset = facts.get("_reset", {}).get(opt["key"])
+            if reset:
+                # The dot marks a machine override. A deck choice can differ from the house pick.
+                overridden = reset["overridden"]
+                inherited = "deck" if reset["source"] == "Deck" else "default"
+                result.update(source="local" if overridden else inherited,
+                              changed_from_default=overridden, inherited_default=not overridden,
+                              default_source=reset["default_source"],
+                              reset_target=reset["target"], reset_origin=reset["origin"],
+                              unset_label=reset["button"], unset_description=reset["description"])
         if isinstance(opt.get("notice_from"), str):
             notice = field(facts, opt["notice_from"])[0]
             result["notice"] = notice if isinstance(notice, str) else ""
+            if page["id"] == "topshelf":
+                result["notice"] = result["notice"].replace("the BrOS Noctalia build", "a BrOS update")
         if isinstance(opt.get("facts_waiting_from"), str):
             result["facts_waiting"] = field(facts, opt["facts_waiting_from"])[0] is True
         if opt.get("inherited_choices_key"):
@@ -341,7 +841,15 @@ class Catalog:
 
     def render_option(self, page: dict, path: Path, opt: dict, local, facts=None) -> dict:
         output = opt.copy()
-        output.update(self.presented_value(page, opt, local, facts))
+        presented = self.presented_value(page, opt, local, facts)
+        output.update(presented)
+        if page["id"] == "windows":
+            from longboard import looks
+            # A preset edits the same fields as its individual controls.
+            group = window_group(page, opt) or next((g for g in looks.PRESETS
+                    if opt["key"].removeprefix("window.") in looks.fields(g)), None)
+            if group:
+                output["window_group"] = group
         output["confirmation"] = {command: message for command in ("set", "unset", "action")
                                   if (message := confirmation(opt, command))}
         if (format_name := text_format(opt)):
@@ -353,18 +861,19 @@ class Catalog:
             native = [arg.replace("{key}", key).replace("{json}", "<value>").replace("{value}", "<value>")
                       for arg in setter] if valid_argv(setter) else ["bro", "help", page["id"]]
             output["manual_command"] = (canonical_commands().get(f"{prefix}.{key}")
-                                        or canonical_commands().get(key) or shlex.join(native))
-        output["can_set"] = opt.get("type") in SETTING_TYPES and valid_argv(setter)
-        output["can_unset"] = output["can_set"] and valid_argv(unset_template(page, opt))
+                                        or canonical_commands().get(key)
+                                        or products.command(shlex.join(products.page_argv(native))))
+        output["can_set"] = presented.get("can_set", opt.get("type") in SETTING_TYPES and valid_argv(setter))
+        output["can_unset"] = presented.get("can_unset", output["can_set"] and valid_argv(unset_template(page, opt)))
         output["can_try"] = opt.get("type") in SETTING_TYPES and valid_argv(try_template(page, opt))
         output["can_render"] = can_render(page, opt)
         output["can_render_candidate"] = candidate_template(opt) is not None
         if kind := boombox_control(page, opt["key"]):
             output["sound_control"] = kind
             output["draft_audition"] = kind in ("custom", "volume") and valid_argv(opt.get("try"))
-        if boombox_audition(page, opt):
+        if boombox_audition(page, opt) or (page["id"] == "boombox" and opt["key"] == "pack"):
             output["can_audition"] = True
-        output["scope"] = opt.get("scope") or ("all-decks" if all_decks(setter)
+        output["scope"] = output.get("scope") or ("all-decks" if all_decks(setter)
                                               else "machine" if page["store"].get("local") or page["store"].get("get") or opt.get("state_flag")
                                               else "deck")
         if isinstance(opt.get("preview"), dict):
@@ -381,6 +890,14 @@ class Catalog:
             if not isinstance(facts, dict):
                 raise ValueError("The owner command must return a JSON object.")
             for opt in options(page):
+                if reset_from_facts(page, opt):
+                    key = opt["key"]
+                    if not field(facts, opt.get("read_key") or key)[1]:
+                        raise ValueError(f"Could not read {opt['label']}.")
+                    if opt["unset"][1:3] == ["send", "unset"] or page["id"] == "updates":
+                        saved = facts.get("_overrides")
+                        if not isinstance(saved, dict) or not isinstance(saved.get(key), bool):
+                            raise ValueError(f"Could not read the saved choice for {opt['label']}.")
                 if opt.get("map_target") == "output" and not isinstance(facts.get(opt.get("read_key", opt["key"])), dict):
                     raise ValueError("The lock screen did not return its per-display settings.")
             return facts, ""
@@ -398,11 +915,18 @@ class Catalog:
                     continue
                 opts = [self.render_option(page, path, opt, local, facts)
                         for opt in section.get("options") or []
-                        if isinstance(opt, dict) and isinstance(opt.get("key"), str)]
+                        if isinstance(opt, dict) and isinstance(opt.get("key"), str)
+                        and not (page.get("contract") == 2 and str(opt.get("control", "")).startswith("none: "))]
                 if opts:
                     sections.append(dict(section, options=opts))
             if sections:
-                pages.append(dict(page, sections=sections, fact_error=fact_error))
+                rendered = dict(page, sections=sections, fact_error=fact_error)
+                if page["id"] == "bigbro":
+                    scope_bigbro(rendered, local)
+                if page["id"] == "privacy":
+                    # Installed shells expose different sets of network choices.
+                    rendered["main_controls"] = [o["key"] for o in options(rendered) if o["type"] == "choice"]
+                pages.append(rendered)
         pages.sort(key=lambda p: (p.get("order") if isinstance(p.get("order"), (int, float)) else 50, p["id"]))
         font = field(self.deck, "fit.font_ui")[0]
         font = font if isinstance(font, str) and font else "Inter 11"
@@ -420,17 +944,30 @@ class Catalog:
         riding["image"] = str(hero) if hero and hero.is_file() else None
         wallpaper = hero.with_name("wallpaper.jpg") if hero else None
         riding["wallpaper"] = str(wallpaper) if wallpaper and wallpaper.is_file() else None
+        # The Deck poster is stock art. The map starts with the first panel
+        # of the resolved set, which also accounts for a personal wallpaper.
+        panels = field(self.deck, "wallpapers.active")[0]
+        panel = panels[0] if isinstance(panels, list) and panels else self.deck.get("wallpaper")
+        if isinstance(panel, str) and Path(panel).is_absolute() and Path(panel).is_file():
+            riding["desktop"] = panel
         return {"pages": pages, "palette": env.palette(), "font": font, "riding_deck": riding,
+                "home_highlights": home_highlights(),
                 "less_motion": motion == "less" or field(self.deck, "_resolved.less_motion")[0] is True}
 
     def choices(self, page: dict, path: Path, opt: dict) -> dict:
         local = self.local(page)
-        current, source = self.value(page, opt, local)
+        facts = None
+        if reset_from_facts(page, opt) or page["id"] in ("privacy", "report"):
+            facts, error = self.facts(page)
+            if error:
+                raise ValueError(error)
         provider = opt.get("choices_from")
         if not isinstance(provider, dict):
+            state = self.presented_value(page, opt, local, facts)
             return {"choices": [self.choice(page, path, opt, c) for c in opt.get("choices", [])],
-                    "current": current, "source": source,
-                    "changed_from_default": self.changed(page, opt, current, source)}
+                    "current": state["current"], "source": state["source"],
+                    "changed_from_default": state["changed_from_default"]}
+        current, source = self.value(page, opt, local, facts)
         argv = provider.get("argv")
         wallpaper_gallery = page["id"] == "wallpapers" and valid_argv(argv) and argv[:3] == ["bro", "wallpaper", "list"]
         if wallpaper_gallery and "--thumbs" not in argv:
@@ -460,6 +997,11 @@ class Catalog:
                 choice["preview"] = {"image": str(directory / expand_path(image))}
             elif isinstance(provider.get("image"), str):
                 choice["preview"] = {"image": provider["image"].replace("{dir}", str(directory))}
+            if deck_picker(page, opt):
+                sample = deck_sample(value)
+                choice["sample"] = sample
+                # Use the same picture in search, the Showroom and the editor.
+                choice["preview"] = {"image": sample.get("picture") or None}
             if item.get(provider.get("badge")) is True:
                 choice["pick"] = True
             if item.get(provider.get("opt_in")):
@@ -467,6 +1009,16 @@ class Catalog:
             if source not in ("local", "now") and item.get(provider.get("current")) is True:
                 current, source = value, "now"
             choices.append(self.choice(page, path, opt, choice))
+        if deck_picker(page, opt):
+            current = saved_deck()
+            if current is None:
+                raise ValueError("Couldn’t verify the saved Deck. Reload settings.")
+            source = "now" if current else "default"
+        if (facts is not None or deck_target(page, opt) or wallpaper_edit(page, opt)
+                or (page.get("contract") == 2 and opt.get("scope") == "all-decks")):
+            state = self.presented_value(page, opt, local, facts)
+            return {"choices": choices, "current": current, "source": state["source"],
+                    "changed_from_default": state["changed_from_default"]}
         return {"choices": choices, "current": current, "source": source,
                 "changed_from_default": self.changed(page, opt, current, source)}
 
@@ -474,7 +1026,11 @@ class Catalog:
         if valid_argv(page.get("reset")):
             return apply(page["reset"], "machine defaults")
         local = self.local(page)
-        failures, changed = [], []
+        failures, changed, cleared = [], [], set()
+        if page["store"].get("reset_from_facts") or page["id"] == "privacy":
+            facts, error = self.facts(page)
+            if error:
+                raise ValueError(error)
         for opt in options(page):
             template = unset_template(page, opt)
             if (opt.get("type") not in SETTING_TYPES or not valid_argv(template)
@@ -482,15 +1038,36 @@ class Catalog:
                 continue
             key = opt["key"]
             exists = field(local, key)[1]
-            if is_deck_cmd(template, "unset") or (page["id"] == "bouncer" and template[:2] == ["bro", "lock"]):
+            if page["id"] == "privacy":
+                exists = facts.get("overrides", {}).get(opt["shell_key"]) is True
+            if wallpaper_edit(page, opt) or (page["id"] == "wallpapers" and key == "live.wallpaper"):
+                exists = self.presented_value(page, opt, local)["changed_from_default"]
+            if reset_from_facts(page, opt):
+                exists = self.presented_value(page, opt, local, facts)["changed_from_default"]
+            if page.get("contract") == 2 and page["store"].get("current"):
+                # Explicit file-backed settings may use a format other than JSON.
+                exists = self.value(page, opt, local)[1] == "local"
+            target = deck_target(page, opt)
+            if target:
+                layer = 0 if all_decks(template) else 1
+                exists = (layer, target) not in cleared and field(self.deck_layers()[layer], target)[1]
+            elif page.get("contract") == 2 and opt.get("scope") == "all-decks":
+                from lingo.setting_pages import full_key
+                exists = field(self.deck_layers()[0], full_key(page, opt))[1]
+            elif is_deck_cmd(template, "unset") or (page["id"] == "bouncer" and template[:2] == ["bro", "lock"]):
                 all_layer, active_layer = self.deck_layers()
                 deck_key = self.deck_override_key(page, opt, template, "unset")
                 exists = exists or (deck_key is not None and field(all_layer if all_decks(template) else active_layer,
                                                                  deck_key)[1])
             if exists:
                 try:
-                    apply(substitute(template, key, None), key)
+                    if page["id"] in ("privacy", "updates"):
+                        save_preference(self, page, opt, "unset", None)
+                    else:
+                        apply(substitute(template, key, None), key)
                     changed.append(key)
+                    if target:
+                        cleared.add((layer, target))
                 except ValueError as exc:
                     failures.append({"key": key, "error": str(exc)})
         if failures:
@@ -558,9 +1135,15 @@ def render_candidate(page: dict, path: Path, opt: dict, value) -> dict:
 
     argv = substitute([arg.replace("{root}", str(ROOT)) for arg in template], opt["key"], value)
     executable = (os.environ.get("STUDIO_BRO") or env.bro()) if argv[0] == "bro" else shutil.which(argv[0])
+    inputs = []
+    if page["id"] == "fluid":
+        # Lookbook applies the candidate on top of the same four files as the daemon.
+        folder = env.config_home() / "cursor-fluid"
+        inputs = [fingerprint(folder / name) for name in ("config", "config.look", "config.effect", "config.level")]
+        inputs.append(fingerprint(env.hb_lib() / "fluid" / "lookbook"))
     # The installed owner page and argv can stay identical across a release/current switch.
     snapshot = cache_path("candidate", "png", str(ROOT.resolve()), page["id"], opt["key"], argv, fingerprint(path),
-                          fingerprint(Path(executable)) if executable else None, fingerprint(env.deck_file()))
+                          fingerprint(Path(executable)) if executable else None, fingerprint(env.deck_file()), *inputs)
     if not snapshot.is_file():
         with tempfile.TemporaryDirectory(prefix="render-", dir=snapshot.parent) as temporary:
             shot = Path(temporary) / "candidate.png"
@@ -670,7 +1253,11 @@ def waveform(page: dict, opt: dict, value=None) -> dict:
     settings = boombox_settings()
     data = settings.load()
     key = opt["key"]
+    if key == "pack" and value == "off":
+        return {"silent_reason": "Desktop sounds are off."}
     playable = data["volume"] > 0
+    if not playable and key in ("pack", *settings.SOUND_KEYS, *settings.CHIME_KEYS):
+        return {"silent_reason": "Boombox volume is zero."}
     if key == "volume" and valid_argv(opt.get("try")):
         playable = value != 0
     if key == "volume" and value == 0:
@@ -791,9 +1378,83 @@ def value_from_json(raw: str):
     return json.loads(raw, parse_constant=bad_constant)
 
 
+def save_preference(catalog, page, opt, command, raw):
+    """Use only the declared owner operation and verify the selected field."""
+    key = opt["key"]
+    value = value_from_json(raw) if command == "set" else None
+    restore = page["id"] == "updates" and key == "update.source" and isinstance(value, dict)
+    if command == "set":
+        if opt["type"] == "choice" and not any(item.get("value") == value for item in opt["choices"]):
+            # The Signal switch supplies a subcommand. Never pass arbitrary text here.
+            raise ValueError("Choose a listed value.")
+        if opt["type"] == "text" and not restore:
+            if value == "":
+                command = "unset"
+            else:
+                validate_text(opt, value)
+    template = unset_template(page, opt) if command == "unset" else opt.get("set")
+    if not valid_argv(template):
+        raise ValueError(f"{page['id']}.{key} does not support {command}")
+    if restore:
+        if (set(value) - {"source", "source_override", "source_managed_by"}
+                or not isinstance(value.get("source"), str) or value.get("source_override", False) is not False
+                or template != ["bro", "update", "source", "--preference", "{value}"]):
+            raise ValueError("Invalid prior update source.")
+        argv = ["bro", "update", "source", "--restore", json.dumps(value, allow_nan=False)]
+    else:
+        argv = substitute(template, key, value)
+    read_key = opt.get("read_key", key)
+    if page["id"] == "privacy":
+        before, error = catalog.facts(page)
+        if error or field(before, read_key)[0] is None:
+            raise ValueError(error or "Could not read the saved choice. Reopen Privacy before changing it.")
+        can_reset = type(before.get("overrides", {}).get(opt["shell_key"])) is bool
+        if command == "unset" and not can_reset:
+            raise ValueError("The current desktop cannot reset this choice. Review it in Settings.")
+    result = apply(argv, key)
+    after, error = catalog.facts(page)
+    observed, present = field(after, read_key)
+    if page["id"] == "privacy" and can_reset:
+        own = after.get("overrides", {}).get(opt["shell_key"])
+        matched = own is False if command == "unset" else own is True and observed == value
+    elif restore:
+        matched = after.get("_source_record") == value
+    elif command == "unset":
+        matched = after.get("_overrides", {}).get(key) is False
+    else:
+        matched = observed == value and (page["id"] != "updates" or after.get("_overrides", {}).get(key) is True)
+    if error or not present or observed is None or not matched:
+        raise ValueError(f"Could not verify {opt['label']}. Reopen {page['title']} to check its value.")
+    return result
+
+
+def save_arcade_sound(args, opt, expected):
+    """The owner checks the expected state under the same lock as the edit."""
+    value = value_from_json(args.value) if args.command == "set" else None
+    if isinstance(value, dict):
+        if (expected is not None or set(value) != {"expected", "restore_sound"}
+                or any(not isinstance(v, str) or not re.fullmatch(r"[01-]{3}", v) for v in value.values())):
+            raise ValueError("Invalid Arcade sound history.")
+        return apply(["bro", "arcade", "--restore-sound", value["expected"], value["restore_sound"]], opt["key"])
+    if args.command == "set" and not isinstance(value, bool):
+        raise ValueError("Choose On or Off for game sounds.")
+    if expected is None:
+        expected = arcade_sound_state()
+    if not re.fullmatch(r"[01-]{3}", expected):
+        raise ValueError("Studio couldn't read the saved game sounds.")
+    argv = substitute(opt[args.command], opt["key"], value)
+    result = apply([*argv, "--expect-sound", expected], opt["key"])
+    after = "---" if args.command == "unset" else "111" if value else "000"
+    result["sound_undo"] = {"expected": after, "restore_sound": expected}
+    return result
+
+
 def dispatch(args) -> dict:
-    catalog = Catalog()
     command = args.command
+    if command == "update-install":
+        import update_job
+        return update_job.start(args.offer, args.confirmed)
+    catalog = Catalog()
     if command == "model":
         return catalog.model(args.structure)
     if command == "apps":
@@ -806,7 +1467,10 @@ def dispatch(args) -> dict:
         local = catalog.local(page)
         values = {}
         for opt in options(page):
-            if (field(facts, opt.get("read_key") or opt["key"])[1]
+            # Shelf reports only the settings with runtime data. Its layout
+            # and custom meters can also change in the local file or Deck.
+            if ((page["id"] == "topshelf" and opt.get("type") in SETTING_TYPES)
+                    or field(facts, opt.get("read_key") or opt["key"])[1]
                     or opt.get("inherited_choices_key") in facts):
                 values[opt["key"]] = catalog.presented_value(page, opt, local, facts)
         return {"values": values, "fact_error": error}
@@ -884,6 +1548,11 @@ def dispatch(args) -> dict:
                 raise ValueError("An audition choice must be text")
         if command == "sound":
             return waveform(page, opt, value)
+
+        def audition(argv):
+            # A trial owns its player and any children, never the automatic cue service.
+            return apply(argv, control, timeout=15, cancel_with_parent=True)
+
         kind = boombox_control(page, control)
         if kind:
             owner = boombox_settings()
@@ -892,23 +1561,39 @@ def dispatch(args) -> dict:
             if not sample.get("playable") or (kind == "volume" and not draft and value != owner.load()["volume"]):
                 raise ValueError(sample.get("silent_reason") or "Keep this value to audition it.")
             if draft:
-                return apply(substitute(opt["try"], control, value), control, timeout=15)
+                return audition(substitute(opt["try"], control, value))
             if kind == "enabled":
-                return apply(["bro", "boombox", "preview", "pack", owner.load()["pack"]], control, timeout=15)
+                return audition(["bro", "boombox", "preview", "pack", owner.load()["pack"]])
             if kind == "custom":
-                return apply(["bro", "boombox", "preview", "sound-" + control[7:], "custom"], control, timeout=15)
+                return audition(["bro", "boombox", "preview", "sound-" + control[7:], "custom"])
+        if page["id"] == "boombox" and control == "pack" and value == "off":
+            raise ValueError("Desktop sounds are off.")
         cue_args = boombox_audition(page, opt, value)
         if not cue_args:
             raise ValueError("This option has no sound cue")
         if page["id"] == "boombox" and pet_sound(boombox_settings(), control):
             choice = str(cue_args[1]).lower()
-            return apply(["bro", "boombox", "preview", control, choice], control, timeout=15)
+            return audition(["bro", "boombox", "preview", control, choice])
         template = try_template(page, opt)
         if value is not None and valid_argv(template) and opt.get("type") == "choice":
-            return apply(substitute(template, opt["key"], value), opt["key"], timeout=15)
-        return apply(["bro", "boombox", "try", *cue_args], opt["key"], timeout=15)
+            return audition(substitute(template, opt["key"], value))
+        return audition(["bro", "boombox", "try", *cue_args])
     if confirmation(opt, command) and not getattr(args, "confirmed", False):
         raise ValueError(confirmation(opt, command))
+    sound_state = getattr(args, "expected_sound", None)
+    if command in ("set", "unset") and arcade_sound_group(page, opt):
+        return save_arcade_sound(args, opt, sound_state)
+    if sound_state is not None:
+        raise ValueError("Only Game sounds changes all three sound settings.")
+    if (command in ("set", "unset") and page["id"] in ("privacy", "updates", "report")
+            and opt.get("type") in SETTING_TYPES):
+        return save_preference(catalog, page, opt, command, args.value if command == "set" else None)
+    expected = getattr(args, "expected_deck", None)
+    if expected is not None:
+        if command == "set" and deck_picker(page, opt):
+            return ride_deck(opt["set"], value_from_json(args.value), expected)
+        if not expected or expected != saved_deck():
+            raise ValueError("The Deck changed. Reload settings before editing it.")
     if command == "action":
         template = opt.get("argv") if opt.get("type") == "action" else None
         value = None
@@ -925,7 +1610,27 @@ def dispatch(args) -> dict:
                 template = None
         elif opt.get("type") in SETTING_TYPES:
             template = opt.get("set", page["store"].get("set"))
+            if wallpaper_edit(page, opt) and isinstance(value, dict):
+                if (set(value) != {"wallpaper"} or not isinstance(value["wallpaper"], str)
+                        or not re.fullmatch(r"[0-9a-f]{64}", value["wallpaper"])):
+                    raise ValueError("Invalid saved wallpaper choice.")
+                token = wallpaper_edit(page, opt) + "." + value["wallpaper"]
+                return apply(["bro", "wallpaper", "undo", "--previous", token], opt["key"])
+            if (page["id"] == "drip" and opt["key"] in DRIP_SELECTORS and isinstance(value, dict)
+                    and deck_target(page, opt) == "drip." + DRIP_SELECTORS[opt["key"]]):
+                return apply(drip_restore(opt["key"], value), opt["key"])
+            if page["id"] == "fluid" and opt["key"] == "look" and isinstance(value, dict):
+                if (set(value) != {"look", "knobs"} or not isinstance(value["knobs"], dict)
+                        or not any(c["value"] == value["look"] for c in opt.get("choices", []))):
+                    raise ValueError("Invalid saved plasma look.")
+                return apply(["bro", "plasma", "set", "look", value["look"], "--knobs",
+                              json.dumps(value["knobs"], allow_nan=False)], opt["key"])
             if opt["type"] == "text":
+                if command == "set" and isinstance(value, dict) and page["id"] == "windows":
+                    history = window_null_history(page, opt, catalog.deck.get("name"))
+                    if history and value == history:
+                        # The owner validates the null against the Deck schema. No text bypass.
+                        return apply(["bro", "deck", "set", opt["key"], "null", "--deck", history["deck"]], opt["key"])
                 if value == "" and opt.get("empty_is_value") is not True and not opt.get("min_items"):
                     template = unset_template(page, opt)
                 else:
@@ -941,6 +1646,9 @@ def dispatch(args) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    install = commands.add_parser("update-install")
+    install.add_argument("offer")
+    install.add_argument("--confirmed", action="store_true")
     for command in ("model", "facts", "apps", "choices", "set", "unset", "try", "keep", "revert", "action",
                     "defaults", "import", "preview-status", "render", "candidate", "sound", "audition", "live", "live-close"):
         sub = commands.add_parser(command)
@@ -962,6 +1670,9 @@ def main() -> int:
             sub.add_argument("value", nargs="?", default="null")
         if command in ("set", "unset", "action"):
             sub.add_argument("--confirmed", action="store_true")
+        if command in ("set", "unset"):
+            sub.add_argument("--expected-deck")
+            sub.add_argument("--expected-sound")
         if command == "render":
             sub.add_argument("state", choices=LOCK_STATES, default="idle", nargs="?")
         if command == "choices":

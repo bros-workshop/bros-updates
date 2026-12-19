@@ -5,7 +5,7 @@
 #   - every look builds both stances, every shape loads through libXcursor + libhyprcursor
 #   - goofy = mirrored hotspot (decoded from the files), both motion variants keep the hotspot fixed
 #   - list / set / size / stance / get / status, the old flag form (+ session-only without --save)
-#   - choices count for every deck (a per-deck override is replaced), survive a ride to another deck
+#   - choices count for every deck (a per-deck override is kept), survive a ride to another deck
 #   - env drop-in, X11 fallback, GTK settings.ini and the Hyprland fragment name the new theme
 #   - the rainbow keeps its names; uninstall removes every look
 set -uo pipefail
@@ -33,8 +33,6 @@ mirror() {
 
 echo "== setup"
 LB ride golden-era --no-hooks >/dev/null && ok "sandbox rides golden-era (pairs rainbow)" || bad "ride"
-# a per-deck stance as written by Welcome's chip
-LB set cursor.stance '"regular"' --no-apply >/dev/null
 
 echo "== list / get (nothing built yet)"
 out=$(cur list); echo "$out" | head -3 | sed 's/^/       /'
@@ -81,10 +79,11 @@ for look in ("Deck", "Neon", "Pink", "Chrome", "Phosphor", "Brimstone", "Ice", "
 EOF
 
 echo "== choices stick: every deck, files, sizes"
+LB set cursor.stance '"regular"' --deck vaporwave --no-apply >/dev/null
 cur set pink >/dev/null 2>&1; cur goofy >/dev/null 2>&1
-check "per-deck stance override replaced by an every-deck one" python3 -c "
+check "per-deck stance override survives a shared choice" python3 -c "
 import json,sys; o=json.load(open('$C/hyprbro/deck-overrides.json'))
-sys.exit(0 if o['all']['cursor'].get('stance')=='goofy' and 'stance' not in (o['decks'].get('sunset-cruise',{}).get('cursor') or {}) else 1)"
+sys.exit(0 if o['all']['cursor'].get('stance')=='goofy' and o['decks']['sunset-cruise']['cursor']['stance']=='regular' else 1)"
 check "env drop-in (next login)" grep -q '^export HYPRCURSOR_THEME=HyprBro-Pink-Goofy$' "$C/uwsm/env.d/50-hyprbro-fit"
 check "Hyprland fragment (apps it starts)" grep -q '"HYPRCURSOR_THEME", "HyprBro-Pink-Goofy"' "$C/hypr/hyprbro/30-fit.lua"
 check "X11 fallback" grep -q 'Inherits=HyprBro-Pink-Goofy' "$H/.icons/default/index.theme"
@@ -101,20 +100,44 @@ check "status line" bash -c "\"\${@}\" status 2>&1 | grep -q 'HyprBro-Pink-Goofy
 echo "== deck pairings (round 8)"
 cur regular >/dev/null 2>&1
 cur set deck-default >/dev/null 2>&1
-for pair in golden-era:rainbow sunset-cruise:deck root-access:phosphor hellfire:brimstone brain-freeze:ice business:chrome; do
+for pair in golden-era:rainbow vaporwave:deck hackerman:phosphor hellfire:brimstone hyperborea:ice business:chrome; do
     LB ride "${pair%%:*}" --no-hooks >/dev/null
     [ "$(cur get look)" = "${pair#*:}" ] && [ "$(cur get source)" = deck ] && ok "${pair%%:*} brings ${pair#*:}" \
         || bad "${pair%%:*}: $(cur get look) ($(cur get source))"
 done
 check "business: a HyprBro look (still, as the deck caps it), not stock Adwaita" bash -c "[ \"\$(\"\$@\" get theme)\" = HyprBro-Chrome-Still ]" _ "${E[@]}" "$FIT/lib/cursorcli"
-LB ride root-access --no-hooks >/dev/null
+LB ride hackerman --no-hooks >/dev/null
+echo "== hand as main pointer"
+check "open hand sentence" "${E[@]}" "$ROOT/bin/bro" use the open hand as my pointer
+check "keeps Phosphor" test "$(cur get theme)" = HyprBro-Phosphor-Hand
+check "hand aliases and hotspots through both loaders" python3 "$FIT/tests/check_cursors.py" "$I" HyprBro-Phosphor-Hand
+check "hand uses grab art with an index fingertip hotspot and leaves all other cursors alone" python3 -B - "$FIT/tests" "$I" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+from check_stance import xcursor_images
+arrow, hand = (Path(sys.argv[2]) / ("HyprBro-Phosphor" + suffix) / "cursors" for suffix in ("", "-Hand"))
+assert {p.name for p in arrow.iterdir()} == {p.name for p in hand.iterdir()}
+for file in arrow.iterdir():
+    if file.resolve().name != "default":
+        assert file.read_bytes() == (hand / file.name).read_bytes(), file
+for img, grab in zip(xcursor_images(hand / "left_ptr"), xcursor_images(hand / "grab"), strict=True):
+    assert img["px"] == grab["px"]
+    assert abs(img["xhot"] - img["w"] * 18 / 64) <= 1
+    assert abs(img["yhot"] - img["w"] * 11 / 64) <= 1
+    assert abs(grab["yhot"] - grab["w"] / 2) <= 1
+    assert img["px"][4 * (img["w"] * img["yhot"] + img["xhot"]) + 3] > 127
+PY
+check "restore the arrow" "${E[@]}" "$ROOT/bin/bro" reset cursor pointer
+check "original theme returns" test "$(cur get theme)" = HyprBro-Phosphor
 cur set pink >/dev/null 2>&1
 LB ride hellfire --no-hooks >/dev/null
 [ "$(cur get look)" = pink ] && [ "$(cur get source)" = yours ] && ok "your pick (pink) wins on another deck" || bad "pick lost: $(cur get look)"
 check "status says whose" bash -c "\"\$@\" status 2>&1 | grep -q 'your pick (Hellfire pairs Brimstone'" _ "${E[@]}" "$FIT/lib/cursorcli"
 LB set cursor.theme '"Bibata-Modern-Ice"' --no-apply >/dev/null
 cur set neon >/dev/null 2>&1
-[ "$(cur get theme)" = HyprBro-Neon ] && ok "a pick clears an old cursor.theme override" || bad "theme override hid the look: $(cur get theme)"
+[ "$(cur get theme)" = Bibata-Modern-Ice ] && ok "an explicit cursor theme survives" || bad "lost theme: $(cur get theme)"
+LB unset cursor.theme --no-apply >/dev/null
 cur set deck-default >/dev/null 2>&1
 [ "$(cur get look)" = brimstone ] && [ "$(cur get source)" = deck ] && ok "deck-default: Hellfire's brimstone again" || bad "deck-default: $(cur get look)"
 check "sentence: let the deck pick the cursor" bash -c "\"\$@\" let the deck pick the cursor --dry-run 2>/dev/null | grep -Eqx 'bro (cursor set deck-default|reset cursor look|set cursor deck-default)'" _ "${E[@]}" "$ROOT/lingo/bin/bro-say"
@@ -123,16 +146,16 @@ LB ride golden-era --no-hooks >/dev/null
 echo "== an install from before pairings keeps its cursor (upgrade pin)"
 U="$T/upgrade"; mkdir -p "$U/home/.local/state/hyprbro/fit"
 EU=(env -i PATH="/usr/bin:/bin" HOME="$U/home" LANG=C.UTF-8 TMPDIR="$T/tmp" HYPRBRO_ROOT="$ROOT" HYPRBRO_NO_LIVE=1 NO_COLOR=1)
-"${EU[@]}" "$ROOT/longboard/bin/bro-longboard" ride sunset-cruise --no-hooks >/dev/null
+"${EU[@]}" "$ROOT/longboard/bin/bro-longboard" ride vaporwave --no-hooks >/dev/null
 echo '{}' >"$U/home/.local/state/hyprbro/fit/ledger.json"            # Fit was installed before
 printf '. "%s/core/lib/hooks.sh"; . "%s/fit/lib/fit.sh"; fit_pairing_upgrade; fit_pairing_upgrade\n' "$ROOT" "$ROOT" >"$U/up.sh"
 "${EU[@]}" bash "$U/up.sh" 2>/dev/null
 [ "$("${EU[@]}" "$FIT/lib/cursorcli" get look)" = rainbow ] && [ "$("${EU[@]}" "$FIT/lib/cursorcli" get source)" = yours ] \
-    && ok "riding sunset-cruise, the old rainbow stays (kept as your pick)" || bad "upgrade changed the cursor"
+    && ok "riding vaporwave, the old rainbow stays (kept as your pick)" || bad "upgrade changed the cursor"
 check "pinned once (marker)" test -f "$U/home/.local/state/hyprbro/fit/pairings-v1"
 F2="$T/fresh"; mkdir -p "$F2/home"
 EF=(env -i PATH="/usr/bin:/bin" HOME="$F2/home" LANG=C.UTF-8 TMPDIR="$T/tmp" HYPRBRO_ROOT="$ROOT" HYPRBRO_NO_LIVE=1 NO_COLOR=1)
-"${EF[@]}" "$ROOT/longboard/bin/bro-longboard" ride sunset-cruise --no-hooks >/dev/null
+"${EF[@]}" "$ROOT/longboard/bin/bro-longboard" ride vaporwave --no-hooks >/dev/null
 "${EF[@]}" python3 "$FIT/lib/pairing.py" upgrade >/dev/null
 [ "$("${EF[@]}" "$FIT/lib/cursorcli" get source)" = deck ] && ok "a fresh install gets the pairings (no pin)" || bad "fresh install pinned"
 

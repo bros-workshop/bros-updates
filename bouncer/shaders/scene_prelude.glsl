@@ -84,11 +84,22 @@ vec3 hash33(vec3 p) {
 float lhash2(ivec2 c) { return float(pcg_u(uint(c.x) * 1597334677u ^ pcg_u(uint(c.y)))) / 4294967295.0; }
 float lhash3(ivec3 c) { return float(pcg_u(uint(c.x) * 1597334677u ^ pcg_u(uint(c.y) * 3812015801u ^ pcg_u(uint(c.z))))) / 4294967295.0; }
 
+#ifdef SCENE_LATTICE
+uniform highp sampler2D u_lattice;
+#endif
 // smooth value noise, 0..1
 float vnoise(vec2 p) {
     ivec2 i = ivec2(floor(p));
     vec2 f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
+#ifdef SCENE_LATTICE
+    // Cover the common octave offsets. Never wrap a drifting field.
+    ivec2 at = i + ivec2(256, 48);
+    if (all(lessThan(uvec2(at), uvec2(textureSize(u_lattice, 0))))) {
+        vec4 v = texelFetch(u_lattice, at, 0);
+        return mix(mix(v.x, v.y, u.x), mix(v.z, v.w, u.x), u.y);
+    }
+#endif
     float a = lhash2(i), b = lhash2(i + ivec2(1, 0)), c = lhash2(i + ivec2(0, 1)), d = lhash2(i + ivec2(1, 1));
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }

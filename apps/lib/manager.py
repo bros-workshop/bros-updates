@@ -21,7 +21,8 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import portable
 
-MISSING = "Flatpak is missing on this BrOS installation."
+MISSING = ("Flatpak is missing. BrOS can’t check which Flatpaks are installed, open them or make changes. "
+           "You can still browse and use portable apps in Your apps.")
 UNAVAILABLE = "This app is not available on this BrOS release."
 OFFLINE = "Flathub is unreachable. Check your internet connection and try again."
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
@@ -39,6 +40,10 @@ class AppError(Exception):
     pass
 
 
+class MissingFlatpak(AppError):
+    pass
+
+
 class Offline(AppError):
     pass
 
@@ -48,10 +53,12 @@ def display(value):
 
 
 def emitter(as_json):
-    def emit(message="", *, rows=None, error=False, progress=False, percent=None, offline=False):
+    def emit(message="", *, rows=None, error=False, progress=False, percent=None, offline=False,
+             flatpak_missing=False):
         if as_json:
             print(json.dumps({"message": message, "rows": rows, "error": error,
-                              "progress": progress, "percent": percent, "offline": offline}), flush=True)
+                              "progress": progress, "percent": percent, "offline": offline,
+                              **({"flatpak_missing": True} if flatpak_missing else {})}), flush=True)
         elif rows is not None:
             for row in rows:
                 print(row["name"] + (f"  —  {row['description']}" if row["description"] else ""))
@@ -82,7 +89,7 @@ def flatpak_tool():
     tool = shutil.which("flatpak")
     if not tool or (os.environ.get("HYPRBRO_NO_LIVE") == "1"
                     and not Path(tool).absolute().is_relative_to(Path.home())):
-        raise AppError(MISSING)
+        raise MissingFlatpak(MISSING)
     return tool
 
 
@@ -157,7 +164,7 @@ def matching_remote():
 def flathub(emit):
     remote, add = matching_remote()
     if add:
-        emit("Setting up Flathub…", progress=True)
+        emit("Adding Flathub (dl.flathub.org) as your app source…", progress=True)
         read(flatpak("remote-add", "--if-not-exists", "--", remote, FLATHUB),
              "Could not set up Flathub. Try again.", network=True)
         remote, add = matching_remote()
@@ -359,7 +366,25 @@ def featured_rows(picks, rows):
     return output
 
 
-def discover(action, query, installed, emit, *, show_early=False, force=False):
+def saved_matches(term):
+    # Without Flatpak we cannot verify a remote. Search only the last index
+    # Apps built, and use its text for discovery, never as an installation target.
+    try:
+        index = max(cache_dir().glob("catalog-*.json"), key=lambda path: path.stat().st_mtime_ns)
+        rows = []
+        for entry in json.loads(index.read_bytes())["rows"]:
+            if not APP_REF.fullmatch(entry["ref"]):
+                continue
+            row = row_for(entry["ref"], entry["name"], entry["description"])
+            row["keywords"] = entry.get("keywords", "")
+            if search_rank(row, term) is not None:
+                rows.append(row)
+        return rows
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return []  # A missing or damaged index must not hide the built-in picks.
+
+
+def discover(action, query, installed, emit, *, show_early=False, force=False, local_only=False):
     picks = json.loads(FEATURED.read_text())
     ids = {app_id for group in picks.values() for app_id in group}
     browse = action == "browse"
@@ -381,6 +406,12 @@ def discover(action, query, installed, emit, *, show_early=False, force=False):
 
     if not browse and not term:
         return [], None
+    if local_only:
+        rows = results([] if browse else saved_matches(term), include_picks=True)
+        for row in rows:
+            if row["scope"] != "portable":
+                row.update(installed=None, ref="")
+        return rows, None
     remote, missing = matching_remote()
     path = appstream_path(remote)
     search_ids = ids if browse else None
@@ -395,7 +426,8 @@ def discover(action, query, installed, emit, *, show_early=False, force=False):
         return early, None
     if show_early:
         emit(rows=early)
-    emit("Searching Flathub…" if term else "Loading Discover…", progress=True)
+    emit("Searching Flathub…" if term else "Getting the app list from Flathub (dl.flathub.org); it refreshes at most once a day…",
+         progress=True)
     problem = None
     try:
         with lock("catalog"):
@@ -624,8 +656,14 @@ def perform(args, emit, steam):
     query = " ".join(args.app)
     interactive = not args.json and sys.stdin.isatty()
     portables = portable.list_apps()
+    missing = None
     try:
         installed = [*installed_apps(), *portables]
+    except MissingFlatpak as exc:
+        if action not in {"browse", "search", "list", "open", "details"}:
+            raise
+        missing = exc
+        installed = portables
     except AppError as exc:
         if action != "list" or not (steam or portables):
             raise
@@ -635,15 +673,22 @@ def perform(args, emit, steam):
         rows = installed_metadata(installed)
         if steam:
             rows = [steam, *rows]
-        emit("" if rows else "No apps installed yet.", rows=rows)
+        if missing:
+            emit(MISSING, rows=rows, flatpak_missing=True)
+        else:
+            emit("" if rows else "No apps installed yet.", rows=rows)
         return
     if action in {"browse", "search"}:
-        rows, notice = discover(action, query, installed, emit, show_early=args.json, force=getattr(args, "reload_catalog", False))
+        rows, notice = discover(action, query, installed, emit, show_early=args.json,
+                                force=getattr(args, "reload_catalog", False), local_only=bool(missing))
         if steam and action == "search":
             rows = [row for row in rows if row["id"] != STEAM_FLATPAK]
             if matches(steam, normalize(query)):
                 rows.insert(0, steam)
-        emit(str(notice) if notice else "", rows=rows, offline=isinstance(notice, Offline))
+        if missing:
+            emit(MISSING, rows=rows, flatpak_missing=True)
+        else:
+            emit(str(notice) if notice else "", rows=rows, offline=isinstance(notice, Offline))
         return
     if action == "refresh" and not query:
         rows = [row for row in installed if row["scope"] == "user"]
@@ -660,7 +705,9 @@ def perform(args, emit, steam):
             return next((row for row in rows if row["ref"] == query and row["scope"] == args.scope), None)
         return one_app(rows, query, exact=exact, interactive=interactive)
 
-    row = select(installed, action in {"add", "details"})
+    row = select(installed, bool(missing) or action in {"add", "details"})
+    if missing and not row:
+        raise missing
     if action in {"add", "details"} and not row:
         rows, notice = discover("search", query, installed, emit)
         row = select(rows, True)

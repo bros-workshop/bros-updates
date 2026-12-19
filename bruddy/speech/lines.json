@@ -1,0 +1,6651 @@
+{
+ "rows": [
+  {
+   "after": [],
+   "bubbles": [
+    "Morning."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "",
+   "then": "nod",
+   "weight": "usual",
+   "when": [
+    "morning"
+   ]
+  },
+  {
+   "after": [
+    "brew_coffee"
+   ],
+   "bubbles": [
+    "Morning. I made coffee. It's very small."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "sip_coffee",
+   "weight": "occasional",
+   "when": [
+    "morning"
+   ]
+  },
+  {
+   "after": [
+    "brew_coffee"
+   ],
+   "bubbles": [
+    "Morning. I made coffee. It's very hot."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "",
+   "then": "sip_coffee",
+   "weight": "occasional",
+   "when": [
+    "morning"
+   ]
+  },
+  {
+   "after": [
+    "sip_coffee"
+   ],
+   "bubbles": [
+    "Good cup."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "morning"
+   ]
+  },
+  {
+   "after": [
+    "sip_coffee"
+   ],
+   "bubbles": [
+    "Burned it. Drinking it anyway."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "taste_verdict",
+   "weight": "rare",
+   "when": [
+    "morning"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Morning. Or very late. Hard to say."
+   ],
+   "delivery": "taps",
+   "family": "daypart",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "morning"
+   ]
+  },
+  {
+   "after": [
+    "brew_coffee"
+   ],
+   "bubbles": [
+    "Morning. I made coffee. It came out strong. I stand by it."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "07",
+   "lvl": "C",
+   "owner": "",
+   "then": "sip_coffee",
+   "weight": "occasional",
+   "when": [
+    "morning"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "It's morning.",
+    "I haven't decided if that's early or late."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "08",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "morning"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Afternoon. I get sleepy around now."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "doze",
+   "weight": "usual",
+   "when": [
+    "midday"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Noon. I had one plan today. This is it."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "10",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "make_camp",
+   "weight": "occasional",
+   "when": [
+    "midday"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Afternoon. Board time, I think."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "11",
+   "lvl": "Q",
+   "owner": "",
+   "then": "board_ride",
+   "weight": "occasional",
+   "when": [
+    "midday"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Afternoon. I was going to do something. Then I sat down."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "12",
+   "lvl": "C",
+   "owner": "keep",
+   "then": "camp_sit",
+   "weight": "rare",
+   "when": [
+    "midday"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Afternoon. I'm going to walk the whole edge and see what's new."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "26",
+   "lvl": "C",
+   "owner": "",
+   "then": "walkabout",
+   "weight": "occasional",
+   "when": [
+    "midday"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Middle of the day. I like it. Nothing's expected of anybody."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "13",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "midday"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Evening. This place looks better after dark."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "14",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "evening"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Evening. My favorite part's coming."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "15",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "evening"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Evening. Now it gets good."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "16",
+   "lvl": "Q",
+   "owner": "",
+   "then": "make_camp",
+   "weight": "occasional",
+   "when": [
+    "evening"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Still up. Me too."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "18",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "night"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I like the night. Nothing's in a hurry."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "19",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "night"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Late. The good kind of late."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "20",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "night"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "It's quiet this late.",
+    "Best hours there are, honestly."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "21",
+   "lvl": "C",
+   "owner": "edit",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "night"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Late. Just us. I like that."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "23",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "night"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Night's my favorite.",
+    "I'm going to look up for a while."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "24",
+   "lvl": "C",
+   "owner": "love",
+   "then": "look_up",
+   "weight": "rare",
+   "when": [
+    "night"
+   ]
+  },
+  {
+   "after": [
+    "brew_coffee"
+   ],
+   "bubbles": [
+    "Coffee. Yes, at this hour."
+   ],
+   "delivery": "",
+   "family": "daypart",
+   "id": "25",
+   "lvl": "Q",
+   "owner": "",
+   "then": "sip_coffee",
+   "weight": "occasional",
+   "when": [
+    "night"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Long sit. Good company, though."
+   ],
+   "delivery": "",
+   "family": "long_session",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "You've been here a while.",
+    "So have I. But I live here."
+   ],
+   "delivery": "",
+   "family": "long_session",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "mem:one_nap"
+   ],
+   "bubbles": [
+    "Long sit. I got a nap in."
+   ],
+   "delivery": "",
+   "family": "long_session",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "mem:two_naps"
+   ],
+   "bubbles": [
+    "Long sit. I got two naps in."
+   ],
+   "delivery": "",
+   "family": "long_session",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "edit",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Still going. I'll put coffee on."
+   ],
+   "delivery": "",
+   "family": "long_session",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "",
+   "then": "brew_coffee",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "camp_sit"
+   ],
+   "bubbles": [
+    "We've both been sitting a while. I'm better at it."
+   ],
+   "delivery": "beats",
+   "family": "long_session",
+   "id": "06",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Long one.",
+    "I don't mind. I like having someone around."
+   ],
+   "delivery": "",
+   "family": "long_session",
+   "id": "07",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Long night. Good one, though."
+   ],
+   "delivery": "",
+   "family": "long_session",
+   "id": "08",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "night"
+   ]
+  },
+  {
+   "after": [
+    "camp_sit"
+   ],
+   "bubbles": [
+    "Good spot."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Think I'll read a while."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "plank_read",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Nap. Good idea."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "",
+   "then": "doze",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "One second. Shoes."
+   ],
+   "delivery": "last",
+   "family": "idle",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "",
+   "then": "shoe_tie",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "shoe_tie"
+   ],
+   "bubbles": [
+    "Shoes are tied."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Going to whittle something."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "",
+   "then": "whittle",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "whittle"
+   ],
+   "bubbles": [
+    "I whittled a duck.",
+    "It's not a good duck. I like it anyway."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "07",
+   "lvl": "C",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Hacky sack. Why not."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "08",
+   "lvl": "Q",
+   "owner": "",
+   "then": "hacky_sack",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "sack_drop"
+   ],
+   "bubbles": [
+    "Almost had it."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "bible",
+   "then": "shrug",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Phone. Just for a second."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "10",
+   "lvl": "Q",
+   "owner": "",
+   "then": "phone_scroll",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Might try the board."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "11",
+   "lvl": "Q",
+   "owner": "",
+   "then": "board_ride",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Going to look up for a while."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "12",
+   "lvl": "Q",
+   "owner": "",
+   "then": "look_up",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "camp_sit",
+    "mem:many_perches"
+   ],
+   "bubbles": [
+    "I've sat everywhere on this screen. This spot's top three."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "13",
+   "lvl": "C",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Nothing going on. I like it."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "14",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "camp_sit",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I folded a plane. Let's see."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "15",
+   "lvl": "Q",
+   "owner": "",
+   "then": "paper_plane",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "paper_plane"
+   ],
+   "bubbles": [
+    "Good flight."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "16",
+   "lvl": "Q",
+   "owner": "",
+   "then": "nod",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "plane_nosedive"
+   ],
+   "bubbles": [
+    "Fair enough."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "17",
+   "lvl": "Q",
+   "owner": "bible",
+   "then": "shrug",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "There's a corner over there I haven't tried."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "18",
+   "lvl": "Q",
+   "owner": "",
+   "then": "new_perch",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Coffee sounds right."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "19",
+   "lvl": "Q",
+   "owner": "",
+   "then": "brew_coffee",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "plank_read"
+   ],
+   "bubbles": [
+    "Same page for a while now. It's a good page."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "20",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Been sitting a while. I'm going to stretch."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "21",
+   "lvl": "Q",
+   "owner": "",
+   "then": "stretch",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Good nap."
+   ],
+   "delivery": "",
+   "family": "doze_wake",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "stretch",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Short nap. Still counts."
+   ],
+   "delivery": "beats",
+   "family": "doze_wake",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "short"
+   ]
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "That was a good one."
+   ],
+   "delivery": "",
+   "family": "doze_wake",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "",
+   "then": "stretch",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Had a dream. Lost it already. Good one, though."
+   ],
+   "delivery": "beats",
+   "family": "doze_wake",
+   "id": "04",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Good nap. Same spot. Still warm."
+   ],
+   "delivery": "",
+   "family": "doze_wake",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "doze",
+    "mem:long_doze"
+   ],
+   "bubbles": [
+    "I was only going to blink. That was a while ago."
+   ],
+   "delivery": "",
+   "family": "doze_wake",
+   "id": "06",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Out cold. Lovely."
+   ],
+   "delivery": "last",
+   "family": "doze_wake",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Good nap. I'd recommend it. No pressure."
+   ],
+   "delivery": "beats",
+   "family": "doze_wake",
+   "id": "08",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Something new. I'll go look."
+   ],
+   "delivery": "",
+   "family": "window_open",
+   "id": "01",
+   "lvl": "C",
+   "owner": "",
+   "then": "inspect",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "New window. Dibs on the top."
+   ],
+   "delivery": "beats",
+   "family": "window_open",
+   "id": "02",
+   "lvl": "C",
+   "owner": "love",
+   "then": "climb_top",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "A new one. I want to see the top."
+   ],
+   "delivery": "",
+   "family": "window_open",
+   "id": "03",
+   "lvl": "C",
+   "owner": "",
+   "then": "climb_top",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "New window. I wonder how long it's staying."
+   ],
+   "delivery": "",
+   "family": "window_open",
+   "id": "04",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "inspect"
+   ],
+   "bubbles": [
+    "I've looked it over. It'll do."
+   ],
+   "delivery": "beats",
+   "family": "window_open",
+   "id": "05",
+   "lvl": "C",
+   "owner": "",
+   "then": "nod",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "More room. I like more room."
+   ],
+   "delivery": "",
+   "family": "window_open",
+   "id": "06",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "New window. Shotgun."
+   ],
+   "delivery": "last",
+   "family": "window_open",
+   "id": "07",
+   "lvl": "C",
+   "owner": "edit",
+   "then": "climb_top",
+   "weight": "occasional",
+   "when": [
+    "opens_right"
+   ]
+  },
+  {
+   "after": [
+    "coyote_fall"
+   ],
+   "bubbles": [
+    "...Rude."
+   ],
+   "delivery": "lasthold-open",
+   "family": "window_close",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "good",
+   "then": "shrug",
+   "weight": "usual",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [
+    "coyote_fall"
+   ],
+   "bubbles": [
+    "I was sitting on that.",
+    "This one's better anyway."
+   ],
+   "delivery": "gap-then",
+   "family": "window_close",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "resettle",
+   "weight": "usual",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [
+    "flourish_land"
+   ],
+   "bubbles": [
+    "Landed fine."
+   ],
+   "delivery": "",
+   "family": "window_close",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "edit",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [
+    "flourish_land"
+   ],
+   "bubbles": [
+    "Planned."
+   ],
+   "delivery": "last",
+   "family": "window_close",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [
+    "flourish_land"
+   ],
+   "bubbles": [
+    "Meant to do that."
+   ],
+   "delivery": "",
+   "family": "window_close",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "",
+   "then": "look_around",
+   "weight": "rare",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [
+    "salute"
+   ],
+   "bubbles": [
+    "It was a good window."
+   ],
+   "delivery": "",
+   "family": "window_close",
+   "id": "06",
+   "lvl": "C",
+   "owner": "good",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "coyote_fall"
+   ],
+   "bubbles": [
+    "So, there's that."
+   ],
+   "delivery": "",
+   "family": "window_close",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "bible",
+   "then": "shrug",
+   "weight": "occasional",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fair enough."
+   ],
+   "delivery": "",
+   "family": "window_close",
+   "id": "08",
+   "lvl": "C",
+   "owner": "bible",
+   "then": "shrug",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "salute"
+   ],
+   "bubbles": [
+    "Good window. Good run."
+   ],
+   "delivery": "beats",
+   "family": "window_close",
+   "id": "09",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "coyote_fall",
+    "mem:third_seat_lost"
+   ],
+   "bubbles": [
+    "Third seat today. I'm getting good at landing."
+   ],
+   "delivery": "",
+   "family": "window_close",
+   "id": "10",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [
+    "flourish_land"
+   ],
+   "bubbles": [
+    "Nailed it."
+   ],
+   "delivery": "",
+   "family": "window_close",
+   "id": "11",
+   "lvl": "Q",
+   "owner": "edit",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Dramatic."
+   ],
+   "delivery": "last",
+   "family": "window_burn",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Hot."
+   ],
+   "delivery": "",
+   "family": "window_burn",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "edit",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Now that's an exit."
+   ],
+   "delivery": "",
+   "family": "window_burn",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "",
+   "then": "slow_nod",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "fx_drip_leave"
+   ],
+   "bubbles": [
+    "Toasty."
+   ],
+   "delivery": "",
+   "family": "window_burn",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "edit",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I've seen a lot of windows close.",
+    "The burning ones are the best."
+   ],
+   "delivery": "",
+   "family": "window_burn",
+   "id": "05",
+   "lvl": "C",
+   "owner": "keep",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Warm while it lasted."
+   ],
+   "delivery": "",
+   "family": "window_burn",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Encore."
+   ],
+   "delivery": "",
+   "family": "window_burn",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I like when they go out like that. Takes commitment."
+   ],
+   "delivery": "beats",
+   "family": "window_burn",
+   "id": "08",
+   "lvl": "C",
+   "owner": "",
+   "then": "slow_nod",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "chin_hand"
+   ],
+   "bubbles": [
+    "Fascinating."
+   ],
+   "delivery": "last",
+   "family": "window_burn",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "bible",
+   "then": "",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [
+    "fx_hellfire_warm"
+   ],
+   "bubbles": [
+    "Warm. Thanks."
+   ],
+   "delivery": "beats",
+   "family": "mouse_effect",
+   "id": "01",
+   "lvl": "C",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "hellfire"
+   ]
+  },
+  {
+   "after": [
+    "fx_hellfire_warm"
+   ],
+   "bubbles": [
+    "Good fire."
+   ],
+   "delivery": "",
+   "family": "mouse_effect",
+   "id": "02",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "hellfire"
+   ]
+  },
+  {
+   "after": [
+    "fx_dryice_toe"
+   ],
+   "bubbles": [
+    "Brisk."
+   ],
+   "delivery": "",
+   "family": "mouse_effect",
+   "id": "03",
+   "lvl": "C",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "dry_ice"
+   ]
+  },
+  {
+   "after": [
+    "fx_dryice_toe"
+   ],
+   "bubbles": [
+    "Cold toes. Worth it."
+   ],
+   "delivery": "beats",
+   "family": "mouse_effect",
+   "id": "04",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "dry_ice"
+   ]
+  },
+  {
+   "after": [
+    "fx_sakura_catch"
+   ],
+   "bubbles": [
+    "Caught one."
+   ],
+   "delivery": "",
+   "family": "mouse_effect",
+   "id": "05",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "sakura"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Petals. Nice touch."
+   ],
+   "delivery": "",
+   "family": "mouse_effect",
+   "id": "06",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "sakura"
+   ]
+  },
+  {
+   "after": [
+    "umbrella_open"
+   ],
+   "bubbles": [
+    "It's raining code. I have an umbrella."
+   ],
+   "delivery": "beats",
+   "family": "mouse_effect",
+   "id": "07",
+   "lvl": "C",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "code_rain"
+   ]
+  },
+  {
+   "after": [
+    "umbrella_open"
+   ],
+   "bubbles": [
+    "Good umbrella weather."
+   ],
+   "delivery": "",
+   "family": "mouse_effect",
+   "id": "08",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "code_rain"
+   ]
+  },
+  {
+   "after": [
+    "fx_zalgo_sidestep"
+   ],
+   "bubbles": [
+    "You didn't see that."
+   ],
+   "delivery": "",
+   "family": "mouse_effect",
+   "id": "09",
+   "lvl": "C",
+   "owner": "",
+   "then": "look_around",
+   "weight": "usual",
+   "when": [
+    "zalgo"
+   ]
+  },
+  {
+   "after": [
+    "fx_zalgo_sidestep"
+   ],
+   "bubbles": [
+    "I'm fine. All here. I counted."
+   ],
+   "delivery": "beats",
+   "family": "mouse_effect",
+   "id": "10",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "zalgo"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Huh. Nice."
+   ],
+   "delivery": "beats",
+   "family": "update_success",
+   "id": "01",
+   "lvl": "S",
+   "owner": "good",
+   "then": "nod",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Same place. New paint."
+   ],
+   "delivery": "beats",
+   "family": "update_success",
+   "id": "02",
+   "lvl": "S",
+   "owner": "good",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Still home. A little better."
+   ],
+   "delivery": "",
+   "family": "update_success",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Small fixes add up."
+   ],
+   "delivery": "beats",
+   "family": "update_success",
+   "id": "04",
+   "lvl": "S",
+   "owner": "keep",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Someone looks after us."
+   ],
+   "delivery": "last",
+   "family": "update_success",
+   "id": "05",
+   "lvl": "S",
+   "owner": "love",
+   "then": "slow_nod",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "All new underneath. Still feels like home."
+   ],
+   "delivery": "",
+   "family": "update_success",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Someone keeps looking after this place. I notice."
+   ],
+   "delivery": "",
+   "family": "update_success",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Quiet work. It shows."
+   ],
+   "delivery": "last",
+   "family": "update_success",
+   "id": "14",
+   "lvl": "S",
+   "owner": "keep",
+   "then": "slow_nod",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fresh paint. I like it."
+   ],
+   "delivery": "",
+   "family": "update_success",
+   "id": "08",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "The update finished.",
+    "My spot's still here. I checked."
+   ],
+   "delivery": "beats",
+   "family": "update_success",
+   "id": "09",
+   "lvl": "C",
+   "owner": "keep",
+   "then": "camp_sit",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fresh paint. I'll try not to lean on anything."
+   ],
+   "delivery": "beats",
+   "family": "update_success",
+   "id": "10",
+   "lvl": "C",
+   "owner": "edit",
+   "then": "chuckle",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "New version. I'm going to walk around and find what's different."
+   ],
+   "delivery": "",
+   "family": "update_success",
+   "id": "11",
+   "lvl": "C",
+   "owner": "love",
+   "then": "walkabout",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Updated. They never forget about us."
+   ],
+   "delivery": "",
+   "family": "update_success",
+   "id": "12",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Lift's done. Now we know."
+   ],
+   "delivery": "",
+   "family": "lift_complete",
+   "id": "01",
+   "lvl": "S",
+   "owner": "keep",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Honest numbers. I like those."
+   ],
+   "delivery": "beats",
+   "family": "lift_complete",
+   "id": "02",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Better to know than guess."
+   ],
+   "delivery": "last",
+   "family": "lift_complete",
+   "id": "03",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "hold_still"
+   ],
+   "bubbles": [
+    "Lift's done. I held still."
+   ],
+   "delivery": "beats",
+   "family": "lift_complete",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "stretch",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "hold_still"
+   ],
+   "bubbles": [
+    "Lift's done. I can move again."
+   ],
+   "delivery": "",
+   "family": "lift_complete",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "",
+   "then": "stretch",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Everything costs something. Now we know what."
+   ],
+   "delivery": "",
+   "family": "lift_complete",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "hold_still"
+   ],
+   "bubbles": [
+    "Lift's done. I didn't move the whole time. It felt important."
+   ],
+   "delivery": "beats",
+   "family": "lift_complete",
+   "id": "08",
+   "lvl": "C",
+   "owner": "",
+   "then": "stretch",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fifteen percent."
+   ],
+   "delivery": "",
+   "family": "battery_low",
+   "id": "01",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fifteen. Is the charger close?"
+   ],
+   "delivery": "beats",
+   "family": "battery_low",
+   "id": "02",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Battery's low. Charger nearby?"
+   ],
+   "delivery": "beats",
+   "family": "battery_low",
+   "id": "03",
+   "lvl": "S",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Battery's low. I'd plug in. Up to you."
+   ],
+   "delivery": "beats",
+   "family": "battery_low",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fifteen percent. Where did we leave the charger?"
+   ],
+   "delivery": "",
+   "family": "battery_low",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "",
+   "then": "look_around",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Battery's low. I'll think quieter."
+   ],
+   "delivery": "",
+   "family": "battery_low",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "",
+   "then": "hold_still",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Battery's low. I'll sit still. It helps a little."
+   ],
+   "delivery": "beats",
+   "family": "battery_low",
+   "id": "07",
+   "lvl": "C",
+   "owner": "love",
+   "then": "hold_still",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fifteen percent. I'd get the charger myself. I can't reach it."
+   ],
+   "delivery": "beats",
+   "family": "battery_low",
+   "id": "08",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fifteen percent. No rush. Some rush."
+   ],
+   "delivery": "beats",
+   "family": "battery_low",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [
+    "dim_glow"
+   ],
+   "bubbles": [
+    "Battery's low. I turned my glow down. You can't tell. I can."
+   ],
+   "delivery": "beats",
+   "family": "battery_low",
+   "id": "10",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I'll be around."
+   ],
+   "delivery": "",
+   "family": "steam_open",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "good",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Ooh. Let me look at those."
+   ],
+   "delivery": "",
+   "family": "steam_open",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "browse_shelf",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Steam. Let me see what's on the shelf."
+   ],
+   "delivery": "",
+   "family": "steam_open",
+   "id": "08",
+   "lvl": "C",
+   "owner": "keep",
+   "then": "browse_shelf",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Oh, good. Steam."
+   ],
+   "delivery": "",
+   "family": "steam_open",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Steam. I like seeing what you pick."
+   ],
+   "delivery": "",
+   "family": "steam_open",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I could look at this shelf all day. Just might."
+   ],
+   "delivery": "beats",
+   "family": "steam_open",
+   "id": "05",
+   "lvl": "C",
+   "owner": "edit",
+   "then": "camp_sit",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Steam. I've never been to most of these. I like knowing they're there."
+   ],
+   "delivery": "",
+   "family": "steam_open",
+   "id": "06",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Steam. Good night for it."
+   ],
+   "delivery": "",
+   "family": "steam_open",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "night"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Have fun."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "01",
+   "lvl": "S",
+   "owner": "",
+   "then": "send_off",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Enjoy it."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "02",
+   "lvl": "S",
+   "owner": "",
+   "then": "send_off",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Good luck in there."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I'll hold down the desktop."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Go on. I'll keep an eye on things."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "send_off",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Have a good one. I'll be here doing my thing."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "06",
+   "lvl": "C",
+   "owner": "",
+   "then": "send_off",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Go. I've got the desktop."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "07",
+   "lvl": "S",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Hollow Knight. Good luck in there."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "08",
+   "lvl": "Q",
+   "owner": "good",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "367520",
+     "name": "Hollow Knight"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:367520"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Hades. Good luck getting out."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "1145360",
+     "name": "Hades"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1145360"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Celeste. Breathe."
+   ],
+   "delivery": "last",
+   "family": "game_prelaunch",
+   "id": "10",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "titles": [
+    {
+     "appid": "504230",
+     "name": "Celeste"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:504230"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Dark Souls. Good luck. Don't go hollow."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "11",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "570940",
+     "name": "DARK SOULS: REMASTERED"
+    },
+    {
+     "appid": "374320",
+     "name": "DARK SOULS III"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:570940",
+    "title:374320"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Sekiro. Good luck. Hesitation is defeat, I hear."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "12",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "814380",
+     "name": "Sekiro: Shadows Die Twice"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:814380"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Elden Ring. Good luck. It's fine to run away."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "13",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "1245620",
+     "name": "ELDEN RING"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1245620"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Silksong. Good luck. It's meaner than the first."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "14",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "1030300",
+     "name": "Hollow Knight: Silksong"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1030300"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Stardew. Say hi to the chickens."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "15",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "413150",
+     "name": "Stardew Valley"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:413150"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Terraria. Good one. The first night's the best part."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "16",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "105600",
+     "name": "Terraria"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:105600"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Outer Wilds. Looking around is the whole trick."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "17",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "753640",
+     "name": "Outer Wilds"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:753640"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Factorio. The factory must grow."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "18",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "427520",
+     "name": "Factorio"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:427520"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Civilization. One more turn. Sure."
+   ],
+   "delivery": "last",
+   "family": "game_prelaunch",
+   "id": "19",
+   "lvl": "Q",
+   "owner": "",
+   "then": "chuckle",
+   "titles": [
+    {
+     "appid": "289070",
+     "name": "Sid Meier's Civilization VI"
+    },
+    {
+     "appid": "8930",
+     "name": "Sid Meier's Civilization V"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:289070",
+    "title:8930"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Deep Rock Galactic. Rock and stone."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "20",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "548430",
+     "name": "Deep Rock Galactic"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:548430"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Tony Hawk. Land one for me."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "21",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "2395210",
+     "name": "Tony Hawk's Pro Skater 1 + 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:2395210"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Euro Truck. Drive safe."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "22",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "227300",
+     "name": "Euro Truck Simulator 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:227300"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Untitled Goose Game. Being terrible is the point."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "23",
+   "lvl": "Q",
+   "owner": "",
+   "then": "chuckle",
+   "titles": [
+    {
+     "appid": "837470",
+     "name": "Untitled Goose Game"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:837470"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Journey. Enjoy the walk."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "24",
+   "lvl": "S",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "638230",
+     "name": "Journey"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:638230"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Undertale. Be kind in there."
+   ],
+   "delivery": "beats",
+   "family": "game_prelaunch",
+   "id": "25",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "titles": [
+    {
+     "appid": "391540",
+     "name": "Undertale"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:391540"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Kerbal. I'd check the staging."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "26",
+   "lvl": "S",
+   "owner": "ask",
+   "then": "",
+   "titles": [
+    {
+     "appid": "220200",
+     "name": "Kerbal Space Program"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:220200"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "A Short Hike. I'd take the long way."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "27",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "1055540",
+     "name": "A Short Hike"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1055540"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Slay the Spire. Good luck with the elites."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "28",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "646570",
+     "name": "Slay the Spire"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:646570"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Balatro. Good luck with the boss blind."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "29",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "2379780",
+     "name": "Balatro"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:2379780"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Death Stranding. Keep on keeping on."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "30",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "1850570",
+     "name": "DEATH STRANDING DIRECTOR'S CUT"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1850570"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Getting Over It. Good luck. I wouldn't look down."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "31",
+   "lvl": "Q",
+   "owner": "",
+   "then": "send_off",
+   "titles": [
+    {
+     "appid": "240720",
+     "name": "Getting Over It with Bennett Foddy"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:240720"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Dwarf Fortress. Have fun losing."
+   ],
+   "delivery": "last",
+   "family": "game_prelaunch",
+   "id": "32",
+   "lvl": "Q",
+   "owner": "",
+   "then": "chuckle",
+   "titles": [
+    {
+     "appid": "975370",
+     "name": "Dwarf Fortress"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:975370"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Lots of places on that shelf."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Never been to most of these."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I like a full shelf."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Somewhere on that shelf is one I'd be good at. Haven't found it."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "04",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Stardew. I'd fish. That's all I'd do."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "good+",
+   "then": "",
+   "titles": [
+    {
+     "appid": "413150",
+     "name": "Stardew Valley"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:413150"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Hades. I'd pet the dog and go home."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1145360",
+     "name": "Hades"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1145360"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Hades II. Different kid. Same family."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1145350",
+     "name": "Hades II"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1145350"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Hollow Knight. I'd sit on every bench."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "08",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "",
+   "titles": [
+    {
+     "appid": "367520",
+     "name": "Hollow Knight"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:367520"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Silksong. Faster. Meaner. Same good benches."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1030300",
+     "name": "Hollow Knight: Silksong"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1030300"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Portal 2. I already do that. No gun, though."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "10",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "portal_fold",
+   "titles": [
+    {
+     "appid": "620",
+     "name": "Portal 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:620"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Portal. I already do that. No gun, though."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "11",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "portal_fold",
+   "titles": [
+    {
+     "appid": "400",
+     "name": "Portal"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:400"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Terraria. I like that the house fills up with neighbors."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "12",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "titles": [
+    {
+     "appid": "105600",
+     "name": "Terraria"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:105600"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Terraria. Four walls and a door before the first night. Best feeling there is."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "13",
+   "lvl": "C",
+   "owner": "keep",
+   "then": "",
+   "titles": [
+    {
+     "appid": "105600",
+     "name": "Terraria"
+    }
+   ],
+   "weight": "occasional",
+   "when": [
+    "title:105600"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Celeste. Hard climb. Kind game."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "14",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "504230",
+     "name": "Celeste"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:504230"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Slay the Spire. One more floor. I know that one."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "15",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "646570",
+     "name": "Slay the Spire"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:646570"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Slay the Spire 2. Better than the first. Rare."
+   ],
+   "delivery": "last",
+   "family": "library_muse",
+   "id": "16",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "slow_nod",
+   "titles": [
+    {
+     "appid": "2868840",
+     "name": "Slay the Spire 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:2868840"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Wizard of Legend 2. The first one's better."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "17",
+   "lvl": "Q",
+   "owner": "edit",
+   "then": "shrug",
+   "titles": [
+    {
+     "appid": "2193540",
+     "name": "Wizard of Legend 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:2193540"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Wizard of Legend. The good one."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "18",
+   "lvl": "Q",
+   "owner": "",
+   "then": "nod",
+   "titles": [
+    {
+     "appid": "445980",
+     "name": "Wizard of Legend"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:445980"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Balatro. That one eats whole evenings. Worth it."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "19",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "2379780",
+     "name": "Balatro"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:2379780"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Outer Wilds. I'd stay by the campfire. They have marshmallows."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "20",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "titles": [
+    {
+     "appid": "753640",
+     "name": "Outer Wilds"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:753640"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Disco Elysium. Even the necktie has opinions."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "21",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "titles": [
+    {
+     "appid": "632470",
+     "name": "Disco Elysium"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:632470"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Skyrim. Seven thousand steps. I'd take them slow."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "22",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "489830",
+     "name": "The Elder Scrolls V: Skyrim Special Edition"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:489830"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Elden Ring. Big place. I'd ride around and bother nobody."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "23",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1245620",
+     "name": "ELDEN RING"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1245620"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Dark Souls. Best campfires in the business."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "24",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "titles": [
+    {
+     "appid": "570940",
+     "name": "DARK SOULS: REMASTERED"
+    },
+    {
+     "appid": "374320",
+     "name": "DARK SOULS III"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:570940",
+    "title:374320"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Factorio. I'd build one belt and watch it go."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "25",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "427520",
+     "name": "Factorio"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:427520"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Baldur's Gate. I'd talk to every animal."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "26",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1086940",
+     "name": "Baldur's Gate 3"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1086940"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "The Witcher. I'd end up just playing cards."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "27",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "292030",
+     "name": "The Witcher 3: Wild Hunt"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:292030"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Undertale. You don't have to fight anybody. I wouldn't."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "28",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "391540",
+     "name": "Undertale"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:391540"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Team Fortress. I'd be there for the hats."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "29",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "440",
+     "name": "Team Fortress 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:440"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Half-Life 2. I'd stack boxes with the gravity gun all day."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "30",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "220",
+     "name": "Half-Life 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:220"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Vampire Survivors. You just walk. I'd be great."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "31",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1794680",
+     "name": "Vampire Survivors"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1794680"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Subnautica. Nice water. I'd stay in the shallows."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "32",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "264710",
+     "name": "Subnautica"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:264710"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Civilization. One more turn. I've heard that before."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "33",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "289070",
+     "name": "Sid Meier's Civilization VI"
+    },
+    {
+     "appid": "8930",
+     "name": "Sid Meier's Civilization V"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:289070",
+    "title:8930"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Among Us. I'd do my tasks and say nothing."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "34",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "945360",
+     "name": "Among Us"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:945360"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Tony Hawk. Finally. Something I know about."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "35",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "2395210",
+     "name": "Tony Hawk's Pro Skater 1 + 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:2395210"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Cyberpunk. A lot of neon. I approve."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "36",
+   "lvl": "Q",
+   "owner": "",
+   "then": "nod",
+   "titles": [
+    {
+     "appid": "1091500",
+     "name": "Cyberpunk 2077"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1091500"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Red Dead. I'd camp and brush the horse."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "37",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1174180",
+     "name": "Red Dead Redemption 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1174180"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Tunic. I can't read the manual either. Still good."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "38",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "553420",
+     "name": "TUNIC"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:553420"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Papers, Please. I'd let everybody in."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "39",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "239030",
+     "name": "Papers, Please"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:239030"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Euro Truck. Long road, radio on. I get it."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "40",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "227300",
+     "name": "Euro Truck Simulator 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:227300"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "A Short Hike. That one I'd actually finish."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "41",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1055540",
+     "name": "A Short Hike"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1055540"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Untitled Goose Game. I'm on the goose's side."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "42",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "837470",
+     "name": "Untitled Goose Game"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:837470"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Stray. I'd nap wherever the cat naps."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "43",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1332010",
+     "name": "Stray"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1332010"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Journey. Walk with a stranger. Say nothing. Good trip."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "44",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "titles": [
+    {
+     "appid": "638230",
+     "name": "Journey"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:638230"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Firewatch. Good tower. Good view. I'd take that job."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "45",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "383870",
+     "name": "Firewatch"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:383870"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "The Stanley Parable. I'd stay in the broom closet."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "46",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1703340",
+     "name": "The Stanley Parable: Ultra Deluxe"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1703340"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Getting Over It. I've fallen further. Not by much."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "47",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "240720",
+     "name": "Getting Over It with Bennett Foddy"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:240720"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Dwarf Fortress. Losing is fun. They mean it."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "48",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "975370",
+     "name": "Dwarf Fortress"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:975370"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Kerbal. Nobody lands the first one. That's the point."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "49",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "220200",
+     "name": "Kerbal Space Program"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:220200"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Cities: Skylines. It's always the traffic."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "50",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "255710",
+     "name": "Cities: Skylines"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:255710"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Dredge. Fishing. Something's wrong with the fish, though."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "51",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1562430",
+     "name": "DREDGE"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1562430"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Baba Is You. The rules are words. The words move. I need a minute."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "52",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "736260",
+     "name": "Baba Is You"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:736260"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Tetris. Still perfect."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "53",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1003590",
+     "name": "Tetris Effect: Connected"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1003590"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "New Vegas. The best one. People will argue."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "54",
+   "lvl": "Q",
+   "owner": "",
+   "then": "shrug",
+   "titles": [
+    {
+     "appid": "22380",
+     "name": "Fallout: New Vegas"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:22380"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Death Stranding. A whole game about walking. Good."
+   ],
+   "delivery": "last",
+   "family": "library_muse",
+   "id": "55",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1850570",
+     "name": "DEATH STRANDING DIRECTOR'S CUT"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1850570"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Peggle. Best way a level ever ended."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "56",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "3480",
+     "name": "Peggle Deluxe"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:3480"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "DOOM. Loud. Good loud."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "57",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "782330",
+     "name": "DOOM Eternal"
+    },
+    {
+     "appid": "379720",
+     "name": "DOOM"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:782330",
+    "title:379720"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Rocket League. Cars. A ball. Somehow it works."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "58",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "252950",
+     "name": "Rocket League"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:252950"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Counter-Strike. I'd guard one corner. Badly."
+   ],
+   "delivery": "last",
+   "family": "library_muse",
+   "id": "59",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "730",
+     "name": "Counter-Strike 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:730"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Dota. I don't follow it. I like how much people care."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "60",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "570",
+     "name": "Dota 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:570"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Cuphead. I'd just listen to the band."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "61",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "268910",
+     "name": "Cuphead"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:268910"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "No Man's Sky. Never been. There's a lot of it."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "62",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "275850",
+     "name": "No Man's Sky"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:275850"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "RimWorld. It always goes wrong. People love that."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "63",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "294100",
+     "name": "RimWorld"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:294100"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Overcooked. I've seen calmer kitchens."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "64",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "728880",
+     "name": "Overcooked! 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:728880"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "The Witness. Nice island. Lines everywhere, once you look."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "65",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "210970",
+     "name": "The Witness"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:210970"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Spelunky. Everyone angers the shopkeeper once."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "66",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "418530",
+     "name": "Spelunky 2"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:418530"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "PowerWash Simulator. Honestly, that looks restful."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "67",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1290000",
+     "name": "PowerWash Simulator"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1290000"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Persona. A hundred hours. Good music the whole way."
+   ],
+   "delivery": "",
+   "family": "library_muse",
+   "id": "68",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "1687950",
+     "name": "Persona 5 Royal"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:1687950"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Sekiro. I'd watch. From a safe roof."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "69",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "814380",
+     "name": "Sekiro: Shadows Die Twice"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:814380"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Big Walk. Walk with friends. Say everything. Good trip."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "70",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "titles": [
+    {
+     "appid": "unverified",
+     "name": "Big Walk"
+    }
+   ],
+   "weight": "usual",
+   "when": [
+    "title:unverified"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "One for you."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "01",
+   "lvl": "C",
+   "owner": "love",
+   "then": "letter_wave",
+   "weight": "usual",
+   "when": [
+    "message_arrived"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Somebody said something."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "02",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "message_arrived"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Another one for the pile."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "03",
+   "lvl": "C",
+   "owner": "",
+   "then": "letter_wave",
+   "weight": "occasional",
+   "when": [
+    "message_arrived"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "One for you. I didn't peek."
+   ],
+   "delivery": "beats",
+   "family": "chat_tempo",
+   "id": "04",
+   "lvl": "C",
+   "owner": "",
+   "then": "letter_wave",
+   "weight": "rare",
+   "when": [
+    "message_arrived"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Ambushed."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "05",
+   "lvl": "S",
+   "owner": "good",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "message_burst 8+"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Popular."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "06",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "message_burst 8+"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Full house."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "07",
+   "lvl": "S",
+   "owner": "keep",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "message_burst 8+"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Wow."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "19",
+   "lvl": "S",
+   "owner": "edit",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "message_burst 8+"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "A lot just happened. I didn't read it."
+   ],
+   "delivery": "beats",
+   "family": "chat_tempo",
+   "id": "08",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "message_burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "That got lively."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "message_burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Big news or a good joke. One of those."
+   ],
+   "delivery": "taps",
+   "family": "chat_tempo",
+   "id": "10",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "message_burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "They're all talking at once.",
+    "I'll wait over here until it calms down."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "11",
+   "lvl": "C",
+   "owner": "love",
+   "then": "step_aside",
+   "weight": "usual",
+   "when": [
+    "message_burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Somebody said something good. I can tell by the pile-on."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "12",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "message_burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Ambushed. You'll live."
+   ],
+   "delivery": "beats",
+   "family": "chat_tempo",
+   "id": "13",
+   "lvl": "Q",
+   "owner": "",
+   "then": "chuckle",
+   "weight": "rare",
+   "when": [
+    "message_burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "It keeps doing that."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "14",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "animated_reaction"
+   ]
+  },
+  {
+   "after": [
+    "mem:nine_loops"
+   ],
+   "bubbles": [
+    "I've watched it nine times. Still good."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "15",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "animated_reaction"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Good loop."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "16",
+   "lvl": "Q",
+   "owner": "",
+   "then": "nod",
+   "weight": "occasional",
+   "when": [
+    "animated_reaction"
+   ]
+  },
+  {
+   "after": [
+    "chin_hand"
+   ],
+   "bubbles": [
+    "I like it more every time around. I don't know why."
+   ],
+   "delivery": "",
+   "family": "chat_tempo",
+   "id": "17",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "animated_reaction"
+   ]
+  },
+  {
+   "after": [
+    "chin_hand"
+   ],
+   "bubbles": [
+    "Fascinating."
+   ],
+   "delivery": "last",
+   "family": "chat_tempo",
+   "id": "18",
+   "lvl": "Q",
+   "owner": "bible",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "animated_reaction"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "No rush."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "01",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "long_pause"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Take your time."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "02",
+   "lvl": "S",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "long_pause"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "It'll come."
+   ],
+   "delivery": "last",
+   "family": "writing_company",
+   "id": "03",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "long_pause"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Thinking is writing too."
+   ],
+   "delivery": "last",
+   "family": "writing_company",
+   "id": "05",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "long_pause"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "The pause is part of it."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "long_pause"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "No rush. Good spot to think. I'd know."
+   ],
+   "delivery": "beats",
+   "family": "writing_company",
+   "id": "08",
+   "lvl": "C",
+   "owner": "",
+   "then": "camp_sit",
+   "weight": "occasional",
+   "when": [
+    "long_pause"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Long one."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "good+",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "long_stretch"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "You write. I sit. It's working."
+   ],
+   "delivery": "beats",
+   "family": "writing_company",
+   "id": "10",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "long_stretch"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Nice margins. I sit on those."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "12",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "formatting_settled"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Looks tidy."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "13",
+   "lvl": "Q",
+   "owner": "",
+   "then": "nod",
+   "weight": "occasional",
+   "when": [
+    "formatting_settled"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Good heading. Solid ledge."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "14",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "formatting_settled"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I like a wide margin. Room to stretch out."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "15",
+   "lvl": "C",
+   "owner": "",
+   "then": "stretch",
+   "weight": "occasional",
+   "when": [
+    "formatting_settled"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Reading. Same."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "16",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "plank_read",
+   "weight": "usual",
+   "when": [
+    "reading_settled"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I'll read too."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "17",
+   "lvl": "Q",
+   "owner": "",
+   "then": "plank_read",
+   "weight": "occasional",
+   "when": [
+    "reading_settled"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Good stretch. I liked the rhythm."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "18",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "typing_settled"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "That sounded like it went somewhere."
+   ],
+   "delivery": "",
+   "family": "writing_company",
+   "id": "19",
+   "lvl": "C",
+   "owner": "",
+   "then": "nod",
+   "weight": "rare",
+   "when": [
+    "typing_settled"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Yours."
+   ],
+   "delivery": "",
+   "family": "notification_tempo",
+   "id": "01",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "single"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Doorbell."
+   ],
+   "delivery": "",
+   "family": "notification_tempo",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "single"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Delivery."
+   ],
+   "delivery": "",
+   "family": "notification_tempo",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "",
+   "then": "letter_wave",
+   "weight": "occasional",
+   "when": [
+    "single"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Noted."
+   ],
+   "delivery": "",
+   "family": "notification_tempo",
+   "id": "04",
+   "lvl": "S",
+   "owner": "",
+   "then": "nod",
+   "weight": "rare",
+   "when": [
+    "single"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "In demand."
+   ],
+   "delivery": "",
+   "family": "notification_tempo",
+   "id": "05",
+   "lvl": "S",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "They found you."
+   ],
+   "delivery": "",
+   "family": "notification_tempo",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "keep",
+   "then": "chuckle",
+   "weight": "usual",
+   "when": [
+    "burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "That's a lot of doorbells."
+   ],
+   "delivery": "",
+   "family": "notification_tempo",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "All at once. I'd let them wait. But I'm not you."
+   ],
+   "delivery": "beats",
+   "family": "notification_tempo",
+   "id": "08",
+   "lvl": "C",
+   "owner": "keep",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "burst"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Busy night."
+   ],
+   "delivery": "",
+   "family": "notification_tempo",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "burst",
+    "night"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Everybody at once. Nobody for an hour before. That's how it goes."
+   ],
+   "delivery": "",
+   "family": "notification_tempo",
+   "id": "10",
+   "lvl": "C",
+   "owner": "",
+   "then": "shrug",
+   "weight": "rare",
+   "when": [
+    "burst"
+   ]
+  },
+  {
+   "after": [
+    "petted"
+   ],
+   "bubbles": [
+    "That's nice."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "01",
+   "lvl": "S",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "petted"
+   ],
+   "bubbles": [
+    "Mm."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "02",
+   "lvl": "S",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "petted"
+   ],
+   "bubbles": [
+    "I'll allow it."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "belly_pet"
+   ],
+   "bubbles": [
+    "That's the spot."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "held"
+   ],
+   "bubbles": [
+    "I could stay here."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "held"
+   ],
+   "bubbles": [
+    "Good hands."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "touch_ends"
+   ],
+   "bubbles": [
+    "That was nice. I'm not going to make it weird."
+   ],
+   "delivery": "beats",
+   "family": "kindness",
+   "id": "07",
+   "lvl": "C",
+   "owner": "love",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "touch_ends"
+   ],
+   "bubbles": [
+    "You're all right, you know."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "08",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "touch_ends"
+   ],
+   "bubbles": [
+    "Thanks."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "09",
+   "lvl": "S",
+   "owner": "",
+   "then": "nod",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "high_five"
+   ],
+   "bubbles": [
+    "Clean."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "10",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "high_five_miss"
+   ],
+   "bubbles": [
+    "Almost had it."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "11",
+   "lvl": "Q",
+   "owner": "bible",
+   "then": "shrug",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "touch_ends",
+    "mem:kindness_earned"
+   ],
+   "bubbles": [
+    "I like it around here. You're part of that."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "12",
+   "lvl": "Q",
+   "owner": "",
+   "then": "heart",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [
+    "touch_ends",
+    "mem:kindness_earned"
+   ],
+   "bubbles": [
+    "Glad you're around."
+   ],
+   "delivery": "last",
+   "family": "kindness",
+   "id": "13",
+   "lvl": "S",
+   "owner": "love",
+   "then": "heart",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [
+    "heap_sit_up"
+   ],
+   "bubbles": [
+    "So, there's that."
+   ],
+   "delivery": "",
+   "family": "rough_landing",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "bible",
+   "then": "dust_off",
+   "weight": "usual",
+   "when": [
+    "thrown"
+   ]
+  },
+  {
+   "after": [
+    "heap_sit_up"
+   ],
+   "bubbles": [
+    "Fair enough."
+   ],
+   "delivery": "",
+   "family": "rough_landing",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "bible",
+   "then": "dust_off",
+   "weight": "occasional",
+   "when": [
+    "thrown"
+   ]
+  },
+  {
+   "after": [
+    "flourish_land"
+   ],
+   "bubbles": [
+    "Landed fine."
+   ],
+   "delivery": "",
+   "family": "rough_landing",
+   "id": "03",
+   "lvl": "Q",
+   "owner": "edit",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "thrown"
+   ]
+  },
+  {
+   "after": [
+    "dizzy"
+   ],
+   "bubbles": [
+    "Give me a second."
+   ],
+   "delivery": "",
+   "family": "rough_landing",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "shaken"
+   ]
+  },
+  {
+   "after": [
+    "flat_look"
+   ],
+   "bubbles": [
+    "...Rude."
+   ],
+   "delivery": "lasthold-open",
+   "family": "rough_landing",
+   "id": "05",
+   "lvl": "Q",
+   "owner": "good",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "shaken"
+   ]
+  },
+  {
+   "after": [
+    "heap_sit_up"
+   ],
+   "bubbles": [
+    "I've had worse. Not today. But I have."
+   ],
+   "delivery": "beats",
+   "family": "rough_landing",
+   "id": "06",
+   "lvl": "C",
+   "owner": "",
+   "then": "dust_off",
+   "weight": "rare",
+   "when": [
+    "thrown"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Good place to get a little lost."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "01",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "app:maps"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Maps. I like knowing where the edges are."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "02",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "app:maps"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Maps. I've never been anywhere on it. I like looking."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "03",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "app:maps"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Studio. Where the knobs live."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "04",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "app:studio"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Studio. Whatever changes, I'll get used to it. I always do."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "05",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "app:studio"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Lift. I'm going to hold very still."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "06",
+   "lvl": "Q",
+   "owner": "",
+   "then": "hold_still",
+   "weight": "occasional",
+   "when": [
+    "app:lift"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Bright. Give me a second."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "07",
+   "lvl": "Q",
+   "owner": "",
+   "then": "shade_bright",
+   "weight": "usual",
+   "when": [
+    "scene:bright"
+   ]
+  },
+  {
+   "after": [
+    "relax_dark"
+   ],
+   "bubbles": [
+    "Better."
+   ],
+   "delivery": "last",
+   "family": "app_scene",
+   "id": "08",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "scene:dark"
+   ]
+  },
+  {
+   "after": [
+    "relax_dark"
+   ],
+   "bubbles": [
+    "There's the glow."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "scene:dark"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "There. Everything found its place."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "10",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "scene:settled"
+   ]
+  },
+  {
+   "after": [
+    "relax_dark"
+   ],
+   "bubbles": [
+    "Everything glows a little more now. Me included."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "12",
+   "lvl": "C",
+   "owner": "edit",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "scene:dark"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "There goes the sun. I like watching that."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "11",
+   "lvl": "Q",
+   "owner": "",
+   "then": "chin_hand",
+   "weight": "occasional",
+   "when": [
+    "scene:dusk"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{full}. That's a lot of name."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T25",
+   "lvl": "C",
+   "owner": "love",
+   "template": true,
+   "then": "",
+   "tier": "shape",
+   "weight": "usual",
+   "when": [
+    "shape:long"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. Short name. Says what it needs to."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T26",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "shape",
+   "weight": "occasional",
+   "when": [
+    "shape:short"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{full}. I didn't see the first one. I'll manage."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T27",
+   "lvl": "C",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "shape",
+   "weight": "occasional",
+   "when": [
+    "shape:sequel_number"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. No idea what it stands for. I like it."
+   ],
+   "delivery": "taps",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T28",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "shape",
+   "weight": "occasional",
+   "when": [
+    "shape:initialism"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. There'd better be a boat."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T29",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "shape",
+   "weight": "occasional",
+   "when": [
+    "shape:boat_word"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{full}. The second half is longer than the first. Bold."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T30",
+   "lvl": "C",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "shape",
+   "weight": "rare",
+   "when": [
+    "shape:long_subtitle"
+   ]
+  },
+  {
+   "after": [
+    "mem:never_launched"
+   ],
+   "bubbles": [
+    "{game}. Never been."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T31",
+   "lvl": "Q",
+   "owner": "love",
+   "template": true,
+   "then": "",
+   "tier": "any",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. I don't know what it is. I like the name."
+   ],
+   "delivery": "beats",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T32",
+   "lvl": "C",
+   "owner": "love",
+   "template": true,
+   "then": "",
+   "tier": "any",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. Looks like a good place."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T33",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "any",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. I'd visit."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T34",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "any",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. I've wondered what it's like there."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T35",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "any",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "mem:often_lately"
+   ],
+   "bubbles": [
+    "{game}. You like that one. I can tell."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T36",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "any",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "mem:back_after_month"
+   ],
+   "bubbles": [
+    "{game}. Been a while for that one."
+   ],
+   "delivery": "",
+   "family": [
+    "library_muse"
+   ],
+   "id": "T37",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "any",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [
+    "browse_shelf"
+   ],
+   "bubbles": [
+    "{game}. That one, maybe."
+   ],
+   "delivery": "last",
+   "family": [
+    "steam_open"
+   ],
+   "id": "T60",
+   "lvl": "Q",
+   "owner": "love",
+   "template": true,
+   "then": "nod",
+   "tier": "pick",
+   "weight": "usual",
+   "when": [
+    "pick"
+   ]
+  },
+  {
+   "after": [
+    "browse_shelf"
+   ],
+   "bubbles": [
+    "{game}. That's my pick. I've thought about it."
+   ],
+   "delivery": "beats",
+   "family": [
+    "steam_open"
+   ],
+   "id": "T61",
+   "lvl": "C",
+   "owner": "edit",
+   "template": true,
+   "then": "nod",
+   "tier": "pick",
+   "weight": "occasional",
+   "when": [
+    "pick"
+   ]
+  },
+  {
+   "after": [
+    "browse_shelf",
+    "mem:never_launched"
+   ],
+   "bubbles": [
+    "{game}. Never been. Could be time."
+   ],
+   "delivery": "",
+   "family": [
+    "steam_open"
+   ],
+   "id": "T62",
+   "lvl": "Q",
+   "owner": "love",
+   "template": true,
+   "then": "",
+   "tier": "pick",
+   "weight": "occasional",
+   "when": [
+    "pick"
+   ]
+  },
+  {
+   "after": [
+    "browse_shelf",
+    "mem:back_after_month"
+   ],
+   "bubbles": [
+    "{game}. Been a while. I'd go back."
+   ],
+   "delivery": "",
+   "family": [
+    "steam_open"
+   ],
+   "id": "T63",
+   "lvl": "Q",
+   "owner": "edit",
+   "template": true,
+   "then": "",
+   "tier": "pick",
+   "weight": "occasional",
+   "when": [
+    "pick"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. Have fun."
+   ],
+   "delivery": "beats",
+   "family": [
+    "game_prelaunch"
+   ],
+   "id": "T40",
+   "lvl": "S",
+   "owner": "keep",
+   "template": true,
+   "then": "send_off",
+   "tier": "launch",
+   "weight": "usual",
+   "when": [
+    "launch"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. Enjoy it."
+   ],
+   "delivery": "beats",
+   "family": [
+    "game_prelaunch"
+   ],
+   "id": "T41",
+   "lvl": "S",
+   "owner": "",
+   "template": true,
+   "then": "send_off",
+   "tier": "launch",
+   "weight": "occasional",
+   "when": [
+    "launch"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. I'll hold down the desktop."
+   ],
+   "delivery": "",
+   "family": [
+    "game_prelaunch"
+   ],
+   "id": "T44",
+   "lvl": "Q",
+   "owner": "keep",
+   "template": true,
+   "then": "",
+   "tier": "launch",
+   "weight": "usual",
+   "when": [
+    "launch"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. Go on. I'll keep an eye on things."
+   ],
+   "delivery": "",
+   "family": [
+    "game_prelaunch"
+   ],
+   "id": "T45",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "send_off",
+   "tier": "launch",
+   "weight": "occasional",
+   "when": [
+    "launch"
+   ]
+  },
+  {
+   "after": [
+    "mem:first_launch"
+   ],
+   "bubbles": [
+    "{game}. New one. Hope it's good."
+   ],
+   "delivery": "",
+   "family": [
+    "game_prelaunch"
+   ],
+   "id": "T46",
+   "lvl": "Q",
+   "owner": "love",
+   "template": true,
+   "then": "send_off",
+   "tier": "launch",
+   "weight": "occasional",
+   "when": [
+    "launch"
+   ]
+  },
+  {
+   "after": [
+    "mem:back_after_month"
+   ],
+   "bubbles": [
+    "{game}. Been a while. Good to see it."
+   ],
+   "delivery": "",
+   "family": [
+    "game_prelaunch"
+   ],
+   "id": "T47",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "launch",
+   "weight": "occasional",
+   "when": [
+    "launch"
+   ]
+  },
+  {
+   "after": [
+    "mem:often_lately"
+   ],
+   "bubbles": [
+    "{game} again. Must be a good one."
+   ],
+   "delivery": "",
+   "family": [
+    "game_prelaunch"
+   ],
+   "id": "T48",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "nod",
+   "tier": "launch",
+   "weight": "occasional",
+   "when": [
+    "launch"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. Have a good one. I'll be here doing my thing."
+   ],
+   "delivery": "",
+   "family": [
+    "game_prelaunch"
+   ],
+   "id": "T50",
+   "lvl": "C",
+   "owner": "",
+   "template": true,
+   "then": "send_off",
+   "tier": "launch",
+   "weight": "occasional",
+   "when": [
+    "launch"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. Good night for it."
+   ],
+   "delivery": "",
+   "family": [
+    "game_prelaunch"
+   ],
+   "id": "T52",
+   "lvl": "Q",
+   "owner": "",
+   "template": true,
+   "then": "",
+   "tier": "launch",
+   "weight": "rare",
+   "when": [
+    "launch",
+    "night"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Lift's done. Gains confirmed."
+   ],
+   "delivery": "",
+   "family": "lift_complete",
+   "id": "B01",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "nod",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "hold_still"
+   ],
+   "bubbles": [
+    "Lift's done. I spotted. Mostly moral support."
+   ],
+   "delivery": "",
+   "family": "lift_complete",
+   "id": "B02",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Do you even lift? Now you do."
+   ],
+   "delivery": "",
+   "family": "lift_complete",
+   "id": "B03",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "chuckle",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Lift. Leg day for the graphics card."
+   ],
+   "delivery": "",
+   "family": "app_scene",
+   "id": "B04",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "app:lift"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Update's in. It's not the size. It's the patch notes."
+   ],
+   "delivery": "beats",
+   "family": "update_success",
+   "id": "B05",
+   "lvl": "C",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "chuckle",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Better by inches."
+   ],
+   "delivery": "last",
+   "family": "update_success",
+   "id": "B06",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "chuckle",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Patch day. Never skip patch day."
+   ],
+   "delivery": "",
+   "family": "update_success",
+   "id": "B07",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fifteen percent. The battery needs a spotter."
+   ],
+   "delivery": "",
+   "family": "battery_low",
+   "id": "B08",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Sick."
+   ],
+   "delivery": "last",
+   "family": "window_burn",
+   "id": "B09",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "slow_nod",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "fx_drip_leave"
+   ],
+   "bubbles": [
+    "Feel the burn."
+   ],
+   "delivery": "",
+   "family": "window_burn",
+   "id": "B10",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [
+    "flourish_land"
+   ],
+   "bubbles": [
+    "Stomped it."
+   ],
+   "delivery": "",
+   "family": "window_close",
+   "id": "B11",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [
+    "coyote_fall"
+   ],
+   "bubbles": [
+    "Bailed. Clean bail, though."
+   ],
+   "delivery": "",
+   "family": "window_close",
+   "id": "B12",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "dust_off",
+   "weight": "occasional",
+   "when": [
+    "on_it"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Fresh ledge. Full send."
+   ],
+   "delivery": "beats",
+   "family": "window_open",
+   "id": "B13",
+   "lvl": "C",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "climb_top",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Gotta stretch. Big day of sitting."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "B14",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "stretch",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "camp_sit"
+   ],
+   "bubbles": [
+    "Rest day. Every day's rest day."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "B15",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "flex"
+   ],
+   "bubbles": [
+    "Been working on these."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "B16",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "nod",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Dropping in. Hold my coffee."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "B17",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "board_ride",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "sack_drop"
+   ],
+   "bubbles": [
+    "That was a warm-up."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "B18",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "shrug",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Recovery's part of training."
+   ],
+   "delivery": "",
+   "family": "doze_wake",
+   "id": "B19",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "stretch",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "sip_coffee"
+   ],
+   "bubbles": [
+    "Pre-workout."
+   ],
+   "delivery": "last",
+   "family": "daypart",
+   "id": "B20",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "morning"
+   ]
+  },
+  {
+   "after": [
+    "camp_sit"
+   ],
+   "bubbles": [
+    "Long sit. Core's engaged."
+   ],
+   "delivery": "",
+   "family": "long_session",
+   "id": "B21",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Steam. Don't worry. I'll carry."
+   ],
+   "delivery": "",
+   "family": "steam_open",
+   "id": "B22",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. Full send."
+   ],
+   "delivery": "",
+   "family": "game_prelaunch",
+   "id": "B23",
+   "lvl": "S",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "send_off",
+   "weight": "occasional",
+   "when": [
+    "launch"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "{game}. I could beat that. I'm not going to."
+   ],
+   "delivery": "beats",
+   "family": "library_muse",
+   "id": "B25",
+   "lvl": "C",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "high_five"
+   ],
+   "bubbles": [
+    "Bro."
+   ],
+   "delivery": "last",
+   "family": "kindness",
+   "id": "B27",
+   "lvl": "S",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "nod",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "petted"
+   ],
+   "bubbles": [
+    "This stays between us."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "B28",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "look_around",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "touch_ends"
+   ],
+   "bubbles": [
+    "Good talk."
+   ],
+   "delivery": "",
+   "family": "kindness",
+   "id": "B29",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "nod",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "fx_dryice_toe"
+   ],
+   "bubbles": [
+    "Cold plunge. For recovery."
+   ],
+   "delivery": "beats",
+   "family": "mouse_effect",
+   "id": "B30",
+   "lvl": "C",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "dry_ice"
+   ]
+  },
+  {
+   "after": [
+    "heap_sit_up"
+   ],
+   "bubbles": [
+    "I'm good. Walking it off."
+   ],
+   "delivery": "",
+   "family": "rough_landing",
+   "id": "B31",
+   "lvl": "Q",
+   "opt_in": "bro_jokes",
+   "owner": "unreviewed",
+   "then": "dust_off",
+   "weight": "occasional",
+   "when": [
+    "thrown"
+   ]
+  }
+ ],
+ "tag_groups": {
+  "genre:puzzle": [
+   "Puzzle",
+   "Puzzle Platformer",
+   "Logic",
+   "Sokoban"
+  ],
+  "tag:building": [
+   "Building",
+   "Base Building",
+   "City Builder",
+   "Sandbox"
+  ],
+  "tag:card": [
+   "Card Game",
+   "Card Battler",
+   "Deckbuilding",
+   "Roguelike Deckbuilder",
+   "Trading Card Game"
+  ],
+  "tag:co-op": [
+   "Co-op",
+   "Online Co-Op",
+   "Local Co-Op",
+   "Co-op Campaign"
+  ],
+  "tag:cozy": [
+   "Cozy",
+   "Relaxing",
+   "Wholesome"
+  ],
+  "tag:difficult": [
+   "Difficult",
+   "Souls-like",
+   "Bullet Hell"
+  ],
+  "tag:exploration": [
+   "Exploration",
+   "Open World",
+   "Walking Simulator"
+  ],
+  "tag:farming": [
+   "Farming Sim",
+   "Farming",
+   "Agriculture"
+  ],
+  "tag:fishing": [
+   "Fishing"
+  ],
+  "tag:horror": [
+   "Horror",
+   "Survival Horror",
+   "Psychological Horror"
+  ],
+  "tag:platformer": [
+   "Platformer",
+   "2D Platformer",
+   "3D Platformer",
+   "Precision Platformer",
+   "Puzzle Platformer"
+  ],
+  "tag:racing": [
+   "Racing (the Steam genre or the store tag)"
+  ],
+  "tag:rhythm": [
+   "Rhythm"
+  ],
+  "tag:roguelike": [
+   "Roguelike",
+   "Roguelite",
+   "Action Roguelike",
+   "Traditional Roguelike",
+   "Roguelike Deckbuilder",
+   "Roguevania"
+  ],
+  "tag:shooter": [
+   "Shooter",
+   "FPS",
+   "Third-Person Shooter",
+   "Arena Shooter",
+   "Looter Shooter",
+   "Hero Shooter"
+  ],
+  "tag:skating": [
+   "Skateboarding",
+   "Skating"
+  ],
+  "tag:space": [
+   "Space",
+   "Space Sim"
+  ],
+  "tag:strategy": [
+   "Strategy (the Steam genre or the store tag)",
+   "Grand Strategy",
+   "4X",
+   "RTS",
+   "Turn-Based Strategy"
+  ]
+ },
+ "version": 1
+}

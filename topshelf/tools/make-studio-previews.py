@@ -23,6 +23,10 @@ spec.loader.exec_module(preview)
 
 
 def poster(key, value, suffix):
+    if key in ("meters", "meter_color_overrides", "segments") or (key, suffix) == ("profile", "hud"):
+        path = f"{EXAMPLES}/{key}-{suffix}.png"
+        preview.render(key, value).save(OWNER / "plugin" / path)
+        return {"image": path}
     path = f"{EXAMPLES}/{key}-{suffix}.webp"
     preview.render(key, value).save(OWNER / "plugin" / path, lossless=True, method=5)
     return {"image": path}

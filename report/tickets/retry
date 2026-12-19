@@ -4,12 +4,14 @@ import sys
 
 root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root / "report/tickets"), str(root / "report/lib")]
-from delivery import deliver, repository
+from delivery import deliver, pending, repository
 from store import Store
 from transport import network_is_safe
 
 store = Store()
-if repository(store) and network_is_safe():
+with store.locked():
+    queued = pending(store)  # Also retire timers enabled by older installations.
+if queued and repository(store) and network_is_safe():
     for ticket_id in store.ids():
         try:
             if store.read(ticket_id)["state"] == "queued":

@@ -155,9 +155,9 @@ sample = "crt-warmup"
 
 [[phrase]]
 say = ["always boot with {bootact}", "boot screen {bootact}", "use the {bootact} boot screen", "make the boot screen {bootact}"]
-run = "deck set dropin.plymouth {bootact}"
+run = "boot set splash {bootact}"
 theme = "screens"
-summary = "one fixed boot act (then `bro boot apply`)"
+summary = "use the same splash at every boot"
 
 [[slot]]
 name = "bootlog"
@@ -177,7 +177,7 @@ theme = "screens"
 
 [[phrase]]
 say = ["shuffle the boot screens", "a different boot screen every time", "random boot screen"]
-run = "deck set dropin.plymouth shuffle"
+run = "boot set splash shuffle"
 theme = "screens"
 
 [[phrase]]
@@ -193,48 +193,48 @@ summary = "pick which acts take turns"
 
 [[phrase]]
 say = ["{entrance} entrance", "enter the desktop with {entrance}", "make the entrance {entrance}", "desktop entrance {entrance}"]
-run = "deck set dropin.entrance {entrance}"
+run = "boot set entrance {entrance}"
 theme = "screens"
 summary = "how the desktop appears after login (next login)"
 
 [[phrase]]
 say = ["no entrance", "skip the entrance", "straight to the desktop"]
-run = "deck set dropin.entrance none"
+run = "boot set entrance none"
 theme = "screens"
 
 [[phrase]]
 say = ["longer entrance", "slower entrance", "take your time coming in"]
-run = "deck set dropin.entrance_duration 2.4"
+run = "boot set entrance_duration 2.4"
 theme = "screens"
 
 [[phrase]]
 say = ["shorter entrance", "faster entrance", "quick entrance"]
-run = "deck set dropin.entrance_duration 0.9"
+run = "boot set entrance_duration 0.9"
 theme = "screens"
 
 [[phrase]]
-say = ["no black flash at boot", "seamless boot", "keep the splash until the login screen"]
-run = "deck set dropin.handover retain"
+say = ["finish the boot animation", "finish the splash before sign in"]
+run = "boot set handover finish"
 theme = "screens"
 
 [[phrase]]
 say = ["plain handover at boot", "normal boot handover"]
-run = "deck set dropin.handover plain"
+run = "boot set handover plain"
 theme = "screens"
 
 [[phrase]]
 say = ["call the boot menu {text}", "boot menu title {text}", "name the boot menu {text}"]
-run = "deck set dropin.limine.branding {text}"
+run = "boot set limine.branding {text}"
 theme = "screens"
 
 [[phrase]]
 say = ["boot menu waits {number} seconds", "boot menu timeout {number}", "show the boot menu for {number} seconds"]
-run = "deck set dropin.limine.timeout {number}"
+run = "boot set limine.timeout {number}"
 theme = "screens"
 
 [[phrase]]
 say = ["boot menu resolution {word}", "boot menu at {word}"]
-run = "deck set dropin.limine.resolution {word}"
+run = "boot set limine.resolution {word}"
 theme = "screens"
 summary = "WxH, like 1920x1080"
 
@@ -255,21 +255,27 @@ command = "boot set splash"
 values = ["shuffle", "orbit", "ripple", "spectrum", "torus", "warp", "verbose", "verbose-phosphor", "verbose-ledger", "off"]
 [[setting]]
 key = "dropin.entrance"
+command = "boot set entrance"
 values = ["iris", "crt-warmup", "none"]
 [[setting]]
 key = "dropin.entrance_duration"
+command = "boot set entrance_duration"
 [[setting]]
 key = "dropin.handover"
-values = ["plain", "retain"]
+command = "boot set handover"
+values = ["plain", "finish"]
 [[setting]]
 key = "dropin.rotation"
 command = "boot shuffle"
 [[setting]]
 key = "dropin.limine.branding"
+command = "boot set limine.branding"
 [[setting]]
 key = "dropin.limine.timeout"
+command = "boot set limine.timeout"
 [[setting]]
 key = "dropin.limine.resolution"
+command = "boot set limine.resolution"
 [[setting]]
 key = "dropin.ready_timeout"
 command = "boot set ready_timeout"
@@ -292,14 +298,26 @@ theme = "the look"
 
 [[command]]
 path = "boot get"
-summary = "read the effective boot settings as JSON"
+summary = "read a boot setting or show them all as JSON"
 safety = "read"
+args = [{name = "KEY", values = ["limine.style", "limine.timeout", "splash", "rotation", "entrance", "entrance_duration", "entrance_wordmark", "handover", "greeter", "limine.branding", "limine.resolution", "limine.wallpaper", "limine.wordmark", "ready_timeout", "min_layers"], optional = true, summary = "boot setting"}]
 
 [[command]]
 path = "boot set"
 summary = "change a boot setting and apply boot files when needed"
 safety = "careful"
 args = [{name = "KEY", values = ["limine.style", "limine.timeout", "splash", "rotation", "entrance", "entrance_duration", "entrance_wordmark", "handover", "greeter", "limine.branding", "limine.resolution", "limine.wallpaper", "limine.wordmark", "ready_timeout", "min_layers"], summary = "boot setting"}, {name = "VALUE", summary = "choice, number, text, boolean, or JSON array"}]
+
+[[command]]
+path = "boot unset"
+summary = "restore the deck or system default for one boot setting"
+safety = "careful"
+args = [{name = "KEY", values = ["limine.style", "limine.timeout", "splash", "rotation", "entrance", "entrance_duration", "entrance_wordmark", "handover", "greeter", "limine.branding", "limine.resolution", "limine.wallpaper", "limine.wordmark", "ready_timeout", "min_layers"], summary = "boot setting"}]
+
+[[phrase]]
+say = ["let my deck choose the entrance", "use the deck entrance"]
+run = "boot unset entrance"
+theme = "screens"
 
 [[command]]
 path = "boot spin"
@@ -319,7 +337,7 @@ theme = "screens"
 
 [[phrase]]
 say = ["turn the boot splash off"]
-run = "deck set dropin.plymouth off"
+run = "boot set splash off"
 theme = "screens"
 
 [[phrase]]

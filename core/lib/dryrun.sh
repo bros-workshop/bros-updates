@@ -47,7 +47,7 @@ if [ "${1:-}" = __inner ]; then
     ovl "$HOME" home
     echo "home $HOME" >"$jail/mounts"
     n=0
-    for d in /etc /etc/pam.d /etc/pacman.d /etc/pacman.d/hooks /etc/default /etc/sddm.conf.d /etc/plymouth /etc/systemd/system \
+    for d in /etc /etc/boot /etc/boot/hooks /etc/boot/hooks/post.d /etc/pam.d /etc/pacman.d /etc/pacman.d/hooks /etc/default /etc/sddm.conf.d /etc/plymouth /etc/systemd/system \
         /etc/systemd/user /etc/udev/rules.d /etc/modprobe.d /etc/mkinitcpio.conf.d /etc/environment.d /etc/xdg \
         /usr/local /usr/local/bin /usr/local/lib /usr/local/share /usr/share /usr/share/plymouth /usr/share/plymouth/themes \
         /usr/share/sddm /usr/share/sddm/themes /usr/share/wayland-sessions /usr/share/icons /usr/share/fonts \

@@ -1,0 +1,246 @@
+# What Bruddy says out loud in Show Me Around. The captions (../data/house.toml) are written to be read; these are
+# written to be heard by someone looking at the picture. tools/voice.py records them, one .opus per [[line]] here.
+#
+# The recordings are the same for everyone, so a line never speaks a value that can differ: a shortcut somebody can
+# change, a count, a Deck's name. `usual` names the shortcuts a line does speak; it only plays for a person who still
+# has the ones BrOS ships. The first line for a beat and part that fits is the one that plays, so put it above the
+# one that only points at the screen.
+#
+# id     the recording's file name
+# beat   the beat it belongs to ("" = any)
+# part   room (a card or a room) · turn (asking) · done (after it) · miss (the wrong key) · help (nobody pressed) ·
+#        watch (the tour playing by itself, with no turns)
+# words  what he says. `say` is the same line spelled for the voice, when it needs help with a word.
+# A period separates takes. Put | after it for a longer beat before the next sentence.
+# nofact = "spaces"   only for somebody with a single workspace open
+# The opening says his name, so a new name means recording it again (the unit tests notice).
+voice = "michael"
+
+[[line]]
+id = "intro"
+beat = "intro"
+part = "room"
+words = "Hey. I'm Bruddy. I live here, so I'll show you where things are. The panels are only practice copies, so press whatever you like. And if you've had enough, Escape gets you out."
+
+[[line]]
+id = "kickflip"
+beat = "kickflip"
+part = "room"
+words = "This is Kickflip. Your desktop has more than one side, and every side has its own windows. So the game can go on one, and the rest of your life can go on another."
+
+[[line]]
+id = "kick_go_usual"
+beat = "kick_go"
+part = "turn"
+usual = ["next"]
+words = "Go ahead, turn it. | Hold Super. | That's the Windows key. | Add Control, and press the right arrow. | Or sit tight, and I'll do it."
+
+[[line]]
+id = "kick_go"
+beat = "kick_go"
+part = "turn"
+words = "Go ahead, turn it. The shortcut's on your screen. | Or sit tight, and I'll do it."
+
+[[line]]
+id = "kick_go_done"
+beat = "kick_go"
+part = "done"
+words = "There it goes. | Different side, same house."
+
+[[line]]
+id = "kick_back_usual"
+beat = "kick_back"
+part = "turn"
+usual = ["next", "previous"]
+words = "Now turn it back. Same thing, with the left arrow."
+
+[[line]]
+id = "kick_back"
+beat = "kick_back"
+part = "turn"
+words = "Now turn it back. That shortcut's on your screen, too."
+
+[[line]]
+id = "kick_back_done"
+beat = "kick_back"
+part = "done"
+words = "And we're home. On a touchpad, three fingers side-to-side does the same thing."
+
+[[line]]
+id = "kick_one"
+beat = "kick_one"
+part = "room"
+words = "This is Kickflip. Your desktop can have more than one side, and every side gets its own windows. You've only got one going right now, so there's nowhere to turn. It'll keep."
+
+[[line]]
+id = "studio_open_first"
+beat = "studio_open"
+part = "turn"
+usual = ["studio"]
+nofact = "spaces"
+words = "Next room is Studio. It's where the look lives. | Hold Super. | That's the Windows key. | Then press S. | Or sit tight, and I'll do it."
+
+[[line]]
+id = "studio_open_usual"
+beat = "studio_open"
+part = "turn"
+usual = ["studio"]
+words = "Next room is Studio. It's where the look lives. Hold Super, and press S."
+
+[[line]]
+id = "studio_open"
+beat = "studio_open"
+part = "turn"
+words = "Next room is Studio. It's where the look lives. What to press is on your screen."
+
+[[line]]
+id = "studio_open_watch"
+beat = "studio_open"
+part = "watch"
+words = "Next room is Studio. It's where the look lives."
+
+[[line]]
+id = "studio_open_done"
+beat = "studio_open"
+part = "done"
+words = "Wallpaper, pointers, what a window does when you close it. If you can see it, you can probably change it."
+
+[[line]]
+id = "studio_try"
+beat = "studio_try"
+part = "turn"
+words = "These are Decks. A Deck is a whole look, all at once. Press up and down to try some on. I change too. Then Enter, when you're done looking."
+# In isolation Parakeet adds a past tense. Check this one in context after packing.
+heard = { "4" = "I changed too." }
+
+[[line]]
+id = "studio_try_done"
+beat = "studio_try"
+part = "done"
+words = "Okay, back to yours. In the real Studio, a Deck is only a preview until you press Keep. So look as long as you like."
+
+[[line]]
+id = "toggles_open_usual"
+beat = "toggles_open"
+part = "turn"
+usual = ["toggles"]
+words = "Across the hall is Toggles. Hold Super, and press T."
+
+[[line]]
+id = "toggles_open"
+beat = "toggles_open"
+part = "turn"
+words = "Across the hall is Toggles. What to press is on your screen."
+
+[[line]]
+id = "toggles_open_watch"
+beat = "toggles_open"
+part = "watch"
+words = "Across the hall is Toggles."
+
+[[line]]
+id = "toggles_open_done"
+beat = "toggles_open"
+part = "done"
+words = "So, Studio is how it looks, and Toggles is how it runs. If you forget which room something's in, they both have a search box."
+
+[[line]]
+id = "headset"
+beat = "headset"
+part = "room"
+words = "Huh. Somebody plugged in a headset, and the sound's still coming out of the speakers. It's only pretend. Let's fix it anyway."
+
+[[line]]
+id = "hardware_open_usual"
+beat = "hardware_open"
+part = "turn"
+usual = ["hardware"]
+words = "Whatever you plug in shows up in Hardware. Hold Super and Shift, and press H."
+
+[[line]]
+id = "hardware_open"
+beat = "hardware_open"
+part = "turn"
+words = "Whatever you plug in shows up in Hardware. What to press is on your screen."
+
+[[line]]
+id = "hardware_open_watch"
+beat = "hardware_open"
+part = "watch"
+words = "Whatever you plug in shows up in Hardware."
+
+[[line]]
+id = "hardware_pick"
+beat = "hardware_pick"
+part = "turn"
+words = "The headset's in that list. Press up or down until you're on it, then Enter."
+
+[[line]]
+id = "output_move"
+beat = "output_move"
+part = "turn"
+words = "And this is the Mixer. Same keys. Pick the headset, and press Enter."
+
+[[line]]
+id = "output_move_done"
+beat = "output_move"
+part = "done"
+words = "Much better. | When you need it for real, it's the same trip. Hardware, your headset, Mixer."
+
+[[line]]
+id = "keys"
+beat = "keys"
+part = "room"
+words = "Here's how to guess a shortcut. Super is for the system. Alt is for your apps. That's pretty much the whole trick."
+
+[[line]]
+id = "keys_files"
+beat = "keys_files"
+part = "turn"
+words = "So, open Files. Files is an app. You already know which key to hold, and the other one's on your screen."
+
+[[line]]
+id = "keys_files_miss"
+beat = "keys_files"
+part = "miss"
+words = "Close. Super is for the system, and Files is an app."
+
+[[line]]
+id = "keys_files_done_usual"
+beat = "keys_files"
+part = "done"
+usual = ["overlay"]
+words = "That's the one. And if you forget all of this, Super and question mark will show you every shortcut there is. You can change any of them."
+
+[[line]]
+id = "keys_files_done"
+beat = "keys_files"
+part = "done"
+words = "That's the one. And if you forget all of this, there's a shortcut that shows you the rest. It's on your screen. You can change any of them."
+
+[[line]]
+id = "keys_own"
+beat = "keys_own"
+part = "room"
+words = "Your shortcuts aren't the usual ones. Somebody had opinions. I'll leave them be."
+
+[[line]]
+id = "help_1"
+part = "help"
+words = "I've got this one."
+
+[[line]]
+id = "help_2"
+part = "help"
+words = "No rush. I'll get it."
+
+[[line]]
+id = "help_3"
+part = "help"
+words = "Here, like this."
+
+[[line]]
+id = "end"
+beat = "end"
+part = "room"
+words = "And that's the house. | You know where to find everything now. | If you want to go around again, just say, bro, show me around. | I'll be here."

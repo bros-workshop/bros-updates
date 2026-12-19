@@ -205,6 +205,8 @@ namespace {
         g_listeners.emplace_back(ev.workspace.active.listen(KICK));
         g_listeners.emplace_back(ev.workspace.specialActive.listen(KICK));
 
+        // Runtime settings can change without a reload or a rotating border.
+        g_listeners.emplace_back(ev.config.props_refreshed.listen(KICK));
         g_listeners.emplace_back(ev.config.reloaded.listen([] {
             guarded("config reloaded", [] {
                 PreBlur::reset();

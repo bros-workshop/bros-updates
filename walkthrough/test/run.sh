@@ -3,7 +3,7 @@
 # Walk Through offline tests (~20 s): unit tests, bro tutorial check, the text version, lingo's check and the
 # tutorial's sentences, Studio's audit, the hooks (install -> uninstall leaves HOME byte-identical), shellcheck.
 # Everything runs in a throwaway HOME from env -i, with HYPRBRO_NO_LIVE=1. The real thing on screen:
-# test/nested.sh (a hidden nested Hyprland).
+# test/nested.sh (a hidden nested Hyprland) and, for the house tour, test/house.sh.
 set -uo pipefail
 # The whole script is one block: bash reads all of it before running any, so an edit while it runs can't
 # make bash run half a command (2026-12-04: a mid-run edit ran the tutorial outside its sandbox).
@@ -27,6 +27,8 @@ out=$("${SBX[@]}" python3 -I "$here/test_unit.py" 2>&1) && ok "unit tests ($(ech
 out=$("${SBX[@]}" "$comp/bin/bro-tutorial" check 2>&1) && ok "bro tutorial check" || { no "bro tutorial check"; echo "$out"; }
 out=$("${SBX[@]}" "$comp/bin/bro-tutorial" --text 2>&1)
 echo "$out" | grep -q "How we fix things" && echo "$out" | grep -q "reads only" && ok "the text version ($(echo "$out" | wc -l) lines)" || no "text version"
+out=$("${SBX[@]}" "$comp/bin/bro-tutorial" --text house 2>&1)
+echo "$out" | grep -q "Alt is for apps" && ! echo "$out" | grep -q "Your turn" && ok "the house tour as text" || no "the house tour as text"
 out=$("${SBX[@]}" "$comp/bin/bro-tutorial" files 2>&1)
 echo "$out" | grep -q "no desktop here, so here's the text version" && ok "no desktop: bro tutorial falls back to text by itself" || { no "no-desktop fallback"; echo "$out" | head -3; }
 "${SBX[@]}" HYPRBRO_WALK_ACT_SHOTS=root WAYLAND_DISPLAY=wayland-x HYPRLAND_INSTANCE_SIGNATURE=x HYPRBRO_NO_LIVE=0 \
@@ -34,6 +36,8 @@ echo "$out" | grep -q "no desktop here, so here's the text version" && ok "no de
 "${SBX[@]}" "$comp/bin/bro-tutorial" set pace relaxed >/dev/null && [ "$("${SBX[@]}" "$comp/bin/bro-tutorial" get pace)" = '"relaxed"' ] \
     && "${SBX[@]}" "$comp/bin/bro-tutorial" set turns '"false"' >/dev/null 2>&1; "${SBX[@]}" "$comp/bin/bro-tutorial" set turns false >/dev/null
 [ "$("${SBX[@]}" "$comp/bin/bro-tutorial" get turns)" = false ] && ok "set / get (Studio's store: JSON in, JSON out)" || no "set/get"
+"${SBX[@]}" "$comp/bin/bro-tutorial" set voice off >/dev/null; [ "$("${SBX[@]}" "$comp/bin/bro-tutorial" get voice)" = false ] && ok "the house tour's voice is one saved choice" || no "set voice"
+"${SBX[@]}" "$comp/bin/bro-tutorial" set voice loud >/dev/null 2>&1 && no "a bad voice choice was accepted" || ok "a bad voice choice is refused"
 "${SBX[@]}" "$comp/bin/bro-tutorial" set pace ludicrous >/dev/null 2>&1 && no "a bad pace was accepted" || ok "a bad pace is refused"
 "${SBX[@]}" "$comp/bin/bro-tutorial" unset >/dev/null; [ "$("${SBX[@]}" "$comp/bin/bro-tutorial" get pace)" = '"normal"' ] && ok "unset" || no "unset"
 
@@ -45,6 +49,8 @@ while IFS='|' read -r say want; do
     got=$("${SBX[@]}" "$repo/lingo/bin/bro-say" --dry-run $say 2>&1 | head -1)
     [ "$got" = "$want" ] && ok "\"bro $say\" -> $want" || no "\"bro $say\" -> $got (want $want)"
 done <<'S'
+show me around|bro tutorial house
+give me a house tour|bro tutorial house
 where is everything|bro tutorial files
 explain linux terminal commands|bro tutorial terminal
 explain terminal commands|bro tutorial terminal
@@ -54,6 +60,8 @@ show me the folders|bro tutorial files
 what were those commands|bro tutorial fixing
 make the tutorial slower|bro set tutorial relaxed
 skip my turns in the tutorial|bro set tutorial turns off
+turn the tour voice off|bro set tutorial voice off
+turn the tour voice on|bro set tutorial voice on
 stop the tutorial|bro tutorial stop
 S
 out=$("${SBX[@]}" "$repo/bin/bro" where is everything 2>&1 | head -8)
@@ -80,7 +88,7 @@ out=$("${SBX[@]}" "$comp/hooks/doctor" 2>&1); rc=$?
 [ $rc -le 1 ] && ok "doctor: $out" || no "doctor ($rc): $out"
 
 if command -v shellcheck >/dev/null; then
-    shellcheck -x -S warning -e SC1091 "$comp"/hooks/* "$here/nested.sh" "$here/run.sh" >"$T/sc" 2>&1 && ok "shellcheck" || { no "shellcheck"; head -20 "$T/sc"; }
+    shellcheck -x -S warning -e SC1091 "$comp"/hooks/* "$here/nested.sh" "$here/house.sh" "$here/run.sh" >"$T/sc" 2>&1 && ok "shellcheck" || { no "shellcheck"; head -20 "$T/sc"; }
 fi
 for f in "$comp"/lib/walkthrough/*.py; do python3 -m py_compile "$f" 2>/dev/null || no "py_compile $f"; done
 echo "walkthrough: $pass passed, $fail failed"

@@ -13,6 +13,46 @@ end
 local function near(a, b, tol) return a ~= nil and b ~= nil and math.abs(a - b) <= tol end
 local function fmt(x) return x == nil and "nil" or string.format("%.2f", x) end
 
+for _, status in ipairs({"suspended", "suspending", "resuming", "error", "", "active", "unsupported"}) do
+  local reads = 0
+  local function read(path)
+    if path == "power/runtime_status" then return status ~= "" and status .. "\n" or nil end
+    reads = reads + 1
+    return "42\n"
+  end
+  local v = C.gpuCounter(read, "power/runtime_status", "gpu_busy_percent")
+  local awake = status == "active" or status == "unsupported"
+  check("GPU driver reads for " .. status, reads == (awake and 1 or 0) and v == (awake and 42 or nil))
+end
+
+local battery = dofile(here .. "/../plugin/lib/battery.luau")
+for _, count in ipairs({10, 12, 20, 44}) do
+  local previous = 0
+  for percent = 0, 100 do
+    local level = battery.steps(percent, count)
+    assert(level >= previous and level <= count)
+    assert((level == 0) == (percent == 0))
+    assert((level == count) == (percent == 100))
+    previous = level
+  end
+end
+check("five hearts at 55%", battery.steps(55, 20) == 11)
+check("three hearts at 55%", battery.steps(55, 12) == 7)
+check("low charge", battery.marker("Discharging", 10) == "low")
+check("charging even when low", battery.marker("Charging", 10) == "charge")
+check("charge limit", battery.marker("Not charging", 80) == "plug")
+check("full at charge limit", battery.marker("Not charging", 99) == "" and C.batteryFull("Not charging", 99))
+check("over 99%", battery.steps(101, 20) == 20 and battery.marker("Charging", 100) == "")
+check("unknown rate", C.batteryMinutes("Discharging", 400, 900, nil) == nil)
+for scale120 = 60, 480 do
+  for _, bar in ipairs({0.86, 1, 1.1, 1.2, 1.5}) do
+    local scale = scale120 / 120 * bar
+    local step, pixels = battery.grid(scale, 1.35, 1.6)
+    assert(near(step * scale, pixels, 1e-6) and pixels == math.floor(pixels))
+    assert(pixels == 1 or step <= 1.600001)
+  end
+end
+
 -- Energy in microjoules, timestamps in milliseconds, nominal draw 15 W.
 local wrap = 300000000000
 local rec = {}

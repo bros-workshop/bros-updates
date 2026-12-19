@@ -38,6 +38,8 @@ enum {
     SH_TRI = 7,      // equilateral triangle pointing +x, size hx
     SH_DIAMOND = 8,  // rhombus hx, hy
     SH_OCT = 9,      // regular octagon, inradius hx
+    SH_OVAL = 10,    // radii hx, hy, optional top lid at p1 in normalized units
+    SH_TUBE = 11,    // rounded limb with cylindrical lighting
 };
 enum {             // flags (bit field, stored as type + 16*flags)
     SF_CONIC = 1,    // edge color = deck rainbow by angle (+ extra[0] phase)
@@ -76,6 +78,7 @@ typedef struct {
     float close;                               // CRT switch-off progress 0..1 (0 = none)
     float dim;                                 // 0..1 darken scene (pause overlays)
     float desat;                               // 0..1
+    float edge_fade;                           // px, fade moving cards into the backdrop
 } Post;
 
 typedef struct Gfx Gfx;
@@ -92,6 +95,11 @@ double gfx_time(Gfx *g);
 
 void gfx_push(Gfx *g, const Shape *s);
 void gfx_flush(Gfx *g);
+void gfx_set_pet_style(Gfx *g, int style);
+int gfx_pet_style(Gfx *g);
+enum { PET_FULL, PET_BACK, PET_FRONT };
+void gfx_pet_head(Gfx *g, float x, float y, float radius, float facing, bool calm, int plane,
+                  const float pose[22][4]);
 void gfx_clip(Gfx *g, float x, float y, float w, float h);   // scissor (pixels, top-left origin); w<=0 = off
 void gfx_outer_clip(Gfx *g, float x, float y, float w, float h); // a clip every gfx_clip stays inside
 
@@ -116,10 +124,11 @@ float gfx_text_w(Gfx *g, int font, float px, const char *s, float track);
 void gfx_layer_begin(Gfx *g, int w, int h);
 void gfx_layer_end(Gfx *g);
 // draw the layer as a card rotated about its vertical axis (angle radians), centered at cx,cy, size w,h.
-void gfx_layer_draw(Gfx *g, float cx, float cy, float w, float h, float angle, float alpha);
+void gfx_layer_draw(Gfx *g, float cx, float cy, float w, float h, float angle, float alpha, float cut);
 
 // bloom + composite + CRT to the window; afterwards draws go straight to the window (HUD layer).
 void gfx_finish(Gfx *g, const Post *post);
+void gfx_handheld(Gfx *g, const uint32_t *pixels, int w, int h, int stride, Post post);
 // icon mode: begin a transparent scene; save it (with alpha) as PNG
 void gfx_begin_icon(Gfx *g, int w, int h, float density);
 bool gfx_save_scene_png(Gfx *g, const char *path);

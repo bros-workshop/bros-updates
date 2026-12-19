@@ -5,12 +5,29 @@ T_NAME=daily
 . "$(dirname "$0")/lib.sh"
 set -euo pipefail
 t_world daily
+python3 -IB - "$R/core/lib" <<'PYTEST'
+import sys
+sys.path.insert(0, sys.argv[1])
+from root_guard import persistent_root
+def allowed(fs, subvol, mode="rw"):
+    return persistent_root(f"1 0 0:1 {subvol} / {mode} - {fs} root rw", "0 0 4294967295")
+assert allowed("btrfs", "/@")
+assert allowed("ext4", "/")
+assert not allowed("overlay", "/")
+assert not allowed("btrfs", "/@/.snapshots/61/snapshot")
+assert not allowed("btrfs", "/@", "ro")
+PYTEST
 lib="$HOME/.local/lib/hyprbro"
 state="$XDG_STATE_HOME/hyprbro/workbench"
 receipt="$state/verified.json"
 t_fake_component alpha 10 noreg
 cat >"$W/stubs/pacman" <<'STUB'
 #!/usr/bin/env bash
+if [[ $1 == -T && " $* " == *" ipp-usb "* ]]; then
+    echo ipp-usb
+    if [[ ${MISSING_DESKTOP:-0} == 1 ]]; then echo gtk4; fi
+    exit 127
+fi
 if [[ "$*" == '-Q hyprland' ]]; then echo 'hyprland 0.57.2-1'; fi
 STUB
 # The compositor is read through core/lib/roles.py from a fixture pacman database, not through pacman.
@@ -83,7 +100,13 @@ testguard_check.guard()
 print("guarded studio")
 DAILY_STUDIO
 chmod +x "$R/tools/testguard" "$R/alpha/bin/bro-lingo"
-g add alpha/hooks/install alpha/bin/bro-lingo core/test/run.sh studio/test/test_model.py tools
+for component in bigbro pad; do
+    t_fake_component "$component" 60 noreg
+    rm "$R/$component/hooks/install-root"
+done
+mkdir -p "$XDG_STATE_HOME/hyprbro/removed"
+touch "$XDG_STATE_HOME/hyprbro/removed/pad"
+g add bigbro pad alpha/hooks/install alpha/bin/bro-lingo core/test/run.sh studio/test/test_model.py tools
 g commit -qm candidate
 candidate=$(g rev-parse HEAD)
 check_not 'an unchecked commit cannot be applied' d promote
@@ -112,6 +135,8 @@ check 'unsafe checks leave no running receipt' test ! -e "$receipt"
 unlink "$checks/check.log"
 rmdir "$checks" "$W/task"
 d check --force "$candidate" >"$W/check.log" 2>&1 || { cat "$W/check.log" "$checks/check.log"; exit 1; }
+check 'daily reports a missing feature package' contains "$W/check.log" 'ipp-usb'
+check 'daily offers the new component' contains "$W/check.log" 'New desktop components: bigbro$'
 check 'daily recreates the task and scratch privately' test "$(stat -c %a "$W/task" "$checks" | paste -sd,)" = 700,700
 check 'fresh guarded check sees the exact candidate and parent' contains "$checks/check.log" "checked $candidate after $base"
 check_not 'daily never reuses the outer sandbox as its test home' contains "$checks/check.log" " in $HYPRBRO_TEST_SANDBOX$"
@@ -174,7 +199,11 @@ PY
 check 'desktop offer is silent without an action, and approval selects only the verified commit' verify_offer
 printf 'uncommitted user work\n' >"$R/notes.txt"
 cp "$R/notes.txt" "$W/expected"
+MISSING_DESKTOP=1 check_not 'a missing desktop dependency still blocks promotion' d promote
 d promote >"$W/promote.log" 2>&1 || { cat "$W/promote.log"; exit 1; }
+check 'the new component is installed' test -f "$XDG_STATE_HOME/hyprbro/installed/bigbro"
+check 'a removed component stays off' test ! -e "$XDG_STATE_HOME/hyprbro/installed/pad"
+check 'a previously skipped component stays off' test ! -e "$XDG_STATE_HOME/hyprbro/installed/fluid"
 check 'published candidate owner hook applied' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^verified$'
 check 'managed checkout advances to the verified commit' test "$(git -C "$state/checkout" rev-parse HEAD)" = "$candidate"
 check 'workbench branch stays on master' test "$(g symbolic-ref --short HEAD)" = master
@@ -216,6 +245,7 @@ check 'refused undo leaves the recorded desktop intact' cmp "$updates" "$W/after
 check 'refused undo leaves the running desktop intact' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^verified$'
 d undo --to "$base" >"$W/undo.log" 2>&1 || { cat "$W/undo.log"; exit 1; }
 check_not 'undo cannot consume another desktop after the explicit return' d undo --to "$base"
+check 'undo removes the new component' test ! -e "$XDG_STATE_HOME/hyprbro/installed/bigbro"
 check 'undo reinstalls the baseline settings' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^baseline$'
 check 'undo returns the managed checkout to the baseline' test "$(git -C "$state/checkout" rev-parse HEAD)" = "$base"
 check_not 'private promotions and undo never call sudo' contains "$CALLS" 'unexpected sudo'

@@ -4,8 +4,8 @@
 # and was disabled when I tried to click 'decks'" / "clicking 'yours' disabled the plugin"). Needs a running test bed
 # (test/testbed.sh start); touches only the bed's sandbox HOME and the bed's own processes.
 #
-# 1. a 5x catalog: every page installed in the bed (Top Shelf's + the machine's pages copied in by scroll-test.sh, or
-#    copied here) four more times under new ids, each copy with its sections' options doubled (~10x the options);
+# 1. a 5x catalog: copy the test bed's own pages four more times under new ids, doubling each section's
+#    options in each copy (~10x the options);
 # 2. CPU stress: the test Noctalia (all its threads) pinned to one CPU that two busy loops also run on (it gets about
 #    a third of a core; only that core of the shared machine is loaded);
 # 3. open Customize and click every top-level page tab in order (Decks first), every section tab of each page, the
@@ -30,15 +30,25 @@ while [ $# -gt 0 ]; do case "$1" in
 PDIR="$SB/.local/share/hyprbro/customize"
 mkdir -p "$PDIR"
 cp -f "$HERE/fixtures/customize-tall.json" "$PDIR/zz-tall.json"
-for f in bouncer lingo longboard wallpapers; do
-    [ -f "$HOME/.local/share/hyprbro/customize/$f.json" ] && cp -f "$HOME/.local/share/hyprbro/customize/$f.json" "$PDIR/$f.json"
-done
-rm -f "$PDIR"/x[2-5]-*.json
-if [ "$INFLATE" = 1 ]; then
-    python3 -I - "$TS_ROOT/plugin/assets/customize" "$PDIR" <<'EOF'
-import copy, json, os, sys
-assets, pdir = sys.argv[1], sys.argv[2]
-pages = {}
+python3 -I - "$TS_ROOT/plugin/assets/customize" "$PDIR" "$INFLATE" <<'EOF' || exit 2
+import copy, hashlib, json, os, re, sys
+from pathlib import Path
+assets, pdir, inflate = sys.argv[1:]
+# Remove only unchanged copies this test created. Never clear a filename pattern.
+ledger = Path(pdir) / ".stress-copies"
+if ledger.is_symlink():
+    sys.exit("unexpected symlink for Customize stress record")
+if ledger.exists():
+    for name, digest in json.loads(ledger.read_text()).items():
+        if not re.fullmatch(r"x[2-5]-[A-Za-z0-9._-]+[.]json", name):
+            sys.exit("invalid Customize stress record")
+        f = Path(pdir, name)
+        if not f.is_symlink() and f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == digest:
+            f.unlink()
+    ledger.unlink()
+if inflate != "1":
+    sys.exit()
+pages, copies = {}, {}
 for d in (assets, pdir):
     for n in sorted(os.listdir(d)):
         if n.endswith(".json") and not n.startswith("x"):
@@ -46,7 +56,7 @@ for d in (assets, pdir):
                 p = json.load(open(os.path.join(d, n)))
             except ValueError:
                 continue
-            if p.get("contract") == 1:
+            if p.get("contract") in (1, 2):
                 pages[p["id"]] = p
 for k in range(2, 6):
     for pid, p in pages.items():
@@ -63,25 +73,38 @@ for k in range(2, 6):
             s["options"] = opts + extra
         # the copies never write anything: setters are a no-op
         q["store"] = dict(q["store"], set=["true"], unset=["true"])
-        json.dump(q, open(os.path.join(pdir, f"x{k}-{pid}.json"), "w"))
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", pid):
+            sys.exit("invalid Customize test page id")
+        f = Path(pdir, f"x{k}-{pid}.json")
+        data = json.dumps(q).encode()
+        with f.open("xb") as out:
+            out.write(data)
+        copies[f.name] = hashlib.sha256(data).hexdigest()
+        ledger.write_text(json.dumps(copies))
 print(f"inflated: {len(pages)} pages x 5")
 EOF
-fi
 
+# The current test bed execs its own shell and records PID and start time.
+# Never search other sessions' environments, including in --no-stress mode.
 busy=()
+NP="${TB_NPID:-}" ORIGINAL_CPU=""
+own_shell() {
+    local start
+    [[ "$NP" =~ ^[1-9][0-9]*$ ]] || return 1
+    start=$(sed 's/^.*) //' "/proc/$NP/stat" 2>/dev/null | awk '$1 != "Z" {print $20}')
+    [[ -n "$start" && " ${TB_TAGS:-} " == *" $NP:$start "* && $(cat "/proc/$NP/comm") == noctalia ]]
+}
 cleanup() {
     for p in "${busy[@]}"; do kill "$p" 2>/dev/null; done
-    [ -n "${NP:-}" ] && taskset -a -p -c "0-$(($(nproc) - 1))" "$NP" >/dev/null 2>&1
+    if [[ -n "$ORIGINAL_CPU" ]] && own_shell; then
+        taskset -a -p -c "$ORIGINAL_CPU" "$NP" >/dev/null 2>&1
+    fi
 }
 trap cleanup EXIT
-# the test Noctalia itself (TB_NPID is its launcher): comm "noctalia" with the sandbox HOME
-NP=""
-for p in /proc/[0-9]*; do
-    [ "$(cat "$p/comm" 2>/dev/null)" = noctalia ] || continue
-    tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -qx "HOME=$SB" && NP=${p#/proc/}
-done
 if [ "$STRESS" = 1 ]; then
-    [ -n "$NP" ] || { echo "no test Noctalia found"; exit 2; }
+    own_shell || { echo "no test Noctalia found"; exit 2; }
+    ORIGINAL_CPU=$(awk '/^Cpus_allowed_list:/ {print $2}' "/proc/$NP/status")
+    [[ -n "$ORIGINAL_CPU" ]] || exit 2
     taskset -a -p -c "$CPU" "$NP" >/dev/null || { echo "could not pin the test Noctalia"; exit 2; }
     for _ in 1 2; do taskset -c "$CPU" nice -n 10 sh -c 'while :; do :; done' & busy+=($!); done
     echo "stress: test Noctalia (pid $NP, all threads) pinned to CPU $CPU with two busy loops"

@@ -1,0 +1,118 @@
+{
+ "name": "chuckle",
+ "_doc": "A small chuckle to show he is joking: the eyes pass through a half-lid into closed arcs, the head bobs up twice (a bigger first beat, quick up and softer down) with a little shoulder roll that reads in profile, then back out through a half-lid. Overlay; returns to the pose he was in.",
+ "base": "quarter",
+ "stage": "host",
+ "duration": 0.95,
+ "overlay": {
+  "in": 0.08,
+  "out": 0.2
+ },
+ "strip": [
+  0.0,
+  0.07,
+  0.14,
+  0.24,
+  0.36,
+  0.46,
+  0.64,
+  0.95
+ ],
+ "keys": [
+  {
+   "t": 0.0,
+   "ease": "inout",
+   "set": {
+    "eyes": "half",
+    "lid": 0.3,
+    "shoulder_lift": 0.0,
+    "head_tuck": 0.0,
+    "squash": 1.0,
+    "spine": 0.0
+   }
+  },
+  {
+   "t": 0.07,
+   "ease": "inout",
+   "set": {
+    "eyes": "happy",
+    "lid": 0.0
+   }
+  },
+  {
+   "t": 0.1,
+   "ease": "out",
+   "set": {
+    "shoulder_lift": 0.0,
+    "head_tuck": 0.0,
+    "spine": 0.0
+   }
+  },
+  {
+   "t": 0.16,
+   "ease": "inout",
+   "set": {
+    "shoulder_lift": 2.8,
+    "head_tuck": -4.0,
+    "squash": 1.03,
+    "spine": -4.0
+   }
+  },
+  {
+   "t": 0.3,
+   "ease": "out",
+   "set": {
+    "shoulder_lift": 0.3,
+    "head_tuck": 0.2,
+    "squash": 0.995,
+    "spine": 1.5
+   }
+  },
+  {
+   "t": 0.38,
+   "ease": "inout",
+   "set": {
+    "shoulder_lift": 2.0,
+    "head_tuck": -2.7,
+    "squash": 1.02,
+    "spine": -2.5
+   }
+  },
+  {
+   "t": 0.54,
+   "ease": "out",
+   "set": {
+    "shoulder_lift": 0.0,
+    "head_tuck": 0.0,
+    "squash": 1.0,
+    "spine": 0.0
+   }
+  },
+  {
+   "t": 0.66,
+   "ease": "inout",
+   "set": {
+    "eyes": "half",
+    "lid": 0.25
+   }
+  },
+  {
+   "t": 0.95,
+   "ease": "inout",
+   "set": {
+    "eyes": "half",
+    "lid": 0.25
+   }
+  }
+ ],
+ "markers": [
+  {
+   "t": 0.16,
+   "name": "chuckle"
+  },
+  {
+   "t": 0.38,
+   "name": "chuckle_2"
+  }
+ ]
+}
