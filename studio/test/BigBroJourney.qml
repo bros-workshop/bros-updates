@@ -11,6 +11,7 @@ Item {
     readonly property string waitKey: "bigbro.voice"
     readonly property string wake: "bigbro.hey_bro"
     readonly property string copies: "copies.check_every_file"
+    readonly property string phrase: "bigbro.wake_phrase"
     property int step: -2
     property int ticks: 0
     property bool saving: false
@@ -158,6 +159,31 @@ Item {
                 if (page.stage.ref!=="desk" || !page.stage.tool) return fail("Desk preview")
                 return shot("desk")
             case 44:
+                page.reveal(phrase,true)
+                return next()
+            case 45:
+            case 48: {
+                const entry=find(page.cell(phrase),item=>item.placeholderText!==undefined && item.selectByMouse!==undefined)
+                if (!entry) return fail("Missing wake phrase entry")
+                entry.text=step===45 ? "thank you" : "hey computer"
+                return click(find(page.cell(phrase),item=>item.text==="Save" && !!item.clicked))
+            }
+            case 46:
+                if (!page.problem(phrase)) return
+                if (!page.problem(phrase).includes("everyday talk")) return fail("Refusal reason")
+                if (page.fields[phrase].current!=="Hey Bro") return fail("Refused phrase saved")
+                return next()
+            case 47: return shot("wake-phrase-refused")
+            case 49:
+                if (page.fields[phrase].current!=="Hey Computer") return
+                if (page.fields[wake].label!=="Listen for “Hey Computer”") return fail("Toggle label "+page.fields[wake].label)
+                if (page.stage.phrase!=="Hey Computer" || !find(page.stage,item=>item.text==="“Hey Computer”")) return fail("Stage phrase")
+                return shot("wake-phrase")
+            case 50:
+                page.reset(phrase)
+                return next()
+            case 51:
+                if (page.fields[phrase].current!=="Hey Bro" || page.fields[wake].label!=="Listen for “Hey Bro”") return
                 console.info("BIGBRO_PASS")
                 Qt.quit()
             }

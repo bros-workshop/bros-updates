@@ -24,8 +24,9 @@ def microphone_off():
 
 
 class Gate:
-    def __init__(self, owner, changed, *, require_wake=True):
+    def __init__(self, owner, changed, *, require_wake=True, follow_phrase=False):
         self.require_wake = require_wake
+        self.follow_phrase = follow_phrase
         self.owner = owner
         self.changed = changed
         self.watchers = []
@@ -33,6 +34,7 @@ class Gate:
         self.buffer = bytearray()
         self.source = self.pid = None
         self.graph = self.watch = None
+        self.phrase = voice_setting.phrase()
 
     def start(self):
         for path in (STATE / "send-desktop.json", STATE / "mixer/microphone-off", voice_setting.path()):
@@ -97,8 +99,10 @@ class Gate:
 
     def refresh(self):
         candidate = self.permitted()
-        if candidate != self.source:
-            self.source = candidate
+        # A new wake phrase restarts the detector, which reads it at startup.
+        phrase = voice_setting.phrase() if self.follow_phrase else self.phrase
+        if candidate != self.source or phrase != self.phrase:
+            self.source, self.phrase = candidate, phrase
             self.changed(candidate)
 
     def allowed(self):
@@ -166,7 +170,7 @@ class Listener(talk.Talk):
         super().__init__(lambda **event: None)
         self.token = None
         self.quit = quit_loop
-        self.gate = Gate(self, self.change)
+        self.gate = Gate(self, self.change, follow_phrase=True)
         self.dashboard = None
         self.detector = None
         self.generation = 0

@@ -1,2 +1,0 @@
-type = "small"
-text = "BrOS can move its update address and keeps any address you chose. To choose one, say bro set the update source to https://example.org/bros.git."

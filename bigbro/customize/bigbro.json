@@ -9,12 +9,12 @@
     "max_stage_height": 344,
     "poster": "bigbro/customize/crystal.png",
     "groups": [
-      {"title": "Saved voice settings", "controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro"]},
+      {"title": "Saved voice settings", "controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro", "bigbro.wake_phrase"]},
       {"title": "Copy checks", "controls": ["copies.check_every_file"]},
       {"title": "Things Big Bro can do", "controls": ["backup", "movein", ["backlight", "desk"]]}
     ]
   },
-  "main_controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro", "copies.check_every_file"],
+  "main_controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro", "bigbro.wake_phrase", "copies.check_every_file"],
   "main_actions": true,
   "store": {"get": ["bro", "bigbro", "get"], "local": "~/.config/hyprbro/bigbro.json", "local_overrides": true},
   "reset": ["bro", "bigbro", "unset"],
@@ -54,15 +54,31 @@
           "key": "bigbro.hey_bro",
           "read_key": "hey_bro",
           "type": "toggle",
-          "label": "Listen for “Hey Bro”",
+          "label": "Listen for your wake phrase",
           "summary": {"on": "Listen on this computer", "off": "Use Super+B to talk"},
-          "aliases": ["wake word", "hands free", "microphone"],
-          "card_help": "T3 announcements wait while Big Bro listens for “Hey Bro”.",
-          "help": "While Big Bro listens for “Hey Bro”, T3 announcements wait. Turn this off to hear them. Hiding Top Shelf pauses listening. Audio stays on this computer and isn’t saved.",
+          "aliases": ["Hey Bro", "hands free", "microphone"],
+          "card_help": "T3 announcements wait while Big Bro listens for your wake phrase.",
+          "help": "While Big Bro listens for your wake phrase, T3 announcements wait. Turn this off to hear them. Hiding Top Shelf pauses listening. Audio stays on this computer and isn’t saved.",
           "default": false,
           "preview": {"image": "{root}/bigbro/customize/crystal.png"},
           "set": ["bro", "bigbro", "set", "hey_bro", "{json}"],
           "unset": ["bro", "bigbro", "unset", "hey_bro"]
+        },
+        {
+          "key": "bigbro.wake_phrase",
+          "read_key": "wake_phrase",
+          "type": "text",
+          "label": "Wake phrase",
+          "aliases": ["wake word", "custom wake word", "rename Hey Bro", "change Hey Bro"],
+          "card_help": "Say these words to wake Big Bro hands-free.",
+          "help": "Say these words to wake Big Bro hands-free. Two to five words that rarely come up in everyday talk work best, like “Hey Computer”. Your phrase stays on this computer.",
+          "default": "Hey Bro",
+          "placeholder": "Hey Bro",
+          "max_bytes": 80,
+          "try": false,
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"},
+          "set": ["bro", "bigbro", "set", "wake_phrase", "{value}"],
+          "unset": ["bro", "bigbro", "unset", "wake_phrase"]
         }
       ]
     },

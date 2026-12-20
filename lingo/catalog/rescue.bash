@@ -1273,12 +1273,11 @@ bro_unlisted_args() {
             if (( $# >= 1 )); then case "${1}" in desktop|documents|downloads|music|pictures|status|videos) ;; *) return 0 ;; esac; fi ;;
         'bigbro get'|'bigbro unset')
             (( $# > 1 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in check_every_file|hey_bro|t3_aloud|voice) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in check_every_file|hey_bro|t3_aloud|voice|wake_phrase) ;; *) return 0 ;; esac; fi ;;
         'bigbro set')
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in check_every_file|hey_bro|t3_aloud|voice) ;; *) return 0 ;; esac; fi
-            if (( $# >= 2 )); then case "${2}" in false|off|on|true) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in check_every_file|hey_bro|t3_aloud|voice|wake_phrase) ;; *) return 0 ;; esac; fi ;;
         'bigbro t3')
             (( $# < 1 )) && return 0
             (( $# > 2 )) && return 0

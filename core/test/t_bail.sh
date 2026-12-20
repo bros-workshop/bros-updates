@@ -59,6 +59,46 @@ check "live session un-benched" grep -q "^boot $HPID 1 2 $HSIG ok$" "$XDG_STATE_
 check "crash history forgotten on unbail" bash -c "! grep -q '^boot 999999' '$XDG_STATE_HOME/hyprbro/sessions'"
 t_kill_hyprland
 
+# --- 2b. unbail puts the plugins back as a login does: the hooks run as one batch with the level Send recorded,
+# a level change made while bailed reaches every component (Kickflip's cube is off at locked-in), one reload at the end
+t_world bail2b
+cat >"$W/stubs/getent" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = passwd ] && printf 'bail-fixture:x:1000:1000::%s:/usr/bin/bash\n' "$HOME"
+EOF
+chmod +x "$W/stubs/getent"
+cp -a "$REPO/send" "$R/"
+t_fake_component kick 50
+echo time=test >"$XDG_STATE_HOME/hyprbro/installed/send"
+printf '#!/usr/bin/env bash\necho "hook kick send $1" >>"$CALLS"\n' >"$R/kick/hooks/send"
+cat >"$R/kick/hooks/unbail" <<'EOF'
+#!/usr/bin/env bash
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+echo "hook kick unbail send=$HYPRBRO_SEND" >>"$CALLS"
+echo "-- kick $RANDOM" | bro_fragment 50 kick
+EOF
+st="$XDG_STATE_HOME/hyprbro"
+mkdir -p "$st/reload" && echo 0 >"$st/reload/stamp"
+send_apply() { python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from send import config, state
+state.apply({"level": sys.argv[2], "power_level": "chill", "mode": "auto", "reasons": ["test"]}, config.load()[0], by="test")' \
+    "$R/send/lib" "$1" >>"$W/send.out" 2>&1; }
+send_apply locked-in
+t_fake_hyprland
+HYPRBRO_NO_LIVE=0 "$R/bin/bro" bail >/dev/null 2>&1
+: >"$CALLS"
+send_apply chill   # the game ended while bailed
+check_not "bailed: Send ran no component hook" contains "$CALLS" "hook kick send"
+check "bailed: the level change is kept pending" contains "$st/send.json" '"unapplied": true'
+echo 0 >"$st/reload/stamp"
+HYPRBRO_NO_LIVE=0 "$R/bin/bro" unbail >"$W/unbail.out" 2>&1
+check "unbail: the level change made while bailed reached the component" contains "$CALLS" "hook kick send chill"
+check_not "unbail: nothing pending afterwards" contains "$st/send.json" unapplied
+check "unbail hooks get the level Send recorded" contains "$CALLS" "hook kick unbail send=chill"
+check "no reload in the middle of the unbail hooks (stamp: $(cat "$st/reload/stamp"))" test "$(cat "$st/reload/stamp")" = 0
+check "exactly one reload, after the hooks" test "$(grep -c "^hyprctl --instance $HSIG reload" "$CALLS")" = 1
+check_not "the batch is closed" test -e "$st/reload.pending"
+t_kill_hyprland
+
 # --- 3. from the panic key: the Lua side already wrote by=key; bro bail must keep it
 t_world bail3
 mkdir -p "$XDG_STATE_HOME/hyprbro"

@@ -4,6 +4,8 @@ from functools import cache
 from pathlib import Path
 import re
 
+import voice_setting
+
 # Only the speech path uses these spellings. Never apply them to a message body,
 # confirmation or arbitrary typed text.
 LEAD = re.compile(r"^(?:(?:hey[, ]+bro|um+|uh+|okay|ok|well|please|so|er)\b[,.! ?]*)+", re.I)
@@ -105,6 +107,12 @@ def candidates(text, known=None):
     return [phrase for score, phrase in scores[:2] if score >= scores[0][0] - .12]
 
 
+def lead(text):
+    """Drop fillers and the wake phrase from the start of a transcript."""
+    wake = r"[, ]+".join(re.escape(word) for word in voice_setting.phrase().split())
+    return re.sub(LEAD.pattern.replace("(?:hey", f"(?:{wake}|hey", 1), "", text.strip(), flags=re.I)
+
+
 def request(text, draft=None, exact=None):
     command = text.strip().rstrip(".!?").casefold()
     if command in ("scratch that", "never mind", "nevermind", "cancel"):
@@ -115,7 +123,7 @@ def request(text, draft=None, exact=None):
         return None
     if len(text) > 240 or re.search(r"[;&|$<>\n]", text):
         return dict(type="ask", text=text)
-    text = LEAD.sub("", text.strip())
+    text = lead(text)
     command = text.casefold()
     if re.match(r"^(?:bro )?(?:tell|reply)\b", command):
         # Never interpret words in the message as consent. Cancel a correction conservatively.

@@ -1,4 +1,0 @@
-type = "feature"
-heading = "Fewer background requests"
-lines = ["Recurring network checks with Arch, mirror ranking and weather start off.", "Where policies allow, Firefox disables telemetry, studies, sponsored content and new-tab weather. Safe Browsing can still update."]
-reach = "Existing policies, schedules and saved choices take priority."

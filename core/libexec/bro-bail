@@ -15,7 +15,9 @@
 #         3. stops effect services (cursor-fluid.service, hyprbro-fx-*.service) and runs every component's
 #            hooks/bail (5 s timeout each; a broken hook can't block the bail)
 # unbail: removes the marker, clears crash-guard "bench"/"bail" decisions of the running session, runs
-#         hooks/unbail, restarts the services bail stopped, `hyprctl reload`.
+#         hooks/unbail as ONE batch with the recorded Send level (60 s timeout each: Send may run every
+#         component's send hook for a level change made while bailed), restarts the services bail stopped,
+#         then ONE `hyprctl reload`. Like a login, the plugins load once, with every fragment already final.
 set -uo pipefail
 
 mode=bail
@@ -118,7 +120,8 @@ components_with() {
     done | sort -n -k1,1 -k2,2 | cut -f2
 }
 run_hooks() {
-    local d rc fails=0 split
+    local d rc fails=0 split limit=5
+    [ "$1" = unbail ] && limit=60
     if split=$(env_split); then
         say "  ! component $1 hooks skipped: not under HOME=$HOME:$split (half-sandboxed environment;"
         say "    set HOME and all XDG_* dirs consistently, or HYPRBRO_ALLOW_SPLIT_HOME=1)"
@@ -127,10 +130,10 @@ run_hooks() {
     while IFS= read -r d; do
         [ -n "$d" ] || continue
         rc=0
-        HYPRBRO_COMPONENT="${d##*/}" HYPRBRO_COMPONENT_DIR="$d" timeout -k 2 5 "$d/hooks/$1" >>"$log" 2>&1 || rc=$?
+        HYPRBRO_COMPONENT="${d##*/}" HYPRBRO_COMPONENT_DIR="$d" timeout -k 2 "$limit" "$d/hooks/$1" >>"$log" 2>&1 || rc=$?
         if [ "$rc" -ne 0 ]; then
             fails=$((fails + 1))
-            say "  ! ${d##*/}: $1 hook failed (exit $rc$([ "$rc" = 124 ] && echo ', timed out after 5 s')) — see $log"
+            say "  ! ${d##*/}: $1 hook failed (exit $rc$([ "$rc" = 124 ] && echo ", timed out after $limit s")) — see $log"
         else
             say "  ✓ ${d##*/}"
         fi
@@ -233,16 +236,37 @@ pacer_marker="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-pacer/session"
 if [[ -n $sig && -f $pacer_marker && ! -L $pacer_marker && $(<"$pacer_marker") == "skipped $sig" ]]; then
     rm -f -- "$pacer_marker"
 fi
+# The hooks run as one batch, as a login sees them: a fragment a hook rewrites only marks the reload pending
+# (core's bro_fragment). Run one by one, the first rewrite (Fit's) reloaded Hyprland in the middle of the hooks,
+# so the plugins came back before Send, Pacer and the effect services had put their parts back. They get the
+# level Send recorded, not an empty one that read as full-send.
+send_level=$(head -n1 "$state/send" 2>/dev/null)
+case "$send_level" in full-send | chill | locked-in) ;; *) send_level=full-send ;; esac
 say "Component unbail hooks:"
-run_hooks unbail
+HYPRBRO_BATCH=1 HYPRBRO_SEND="$send_level" run_hooks unbail
 if [ -s "$stopped" ] && has systemctl && [ -z "${no_live:-}" ]; then
     sort -u "$stopped" | while read -r u; do
         timeout 5 systemctl --user start "$u" 2>/dev/null && say "  ✓ started $u"
     done
 fi
 rm -f "$stopped"
+# the batch ends here: the one reload below covers every fragment the hooks wrote and every queued live eval
+pending=0
+if [ -e "$state/reload.pending" ] || [ -e "$state/reload.evals" ]; then
+    pending=1 who=""
+    while IFS= read -r c; do
+        case " $who " in *" $c "*) ;; *) who="${who:+$who }$c" ;; esac
+    done < <(cat "$state/reload.pending" 2>/dev/null)
+    rm -f "$state/reload.pending" "$state/reload.evals"
+    printf '%s reload <- unbail: %s\n' "$(date '+%F %T.%3N')" "${who:-?}" >>"$state/reload.log" 2>/dev/null || true
+fi
 if [ -n "$sig" ]; then
-    if hc reload >/dev/null 2>&1; then say "  ✓ config reloaded with every fragment"; else say "  ! hyprctl reload failed — log out and back in"; fi
+    if hc reload >/dev/null 2>&1; then say "  ✓ config reloaded with every fragment"
+    else
+        say "  ! hyprctl reload failed — log out and back in"
+        # Hyprland's own watcher on the stamp still reloads once it answers again (rewritten in place: one event)
+        [ "$pending" = 1 ] && date +%s.%N >"$state/reload/stamp" 2>/dev/null
+    fi
 fi
 logline "unbail done"
 notify "Back in it. HyprBro effects are on." 1

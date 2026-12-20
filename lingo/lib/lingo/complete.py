@@ -289,7 +289,7 @@ def _glob_token(kind, val, names) -> str | None:
         return f"({body})" + ("" if all(alts) else "#")  # an alternative made only of filler: may be empty
     if val in names:
         return "(" + "|".join(_gq(n) for n in names[val]) + ")"
-    if val in ("rest", "thing", "task", "text", "number", "color"):
+    if val in ("rest", "thing", "task", "text", "spoken", "number", "color"):
         return "?##"
     if val in ("key", "duration", "seconds"):
         return "[^ ]##( [^ ]##)#"

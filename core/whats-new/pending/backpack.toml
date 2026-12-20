@@ -1,4 +1,0 @@
-type = "feature"
-heading = "Backpack"
-lines = ["Choose files and settings to back up to USB.", "Say “bro get back a file I deleted” to pick a date. Other versions get a separate folder."]
-reach = "bro back up my files"

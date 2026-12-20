@@ -1,2 +1,0 @@
-type = "small"
-text = "The startup menu now runs BrOS's own build of Limine. If the power goes out while the menu is being saved, your PC starts from the saved copy instead of stopping."

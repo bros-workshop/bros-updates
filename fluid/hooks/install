@@ -3,9 +3,10 @@
 #   fresh:  build from source (make build install), default config ~/.config/cursor-fluid/config if
 #           there is none, unit ~/.config/systemd/user/cursor-fluid.service, enable it (not on potato rigs
 #           or when the deck says plasma.enabled = false), fragment 45-fluid.lua (SUPER+ALT+F toggles it)
-#   adopt:  your running binary (~/.local/bin/cursor-fluid) is copied byte-for-byte to $HYPRBRO_LIB/fluid and
-#           the unit is pointed at the copy (old unit backed up; uninstall restores it). Nothing restarts,
-#           no new keybind, your config file stays exactly as it is.
+#   adopt:  the first time, your running binary (~/.local/bin/cursor-fluid) is copied byte-for-byte to
+#           $HYPRBRO_LIB/fluid and the unit is pointed at the copy (old unit backed up; uninstall restores it).
+#           Nothing restarts, no new keybind, your config file stays exactly as it is. Every later install
+#           rebuilds that copy from source, so new effects arrive; your original binary is never touched.
 #   --uninstall: everything above undone (adopt: original unit back; fresh: service disabled + removed)
 set -euo pipefail
 : "${HYPRBRO_ROOT:?}"
@@ -63,9 +64,21 @@ customize_page() { # Install the Plasma and Mouse effects pages, their headless 
 
 if [ "${HYPRBRO_ADOPT:-0}" = 1 ] && [ -x "$legacy" ]; then
     if [ -x "$lib/cursor-fluid" ] && [ -n "$(_bro_manifest_get "$lib/cursor-fluid")" ]; then
-        # adopted before; the binary may have been updated since (e.g. a newer cursor-fluid copied in by
-        # hand): keep it, just remember its current checksum so uninstall still removes it
-        _bro_manifest_set "$(_bro_sha "$lib/cursor-fluid")" file "$lib/cursor-fluid"
+        # Adopted before: from now on the copy is BrOS's own build, rebuilt from source like a fresh
+        # install, so effects added since (Sakura and the rest) reach this machine. Keeping the adopted
+        # binary forever left decks asking for effects it never had, and it drew the plasma instead.
+        # Your original ~/.local/bin/cursor-fluid stays untouched; uninstall still restores your unit.
+        if bro_dry_run; then
+            echo "would build: make -C $here build install PREFIX=$lib" >&2
+        else
+            export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/fluid"
+            mkdir -p "$TMPDIR"
+            bdir=$(bro_build_dir fluid) || exit 1
+            nice -n 10 make -s -C "$here" BUILD="$bdir" build || bro_die "fluid: build failed (output above)"
+            make -s -C "$here" BUILD="$bdir" install PREFIX="$lib" || bro_die "fluid: make install failed"
+            _bro_manifest_set "$(_bro_sha "$lib/cursor-fluid")" file "$lib/cursor-fluid"
+            sysu try-restart cursor-fluid.service
+        fi
     else
         bro_put "$legacy" "$lib/cursor-fluid" 0755
     fi

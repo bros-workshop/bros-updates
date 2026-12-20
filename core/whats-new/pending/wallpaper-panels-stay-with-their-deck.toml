@@ -1,0 +1,2 @@
+type = "small"
+text = "Studio's Wallpapers page saves a Deck's pictures only onto that Deck. If you switch Decks while it is open, it asks you to reload instead of putting one Deck's panels on another."

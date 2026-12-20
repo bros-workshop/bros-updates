@@ -1,2 +1,0 @@
-type = "small"
-text = "Turning off notices now clears the screen even when a notice is still drawing. A delayed reply can’t bring back a card you dismissed."

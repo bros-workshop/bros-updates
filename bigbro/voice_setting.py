@@ -7,6 +7,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wake_phrase  # noqa: E402
+
 
 def path():
     base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
@@ -19,6 +22,8 @@ def read():
     except FileNotFoundError:
         return {}
     if not isinstance(data, dict) or any(type(data.get(k, False)) is not bool for k in ("voice", "hey_bro", "t3_aloud")):
+        raise ValueError("invalid Big Bro settings")
+    if type(data.get("wake_phrase", "")) is not str:
         raise ValueError("invalid Big Bro settings")
     return data
 
@@ -36,11 +41,11 @@ def save(value, *, expected=..., key="voice"):
     with target.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         data = read()
-        if expected is not ... and data.get(key) is not expected:
+        if expected is not ... and (type(data.get(key)) is not type(expected) or data.get(key) != expected):
             raise ValueError("voice changed during review")
         if value is None:
             data.pop(key, None)
-        elif type(value) is bool:
+        elif type(value) is bool or key == "wake_phrase" and type(value) is str:
             data[key] = value
         else:
             raise ValueError("voice takes on or off")
@@ -67,8 +72,28 @@ def wake_available():
 
 def set_wake(value, *, expected=...):
     if value and not wake_available():
-        sys.exit("Hey Bro is off. Install the local wake model and prepare the voice kit first.")
-    set_service("hey_bro", value, "bros-hey-bro.service", "Hey Bro", expected)
+        sys.exit(f"Listening for “{phrase()}” is off. Install the local wake model and prepare the voice kit first.")
+    set_service("hey_bro", value, "bros-hey-bro.service", f"Listening for “{phrase()}”", expected)
+
+
+def phrase():
+    """The words that wake Big Bro now."""
+    try:
+        return wake_phrase.current(read())
+    except (ValueError, OSError):
+        return wake_phrase.DEFAULT
+
+
+def set_phrase(value, *, expected=...):
+    """Save the person's wake phrase. The running listener rereads it when this file changes."""
+    if value is not None:
+        try:
+            value = wake_phrase.check(value)
+        except wake_phrase.Refused as error:
+            sys.exit(str(error))
+        if value == wake_phrase.DEFAULT:
+            value = None
+    save(value, key="wake_phrase", expected=expected)
 
 
 def set_aloud(value, *, expected=...):
@@ -111,10 +136,17 @@ def main(args):
             set_wake(value in ("on", "true"))
         case ["unset", "hey_bro"]:
             set_wake(None)
+        case ["get", "wake_phrase"]:
+            print(json.dumps(phrase()))
+        case ["set", "wake_phrase", *words] if words:
+            set_phrase(" ".join(words))
+        case ["unset", "wake_phrase"]:
+            set_phrase(None)
         case ["get"]:
             saved = read()
             print(json.dumps({"t3_aloud": saved.get("t3_aloud", False),
                               "hey_bro": saved.get("hey_bro", False), "voice": saved.get("voice", False),
+                              "wake_phrase": wake_phrase.current(saved),
                               copy_checks.KEY: copy_checks.enabled()}))
         case ["get", "voice"]:
             print(json.dumps(read().get("voice", False)))
@@ -123,6 +155,7 @@ def main(args):
         case ["unset"]:
             set_aloud(None)
             set_wake(None)
+            set_phrase(None)
             copy_checks.reset()
             save(None)
         case ["unset", "voice"]:

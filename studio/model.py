@@ -45,6 +45,10 @@ PICK_KEYS = {
 }
 TYPES = {"choice", "toggle", "multi", "order", "pool", "number", "slider", "text", "map", "action", "readonly"}
 SETTING_TYPES = TYPES - {"action", "readonly"}
+# Pages whose per-Deck edits name the Deck they were read on (Studio sends --expected-deck). The Wallpapers
+# page lists that Deck's own pictures, so a page left open across a ride must never save them onto the next
+# Deck: Golden Era once showed Zalgo's panels that way.
+DECK_BOUND_PAGES = ("windows", "longboard", "wallpapers")
 RENDER_FLAGS = {"shot", "size", "verbose", "tour", "single", "out", "only", "name", "scale", "capture",
                 "preview-state", "times"}
 
@@ -80,11 +84,31 @@ def options(page: dict):
                     if isinstance(opt, dict) and isinstance(opt.get("key"), str))
 
 
+@cache
+def wake_phrase_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bigbro_wake_phrase", ROOT / "bigbro" / "wake_phrase.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def name_wake_phrase(page, local):
+    """Show the person's own wake phrase wherever the page says "your wake phrase"."""
+    phrase = "“" + wake_phrase_module().current(local) + "”"
+    for opt in options(page):
+        if opt["key"] == "bigbro.hey_bro":
+            for name in ("label", "card_help", "help"):
+                if isinstance(opt.get(name), str):
+                    opt[name] = opt[name].replace("your wake phrase", phrase)
+
+
 def scope_bigbro(page, local):
     """Keep the registered commands intact. Only filter Studio's visible model."""
     # The reader invokes the t3 CLI. Never open a thread or inspect its database
     # to build this page. Keep an explicit preference reachable for reset/Undo.
     if shutil.which("t3") or isinstance(local, dict) and type(local.get("t3_aloud")) is bool:
+        name_wake_phrase(page, local)
         return
     key = "bigbro.t3_aloud"
     for section in page["sections"]:
@@ -99,9 +123,10 @@ def scope_bigbro(page, local):
         page["one_page"] = dict(layout, groups=[g for g in groups if g["controls"]])
     for opt in options(page):
         if opt["key"] == "bigbro.hey_bro":
-            opt["card_help"] = "Say “Hey Bro” to ask without pressing a key."
-            opt["help"] = ("Say “Hey Bro” to ask without pressing a key. Hiding Top Shelf pauses listening. "
+            opt["card_help"] = "Say your wake phrase to ask without pressing a key."
+            opt["help"] = ("Say your wake phrase to ask without pressing a key. Hiding Top Shelf pauses listening. "
                            "Audio stays on this computer and isn’t saved.")
+    name_wake_phrase(page, local)
 
 
 def store_path(value: str) -> Path:
@@ -876,6 +901,7 @@ class Catalog:
         output["scope"] = output.get("scope") or ("all-decks" if all_decks(setter)
                                               else "machine" if page["store"].get("local") or page["store"].get("get") or opt.get("state_flag")
                                               else "deck")
+        output["deck_bound"] = page["id"] in DECK_BOUND_PAGES
         if isinstance(opt.get("preview"), dict):
             output["preview"] = self.choice(page, path, opt, {"preview": opt["preview"]})["preview"]
         if opt.get("choices"):
@@ -1671,8 +1697,9 @@ def main() -> int:
         if command in ("set", "unset", "action"):
             sub.add_argument("--confirmed", action="store_true")
         if command in ("set", "unset"):
-            sub.add_argument("--expected-deck")
             sub.add_argument("--expected-sound")
+        if command in ("set", "unset", "try"):
+            sub.add_argument("--expected-deck")
         if command == "render":
             sub.add_argument("state", choices=LOCK_STATES, default="idle", nargs="?")
         if command == "choices":

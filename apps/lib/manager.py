@@ -193,10 +193,20 @@ def installed_apps():
     return rows
 
 
+def executable(path):
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+def steam_launcher():
+    """The BrOS launcher picks the NVIDIA card on hybrid laptops. Other computers,
+    like a desktop with one graphics card, start the client directly."""
+    return STEAM if executable(STEAM) else STEAM_CLIENT
+
+
 def native_steam():
     if os.environ.get("HYPRBRO_NO_LIVE") == "1":
         return None
-    if all(path.is_file() and os.access(path, os.X_OK) for path in (STEAM, STEAM_CLIENT)):
+    if executable(STEAM_CLIENT):
         return {"id": "steam", "ref": "steam", "name": "Steam", "description": "Open your Steam library",
                 "branch": "", "source": "BrOS", "scope": "native", "installed": True}
     return None
@@ -622,11 +632,11 @@ def run(args, emit):
             raise AppError(UNAVAILABLE)
         if not steam:
             raise AppError("The BrOS Steam launcher or native client is unavailable.")
-        open_app([STEAM], steam["name"], emit, launching=True)
+        open_app([steam_launcher()], steam["name"], emit, launching=True)
         return
     if steam and not args.scope and normalize(query) == "steam":
         if args.action == "open":
-            open_app([STEAM], steam["name"], emit, launching=True)
+            open_app([steam_launcher()], steam["name"], emit, launching=True)
             return
         if args.action in {"search", "details"}:
             emit(rows=[steam])

@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "boombox")]
 import desktop
 import speech
+import voice_setting
 
 KEY = Path(os.environ["XDG_RUNTIME_DIR"]) / "bro-bigbro-key"
 BUSY = KEY.with_name("bro-bigbro-audio")
@@ -442,7 +443,7 @@ class Talk:
         self.asr = None
         if not self.allowed():
             self.cancel()
-        elif self.automatic and speech.key(result["text"]) == "hey bro":
+        elif self.automatic and speech.key(result["text"]) == speech.key(voice_setting.phrase()):
             self.silence()
             self.emit(idle=True)
             self.follow(self.turn)

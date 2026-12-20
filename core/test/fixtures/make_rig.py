@@ -80,6 +80,13 @@ def build(spec, root):
         if "vendor" in g:
             w(root, dev + "/vendor", g["vendor"] + "\n")
             w(root, dev + "/device", g["device"] + "\n")
+            # The installer reads display controllers from the PCI bus, not from DRM.
+            w(root, dev + "/class", g.get("class", "0x030000") + "\n")
+            for k in ("subsystem_vendor", "subsystem_device"):
+                if k in g:
+                    w(root, dev + "/" + k, g[k] + "\n")
+            if g["pci"].startswith("0000"):
+                link(root, "/sys/bus/pci/devices/" + g["pci"], "../../../devices/pci0000:00/" + g["pci"])
         if "boot_vga" in g:
             w(root, dev + "/boot_vga", "%d\n" % g["boot_vga"])
         if "vram_mib" in g:

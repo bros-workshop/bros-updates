@@ -11,6 +11,21 @@ local function eligible()
     and not (noctalia.state.get("covered") or {})[output] and mic.mute == false
 end
 
+-- The person's own wake phrase from Big Bro's settings. Read only while the dot is lit.
+local function phrase()
+  local base = noctalia.getenv("HYPRBRO_CONFIG")
+  if not base or base == "" then
+    local config = noctalia.getenv("XDG_CONFIG_HOME")
+    if not config or config == "" then config = noctalia.getenv("HOME") .. "/.config" end
+    base = config .. "/hyprbro"
+  end
+  local ok, data = pcall(noctalia.json.decode, noctalia.readFile(base .. "/bigbro.json") or "")
+  if ok and type(data) == "table" and type(data.wake_phrase) == "string" and data.wake_phrase ~= "" then
+    return data.wake_phrase
+  end
+  return "Hey Bro"
+end
+
 local function refresh()
   local token = nil
   if eligible() then
@@ -27,7 +42,7 @@ local function refresh()
       fill = "primary" }))
   end
   barWidget.render(ui.row({ width = 16, height = 16, align = "center", gap = 0 }, kids))
-  barWidget.setTooltip(if lit then "Hey Bro is listening" elseif mic.error then mic.error
+  barWidget.setTooltip(if lit then "Listening for “" .. phrase() .. "”" elseif mic.error then mic.error
     elseif muted then "Microphone off" else "Microphone on")
   if token and barWidget.requestPresentation then barWidget.requestPresentation(token) end
   local delay = if token then 150 else 3600000

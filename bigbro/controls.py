@@ -104,6 +104,8 @@ class Control:
 
     @property
     def title(self):
+        if self.id == "bigbro.hey-bro":
+            return w.WAKE_TITLE.format(phrase=voice_setting.phrase())
         return w.SETTING_NAMES.get(self.id) or self.option.get("label") or self.key.replace("-", " ").capitalize()
 
     @property

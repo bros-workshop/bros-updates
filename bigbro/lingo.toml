@@ -179,21 +179,39 @@ run = "bigbro backup downloads"
 path = "bigbro get"
 summary = "read Big Bro’s voice and file checking preferences"
 safety = "read"
-args = [{name = "KEY", optional = true, values = ["voice", "hey_bro", "t3_aloud", "check_every_file"]}]
+args = [{name = "KEY", optional = true, values = ["voice", "hey_bro", "t3_aloud", "check_every_file", "wake_phrase"]}]
 examples = [["bro is Check every file on", "see the current choice"]]
 
 [[command]]
 path = "bigbro set"
-summary = "choose voice and file checking preferences"
+summary = "choose voice, wake phrase and file checking preferences"
 safety = "changes"
-args = [{name = "KEY", values = ["voice", "hey_bro", "t3_aloud", "check_every_file"]}, {name = "VALUE", values = ["true", "false", "on", "off"]}]
-examples = [["bro turn on Check every file", "read each file back and repair damage"], ["bro turn off Check every file", "check file sizes only on future copies"]]
+args = [{name = "KEY", values = ["voice", "hey_bro", "t3_aloud", "check_every_file", "wake_phrase"]}, {name = "VALUE", summary = "on or off, or the words that wake Big Bro"}]
+examples = [["bro turn on Check every file", "read each file back and repair damage"], ["bro turn off Check every file", "check file sizes only on future copies"], ["bro set wake phrase to Hey Computer", "wake Big Bro with your own words"]]
 
 [[command]]
 path = "bigbro unset"
 summary = "restore Big Bro’s voice or file checking defaults"
 safety = "changes"
-args = [{name = "KEY", optional = true, values = ["voice", "hey_bro", "t3_aloud", "check_every_file"]}]
+args = [{name = "KEY", optional = true, values = ["voice", "hey_bro", "t3_aloud", "check_every_file", "wake_phrase"]}]
+
+[[setting]]
+key = "bigbro.wake_phrase"
+summary = "the words that wake @investigator hands-free"
+command = "bigbro set wake_phrase"
+schema = {type = "string", default = "Hey Bro"}
+
+[[phrase]]
+say = ["set wake phrase to {spoken}", "set wake phrase|word {spoken}", "change wake phrase|word to {spoken}", "make the wake phrase|word {spoken}", "use {spoken} as wake phrase|word", "wake @investigator with {spoken}", "call yourself {spoken}"]
+run = "bigbro set wake_phrase {spoken}"
+
+[[phrase]]
+say = ["what is my wake phrase", "what is the wake phrase|word", "what do I say to wake @investigator"]
+run = "bigbro get wake_phrase"
+
+[[phrase]]
+say = ["reset wake phrase", "reset wake word"]
+run = "bigbro unset wake_phrase"
 
 [[setting]]
 key = "copies.check_every_file"
@@ -262,17 +280,17 @@ run = "bigbro t3 tell {text}"
 
 [[setting]]
 key = "bigbro.hey_bro"
-summary = "listen locally for Hey Bro"
+summary = "listen locally for your wake phrase"
 command = "bigbro set hey_bro"
 values = ["on", "off"]
 schema = {type = "boolean", default = false}
 
 [[phrase]]
-say = ["turn on Hey Bro"]
+say = ["turn on Hey Bro", "turn on (the) wake phrase|word", "listen for (the|my) wake phrase|word"]
 run = "bigbro set hey_bro on"
 
 [[phrase]]
-say = ["turn off Hey Bro"]
+say = ["turn off Hey Bro", "turn off (the) wake phrase|word", "stop listening for (the|my) wake phrase|word"]
 run = "bigbro set hey_bro off"
 
 [[phrase]]

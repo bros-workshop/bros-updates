@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -148,6 +149,46 @@ class Drives(unittest.TestCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(drive.main(["hold", "x", "../etc"]), 2)
             self.assertEqual(drive.main(["mount", "/dev/sda1"]), 2)
+
+
+class CheckFlag(unittest.TestCase):
+    """Windows' check flag on small NTFS images: cleared only after read-only checks pass."""
+
+    def volume(self, temp, name, *files):
+        path = Path(temp) / name
+        with open(path, "wb") as f:
+            f.truncate(256 << 20)
+        subprocess.run(["mkntfs", "-q", "-F", "-f", str(path)], check=True, capture_output=True)
+        for target, data in files:
+            (Path(temp) / "payload").write_bytes(data)
+            subprocess.run(["ntfscp", "-q", str(path), str(Path(temp) / "payload"), target], check=True)
+        subprocess.run(["ntfsfix", str(path)], capture_output=True)  # sets the flag, even when it refuses
+        self.assertTrue(winshare_probe(path)["dirty"])
+        return path
+
+    def test_clears_only_a_clean_volume(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as temp:
+            clean = self.volume(temp, "clean.img", ("note.txt", b"keep me"))
+            self.assertTrue(drive.clear_check_flag(str(clean)))
+            self.assertFalse(winshare_probe(clean)["dirty"])
+
+            broken = self.volume(temp, "broken.img")
+            info = subprocess.run(["ntfsinfo", "--force", "-v", "-i", "6", str(broken)],
+                                  capture_output=True, text=True).stdout
+            lcn = int(info.split("Runlist:")[1].split("\n")[1].split()[1], 16)
+            with open(broken, "r+b") as f:  # free every cluster the first $Bitmap block covers
+                sector, per_cluster = struct.unpack_from("<HB", f.read(512), 11)
+                f.seek(lcn * sector * per_cluster)
+                f.write(bytes(4096))
+            asleep = self.volume(temp, "asleep.img", ("hiberfil.sys", b"HIBR" + bytes(4096)))
+            for path in (broken, asleep):
+                before = path.read_bytes()
+                self.assertFalse(drive.clear_check_flag(str(path)), path.name)
+                self.assertEqual(path.read_bytes(), before, path.name)
+
+
+def winshare_probe(path):
+    return drive.winshare.probe_ntfs(str(path))
 
 
 class Adapter(unittest.TestCase):

@@ -82,7 +82,7 @@ function summary(id, fields, deck) {
     if (id==="kickflip") return fields["kickflip.enabled"]?.current===true?"Cube on":fields["kickflip.enabled"]?.current===false?"Cube off":""
     const value = label(fields[id+"."+keys[id]])
     if (!value) return ""
-    if (id==="bigbro") return "Hey Bro "+value.toLowerCase()
+    if (id==="bigbro") return (fields["bigbro.bigbro.wake_phrase"]?.current||"Hey Bro")+" "+value.toLowerCase()
     if (id==="windows") return "Corners "+value
     return value
 }

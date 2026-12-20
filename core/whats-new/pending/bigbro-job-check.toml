@@ -1,2 +1,0 @@
-type = "small"
-text = "Before starting a queued backup, Big Bro checks each name and file in the folder against the copy you approved. If anything changed, you can review it again."

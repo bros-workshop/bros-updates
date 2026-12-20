@@ -6,11 +6,14 @@ local bro = noctalia.getenv("HOME") .. "/.local/bin/bro"
 if not noctalia.fileExists(bro) then bro = "bro" end
 local mic = noctalia.state.get("audio.mic") or {}
 local open, busy, wake, note, render
+local phrase = "Hey Bro"
 
 local function refresh()
   noctalia.state.set("audio.mic.refresh", noctalia.nowMs())
-  sys.query({ bro, "bigbro", "get", "hey_bro" }, function() return "true" end, function(r)
-    wake = if r.exitCode == 0 then noctalia.string.trim(r.stdout) == "true" else nil
+  sys.query({ bro, "bigbro", "get" }, function() return '{"hey_bro":true,"wake_phrase":"Hey Bro"}' end, function(r)
+    local ok, data = pcall(noctalia.json.decode, r.stdout or "")
+    wake = if r.exitCode == 0 and ok and type(data) == "table" then data.hey_bro == true else nil
+    if wake ~= nil and type(data.wake_phrase) == "string" and data.wake_phrase ~= "" then phrase = data.wake_phrase end
     render()
   end)
 end
@@ -50,7 +53,7 @@ render = function()
     end
     kids[#kids+1] = ui.row({ gap = 8 }, {
       H.tile(if on then "microphone" else "microphone-off", "Microphone", if on then "On" else "Off", on, toggle, 174),
-      H.tile("ear", "Listen for “Hey Bro”", if not on then "Turn the mic on first" elseif wake == nil then "Unavailable"
+      H.tile("ear", "Listen for “" .. phrase .. "”", if not on then "Turn the mic on first" elseif wake == nil then "Unavailable"
         elseif wake then "On" else "Off", on and wake, listen, 174),
     })
   end

@@ -138,12 +138,17 @@ FocusScope {
         pump()
         Qt.callLater(release)
     }
+    // An owner may tidy typed text ("hey computer" saves as "Hey Computer").
+    function settled(field,v) {
+        const tidy=x=>field.type==="text"&&typeof x==="string"?x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,""):JSON.stringify(x)
+        return tidy(field.current)===tidy(v)
+    }
     function release() {
         // Let go of a shown value once its owner reports the same one.
         const next={}
         for(const ref in drafts)
             if(sliding===ref||sending?.ref===ref||queue.some(j=>j.ref===ref)||!fields[ref]||fields[ref].loading
-                    ||JSON.stringify(fields[ref].current)!==JSON.stringify(drafts[ref])&&!resolve(ref)?.page.fact_error)next[ref]=drafts[ref]
+                    ||!settled(fields[ref],drafts[ref])&&!resolve(ref)?.page.fact_error)next[ref]=drafts[ref]
         if(Object.keys(next).length!==Object.keys(drafts).length)drafts=next
     }
     property string sliding:""

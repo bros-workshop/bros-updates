@@ -13,20 +13,24 @@ Item {
     readonly property var field: panel?.fields[ref] || ({})
     readonly property bool tool: field.type === "action" || ref === "copies.check_every_file"
     readonly property string wakeError: panel?.problem("bigbro.hey_bro") || ""
+    // The saved phrase, or the one just sent while its save is on the way.
+    readonly property string phrase: String(panel?.value("bigbro.wake_phrase") || "Hey Bro")
+    readonly property bool naming: ref === "bigbro.wake_phrase"
 
     // The writer rejects this before saving. Keep a single actionable error
     // on the switch. Neither an installer nor a working input kit is assured.
     onWakeErrorChanged: if (wakeError) Qt.callLater(explainWakeError)
     function explainWakeError() {
-        if (wakeError === "Hey Bro is off. Install the local wake model and prepare the voice kit first.") {
+        if (wakeError.endsWith(" is off. Install the local wake model and prepare the voice kit first.")) {
             const owner = panel.resolve("bigbro.hey_bro")
-            panel.app.mark(owner.page, owner.option, "Hey Bro needs the wake model and voice kit. Press Super+B and type.")
+            panel.app.mark(owner.page, owner.option, "Listening for “" + phrase + "” needs the wake model and voice kit. Press Super+B and type.")
             panel.reveal("bigbro.hey_bro")
         }
     }
 
     readonly property string tip: {
         if (tool) return field.help || ""
+        if (naming) return "Say it, then ask when Mic on appears. Super+B still works."
         if (panel?.unread) return "Choose “Try again” to read your saved settings."
         if (small) return "Jean is Big Bro’s voice"
         return !panel?.fields["bigbro.t3_aloud"] ? "The microphone indicators below are examples. Your choices are saved as you go."
@@ -94,10 +98,11 @@ Item {
             }
         }
         A.Label {
-            visible: !stage.small || stage.tool
+            visible: !stage.small || stage.tool || stage.naming
             width: parent.width
-            text: stage.tool ? stage.field.label || "" : "Jean is Big Bro’s voice"
-            font.pixelSize: stage.small ? 18 : 25
+            text: stage.naming ? "“" + stage.phrase + "”" : stage.tool ? stage.field.label || "" : "Jean is Big Bro’s voice"
+            elide: Text.ElideRight
+            font.pixelSize: stage.naming ? (stage.small ? 22 : 30) : stage.small ? 18 : 25
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
         }
@@ -148,7 +153,7 @@ Item {
                 }
                 A.Label {
                     height: parent.height
-                    text: "Top Shelf dot" + (stage.small ? " · " : "\n") + "Wake word or request"
+                    text: "Top Shelf dot" + (stage.small ? " · " : "\n") + "Wake phrase or request"
                     font.pixelSize: stage.small ? 12 : 14
                 }
                 Rectangle { width: 1; height: parent.height; color: "#43647a" }

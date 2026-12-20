@@ -1,4 +1,0 @@
-type = "feature"
-heading = "Reopen my work"
-lines = ["BrOS can reopen apps on their workspaces and terminals in their folders without replaying commands.", "Save your files before signing out. BrOS asks first unless you choose a default in Studio."]
-reach = "bro bring everything back"

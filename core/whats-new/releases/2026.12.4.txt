@@ -1,0 +1,15 @@
+BrOS 2026.12.4
+
+Your own wake phrase
+  Wake Big Bro hands-free with your own words instead of Hey Bro. Type a
+  phrase under Wake phrase in Studio → Big Bro, or say bro set wake phrase
+  to Hey Computer. It works right away.
+
+Smaller changes and fixes
+  - Unbail (Super+Ctrl+Alt+Shift+B) brings the cube and every other effect
+    back at your current power level in one step, even if a game started or
+    ended while you were bailed.
+  - Studio's Wallpapers page saves a Deck's pictures only onto that Deck. If
+    you switch Decks while it is open, it asks you to reload.
+  - Apps finds Steam on computers with one graphics card, like most desktops,
+    and opens it.

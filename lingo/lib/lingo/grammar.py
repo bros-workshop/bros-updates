@@ -303,6 +303,14 @@ def slot_text(words):
     return slot_rest(words)
 
 
+def slot_spoken(words):
+    """Words to say aloud, kept whole as ONE argument, greetings included (a wake phrase: "hey computer")."""
+    ws = list(words)
+    while ws and ws[-1] in ("please", "pls", "plz"):
+        ws.pop()
+    return (" ".join(ws), True) if ws else None
+
+
 def slot_url(words):
     return (words[0], True) if words[0].startswith("https://") else None
 
@@ -343,8 +351,9 @@ SLOTS = {"deck": (slot_deck, 3), "level": (slot_level, 2), "fire": (slot_fire, 2
          "seconds": (slot_seconds, 3), "app": (slot_word, 1), "word": (slot_word, 1), "rest": (slot_rest, 12),
          "thing": (slot_rest, 8), "task": (slot_rest, 12), "action": (slot_action, 2), "saver": (slot_saver, 2),
          "comp": (slot_comp, 1), "scenario": (slot_scenario, 1), "profile": (slot_profile, 2),
-         "number": (slot_number, 2), "color": (slot_color, 2), "fire_colors": (slot_fire_colors, 11), "text": (slot_text, 10), "list": (slot_list, 9), "csv": (slot_csv, 9), "url": (slot_url, 1)}
+         "number": (slot_number, 2), "color": (slot_color, 2), "fire_colors": (slot_fire_colors, 11), "text": (slot_text, 10), "spoken": (slot_spoken, 10), "list": (slot_list, 9), "csv": (slot_csv, 9), "url": (slot_url, 1)}
 _BUILTIN_SLOTS = frozenset(SLOTS)
+FREE = ("rest", "thing", "task", "text", "spoken")  # open-ended words, weighted below typed slots
 def register_slot(it: dict) -> None:
     """A slot defined in the catalog ([[slot]]): one of a list of values (or a provider), with synonyms —
     `{wmode}` with synonyms infinite → continuation. Values can be multi-word ("one picture")."""
@@ -394,7 +403,7 @@ SAMPLES = {"deck": "hellfire", "level": "chill", "fire": "spirit", "open": "port
            "key": "super g", "duration": "25 minutes", "seconds": "an hour", "app": "firefox", "word": "kitty",
            "rest": "save battery", "thing": "the deck", "task": "save battery", "action": "reboot",
            "saver": "plasma", "comp": "drip", "scenario": "plasma", "profile": "hud", "number": "20",
-           "color": "pink", "fire_colors": "cyan and magenta", "text": "get a warrant", "list": "volume and media", "csv": "orbit and warp", "url": "https://example.org/bros.git"}
+           "color": "pink", "fire_colors": "cyan and magenta", "text": "get a warrant", "spoken": "hey computer", "list": "volume and media", "csv": "orbit and warp", "url": "https://example.org/bros.git"}
 
 
 # ------------------------------------------------------------------------------------------- patterns
@@ -469,7 +478,7 @@ class Pattern:
                     if wi + k > len(words):
                         break
                     seg = words[wi:wi + k]
-                    if val not in ("rest", "thing", "task", "text") and seg[0] in FILLER and seg[0] not in ("a", "an", "half"):
+                    if val not in FREE and seg[0] in FILLER and seg[0] not in ("a", "an", "half"):
                         continue
                     key = (val, wi, k)
                     if key not in slot_matches:
@@ -479,10 +488,12 @@ class Pattern:
                         continue
                     v, exact = r
                     slots[val] = v
-                    weight = 0.1 if val in ("rest", "thing", "task", "text") else 0.25  # a typed slot is more specific
+                    weight = 0.1 if val in FREE else 0.25  # a typed slot is more specific
+                    if val == "spoken":
+                        weight += 0.001 * k  # keep every word said: "Hey Bro" beats "Hey" and a skipped filler
                     rec(ti + 1, wi + k, slots, score + weight, guessed + (0 if exact else 1))
                     del slots[val]
-                if wi < len(words) and words[wi] in FILLER and val not in ("rest", "thing", "task", "text"):
+                if wi < len(words) and words[wi] in FILLER and val not in FREE:
                     rec(ti, wi + 1, slots, score, guessed)
 
         rec(0, 0, {}, 0.0, 0)
@@ -586,7 +597,7 @@ def _first_index(phs) -> tuple[dict, list]:
 
 def _raw_case(slots: dict, raw: str) -> dict:
     """Recover the spelling of free text and URLs after matching."""
-    for key in ("text", "url"):
+    for key in ("text", "spoken", "url"):
         if value := slots.get(key):
             pattern = r"\s+".join(re.escape(word) for word in value.split())
             if match := re.search(pattern, raw, re.IGNORECASE):
@@ -631,7 +642,7 @@ def resolve(text, cat=None, fuzzy=True) -> tuple[list[Match], str]:
     # A literal typo must not shadow a known catalog choice (scatter vs shatter).
     # Open-ended text slots remain a fallback for more specific sentence patterns.
     exact = [m for m in found if not m.guessed and not any(
-        kind == "slot" and val in ("rest", "thing", "task", "text") for kind, val, _ in m.pattern.toks)]
+        kind == "slot" and val in FREE for kind, val, _ in m.pattern.toks)]
     if exact:
         found = [m for m in found if not m.guessed]
     found.sort(key=lambda m: (-m.score, m.guessed))
@@ -775,7 +786,7 @@ def next_words(typed: list[str], cur: str = "", cat=None, limit: int = 40) -> li
     found = {}
     for ph in offered_phrases(cat):
         for pat in ph.patterns:
-            if pat.toks and pat.toks[0][0] == "slot" and pat.toks[0][1] in ("app", "word", "rest", "thing", "task", "text", "number", "color"):
+            if pat.toks and pat.toks[0][0] == "slot" and pat.toks[0][1] in ("app", "word", *FREE, "number", "color"):
                 continue  # "{app} is frozen" would follow any word: don't steer completion with it
             for w, kind in _prefix_next(pat, words):
                 if kind == "slot":

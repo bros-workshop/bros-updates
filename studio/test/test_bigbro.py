@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 OWNER = """#!/usr/bin/python3 -IB
-import json, sys
+import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
 with (Path.home() / "journal").open("a") as out:
@@ -24,11 +24,20 @@ elif args == ["shelf", "get", "--studio-json"]:
 elif args[:1] == ["bigbro"] and args[1:] in (["backup"], ["brightness"], ["desk"]):
     print("Opened in the test fixture.")
 elif args == ["bigbro", "get"]:
-    print(json.dumps(dict(voice=False, hey_bro=False, t3_aloud=False, check_every_file=True) | saved))
+    print(json.dumps(dict(voice=False, hey_bro=False, t3_aloud=False, check_every_file=True,
+                          wake_phrase="Hey Bro") | saved))
+elif args[:3] == ["bigbro", "set", "wake_phrase"]:
+    sys.path.insert(0, os.environ["HYPRBRO_ROOT"] + "/bigbro")
+    import wake_phrase
+    try:
+        saved["wake_phrase"] = wake_phrase.check(args[3])
+    except wake_phrase.Refused as error:
+        sys.exit(str(error))
+    path.write_text(json.dumps(saved))
 elif args[:2] == ["bigbro", "set"]:
     if args[2] == "hey_bro" and not (Path.home() / "attempt").exists():
         (Path.home() / "attempt").touch()
-        sys.exit("Hey Bro is off. Install the local wake model and prepare the voice kit first.")
+        sys.exit("Listening for “Hey Bro” is off. Install the local wake model and prepare the voice kit first.")
     saved[args[2]] = json.loads(args[3])
     path.write_text(json.dumps(saved))
 elif args[:2] == ["bigbro", "unset"]:
@@ -77,7 +86,7 @@ def check(home, out):
                QT_QUICK_CONTROLS_STYLE="Basic", XDG_RUNTIME_DIR=os.environ["XDG_RUNTIME_DIR"])
     for key in ("CONFIG", "STATE", "CACHE", "DATA"):
         env[f"XDG_{key}_HOME"] = str(home / key.lower())
-    result = subprocess.run(["qs", "-p", shell], cwd=home, env=env, timeout=38,
+    result = subprocess.run(["qs", "-p", shell], cwd=home, env=env, timeout=75,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     print(result.stdout)
     journal = (home / "journal").read_text()
@@ -93,7 +102,9 @@ def check(home, out):
         "set t3_aloud true", "set voice true", "set hey_bro true", "set hey_bro true",
         "set t3_aloud false", "set t3_aloud true", "unset hey_bro", "set voice false",
         "unset t3_aloud", "set check_every_file false", "unset check_every_file",
-        "backup", "brightness", "desk")], writes
+        "backup", "brightness", "desk")] + [
+        ["bigbro", "set", "wake_phrase", "thank you"], ["bigbro", "set", "wake_phrase", "hey computer"],
+        ["bigbro", "unset", "wake_phrase"]], writes
     assert json.loads(settings.read_text()) == initial
     assert not (home / "started-t3").exists()
 

@@ -1,4 +1,0 @@
-type = "feature"
-heading = "Toggles"
-lines = ["Check Wi-Fi, Bluetooth and sound. Open Mixer for per-app volume.", "Set evening warmth or choose what Caps Lock does."]
-reach = "Press Super+T or say bro toggles."

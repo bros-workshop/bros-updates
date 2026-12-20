@@ -636,7 +636,7 @@ ShellRoot {
             args.push("--expected-sound=" + o.arcade_sound_state);
         if (message)
             args.push("--confirmed");
-        if (ride || rules || (["windows", "longboard"].includes(p.id) && ["set", "unset"].includes(op) && o.scope === "deck"))
+        if (ride || rules || (deckBound(p, o) && ["set", "unset"].includes(op)))
             args.push("--expected-deck", ridingDeck.name || "");
         const finish = () => pending = Object.assign({}, pending, {[id]: false});
         run(args, r => {
@@ -763,7 +763,10 @@ ShellRoot {
             demo.visible = true;
             return;
         }
-        spinJob = run(["try", p.id, o.key, JSON.stringify(v ?? null)], r => {
+        const tryArgs = ["try", p.id, o.key, JSON.stringify(v ?? null)];
+        if (deckBound(p, o))
+            tryArgs.push("--expected-deck", ridingDeck.name || "");
+        spinJob = run(tryArgs, r => {
             if (!spin || spin.o !== o)
                 return;
             spinJob = null;
@@ -776,6 +779,10 @@ ShellRoot {
             if (spin.finish)
                 spin.finish();
         });
+    }
+    // A per-Deck edit names the Deck this page was read on (the model's deck_bound pages).
+    function deckBound(p, o) {
+        return !!o.deck_bound && o.scope === "deck";
     }
     function finishSpin(keep, done) {
         const s = spin;

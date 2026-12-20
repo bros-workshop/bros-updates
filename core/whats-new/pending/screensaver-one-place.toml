@@ -1,2 +1,0 @@
-type = "small"
-text = "The screensaver is chosen in one place: Studio's Screensaver page or bro set screensaver night market. A saver line in zone.toml is no longer read, so it can't quietly override your pick; bro zone status tells you if you still have one."

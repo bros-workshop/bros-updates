@@ -137,6 +137,28 @@ class AppsTest(unittest.TestCase):
                 call("remove", ["steam"], "native")
         self.assertTrue(all(call[1] in {"list", "remotes"} for call in self.calls()))
 
+    def test_native_steam_without_hybrid_launcher(self):
+        # A desktop whose only graphics card is NVIDIA (or any one-GPU computer) gets no hybrid launcher.
+        run = run_path(str(ROOT / "apps/lib/manager.py"))["run"]
+        client = self.home / "steam-client"
+        client.write_text('#!/bin/sh\nprintf "%s\\n" "$#" > "$HOME/steam-opened"\n')
+        client.chmod(0o755)
+        events = []
+
+        def call(action, args=(), scope=None):
+            return run(SimpleNamespace(action=action, scope=scope, app=args, json=True),
+                       lambda message="", **event: events.append((message, event)))
+
+        with patch.dict(os.environ, {k: v for k, v in self.env.items() if k != "HYPRBRO_NO_LIVE"}, clear=True), \
+                patch.dict(run.__globals__, STEAM=self.home / "no-launcher", STEAM_CLIENT=client):
+            call("list")
+            self.assertEqual([(row["ref"], row["scope"]) for row in events[-1][1]["rows"]], [("steam", "native")])
+            call("add", ["steam"])
+            self.assertEqual(events[-1][0], "Steam is already installed.")
+            call("open", ["steam"], "native")
+            self.assertEqual((self.home / "steam-opened").read_text(), "0\n")
+        self.assertFalse(any(call[1] == "install" for call in self.calls()))
+
     def test_details_and_featured(self):
         events = [json.loads(line) for line in self.bro("apps", "browse", "--json").splitlines()]
         rows = events[-1]["rows"]

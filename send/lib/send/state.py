@@ -154,6 +154,8 @@ def apply(decision: dict | None, cfg: dict, by: str = "cli", inputs: dict | None
             state.update(at=prev["at"], by=prev.get("by", by))
         if "hook_failures" in prev:
             state["hook_failures"] = prev["hook_failures"]
+        if prev.get("unapplied"):
+            state["unapplied"] = True  # a level change made while bailed still waits for its hooks
         if not level_file().is_file() or level_file().read_text() != level + "\n":
             env.atomic_write(level_file(), level + "\n")
         desktop_path = sd / "send-desktop.json"
@@ -166,11 +168,18 @@ def apply(decision: dict | None, cfg: dict, by: str = "cli", inputs: dict | None
             env.atomic_write(desktop_path, desktop_state)
         if state != prev:
             env.atomic_write(json_file(), json.dumps(state, indent=2) + "\n")
-        if not run_hooks or (not changed and not force and not prev.get("hook_failures")):
+        if not run_hooks or (not changed and not force and not prev.get("hook_failures") and not prev.get("unapplied")):
             return state
         if env.bailed():
+            # Bail means effects off, so no hook runs now. Keep the change pending: `bro unbail` runs every hook
+            # (apply_pending), and so does the next apply. Recording it as done left Kickflip, Drip and the
+            # rest on the level they had before the bail.
             log(f"send: level {level} recorded; bailed, so no hooks run (unbail brings it back)")
+            if not state.get("unapplied"):
+                state["unapplied"] = True
+                env.atomic_write(json_file(), json.dumps(state, indent=2) + "\n")
             return state
+        state.pop("unapplied", None)
         # one batch for the whole level change: every hook's fragment writes / live evals end in ONE Hyprland
         # reload (or one round of evals) when the loop is done — core's bro_reload_commit
         outer_batch = bool(os.environ.get("HYPRBRO_BATCH"))
@@ -203,7 +212,21 @@ def apply(decision: dict | None, cfg: dict, by: str = "cli", inputs: dict | None
                 failures.append("could not commit the Send reload batch")
         if failures:
             log("send: hooks failed: " + ", ".join(failures))
-        if state.get("hook_failures") != failures:
+        if state.get("hook_failures") != failures or prev.get("unapplied"):
             state["hook_failures"] = failures
             env.atomic_write(json_file(), json.dumps(state, indent=2) + "\n")
         return state
+
+
+def apply_pending(log=print) -> bool:
+    """`bro unbail`: run the hooks of a level change that was recorded while bailed. Returns whether it ran."""
+    prev = read_json()
+    if not prev.get("unapplied") or env.bailed():
+        return False
+    cfg, _ = configmod.load()
+    # the recorded decision, as it was made: sendd re-decides on its next event anyway
+    decision = {k: prev[k] for k in ("level", "power_level", "mode", "reasons", "until") if k in prev}
+    if decision.get("level") not in env.LEVELS:
+        decision = None
+    apply(decision, cfg, by=prev.get("by") or "unbail", inputs=prev.get("inputs") or None, log=log)
+    return True

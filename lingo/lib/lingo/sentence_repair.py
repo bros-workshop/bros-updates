@@ -6,7 +6,7 @@ from . import catalog, grammar
 
 # A recovery suggestion needs a verified value for every slot. A free-text
 # catch-all can turn an unrelated typo into a misleading setter or app action.
-FREE_SLOTS = {"app", "word", "rest", "thing", "task", "text", "list", "csv"}
+FREE_SLOTS = {"app", "word", "rest", "thing", "task", "text", "spoken", "list", "csv"}
 
 
 def _variants(word):

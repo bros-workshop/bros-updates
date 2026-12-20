@@ -1,2 +1,0 @@
-type = "small"
-text = "System updates stop before changing boot files if you started BrOS from a snapshot. Restart into the normal BrOS entry to update."

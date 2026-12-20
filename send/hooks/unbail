@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# send hooks/unbail: Send ran no hooks while bailed; put its own fragment at the current level again
-# (core reloads after every unbail hook ran, so no live eval here).
+# send hooks/unbail: Send ran no hooks while bailed. A level change made during the bail is still pending, so
+# run every component's send hook for it now (Kickflip, Drip, Fluid... come back on the current level, not the
+# one they had before the bail). Otherwise put Send's own fragment at the current level again.
+# bro unbail runs this inside its batch and reloads once after every unbail hook ran, so no live eval here.
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 bro_installed send || exit 0
-HYPRBRO_BATCH=1 exec "$(dirname "$self")/send" "$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "${HYPRBRO_SEND:-full-send}")"
+export HYPRBRO_BATCH=1
+if grep -q '"unapplied": true' "$HYPRBRO_STATE/send.json" 2>/dev/null; then
+    exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from send import state; state.apply_pending()' \
+        "$(dirname "$self")/../lib"
+fi
+exec "$(dirname "$self")/send" "$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "${HYPRBRO_SEND:-full-send}")"

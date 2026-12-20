@@ -1,4 +1,4 @@
-"""One local Hey Bro detector. The only output from the model process is a hit."""
+"""One local wake phrase detector. The only output from the model process is a hit."""
 import hashlib
 from pathlib import Path
 import sys
@@ -34,18 +34,24 @@ def model():
     import sherpa_onnx
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from jean import CACHE
+    import voice_setting
+    import wake_phrase
     # Reuse SentencePiece from the verified offline kit. No text or audio on disk.
     sys.path.append(str(CACHE))
     import sentencepiece
     paths = files()
     tokenizer = sentencepiece.SentencePieceProcessor(model_file=str(paths.pop("bpe")))
-    phrase = " ".join(tokenizer.encode("HEY BRO", out_type=str))
+    known = {line.split()[0] for line in paths["tokens"].read_text().splitlines() if line.strip()}
+    try:
+        line = wake_phrase.keyword(voice_setting.phrase(), tokenizer, known)
+    except wake_phrase.Refused:
+        line = wake_phrase.keyword(wake_phrase.DEFAULT, tokenizer, known)
     with tempfile.TemporaryFile() as keywords:
-        keywords.write((phrase + " @HEY_BRO\n").encode())
+        keywords.write((line + "\n").encode())
         keywords.seek(0)
         engine = sherpa_onnx.KeywordSpotter(
             **{k: str(p) for k, p in paths.items()}, num_threads=1,
-            keywords_score=0.5, keywords_threshold=0.2,
+            keywords_score=wake_phrase.SCORE, keywords_threshold=wake_phrase.THRESHOLD,
             keywords_file=f"/proc/self/fd/{keywords.fileno()}")
     stream = engine.create_stream()
 
@@ -54,7 +60,7 @@ def model():
         stream.accept_waveform(16000, samples)
         while engine.is_ready(stream):
             engine.decode_stream(stream)
-            if engine.get_result(stream) == "HEY_BRO":
+            if engine.get_result(stream) == "WAKE":
                 return True
         return False
     return detect

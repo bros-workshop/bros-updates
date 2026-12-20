@@ -7,10 +7,12 @@
                           caller writes "close", closes its end or goes away.
 
 It only touches an internal NTFS partition that holds a Windows Users folder.
-It never forces a mount, never unlocks BitLocker and never clears a check flag.
-The one chore it does itself is letting go of a Fast Startup session: Windows
-saved no open apps there, so it starts normally next time. It also turns Fast
-Startup off when the registry is settled, like BrOS setup does.
+It never forces a mount and never unlocks BitLocker. It does two chores itself.
+It lets go of a Fast Startup session: Windows saved no open apps there, so it
+starts normally next time, and it turns Fast Startup off when the registry is
+settled, like BrOS setup does. And it clears Windows' "check this drive" flag
+(a Linux mount or a power cut can leave it) after read-only checks find no
+errors. A drive with real errors opens read-only and Windows repairs it.
 Every argument is checked again here; the caller is not trusted.
 """
 import json
@@ -51,6 +53,27 @@ STEPS = {"bitlocker": BITLOCKER, "hibernated": HIBERNATED, "check": CHECK, "open
 
 def run(*args):
     return subprocess.run([str(a) for a in args], capture_output=True, text=True, env=ENV)
+
+
+# Read-only checks before the check flag is cleared. ntfs-3g.probe confirms no
+# hibernation and a settled journal (ntfsfix would empty one), ntfsfix compares
+# $MFT with its mirror and the boot sectors, ntfsresize walks every record against
+# the cluster bitmap. None of them writes.
+CHECKS = (("ntfs-3g.probe", "--readwrite"), ("ntfsfix", "--no-action"),
+          ("ntfsresize", "--info", "--force", "--no-progress-bar"))
+
+
+def clear_check_flag(path):
+    """Clear the dirty flag when the read-only checks find no errors. True when it's gone."""
+    try:
+        if any(run(*check, path).returncode for check in CHECKS):
+            return False
+        if run("ntfsfix", "--clear-dirty", path).returncode:
+            return False
+        ntfs = winshare.probe_ntfs(path)
+    except (OSError, winshare.Refused):
+        return False
+    return not ntfs["dirty"]
 
 
 def find(folder, name):
@@ -326,6 +349,8 @@ def look(dev):
     finally:
         unmount(point)
     if ntfs["dirty"] or ntfs["chkdsk"]:
+        # Only the dirty flag on an otherwise ready drive: hold() may clear it.
+        facts["flagged"] = facts["state"] == "ready" and not ntfs["chkdsk"]
         facts["state"] = "check"
     if not facts["people"]:
         return None
@@ -431,6 +456,11 @@ def hold(partuuid, profile, *, stdin=sys.stdin):
         return say(state=facts["state"], step=STEPS[facts["state"]])
     dev = {"path": facts["device"]}
     chores = []
+    if facts["state"] == "check" and facts.get("flagged") and clear_check_flag(facts["device"]):
+        chores.append("Checked the drive and cleared Windows’ drive check flag")
+        facts = next((f for f in scan() if f["partuuid"] == partuuid.lower()), None)
+        if facts is None or profile not in facts["people"]:
+            return say(state="missing")
     if facts["state"] == "fast-startup":
         chores = let_go_of_fast_startup(dev)
         facts = next((f for f in scan() if f["partuuid"] == partuuid.lower()), None)
@@ -459,6 +489,9 @@ def hold(partuuid, profile, *, stdin=sys.stdin):
             clean = not winshare.probe_ntfs(facts["device"])["dirty"]
         except winshare.Refused:
             clean = False
+        if tidy and not clean and not readonly:
+            # ntfs3 marks a volume while it's open read-write. Don't leave the mark behind.
+            clean = clear_check_flag(facts["device"])
         say(closed=True, unmounted=tidy, clean=clean)
 
 

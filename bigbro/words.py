@@ -467,9 +467,10 @@ SETTING_NAMES = {
     "bar.pause-fullscreen": "Pause meters in fullscreen", "bar.power-button": "Power button",
     "bar.prism-motion": "Notification motion", "bar.bar-height": "Bar height",
 }
+WAKE_TITLE = "Listen for “{phrase}”"
 SETTING_EFFECT = {
     "bigbro.t3-aloud": "Anyone nearby can hear new replies. Press Esc to stop Jean.",
-    "bigbro.hey-bro": "The microphone listens locally for Hey Bro while the dot is visible.",
+    "bigbro.hey-bro": "The microphone listens locally for your wake phrase while the dot is visible.",
     "bigbro.voice": "Quick answers stay quiet. Type to interrupt Big Bro.",
     "cursor.size": "The pointer changes on every display. Some apps pick it up when they reopen.",
     "style.font-ui-size": "Apps that follow the system font use this size.",

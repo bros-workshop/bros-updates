@@ -1,2 +1,0 @@
-type = "small"
-text = "BrOS checks the startup drive before updating and can recover an interrupted update even if the startup order changes. On Secure Boot PCs, it also saves a copy of the startup menu both loaders trust."

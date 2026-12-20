@@ -30,7 +30,7 @@ class SharedChecks(SessionCase):
         self.assertFalse(checks.enabled())
         self.assertIs(control.read().value, False)
         self.assertEqual(checks.config_file().stat().st_mode & 0o777, 0o600)
-        self.assertEqual(json.loads(self.owner("bro bigbro get")), {"t3_aloud": False, "hey_bro": False, checks.KEY: False, "voice": False})
+        self.assertEqual(json.loads(self.owner("bro bigbro get")), {"t3_aloud": False, "hey_bro": False, checks.KEY: False, "voice": False, "wake_phrase": "Hey Bro"})
         self.owner(" ".join(control.option["set"][:-1] + ["true"]))
         self.assertTrue(checks.enabled())
         self.assertIs(control.read().stored, True)
@@ -41,13 +41,13 @@ class SharedChecks(SessionCase):
     def test_voice_and_file_checks_survive_each_others_keyed_resets(self):
         self.owner("bro set bigbro voice on")
         self.owner(w.COPY_COMMAND[False])
-        self.assertEqual(json.loads(self.owner("bro bigbro get")), {"t3_aloud": False, "hey_bro": False, "voice": True, checks.KEY: False})
+        self.assertEqual(json.loads(self.owner("bro bigbro get")), {"t3_aloud": False, "hey_bro": False, "voice": True, checks.KEY: False, "wake_phrase": "Hey Bro"})
         self.owner("bro reset bigbro voice")
         self.assertIs(checks.explicit(), False)
         self.owner("bro set bigbro voice on")
         self.owner(w.COPY_COMMAND["reset"])
         self.assertIsNone(checks.explicit())
-        self.assertEqual(json.loads(self.owner("bro bigbro get")), {"t3_aloud": False, "hey_bro": False, "voice": True, checks.KEY: True})
+        self.assertEqual(json.loads(self.owner("bro bigbro get")), {"t3_aloud": False, "hey_bro": False, "voice": True, checks.KEY: True, "wake_phrase": "Hey Bro"})
 
     def test_same_owner_in_big_bro_undo_inheritance_and_explicit_on(self):
         for initial in (None, True):

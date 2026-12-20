@@ -109,25 +109,55 @@ Item {
     Component {id:colors;MeterColors {editor:control}}
     Component {
         id:input
-        Row {
-            spacing:6;height:38
+        Item {
+            id:typed
+            // A one-page layout shows the field as a card beside the switches.
+            readonly property bool boxed:!control.panel.bar
+            height:stack.implicitHeight+(boxed?24:0)
             function take(){entry.forceActiveFocus(Qt.TabFocusReason)}
-            TextField {
-                id:entry;width:parent.width-86;height:38
-                text:control.now||"";placeholderText:control.field.placeholder||""
-                color:"white";placeholderTextColor:"#99bdce";selectByMouse:true
-                background:Rectangle {radius:6;color:"#081321";border.color:entry.activeFocus?"#75ede6":"#314f65"}
-                Accessible.name:control.field.label||""
-                onActiveFocusChanged:{
-                    if(activeFocus)control.panel.show(control)
-                    control.panel.tab(control.ref,text,activeFocus)
-                }
-                onAccepted:if(save.enabled)save.click()
+            Rectangle {
+                anchors.fill:parent;visible:typed.boxed;radius:9;color:entry.activeFocus?"#14293d":"#101f33"
+                border.width:1;border.color:entry.activeFocus?Qt.alpha(control.panel.glow,.65):"#22374c"
             }
-            A.Chip {
-                id:save;text:"Save";width:80;height:38
-                enabled:control.ready&&entry.text!==control.now
-                onClicked:control.panel.set(control.ref,entry.text)
+            Column {
+                id:stack
+                x:typed.boxed?14:0;y:typed.boxed?12:0;width:parent.width-2*x;spacing:6
+                A.Label {
+                    visible:typed.boxed;width:parent.width;text:control.field.label||""
+                    font.pixelSize:15;font.weight:Font.DemiBold
+                }
+                Row {
+                    spacing:6;height:38;width:parent.width
+                    TextField {
+                        id:entry;width:parent.width-86;height:38
+                        text:control.now||"";placeholderText:control.field.placeholder||""
+                        color:"white";placeholderTextColor:"#99bdce";selectByMouse:true
+                        background:Rectangle {radius:6;color:"#081321";border.color:entry.activeFocus?"#75ede6":"#314f65"}
+                        Accessible.name:control.field.label||""
+                        onActiveFocusChanged:{
+                            if(activeFocus)control.panel.show(control)
+                            control.panel.tab(control.ref,text,activeFocus)
+                        }
+                        onAccepted:if(save.enabled)save.click()
+                        // Show the owner's tidy spelling once it saves ("hey computer" becomes "Hey Computer").
+                        Connections {
+                            target:control
+                            function onNowChanged() {
+                                const tidy=x=>String(x??"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"")
+                                if(!entry.activeFocus||tidy(entry.text)===tidy(control.now))entry.text=control.now||""
+                            }
+                        }
+                    }
+                    A.Chip {
+                        id:save;text:"Save";width:80;height:38
+                        enabled:control.ready&&entry.text!==control.now
+                        onClicked:control.panel.set(control.ref,entry.text)
+                    }
+                }
+                A.Label {
+                    visible:typed.boxed&&!!control.field.help;width:parent.width
+                    text:visible?control.field.help:"";font.pixelSize:13;color:"#a9c6d6";wrapMode:Text.Wrap
+                }
             }
         }
     }

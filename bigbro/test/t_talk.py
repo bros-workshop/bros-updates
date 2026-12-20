@@ -434,6 +434,24 @@ class Wake(unittest.TestCase):
             self.assertIsNone(a.record)
             self.assertIsNone(a.detector)
 
+    def test_own_wake_phrase(self):
+        import wake_phrase
+        self.assertEqual(wake_phrase.check("  hey computer! "), "Hey Computer")
+        for refused in ("Bro", "thank you", "Agent 9", "Hey there my good old friend Big Bro", "ハロー", ""):
+            with self.assertRaises(wake_phrase.Refused):
+                wake_phrase.check(refused)
+        self.gate.changed = Mock()
+        voice_setting.set_phrase("okay jarvis")
+        self.gate.refresh()
+        self.gate.changed.assert_called_once()
+        self.assertEqual(voice_setting.phrase(), "Okay Jarvis")
+        self.assertEqual(speech.request("Okay Jarvis, whats fillin my disc?")["text"], "What’s filling my disk")
+        with self.assertRaisesRegex(SystemExit, "everyday talk"):
+            voice_setting.set_phrase("Thank you")
+        self.assertEqual(voice_setting.phrase(), "Okay Jarvis")
+        voice_setting.set_phrase("Hey Bro")
+        self.assertNotIn("wake_phrase", voice_setting.read())
+
     def test_hidden_bar_wrong_output_and_dead_shell(self):
         workspace = {"hasfullscreen": False}
         monitor = dict(name="eDP-1", focused=True, dpmsStatus=True, reserved=[0, 36, 0, 0])

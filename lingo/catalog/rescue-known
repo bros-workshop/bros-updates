@@ -332,6 +332,7 @@ bigbro get check_every_file
 bigbro get hey_bro
 bigbro get t3_aloud
 bigbro get voice
+bigbro get wake_phrase
 bigbro routine bed
 bigbro routine movie
 bigbro routine present
@@ -342,22 +343,6 @@ bigbro scene movie
 bigbro scene resume
 bigbro scene status
 bigbro screenshots
-bigbro set check_every_file false
-bigbro set check_every_file off
-bigbro set check_every_file on
-bigbro set check_every_file true
-bigbro set hey_bro false
-bigbro set hey_bro off
-bigbro set hey_bro on
-bigbro set hey_bro true
-bigbro set t3_aloud false
-bigbro set t3_aloud off
-bigbro set t3_aloud on
-bigbro set t3_aloud true
-bigbro set voice false
-bigbro set voice off
-bigbro set voice on
-bigbro set voice true
 bigbro t3 brief
 bigbro t3 read
 bigbro t3 tell
@@ -366,6 +351,7 @@ bigbro unset check_every_file
 bigbro unset hey_bro
 bigbro unset t3_aloud
 bigbro unset voice
+bigbro unset wake_phrase
 bigbro windows
 bluetooth
 bluetooth off
@@ -2918,6 +2904,7 @@ set mouse effect default
 set mouse effect hackerman
 set screen brightness to 50 percent for 20 minutes
 set up for a movie
+set wake phrase to Hey Computer
 shelf
 shelf close
 shelf colors accent

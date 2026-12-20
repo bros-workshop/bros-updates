@@ -32,7 +32,8 @@ const pages = {
 // A more specific name like "meter style" still goes to that control.
 const controls = {
     "bigbro.bigbro.voice": ["voice", "big bro voice", "speak during checks", "speak while i wait"],
-    "bigbro.bigbro.hey_bro": ["hey bro", "wake word", "voice activation", "listen for hey bro"],
+    "bigbro.bigbro.hey_bro": ["hey bro", "voice activation", "listen for hey bro"],
+    "bigbro.bigbro.wake_phrase": ["wake word", "wake phrase", "custom wake word", "change hey bro", "rename hey bro"],
     "bigbro.bigbro.t3_aloud": ["read aloud", "read messages aloud", "read t3 aloud"],
     "topshelf.meter_layout": ["meter", "meters", "bar meters", "meter design"],
     "topshelf.meter_colors": ["meter colors"],

@@ -651,6 +651,21 @@ TestCase {
         self.command("unset", "longboard", "wallpaper.follow_deck")
         self.assertEqual(self.calls()[-1], ["wallpaper", "follow-deck", "default"])
 
+    def test_wallpaper_panels_save_only_onto_the_deck_they_were_read_on(self):
+        # Golden Era showed Zalgo's panels after an order read while Zalgo rode was saved after a ride.
+        self.write("state/hyprbro/deck.json", {"name": "golden-era", "wallpapers": {"mode": "continuation"}})
+        marker = self.home / "state/hyprbro/longboard/current"
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("golden-era")
+        fields = self.structured("longboard", "wallpapers")
+        for key in ("wallpapers.continuation", "wallpapers.variants", "wallpaper.deck"):
+            self.assertEqual((fields[key]["scope"], fields[key]["deck_bound"]), ("deck", True), key)
+        panels = json.dumps(["/zalgo/wallpaper.jpg", "/zalgo/wallpaper-2.jpg"])
+        self.command("set", "wallpapers", "wallpapers.continuation", panels, "--expected-deck", "zalgo", ok=False)
+        self.assertEqual(self.calls(), [])
+        self.command("set", "wallpapers", "wallpapers.continuation", panels, "--expected-deck", "golden-era")
+        self.assertEqual(self.calls(), [["deck", "set", "wallpapers.continuation", panels]])
+
     def test_deck_ride_checks_saved_state_even_when_the_command_fails(self):
         self.structured("longboard", "longboard")
         self.write("state/hyprbro/deck.json", {"name": "golden-era"})
